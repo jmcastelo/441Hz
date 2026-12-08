@@ -1,0 +1,77 @@
+"""Play/pause, seek slider, time and current track."""
+
+from __future__ import annotations
+
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QSlider, QStyle, QWidget
+
+from .player import Player
+from .state import AppState
+
+
+def fmt(seconds: float) -> str:
+    seconds = max(0, int(seconds))
+    h, rem = divmod(seconds, 3600)
+    m, s = divmod(rem, 60)
+    return f"{h}:{m:02d}:{s:02d}" if h else f"{m}:{s:02d}"
+
+
+class Transport(QWidget):
+    def __init__(self, state: AppState, player: Player, parent=None):
+        super().__init__(parent)
+        self.state, self.player = state, player
+        self.duration = 0.0
+
+        self.play = QPushButton()
+        self.play.setIcon(self.style().standardIcon(QStyle.StandardPixmap.SP_MediaPlay))
+        self.play.setEnabled(False)
+        self.play.setShortcut(Qt.Key.Key_Space)
+        self.play.setToolTip("Play / pause (Space)")
+
+        self.slider = QSlider(Qt.Orientation.Horizontal)
+        self.slider.setRange(0, 0)
+        self.time = QLabel("0:00 / 0:00")
+        self.title = QLabel("No track")
+        self.title.setMinimumWidth(200)
+
+        self.volume = QSlider(Qt.Orientation.Horizontal)
+        self.volume.setRange(0, 100)
+        self.volume.setValue(80)
+        self.volume.setFixedWidth(90)
+        self.volume.setToolTip("Volume")
+        player.set_volume(0.8)
+
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(6, 2, 6, 2)
+        layout.addWidget(self.play)
+        layout.addWidget(self.title)
+        layout.addWidget(self.slider, 1)
+        layout.addWidget(self.time)
+        layout.addWidget(QLabel("Vol"))
+        layout.addWidget(self.volume)
+
+        self.play.clicked.connect(player.toggle)
+        self.slider.sliderReleased.connect(lambda: player.seek(self.slider.value() / 10.0))
+        self.volume.valueChanged.connect(lambda v: player.set_volume(v / 100.0))
+        player.playingChanged.connect(self._on_playing)
+        player.durationChanged.connect(self._on_duration)
+        state.positionChanged.connect(self._on_position)
+        state.currentTrackChanged.connect(self._on_track)
+
+    def _on_track(self, tid: int) -> None:
+        self.play.setEnabled(tid >= 0)
+        self.title.setText(self.state.label(tid) if tid >= 0 else "No track")
+        self.title.setToolTip(self.title.text())
+
+    def _on_duration(self, seconds: float) -> None:
+        self.duration = seconds
+        self.slider.setRange(0, int(seconds * 10))
+
+    def _on_position(self, seconds: float) -> None:
+        if not self.slider.isSliderDown():
+            self.slider.setValue(int(seconds * 10))
+        self.time.setText(f"{fmt(seconds)} / {fmt(self.duration)}")
+
+    def _on_playing(self, playing: bool) -> None:
+        icon = QStyle.StandardPixmap.SP_MediaPause if playing else QStyle.StandardPixmap.SP_MediaPlay
+        self.play.setIcon(self.style().standardIcon(icon))

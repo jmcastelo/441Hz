@@ -1,0 +1,72 @@
+"""AppState: the single source of truth shared by all panels (see docs/GUI_PLAN.md)."""
+
+from __future__ import annotations
+
+from PySide6.QtCore import QObject, Signal
+from PySide6.QtGui import QColor
+
+from ..embedding.model import Embedding
+from ..project import Project
+
+# Distinct, readable on a dark background.
+TRACK_COLORS = ["#4e9cf5", "#f5a623", "#5fd068", "#f25f5c", "#b78af7", "#3dd6d0", "#f7d046",
+                "#ff7eb6", "#a0c4ff", "#c0e85b", "#ff9f6e", "#8be0a4"]
+
+
+class AppState(QObject):
+    embeddingChanged = Signal(object)      # Embedding
+    selectionChanged = Signal(list)        # [track_id, ...] shown in the views
+    currentTrackChanged = Signal(int)      # playing / focused track (-1 for none)
+    positionChanged = Signal(float)        # playback position in seconds
+    seekRequested = Signal(int, float)     # (track_id, seconds): somebody wants to play this
+
+    def __init__(self, project: Project):
+        super().__init__()
+        self.project = project
+        self.embedding: Embedding | None = None
+        self.embedding_name: str | None = None
+        self.selection: list[int] = []
+        self.current_track: int = -1
+        self.position: float = 0.0
+        self._colors: dict[int, QColor] = {}
+
+    # --- embedding --------------------------------------------------------------------
+
+    def load_embedding(self, name: str) -> None:
+        self.embedding = self.project.load_embedding(name)
+        self.embedding_name = name
+        self.selection = [t for t in self.selection if t in self.embedding]
+        self.embeddingChanged.emit(self.embedding)
+        self.selectionChanged.emit(list(self.selection))
+
+    # --- tracks -----------------------------------------------------------------------
+
+    def set_selection(self, track_ids: list[int]) -> None:
+        track_ids = [int(t) for t in track_ids]
+        if track_ids != self.selection:
+            self.selection = track_ids
+            self.selectionChanged.emit(list(track_ids))
+
+    def set_current_track(self, track_id: int) -> None:
+        if track_id != self.current_track:
+            self.current_track = track_id
+            self.position = 0.0
+            self.currentTrackChanged.emit(track_id)
+
+    def set_position(self, seconds: float) -> None:
+        self.position = seconds
+        self.positionChanged.emit(seconds)
+
+    def request_seek(self, track_id: int, seconds: float = 0.0) -> None:
+        self.seekRequested.emit(int(track_id), float(seconds))
+
+    # --- presentation -----------------------------------------------------------------
+
+    def label(self, track_id: int) -> str:
+        return self.project.label(track_id)
+
+    def color(self, track_id: int) -> QColor:
+        """Stable colour per track for this session, shared by all views."""
+        if track_id not in self._colors:
+            self._colors[track_id] = QColor(TRACK_COLORS[len(self._colors) % len(TRACK_COLORS)])
+        return self._colors[track_id]

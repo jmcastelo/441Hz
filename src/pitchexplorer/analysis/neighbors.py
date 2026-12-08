@@ -1,0 +1,94 @@
+"""Find passages that sound alike anywhere in the library."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+import numpy as np
+from sklearn.neighbors import NearestNeighbors
+
+from ..embedding.model import Embedding
+
+
+@dataclass
+class Match:
+    track_id: int
+    time: float        # start of the matching passage (s)
+    distance: float
+    row: int           # global segment index in the embedding
+
+
+class PassageIndex:
+    """Nearest-neighbour search over short passages (a few consecutive segments).
+
+    Matching passages rather than single segments avoids spurious matches on one
+    isolated chord or drum hit: each passage is the concatenation of `context`
+    consecutive segment coordinates.
+    """
+
+    def __init__(self, emb: Embedding, n_dims: int = 12, context: int = 4):
+        self.emb = emb
+        self.n_dims = min(n_dims, emb.coords.shape[1])
+        self.context = context
+        self.vectors, self.rows = self._passages()
+        self.nn = NearestNeighbors(n_neighbors=50, algorithm="auto").fit(self.vectors)
+
+    def _passages(self) -> tuple[np.ndarray, np.ndarray]:
+        x = self.emb.coords[:, :self.n_dims]
+        vecs, rows = [], []
+        c = self.context
+        for i in range(len(self.emb.track_ids)):
+            a, b = int(self.emb.offsets[i]), int(self.emb.offsets[i + 1])
+            if b - a < c:
+                continue
+            # Stack shifted copies: row j holds segments j..j+c-1 of this track.
+            window = np.hstack([x[a + k:b - c + 1 + k] for k in range(c)])
+            vecs.append(window)
+            rows.append(np.arange(a, b - c + 1))
+        return np.vstack(vecs).astype(np.float32), np.concatenate(rows)
+
+    def _passage_of(self, row: int) -> np.ndarray:
+        i = int(np.searchsorted(self.rows, row))
+        if i >= len(self.rows) or self.rows[i] != row:
+            i = max(0, i - 1)
+        return self.vectors[i]
+
+    def query(self, track_id: int, time: float, k: int = 10, other_tracks_only: bool = True,
+              min_gap: float = 8.0, max_per_track: int | None = 2) -> list[Match]:
+        """Passages most similar to the one starting at `time` in `track_id`.
+
+        Results from the same track are excluded (or, if allowed, must be at least
+        `min_gap` seconds away). Matches within `min_gap` of each other in the same track
+        count once, and each track contributes at most `max_per_track` matches so one long
+        recording cannot fill the whole list.
+        """
+        row = self.emb.segment_at(track_id, time)
+        q = self._passage_of(row)[np.newaxis, :]
+        n = min(len(self.vectors), max(k * 50, 500))
+        while True:  # widen the candidate pool until k distinct matches are found
+            dist, idx = self.nn.kneighbors(q, n_neighbors=n)
+            matches = self._collect(dist[0], idx[0], track_id, time, k, other_tracks_only,
+                                    min_gap, max_per_track)
+            if len(matches) >= k or n >= len(self.vectors) or n >= 200_000:
+                return matches
+            n = min(len(self.vectors), n * 4)
+
+    def _collect(self, dists, idxs, track_id, time, k, other_tracks_only, min_gap,
+                 max_per_track) -> list[Match]:
+        matches: list[Match] = []
+        per_track: dict[int, int] = {}
+        rows = self.rows[idxs]
+        owners = self.emb.segment_owner(rows)
+        for d, r, owner in zip(dists, rows.tolist(), owners.tolist()):
+            t = float(self.emb.times[r])
+            if owner == track_id and (other_tracks_only or abs(t - time) < min_gap):
+                continue
+            if max_per_track is not None and per_track.get(owner, 0) >= max_per_track:
+                continue
+            if any(m.track_id == owner and abs(m.time - t) < min_gap for m in matches):
+                continue
+            per_track[owner] = per_track.get(owner, 0) + 1
+            matches.append(Match(owner, t, float(d), r))
+            if len(matches) == k:
+                break
+        return matches
