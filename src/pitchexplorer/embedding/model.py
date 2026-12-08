@@ -74,7 +74,8 @@ class Embedding:
     settings: dict = field(default_factory=dict)
     states: np.ndarray | None = None            # (N,) int32 state per segment, -1 for silent
     state_centers: np.ndarray | None = None     # (n_states, k)
-    state_confidence: np.ndarray | None = None  # (N,) GMM membership probability of the state
+    state_confidence: np.ndarray | None = None  # (N,) GMM/HMM probability of the assigned state
+    state_transitions: np.ndarray | None = None  # (n_states, n_states) learnt by the HMM
     umap: np.ndarray | None = None              # (N, 3) display projection
     scalars: np.ndarray | None = None           # (N, len(SCALARS)) scalar measure values per segment
     _index: dict[int, int] = field(default_factory=dict, repr=False)
@@ -132,7 +133,7 @@ class Embedding:
 
     # --- persistence ------------------------------------------------------------------
 
-    _OPTIONAL = ("states", "state_centers", "state_confidence", "umap", "scalars")
+    _OPTIONAL = ("states", "state_centers", "state_confidence", "state_transitions", "umap", "scalars")
 
     def scalar(self, name: str) -> np.ndarray:
         """Values (N,) of one scalar measure (loudness, brightness, ...) for every segment."""
@@ -294,27 +295,84 @@ def embed_tracks(model: EmbeddingModel, store: FeatureStore, track_ids: Sequence
 
 # --- sound states -----------------------------------------------------------------------
 
-def _relabel_by_population(labels: np.ndarray, centers: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    """State 0 becomes the most common sound."""
+def _relabel_by_population(labels: np.ndarray, centers: np.ndarray
+                           ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """State 0 becomes the most common sound. Returns new labels, centres and the old index order."""
     n = len(centers)
     order = np.argsort(-np.bincount(labels, minlength=n))
     remap = np.empty_like(order)
     remap[order] = np.arange(n)
-    return remap[labels], centers[order]
+    return remap[labels], centers[order], order
+
+
+def _runs(emb: Embedding, active: np.ndarray) -> np.ndarray:
+    """Lengths of the runs of consecutive non-silent segments within tracks (they partition `active`)."""
+    start = np.ones(len(active), dtype=bool)
+    start[1:] = np.diff(active) != 1
+    start |= np.isin(active, emb.offsets[:-1])
+    return np.diff(np.append(np.flatnonzero(start), len(active)))
+
+
+def _sticky_decode(loglik: np.ndarray, p_stay: float) -> tuple[np.ndarray, np.ndarray]:
+    """Most likely state path and its posterior probabilities under a sticky Markov chain.
+
+    Transitions: stay with probability `p_stay`, else move to any other state uniformly. With
+    that structure every step costs O(K) instead of O(K²) (numba-compiled, see _sticky_kernels).
+    """
+    from ._sticky import decode
+
+    k = loglik.shape[1]
+    log_stay = np.log(p_stay)
+    log_move = np.log((1 - p_stay) / max(k - 1, 1))
+    return decode(np.ascontiguousarray(loglik, dtype=np.float64), log_stay, log_move)
+
+
+def _fit_hmm(emb: Embedding, active: np.ndarray, n_states: int, sample: int, seed: int, p_stay: float,
+             progress: Progress | None):
+    """Sticky HMM: GMM emissions + fixed sticky transitions. (labels, confidence, means, transitions)."""
+    x = emb.coords[active]
+    rng = np.random.default_rng(seed)
+    report(progress, "States (hmm): fitting emissions", 0, 0)
+    gmm = GaussianMixture(n_components=n_states, covariance_type="full", reg_covar=1e-4, max_iter=200,
+                          random_state=seed).fit(x[_sample_rows(len(x), sample, rng)])
+    lengths = _runs(emb, active)
+    labels = np.empty(len(x), dtype=np.int64)
+    conf = np.empty(len(x), dtype=np.float32)
+    a = 0
+    for i, n in enumerate(lengths):
+        ll = gmm._estimate_weighted_log_prob(x[a:a + n])  # (n, K) log p(x, state)
+        labels[a:a + n], conf[a:a + n] = _sticky_decode(ll, p_stay)
+        a += n
+        if i % 20 == 0:
+            report(progress, "States (hmm): decoding", a, len(x))
+    # Transition probabilities between different states, counted from the decoded timelines.
+    counts = np.zeros((n_states, n_states))
+    starts = np.concatenate([[0], np.cumsum(lengths)[:-1]])
+    within = np.ones(len(x) - 1, dtype=bool) if len(x) > 1 else np.zeros(0, dtype=bool)
+    within[starts[1:] - 1] = False  # no transitions across runs
+    np.add.at(counts, (labels[:-1][within], labels[1:][within]), 1)
+    np.fill_diagonal(counts, 0)
+    transitions = counts / np.maximum(counts.sum(axis=1, keepdims=True), 1)
+    return labels, conf, gmm.means_, transitions
 
 
 def fit_states(emb: Embedding, n_states: int = 64, method: str = "kmeans", sample: int = 200_000,
-               seed: int = 0, progress: Progress | None = None) -> Embedding:
+               seed: int = 0, p_stay: float = 0.9, progress: Progress | None = None) -> Embedding:
     """Cluster the non-silent segments into a shared vocabulary of sound states (in place).
 
     kmeans: fast, hard assignments. gmm: full-covariance Gaussian mixture fitted on a sample;
-    every segment also gets the probability of its state (`state_confidence`).
+    every segment also gets the probability of its state (`state_confidence`). hmm: Gaussian
+    hidden Markov model fitted on runs of consecutive segments; it also learns how likely each
+    hmm: "sticky" hidden Markov model: GMM emissions, and each beat stays in the same state with
+    probability `p_stay` (else moves to any other). Decoded with Viterbi per run of non-silent
+    segments, so timelines don't flicker beat to beat; `state_transitions` holds how often each
+    state was followed by each other one.
     """
     active = np.flatnonzero(~emb.silent)
     x = emb.coords[active]
     n_states = max(1, min(n_states, len(x)))
     states = np.full(emb.n_segments, -1, dtype=np.int32)
-    confidence = None
+    confidence = transitions = None
     report(progress, f"States ({method})", 0, 0)
     if method == "kmeans":
         km = MiniBatchKMeans(n_clusters=n_states, random_state=seed, batch_size=4096, n_init=3,
@@ -337,12 +395,20 @@ def fit_states(emb: Embedding, n_states: int = 64, method: str = "kmeans", sampl
         centers = gmm.means_
         confidence = np.zeros(emb.n_segments, dtype=np.float32)
         confidence[active] = conf
+    elif method == "hmm":
+        labels, conf, centers, transitions = _fit_hmm(emb, active, n_states, sample, seed, p_stay, progress)
+        confidence = np.zeros(emb.n_segments, dtype=np.float32)
+        confidence[active] = conf
     else:
-        raise ValueError(f"unknown state model {method!r}; use 'kmeans' or 'gmm'")
-    labels, centers = _relabel_by_population(labels, centers)
+        raise ValueError(f"unknown state model {method!r}; use 'kmeans', 'gmm' or 'hmm'")
+    labels, centers, order = _relabel_by_population(labels, centers)
     states[active] = labels
     emb.states, emb.state_centers, emb.state_confidence = states, centers.astype(np.float32), confidence
+    emb.state_transitions = transitions[np.ix_(order, order)].astype(np.float32) if transitions is not None \
+        else None
     emb.settings.update(state_model=method, n_states=int(n_states))
+    if method == "hmm":
+        emb.settings.update(p_stay=float(p_stay))
     return emb
 
 

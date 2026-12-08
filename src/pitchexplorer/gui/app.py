@@ -18,6 +18,7 @@ from .job_bar import JobBar
 from .jobs import JobRunner
 from .library_panel import LibraryPanel
 from .player import Player
+from .song_panel import SongPanel
 from .space_view import SpaceView
 from .state import AppState
 from .transport import Transport
@@ -54,11 +55,17 @@ class MainWindow(QMainWindow):
         components.setWidget(ComponentsPanel(self.state))
         self.addDockWidget(Qt.DockWidgetArea.RightDockWidgetArea, components)
 
+        song = QDockWidget("Song", self)
+        song.setObjectName("song")
+        song.setWidget(SongPanel(self.state))
+        self.addDockWidget(Qt.DockWidgetArea.BottomDockWidgetArea, song)
+
         transport = QDockWidget("Player", self)
         transport.setObjectName("transport")
         transport.setWidget(Transport(self.state, self.player))
         transport.setFeatures(QDockWidget.DockWidgetFeature.DockWidgetMovable)
         self.addDockWidget(Qt.DockWidgetArea.BottomDockWidgetArea, transport)
+        self.splitDockWidget(song, transport, Qt.Orientation.Vertical)  # player full width, under the song
 
         toolbar = QToolBar("Space")
         toolbar.setObjectName("space-toolbar")
@@ -98,6 +105,7 @@ class MainWindow(QMainWindow):
         view_menu = self.menuBar().addMenu("&View")
         view_menu.addAction(library.toggleViewAction())
         view_menu.addAction(components.toggleViewAction())
+        view_menu.addAction(song.toggleViewAction())
         view_menu.addAction(transport.toggleViewAction())
         view_menu.addSeparator()
         view_menu.addAction("Reset camera", self.space.home)

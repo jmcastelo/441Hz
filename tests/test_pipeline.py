@@ -275,3 +275,63 @@ def test_scalars_filled_for_old_embeddings(project):
     emb.scalars = None
     emb.save(path)
     assert np.allclose(project.load_embedding("all").scalars, expected)
+
+
+def test_hmm_states_are_smoother(project):
+    emb = project.load_embedding("all")
+    fit_states(emb, n_states=6, method="kmeans")
+    switches_km = int((np.diff(emb.states) != 0).sum())
+    fit_states(emb, n_states=6, method="hmm", sample=5000, p_stay=0.95)
+    active = ~emb.silent
+    assert (emb.states[active] >= 0).all() and (emb.states[~active] == -1).all()
+    t = emb.state_transitions
+    assert t.shape == (6, 6)
+    rows = t.sum(axis=1)
+    assert np.all(np.isclose(rows, 1.0, atol=1e-4) | (rows == 0)) and np.allclose(np.diag(t), 0)
+    assert ((emb.state_confidence[active] > 0) & (emb.state_confidence[active] <= 1)).all()
+    assert int((np.diff(emb.states) != 0).sum()) <= switches_km
+
+
+def test_section_boundaries_and_time_grid():
+    from pitchexplorer.analysis import section_boundaries, time_grid
+
+    times = np.arange(80) * 0.5
+    a = np.tile([1.0, 0.0, 0.0], (40, 1))
+    b = np.tile([0.0, 1.0, 0.0], (40, 1))
+    x = np.vstack([a, b]) + 0.01 * np.random.default_rng(0).standard_normal((80, 3))
+    bounds = section_boundaries(novelty(self_similarity(x), kernel_size=16), times, min_gap=4.0)
+    assert len(bounds) == 1 and abs(bounds[0] - 20.0) <= 1.0
+    idx, width = time_grid(np.array([0.0, 1.0, 3.0]), end=4.0, max_bins=8)
+    assert width == 0.5 and idx.tolist() == [0, 0, 1, 1, 1, 1, 2, 2]
+
+
+def test_sticky_decoder_matches_plain_viterbi():
+    from pitchexplorer.embedding._sticky import decode
+
+    rng = np.random.default_rng(1)
+    for _ in range(20):
+        n, k, p = int(rng.integers(1, 40)), int(rng.integers(2, 6)), float(rng.uniform(0.3, 0.99))
+        ll = rng.normal(size=(n, k)) * 3
+        trans = np.full((k, k), np.log((1 - p) / (k - 1)))
+        np.fill_diagonal(trans, np.log(p))
+        # Plain O(K²) Viterbi and forward-backward.
+        delta, back = ll[0] - np.log(k), np.zeros((n, k), int)
+        for t in range(1, n):
+            cand = delta[:, None] + trans
+            back[t] = cand.argmax(axis=0)
+            delta = cand.max(axis=0) + ll[t]
+        path = [int(delta.argmax())]
+        for t in range(n - 1, 0, -1):
+            path.append(int(back[t, path[-1]]))
+        path = path[::-1]
+        from scipy.special import logsumexp
+        alpha = np.zeros((n, k)); alpha[0] = ll[0] - np.log(k)
+        for t in range(1, n):
+            alpha[t] = ll[t] + logsumexp(alpha[t - 1][:, None] + trans, axis=0)
+        beta = np.zeros((n, k))
+        for t in range(n - 2, -1, -1):
+            beta[t] = logsumexp(trans + (ll[t + 1] + beta[t + 1])[None, :], axis=1)
+        post = np.exp(alpha + beta - logsumexp(alpha + beta, axis=1, keepdims=True))
+        got_path, got_conf = decode(ll, np.log(p), np.log((1 - p) / (k - 1)))
+        assert got_path.tolist() == path
+        assert np.allclose(got_conf, post[np.arange(n), path], atol=1e-5)

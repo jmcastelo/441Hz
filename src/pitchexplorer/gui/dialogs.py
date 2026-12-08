@@ -118,6 +118,7 @@ class FitDialog(QDialog):
         self.state_model = QComboBox()
         self.state_model.addItem("k-means (fast)", "kmeans")
         self.state_model.addItem("Gaussian mixture (soft, slower)", "gmm")
+        self.state_model.addItem("Hidden Markov model (smooth timelines)", "hmm")
         self.n_states = QSpinBox(minimum=2, maximum=512, value=64)
         self.suggest = QPushButton("Suggest…")
         self.suggest.setToolTip("Compare Gaussian mixtures of several sizes on this space (BIC); "
@@ -129,6 +130,11 @@ class FitDialog(QDialog):
         states_row.addWidget(self.n_states)
         states_row.addWidget(self.suggest)
         states_row.addWidget(self.suggestion, 1)
+        self.p_stay = QDoubleSpinBox(minimum=0.5, maximum=0.999, value=0.9, decimals=3, singleStep=0.01)
+        self.p_stay.setToolTip("Hidden Markov model only: probability that the next beat stays in the same "
+                               "state. Higher = smoother timelines.")
+        self.state_model.currentIndexChanged.connect(
+            lambda _i: self.p_stay.setEnabled(self.state_model.currentData() == "hmm"))
         self.umap = QCheckBox("Also compute a 3D UMAP projection (display only; slower)")
         self.umap.setToolTip("Groups similar passages into clearer clumps, but its axes have no meaning "
                              "and only nearby distances are reliable.\nThe very first UMAP run compiles "
@@ -144,6 +150,7 @@ class FitDialog(QDialog):
         form.addRow("Components", self.components)
         form.addRow("State model", self.state_model)
         form.addRow("Number of states", states_row)
+        form.addRow("Stay probability", self.p_stay)
         form.addRow("", self.umap)
         form.addRow("Silence below", self.silence)
 
@@ -171,6 +178,8 @@ class FitDialog(QDialog):
         self.components.setValue(settings.get("n_components", 16))
         self.state_model.setCurrentIndex(max(0, self.state_model.findData(settings.get("state_model", "kmeans"))))
         self.n_states.setValue(settings.get("n_states", 64))
+        self.p_stay.setValue(settings.get("p_stay", 0.9))
+        self.p_stay.setEnabled(self.state_model.currentData() == "hmm")
         self.umap.setChecked(settings.get("umap", False))
         self.silence.setValue(settings.get("silence_db", DEFAULT_SILENCE_DB))
         self.suggest.setEnabled(name in self.project.embeddings())
@@ -212,6 +221,7 @@ class FitDialog(QDialog):
             "n_components": self.components.value(),
             "n_states": self.n_states.value(),
             "state_model": self.state_model.currentData(),
+            "p_stay": self.p_stay.value(),
             "umap": self.umap.isChecked(),
             "silence_db": self.silence.value(),
         }

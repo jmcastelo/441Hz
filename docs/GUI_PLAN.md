@@ -32,6 +32,8 @@ gui/
   job_bar.py       status-bar progress, ETA and Cancel
   dialogs.py       music folders, fit a space, failed files
   components_panel.py  composition and scalar correlations of the current space's components
+  song_panel.py    inside one song: self-similarity, spectrogram, state strip, novelty, sections
+  spectrogram3d.py the song's spectrogram as a pygfx surface
   (planned)        similarity_view.py, states_view.py, neighbours_panel.py, ...
 ```
 
@@ -124,16 +126,25 @@ Each milestone is usable on its own and builds on the previous ones.
 - Spaces now store the scalar values per segment (`Embedding.scalars`); older spaces get them
   from the feature cache on load.
 
-### M4 – Inside one song (next)
-- Self-similarity matrix of the current track with a playhead crosshair; click to seek.
-- Novelty curve and detected section boundaries; state timeline strip (the successor of the old
-  C++ cluster-button strip), click to seek.
-- **HMM sound states** (`hmmlearn`): states plus learnt transition probabilities, giving smooth
-  timelines that don't flicker between states beat to beat; also feeds M6's transition graph.
-- Mel spectrogram strip computed on demand; optionally as a 3D surface (time × frequency × dB)
-  in a pygfx view.
+### M4 – Inside one song (done)
+The *Song* dock shows the playing track (or the first selected one) in the current space; every
+view follows the playhead and clicking any of them plays from that moment.
+- Self-similarity matrix on a true time axis (segments resampled to a uniform grid; recordings over
+  2000 segments are pooled first), with a playhead crosshair.
+- Novelty curve (vectorised Foote kernel) with section boundaries (prominent peaks at least one
+  "section scale" apart; the scale is adjustable, default 10 s), drawn across all strips.
+- Sound-state timeline strip in the same colours as the 3D view.
+- Spectrogram strip: instant from the stored per-beat log-mel, or "detailed" (frame-level, decoded
+  in the background); "3D surface" opens it as a pygfx surface following the playhead.
+- **Sticky HMM states** (fit dialog: "Hidden Markov model", with a stay probability): GMM emissions
+  plus a fixed sticky transition matrix, decoded per run of non-silent segments with Viterbi and
+  forward-backward in O(N·K) (numba, `embedding/_sticky.py`, checked against a plain Viterbi).
+  Chosen over hmmlearn after measuring on the test library: hmmlearn took 102 s for 64 states and
+  only cut state switches by 28 %; the sticky HMM takes ~12 s (the GMM fit) and cuts them ~3×
+  (12,315 → 4,405 at p = 0.9). Transition probabilities between states are counted from the
+  decoded timelines (`Embedding.state_transitions`).
 
-### M5 – Across songs
+### M5 – Across songs (next)
 - "Similar passages" panel: for the current moment, list the nearest passages in other songs
   (`PassageIndex`); click to audition, A/B toggle between source and match.
 - Cross-similarity matrix between two chosen tracks, with DTW alignment path.

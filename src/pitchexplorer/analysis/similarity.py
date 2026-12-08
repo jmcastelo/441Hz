@@ -51,8 +51,45 @@ def novelty(ssm: np.ndarray, kernel_size: int = 16) -> np.ndarray:
     kernel = np.outer(sign, sign) * np.outer(gauss, gauss)
     n = len(ssm)
     padded = np.pad(ssm, half, mode="constant")
-    out = np.empty(n)
-    for i in range(n):
-        out[i] = np.sum(padded[i:i + kernel_size, i:i + kernel_size] * kernel)
+    # All kernel-sized windows along the diagonal at once: (n, k, k) view, no copies.
+    w = np.lib.stride_tricks.sliding_window_view(padded, (kernel_size, kernel_size))
+    out = np.einsum("iijk,jk->i", w[:n, :n], kernel) if n else np.zeros(0)
     out -= out.min()
     return out / max(out.max(), 1e-9)
+
+
+def section_boundaries(nov: np.ndarray, times: np.ndarray, min_gap: float = 8.0,
+                       prominence: float = 0.12) -> np.ndarray:
+    """Times (s) of section boundaries: prominent novelty peaks at least `min_gap` seconds apart."""
+    from scipy.signal import find_peaks
+
+    if len(nov) < 3:
+        return np.zeros(0)
+    seg = float(np.median(np.diff(times))) if len(times) > 1 else 1.0
+    peaks, _ = find_peaks(nov, prominence=prominence, distance=max(1, int(round(min_gap / max(seg, 1e-3)))))
+    return times[peaks]
+
+
+def pool(x: np.ndarray, times: np.ndarray, max_n: int) -> tuple[np.ndarray, np.ndarray]:
+    """Average consecutive rows so at most `max_n` remain (long recordings); times of each group's start."""
+    n = len(x)
+    factor = int(np.ceil(n / max_n)) if n > max_n else 1
+    if factor == 1:
+        return x, times
+    m = n // factor * factor
+    pooled = x[:m].reshape(-1, factor, x.shape[1]).mean(axis=1)
+    if m < n:
+        pooled = np.vstack([pooled, x[m:].mean(axis=0, keepdims=True)])
+    return pooled, times[::factor][:len(pooled)]
+
+
+def time_grid(times: np.ndarray, end: float, max_bins: int = 1500) -> tuple[np.ndarray, float]:
+    """Index of the segment playing in each bin of a uniform time grid over [0, end), and the bin width.
+
+    Lets segment-level matrices (non-uniform beats) be drawn as images with a true time axis.
+    """
+    bins = int(min(max_bins, max(1, np.ceil(end / 0.25))))  # no finer than 0.25 s
+    width = end / bins
+    centres = (np.arange(bins) + 0.5) * width
+    idx = np.clip(np.searchsorted(times, centres, side="right") - 1, 0, len(times) - 1)
+    return idx, width

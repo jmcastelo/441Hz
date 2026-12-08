@@ -105,7 +105,7 @@ class Project:
 
     def fit(self, name: str, measures: Sequence[str], n_components: int = 16, n_states: int = 64,
             state_model: str = "kmeans", umap: bool = False, silence_db: float = DEFAULT_SILENCE_DB,
-            per_track: int = 300, progress: Progress | None = None) -> Embedding:
+            per_track: int = 300, p_stay: float = 0.9, progress: Progress | None = None) -> Embedding:
         """Fit a space on every analysed track, embed them all, find states (and UMAP), save."""
         measures = check(measures)
         progress = _prefixed(progress, f"[{name}] ")
@@ -114,7 +114,7 @@ class Project:
                           silence_db=silence_db, progress=progress)
         emb = embed_tracks(model, self.store, ids, name, silence_db=silence_db, progress=progress)
         if n_states > 0:
-            fit_states(emb, n_states=n_states, method=state_model, progress=progress)
+            fit_states(emb, n_states=n_states, method=state_model, p_stay=p_stay, progress=progress)
         if umap:
             fit_umap(emb, progress=progress)
         out = embedding_dir(self.data_dir, self.cfg.key)
@@ -132,7 +132,7 @@ class Project:
             "explained_variance_ratio": [round(float(v), 4) for v in emb.explained_variance_ratio],
             "components": [emb.component_label(k) for k in range(emb.coords.shape[1])],
             "settings": {"n_components": n_components, "n_states": n_states, "state_model": state_model,
-                         "umap": umap, "silence_db": silence_db, "per_track": per_track},
+                         "umap": umap, "silence_db": silence_db, "per_track": per_track, "p_stay": p_stay},
         })
         return emb
 
@@ -150,7 +150,7 @@ class Project:
             info = self.space_info(name)
             measures = info.get("measures") or STANDARD_SPACES[name]
             settings = {k: v for k, v in info.get("settings", {}).items()
-                        if k in ("n_components", "n_states", "state_model", "umap", "silence_db", "per_track")}
+                        if k in ("n_components", "n_states", "state_model", "umap", "silence_db", "per_track", "p_stay")}
             self.fit(name, measures, progress=progress, **settings)
         return list(dict.fromkeys(todo))
 
