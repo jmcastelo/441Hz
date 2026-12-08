@@ -68,17 +68,43 @@ Each milestone is usable on its own and builds on the previous ones.
   missing files.
 - **Jobs**: scan → extract → fit as background jobs with a progress bar, ETA, cancel, and an error
   list (files that failed to decode). Extraction is resumable, so cancelling loses nothing.
-- **Fit dialog**: feature view (all / spectrum / shape / harmony / timbre), number of components
-  and sound states, embedding name.
+- **Spaces** (replaces the fixed list of five views): every segment is the concatenation of its
+  measures; a space is a PCA over any subset of them.
+  - Fitting automatically builds one space per multi-dimensional measure — *harmony* (chroma),
+    *timbre* (MFCC), *spectrum* (mel shape) — plus the combined *all* space.
+  - Fit dialog: tick any combination of measures to make a custom space; choose number of
+    components and a name.
+  - **Balanced weighting fix**: loudness, brightness, noisiness and onset form one *dynamics*
+    group sharing a single group budget. Today each scalar counts as a full group, so 4 of 7
+    budgets go to them and PC1–PC3 of *all* are ≈ brightness/noisiness, loudness, onset
+    (measured 2026-12-08), while harmony and timbre only appear from PC4.
+  - Each component stores its composition (share per measure, correlation with the scalar
+    measures) for labelling in M3.
+- **Optional extras per space**:
+  - **UMAP** projection (on the space's top PCs) as an additional view for display only;
+    fitted on a sample, the rest transformed. Axes are not interpretable and only local
+    distances are meaningful, so passage search and states keep using the PCA coordinates.
+  - **State model**: k-means (default, fast) or **GMM** (soft memberships, elliptical clusters,
+    BIC to suggest the number of states; fitted on a sample). Memberships stored so views can
+    show uncertainty.
 - **Silence handling** in fitting: detect silent or near-silent segments (loudness threshold),
   leave them out of the PCA/state fit and mark them in the embedding so views can hide or dim
   them. Today silent intros/outros stretch the space.
 - Status bar summary: tracks catalogued / extracted / in the current embedding.
 - First-run experience: empty data directory → straight to "Add music folder".
+- **Acceptance test**: delete the current data directory and rebuild the test library
+  (`~/Music/pex`) entirely from the GUI.
 
 ### M3 – Navigate by sound
+- **Free axes**: each of X, Y, Z independently chooses its source — a scalar measure (loudness,
+  brightness, noisiness, onset) or (space, component), e.g. X = harmony PC1, Y = timbre PC1,
+  Z = loudness. All sources describe the same segments, so trajectories stay aligned.
+- **Readable components**: PCs labelled by what dominates them ("all PC2 · loudness"), in the
+  axis selectors and on the 3D axes; a small panel with each component's composition as bars.
 - "Follow playhead" camera mode.
-- Colour by sound state, loudness, brightness, onset strength (from the stored features).
+- Colour by sound state (or GMM membership confidence), loudness, brightness, onset strength.
+- Trajectory speed (distance between consecutive segments) as line colour or thickness:
+  spikes mark section changes.
 - Highlight the current track's neighbourhood in the cloud.
 - Hide / dim silent segments (needs M2's silence marks).
 
@@ -86,7 +112,10 @@ Each milestone is usable on its own and builds on the previous ones.
 - Self-similarity matrix of the current track with a playhead crosshair; click to seek.
 - Novelty curve and detected section boundaries; state timeline strip (the successor of the old
   C++ cluster-button strip), click to seek.
-- Mel spectrogram strip computed on demand.
+- **HMM sound states** (`hmmlearn`): states plus learnt transition probabilities, giving smooth
+  timelines that don't flicker between states beat to beat; also feeds M6's transition graph.
+- Mel spectrogram strip computed on demand; optionally as a 3D surface (time × frequency × dB)
+  in a pygfx view.
 
 ### M5 – Across songs
 - "Similar passages" panel: for the current moment, list the nearest passages in other songs
@@ -97,8 +126,14 @@ Each milestone is usable on its own and builds on the previous ones.
 ### M6 – The library as a whole
 - State view: state centroids as nodes in 3D, edges from the transition matrix.
 - Per-track state histograms; filter the cloud by artist/album/tag.
-- Alternative projections (UMAP/t-SNE) as additional embeddings.
+- t-SNE as a further display projection if UMAP proves insufficient.
 - Export: screenshot of the 3D view, playlists of similar passages.
+
+## Open decisions (extraction — settle before rebuilding the data)
+- Store within-segment standard deviation for the scalar measures (loudness, brightness,
+  noisiness, onset)? Distinguishes e.g. a held chord from an arpeggio. Recommended: yes.
+- Melody pitch (`pyin`)? Slow and unreliable on full mixes. Recommended: not now; later as an
+  optional extra group.
 
 ## Scale notes
 - The library cloud is subsampled (default 30k points). pygfx handles millions, but a dense cloud
