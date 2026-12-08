@@ -1,0 +1,327 @@
+# User guide
+
+Pitch Explorer listens to your whole music library and places every moment of every song in a
+shared "sound space", where moments that sound alike are close together. You then look at songs
+as paths through that space, play them, and find what sounds alike, within a song or anywhere in
+the library.
+
+This guide walks through the window. [How it works](how-it-works.md) explains what is computed.
+
+- [First start](#first-start)
+- [Ideas you will meet](#ideas-you-will-meet)
+- [The window](#the-window)
+- [The 3D view](#the-3d-view)
+- [Library](#library)
+- [Components](#components)
+- [Song](#song)
+- [Across songs](#across-songs)
+- [States](#states)
+- [The player](#the-player)
+- [Spaces: fitting your own](#spaces-fitting-your-own)
+- [Keeping the library up to date](#keeping-the-library-up-to-date)
+- [Saving images and playlists](#saving-images-and-playlists)
+- [Keyboard shortcuts](#keyboard-shortcuts)
+- [Things to try](#things-to-try)
+
+## First start
+
+1. Start the program (see [Installing](install.md)). It asks for your **music folders**: add one
+   or more and press OK. Sub-folders are included.
+2. Pitch Explorer then works in the background, with progress, an estimated time and a *Cancel*
+   button in the status bar:
+   - **scanning**: finds the audio files and reads their tags (title, artist, album);
+   - **analysing**: listens to every song, using all processor cores but one. Expect about
+     30 songs per second on a 20-core machine, so a 10,000-song library takes a few minutes;
+   - **fitting**: builds the standard sound spaces (seconds to a minute).
+3. When it finishes, the 3D view shows a cloud of points: every point is a moment of some song.
+   Pick a song in the **Library** panel to see its path, double-click it to play.
+
+Everything is kept, so later starts are immediate. Cancelling is safe: finished work is kept and
+the next *Update library* continues from there.
+
+## Ideas you will meet
+
+**Segment.** Songs are cut into short pieces, one per beat (or every half second for music
+without a clear beat). A segment is the smallest moment Pitch Explorer knows about.
+
+**Measures.** Each segment is described by measures of how it sounds: its spectral shape, its
+harmony (which notes sound, as pitch classes), its timbre (tone colour), and eight single numbers:
+loudness, brightness, noisiness, rhythmic activity, and how much each of these varies within the
+beat. See [the measures](how-it-works.md#5-measures).
+
+**Space.** A choice of measures, condensed into 16 *components* (principal component analysis).
+The **all** space uses every measure; **harmony**, **timbre**, **spectrum** and **dynamics** use
+one aspect each, so "sounds similar" can mean "same chords" or "same instruments". You choose the
+space in the toolbar; every panel works in it. You can fit your own spaces.
+
+**Component (PC1, PC2, …).** A direction in the space along which the library varies most, in
+order: PC1 is the main contrast in your music, PC2 the next one independent of it, and so on.
+What each one means depends on your music; the [Components](#components) panel tells you.
+
+**Trajectory.** A song drawn as a path, segment after segment, through the space. Choruses that
+repeat come back to the same region; a song that changes character moves elsewhere.
+
+**Sound state.** The library's sounds grouped into a vocabulary of typical sounds (64 by
+default). Every non-silent segment belongs to one state, so a song becomes a sequence of states,
+and songs can be compared by the states they use.
+
+**Silence.** Segments quieter than −50 dB (adjustable per space). They are left out of fitting,
+states and similarity searches, and drawn in grey.
+
+## The window
+
+The **3D view** sits in the centre. The panels around it (Library, Components, Song, Across songs,
+States) can be arranged freely:
+
+- drag a panel by its tab to another side of the window or onto another panel; drop targets
+  appear while you drag;
+- panels dropped on each other become tabs;
+- the pin button ("auto-hide") moves a panel to a window edge, where it shows as a tab and slides
+  out when you click it; the float button gives it its own window; the cross closes it;
+- **View → Panels** shows or hides each panel.
+
+**View → Layouts** arranges the panels for one task at a time:
+
+| Layout | Shortcut | Shows | On the edges |
+|---|---|---|---|
+| Explore (default) | Ctrl+1 | 3D view, Library | everything else |
+| 3D only | Ctrl+2 | 3D view | all panels |
+| Inside a song | Ctrl+3 | 3D view, Library, Song | the rest |
+| Across songs | Ctrl+4 | 3D view, Library, Across songs | the rest |
+| Sound states | Ctrl+5 | 3D view, Library, States | the rest |
+| Everything | Ctrl+6 | all panels | none |
+
+*Save current layout as…* keeps your own arrangements by name; they appear in the same menu. The
+arrangement in use when you quit is restored next time.
+
+The **toolbar** chooses the space and summarises it (songs, segments, silent segments, states).
+The **status bar** shows the library summary, running jobs, and failed files if any. The
+**player** is the fixed bar at the bottom.
+
+## The 3D view
+
+### Moving around
+
+- **Left-drag**: orbit. **Right-drag**: pan. **Scroll**: zoom. **Middle button** (hold): quick
+  zoom towards the pointer.
+- **View → Reset camera** returns to the starting view.
+- **Hover** a point or a path: song, time, state, colour value. **Click** it (without dragging):
+  play from there.
+
+### Axes
+
+X, Y and Z can each show anything that describes every segment:
+
+- a **component** of any space (`all · PC1 · noisiness (17%)`: space, component, what it mostly
+  follows, share of the variation it explains);
+- a **UMAP axis** of a space fitted with UMAP (see [UMAP](#umap-views));
+- a single **measure**: loudness, brightness, noisiness, rhythmic activity, and their variations.
+
+So you can look at the harmony space's first component against loudness and brightness, for
+example. **Presets** offers common choices. When all three axes are components of one space they
+share one scale, so the picture keeps their true proportions; otherwise each axis is scaled on its
+own.
+
+### Colour
+
+- **Track**: one colour per song (the same in every panel).
+- **Time in song**: dark at the start, bright at the end.
+- **Sound state**: the state of each segment (same colours as in the Song and States panels).
+- **State confidence**: how clearly a segment belongs to its state (Gaussian mixture and hidden
+  Markov states only).
+- **Speed**: how fast the song moves through the space; peaks are changes of section.
+- **Loudness, Brightness, …**: the value of one measure.
+
+Silent segments are grey. The legend on the right explains the scale.
+
+### Paths, cloud and highlights
+
+- **Smoothing** averages the paths over this many segments (default 8), so the shape of a song
+  shows through beat-to-beat jitter.
+- **Cloud** draws a random sample of the library's segments (default 30,000 points) as a faint
+  background. **Cloud: all songs / selected songs / Artist: … / Album: …** restricts it.
+- **Hide silence** breaks paths where the song is silent.
+- **Similar sounds**: while a song plays, the 150 cloud points that sound most like the current
+  moment light up. They are the nearest in the whole space, so they may appear anywhere in the
+  three axes you chose. With a cloud restricted to one artist, this shows "which moments of this
+  artist sound like this".
+- **Follow playhead** keeps the camera centred on the playing moment.
+- The playing moment is a white dot with a fading tail.
+- Diamonds mark the passages found by [Similar passages](#similar-passages): white for the
+  source, song colours for the matches.
+
+### State map
+
+**State map** draws the sound states as circles: each sits at the average position of its
+segments, and its size shows how much of the library's time it covers. **Links** connects each
+state to the states it most often moves on to (bright end = destination). A ring marks the state
+playing now. Hover a state for a description (for example "loud, bright, percussive", how common it
+is, which songs use it most, where it goes next); click it to hear it, in the playing song if
+the song has it.
+
+### UMAP views
+
+A space fitted with **UMAP** (see [fitting](#spaces-fitting-your-own)) offers three UMAP axes.
+UMAP rearranges the space so that similar moments form clear clumps; it is good for seeing groups,
+but distances between clumps and the axes themselves have no meaning. Use components to read
+directions ("louder", "brighter"), UMAP to see groups.
+
+## Library
+
+All songs of the current space, searchable by title, artist, album or path.
+
+- **Select** songs (Ctrl/Shift for several) to draw their paths in the 3D view.
+- **Double-click** to play.
+- The playing song is in bold; selected songs show their colour.
+
+## Components
+
+What the current space's 16 components are made of.
+
+- **Top**: for each component, the share of each measure in it (stacked bars). A component mostly
+  made of harmony follows chords and key; one made of spectrum and timbre follows instrumentation.
+- **Bottom**: how each component correlates with the single measures (red = rises with it,
+  blue = falls). This names components: one strongly red on loudness is a loudness axis.
+- **Hover** a component for details; **click** it to put it on X, Y or Z.
+
+## Song
+
+The playing song (or, when nothing plays, the first selected one), seen from inside.
+
+- **Self-similarity matrix** (left): both axes are time; a bright point at (x, y) means the
+  moments x and y sound alike. Repeated sections show as bright squares and diagonal stripes
+  parallel to the main diagonal.
+- **Spectrogram**: frequency content over time. By default from the stored analysis (one column
+  per beat, instant); **Detailed spectrogram** decodes the audio for full resolution.
+  **3D surface** opens it as a landscape you can orbit, following the playhead.
+- **State strip**: the sound state of every moment, in the state colours.
+- **Novelty**: how much the sound changes around each moment. Its peaks, marked by dashed orange
+  lines across all strips, are the boundaries between sections. **Section scale** (default 10 s)
+  sets how long a passage must be to count as a section: smaller finds more, shorter sections.
+- Every view follows the playhead; **click** anywhere to play from that moment.
+
+## Across songs
+
+Three tabs, for comparing across the library.
+
+### Similar passages
+
+The passages (about four beats long) anywhere in the library that sound most like the moment
+playing now, with their song, time and distance (smaller = closer).
+
+- **Follow playback** searches again as the song plays (every 2 s of play). **Search here** searches
+  once, for the moment playing now.
+- **Show** sets how many matches, **Max per song** how many from one song, **Same song too**
+  includes the source song itself (at least 8 s away from the source).
+- **Click** a match to hear it. This pauses following, so the list stays.
+- **A/B** (key **B**) switches between the source and the selected match at the same offset: if
+  you are 3 s into the match, it plays the source 3 s after its start, and back. **Back to source**
+  returns to where you searched from.
+- **Compare the two songs** opens the source song and the match's song in *Compare two songs*.
+- **Save playlist…** saves the source and its matches as a playlist (see
+  [Saving](#saving-images-and-playlists)).
+
+### Compare two songs
+
+Choose songs **A** and **B** (**A = playing** puts the playing song in A, **⇄** swaps them). The
+image shows how alike every moment of A (horizontal) is to every moment of B (vertical): bright
+diagonal streaks are passages the two songs share.
+
+The cyan line is the **alignment**: the best way to walk through both songs together, matching
+each moment of A with a moment of B. A straight diagonal means the songs unfold alike; steps and
+bends show where one lingers or skips. If one recording is much longer (a song against a whole
+album in one file), the shorter one is searched for inside the longer one.
+
+- Playhead lines follow whichever song is playing; a dashed line marks the matching moment of the
+  other song. **Jump to aligned** (key **J**) plays it.
+- **Click** plays A at that time, **Ctrl+click** plays B.
+- The caption gives the alignment cost. Most pairs of songs score between 0.8 and 1, whether
+  or not they are by the same artist; a clearly lower cost means the two share passages (a cover,
+  a remix, a reprise).
+
+### Similar songs
+
+Songs that use the same sound states as the playing (or first selected) song, in about the same
+proportions, whatever their order or tempo. *Similarity* is 100 % for identical usage.
+
+**Play** (or double-click) plays a song while keeping the list; **Show both in 3D** selects the
+pair; **Compare the two songs** opens them in *Compare two songs*; **Save playlist…** saves the
+list.
+
+## States
+
+The current space's sound states, library-wide.
+
+- **Usage** (left): rows are songs (the selected and playing ones, or all of them), columns are
+  states, most used first; brighter cells mean more of the song's time in that state. The strip on
+  top shows the state colours. **Click** a cell to hear that state in that song.
+- **Transitions** (right): row = from, column = to; brighter means that state more often moves on
+  to that one (staying in the same state is left out). For the whole library or just the playing
+  song. **Click** a cell to hear a moment where one state turns into the other.
+- **Hover** anything for a description of the states involved.
+
+## The player
+
+The bar at the bottom: play/pause (**Space**), position slider, time, volume, and the playing
+song. Every view that shows time can start playback by clicking.
+
+## Spaces: fitting your own
+
+**Spaces → Fit a space…** builds a new space or refits an existing one (pick its name).
+
+| Option | What it does |
+|---|---|
+| Measures | Which aspects of the sound count. Vector measures: spectral shape, harmony, timbre. Dynamics and texture: the eight single measures. |
+| Components | How many components to keep (default 16). More keeps finer detail; the 3D view shows three at a time anyway. |
+| State model | **k-means**: fast. **Gaussian mixture**: softer, and gives each moment a confidence. **Hidden Markov model**: like the Gaussian mixture, but a moment tends to stay in the same state as the previous one, so state timelines are smoother and less flickery. |
+| States | Size of the sound vocabulary (default 64). **Suggest…** compares several sizes on this space and proposes one. |
+| Stay probability | Hidden Markov model only (default 0.9): how strongly states persist from beat to beat. Higher = longer, steadier states. |
+| UMAP | Also compute a 3D UMAP view (slower; for display only). |
+| Silence | Loudness below which a segment counts as silence (default −50 dB). |
+
+Ideas: *harmony + timbre* ("same chords on the same instruments"), *timbre + dynamics* (sound
+texture without harmony), *harmony* alone with a hidden Markov model (smooth chord-colour
+timelines).
+
+**Spaces → Refit all spaces** refits every space with its own settings; **Delete current space**
+removes one (the standard spaces come back on the next update).
+
+## Keeping the library up to date
+
+**Library → Update library** (Ctrl+U) scans the music folders again, analyses new and changed
+files, forgets removed ones, and refits the spaces that no longer match the analysed songs. The
+status bar says when an update is due. **Library → Music folders…** adds or removes folders.
+**Library → Retry failed files** tries the files that could not be decoded again.
+
+## Saving images and playlists
+
+- **View → Save 3D view as image…** (Ctrl+Shift+S) saves the 3D view as PNG or JPEG, at its
+  current size.
+- **Save playlist…** in *Similar passages* writes an M3U playlist of the source and its matches.
+  Each entry carries start and stop times (20 s from just before the passage), which VLC honours,
+  so VLC plays only the passages; other players play the whole songs.
+- **Save playlist…** in *Similar songs* writes the song and the similar ones.
+
+## Keyboard shortcuts
+
+| Key | Action |
+|---|---|
+| Space | play / pause |
+| B | A/B between source and match (Similar passages) |
+| J | jump to the aligned moment of the other song (Compare two songs) |
+| Ctrl+1 … Ctrl+6 | layouts |
+| Ctrl+U | update library |
+| Ctrl+Shift+S | save 3D view as image |
+| Ctrl+Q | quit |
+
+## Things to try
+
+- Select every song of one album and colour by **Track**: do the songs share a region, or does
+  each have its own?
+- Play a song with **Similar sounds** on, and the cloud restricted to one artist.
+- Turn on the **State map**, colour by **Sound state**, and follow a song's ring hopping from
+  state to state.
+- In the **harmony** space, compare two cover versions of the same song in *Compare two songs*;
+  then do the same in the **timbre** space.
+- Open *Inside a song* (Ctrl+3) and change **Section scale** to see the structure at different
+  sizes.

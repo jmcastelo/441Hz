@@ -450,7 +450,7 @@ class CompareTab(QWidget):
         kind = "B found inside A" if al.subsequence and da > db else \
             "A found inside B" if al.subsequence else "whole songs aligned"
         a, b = self._pair()
-        same = "the same song" if a == b else f"alignment cost {al.distance:.2f} (1 = typical, lower = closer)"
+        same = "the same song" if a == b else f"alignment cost {al.distance:.2f} (most pairs 0.8–1; clearly lower = shared passages)"
         self.info.setText(f"{kind} · {same}")
         self._move_playhead(self.state.position)
 

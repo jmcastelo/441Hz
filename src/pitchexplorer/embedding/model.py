@@ -361,8 +361,7 @@ def fit_states(emb: Embedding, n_states: int = 64, method: str = "kmeans", sampl
     """Cluster the non-silent segments into a shared vocabulary of sound states (in place).
 
     kmeans: fast, hard assignments. gmm: full-covariance Gaussian mixture fitted on a sample;
-    every segment also gets the probability of its state (`state_confidence`). hmm: Gaussian
-    hidden Markov model fitted on runs of consecutive segments; it also learns how likely each
+    every segment also gets the probability of its state (`state_confidence`).
     hmm: "sticky" hidden Markov model: GMM emissions, and each beat stays in the same state with
     probability `p_stay` (else moves to any other). Decoded with Viterbi per run of non-silent
     segments, so timelines don't flicker beat to beat; `state_transitions` holds how often each

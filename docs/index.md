@@ -1,0 +1,26 @@
+# Pitch Explorer documentation
+
+Pitch Explorer is a desktop program for exploring how the songs of a music library sound. It
+analyses every song, places every beat of every song in a shared "sound space", and lets you
+look at songs as paths through that space, listen to them, and find what sounds alike: passages
+across the library, the structure inside a song, songs made of the same sounds.
+
+| Page | For |
+|---|---|
+| [Installing](install.md) | requirements, installation, where data is kept, troubleshooting |
+| [User guide](user-guide.md) | first start, the window, every panel, fitting spaces, shortcuts |
+| [How it works](how-it-works.md) | what is computed, step by step: features, spaces, states, similarity, alignment |
+| [Development notes](GUI_PLAN.md) | architecture, technology choices and the milestones the program was built in |
+
+## In short
+
+1. **Analysis.** Every song is decoded, cut into beats, and each beat described by its spectral
+   shape, harmony, timbre, loudness, brightness, noisiness and rhythmic activity.
+2. **Spaces.** These descriptions are condensed by principal component analysis into a few
+   components per beat, in one space shared by the whole library. Different spaces weigh
+   different aspects (harmony only, timbre only, everything).
+3. **States.** The library's beats are grouped into a vocabulary of typical sounds, so songs become
+   sequences of states that can be compared.
+4. **Views.** A 3D view of the space with song trajectories and the library as a cloud; inside one
+   song (self-similarity, sections, spectrogram); across songs (similar passages, aligned
+   comparison of two songs, similar songs); and the states of the whole library.
