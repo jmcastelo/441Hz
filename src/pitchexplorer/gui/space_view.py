@@ -646,7 +646,7 @@ class SpaceView(QWidget):
             for ar, al in sorted(albums, key=lambda k: (k[0].lower(), k[1].lower())):
                 box.addItem(f"Album: {al}" + (f" – {ar}" if ar else "") + f" ({len(albums[ar, al])})",
                             f"album:{ar}\x1f{al}")
-        i = box.findData(current)
+        i = box.findData(current) if current else -1   # (None would match a separator)
         box.setCurrentIndex(max(i, 0))
         box.blockSignals(False)
 

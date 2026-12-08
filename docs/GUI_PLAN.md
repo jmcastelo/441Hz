@@ -15,6 +15,10 @@ the GUI is a layer on top of it.
   headroom (1M cloud points ≈ 3 ms/frame, 3M ≈ 9 ms on the dev machine). It also renders
   off-screen, which makes screenshot tests possible. The API is still 0.x, so the version is
   pinned in `pyproject.toml` and upgraded deliberately.
+- **QtAds** (`PySide6-QtAds`, Qt Advanced Docking System) for the panels: drag anywhere with drop
+  targets, tabs in any group, floating windows, panels pinned to the window edges (auto-hide),
+  named layouts. Its wheels are built against one exact PySide6 version, so both are pinned
+  together in pyproject.toml (5.1.1.1 ↔ 6.12.0); upgrade them together.
 - **pyqtgraph**: all 2D panels (similarity matrices, timelines, spectrograms, curves) — fast numpy
   drawing with axes, zoom and ROIs for free.
 
@@ -22,12 +26,13 @@ the GUI is a layer on top of it.
 
 ```
 gui/
-  app.py           QApplication + MainWindow: docks panels, owns menus and toolbar
+  app.py           QApplication + MainWindow: panels, player bar, menus and toolbar
+  layout.py        QtAds docking: built-in and saved layouts, session restore
   state.py         AppState (QObject): the single source of truth, broadcast via signals
   player.py        Player: QMediaPlayer wrapper emitting smooth position updates (~30 Hz)
   library_panel.py track list with search; selection = tracks shown in the views
   space_view.py    pygfx 3D view: library cloud, trajectories, playhead, picking
-  transport.py     play/pause, seek slider, time, current track
+  transport.py     play/pause, seek slider, time, current track (fixed bar, not a panel)
   jobs.py          JobRunner: one background job at a time, progress, cooperative cancel
   job_bar.py       status-bar progress, ETA and Cancel
   dialogs.py       music folders, fit a space, failed files
@@ -179,6 +184,16 @@ The *Across songs* dock (tabbed with Components) has three tabs:
 - **Export**: View → Save 3D view as image (Ctrl+Shift+S); "Save playlist…" in Similar passages
   (M3U8 with VLC start/stop times, 20 s per passage) and Similar songs.
 - t-SNE: not added; UMAP has been enough so far.
+
+### After M6 – Panels with QtAds (done)
+Not everything at once, and arranged at will:
+- The 3D view is the fixed centre; Library, Across songs, Components, Song and States are QtAds
+  panels. The player is a fixed bar under the docking area, outside the panel system.
+- View → Layouts (Ctrl+1…6): *Explore* (default: library docked, the rest pinned to the edges),
+  *3D only*, *Inside a song*, *Across songs*, *Sound states*, *Everything*. Pinned panels are tabs on
+  the window edge that slide out when clicked. "Save current layout as…" keeps your own
+  arrangements by name; the arrangement in use is restored on the next start.
+- View → Panels shows or hides each panel.
 
 ## Decided
 - Within-segment standard deviation of the scalar measures: stored (feature version 2).

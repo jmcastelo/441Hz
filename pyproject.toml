@@ -16,7 +16,8 @@ dependencies = [
     "librosa",
     "soundfile",
     "mutagen",
-    "PySide6",
+    "PySide6==6.12.0",    # must match PySide6-QtAds' build exactly
+    "PySide6-QtAds==5.1.1.1",   # docking panels; bump together with PySide6
     "pyqtgraph",
     "pygfx==0.18.*",      # 3D view; young API, bump deliberately
     "rendercanvas",

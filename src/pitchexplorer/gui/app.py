@@ -1,4 +1,5 @@
-"""Main window: docks the panels around the 3D view; menus drive the analysis pipeline."""
+"""Main window: panels docked around the 3D view (see layout.py), the player underneath; menus
+drive the analysis pipeline."""
 
 from __future__ import annotations
 
@@ -6,8 +7,8 @@ import sys
 
 from PySide6.QtCore import QSettings, Qt, QTimer
 from PySide6.QtGui import QKeySequence
-from PySide6.QtWidgets import (QApplication, QComboBox, QDockWidget, QFileDialog, QLabel, QMainWindow, QMessageBox,
-                               QPushButton, QToolBar)
+from PySide6.QtWidgets import (QApplication, QComboBox, QFileDialog, QFrame, QLabel, QMainWindow, QMessageBox,
+                               QPushButton, QToolBar, QVBoxLayout, QWidget)
 
 from ..config import FeatureConfig
 from ..embedding.measures import MEASURES
@@ -15,6 +16,7 @@ from ..project import Project
 from .components_panel import ComponentsPanel
 from .dialogs import FailedFilesDialog, FitDialog, SourcesDialog
 from .job_bar import JobBar
+from .layout import Docking
 from .jobs import JobRunner
 from .library_panel import LibraryPanel
 from .player import Player
@@ -44,44 +46,25 @@ class MainWindow(QMainWindow):
         self.player = Player(self.state, self)
         self.jobs = JobRunner(project, self)
 
+        # Docking area (QtAds) around the 3D view, with the player as a fixed bar underneath.
         self.space = SpaceView(self.state)
-        self.setCentralWidget(self.space)
-
-        library = QDockWidget("Library", self)
-        library.setObjectName("library")
-        library.setWidget(LibraryPanel(self.state))
-        self.addDockWidget(Qt.DockWidgetArea.LeftDockWidgetArea, library)
-
-        components = QDockWidget("Components", self)
-        components.setObjectName("components")
-        components.setWidget(ComponentsPanel(self.state))
-        self.addDockWidget(Qt.DockWidgetArea.RightDockWidgetArea, components)
-
-        across = QDockWidget("Across songs", self)
-        across.setObjectName("across")
-        across.setWidget(AcrossPanel(self.state))
-        self.addDockWidget(Qt.DockWidgetArea.RightDockWidgetArea, across)
-        self.tabifyDockWidget(components, across)
-        across.raise_()
-
-        song = QDockWidget("Song", self)
-        song.setObjectName("song")
-        song.setWidget(SongPanel(self.state))
-        self.addDockWidget(Qt.DockWidgetArea.BottomDockWidgetArea, song)
-
-        states = QDockWidget("States", self)
-        states.setObjectName("states")
-        states.setWidget(StatesPanel(self.state))
-        self.addDockWidget(Qt.DockWidgetArea.BottomDockWidgetArea, states)
-        self.tabifyDockWidget(song, states)
-        song.raise_()
-
-        transport = QDockWidget("Player", self)
-        transport.setObjectName("transport")
-        transport.setWidget(Transport(self.state, self.player))
-        transport.setFeatures(QDockWidget.DockWidgetFeature.DockWidgetMovable)
-        self.addDockWidget(Qt.DockWidgetArea.BottomDockWidgetArea, transport)
-        self.splitDockWidget(song, transport, Qt.Orientation.Vertical)  # player full width, under the song
+        body = QWidget()
+        body_layout = QVBoxLayout(body)
+        body_layout.setContentsMargins(0, 0, 0, 0)
+        body_layout.setSpacing(0)
+        self.docking = Docking(body, self.space, "3D view")
+        self.docking.add("library", "Library", LibraryPanel(self.state))
+        self.docking.add("across", "Across songs", AcrossPanel(self.state))
+        self.docking.add("components", "Components", ComponentsPanel(self.state))
+        self.docking.add("song", "Song", SongPanel(self.state))
+        self.docking.add("states", "States", StatesPanel(self.state))
+        line = QFrame()
+        line.setFrameShape(QFrame.Shape.HLine)
+        line.setFrameShadow(QFrame.Shadow.Sunken)
+        body_layout.addWidget(self.docking.manager, 1)
+        body_layout.addWidget(line)
+        body_layout.addWidget(Transport(self.state, self.player))
+        self.setCentralWidget(body)
 
         toolbar = QToolBar("Space")
         toolbar.setObjectName("space-toolbar")
@@ -119,12 +102,12 @@ class MainWindow(QMainWindow):
         self.delete_action = space_menu.addAction("&Delete current space", self._delete_space)
 
         view_menu = self.menuBar().addMenu("&View")
-        view_menu.addAction(library.toggleViewAction())
-        view_menu.addAction(components.toggleViewAction())
-        view_menu.addAction(across.toggleViewAction())
-        view_menu.addAction(song.toggleViewAction())
-        view_menu.addAction(states.toggleViewAction())
-        view_menu.addAction(transport.toggleViewAction())
+        panels = view_menu.addMenu("&Panels")
+        for action in self.docking.toggle_actions():
+            panels.addAction(action)
+        layouts = view_menu.addMenu("&Layouts")
+        self.addActions(list(self.docking.builtin.values()))
+        layouts.aboutToShow.connect(lambda: self.docking.fill_menu(layouts, self))
         view_menu.addSeparator()
         view_menu.addAction("Reset camera", self.space.home)
         view_menu.addAction("Save 3D view as image…", self._save_image, QKeySequence("Ctrl+Shift+S"))
@@ -281,9 +264,10 @@ class MainWindow(QMainWindow):
         s = QSettings()
         if s.value("geometry"):
             self.restoreGeometry(s.value("geometry"))
-            self.restoreState(s.value("windowState"))
+            self.restoreState(s.value("windowState"))   # toolbar position
         else:
             self.resize(1400, 850)
+        self.docking.restore()
 
     def closeEvent(self, event) -> None:
         if self.jobs.busy:
@@ -296,6 +280,7 @@ class MainWindow(QMainWindow):
         s = QSettings()
         s.setValue("geometry", self.saveGeometry())
         s.setValue("windowState", self.saveState())
+        self.docking.save()
         super().closeEvent(event)
 
 

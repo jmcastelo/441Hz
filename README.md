@@ -30,6 +30,10 @@ and the standard spaces fitted in the background. Later, **Library → Update li
 picks up new, changed and removed files, and **Spaces → Fit a space…** builds a space from any
 combination of measures, with k-means or Gaussian-mixture states and an optional UMAP view.
 
+Panels can be dragged anywhere, stacked as tabs, floated or pinned to a window edge. **View →
+Layouts** (Ctrl+1…6) switches between arrangements for one task at a time (explore, inside a
+song, across songs, sound states, …) and saves your own.
+
 Data (catalog, feature cache, embeddings) lives in `~/.local/share/pitchexplorer`; override
 with `PITCHEXPLORER_DATA`. Changing feature parameters creates a separate cache,
 so nothing is silently mixed.
