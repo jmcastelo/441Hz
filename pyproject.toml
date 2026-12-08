@@ -16,18 +16,17 @@ dependencies = [
     "librosa",
     "soundfile",
     "mutagen",
-    "plotly",
+    "PySide6",
+    "pyqtgraph",
+    "PyOpenGL",
 ]
 
 [project.optional-dependencies]
-gui = ["PySide6", "pyqtgraph", "PyOpenGL"]
 umap = ["umap-learn"]
-notebook = ["jupyterlab", "ipywidgets"]
 dev = ["pytest"]
 
 [project.scripts]
-pitchexplorer = "pitchexplorer.cli:main"
-pex = "pitchexplorer.cli:main"
+pitchexplorer = "pitchexplorer.gui.app:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import sys
 
 from PySide6.QtCore import QSettings, Qt
@@ -12,7 +13,6 @@ from ..config import FeatureConfig
 from ..project import Project
 from .library_panel import LibraryPanel
 from .player import Player
-from .space_view import SpaceView
 from .state import AppState
 from .transport import Transport
 
@@ -24,6 +24,11 @@ class MainWindow(QMainWindow):
         self.state = AppState(project)
         self.player = Player(self.state, self)
 
+        # 3D engine under evaluation: PITCHEXPLORER_3D=gl for the pyqtgraph view, default pygfx.
+        if os.environ.get("PITCHEXPLORER_3D", "gfx") == "gl":
+            from .space_view import SpaceView
+        else:
+            from .space_view_gfx import SpaceViewGfx as SpaceView
         self.space = SpaceView(self.state)
         self.setCentralWidget(self.space)
 
@@ -62,7 +67,7 @@ class MainWindow(QMainWindow):
         names = self.state.project.embeddings()
         if not names:
             self.statusBar().showMessage(
-                "No embeddings yet. Build one with:  pex scan ~/Music  →  pex extract  →  pex fit")
+                "No embeddings yet.")
             return
         last = QSettings().value("embedding", "all")
         self.embeddings.addItems(names)
@@ -96,6 +101,11 @@ class MainWindow(QMainWindow):
         s.setValue("geometry", self.saveGeometry())
         s.setValue("windowState", self.saveState())
         super().closeEvent(event)
+
+
+def main() -> None:
+    """Entry point. Data directory: $PITCHEXPLORER_DATA or ~/.local/share/pitchexplorer."""
+    run()
 
 
 def run(data_dir=None, segmentation: str = "beats") -> None:
