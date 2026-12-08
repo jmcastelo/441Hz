@@ -1,7 +1,11 @@
-"""3D view of the shared space (pygfx on wgpu/Vulkan): library cloud, song trajectories, playhead.
+"""3D view (pygfx on wgpu/Vulkan): library cloud, song trajectories, playhead.
 
-GPU picking: hover a trajectory or the cloud for (track, time); click (without dragging) to play
-from there. 2D panels use pyqtgraph; this is the only pygfx widget.
+Axes: X, Y and Z each come from any source (a scalar measure, a component of any aligned space,
+or a UMAP axis), see `embedding.axes`. The *base* space (toolbar) provides the segment layout,
+states, silence and the similarity used for highlighting.
+
+GPU picking: hover a trajectory or the cloud for (track, time, state, colour value); click
+(without dragging) to play from there. 2D panels use pyqtgraph; this is the only pygfx widget.
 """
 
 from __future__ import annotations
@@ -11,18 +15,29 @@ import time
 import numpy as np
 import pygfx as gfx
 import pyqtgraph as pg
-from PySide6.QtGui import QColor, QCursor
-from PySide6.QtWidgets import (QCheckBox, QComboBox, QHBoxLayout, QLabel, QSpinBox, QToolTip, QVBoxLayout,
-                               QWidget)
+from PySide6.QtCore import QSettings
+from PySide6.QtGui import QAction, QColor, QCursor, QFont
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QHBoxLayout, QLabel, QMenu, QSpinBox, QToolButton, QToolTip,
+                               QVBoxLayout, QWidget)
 from rendercanvas.qt import QRenderWidget
+from sklearn.neighbors import NearestNeighbors
 
 from ..analysis.similarity import smooth as smooth_traj
+from ..embedding.axes import AxisSource, describe, display_coords, values
+from ..embedding.measures import MEASURES, SCALARS
 from .state import AppState
 
 TAIL = 24          # segments in the playhead's fading tail
 CLICK_SLOP = 4.0   # pixels the pointer may move between down and up and still count as a click
 BACKGROUND = "#121216"
-HOME = (6.8, 6.8, 3.8)  # initial camera position; PCs are scaled so PC1 has unit std
+HOME = (6.8, 6.8, 3.8)  # initial camera position; axes are scaled to a spread of about 1
+SIMILAR = 150      # cloud points highlighted as "sounds like now"
+FOLLOW = 0.15      # camera easing per frame when following the playhead
+SILENT_RGBA = (0.35, 0.35, 0.38, 0.5)
+
+COLOR_MODES = [("track", "Track"), ("time", "Time in song"), ("state", "Sound state"),
+               ("confidence", "State confidence (GMM)"), ("speed", "Speed (section changes)")] + \
+              [(f"m:{s}", MEASURES[s].label) for s in SCALARS]
 
 
 def _rgba(color: QColor, alpha: float = 1.0) -> tuple[float, float, float, float]:
@@ -34,50 +49,94 @@ def _fmt_time(seconds: float) -> str:
     return f"{m}:{s:02d}"
 
 
+def state_palette(n: int) -> np.ndarray:
+    """n distinguishable colours (golden-angle hues, alternating lightness), (n, 4) float32."""
+    out = np.empty((max(n, 1), 4), np.float32)
+    for i in range(len(out)):
+        c = QColor.fromHslF((i * 0.618034) % 1.0, 0.75, 0.62 if i % 2 == 0 else 0.48)
+        out[i] = (c.redF(), c.greenF(), c.blueF(), 1.0)
+    return out
+
+
+def _caption(src: AxisSource, mixed_spaces: bool) -> str:
+    """3D axis label: 'PC2', or 'harmony PC1' when axes come from several spaces."""
+    if src.kind == "measure" or not mixed_spaces:
+        return src.short()
+    return f"{src.space} {src.short()}"
+
+
 class SpaceView(QWidget):
     def __init__(self, state: AppState, parent=None):
         super().__init__(parent)
         self.state = state
-        self.scale = 1.0
+        self._xyz: np.ndarray | None = None          # (N, 3) display coordinates of every segment
+        self._sources: list[AxisSource] = []
         self._traj_cache: dict[int, np.ndarray] = {}
         self._track_objs: dict[int, list[gfx.WorldObject]] = {}
         self._cloud_rows = np.zeros(0, dtype=np.int64)  # embedding row of every cloud point
-        self._cmap = pg.colormap.get("viridis")
+        self._nn: NearestNeighbors | None = None        # over the cloud rows, in the base space
+        self._similar_row = -1
+        self._speed: np.ndarray | None = None
+        self._ranges: dict[str, tuple[float, float]] = {}
+        self._viridis = pg.colormap.get("viridis")
+        self._plasma = pg.colormap.get("plasma")
         self._down: tuple[float, float] | None = None
         self._frame_times: list[float] = []
 
-        # --- controls ---
-        self.dims = []
-        controls = QHBoxLayout()
-        self.projection = QComboBox()
-        self.projection.addItem("PCA", "pca")
-        self.projection.addItem("UMAP", "umap")
-        self.projection.setToolTip("UMAP is available when the space was fitted with it. Its axes have "
-                                   "no meaning and only nearby distances are reliable.")
-        self.projection.currentIndexChanged.connect(self._on_projection)
-        controls.addWidget(self.projection)
-        for axis, default in zip("XYZ", range(3)):
-            spin = QSpinBox(prefix=f"{axis}: PC", minimum=1, maximum=99, value=default + 1)
-            spin.valueChanged.connect(self._rebuild)
-            controls.addWidget(spin)
-            self.dims.append(spin)
+        # --- controls: axes ---
+        self.axis_boxes: list[QComboBox] = []
+        row1 = QHBoxLayout()
+        for name in "XYZ":
+            row1.addWidget(QLabel(f"{name}:"))
+            box = QComboBox()
+            box.setMinimumContentsLength(22)
+            box.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+            box.currentIndexChanged.connect(self._on_axes_changed)
+            row1.addWidget(box)
+            self.axis_boxes.append(box)
+        self.presets = QToolButton(text="Presets ")
+        self.presets.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        self.presets.setMenu(QMenu(self.presets))
+        self.presets.menu().aboutToShow.connect(self._fill_presets)
+        row1.addWidget(self.presets)
+        row1.addStretch(1)
+        self.fps = QLabel()
+        self.fps.setStyleSheet("color: #888;")
+        row1.addWidget(self.fps)
+
+        # --- controls: appearance ---
+        row2 = QHBoxLayout()
+        row2.addWidget(QLabel("Colour:"))
+        self.color_mode = QComboBox()
+        for key, label in COLOR_MODES:
+            self.color_mode.addItem(label, key)
+        self.color_mode.currentIndexChanged.connect(self._on_colors_changed)
+        row2.addWidget(self.color_mode)
         self.smooth = QSpinBox(prefix="Smoothing: ", minimum=1, maximum=64, value=8)
         self.smooth.setToolTip("Moving average over this many segments")
         self.smooth.valueChanged.connect(self._rebuild)
-        self.color_mode = QComboBox()
-        self.color_mode.addItems(["Colour by track", "Colour by time"])
-        self.color_mode.currentIndexChanged.connect(self._rebuild)
-        self.cloud_check = QCheckBox("Library cloud", checked=True)
+        self.cloud_check = QCheckBox("Cloud", checked=True)
         self.cloud_check.toggled.connect(self._rebuild_cloud)
-        self.cloud_size = QSpinBox(prefix="Cloud: ", suffix=" pts", minimum=1000, maximum=5_000_000,
-                                   singleStep=10_000, value=30_000)
+        self.cloud_size = QSpinBox(suffix=" pts", minimum=1000, maximum=5_000_000, singleStep=10_000, value=30_000)
         self.cloud_size.setKeyboardTracking(False)
         self.cloud_size.valueChanged.connect(self._rebuild_cloud)
-        for w in (self.smooth, self.color_mode, self.cloud_check, self.cloud_size):
-            controls.addWidget(w)
-        controls.addStretch(1)
-        self.variance = QLabel()
-        controls.addWidget(self.variance)
+        self.hide_silence = QCheckBox("Hide silence", checked=True)
+        self.hide_silence.setToolTip("Leave silent segments out of the trajectories")
+        self.hide_silence.toggled.connect(self._rebuild)
+        self.similar_check = QCheckBox("Similar sounds", checked=True)
+        self.similar_check.setToolTip(f"While playing, light up the {SIMILAR} cloud points that sound most "
+                                      "like the current moment (nearest in the full space, wherever they "
+                                      "appear in this projection)")
+        self.similar_check.toggled.connect(lambda _on: self._update_similar(force=True))
+        self.follow = QCheckBox("Follow playhead")
+        self.follow.setToolTip("Keep the camera centred on the playhead while playing")
+        for w in (self.smooth, self.cloud_check, self.cloud_size, self.hide_silence, self.similar_check,
+                  self.follow):
+            row2.addWidget(w)
+        row2.addStretch(1)
+        self.legend = QLabel()
+        self.legend.setStyleSheet("color: #888;")
+        row2.addWidget(self.legend)
 
         # --- 3D scene ---
         self.canvas = QRenderWidget(self, update_mode="ondemand", vsync=True)
@@ -85,7 +144,7 @@ class SpaceView(QWidget):
         self.scene = gfx.Scene()
         self.scene.add(gfx.Background.from_color(BACKGROUND))
         self.camera = gfx.PerspectiveCamera(45, 16 / 9)
-        self.camera.world.reference_up = (0, 0, 1)  # Z (third chosen PC) points up
+        self.camera.world.reference_up = (0, 0, 1)  # Z points up
         self.camera.local.position = HOME           # before the controller: it needs a non-zero distance
         self.camera.look_at((0, 0, 0))
         self.controller = gfx.OrbitController(self.camera, register_events=self.renderer, target=(0, 0, 0))
@@ -99,7 +158,12 @@ class SpaceView(QWidget):
             gfx.Geometry(positions=np.zeros((1, 3), np.float32)),
             gfx.PointsMaterial(size=2.0, color=(0.55, 0.6, 0.7, 0.2), alpha_mode="add",
                                depth_write=False, pick_write=True))
-        self.scene.add(self.cloud)
+        self.similar = gfx.Points(
+            gfx.Geometry(positions=np.full((SIMILAR, 3), np.nan, np.float32)),
+            gfx.PointsMaterial(size=5.0, color=(1.0, 0.95, 0.6, 0.9), alpha_mode="add", depth_write=False,
+                               render_queue=2900))
+        self.similar.visible = False
+        self.scene.add(self.cloud, self.similar)
 
         # Playhead: preallocated buffers, updated in place ~30x per second.
         self.tail = gfx.Line(
@@ -117,19 +181,18 @@ class SpaceView(QWidget):
         self.canvas.request_draw(self._draw)
         self.renderer.add_event_handler(self._on_pointer, "pointer_down", "pointer_up", "pointer_move")
 
-        self.fps = QLabel()
-        self.fps.setStyleSheet("color: #888;")
-        controls.addWidget(self.fps)
-
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.addLayout(controls)
+        layout.setSpacing(2)
+        layout.addLayout(row1)
+        layout.addLayout(row2)
         layout.addWidget(self.canvas, 1)
 
         state.embeddingChanged.connect(self._on_embedding)
         state.selectionChanged.connect(lambda _ids: self._rebuild_tracks())
         state.currentTrackChanged.connect(lambda _tid: self._rebuild_tracks())
         state.positionChanged.connect(self._update_head)
+        state.axisRequested.connect(self.set_axis)
 
     # --- rendering --------------------------------------------------------------------
 
@@ -138,17 +201,192 @@ class SpaceView(QWidget):
         self.renderer.render(self.scene, self.camera)
         self._frame_times.append(time.perf_counter() - t0)
         if len(self._frame_times) >= 30:
-            ms = 1000 * float(np.median(self._frame_times))
-            self.fps.setText(f"  render {ms:.1f} ms")
+            self.fps.setText(f"render {1000 * float(np.median(self._frame_times)):.1f} ms")
             self._frame_times.clear()
 
     def _redraw(self) -> None:
         self.canvas.request_draw()
 
+    def home(self) -> None:
+        """Reset the camera to look at the origin from the default direction."""
+        self.camera.local.position = HOME
+        self.camera.look_at((0, 0, 0))
+        self.controller.target = (0, 0, 0)
+        self._redraw()
+
+    # --- axes -------------------------------------------------------------------------
+
+    def _populate_axes(self) -> None:
+        """Fill the X/Y/Z choosers with every source aligned with the base space."""
+        base = self.state.embedding
+        bold = QFont()
+        bold.setBold(True)
+        entries: list[tuple[str, str | None]] = [("Measures", None)]
+        entries += [(MEASURES[s].label, AxisSource.of_measure(s).key()) for s in SCALARS]
+        for name in self.state.space_names():
+            try:
+                emb = self.state.get_embedding(name)
+            except Exception:
+                continue
+            if not emb.aligned_with(base):
+                entries.append((f"Space '{name}' (out of date: update the library)", None))
+                continue
+            entries.append((f"Space '{name}'", None))
+            for k in range(emb.coords.shape[1]):
+                src = AxisSource.pc(name, k)
+                entries.append((f"{name} · {describe(src, emb)}", src.key()))
+            if emb.umap is not None:
+                entries += [(f"{name} · UMAP {k + 1}", AxisSource.umap(name, k).key()) for k in range(3)]
+        for box in self.axis_boxes:
+            current = box.currentData()
+            box.blockSignals(True)
+            box.clear()
+            for text, key in entries:
+                box.addItem(text, key)
+                if key is None:
+                    item = box.model().item(box.count() - 1)
+                    item.setEnabled(False)
+                    item.setFont(bold)
+            if current is not None and box.findData(current) >= 0:
+                box.setCurrentIndex(box.findData(current))
+            box.blockSignals(False)
+
+    def _select(self, keys: list[str]) -> bool:
+        """Show the given sources on X, Y, Z. Returns False if one is unavailable."""
+        idx = [box.findData(k) for box, k in zip(self.axis_boxes, keys)]
+        if any(i < 0 for i in idx):
+            return False
+        for box, i in zip(self.axis_boxes, idx):
+            box.blockSignals(True)
+            box.setCurrentIndex(i)
+            box.blockSignals(False)
+        self._on_axes_changed()
+        return True
+
+    def set_axis(self, axis: int, key: str) -> None:
+        keys = [b.currentData() for b in self.axis_boxes]
+        keys[axis] = key
+        self._select(keys)
+
+    def _preset_keys(self) -> dict[str, list[str]]:
+        base = self.state.embedding
+        presets = {f"PC1–3 of '{base.name}'": [AxisSource.pc(base.name, k).key() for k in range(3)]}
+        if base.umap is not None:
+            presets[f"UMAP of '{base.name}'"] = [AxisSource.umap(base.name, k).key() for k in range(3)]
+        presets["Loudness · brightness · rhythmic activity"] = [
+            AxisSource.of_measure(m).key() for m in ("loudness", "brightness", "onset")]
+        presets["Harmony · timbre · loudness"] = [
+            AxisSource.pc("harmony", 0).key(), AxisSource.pc("timbre", 0).key(),
+            AxisSource.of_measure("loudness").key()]
+        presets["Harmony PC1–3"] = [AxisSource.pc("harmony", k).key() for k in range(3)]
+        presets["Timbre PC1–3"] = [AxisSource.pc("timbre", k).key() for k in range(3)]
+        return presets
+
+    def _fill_presets(self) -> None:
+        menu = self.presets.menu()
+        menu.clear()
+        if self.state.embedding is None:
+            return
+        for title, keys in self._preset_keys().items():
+            action = QAction(title, menu)
+            action.setEnabled(all(self.axis_boxes[0].findData(k) >= 0 for k in keys))
+            action.triggered.connect(lambda _=False, keys=keys: self._select(keys))
+            menu.addAction(action)
+
+    def _on_axes_changed(self, *_):
+        keys = [b.currentData() for b in self.axis_boxes]
+        if self.state.embedding is None or None in keys:
+            return
+        QSettings().setValue("axes", keys)
+        self._rebuild()
+
+    def _compute_xyz(self) -> None:
+        base = self.state.embedding
+        sources = [AxisSource.from_key(b.currentData()) for b in self.axis_boxes]
+        try:
+            cols = [values(s, self.state.get_embedding, base) for s in sources]
+        except ValueError as exc:
+            self.legend.setText(str(exc))
+            sources = [AxisSource.pc(base.name, k) for k in range(3)]
+            cols = [base.coords[:, k] for k in range(3)]
+        self._sources = sources
+        self._xyz = display_coords(sources, cols, base.silent)
+
+    # --- colours ----------------------------------------------------------------------
+
+    def _mode(self) -> str:
+        return self.color_mode.currentData()
+
+    def _raw_values(self, mode: str) -> np.ndarray | None:
+        """Per-segment values (N,) for continuous colour modes."""
+        emb = self.state.embedding
+        if mode.startswith("m:"):
+            return emb.scalar(mode[2:])
+        if mode == "speed":
+            if self._speed is None:
+                # Distance moved per segment in the full base space (all components).
+                d = np.zeros(emb.n_segments, np.float32)
+                d[1:] = np.linalg.norm(np.diff(emb.coords, axis=0), axis=1)
+                starts = emb.offsets[:-1]
+                d[starts] = d[np.minimum(starts + 1, emb.n_segments - 1)]  # no jump between tracks
+                d[emb.silent] = 0.0
+                self._speed = d
+            return self._speed
+        if mode == "confidence":
+            return emb.state_confidence
+        return None
+
+    def _range(self, mode: str, v: np.ndarray) -> tuple[float, float]:
+        if mode not in self._ranges:
+            audible = v[~self.state.embedding.silent]
+            lo, hi = np.percentile(audible if len(audible) else v, [2, 98])
+            self._ranges[mode] = (float(lo), float(hi) if hi > lo else float(lo) + 1e-6)
+        return self._ranges[mode]
+
+    def _segment_colors(self, rows: slice | np.ndarray, smooth: int = 1) -> np.ndarray | None:
+        """(n, 4) colours of the given rows for the current mode, None for per-track modes."""
+        emb, mode = self.state.embedding, self._mode()
+        if mode == "state":
+            if emb.states is None:
+                return None
+            s = emb.states[rows]
+            out = state_palette(emb.n_states)[np.maximum(s, 0)]
+            out[s < 0] = SILENT_RGBA
+            return out
+        v = self._raw_values(mode)
+        if v is None:
+            return None
+        lo, hi = self._range(mode, v)
+        x = v[rows].astype(np.float64)
+        if smooth > 1:
+            x = smooth_traj(x[:, None], smooth)[:, 0]
+        cmap = self._plasma if mode == "speed" else self._viridis
+        out = cmap.map(np.clip((x - lo) / (hi - lo), 0, 1), mode="float").astype(np.float32)
+        out[emb.silent[rows]] = SILENT_RGBA
+        return out
+
+    def _on_colors_changed(self, *_):
+        mode = self._mode()
+        emb = self.state.embedding
+        if emb is not None:
+            if mode == "confidence" and emb.state_confidence is None:
+                self.legend.setText("No confidence: this space's states are k-means (refit with a GMM)")
+            elif mode.startswith("m:") or mode in ("speed", "confidence"):
+                lo, hi = self._range(mode, self._raw_values(mode))
+                unit = " dB" if mode == "m:loudness" else ""
+                self.legend.setText(f"{self.color_mode.currentText()}: {lo:.3g}{unit} (dark) → {hi:.3g}{unit} (bright)")
+            elif mode == "state":
+                self.legend.setText(f"{emb.n_states} states ({emb.settings.get('state_model', '?')}); "
+                                    "grey = silence")
+            else:
+                self.legend.clear()
+        self._rebuild_cloud()
+        self._rebuild_tracks()
+
     # --- picking ----------------------------------------------------------------------
 
-    def _pick(self, event) -> tuple[int, float] | None:
-        """(track_id, seconds) under the pointer, or None."""
+    def _pick(self, event) -> tuple[int, float, int] | None:
+        """(track_id, seconds, global row) under the pointer, or None."""
         emb = self.state.embedding
         info = getattr(event, "pick_info", None) or {}
         obj, vi = info.get("world_object"), info.get("vertex_index")
@@ -159,14 +397,27 @@ class SpaceView(QWidget):
                 return None
             row = int(self._cloud_rows[vi])
             tid = int(emb.segment_owner(np.array([row]))[0])
-            local = row - emb.rows(tid).start
         else:
             tid = getattr(obj, "track_id", None)
             if tid is None:
                 return None
-            local = int(vi)
-        times = emb.track_times(tid)
-        return tid, float(times[min(local, len(times) - 1)])
+            sl = emb.rows(tid)
+            row = min(sl.start + int(vi), sl.stop - 1)
+        return tid, float(emb.times[row]), row
+
+    def _describe_row(self, row: int) -> str:
+        emb = self.state.embedding
+        parts = []
+        if emb.states is not None:
+            s = int(emb.states[row])
+            parts.append("silence" if s < 0 else f"state {s}")
+        mode = self._mode()
+        v = self._raw_values(mode)
+        if v is not None and mode != "confidence":
+            parts.append(f"{self.color_mode.currentText().lower()} {v[row]:.3g}")
+        if emb.state_confidence is not None:
+            parts.append(f"confidence {emb.state_confidence[row]:.0%}")
+        return " · ".join(parts)
 
     def _on_pointer(self, event) -> None:
         if event.type == "pointer_down" and event.button == 1:
@@ -177,20 +428,17 @@ class SpaceView(QWidget):
             if dx * dx + dy * dy <= CLICK_SLOP ** 2:
                 hit = self._pick(event)
                 if hit is not None:
-                    self.state.request_seek(*hit)
+                    self.state.request_seek(hit[0], hit[1])
         elif event.type == "pointer_move" and not event.buttons:
             hit = self._pick(event)
             if hit is None:
                 QToolTip.hideText()
             else:
-                tid, t = hit
-                QToolTip.showText(QCursor.pos(), f"{self.state.label(tid)}\n{_fmt_time(t)}  (click to play)",
-                                  self.canvas)
+                tid, t, row = hit
+                QToolTip.showText(QCursor.pos(), f"{self.state.label(tid)}\n{_fmt_time(t)} · "
+                                  f"{self._describe_row(row)}\n(click to play)", self.canvas)
 
-    # --- helpers ----------------------------------------------------------------------
-
-    def _dims(self) -> list[int]:
-        return [0, 1, 2] if self._umap() else [s.value() - 1 for s in self.dims]
+    # --- scene building ---------------------------------------------------------------
 
     def _shown_tracks(self) -> list[int]:
         emb = self.state.embedding
@@ -202,80 +450,39 @@ class SpaceView(QWidget):
             ids.append(cur)
         return ids
 
-    def _umap(self) -> bool:
-        return self.projection.currentData() == "umap"
-
-    def _coords(self) -> np.ndarray:
-        """All segment coordinates in the current projection (PCA components or UMAP)."""
-        emb = self.state.embedding
-        return emb.umap if self._umap() else emb.coords
-
     def _trajectory(self, tid: int) -> np.ndarray:
-        """Smoothed, scaled float32 coordinates (n, 3) of a track in the chosen dimensions."""
+        """Smoothed display coordinates (n, 3) of a track; silent segments NaN if hidden."""
         if tid not in self._traj_cache:
-            x = self._coords()[self.state.embedding.rows(tid)][:, self._dims()]
-            self._traj_cache[tid] = (smooth_traj(x, self.smooth.value()) * self.scale).astype(np.float32)
+            rows = self.state.embedding.rows(tid)
+            x = smooth_traj(self._xyz[rows], self.smooth.value()).astype(np.float32)
+            if self.hide_silence.isChecked():
+                x[self.state.embedding.silent[rows]] = np.nan  # NaN breaks the line
+            self._traj_cache[tid] = x
         return self._traj_cache[tid]
 
-    # --- scene building ---------------------------------------------------------------
-
     def _on_embedding(self, emb) -> None:
-        has_umap = emb.umap is not None
-        model = self.projection.model()
-        model.item(1).setEnabled(has_umap)
-        self.projection.blockSignals(True)
-        if not has_umap:
-            self.projection.setCurrentIndex(0)
-        self.projection.blockSignals(False)
-        self._setup_projection()
-
-    def _on_projection(self, *_):
-        self._setup_projection()
-
-    def _setup_projection(self) -> None:
-        emb = self.state.embedding
-        if emb is None:
-            return
-        umap = self._umap()
-        for spin in self.dims:
-            spin.setEnabled(not umap)
-        k = emb.coords.shape[1]
-        reset = any(s.value() > k for s in self.dims)
-        for i, spin in enumerate(self.dims):
-            spin.blockSignals(True)
-            if reset:
-                spin.setValue(i + 1)
-            spin.setMaximum(k)
-            spin.blockSignals(False)
-        # One global scale (not per axis) keeps true proportions; silence is left out of it.
-        ref = self._coords()[~emb.silent, 0] if (~emb.silent).any() else self._coords()[:, 0]
-        if umap:
-            # UMAP puts small islands far away; a robust spread keeps the main mass readable.
-            spread = 1.4826 * float(np.median(np.abs(ref - np.median(ref))))
+        previous = [AxisSource.from_key(b.currentData()) for b in self.axis_boxes]
+        self._speed, self._ranges, self._nn = None, {}, None
+        self._populate_axes()
+        if None in previous:
+            # First load: restore last session's axes, if they still exist.
+            keys = list(QSettings().value("axes") or [])
+        elif all(s.kind in ("pc", "umap") for s in previous) and len({s.space for s in previous}) == 1:
+            # The axes showed one space's components: show the same components of the new base.
+            kind = "umap" if previous[0].kind == "umap" and emb.umap is not None else "pc"
+            keys = [AxisSource(kind, emb.name, s.index).key() for s in previous]
         else:
-            spread = float(ref.std())
-        self.scale = 1.0 / max(spread, 1e-9)
-        self._rebuild()
+            keys = [b.currentData() for b in self.axis_boxes]  # mixed choice: keep it
+        if len(keys) != 3 or not self._select(keys):
+            self._select([AxisSource.pc(emb.name, k).key() for k in range(3)])
+        self._on_colors_changed()
         self.home()
-
-    def home(self) -> None:
-        """Reset the camera to look at the origin from the default direction."""
-        self.camera.local.position = HOME
-        self.camera.look_at((0, 0, 0))
-        self.controller.target = (0, 0, 0)
-        self._redraw()
 
     def _rebuild(self, *_):
         if self.state.embedding is None:
             return
         self._traj_cache.clear()
-        evr = self.state.embedding.explained_variance_ratio
-        d = self._dims()
-        if self._umap():
-            self.variance.setText("UMAP of the top PCs (display only)")
-        else:
-            self.variance.setText("  ".join(f"PC{i + 1} {evr[i]:.0%}" for i in d) +
-                                  f"  (Σ {sum(evr[i] for i in d):.0%})")
+        self._compute_xyz()
         self._rebuild_axes()
         self._rebuild_cloud()
         self._rebuild_tracks()
@@ -283,13 +490,14 @@ class SpaceView(QWidget):
     def _rebuild_axes(self) -> None:
         self.axes.clear()
         length = 4.0
-        names = ["UMAP 1", "UMAP 2", "UMAP 3"] if self._umap() else [f"PC{d + 1}" for d in self._dims()]
-        for i, name in enumerate(names):
+        mixed = len({s.space for s in self._sources if s.kind != "measure"}) > 1 or \
+            any(s.kind == "measure" for s in self._sources)
+        for i, src in enumerate(self._sources):
             end = np.zeros(3, np.float32)
             end[i] = length
             self.axes.add(gfx.Line(gfx.Geometry(positions=np.array([-end, end])),
                                    gfx.LineMaterial(thickness=1, color=(0.5, 0.5, 0.55, 0.6))))
-            label = gfx.Text(text=name, font_size=14, screen_space=True, anchor="bottom-left",
+            label = gfx.Text(text=_caption(src, mixed), font_size=14, screen_space=True, anchor="bottom-left",
                              material=gfx.TextMaterial(color="#aaaab4"))
             label.local.position = end * 1.05
             self.axes.add(label)
@@ -297,41 +505,58 @@ class SpaceView(QWidget):
 
     def _rebuild_cloud(self, *_):
         emb = self.state.embedding
-        if emb is None or not self.cloud_check.isChecked() or emb.silent.all():
-            self.cloud.visible = False
+        self._similar_row = -1
+        if emb is None or self._xyz is None or not self.cloud_check.isChecked() or emb.silent.all():
+            self.cloud.visible = self.similar.visible = False
             self._redraw()
             return
         audible = np.flatnonzero(~emb.silent)  # silence would only add far-away outliers
         n = min(self.cloud_size.value(), len(audible))
         rows = np.sort(np.random.default_rng(0).choice(audible, size=n, replace=False))
-        self._cloud_rows = rows
-        pos = (self._coords()[rows][:, self._dims()] * self.scale).astype(np.float32)
-        self.cloud.geometry = gfx.Geometry(positions=pos)
-        self.cloud.material.color = (0.55, 0.6, 0.7, float(np.clip(3000.0 / n, 0.04, 0.35)))
+        if not np.array_equal(rows, self._cloud_rows) or self._nn is None:
+            self._cloud_rows = rows
+            self._nn = NearestNeighbors().fit(emb.coords[rows])
+        geometry = {"positions": self._xyz[rows]}
+        colors = self._segment_colors(rows)
+        alpha = float(np.clip(3000.0 / n, 0.04, 0.35))
+        if colors is not None:
+            colors[:, 3] = np.minimum(colors[:, 3], alpha * 1.6)
+            geometry["colors"] = colors
+            self.cloud.material.color_mode = "vertex"
+        else:
+            self.cloud.material.color_mode = "uniform"
+            self.cloud.material.color = (0.55, 0.6, 0.7, alpha)
+        self.cloud.geometry = gfx.Geometry(**geometry)
         self.cloud.visible = True
+        self._update_similar(force=True)
         self._redraw()
 
     def _rebuild_tracks(self) -> None:
         self.tracks.clear()
         self._track_objs.clear()
-        if self.state.embedding is None:
+        emb = self.state.embedding
+        if emb is None or self._xyz is None:
             return
-        by_time = self.color_mode.currentIndex() == 1
+        mode = self._mode()
         for tid in self._shown_tracks():
             x = self._trajectory(tid)
             if len(x) < 2:
                 continue
             base = self.state.color(tid)
-            if by_time:
-                colors = self._cmap.map(np.linspace(0, 1, len(x)), mode="float").astype(np.float32)
-                colors[:, 3] = 0.9
+            rows = emb.rows(tid)
+            if mode == "time":
+                colors = self._viridis.map(np.linspace(0, 1, len(x)), mode="float").astype(np.float32)
             else:
-                colors = np.tile(np.float32(_rgba(base, 0.9)), (len(x), 1))
+                colors = self._segment_colors(rows, smooth=self.smooth.value() if mode != "state" else 1)
+                if colors is None:
+                    colors = np.tile(np.float32(_rgba(base)), (len(x), 1))
+            colors[:, 3] = 0.9
             current = tid == self.state.current_track
             line = gfx.Line(gfx.Geometry(positions=x, colors=colors),
                             gfx.LineMaterial(thickness=3.5 if current else 2.5, color_mode="vertex",
                                              aa=True, pick_write=True))
-            ends = gfx.Points(gfx.Geometry(positions=x[[0, -1]],
+            finite = np.flatnonzero(np.isfinite(x[:, 0]))
+            ends = gfx.Points(gfx.Geometry(positions=x[finite[[0, -1]]] if len(finite) else x[[0, -1]],
                                            colors=np.array([_rgba(base), (1, 1, 1, 0.9)], np.float32)),
                               gfx.PointsMarkerMaterial(size=11, color_mode="vertex", marker="circle",
                                                        edge_width=1, edge_color="#000", aa=True))
@@ -340,20 +565,60 @@ class SpaceView(QWidget):
             self._track_objs[tid] = [line, ends]
         self._update_head(self.state.position)
 
-    def _update_head(self, seconds: float) -> None:
+    # --- playback ---------------------------------------------------------------------
+
+    def _current_row(self) -> int:
         emb, tid = self.state.embedding, self.state.current_track
         if emb is None or tid < 0 or tid not in emb:
+            return -1
+        return emb.segment_at(tid, self.state.position)
+
+    def _update_similar(self, force: bool = False) -> None:
+        """Light up the cloud points nearest (in the full base space) to the playing segment."""
+        emb, row = self.state.embedding, self._current_row()
+        show = (self.similar_check.isChecked() and self.cloud.visible and row >= 0 and self._nn is not None
+                and not emb.silent[row])
+        if not show:
+            if self.similar.visible:
+                self.similar.visible = False
+                self._redraw()
+            self._similar_row = -1
+            return
+        if row == self._similar_row and not force:
+            return
+        self._similar_row = row
+        k = min(SIMILAR, len(self._cloud_rows))
+        _, idx = self._nn.kneighbors(emb.coords[row:row + 1], n_neighbors=k)
+        pos = self.similar.geometry.positions
+        pos.data[:] = np.nan
+        pos.data[:k] = self._xyz[self._cloud_rows[idx[0]]]
+        pos.update_full()
+        self.similar.visible = True
+
+    def _update_head(self, seconds: float) -> None:
+        emb, tid = self.state.embedding, self.state.current_track
+        if emb is None or self._xyz is None or tid < 0 or tid not in emb:
             self.head.visible = self.tail.visible = False
+            self._update_similar()
             self._redraw()
             return
         x = self._trajectory(tid)
         i = emb.segment_at(tid, seconds) - emb.rows(tid).start
         seg = x[max(0, i - TAIL):i + 1]
+        head = x[i]
 
-        hp = self.head.geometry.positions
-        hp.data[0] = x[i]
-        hp.update_full()
-        self.head.visible = True
+        if np.isfinite(head).all():
+            hp = self.head.geometry.positions
+            hp.data[0] = head
+            hp.update_full()
+            self.head.visible = True
+            if self.follow.isChecked():
+                target = np.asarray(self.controller.target, dtype=np.float64)
+                step = (head - target) * FOLLOW
+                self.controller.target = tuple(target + step)
+                self.camera.local.position = tuple(np.asarray(self.camera.local.position) + step)
+        else:
+            self.head.visible = False  # inside a hidden silent passage
 
         tp, tc = self.tail.geometry.positions, self.tail.geometry.colors
         tp.data[:] = np.nan                     # NaN vertices are not drawn
@@ -365,4 +630,5 @@ class SpaceView(QWidget):
         tp.update_full()
         tc.update_full()
         self.tail.visible = len(seg) >= 2
+        self._update_similar()
         self._redraw()

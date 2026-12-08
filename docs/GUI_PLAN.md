@@ -31,6 +31,7 @@ gui/
   jobs.py          JobRunner: one background job at a time, progress, cooperative cancel
   job_bar.py       status-bar progress, ETA and Cancel
   dialogs.py       music folders, fit a space, failed files
+  components_panel.py  composition and scalar correlations of the current space's components
   (planned)        similarity_view.py, states_view.py, neighbours_panel.py, ...
 ```
 
@@ -104,20 +105,26 @@ Each milestone is usable on its own and builds on the previous ones.
   spaces fitted in 9 s; a custom harmony+timbre+spectrum space with 32 GMM states and UMAP in
   ~11 s (the very first UMAP run compiles code, ~1 min).*
 
-### M3 – Navigate by sound (next)
-- **Free axes**: each of X, Y, Z independently chooses its source — a scalar measure (loudness,
-  brightness, noisiness, onset) or (space, component), e.g. X = harmony PC1, Y = timbre PC1,
-  Z = loudness. All sources describe the same segments, so trajectories stay aligned.
-- **Readable components**: PCs labelled by what dominates them ("all PC2 · loudness"), in the
-  axis selectors and on the 3D axes; a small panel with each component's composition as bars.
-- "Follow playhead" camera mode.
-- Colour by sound state (or GMM membership confidence), loudness, brightness, onset strength.
-- Trajectory speed (distance between consecutive segments) as line colour or thickness:
-  spikes mark section changes.
-- Highlight the current track's neighbourhood in the cloud.
-- Hide / dim silent segments (needs M2's silence marks).
+### M3 – Navigate by sound (done)
+- **Free axes**: X, Y, Z each choose a scalar measure, a component of any aligned space, or a
+  UMAP axis (`embedding/axes.py`). One space's components share a scale (true proportions);
+  mixed sources are centred and scaled per axis (median/MAD). Presets: PC1–3 of the current
+  space, its UMAP, loudness · brightness · rhythmic activity, harmony · timbre · loudness,
+  harmony PC1–3, timbre PC1–3. Choices persist between sessions; out-of-date spaces are listed
+  but not selectable.
+- **Readable components**: axis choosers show "PC2 · loudness (11%)"; the *Components* dock shows
+  each component's composition per measure and its correlation with the scalar measures; hover
+  for details, click to show a component on X/Y/Z.
+- **Colour by**: track, time, sound state (grey = silence), GMM state confidence, speed (distance
+  per segment in the full space; bright = section changes), or any scalar measure — on the
+  trajectories and the cloud, with the range in the legend.
+- **Similar sounds**: while playing, the 150 cloud points nearest to the current segment in the
+  full space light up, wherever the projection puts them.
+- **Follow playhead** camera; **hide silence** in trajectories; tooltips with state and colour value.
+- Spaces now store the scalar values per segment (`Embedding.scalars`); older spaces get them
+  from the feature cache on load.
 
-### M4 – Inside one song
+### M4 – Inside one song (next)
 - Self-similarity matrix of the current track with a playhead crosshair; click to seek.
 - Novelty curve and detected section boundaries; state timeline strip (the successor of the old
   C++ cluster-button strip), click to seek.

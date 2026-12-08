@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (QApplication, QComboBox, QDockWidget, QLabel, QMa
 from ..config import FeatureConfig
 from ..embedding.measures import MEASURES
 from ..project import Project
+from .components_panel import ComponentsPanel
 from .dialogs import FailedFilesDialog, FitDialog, SourcesDialog
 from .job_bar import JobBar
 from .jobs import JobRunner
@@ -47,6 +48,11 @@ class MainWindow(QMainWindow):
         library.setObjectName("library")
         library.setWidget(LibraryPanel(self.state))
         self.addDockWidget(Qt.DockWidgetArea.LeftDockWidgetArea, library)
+
+        components = QDockWidget("Components", self)
+        components.setObjectName("components")
+        components.setWidget(ComponentsPanel(self.state))
+        self.addDockWidget(Qt.DockWidgetArea.RightDockWidgetArea, components)
 
         transport = QDockWidget("Player", self)
         transport.setObjectName("transport")
@@ -91,6 +97,7 @@ class MainWindow(QMainWindow):
 
         view_menu = self.menuBar().addMenu("&View")
         view_menu.addAction(library.toggleViewAction())
+        view_menu.addAction(components.toggleViewAction())
         view_menu.addAction(transport.toggleViewAction())
         view_menu.addSeparator()
         view_menu.addAction("Reset camera", self.space.home)
@@ -171,6 +178,7 @@ class MainWindow(QMainWindow):
         if QMessageBox.question(self, "Delete space", f"Delete the space '{name}'?") \
                 == QMessageBox.StandardButton.Yes:
             self.project.delete_space(name)
+            self.state.embedding_name = None
             self._after_change()
 
     def _list_spaces(self, select: str | None = None) -> None:
@@ -205,6 +213,7 @@ class MainWindow(QMainWindow):
     def _after_change(self, select: str | None = None) -> None:
         """Reload everything that a job may have changed."""
         self.project.refresh()
+        self.state.invalidate()
         self._list_spaces(select)
         self._refresh_summary()
 

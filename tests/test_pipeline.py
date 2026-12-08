@@ -240,3 +240,38 @@ def test_state_statistics(project):
     rows = t.sum(axis=1)
     assert np.all((np.isclose(rows, 1.0)) | (rows == 0))
     assert similar_songs(emb, ids["low"], k=1)[0][0] == ids["low_copy"]
+
+
+def test_axes_mix_sources(project):
+    from pitchexplorer.embedding.axes import AxisSource, display_coords, values
+
+    base = project.fit("all", STANDARD_SPACES["all"], n_components=8, n_states=6, per_track=100)
+    harmony = project.fit("harmony", ["harmony"], n_states=4)
+    get = {"all": base, "harmony": harmony}.get
+    assert base.aligned_with(harmony)
+    assert base.scalars.shape == (base.n_segments, len(SCALARS))
+
+    srcs = [AxisSource.pc("all", 0), AxisSource.pc("harmony", 0), AxisSource.of_measure("loudness")]
+    cols = [values(s, get, base) for s in srcs]
+    assert np.array_equal(cols[2], base.scalar("loudness"))
+    xyz = display_coords(srcs, cols, base.silent)
+    audible = xyz[~base.silent]
+    assert np.allclose(np.median(audible, axis=0), 0, atol=1e-3)  # mixed sources: each axis centred
+
+    same = [AxisSource.pc("all", k) for k in range(3)]
+    xyz = display_coords(same, [values(s, get, base) for s in same], base.silent)
+    spreads = xyz[~base.silent].std(axis=0)
+    assert spreads[0] == pytest.approx(1.0, rel=1e-3) and spreads[2] < spreads[0]  # proportions kept
+
+    for s in srcs + [AxisSource.umap("all", 1)]:
+        assert AxisSource.from_key(s.key()) == s
+    project.delete_space("harmony")
+
+
+def test_scalars_filled_for_old_embeddings(project):
+    path = project.data_dir / "embeddings" / project.cfg.key / "all.npz"
+    emb = project.load_embedding("all")
+    expected = emb.scalars.copy()
+    emb.scalars = None
+    emb.save(path)
+    assert np.allclose(project.load_embedding("all").scalars, expected)

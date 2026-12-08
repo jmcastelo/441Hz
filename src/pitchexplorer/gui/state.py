@@ -19,6 +19,7 @@ class AppState(QObject):
     currentTrackChanged = Signal(int)      # playing / focused track (-1 for none)
     positionChanged = Signal(float)        # playback position in seconds
     seekRequested = Signal(int, float)     # (track_id, seconds): somebody wants to play this
+    axisRequested = Signal(int, str)       # (axis 0-2, AxisSource key): show this on an axis
 
     def __init__(self, project: Project):
         super().__init__()
@@ -29,11 +30,27 @@ class AppState(QObject):
         self.current_track: int = -1
         self.position: float = 0.0
         self._colors: dict[int, QColor] = {}
+        self._spaces: dict[str, Embedding] = {}
+
+    # --- spaces -----------------------------------------------------------------------
+
+    def space_names(self) -> list[str]:
+        return self.project.embeddings()
+
+    def get_embedding(self, name: str) -> Embedding:
+        """A space, loaded once and kept (axes may borrow components from several spaces)."""
+        if name not in self._spaces:
+            self._spaces[name] = self.project.load_embedding(name)
+        return self._spaces[name]
+
+    def invalidate(self) -> None:
+        """Forget loaded spaces (after a job refitted or deleted them)."""
+        self._spaces.clear()
 
     # --- embedding --------------------------------------------------------------------
 
     def load_embedding(self, name: str) -> None:
-        self.embedding = self.project.load_embedding(name)
+        self.embedding = self.get_embedding(name)
         self.embedding_name = name
         self.selection = [t for t in self.selection if t in self.embedding]
         self.embeddingChanged.emit(self.embedding)

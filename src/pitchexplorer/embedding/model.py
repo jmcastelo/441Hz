@@ -76,6 +76,7 @@ class Embedding:
     state_centers: np.ndarray | None = None     # (n_states, k)
     state_confidence: np.ndarray | None = None  # (N,) GMM membership probability of the state
     umap: np.ndarray | None = None              # (N, 3) display projection
+    scalars: np.ndarray | None = None           # (N, len(SCALARS)) scalar measure values per segment
     _index: dict[int, int] = field(default_factory=dict, repr=False)
 
     def __post_init__(self):
@@ -131,7 +132,18 @@ class Embedding:
 
     # --- persistence ------------------------------------------------------------------
 
-    _OPTIONAL = ("states", "state_centers", "state_confidence", "umap")
+    _OPTIONAL = ("states", "state_centers", "state_confidence", "umap", "scalars")
+
+    def scalar(self, name: str) -> np.ndarray:
+        """Values (N,) of one scalar measure (loudness, brightness, ...) for every segment."""
+        if self.scalars is None:
+            raise ValueError("embedding has no scalar values (fitted before they were stored)")
+        return self.scalars[:, SCALARS.index(name)]
+
+    def aligned_with(self, other: Embedding) -> bool:
+        """Same tracks with the same segments in the same order, so rows correspond one to one."""
+        return (self.n_segments == other.n_segments and np.array_equal(self.track_ids, other.track_ids)
+                and np.array_equal(self.offsets, other.offsets))
 
     def save(self, path: str | Path) -> None:
         path = Path(path)
@@ -229,7 +241,7 @@ def embed_tracks(model: EmbeddingModel, store: FeatureStore, track_ids: Sequence
     """Project every segment; mark silence; correlate components with the scalar measures."""
     groups = tuple(set(required_groups(model.measures)) | {MEASURES[s].source for s in SCALARS})
     k = model.pca.n_components_
-    coords, times, durations, silent, offsets, kept = [], [], [], [], [0], []
+    coords, times, durations, silent, scalars, offsets, kept = [], [], [], [], [], [0], []
     # Running sums for Pearson correlations between components (k) and scalars (S), non-silent rows.
     n, sx, sxx = 0, np.zeros(k), np.zeros(k)
     sy, syy, sxy = np.zeros(len(SCALARS)), np.zeros(len(SCALARS)), np.zeros((k, len(SCALARS)))
@@ -245,9 +257,10 @@ def embed_tracks(model: EmbeddingModel, store: FeatureStore, track_ids: Sequence
             silent.append(quiet)
             offsets.append(offsets[-1] + len(x))
             kept.append(tid)
+            values = np.nan_to_num(np.column_stack([measure_values(feats, s)[:, 0] for s in SCALARS]))
+            scalars.append(values.astype(np.float32))
             a = c[~quiet].astype(np.float64)
-            y = np.nan_to_num(np.column_stack([measure_values(feats, s)[:, 0] for s in SCALARS])[~quiet]
-                              .astype(np.float64))
+            y = values[~quiet].astype(np.float64)
             n += len(a)
             sx += a.sum(0)
             sxx += (a ** 2).sum(0)
@@ -275,6 +288,7 @@ def embed_tracks(model: EmbeddingModel, store: FeatureStore, track_ids: Sequence
         composition=model.composition(),
         scalar_corr=np.clip(cov / sd, -1, 1).astype(np.float32),
         settings={"silence_db": silence_db},
+        scalars=np.vstack(scalars),
     )
 
 

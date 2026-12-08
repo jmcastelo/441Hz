@@ -16,8 +16,10 @@ import json
 from collections.abc import Sequence
 from pathlib import Path
 
+import numpy as np
+
 from .config import FeatureConfig, default_data_dir
-from .embedding.measures import STANDARD_SPACES, check
+from .embedding.measures import MEASURES, SCALARS, STANDARD_SPACES, check, measure_values
 from .embedding.model import (DEFAULT_SILENCE_DB, Embedding, embed_tracks, embedding_dir, fit_model, fit_states,
                               fit_umap, list_embeddings, load_model, save_model, write_info)
 from .features.batch import extract_library
@@ -184,7 +186,13 @@ class Project:
             (d / f"{name}{suffix}").unlink(missing_ok=True)
 
     def load_embedding(self, name: str = "all") -> Embedding:
-        return Embedding.load(embedding_dir(self.data_dir, self.cfg.key) / f"{name}.npz")
+        emb = Embedding.load(embedding_dir(self.data_dir, self.cfg.key) / f"{name}.npz")
+        if emb.scalars is None:  # fitted before scalar values were stored: read them from the cache
+            groups = tuple({MEASURES[s].source for s in SCALARS})
+            emb.scalars = np.vstack([
+                np.column_stack([measure_values(self.store.load(int(t), groups), s)[:, 0] for s in SCALARS])
+                for t in emb.track_ids]).astype(np.float32)
+        return emb
 
     def load_model(self, name: str = "all"):
         return load_model(embedding_dir(self.data_dir, self.cfg.key) / f"{name}.model.pkl")
