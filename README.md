@@ -49,10 +49,11 @@ src/pitchexplorer/
   embedding/     measures and spaces (PCA over any subset of measures, balanced by block),
                  silence marking, component descriptions, k-means/GMM states, UMAP
   analysis/      self/cross-similarity, novelty and sections, trajectory speed, passage search,
-                 DTW alignment of two songs, state histograms/transitions, similar songs
+                 DTW alignment of two songs, state usage/transitions/profiles, similar songs
   gui/           PySide6 desktop explorer: pygfx 3D, pyqtgraph 2D (see docs/GUI_PLAN.md)
   project.py     Project: the GUI's single entry point to the library code
   progress.py    progress callbacks and cooperative cancellation
+  playlist.py    M3U playlists of songs or passages
 docs/GUI_PLAN.md GUI architecture and milestones
 tests/           pytest suite on synthetic audio
 ```

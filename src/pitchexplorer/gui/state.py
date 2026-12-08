@@ -33,6 +33,7 @@ class AppState(QObject):
         self.markers: tuple[int, list[int]] | None = None
         self._colors: dict[int, QColor] = {}
         self._spaces: dict[str, Embedding] = {}
+        self._state_info = None
 
     # --- spaces -----------------------------------------------------------------------
 
@@ -48,6 +49,18 @@ class AppState(QObject):
     def invalidate(self) -> None:
         """Forget loaded spaces (after a job refitted or deleted them)."""
         self._spaces.clear()
+        self._state_info = None
+
+    def state_info(self):
+        """Facts about the current space's sound states (StateInfo), or None if it has none."""
+        emb = self.embedding
+        if emb is None or emb.states is None:
+            return None
+        if self._state_info is None or self._state_info.emb is not emb:
+            from .state_info import StateInfo
+
+            self._state_info = StateInfo(emb)
+        return self._state_info
 
     # --- embedding --------------------------------------------------------------------
 

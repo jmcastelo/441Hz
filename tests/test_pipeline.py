@@ -372,3 +372,38 @@ def test_alignment_recovers_a_time_stretch():
     sub = align(excerpt, np.arange(60) * 0.5, b, tb)
     assert sub.subsequence
     assert sub.path_b[0] == pytest.approx(30.0, abs=2.0) and sub.path_b[-1] == pytest.approx(59.5, abs=2.0)
+
+
+def test_state_tables(project):
+    from pitchexplorer.analysis import (longest_run, run_lengths, state_profiles, state_shares,
+                                        transition_counts, transition_matrix)
+
+    emb = project.load_embedding("all")
+    # Library-wide counts (vectorised) equal the sum of per-song counts.
+    per_song = sum(transition_counts(emb, int(t)) for t in emb.track_ids)
+    assert np.array_equal(transition_counts(emb), per_song)
+    assert np.allclose(transition_matrix(emb).sum(axis=1)[per_song.sum(axis=1) - np.diag(per_song) > 0], 1)
+    shares = state_shares(emb)
+    assert shares.sum() == pytest.approx(1) and (shares >= 0).all()
+    prof = state_profiles(emb, ["loudness", "brightness"])
+    used = shares > 0
+    assert prof.shape == (emb.n_states, 2) and np.all((prof[used] >= 0) & (prof[used] <= 1))
+
+    tid = int(emb.track_ids[0])
+    states, times = emb.track_states(tid), emb.track_times(tid)
+    labels, lengths = run_lengths(states)
+    s = int(labels[np.argmax(np.where(labels >= 0, lengths, -1))])
+    t = longest_run(emb, tid, s)
+    i = int(np.searchsorted(times, t))
+    assert states[i] == s and (i == 0 or states[i - 1] != s)
+    assert longest_run(emb, tid, emb.n_states + 5) is None
+
+
+def test_playlist(tmp_path):
+    from pitchexplorer.playlist import Entry, write_m3u
+
+    write_m3u(tmp_path / "p.m3u8", [Entry("/m/a.flac", "A – Song", 200.0),
+                                    Entry("/m/b.mp3", "B – Other", 180.0, start=30.5, stop=45.5)])
+    text = (tmp_path / "p.m3u8").read_text(encoding="utf-8").splitlines()
+    assert text == ["#EXTM3U", "#EXTINF:200,A – Song", "/m/a.flac", "#EXTINF:15,B – Other",
+                    "#EXTVLCOPT:start-time=30.50", "#EXTVLCOPT:stop-time=45.50", "/m/b.mp3"]

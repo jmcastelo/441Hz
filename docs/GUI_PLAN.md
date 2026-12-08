@@ -35,7 +35,8 @@ gui/
   song_panel.py    inside one song: self-similarity, spectrogram, state strip, novelty, sections
   spectrogram3d.py the song's spectrogram as a pygfx surface
   across_panel.py  across songs: similar passages (A/B), compare two songs (DTW), similar songs
-  (planned)        states_view.py, ...
+  states_panel.py  library-wide states: usage per song, transition matrix
+  state_info.py    StateInfo: per-state shares, profiles, transitions, descriptions (cached in AppState)
 ```
 
 Panels never talk to each other directly. They read from and write to `AppState`, which emits:
@@ -162,11 +163,22 @@ The *Across songs* dock (tabbed with Components) has three tabs:
 - **Similar songs**: songs closest in sound-state usage (Jensen-Shannon distance between state
   histograms, all histograms computed at once); play, show both in 3D, or send to Compare.
 
-### M6 – The library as a whole (next)
-- State view: state centroids as nodes in 3D, edges from the transition matrix.
-- Per-track state histograms; filter the cloud by artist/album/tag.
-- t-SNE as a further display projection if UMAP proves insufficient.
-- Export: screenshot of the 3D view, playlists of similar passages.
+### M6 – The library as a whole (done)
+- **State map** in the 3D view: each sound state a node at the mean position of its segments under
+  the current axes (size = share of the library's time), linked to the states it most often moves
+  on to ("Links", bright end = destination); a ring marks the playing state. Hover a node for a
+  description (in words, e.g. "loud, bright, percussive", from the percentile of each scalar
+  measure; share; songs; stay probability; songs that use it most; next states); click to hear it
+  (in the playing song if it has it, else where it is used most).
+- **States** dock (tabbed with Song): song × state usage heatmap (selected and playing songs, or
+  all), and the state transition matrix (whole library or the playing song), states ordered by
+  use, with the state colours on the edges. Click a usage cell to hear that state in that song, a
+  transition cell to hear one state turn into the other.
+- **Cloud filter**: the cloud (and the similar-sound highlights) from all songs, the selected
+  songs, one artist or one album. Genre is not in the catalog (it would need a rescan).
+- **Export**: View → Save 3D view as image (Ctrl+Shift+S); "Save playlist…" in Similar passages
+  (M3U8 with VLC start/stop times, 20 s per passage) and Similar songs.
+- t-SNE: not added; UMAP has been enough so far.
 
 ## Decided
 - Within-segment standard deviation of the scalar measures: stored (feature version 2).

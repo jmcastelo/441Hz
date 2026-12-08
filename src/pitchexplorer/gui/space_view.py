@@ -76,6 +76,8 @@ class SpaceView(QWidget):
         self._cloud_rows = np.zeros(0, dtype=np.int64)  # embedding row of every cloud point
         self._nn: NearestNeighbors | None = None        # over the cloud rows, in the base space
         self._similar_row = -1
+        self._owner = np.zeros(0, dtype=np.int64)     # track id of every row
+        self._cloud_groups: dict[str, list[int]] = {}
         self._speed: np.ndarray | None = None
         self._ranges: dict[str, tuple[float, float]] = {}
         self._viridis = pg.colormap.get("viridis")
@@ -99,6 +101,17 @@ class SpaceView(QWidget):
         self.presets.setMenu(QMenu(self.presets))
         self.presets.menu().aboutToShow.connect(self._fill_presets)
         row1.addWidget(self.presets)
+        self.state_map = QCheckBox("State map")
+        self.state_map.setToolTip("Draw the sound states as nodes (size = how much of the library they cover, "
+                                  "at the average position of their segments) linked to the states they "
+                                  "most often move on to. Hover a node for a description; click to hear it.")
+        self.state_map.toggled.connect(lambda _on: self._update_state_map())
+        self.links = QSpinBox(prefix="Links: ", minimum=0, maximum=10, value=2)
+        self.links.setToolTip("Draw each state's most frequent transitions to other states "
+                              "(bright end = where it goes)")
+        self.links.valueChanged.connect(lambda _v: self._update_state_map())
+        row1.addWidget(self.state_map)
+        row1.addWidget(self.links)
         row1.addStretch(1)
         self.fps = QLabel()
         self.fps.setStyleSheet("color: #888;")
@@ -120,6 +133,11 @@ class SpaceView(QWidget):
         self.cloud_size = QSpinBox(suffix=" pts", minimum=1000, maximum=5_000_000, singleStep=10_000, value=30_000)
         self.cloud_size.setKeyboardTracking(False)
         self.cloud_size.valueChanged.connect(self._rebuild_cloud)
+        self.cloud_from = QComboBox()
+        self.cloud_from.setToolTip("Which songs make up the cloud (and the similar-sound highlights)")
+        self.cloud_from.setMinimumContentsLength(12)
+        self.cloud_from.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        self.cloud_from.currentIndexChanged.connect(self._rebuild_cloud)
         self.hide_silence = QCheckBox("Hide silence", checked=True)
         self.hide_silence.setToolTip("Leave silent segments out of the trajectories")
         self.hide_silence.toggled.connect(self._rebuild)
@@ -130,7 +148,7 @@ class SpaceView(QWidget):
         self.similar_check.toggled.connect(lambda _on: self._update_similar(force=True))
         self.follow = QCheckBox("Follow playhead")
         self.follow.setToolTip("Keep the camera centred on the playhead while playing")
-        for w in (self.smooth, self.cloud_check, self.cloud_size, self.hide_silence, self.similar_check,
+        for w in (self.smooth, self.cloud_check, self.cloud_size, self.cloud_from, self.hide_silence, self.similar_check,
                   self.follow):
             row2.addWidget(w)
         row2.addStretch(1)
@@ -187,6 +205,25 @@ class SpaceView(QWidget):
         self.markers.visible = False
         self.scene.add(self.markers)
 
+        # State map: nodes, links and a ring around the playing state.
+        self.state_nodes = gfx.Points(
+            gfx.Geometry(positions=np.zeros((1, 3), np.float32), colors=np.zeros((1, 4), np.float32),
+                         sizes=np.ones(1, np.float32)),
+            gfx.PointsMarkerMaterial(marker="circle", color_mode="vertex", size_mode="vertex", edge_width=1.5,
+                                     edge_color="#e8e8f0", alpha_mode="blend", aa=True, pick_write=True,
+                                     render_queue=3020))
+        self.state_links = gfx.Line(
+            gfx.Geometry(positions=np.zeros((2, 3), np.float32), colors=np.zeros((2, 4), np.float32)),
+            gfx.LineSegmentMaterial(thickness=2.5, color_mode="vertex", alpha_mode="blend", aa=True,
+                                    depth_write=False, render_queue=3010))
+        self.state_ring = gfx.Points(
+            gfx.Geometry(positions=np.zeros((1, 3), np.float32)),
+            gfx.PointsMarkerMaterial(marker="ring", size=30, color="#ffffff", edge_width=0, aa=True,
+                                     render_queue=3030))
+        self.state_nodes.visible = self.state_links.visible = self.state_ring.visible = False
+        self.scene.add(self.state_links, self.state_nodes, self.state_ring)
+        self._node_xyz: np.ndarray | None = None
+
         self.canvas.request_draw(self._draw)
         self.renderer.add_event_handler(self._on_pointer, "pointer_down", "pointer_up", "pointer_move")
 
@@ -198,7 +235,7 @@ class SpaceView(QWidget):
         layout.addWidget(self.canvas, 1)
 
         state.embeddingChanged.connect(self._on_embedding)
-        state.selectionChanged.connect(lambda _ids: self._rebuild_tracks())
+        state.selectionChanged.connect(self._on_selection)
         state.currentTrackChanged.connect(lambda _tid: self._rebuild_tracks())
         state.positionChanged.connect(self._update_head)
         state.axisRequested.connect(self.set_axis)
@@ -429,7 +466,28 @@ class SpaceView(QWidget):
             parts.append(f"confidence {emb.state_confidence[row]:.0%}")
         return " · ".join(parts)
 
+    def _node_at(self, event) -> int | None:
+        info = getattr(event, "pick_info", None) or {}
+        if info.get("world_object") is self.state_nodes and info.get("vertex_index") is not None:
+            return int(info["vertex_index"])
+        return None
+
     def _on_pointer(self, event) -> None:
+        node = self._node_at(event) if self.state_nodes.visible else None
+        if node is not None:
+            info = self.state.state_info()
+            if event.type == "pointer_up" and event.button == 1 and self._down is not None:
+                dx, dy = event.x - self._down[0], event.y - self._down[1]
+                self._down = None
+                if dx * dx + dy * dy <= CLICK_SLOP ** 2:
+                    where = info.where_to_hear(node, prefer=self.state.current_track)
+                    if where is not None:
+                        self.state.request_seek(*where)
+                return
+            if event.type == "pointer_move" and not event.buttons:
+                QToolTip.showText(QCursor.pos(), info.describe(node, self.state.label) +
+                                  "\n(click to hear it: in the playing song if it has it)", self.canvas)
+                return
         if event.type == "pointer_down" and event.button == 1:
             self._down = (event.x, event.y)
         elif event.type == "pointer_up" and event.button == 1 and self._down is not None:
@@ -473,6 +531,10 @@ class SpaceView(QWidget):
     def _on_embedding(self, emb) -> None:
         previous = [AxisSource.from_key(b.currentData()) for b in self.axis_boxes]
         self._speed, self._ranges, self._nn = None, {}, None
+        self._owner = np.repeat(emb.track_ids, np.diff(emb.offsets))
+        self._populate_cloud_from(emb)
+        self.state_map.setEnabled(emb.states is not None)
+        self.links.setEnabled(emb.states is not None)
         self._populate_axes()
         if None in previous:
             # First load: restore last session's axes, if they still exist.
@@ -497,6 +559,12 @@ class SpaceView(QWidget):
         self._rebuild_cloud()
         self._rebuild_tracks()
         self._update_markers()
+        self._update_state_map()
+
+    def _on_selection(self, _ids) -> None:
+        if self.cloud_from.currentData() == "selected":
+            self._rebuild_cloud()
+        self._rebuild_tracks()
 
     def _rebuild_axes(self) -> None:
         self.axes.clear()
@@ -521,7 +589,15 @@ class SpaceView(QWidget):
             self.cloud.visible = self.similar.visible = False
             self._redraw()
             return
-        audible = np.flatnonzero(~emb.silent)  # silence would only add far-away outliers
+        keep = ~emb.silent                      # silence would only add far-away outliers
+        chosen = self._cloud_tracks()
+        if chosen is not None:
+            keep &= np.isin(self._owner, chosen)
+        audible = np.flatnonzero(keep)
+        if not len(audible):
+            self.cloud.visible = self.similar.visible = False
+            self._redraw()
+            return
         n = min(self.cloud_size.value(), len(audible))
         rows = np.sort(np.random.default_rng(0).choice(audible, size=n, replace=False))
         if not np.array_equal(rows, self._cloud_rows) or self._nn is None:
@@ -541,6 +617,111 @@ class SpaceView(QWidget):
         self.cloud.visible = True
         self._update_similar(force=True)
         self._redraw()
+
+    def _populate_cloud_from(self, emb) -> None:
+        current = self.cloud_from.currentData()
+        tracks = self.state.project.tracks()
+        artists, albums = {}, {}
+        for t in emb.track_ids:
+            tr = tracks.get(int(t))
+            if tr is None:
+                continue
+            if tr.artist:
+                artists.setdefault(tr.artist, []).append(int(t))
+            if tr.album:
+                albums.setdefault((tr.artist or "", tr.album), []).append(int(t))
+        self._cloud_groups = {"artist:" + a: ids for a, ids in artists.items()}
+        self._cloud_groups.update({f"album:{ar}\x1f{al}": ids for (ar, al), ids in albums.items()})
+        box = self.cloud_from
+        box.blockSignals(True)
+        box.clear()
+        box.addItem("Cloud: all songs", "all")
+        box.addItem("Cloud: selected songs", "selected")
+        if artists:
+            box.insertSeparator(box.count())
+            for a in sorted(artists, key=str.lower):
+                box.addItem(f"Artist: {a} ({len(artists[a])})", "artist:" + a)
+        if albums:
+            box.insertSeparator(box.count())
+            for ar, al in sorted(albums, key=lambda k: (k[0].lower(), k[1].lower())):
+                box.addItem(f"Album: {al}" + (f" – {ar}" if ar else "") + f" ({len(albums[ar, al])})",
+                            f"album:{ar}\x1f{al}")
+        i = box.findData(current)
+        box.setCurrentIndex(max(i, 0))
+        box.blockSignals(False)
+
+    def _cloud_tracks(self) -> list[int] | None:
+        key = self.cloud_from.currentData()
+        if key in (None, "all"):
+            return None
+        if key == "selected":
+            return [t for t in self.state.selection if t in self.state.embedding]
+        return self._cloud_groups.get(key, [])
+
+    # --- state map --------------------------------------------------------------------
+
+    def _update_state_map(self) -> None:
+        info = self.state.state_info() if self.state_map.isChecked() else None
+        if info is None or self._xyz is None:
+            self.state_nodes.visible = self.state_links.visible = self.state_ring.visible = False
+            self._node_xyz = None
+            self._redraw()
+            return
+        emb = self.state.embedding
+        keep = (emb.states >= 0) & np.isfinite(self._xyz).all(axis=1)
+        k = info.n
+        counts = np.bincount(emb.states[keep], minlength=k)
+        xyz = np.zeros((k, 3))
+        for d in range(3):
+            xyz[:, d] = np.bincount(emb.states[keep], weights=self._xyz[keep, d], minlength=k)
+        used = counts > 0
+        xyz[used] /= counts[used, None]
+        xyz[~used] = np.nan
+        self._node_xyz = xyz.astype(np.float32)
+        colors = state_palette(k).copy()
+        colors[:, 3] = 0.85
+        sizes = (6 + 16 * np.sqrt(info.shares / max(info.shares.max(), 1e-9))).astype(np.float32)
+        self.state_nodes.geometry = gfx.Geometry(positions=self._node_xyz, colors=colors, sizes=sizes)
+        self.state_nodes.visible = True
+
+        n_links = self.links.value()
+        segs, cols = [], []
+        for s in range(k):
+            for j, p in info.next_states(s, n_links):
+                if used[s] and used[j]:
+                    segs += [xyz[s], xyz[j]]
+                    a = float(np.clip(0.25 + p, 0.3, 1.0))
+                    cols += [(*colors[s][:3], 0.2), (*colors[j][:3], a)]
+        if segs:
+            self.state_links.geometry = gfx.Geometry(positions=np.array(segs, np.float32),
+                                                     colors=np.array(cols, np.float32))
+        self.state_links.visible = bool(segs)
+        self._update_ring()
+        self._redraw()
+
+    def _update_ring(self) -> None:
+        if self._node_xyz is None:
+            self.state_ring.visible = False
+            return
+        row = self._current_row()
+        s = int(self.state.embedding.states[row]) if row >= 0 else -1
+        if s < 0 or not np.isfinite(self._node_xyz[s]).all():
+            self.state_ring.visible = False
+            return
+        rp = self.state_ring.geometry.positions
+        rp.data[0] = self._node_xyz[s]
+        rp.update_full()
+        self.state_ring.material.size = float(self.state_nodes.geometry.sizes.data[s]) + 10
+        self.state_ring.visible = True
+
+    def save_image(self, path: str) -> bool:
+        """Save what the 3D view shows (at its current size) as an image file."""
+        from PySide6.QtGui import QImage
+
+        self.renderer.render(self.scene, self.camera)
+        rgba = np.ascontiguousarray(self.renderer.snapshot()[:, :, :4])
+        h, w = rgba.shape[:2]
+        return QImage(rgba.data, w, h, 4 * w, QImage.Format.Format_RGBA8888).copy().save(path)
 
     def _rebuild_tracks(self) -> None:
         self.tracks.clear()
@@ -636,6 +817,7 @@ class SpaceView(QWidget):
         if emb is None or self._xyz is None or tid < 0 or tid not in emb:
             self.head.visible = self.tail.visible = False
             self._update_similar()
+            self._update_ring()
             self._redraw()
             return
         x = self._trajectory(tid)
@@ -667,4 +849,5 @@ class SpaceView(QWidget):
         tc.update_full()
         self.tail.visible = len(seg) >= 2
         self._update_similar()
+        self._update_ring()
         self._redraw()

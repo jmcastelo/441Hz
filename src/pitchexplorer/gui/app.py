@@ -6,7 +6,7 @@ import sys
 
 from PySide6.QtCore import QSettings, Qt, QTimer
 from PySide6.QtGui import QKeySequence
-from PySide6.QtWidgets import (QApplication, QComboBox, QDockWidget, QLabel, QMainWindow, QMessageBox,
+from PySide6.QtWidgets import (QApplication, QComboBox, QDockWidget, QFileDialog, QLabel, QMainWindow, QMessageBox,
                                QPushButton, QToolBar)
 
 from ..config import FeatureConfig
@@ -20,6 +20,7 @@ from .library_panel import LibraryPanel
 from .player import Player
 from .across_panel import AcrossPanel
 from .song_panel import SongPanel
+from .states_panel import StatesPanel
 from .space_view import SpaceView
 from .state import AppState
 from .transport import Transport
@@ -68,6 +69,13 @@ class MainWindow(QMainWindow):
         song.setWidget(SongPanel(self.state))
         self.addDockWidget(Qt.DockWidgetArea.BottomDockWidgetArea, song)
 
+        states = QDockWidget("States", self)
+        states.setObjectName("states")
+        states.setWidget(StatesPanel(self.state))
+        self.addDockWidget(Qt.DockWidgetArea.BottomDockWidgetArea, states)
+        self.tabifyDockWidget(song, states)
+        song.raise_()
+
         transport = QDockWidget("Player", self)
         transport.setObjectName("transport")
         transport.setWidget(Transport(self.state, self.player))
@@ -115,9 +123,11 @@ class MainWindow(QMainWindow):
         view_menu.addAction(components.toggleViewAction())
         view_menu.addAction(across.toggleViewAction())
         view_menu.addAction(song.toggleViewAction())
+        view_menu.addAction(states.toggleViewAction())
         view_menu.addAction(transport.toggleViewAction())
         view_menu.addSeparator()
         view_menu.addAction("Reset camera", self.space.home)
+        view_menu.addAction("Save 3D view as image…", self._save_image, QKeySequence("Ctrl+Shift+S"))
         help_menu = self.menuBar().addMenu("&Help")
         help_menu.addAction("About", self._about)
 
@@ -255,6 +265,12 @@ class MainWindow(QMainWindow):
         self._refresh_summary()
 
     # --- window -----------------------------------------------------------------------
+
+    def _save_image(self) -> None:
+        name = f"pitchexplorer {self.state.embedding_name or ''}.png".replace("  ", " ")
+        path, _ = QFileDialog.getSaveFileName(self, "Save 3D view", name, "Images (*.png *.jpg)")
+        if path and not self.space.save_image(path):
+            QMessageBox.warning(self, "Save 3D view", f"Could not write {path}")
 
     def _about(self) -> None:
         QMessageBox.about(self, "About Pitch Explorer",

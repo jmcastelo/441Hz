@@ -18,13 +18,14 @@ import threading
 import numpy as np
 import pyqtgraph as pg
 from PySide6.QtCore import QObject, Qt, QTimer, Signal
-from PySide6.QtWidgets import (QCheckBox, QComboBox, QHBoxLayout, QHeaderView, QLabel, QPushButton, QSpinBox,
-                               QTabWidget, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QFileDialog, QHBoxLayout, QHeaderView, QLabel, QPushButton,
+                               QSpinBox, QTabWidget, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
 
 from ..analysis.align import Alignment, align
 from ..analysis.neighbors import Match, PassageIndex
 from ..analysis.similarity import time_grid
 from ..analysis.states import similar_songs, state_histograms
+from ..playlist import Entry, write_m3u
 from .state import AppState
 
 BG = "#121216"
@@ -65,6 +66,38 @@ def _tree(headers: list[str]) -> QTreeWidget:
     for i in range(1, len(headers)):
         tree.header().setSectionResizeMode(i, QHeaderView.ResizeMode.ResizeToContents)
     return tree
+
+
+PASSAGE_SECONDS = 20.0   # length of a passage in a saved playlist
+
+
+def _song_length(state: AppState, tid: int) -> float:
+    emb = state.embedding
+    last = emb.rows(tid).stop - 1
+    return float(emb.times[last] + emb.durations[last])
+
+
+def _save_playlist(parent: QWidget, state: AppState, suggested: str, items: list[tuple[int, float | None]]) -> None:
+    """Ask for a file and write (track, passage start or None for the whole song) as an M3U playlist."""
+    if not items:
+        return
+    path, _ = QFileDialog.getSaveFileName(parent, "Save playlist", suggested, "Playlists (*.m3u8 *.m3u)")
+    if not path:
+        return
+    tracks = state.project.tracks()
+    entries = []
+    for tid, start in items:
+        tr = tracks.get(tid)
+        if tr is None:
+            continue
+        length = _song_length(state, tid)
+        if start is None:
+            entries.append(Entry(tr.path, tr.label, length))
+        else:
+            begin = max(0.0, start - 2.0)
+            entries.append(Entry(tr.path, f"{tr.label} @ {_fmt_time(start)}", length, begin,
+                                 min(length, begin + PASSAGE_SECONDS)))
+    write_m3u(path, entries)
 
 
 def _hint(text: str) -> QLabel:
@@ -140,8 +173,11 @@ class PassagesTab(QWidget):
         self.back.clicked.connect(lambda: self.source and self.state.request_seek(*self.source))
         self.compare = QPushButton("Compare the two songs")
         self.compare.clicked.connect(self._compare)
+        self.save = QPushButton("Save playlist…")
+        self.save.setToolTip("The source and its matches as an M3U playlist; VLC plays just the passages")
+        self.save.clicked.connect(self._save)
         bottom = QHBoxLayout()
-        for w in (self.ab, self.back, self.compare):
+        for w in (self.ab, self.back, self.compare, self.save):
             bottom.addWidget(w)
         bottom.addStretch(1)
 
@@ -222,6 +258,14 @@ class PassagesTab(QWidget):
         self.ab.setEnabled(has)
         self.compare.setEnabled(has)
         self.back.setEnabled(self.source is not None)
+        self.save.setEnabled(bool(self.matches))
+
+    def _save(self) -> None:
+        if self.source is None:
+            return
+        tid, t = self.source
+        name = f"like {self.state.label(tid)} {_fmt_time(t).replace(':', '.')}.m3u8".replace("/", "-")
+        _save_playlist(self, self.state, name, [self.source] + [(m.track_id, m.time) for m in self.matches])
 
     def _audition(self, item: QTreeWidgetItem) -> None:
         m = self._selected()
@@ -496,8 +540,13 @@ class SongsTab(QWidget):
         self.select.clicked.connect(self._select_both)
         self.compare = QPushButton("Compare the two songs")
         self.compare.clicked.connect(self._compare)
+        self.save = QPushButton("Save playlist…")
+        self.save.setToolTip("This song and the similar ones, as an M3U playlist")
+        self.save.clicked.connect(lambda: self.track >= 0 and _save_playlist(
+            self, self.state, f"like {self.state.label(self.track)}.m3u8".replace("/", "-"),
+            [(self.track, None)] + [(t, None) for t, _ in self.results]))
         bottom = QHBoxLayout()
-        for w in (self.play, self.select, self.compare):
+        for w in (self.play, self.select, self.compare, self.save):
             bottom.addWidget(w)
         bottom.addStretch(1)
 
@@ -556,6 +605,7 @@ class SongsTab(QWidget):
         has = self._selected() is not None
         for b in (self.play, self.select, self.compare):
             b.setEnabled(has)
+        self.save.setEnabled(bool(self.results))
 
     def _play(self) -> None:
         t = self._selected()

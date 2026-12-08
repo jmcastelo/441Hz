@@ -18,22 +18,70 @@ def state_histogram(emb: Embedding, track_id: int, weighted: bool = True) -> np.
     return h / max(h.sum(), 1e-9)
 
 
+def transition_counts(emb: Embedding, track_id: int | None = None) -> np.ndarray:
+    """(K, K) number of changes from state i to state j (self-loops on the diagonal), for one song
+    or the whole library. Transitions into or out of silence (state -1) and across songs are ignored."""
+    n = emb.n_states
+    if track_id is None:
+        s = emb.states
+        a, b = s[:-1], s[1:]
+        ok = (a >= 0) & (b >= 0)
+        ok[emb.offsets[1:-1] - 1] = False          # last segment of a song -> first of the next
+    else:
+        s = emb.track_states(track_id)
+        a, b = s[:-1], s[1:]
+        ok = (a >= 0) & (b >= 0)
+    return np.bincount(a[ok] * n + b[ok], minlength=n * n).reshape(n, n).astype(float)
+
+
 def transition_matrix(emb: Embedding, track_id: int | None = None, self_loops: bool = False) -> np.ndarray:
     """Row-normalised state-transition probabilities, for one song or the whole library.
 
     Transitions into or out of silence (state -1) are ignored.
     """
-    n = emb.n_states
-    t = np.zeros((n, n))
-    track_ids = emb.track_ids if track_id is None else [track_id]
-    for tid in track_ids:
-        s = emb.track_states(tid)
-        a, b = s[:-1], s[1:]
-        ok = (a >= 0) & (b >= 0)
-        np.add.at(t, (a[ok], b[ok]), 1)
+    t = transition_counts(emb, track_id)
     if not self_loops:
         np.fill_diagonal(t, 0)
     return t / np.maximum(t.sum(axis=1, keepdims=True), 1e-9)
+
+
+def state_shares(emb: Embedding) -> np.ndarray:
+    """(K,) fraction of the library's non-silent time spent in each state."""
+    keep = emb.states >= 0
+    h = np.bincount(emb.states[keep], weights=emb.durations[keep], minlength=emb.n_states)
+    return h / max(h.sum(), 1e-9)
+
+
+def state_profiles(emb: Embedding, scalars: list[str]) -> np.ndarray:
+    """(K, len(scalars)): mean of each scalar measure over each state's segments, as a percentile
+    of that measure across the library (0 = lowest, 1 = highest), so measures are comparable."""
+    keep = emb.states >= 0
+    k = emb.n_states
+    out = np.full((k, len(scalars)), np.nan)
+    counts = np.bincount(emb.states[keep], minlength=k)
+    for j, name in enumerate(scalars):
+        v = emb.scalar(name)[keep]
+        rank = np.argsort(np.argsort(v)) / max(len(v) - 1, 1)
+        out[:, j] = np.bincount(emb.states[keep], weights=rank, minlength=k) / np.maximum(counts, 1)
+    out[counts == 0] = np.nan
+    return out
+
+
+def longest_run(emb: Embedding, track_id: int, state: int, then: int | None = None) -> float | None:
+    """Start time (s) of the song's longest stretch in `state`; with `then`, of its longest stretch in
+    `state` that is directly followed by `then` (None if it never happens)."""
+    states = emb.track_states(track_id)
+    times = emb.track_times(track_id)
+    labels, lengths = run_lengths(states)
+    starts = np.concatenate([[0], np.cumsum(lengths)[:-1]])
+    ok = labels == state
+    if then is not None:
+        ok[:-1] &= labels[1:] == then
+        ok[-1] = False
+    if not ok.any():
+        return None
+    i = np.flatnonzero(ok)[np.argmax(lengths[ok])]
+    return float(times[starts[i]])
 
 
 def run_lengths(states: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
