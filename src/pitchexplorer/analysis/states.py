@@ -46,13 +46,33 @@ def run_lengths(states: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     return states[starts], lengths
 
 
-def similar_songs(emb: Embedding, track_id: int, k: int = 10) -> list[tuple[int, float]]:
-    """Songs whose state usage is closest (Jensen-Shannon distance) to `track_id`'s."""
-    ref = state_histogram(emb, track_id)
-    scores = []
-    for tid in emb.track_ids:
-        if tid == track_id:
-            continue
-        scores.append((int(tid), float(jensenshannon(ref, state_histogram(emb, int(tid))))))
-    scores.sort(key=lambda s: s[1])
-    return scores[:k]
+def state_histograms(emb: Embedding, weighted: bool = True) -> np.ndarray:
+    """(n_tracks, n_states): every track's state usage at once (rows in `emb.track_ids` order)."""
+    owner = np.repeat(np.arange(len(emb.track_ids)), np.diff(emb.offsets))
+    keep = emb.states >= 0
+    h = np.zeros((len(emb.track_ids), emb.n_states))
+    np.add.at(h, (owner[keep], emb.states[keep]), emb.durations[keep] if weighted else 1.0)
+    return h / np.maximum(h.sum(axis=1, keepdims=True), 1e-9)
+
+
+def _js(p: np.ndarray, q: np.ndarray) -> np.ndarray:
+    """Jensen-Shannon distance (base 2, in [0, 1]) between p (K,) and each row of q (T, K)."""
+    m = 0.5 * (p[None, :] + q)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        kl_p = np.where(p > 0, p * np.log2(p / m), 0).sum(axis=1)
+        kl_q = np.where(q > 0, q * np.log2(q / m), 0).sum(axis=1)
+    return np.sqrt(np.maximum(0.5 * (kl_p + kl_q), 0))
+
+
+def similar_songs(emb: Embedding, track_id: int, k: int = 10,
+                  histograms: np.ndarray | None = None) -> list[tuple[int, float]]:
+    """Songs whose state usage is closest (Jensen-Shannon distance, 0 = identical) to `track_id`'s.
+
+    Pass `histograms` (from `state_histograms`) to reuse them across queries.
+    """
+    h = state_histograms(emb) if histograms is None else histograms
+    i = int(np.flatnonzero(emb.track_ids == track_id)[0])
+    d = _js(h[i], h)
+    d[i] = np.inf
+    order = np.argsort(d)[:k]
+    return [(int(emb.track_ids[j]), float(d[j])) for j in order if np.isfinite(d[j])]

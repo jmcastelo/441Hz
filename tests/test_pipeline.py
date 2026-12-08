@@ -335,3 +335,40 @@ def test_sticky_decoder_matches_plain_viterbi():
         got_path, got_conf = decode(ll, np.log(p), np.log((1 - p) / (k - 1)))
         assert got_path.tolist() == path
         assert np.allclose(got_conf, post[np.arange(n), path], atol=1e-5)
+
+
+def test_state_histograms_match_single_track(project):
+    from pitchexplorer.analysis import state_histograms
+    from scipy.spatial.distance import jensenshannon
+
+    emb = project.load_embedding("all")
+    h = state_histograms(emb)
+    for i, tid in enumerate(emb.track_ids):
+        assert np.allclose(h[i], state_histogram(emb, int(tid)))
+    ids = ids_by_label(project, emb)
+    best, dist = similar_songs(emb, ids["low"], k=1, histograms=h)[0]
+    j = int(np.flatnonzero(emb.track_ids == best)[0])
+    i = int(np.flatnonzero(emb.track_ids == ids["low"])[0])
+    assert dist == pytest.approx(jensenshannon(h[i], h[j], base=2), abs=1e-6)
+
+
+def test_alignment_recovers_a_time_stretch():
+    from pitchexplorer.analysis import align
+
+    rng = np.random.default_rng(0)
+    # Song A: 6 distinct sections of 20 segments; B: the same sections, each 1.5x longer.
+    sections = rng.normal(size=(6, 8)) * 3
+    a = np.repeat(sections, 20, axis=0) + 0.1 * rng.normal(size=(120, 8))
+    b = np.repeat(sections, 30, axis=0) + 0.1 * rng.normal(size=(180, 8))
+    ta, tb = np.arange(120) * 0.5, np.arange(180) * 0.5
+    al = align(a, ta, b, tb)
+    assert not al.subsequence
+    for k in range(1, 6):  # section starts line up: A at 10k s <-> B at 15k s
+        assert al.b_at(10.0 * k + 5.0) == pytest.approx(15.0 * k + 7.5, abs=3.0)
+    assert al.distance < 0.5
+
+    # A short excerpt (sections 2-3 of B) is found inside B as a subsequence.
+    excerpt = b[60:120] + 0.1 * rng.normal(size=(60, 8))
+    sub = align(excerpt, np.arange(60) * 0.5, b, tb)
+    assert sub.subsequence
+    assert sub.path_b[0] == pytest.approx(30.0, abs=2.0) and sub.path_b[-1] == pytest.approx(59.5, abs=2.0)

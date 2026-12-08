@@ -18,6 +18,7 @@ from .job_bar import JobBar
 from .jobs import JobRunner
 from .library_panel import LibraryPanel
 from .player import Player
+from .across_panel import AcrossPanel
 from .song_panel import SongPanel
 from .space_view import SpaceView
 from .state import AppState
@@ -54,6 +55,13 @@ class MainWindow(QMainWindow):
         components.setObjectName("components")
         components.setWidget(ComponentsPanel(self.state))
         self.addDockWidget(Qt.DockWidgetArea.RightDockWidgetArea, components)
+
+        across = QDockWidget("Across songs", self)
+        across.setObjectName("across")
+        across.setWidget(AcrossPanel(self.state))
+        self.addDockWidget(Qt.DockWidgetArea.RightDockWidgetArea, across)
+        self.tabifyDockWidget(components, across)
+        across.raise_()
 
         song = QDockWidget("Song", self)
         song.setObjectName("song")
@@ -105,6 +113,7 @@ class MainWindow(QMainWindow):
         view_menu = self.menuBar().addMenu("&View")
         view_menu.addAction(library.toggleViewAction())
         view_menu.addAction(components.toggleViewAction())
+        view_menu.addAction(across.toggleViewAction())
         view_menu.addAction(song.toggleViewAction())
         view_menu.addAction(transport.toggleViewAction())
         view_menu.addSeparator()

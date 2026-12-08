@@ -48,8 +48,8 @@ src/pitchexplorer/
                  parallel cancellable batch runner
   embedding/     measures and spaces (PCA over any subset of measures, balanced by block),
                  silence marking, component descriptions, k-means/GMM states, UMAP
-  analysis/      self/cross-similarity, novelty, trajectory speed, passage search,
-                 state histograms/transitions, similar songs
+  analysis/      self/cross-similarity, novelty and sections, trajectory speed, passage search,
+                 DTW alignment of two songs, state histograms/transitions, similar songs
   gui/           PySide6 desktop explorer: pygfx 3D, pyqtgraph 2D (see docs/GUI_PLAN.md)
   project.py     Project: the GUI's single entry point to the library code
   progress.py    progress callbacks and cooperative cancellation

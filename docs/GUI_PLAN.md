@@ -34,7 +34,8 @@ gui/
   components_panel.py  composition and scalar correlations of the current space's components
   song_panel.py    inside one song: self-similarity, spectrogram, state strip, novelty, sections
   spectrogram3d.py the song's spectrogram as a pygfx surface
-  (planned)        similarity_view.py, states_view.py, neighbours_panel.py, ...
+  across_panel.py  across songs: similar passages (A/B), compare two songs (DTW), similar songs
+  (planned)        states_view.py, ...
 ```
 
 Panels never talk to each other directly. They read from and write to `AppState`, which emits:
@@ -144,13 +145,24 @@ view follows the playhead and clicking any of them plays from that moment.
   (12,315 → 4,405 at p = 0.9). Transition probabilities between states are counted from the
   decoded timelines (`Embedding.state_transitions`).
 
-### M5 – Across songs (next)
-- "Similar passages" panel: for the current moment, list the nearest passages in other songs
-  (`PassageIndex`); click to audition, A/B toggle between source and match.
-- Cross-similarity matrix between two chosen tracks, with DTW alignment path.
-- "Similar songs" by state usage.
+### M5 – Across songs (done)
+The *Across songs* dock (tabbed with Components) has three tabs:
+- **Similar passages**: the passages (~4 beats, first 12 components of the current space) closest
+  to the playing moment, anywhere in the library (`PassageIndex`, built in a background thread when
+  a space loads). Follows playback (searching again every 2 s of play), or on
+  demand. Click a match to hear it (this pauses following, so the source stays put); **A/B**
+  (key B) flips between source and match at the same offset; "Back to source". Matches appear in
+  the 3D view as diamonds in their song's colour, the source as a white one
+  (`AppState.markersChanged`).
+- **Compare two songs**: cross-similarity of A and B in the current space, with the DTW alignment
+  path (`analysis/align.py`, librosa DTW in a background thread, cached per pair). When one song is
+  ≥1.8× longer, the shorter is located inside it (subsequence DTW), e.g. a song against an album
+  file. Playhead lines on whichever song plays, a dashed line at the aligned moment of the other;
+  **Jump to aligned** (key J) plays it. Click plays A, Ctrl+click plays B.
+- **Similar songs**: songs closest in sound-state usage (Jensen-Shannon distance between state
+  histograms, all histograms computed at once); play, show both in 3D, or send to Compare.
 
-### M6 – The library as a whole
+### M6 – The library as a whole (next)
 - State view: state centroids as nodes in 3D, edges from the transition matrix.
 - Per-track state histograms; filter the cloud by artist/album/tag.
 - t-SNE as a further display projection if UMAP proves insufficient.

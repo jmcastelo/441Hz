@@ -178,6 +178,15 @@ class SpaceView(QWidget):
         self.tail.visible = self.head.visible = False
         self.scene.add(self.tail, self.head)
 
+        # Similar passages (from the "Across songs" panel): a ring for the source, diamonds for matches.
+        self.markers = gfx.Points(
+            gfx.Geometry(positions=np.zeros((1, 3), np.float32), colors=np.zeros((1, 4), np.float32),
+                         sizes=np.ones(1, np.float32)),
+            gfx.PointsMarkerMaterial(marker="diamond", color_mode="vertex", size_mode="vertex",
+                                     edge_width=1.5, edge_color="#000000", aa=True, render_queue=3050))
+        self.markers.visible = False
+        self.scene.add(self.markers)
+
         self.canvas.request_draw(self._draw)
         self.renderer.add_event_handler(self._on_pointer, "pointer_down", "pointer_up", "pointer_move")
 
@@ -193,6 +202,7 @@ class SpaceView(QWidget):
         state.currentTrackChanged.connect(lambda _tid: self._rebuild_tracks())
         state.positionChanged.connect(self._update_head)
         state.axisRequested.connect(self.set_axis)
+        state.markersChanged.connect(lambda _m: self._update_markers())
 
     # --- rendering --------------------------------------------------------------------
 
@@ -486,6 +496,7 @@ class SpaceView(QWidget):
         self._rebuild_axes()
         self._rebuild_cloud()
         self._rebuild_tracks()
+        self._update_markers()
 
     def _rebuild_axes(self) -> None:
         self.axes.clear()
@@ -564,6 +575,31 @@ class SpaceView(QWidget):
             self.tracks.add(line, ends)
             self._track_objs[tid] = [line, ends]
         self._update_head(self.state.position)
+
+    def _update_markers(self) -> None:
+        """Mark the source passage and its matches (rows of the current space)."""
+        markers, emb = self.state.markers, self.state.embedding
+        if not markers or emb is None or self._xyz is None:
+            self.markers.visible = False
+            self._redraw()
+            return
+        source, matches = markers
+        rows = np.array([source, *matches], dtype=np.int64)
+        rows = rows[(rows >= 0) & (rows < len(self._xyz))]
+        if not len(rows):
+            self.markers.visible = False
+            self._redraw()
+            return
+        owners = emb.segment_owner(rows)
+        colors = np.array([_rgba(self.state.color(int(t))) for t in owners], np.float32)
+        sizes = np.full(len(rows), 13, np.float32)
+        if rows[0] == source:
+            colors[0] = (1, 1, 1, 1)
+            sizes[0] = 18
+        self.markers.geometry = gfx.Geometry(positions=self._xyz[rows].astype(np.float32), colors=colors,
+                                             sizes=sizes)
+        self.markers.visible = True
+        self._redraw()
 
     # --- playback ---------------------------------------------------------------------
 

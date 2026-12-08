@@ -20,6 +20,7 @@ class AppState(QObject):
     positionChanged = Signal(float)        # playback position in seconds
     seekRequested = Signal(int, float)     # (track_id, seconds): somebody wants to play this
     axisRequested = Signal(int, str)       # (axis 0-2, AxisSource key): show this on an axis
+    markersChanged = Signal(object)        # (source row, [match rows]) in the current space, or None
 
     def __init__(self, project: Project):
         super().__init__()
@@ -29,6 +30,7 @@ class AppState(QObject):
         self.selection: list[int] = []
         self.current_track: int = -1
         self.position: float = 0.0
+        self.markers: tuple[int, list[int]] | None = None
         self._colors: dict[int, QColor] = {}
         self._spaces: dict[str, Embedding] = {}
 
@@ -55,6 +57,7 @@ class AppState(QObject):
         self.selection = [t for t in self.selection if t in self.embedding]
         self.embeddingChanged.emit(self.embedding)
         self.selectionChanged.emit(list(self.selection))
+        self.set_markers(None)
 
     # --- tracks -----------------------------------------------------------------------
 
@@ -76,6 +79,11 @@ class AppState(QObject):
 
     def request_seek(self, track_id: int, seconds: float = 0.0) -> None:
         self.seekRequested.emit(int(track_id), float(seconds))
+
+    def set_markers(self, markers: tuple[int, list[int]] | None) -> None:
+        """Passages to point out in the views: a source row and the rows that sound like it."""
+        self.markers = markers
+        self.markersChanged.emit(markers)
 
     # --- presentation -----------------------------------------------------------------
 
