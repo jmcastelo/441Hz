@@ -10,10 +10,11 @@ import os
 import sqlite3
 import time
 from collections.abc import Iterable, Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from .config import AUDIO_EXTENSIONS
+from .progress import Progress, report
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS tracks (
@@ -38,6 +39,10 @@ CREATE TABLE IF NOT EXISTS features (
     updated      REAL NOT NULL,
     PRIMARY KEY (track_id, config_key)
 );
+CREATE TABLE IF NOT EXISTS sources (
+    path     TEXT PRIMARY KEY,           -- a music folder (or single file) the user added
+    added    REAL NOT NULL
+);
 """
 
 
@@ -61,6 +66,12 @@ class ScanResult:
     updated: int = 0
     unchanged: int = 0
     removed: int = 0
+    removed_ids: list[int] = field(default_factory=list)  # tracks dropped (their features are stale)
+    changed_ids: list[int] = field(default_factory=list)  # tracks whose audio changed
+
+    @property
+    def changed(self) -> bool:
+        return bool(self.added or self.updated or self.removed)
 
 
 def iter_audio_files(roots: Iterable[str | Path]) -> Iterator[Path]:
@@ -74,6 +85,10 @@ def iter_audio_files(roots: Iterable[str | Path]) -> Iterator[Path]:
             for name in filenames:
                 if Path(name).suffix.lower() in AUDIO_EXTENSIONS:
                     yield (Path(dirpath) / name).resolve()
+
+
+def _under(path: str, root: str) -> bool:
+    return path == root or path.startswith(root.rstrip("/") + "/")
 
 
 def read_tags(path: Path) -> tuple[str | None, str | None, str | None]:
@@ -97,8 +112,10 @@ class Library:
     def __init__(self, data_dir: str | Path):
         self.data_dir = Path(data_dir).expanduser()
         self.data_dir.mkdir(parents=True, exist_ok=True)
-        self.db = sqlite3.connect(self.data_dir / "library.sqlite")
+        self.db = sqlite3.connect(self.data_dir / "library.sqlite", timeout=30)
         self.db.row_factory = sqlite3.Row
+        # WAL: the GUI keeps reading while a background job writes (each thread has its own connection).
+        self.db.execute("PRAGMA journal_mode = WAL")
         self.db.execute("PRAGMA foreign_keys = ON")
         self.db.executescript(SCHEMA)
 
@@ -107,12 +124,15 @@ class Library:
 
     # --- scanning -------------------------------------------------------------------
 
-    def scan(self, roots: Iterable[str | Path], prune: bool = False) -> ScanResult:
+    def scan(self, roots: Iterable[str | Path], prune: bool = False,
+             progress: Progress | None = None) -> ScanResult:
         """Add new files and refresh modified ones. With `prune`, drop tracks whose file is gone."""
         result = ScanResult()
         now = time.time()
         with self.db:
-            for path in iter_audio_files(roots):
+            for n, path in enumerate(iter_audio_files(roots), 1):
+                if n % 50 == 0:
+                    report(progress, "Scanning", n, 0)
                 stat = path.stat()
                 row = self.db.execute(
                     "SELECT id, size, mtime FROM tracks WHERE path = ?", (str(path),)
@@ -129,6 +149,7 @@ class Library:
                     # The audio changed, so any cached features are stale.
                     self.db.execute("DELETE FROM features WHERE track_id = ?", (row["id"],))
                     result.updated += 1
+                    result.changed_ids.append(row["id"])
                 else:
                     self.db.execute(
                         "INSERT INTO tracks (path, size, mtime, title, artist, album, added) "
@@ -141,7 +162,37 @@ class Library:
                     if not Path(row["path"]).exists():
                         self.db.execute("DELETE FROM tracks WHERE id = ?", (row["id"],))
                         result.removed += 1
+                        result.removed_ids.append(row["id"])
         return result
+
+    # --- music folders --------------------------------------------------------------
+
+    def sources(self) -> list[str]:
+        return [r[0] for r in self.db.execute("SELECT path FROM sources ORDER BY path")]
+
+    def add_source(self, path: str | Path) -> str:
+        path = str(Path(path).expanduser().resolve())
+        with self.db:
+            self.db.execute("INSERT OR IGNORE INTO sources (path, added) VALUES (?, ?)", (path, time.time()))
+        return path
+
+    def remove_source(self, path: str | Path) -> list[int]:
+        """Forget a music folder and the tracks only it contained. Returns the removed track ids."""
+        path = str(path)
+        with self.db:
+            self.db.execute("DELETE FROM sources WHERE path = ?", (path,))
+            others = self.sources()
+            removed = []
+            for row in self.db.execute("SELECT id, path FROM tracks").fetchall():
+                p = row["path"]
+                if _under(p, path) and not any(_under(p, o) for o in others):
+                    removed.append(row["id"])
+            self.db.executemany("DELETE FROM tracks WHERE id = ?", [(i,) for i in removed])
+        return removed
+
+    def scan_sources(self, progress: Progress | None = None) -> ScanResult:
+        """Rescan every music folder: add new files, refresh changed ones, drop missing ones."""
+        return self.scan(self.sources(), prune=True, progress=progress)
 
     # --- queries --------------------------------------------------------------------
 

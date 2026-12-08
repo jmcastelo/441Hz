@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from ..audio import load_audio
 from ..config import FeatureConfig
 from ..library import Library, Track
+from ..progress import Cancelled
 from .extract import extract_features
 from .store import FeatureStore
 
@@ -57,6 +58,8 @@ def extract_library(
     """Extract features for every track that lacks them. Returns (n_ok, n_errors).
 
     Safe to interrupt: finished tracks are recorded immediately, so a re-run resumes.
+    `progress` may raise `Cancelled`: queued tracks are dropped, the few in flight finish
+    (their results are discarded and they are redone next time), and Cancelled propagates.
     """
     todo = tracks if tracks is not None else library.pending(cfg.key, retry_errors=retry_errors)
     if limit is not None:
@@ -83,9 +86,8 @@ def extract_library(
                     library.record_features(out.track_id, cfg.key, status="error", error=out.error)
                 if progress:
                     progress(done, len(todo), by_id[out.track_id], out)
-        except KeyboardInterrupt:
-            for fut in futures:
-                fut.cancel()
+        except (KeyboardInterrupt, Cancelled):
+            pool.shutdown(wait=True, cancel_futures=True)
             raise
     return n_ok, n_err
 

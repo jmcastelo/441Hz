@@ -14,7 +14,7 @@ AUDIO_EXTENSIONS = {".mp3", ".flac", ".wav", ".ogg", ".opus", ".m4a", ".aac", ".
 def default_data_dir() -> Path:
     """Directory holding the catalog, cached features and fitted models.
 
-    Override with the PITCHEXPLORER_DATA environment variable or the CLI's --data option.
+    Override with the PITCHEXPLORER_DATA environment variable.
     """
     env = os.environ.get("PITCHEXPLORER_DATA")
     if env:
@@ -44,6 +44,9 @@ class FeatureConfig:
     segment_seconds: float = 0.5
     # Beats shorter than this are merged with the next one (very fast tempo estimates).
     min_segment_seconds: float = 0.2
+    # Bump when the extracted feature set changes, so old caches are never mixed in.
+    # 2: within-segment standard deviation of the scalar measures.
+    version: int = 2
 
     @property
     def key(self) -> str:

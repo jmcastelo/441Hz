@@ -1,35 +1,41 @@
-"""A shared low-dimensional space for every segment of every song.
+"""Shared low-dimensional spaces for every segment of every song.
 
-Fitting is out-of-core so it scales to large libraries: a sample of segments from each
-track is streamed in batches through a StandardScaler and an IncrementalPCA. All segments
-are then projected and stored as one `Embedding`, which is what analyses and plots use.
+A space is defined by a set of measures (see `measures.py`). Fitting is out-of-core so it scales
+to large libraries: a sample of non-silent segments from each track is streamed through a
+StandardScaler and an IncrementalPCA. All segments are then projected and stored as one
+`Embedding`, together with which segments are silent, what each component is made of, sound
+states (k-means or GMM) and optionally a 3D UMAP projection for display.
 """
 
 from __future__ import annotations
 
 import json
 import pickle
-from collections.abc import Callable, Sequence
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
 import numpy as np
 from sklearn.cluster import MiniBatchKMeans
 from sklearn.decomposition import IncrementalPCA
+from sklearn.mixture import GaussianMixture
 from sklearn.preprocessing import StandardScaler
 
 from ..features.store import FeatureStore
-from .views import VIEWS, required_groups, view_matrix, view_weights
+from ..progress import Progress, report
+from .measures import (MEASURES, SCALARS, check, column_measures, loudness_db, measure_values,
+                       required_groups, space_matrix, space_weights)
 
-Progress = Callable[[str, int, int], None]  # (stage, done, total)
+DEFAULT_SILENCE_DB = -50.0  # segments quieter than this are silence (music sits around -20 dB)
 
 
 @dataclass
 class EmbeddingModel:
-    view: str
+    measures: tuple[str, ...]
     scaler: StandardScaler
     weights: np.ndarray
     pca: IncrementalPCA
+    columns: np.ndarray  # measure index (into `measures`) of every input column
 
     def transform(self, x: np.ndarray) -> np.ndarray:
         return self.pca.transform(self.scaler.transform(x) * self.weights).astype(np.float32)
@@ -38,31 +44,51 @@ class EmbeddingModel:
     def explained_variance_ratio(self) -> np.ndarray:
         return self.pca.explained_variance_ratio_
 
+    def composition(self) -> np.ndarray:
+        """(k, n_measures): share of each component's squared loadings per measure (rows sum to 1)."""
+        sq = self.pca.components_ ** 2
+        out = np.zeros((sq.shape[0], len(self.measures)))
+        for i in range(len(self.measures)):
+            out[:, i] = sq[:, self.columns == i].sum(axis=1)
+        return (out / out.sum(axis=1, keepdims=True)).astype(np.float32)
+
 
 @dataclass
 class Embedding:
-    """Coordinates of all segments of all embedded tracks, concatenated.
+    """Coordinates of all segments of all embedded tracks in one space, concatenated.
 
     Segments of track `track_ids[i]` are rows `offsets[i]:offsets[i+1]`.
     """
 
-    view: str
+    name: str
+    measures: tuple[str, ...]
     coords: np.ndarray            # (N, k) float32
     track_ids: np.ndarray         # (T,) int64
     offsets: np.ndarray           # (T + 1,) int64
     times: np.ndarray             # (N,) segment start times (s)
     durations: np.ndarray         # (N,) segment durations (s)
     explained_variance_ratio: np.ndarray
-    states: np.ndarray | None = None       # (N,) cluster label per segment
-    state_centers: np.ndarray | None = None
+    silent: np.ndarray            # (N,) bool: excluded from fitting, states and passage search
+    composition: np.ndarray       # (k, len(measures)) share of each component per measure
+    scalar_corr: np.ndarray       # (k, len(SCALARS)) correlation of each component with each scalar
+    settings: dict = field(default_factory=dict)
+    states: np.ndarray | None = None            # (N,) int32 state per segment, -1 for silent
+    state_centers: np.ndarray | None = None     # (n_states, k)
+    state_confidence: np.ndarray | None = None  # (N,) GMM membership probability of the state
+    umap: np.ndarray | None = None              # (N, 3) display projection
     _index: dict[int, int] = field(default_factory=dict, repr=False)
 
     def __post_init__(self):
+        self.measures = tuple(self.measures)
         self._index = {int(t): i for i, t in enumerate(self.track_ids)}
 
     @property
     def n_segments(self) -> int:
         return len(self.coords)
+
+    @property
+    def n_states(self) -> int:
+        return 0 if self.state_centers is None else len(self.state_centers)
 
     def __contains__(self, track_id: int) -> bool:
         return int(track_id) in self._index
@@ -92,134 +118,261 @@ class Embedding:
         local = np.searchsorted(self.times[sl], time, side="right") - 1
         return sl.start + int(np.clip(local, 0, sl.stop - sl.start - 1))
 
+    def component_label(self, k: int) -> str:
+        """Short description of component k, e.g. 'loudness' or 'harmony + timbre'."""
+        corr = self.scalar_corr[k]
+        j = int(np.argmax(np.abs(corr)))
+        if abs(corr[j]) >= 0.6:
+            return MEASURES[SCALARS[j]].label.split(" (")[0].lower()
+        shares = self.composition[k]
+        order = np.argsort(-shares)
+        top = [self.measures[i] for i in order[:2] if shares[i] >= 0.25]
+        return " + ".join(top) if top else "mixed"
+
     # --- persistence ------------------------------------------------------------------
+
+    _OPTIONAL = ("states", "state_centers", "state_confidence", "umap")
 
     def save(self, path: str | Path) -> None:
         path = Path(path)
         path.parent.mkdir(parents=True, exist_ok=True)
-        extra = {}
-        if self.states is not None:
-            extra = {"states": self.states, "state_centers": self.state_centers}
+        extra = {k: getattr(self, k) for k in self._OPTIONAL if getattr(self, k) is not None}
         tmp = path.with_suffix(".tmp.npz")
-        np.savez(tmp, view=np.array(self.view), coords=self.coords, track_ids=self.track_ids,
-                 offsets=self.offsets, times=self.times, durations=self.durations,
-                 explained_variance_ratio=self.explained_variance_ratio, **extra)
+        np.savez(tmp, name=np.array(self.name), measures=np.array(json.dumps(self.measures)),
+                 settings=np.array(json.dumps(self.settings)), coords=self.coords,
+                 track_ids=self.track_ids, offsets=self.offsets, times=self.times,
+                 durations=self.durations, explained_variance_ratio=self.explained_variance_ratio,
+                 silent=self.silent, composition=self.composition, scalar_corr=self.scalar_corr,
+                 **extra)
         tmp.replace(path)
 
     @classmethod
     def load(cls, path: str | Path) -> Embedding:
         with np.load(path) as d:
             return cls(
-                view=str(d["view"]), coords=d["coords"], track_ids=d["track_ids"],
-                offsets=d["offsets"], times=d["times"], durations=d["durations"],
-                explained_variance_ratio=d["explained_variance_ratio"],
-                states=d["states"] if "states" in d.files else None,
-                state_centers=d["state_centers"] if "state_centers" in d.files else None,
+                name=str(d["name"]), measures=tuple(json.loads(str(d["measures"]))),
+                settings=json.loads(str(d["settings"])), coords=d["coords"],
+                track_ids=d["track_ids"], offsets=d["offsets"], times=d["times"],
+                durations=d["durations"], explained_variance_ratio=d["explained_variance_ratio"],
+                silent=d["silent"], composition=d["composition"], scalar_corr=d["scalar_corr"],
+                **{k: d[k] for k in cls._OPTIONAL if k in d.files},
             )
 
+
+# --- fitting the space ------------------------------------------------------------------
 
 def _sample_rows(n: int, k: int, rng: np.random.Generator) -> np.ndarray:
     return np.arange(n) if n <= k else np.sort(rng.choice(n, size=k, replace=False))
 
 
-def _batches(store: FeatureStore, track_ids: Sequence[int], view: str, per_track: int,
-             batch_rows: int, rng: np.random.Generator):
-    groups = required_groups(view)
+def _batches(store: FeatureStore, track_ids: Sequence[int], measures: tuple[str, ...], per_track: int,
+             batch_rows: int, silence_db: float, rng: np.random.Generator, progress: Progress | None,
+             stage: str) -> Iterator[np.ndarray]:
+    """Samples of non-silent, finite rows, `per_track` per track, in batches of ~`batch_rows`."""
+    groups = required_groups(measures)
     buf, size = [], 0
-    for tid in track_ids:
-        x = view_matrix(store.load(tid, groups), view)
+    for i, tid in enumerate(track_ids):
+        feats = store.load(tid, groups)
+        x = space_matrix(feats, measures)
+        x = x[(loudness_db(feats) >= silence_db) & np.isfinite(x).all(axis=1)]
         x = x[_sample_rows(len(x), per_track, rng)]
-        x = x[np.isfinite(x).all(axis=1)]
         buf.append(x)
         size += len(x)
         if size >= batch_rows:
             yield np.vstack(buf)
             buf, size = [], 0
-    if buf:
+        report(progress, stage, i + 1, len(track_ids))
+    if size:
         yield np.vstack(buf)
 
 
-def fit_model(store: FeatureStore, track_ids: Sequence[int], view: str = "all",
+def fit_model(store: FeatureStore, track_ids: Sequence[int], measures: Sequence[str],
               n_components: int = 16, per_track: int = 300, batch_rows: int = 50_000,
-              seed: int = 0, progress: Progress | None = None) -> EmbeddingModel:
-    if view not in VIEWS:
-        raise ValueError(f"unknown view {view!r}; choose from {sorted(VIEWS)}")
+              silence_db: float = DEFAULT_SILENCE_DB, seed: int = 0,
+              progress: Progress | None = None) -> EmbeddingModel:
+    measures = check(measures)
     if not track_ids:
         raise ValueError("no tracks to fit")
 
-    first = store.load(track_ids[0], required_groups(view))
-    weights = view_weights(first, view)
+    probe = store.load(track_ids[0], required_groups(measures))
+    weights = space_weights(probe, measures)
+    columns = column_measures(probe, measures)
     n_components = min(n_components, len(weights))
 
     scaler = StandardScaler()
-    for i, batch in enumerate(_batches(store, track_ids, view, per_track, batch_rows,
-                                       np.random.default_rng(seed))):
+    for batch in _batches(store, track_ids, measures, per_track, batch_rows, silence_db,
+                          np.random.default_rng(seed), progress, "Fitting: scaling"):
         scaler.partial_fit(batch)
-        if progress:
-            progress("scale", i + 1, 0)
+    if not hasattr(scaler, "mean_"):
+        raise ValueError("no non-silent segments to fit")
+    scaler.scale_ = np.where(scaler.scale_ > 0, scaler.scale_, 1.0)  # constant columns stay 0
 
     pca = IncrementalPCA(n_components=n_components)
     pending = None  # IncrementalPCA needs batches of at least n_components rows
-    for i, batch in enumerate(_batches(store, track_ids, view, per_track, batch_rows,
-                                       np.random.default_rng(seed))):
+    for batch in _batches(store, track_ids, measures, per_track, batch_rows, silence_db,
+                          np.random.default_rng(seed), progress, "Fitting: PCA"):
         z = scaler.transform(batch) * weights
         pending = z if pending is None else np.vstack([pending, z])
         if len(pending) >= max(n_components, 1000):
             pca.partial_fit(pending)
             pending = None
-        if progress:
-            progress("pca", i + 1, 0)
-    if pending is not None:
-        if not hasattr(pca, "components_") and len(pending) < n_components:
-            raise ValueError("not enough segments to fit the model")
-        if len(pending) >= n_components:
-            pca.partial_fit(pending)
+    if pending is not None and len(pending) >= n_components:
+        pca.partial_fit(pending)
+    if not hasattr(pca, "components_"):
+        raise ValueError("not enough segments to fit the model")
 
-    return EmbeddingModel(view=view, scaler=scaler, weights=weights, pca=pca)
+    return EmbeddingModel(measures=measures, scaler=scaler, weights=weights, pca=pca, columns=columns)
 
 
-def embed_tracks(model: EmbeddingModel, store: FeatureStore, track_ids: Sequence[int],
-                 progress: Progress | None = None) -> Embedding:
-    groups = tuple(set(required_groups(model.view)))
-    coords, times, durations, offsets, kept = [], [], [], [0], []
+def embed_tracks(model: EmbeddingModel, store: FeatureStore, track_ids: Sequence[int], name: str,
+                 silence_db: float = DEFAULT_SILENCE_DB, progress: Progress | None = None) -> Embedding:
+    """Project every segment; mark silence; correlate components with the scalar measures."""
+    groups = tuple(set(required_groups(model.measures)) | {MEASURES[s].source for s in SCALARS})
+    k = model.pca.n_components_
+    coords, times, durations, silent, offsets, kept = [], [], [], [], [0], []
+    # Running sums for Pearson correlations between components (k) and scalars (S), non-silent rows.
+    n, sx, sxx = 0, np.zeros(k), np.zeros(k)
+    sy, syy, sxy = np.zeros(len(SCALARS)), np.zeros(len(SCALARS)), np.zeros((k, len(SCALARS)))
     for i, tid in enumerate(track_ids):
         feats = store.load(tid, groups)
-        x = view_matrix(feats, model.view)
-        if len(x) == 0 or not np.isfinite(x).all():
-            x = np.nan_to_num(x)
-        if len(x) == 0:
-            continue
-        coords.append(model.transform(x))
-        times.append(feats.times)
-        durations.append(feats.durations)
-        offsets.append(offsets[-1] + len(x))
-        kept.append(tid)
-        if progress and (i + 1) % 50 == 0:
-            progress("embed", i + 1, len(track_ids))
+        x = np.nan_to_num(space_matrix(feats, model.measures))
+        if len(x):
+            c = model.transform(x)
+            quiet = loudness_db(feats) < silence_db
+            coords.append(c)
+            times.append(feats.times)
+            durations.append(feats.durations)
+            silent.append(quiet)
+            offsets.append(offsets[-1] + len(x))
+            kept.append(tid)
+            a = c[~quiet].astype(np.float64)
+            y = np.nan_to_num(np.column_stack([measure_values(feats, s)[:, 0] for s in SCALARS])[~quiet]
+                              .astype(np.float64))
+            n += len(a)
+            sx += a.sum(0)
+            sxx += (a ** 2).sum(0)
+            sy += y.sum(0)
+            syy += (y ** 2).sum(0)
+            sxy += a.T @ y
+        report(progress, "Embedding", i + 1, len(track_ids))
+    if not coords:
+        raise ValueError("no segments to embed")
+
+    n = max(n, 1)
+    cov = sxy / n - np.outer(sx / n, sy / n)
+    sd = np.outer(np.sqrt(np.maximum(sxx / n - (sx / n) ** 2, 1e-12)),
+                  np.sqrt(np.maximum(syy / n - (sy / n) ** 2, 1e-12)))
     return Embedding(
-        view=model.view,
+        name=name,
+        measures=model.measures,
         coords=np.vstack(coords),
         track_ids=np.asarray(kept, dtype=np.int64),
         offsets=np.asarray(offsets, dtype=np.int64),
         times=np.concatenate(times).astype(np.float32),
         durations=np.concatenate(durations).astype(np.float32),
         explained_variance_ratio=model.explained_variance_ratio.astype(np.float32),
+        silent=np.concatenate(silent),
+        composition=model.composition(),
+        scalar_corr=np.clip(cov / sd, -1, 1).astype(np.float32),
+        settings={"silence_db": silence_db},
     )
 
 
-def fit_states(emb: Embedding, n_states: int = 64, n_dims: int | None = None,
-               seed: int = 0) -> Embedding:
-    """Cluster all segments into a shared vocabulary of sound "states" (in place)."""
-    x = emb.coords if n_dims is None else emb.coords[:, :n_dims]
-    km = MiniBatchKMeans(n_clusters=n_states, random_state=seed, batch_size=4096,
-                         n_init=3, max_no_improvement=20)
-    labels = km.fit_predict(x)
-    # Relabel by decreasing population, so state 0 is the most common sound.
-    order = np.argsort(-np.bincount(labels, minlength=n_states))
+# --- sound states -----------------------------------------------------------------------
+
+def _relabel_by_population(labels: np.ndarray, centers: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """State 0 becomes the most common sound."""
+    n = len(centers)
+    order = np.argsort(-np.bincount(labels, minlength=n))
     remap = np.empty_like(order)
-    remap[order] = np.arange(n_states)
-    emb.states = remap[labels].astype(np.int32)
-    emb.state_centers = km.cluster_centers_[order].astype(np.float32)
+    remap[order] = np.arange(n)
+    return remap[labels], centers[order]
+
+
+def fit_states(emb: Embedding, n_states: int = 64, method: str = "kmeans", sample: int = 200_000,
+               seed: int = 0, progress: Progress | None = None) -> Embedding:
+    """Cluster the non-silent segments into a shared vocabulary of sound states (in place).
+
+    kmeans: fast, hard assignments. gmm: full-covariance Gaussian mixture fitted on a sample;
+    every segment also gets the probability of its state (`state_confidence`).
+    """
+    active = np.flatnonzero(~emb.silent)
+    x = emb.coords[active]
+    n_states = max(1, min(n_states, len(x)))
+    states = np.full(emb.n_segments, -1, dtype=np.int32)
+    confidence = None
+    report(progress, f"States ({method})", 0, 0)
+    if method == "kmeans":
+        km = MiniBatchKMeans(n_clusters=n_states, random_state=seed, batch_size=4096, n_init=3,
+                             max_no_improvement=20)
+        labels = km.fit_predict(x)
+        centers = km.cluster_centers_
+    elif method == "gmm":
+        rng = np.random.default_rng(seed)
+        fit_rows = x[_sample_rows(len(x), sample, rng)]
+        gmm = GaussianMixture(n_components=n_states, covariance_type="full", reg_covar=1e-4,
+                              max_iter=200, random_state=seed).fit(fit_rows)
+        labels = np.empty(len(x), dtype=np.int64)
+        conf = np.empty(len(x), dtype=np.float32)
+        step = 100_000
+        for start in range(0, len(x), step):
+            p = gmm.predict_proba(x[start:start + step])
+            labels[start:start + step] = p.argmax(axis=1)
+            conf[start:start + step] = p.max(axis=1)
+            report(progress, "States (gmm): assigning", min(start + step, len(x)), len(x))
+        centers = gmm.means_
+        confidence = np.zeros(emb.n_segments, dtype=np.float32)
+        confidence[active] = conf
+    else:
+        raise ValueError(f"unknown state model {method!r}; use 'kmeans' or 'gmm'")
+    labels, centers = _relabel_by_population(labels, centers)
+    states[active] = labels
+    emb.states, emb.state_centers, emb.state_confidence = states, centers.astype(np.float32), confidence
+    emb.settings.update(state_model=method, n_states=int(n_states))
+    return emb
+
+
+def suggest_n_states(emb: Embedding, candidates: Sequence[int] = (8, 16, 24, 32, 48, 64, 96, 128),
+                     sample: int = 30_000, seed: int = 0,
+                     progress: Progress | None = None) -> list[tuple[int, float]]:
+    """BIC of a full-covariance GMM for each candidate number of states (lower is better)."""
+    x = emb.coords[~emb.silent]
+    x = x[_sample_rows(len(x), sample, np.random.default_rng(seed))]
+    out = []
+    usable = [c for c in candidates if c < len(x) // 10]
+    for i, n in enumerate(usable):
+        gmm = GaussianMixture(n_components=n, covariance_type="full", reg_covar=1e-4, max_iter=100,
+                              random_state=seed).fit(x)
+        out.append((n, float(gmm.bic(x))))
+        report(progress, "Suggesting states (BIC)", i + 1, len(usable))
+    return out
+
+
+# --- display projection -----------------------------------------------------------------
+
+def fit_umap(emb: Embedding, n_dims: int = 16, sample: int = 50_000, n_neighbors: int = 30,
+             min_dist: float = 0.1, seed: int = 0, progress: Progress | None = None) -> Embedding:
+    """3D UMAP of the top `n_dims` components, fitted on a sample of non-silent segments (in place).
+
+    For display only: distances are meaningful locally, not globally, and the axes have no meaning.
+    """
+    import umap  # imported lazily: pulls in numba and compiles on first use
+
+    x = emb.coords[:, :min(n_dims, emb.coords.shape[1])]
+    active = np.flatnonzero(~emb.silent)
+    rows = active[_sample_rows(len(active), sample, np.random.default_rng(seed))]
+    report(progress, "UMAP: fitting", 0, 0)
+    # No random_state: fixing it forces UMAP single-threaded, and layouts needn't be reproducible.
+    reducer = umap.UMAP(n_components=3, n_neighbors=min(n_neighbors, len(rows) - 1), min_dist=min_dist,
+                        n_jobs=-1, compatibility_layout=False)
+    reducer.fit(x[rows])
+    out = np.empty((len(x), 3), dtype=np.float32)
+    step = 50_000
+    for start in range(0, len(x), step):
+        out[start:start + step] = reducer.transform(x[start:start + step])
+        report(progress, "UMAP: projecting", min(start + step, len(x)), len(x))
+    emb.umap = out - np.median(out[active], axis=0)
+    emb.settings.update(umap={"n_dims": int(x.shape[1]), "n_neighbors": n_neighbors, "min_dist": min_dist})
     return emb
 
 

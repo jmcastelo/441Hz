@@ -5,8 +5,11 @@ import soundfile as sf
 from pitchexplorer import FeatureConfig, Project
 from pitchexplorer.analysis import (PassageIndex, novelty, run_lengths, self_similarity, similar_songs,
                                     state_histogram, transition_matrix)
+from pitchexplorer.embedding import SCALARS, STANDARD_SPACES, fit_states, fit_umap, suggest_n_states
+from pitchexplorer.embedding.measures import space_weights
 from pitchexplorer.features import extract_features
 from pitchexplorer.features.extract import segment_boundaries
+from pitchexplorer.progress import Cancelled
 
 SR = 22050
 
@@ -34,6 +37,8 @@ def test_beat_segmentation_follows_tempo():
     for name, value in feats.groups.items():
         assert value.shape[0] == feats.n_segments, name
         assert np.isfinite(value).all(), name
+    for name in ("rms_std", "centroid_std", "flatness_std", "onset_std"):
+        assert (feats[name] >= 0).all() and feats[name].max() > 0, name
 
 
 def test_no_pulse_falls_back_to_fixed_grid():
@@ -66,41 +71,53 @@ def test_run_lengths():
     assert lengths.tolist() == [2, 3, 1, 1]
 
 
-@pytest.fixture(scope="module")
-def project(tmp_path_factory):
-    root = tmp_path_factory.mktemp("lib")
-    music = root / "music"
-    music.mkdir()
+def song_files(music):
     songs = {
         "low.wav": tone_song([110, 165, 220], seed=1),
         "high.wav": tone_song([880, 1320, 990], seed=2),
         "mixed.wav": tone_song([220, 880, 330], seed=3),
+        # 4 s of silence, then music: the intro must be marked silent.
+        "quiet_intro.wav": np.concatenate([np.zeros(4 * SR, np.float32), tone_song([440, 660], seed=4)]),
     }
     for name, x in songs.items():
         sf.write(music / name, x, SR)
     sf.write(music / "low_copy.flac", songs["low.wav"], SR)
     (music / "notes.txt").write_text("not audio")
+    return len(songs) + 1
+
+
+@pytest.fixture(scope="module")
+def project(tmp_path_factory):
+    root = tmp_path_factory.mktemp("lib")
+    music = root / "music"
+    music.mkdir()
+    n = song_files(music)
 
     p = Project(root / "data")
-    result = p.scan([music])
-    assert result.added == 4
+    p.add_source(music)
+    result = p.scan()
+    assert result.added == n
     ok, err = p.extract(workers=2)
-    assert (ok, err) == (4, 0)
-    p.fit("all", n_components=8, n_states=6, per_track=100)
+    assert (ok, err) == (n, 0)
+    p.fit("all", STANDARD_SPACES["all"], n_components=8, n_states=6, per_track=100)
     return p
 
 
+def ids_by_label(project, emb):
+    return {project.label(t): int(t) for t in emb.track_ids}
+
+
 def test_rescan_is_incremental(project):
-    music = next(iter(project.tracks().values())).path
-    result = project.scan([music.rsplit("/", 1)[0]])
-    assert result.added == 0 and result.unchanged == 4
+    result = project.scan()
+    assert result.added == 0 and result.unchanged == 5 and not result.changed
     assert project.library.pending(project.cfg.key) == []
+    assert project.stale_spaces() == []
 
 
 def test_embedding_layout(project):
     emb = project.load_embedding("all")
-    assert len(emb.track_ids) == 4
-    assert emb.offsets[-1] == emb.n_segments == len(emb.times) == len(emb.states)
+    assert len(emb.track_ids) == 5
+    assert emb.offsets[-1] == emb.n_segments == len(emb.times) == len(emb.states) == len(emb.silent)
     assert emb.coords.shape[1] == 8
     for tid in emb.track_ids:
         times = emb.track_times(tid)
@@ -108,9 +125,105 @@ def test_embedding_layout(project):
         assert emb.segment_at(tid, times[3] + 0.01) == emb.rows(tid).start + 3
 
 
+def test_silence_is_marked_and_excluded(project):
+    emb = project.load_embedding("all")
+    ids = ids_by_label(project, emb)
+    rows = emb.rows(ids["quiet_intro"])
+    silent, times = emb.silent[rows], emb.times[rows]
+    assert silent[times < 3.0].all()          # the silent intro
+    assert not silent[times > 5.0].any()      # the music after it
+    assert (emb.states[rows][silent] == -1).all()
+    assert (emb.states[~emb.silent] >= 0).all()
+    assert state_histogram(emb, ids["quiet_intro"]).sum() == pytest.approx(1.0)
+    others = [i for label, i in ids.items() if label != "quiet_intro"]
+    assert not any(emb.silent[emb.rows(t)].any() for t in others)
+
+
+def test_blocks_share_equal_weight(project):
+    feats = project.store.load(next(iter(project.tracks())))
+    w = space_weights(feats, STANDARD_SPACES["all"])
+    # 64 spectral + 12 chroma + 19 mfcc + 8 dynamics columns; each block sums to 1 in variance.
+    assert len(w) == 64 + 12 + 19 + len(SCALARS)
+    assert np.allclose(w[-len(SCALARS):] ** 2, 1 / len(SCALARS))
+    assert np.isclose((w[:64] ** 2).sum(), 1.0)
+
+
+def test_components_are_described(project):
+    emb = project.load_embedding("all")
+    assert emb.composition.shape == (8, len(emb.measures))
+    assert np.allclose(emb.composition.sum(axis=1), 1.0, atol=1e-5)
+    assert emb.scalar_corr.shape == (8, len(SCALARS))
+    assert np.all(np.abs(emb.scalar_corr) <= 1.0)
+    info = project.space_info("all")
+    assert len(info["components"]) == 8 and all(info["components"])
+
+
+def test_single_measure_space(project):
+    emb = project.fit("harmony", ["harmony"], n_states=4)
+    assert emb.measures == ("harmony",)
+    assert emb.coords.shape[1] == 12  # capped at the measure's 12 columns
+    assert "harmony" in project.embeddings()
+    project.delete_space("harmony")
+    assert "harmony" not in project.embeddings()
+
+
+def test_gmm_states_and_bic(project):
+    emb = project.load_embedding("all")
+    fit_states(emb, n_states=4, method="gmm")
+    assert emb.n_states == 4
+    active = ~emb.silent
+    assert (emb.states[active] >= 0).all() and (emb.states[~active] == -1).all()
+    assert ((emb.state_confidence[active] > 0) & (emb.state_confidence[active] <= 1)).all()
+    bic = suggest_n_states(emb, candidates=(2, 4, 8), sample=2000)
+    assert [n for n, _ in bic] == [2, 4, 8] and all(np.isfinite(b) for _, b in bic)
+
+
+def test_umap_projection(project):
+    emb = project.load_embedding("all")
+    fit_umap(emb, sample=500, n_neighbors=10)
+    assert emb.umap.shape == (emb.n_segments, 3) and np.isfinite(emb.umap).all()
+
+
+def test_extraction_can_be_cancelled(tmp_path):
+    music = tmp_path / "music"
+    music.mkdir()
+    n = song_files(music)
+    p = Project(tmp_path / "data")
+    p.add_source(music)
+    p.scan()
+
+    def cancel_after_first(stage, done, total):
+        if done >= 1:
+            raise Cancelled
+
+    with pytest.raises(Cancelled):
+        p.extract(workers=1, progress=cancel_after_first)
+    remaining = len(p.library.pending(p.cfg.key))
+    assert 0 < remaining < n
+    assert p.extract(workers=2) == (remaining, 0)  # resumes where it stopped
+
+
+def test_removing_a_source_forgets_its_tracks(tmp_path):
+    a, b = tmp_path / "a", tmp_path / "b"
+    a.mkdir()
+    b.mkdir()
+    sf.write(a / "one.wav", tone_song([220], seconds_each=3), SR)
+    sf.write(b / "two.wav", tone_song([330], seconds_each=3), SR)
+    p = Project(tmp_path / "data")
+    p.add_source(a)
+    p.add_source(b)
+    assert p.scan().added == 2
+    p.extract(workers=1)
+    gone = next(t for t in p.tracks().values() if t.path.endswith("one.wav"))
+    assert p.store.exists(gone.id)
+    assert p.remove_source(p.sources()[0]) == 1
+    assert [t.path.rsplit("/", 1)[1] for t in p.tracks().values()] == ["two.wav"]
+    assert not p.store.exists(gone.id)
+
+
 def test_duplicate_is_nearest_match(project):
     emb = project.load_embedding("all")
-    ids = {project.label(t): int(t) for t in emb.track_ids}
+    ids = ids_by_label(project, emb)
     index = PassageIndex(emb, n_dims=8, context=4)
     best = index.query(ids["low"], time=10.0, k=3)[0]
     assert best.track_id == ids["low_copy"]
@@ -120,7 +233,7 @@ def test_duplicate_is_nearest_match(project):
 
 def test_state_statistics(project):
     emb = project.load_embedding("all")
-    ids = {project.label(t): int(t) for t in emb.track_ids}
+    ids = ids_by_label(project, emb)
     h = state_histogram(emb, ids["low"])
     assert h.sum() == pytest.approx(1.0)
     t = transition_matrix(emb)

@@ -28,8 +28,10 @@ gui/
   library_panel.py track list with search; selection = tracks shown in the views
   space_view.py    pygfx 3D view: library cloud, trajectories, playhead, picking
   transport.py     play/pause, seek slider, time, current track
-  (planned)        jobs.py, sources_dialog.py, similarity_view.py, states_view.py,
-                   neighbours_panel.py, ...
+  jobs.py          JobRunner: one background job at a time, progress, cooperative cancel
+  job_bar.py       status-bar progress, ETA and Cancel
+  dialogs.py       music folders, fit a space, failed files
+  (planned)        similarity_view.py, states_view.py, neighbours_panel.py, ...
 ```
 
 Panels never talk to each other directly. They read from and write to `AppState`, which emits:
@@ -45,10 +47,15 @@ Panels never talk to each other directly. They read from and write to `AppState`
 Adding a panel means connecting it to `AppState`, not to every other panel. Panels are
 `QDockWidget`s, so the layout is user-arrangeable and saved between sessions (`QSettings`).
 
-Heavy work (scanning, extraction, fitting, building the neighbour index) never runs on the GUI
-thread: a job runner executes it in a worker (thread for light jobs, process pool for extraction),
-reports progress through signals and can be cancelled. Results are written to the data directory
-and the GUI reloads what changed.
+Heavy work (scanning, extraction, fitting) never runs on the GUI thread: `JobRunner` runs one job
+at a time in a worker thread with its own `Project` (SQLite connections are per thread; the
+catalog uses WAL so the GUI can read meanwhile). Extraction fans out to a process pool. Jobs
+report through `progress(stage, done, total)`, and cancelling makes the next progress call raise
+`Cancelled`; finished work is kept. Results are written to the data directory and the GUI reloads
+what changed.
+
+Python 3.14 starts worker processes with *forkserver*, which re-imports `__main__`: every entry
+script must guard its top level with `if __name__ == "__main__":`, or workers re-run it.
 
 ## Milestones
 
@@ -63,7 +70,7 @@ Each milestone is usable on its own and builds on the previous ones.
   **click** (without dragging) → play that track from that moment. *(from M3, done with pygfx)*
 - View → Reset camera.
 
-### M2 – The pipeline in the GUI (next)
+### M2 – The pipeline in the GUI (done)
 - **Sources**: add/remove music folders (stored in the catalog); rescan picks up new, changed and
   missing files.
 - **Jobs**: scan → extract → fit as background jobs with a progress bar, ETA, cancel, and an error
@@ -93,9 +100,11 @@ Each milestone is usable on its own and builds on the previous ones.
 - Status bar summary: tracks catalogued / extracted / in the current embedding.
 - First-run experience: empty data directory → straight to "Add music folder".
 - **Acceptance test**: delete the current data directory and rebuild the test library
-  (`~/Music/pex`) entirely from the GUI.
+  (`~/Music/pex`) entirely from the GUI. *Done 2026-12-08: 45 tracks analysed and 5 standard
+  spaces fitted in 9 s; a custom harmony+timbre+spectrum space with 32 GMM states and UMAP in
+  ~11 s (the very first UMAP run compiles code, ~1 min).*
 
-### M3 – Navigate by sound
+### M3 – Navigate by sound (next)
 - **Free axes**: each of X, Y, Z independently chooses its source — a scalar measure (loudness,
   brightness, noisiness, onset) or (space, component), e.g. X = harmony PC1, Y = timbre PC1,
   Z = loudness. All sources describe the same segments, so trajectories stay aligned.
@@ -129,11 +138,9 @@ Each milestone is usable on its own and builds on the previous ones.
 - t-SNE as a further display projection if UMAP proves insufficient.
 - Export: screenshot of the 3D view, playlists of similar passages.
 
-## Open decisions (extraction — settle before rebuilding the data)
-- Store within-segment standard deviation for the scalar measures (loudness, brightness,
-  noisiness, onset)? Distinguishes e.g. a held chord from an arpeggio. Recommended: yes.
-- Melody pitch (`pyin`)? Slow and unreliable on full mixes. Recommended: not now; later as an
-  optional extra group.
+## Decided
+- Within-segment standard deviation of the scalar measures: stored (feature version 2).
+- Melody pitch (`pyin`): not now; later as an optional extra group.
 
 ## Scale notes
 - The library cloud is subsampled (default 30k points). pygfx handles millions, but a dense cloud

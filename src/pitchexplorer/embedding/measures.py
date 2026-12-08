@@ -1,0 +1,110 @@
+"""Measures and spaces: which aspects of the sound define "sounding similar".
+
+Every segment is described by a set of *measures* (spectral shape, harmony, timbre and eight
+scalar dynamics/texture values). A *space* is a PCA over any subset of measures; the columns of
+all chosen measures are simply concatenated, standardised and weighted, then projected.
+
+Weighting: measures belong to *blocks*, and every block present in a space gets the same total
+variance. The vector measures are a block each; the eight scalar measures share one "dynamics"
+block. (Giving each scalar its own share let four 1-number measures dominate PC1–PC3.)
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Iterable
+from dataclasses import dataclass
+
+import numpy as np
+
+from ..features.extract import TrackFeatures
+
+
+@dataclass(frozen=True)
+class Measure:
+    name: str
+    label: str
+    source: str                                    # stored feature group it is computed from
+    transform: Callable[[np.ndarray], np.ndarray]  # stored group (n, d) -> measure (n, d')
+    block: str                                     # weighting block
+    scalar: bool = False                           # one number per segment (usable as an axis)
+
+
+def _db(v: np.ndarray) -> np.ndarray:
+    return 20 * np.log10(np.maximum(v, 1e-5))
+
+
+def _same(v: np.ndarray) -> np.ndarray:
+    return v
+
+
+_MEASURES = [
+    Measure("spectrum", "Spectral shape", "mel", lambda v: v - v.mean(axis=1, keepdims=True), "spectrum"),
+    Measure("harmony", "Harmony (chroma)", "chroma", _same, "harmony"),
+    Measure("timbre", "Timbre (MFCC)", "mfcc", lambda v: v[:, 1:], "timbre"),  # c0 ≈ loudness
+    Measure("loudness", "Loudness (dB)", "rms", _db, "dynamics", True),
+    Measure("brightness", "Brightness", "centroid", lambda v: np.log2(np.maximum(v, 20.0)), "dynamics", True),
+    Measure("noisiness", "Noisiness", "flatness", lambda v: np.log10(np.maximum(v, 1e-6)), "dynamics", True),
+    Measure("onset", "Rhythmic activity", "onset", _same, "dynamics", True),
+    Measure("loudness_var", "Loudness variation", "rms_std", _same, "dynamics", True),
+    Measure("brightness_var", "Brightness variation", "centroid_std", _same, "dynamics", True),
+    Measure("noisiness_var", "Noisiness variation", "flatness_std", _same, "dynamics", True),
+    Measure("onset_var", "Rhythmic variation", "onset_std", _same, "dynamics", True),
+]
+MEASURES: dict[str, Measure] = {m.name: m for m in _MEASURES}
+SCALARS: tuple[str, ...] = tuple(m.name for m in _MEASURES if m.scalar)
+VECTORS: tuple[str, ...] = tuple(m.name for m in _MEASURES if not m.scalar)
+
+# Built automatically by "fit": the combined space, one per vector measure, and the dynamics block.
+STANDARD_SPACES: dict[str, tuple[str, ...]] = {
+    "all": tuple(MEASURES),
+    "harmony": ("harmony",),
+    "timbre": ("timbre",),
+    "spectrum": ("spectrum",),
+    "dynamics": SCALARS,
+}
+
+
+def check(measures: Iterable[str]) -> tuple[str, ...]:
+    """Validate and canonicalise (registry order, no duplicates) a list of measure names."""
+    chosen = set(measures)
+    unknown = chosen - set(MEASURES)
+    if unknown:
+        raise ValueError(f"unknown measures {sorted(unknown)}; choose from {list(MEASURES)}")
+    if not chosen:
+        raise ValueError("a space needs at least one measure")
+    return tuple(m for m in MEASURES if m in chosen)
+
+
+def required_groups(measures: Iterable[str]) -> tuple[str, ...]:
+    """Stored feature groups needed to compute `measures` (plus rms, for silence detection)."""
+    return tuple(sorted({MEASURES[m].source for m in measures} | {"rms"}))
+
+
+def measure_values(feats: TrackFeatures, name: str) -> np.ndarray:
+    m = MEASURES[name]
+    return m.transform(feats[m.source]).astype(np.float32)
+
+
+def loudness_db(feats: TrackFeatures) -> np.ndarray:
+    return _db(feats["rms"][:, 0])
+
+
+def space_matrix(feats: TrackFeatures, measures: tuple[str, ...]) -> np.ndarray:
+    return np.hstack([measure_values(feats, m) for m in measures]).astype(np.float32)
+
+
+def column_measures(feats: TrackFeatures, measures: tuple[str, ...]) -> np.ndarray:
+    """Index (into `measures`) of the measure owning each column of `space_matrix`."""
+    return np.concatenate([np.full(measure_values(feats, m).shape[1], i)
+                           for i, m in enumerate(measures)])
+
+
+def space_weights(feats: TrackFeatures, measures: tuple[str, ...]) -> np.ndarray:
+    """Column weights giving every block equal total variance after standardisation."""
+    cols = column_measures(feats, measures)
+    blocks = np.array([MEASURES[measures[i]].block for i in cols])
+    weights = np.empty(len(cols), dtype=np.float32)
+    for b in np.unique(blocks):
+        mask = blocks == b
+        weights[mask] = 1.0 / np.sqrt(mask.sum())
+    return weights

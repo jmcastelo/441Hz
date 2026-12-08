@@ -11,6 +11,10 @@ several feature groups, stored separately so analyses can pick which notion of
     centroid  spectral centroid (Hz)            brightness
     flatness  spectral flatness                 noisiness vs tonality
     onset     onset strength                    rhythmic activity
+
+For the four scalar measures, the within-segment standard deviation is stored too
+(`*_std`, computed on the same scale the measures are used on: dB, log2 Hz, log10, raw).
+It separates e.g. a held chord (steady) from an arpeggio or a drum fill (fluctuating).
 """
 
 from __future__ import annotations
@@ -22,7 +26,8 @@ import numpy as np
 
 from ..config import FeatureConfig
 
-FEATURE_GROUPS = ("mel", "chroma", "mfcc", "rms", "centroid", "flatness", "onset")
+FEATURE_GROUPS = ("mel", "chroma", "mfcc", "rms", "centroid", "flatness", "onset",
+                  "rms_std", "centroid_std", "flatness_std", "onset_std")
 
 
 @dataclass
@@ -74,6 +79,25 @@ def _segment_mean(frames: np.ndarray, starts: np.ndarray) -> np.ndarray:
     return (sums / lengths).T.astype(np.float32)
 
 
+def _segment_std(frames: np.ndarray, starts: np.ndarray) -> np.ndarray:
+    """Standard deviation of frame-level features (d, n_frames) within segments -> (n_segments, d)."""
+    frames = frames.astype(np.float64)
+    n_frames = frames.shape[1]
+    lengths = np.diff(np.append(starts, n_frames))
+    mean = np.add.reduceat(frames, starts, axis=1) / lengths
+    mean_sq = np.add.reduceat(frames ** 2, starts, axis=1) / lengths
+    return np.sqrt(np.maximum(mean_sq - mean ** 2, 0.0)).T.astype(np.float32)
+
+
+# Scales on which within-segment variation is measured (match embedding.measures).
+_STD_SCALES = {
+    "rms": lambda v: 20 * np.log10(np.maximum(v, 1e-5)),
+    "centroid": lambda v: np.log2(np.maximum(v, 20.0)),
+    "flatness": lambda v: np.log10(np.maximum(v, 1e-6)),
+    "onset": lambda v: v,
+}
+
+
 def extract_features(signal: np.ndarray, cfg: FeatureConfig) -> TrackFeatures:
     sr, hop = cfg.sample_rate, cfg.hop_length
     frame_rate = sr / hop
@@ -113,6 +137,8 @@ def extract_features(signal: np.ndarray, cfg: FeatureConfig) -> TrackFeatures:
 
     starts, grid = segment_boundaries(n_frames, frame_rate, cfg, beat_frames)
     groups = {name: _segment_mean(value, starts) for name, value in frames.items()}
+    for name, scale in _STD_SCALES.items():
+        groups[f"{name}_std"] = _segment_std(scale(frames[name]), starts)
 
     times = starts / frame_rate
     durations = np.diff(np.append(starts, n_frames)) / frame_rate

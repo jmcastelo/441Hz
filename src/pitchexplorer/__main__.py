@@ -1,3 +1,4 @@
 from .gui.app import main
 
-main()
+if __name__ == "__main__":  # worker processes (forkserver/spawn) re-import __main__
+    main()

@@ -49,6 +49,13 @@ class SpaceView(QWidget):
         # --- controls ---
         self.dims = []
         controls = QHBoxLayout()
+        self.projection = QComboBox()
+        self.projection.addItem("PCA", "pca")
+        self.projection.addItem("UMAP", "umap")
+        self.projection.setToolTip("UMAP is available when the space was fitted with it. Its axes have "
+                                   "no meaning and only nearby distances are reliable.")
+        self.projection.currentIndexChanged.connect(self._on_projection)
+        controls.addWidget(self.projection)
         for axis, default in zip("XYZ", range(3)):
             spin = QSpinBox(prefix=f"{axis}: PC", minimum=1, maximum=99, value=default + 1)
             spin.valueChanged.connect(self._rebuild)
@@ -183,7 +190,7 @@ class SpaceView(QWidget):
     # --- helpers ----------------------------------------------------------------------
 
     def _dims(self) -> list[int]:
-        return [s.value() - 1 for s in self.dims]
+        return [0, 1, 2] if self._umap() else [s.value() - 1 for s in self.dims]
 
     def _shown_tracks(self) -> list[int]:
         emb = self.state.embedding
@@ -195,16 +202,43 @@ class SpaceView(QWidget):
             ids.append(cur)
         return ids
 
+    def _umap(self) -> bool:
+        return self.projection.currentData() == "umap"
+
+    def _coords(self) -> np.ndarray:
+        """All segment coordinates in the current projection (PCA components or UMAP)."""
+        emb = self.state.embedding
+        return emb.umap if self._umap() else emb.coords
+
     def _trajectory(self, tid: int) -> np.ndarray:
         """Smoothed, scaled float32 coordinates (n, 3) of a track in the chosen dimensions."""
         if tid not in self._traj_cache:
-            x = self.state.embedding.track(tid)[:, self._dims()]
+            x = self._coords()[self.state.embedding.rows(tid)][:, self._dims()]
             self._traj_cache[tid] = (smooth_traj(x, self.smooth.value()) * self.scale).astype(np.float32)
         return self._traj_cache[tid]
 
     # --- scene building ---------------------------------------------------------------
 
     def _on_embedding(self, emb) -> None:
+        has_umap = emb.umap is not None
+        model = self.projection.model()
+        model.item(1).setEnabled(has_umap)
+        self.projection.blockSignals(True)
+        if not has_umap:
+            self.projection.setCurrentIndex(0)
+        self.projection.blockSignals(False)
+        self._setup_projection()
+
+    def _on_projection(self, *_):
+        self._setup_projection()
+
+    def _setup_projection(self) -> None:
+        emb = self.state.embedding
+        if emb is None:
+            return
+        umap = self._umap()
+        for spin in self.dims:
+            spin.setEnabled(not umap)
         k = emb.coords.shape[1]
         reset = any(s.value() > k for s in self.dims)
         for i, spin in enumerate(self.dims):
@@ -213,7 +247,14 @@ class SpaceView(QWidget):
                 spin.setValue(i + 1)
             spin.setMaximum(k)
             spin.blockSignals(False)
-        self.scale = 1.0 / max(float(emb.coords[:, 0].std()), 1e-9)
+        # One global scale (not per axis) keeps true proportions; silence is left out of it.
+        ref = self._coords()[~emb.silent, 0] if (~emb.silent).any() else self._coords()[:, 0]
+        if umap:
+            # UMAP puts small islands far away; a robust spread keeps the main mass readable.
+            spread = 1.4826 * float(np.median(np.abs(ref - np.median(ref))))
+        else:
+            spread = float(ref.std())
+        self.scale = 1.0 / max(spread, 1e-9)
         self._rebuild()
         self.home()
 
@@ -230,8 +271,11 @@ class SpaceView(QWidget):
         self._traj_cache.clear()
         evr = self.state.embedding.explained_variance_ratio
         d = self._dims()
-        self.variance.setText("  ".join(f"PC{i + 1} {evr[i]:.0%}" for i in d) +
-                              f"  (Σ {sum(evr[i] for i in d):.0%})")
+        if self._umap():
+            self.variance.setText("UMAP of the top PCs (display only)")
+        else:
+            self.variance.setText("  ".join(f"PC{i + 1} {evr[i]:.0%}" for i in d) +
+                                  f"  (Σ {sum(evr[i] for i in d):.0%})")
         self._rebuild_axes()
         self._rebuild_cloud()
         self._rebuild_tracks()
@@ -239,7 +283,8 @@ class SpaceView(QWidget):
     def _rebuild_axes(self) -> None:
         self.axes.clear()
         length = 4.0
-        for i, name in enumerate(f"PC{d + 1}" for d in self._dims()):
+        names = ["UMAP 1", "UMAP 2", "UMAP 3"] if self._umap() else [f"PC{d + 1}" for d in self._dims()]
+        for i, name in enumerate(names):
             end = np.zeros(3, np.float32)
             end[i] = length
             self.axes.add(gfx.Line(gfx.Geometry(positions=np.array([-end, end])),
@@ -252,14 +297,15 @@ class SpaceView(QWidget):
 
     def _rebuild_cloud(self, *_):
         emb = self.state.embedding
-        if emb is None or not self.cloud_check.isChecked():
+        if emb is None or not self.cloud_check.isChecked() or emb.silent.all():
             self.cloud.visible = False
             self._redraw()
             return
-        n = min(self.cloud_size.value(), emb.n_segments)
-        rows = np.sort(np.random.default_rng(0).choice(emb.n_segments, size=n, replace=False))
+        audible = np.flatnonzero(~emb.silent)  # silence would only add far-away outliers
+        n = min(self.cloud_size.value(), len(audible))
+        rows = np.sort(np.random.default_rng(0).choice(audible, size=n, replace=False))
         self._cloud_rows = rows
-        pos = (emb.coords[rows][:, self._dims()] * self.scale).astype(np.float32)
+        pos = (self._coords()[rows][:, self._dims()] * self.scale).astype(np.float32)
         self.cloud.geometry = gfx.Geometry(positions=pos)
         self.cloud.material.color = (0.55, 0.6, 0.7, float(np.clip(3000.0 / n, 0.04, 0.35)))
         self.cloud.visible = True

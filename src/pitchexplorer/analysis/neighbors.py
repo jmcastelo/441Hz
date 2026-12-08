@@ -23,7 +23,8 @@ class PassageIndex:
 
     Matching passages rather than single segments avoids spurious matches on one
     isolated chord or drum hit: each passage is the concatenation of `context`
-    consecutive segment coordinates.
+    consecutive segment coordinates. Passages containing silent segments are left out:
+    all silences sound alike, so they would only match each other.
     """
 
     def __init__(self, emb: Embedding, n_dims: int = 12, context: int = 4):
@@ -43,15 +44,20 @@ class PassageIndex:
                 continue
             # Stack shifted copies: row j holds segments j..j+c-1 of this track.
             window = np.hstack([x[a + k:b - c + 1 + k] for k in range(c)])
-            vecs.append(window)
-            rows.append(np.arange(a, b - c + 1))
+            quiet = np.zeros(b - a - c + 1, dtype=bool)
+            for k in range(c):
+                quiet |= self.emb.silent[a + k:b - c + 1 + k]
+            vecs.append(window[~quiet])
+            rows.append(np.arange(a, b - c + 1)[~quiet])
         return np.vstack(vecs).astype(np.float32), np.concatenate(rows)
 
     def _passage_of(self, row: int) -> np.ndarray:
-        i = int(np.searchsorted(self.rows, row))
-        if i >= len(self.rows) or self.rows[i] != row:
-            i = max(0, i - 1)
-        return self.vectors[i]
+        """The query passage starting at `row` (built directly, so silent rows can be queried too)."""
+        owner = int(self.emb.segment_owner(np.array([row]))[0])
+        sl = self.emb.rows(owner)
+        start = int(np.clip(row, sl.start, max(sl.start, sl.stop - self.context)))
+        rows = np.clip(np.arange(start, start + self.context), sl.start, sl.stop - 1)
+        return self.emb.coords[rows, :self.n_dims].reshape(-1).astype(np.float32)
 
     def query(self, track_id: int, time: float, k: int = 10, other_tracks_only: bool = True,
               min_gap: float = 8.0, max_per_track: int | None = 2) -> list[Match]:

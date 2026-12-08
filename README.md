@@ -25,6 +25,11 @@ Requires `ffmpeg` on the PATH for decoding (any format ffmpeg reads works).
 .venv/bin/pitchexplorer        # or: .venv/bin/python -m pitchexplorer
 ```
 
+On first start, add your music folders; the library is scanned, every song analysed (all cores)
+and the standard spaces fitted in the background. Later, **Library → Update library** (Ctrl+U)
+picks up new, changed and removed files, and **Spaces → Fit a space…** builds a space from any
+combination of measures, with k-means or Gaussian-mixture states and an optional UMAP view.
+
 Data (catalog, feature cache, embeddings) lives in `~/.local/share/pitchexplorer`; override
 with `PITCHEXPLORER_DATA`. Changing feature parameters creates a separate cache,
 so nothing is silently mixed.
@@ -39,13 +44,15 @@ src/pitchexplorer/
   audio.py       decoding via ffmpeg (fallback: libsndfile)
   library.py     SQLite catalog: files, tags, extraction status
   features/      per-track extraction (log-mel, chroma, MFCC, loudness, brightness, noisiness,
-                 onset; beat-synchronous), on-disk store, parallel batch runner
-  embedding/     feature views ("all", "spectrum", "shape", "harmony", "timbre"),
-                 out-of-core standardise + IncrementalPCA, sound states (MiniBatchKMeans)
+                 onset, plus within-segment variation; beat-synchronous), on-disk store,
+                 parallel cancellable batch runner
+  embedding/     measures and spaces (PCA over any subset of measures, balanced by block),
+                 silence marking, component descriptions, k-means/GMM states, UMAP
   analysis/      self/cross-similarity, novelty, trajectory speed, passage search,
                  state histograms/transitions, similar songs
   gui/           PySide6 desktop explorer: pygfx 3D, pyqtgraph 2D (see docs/GUI_PLAN.md)
   project.py     Project: the GUI's single entry point to the library code
+  progress.py    progress callbacks and cooperative cancellation
 docs/GUI_PLAN.md GUI architecture and milestones
 tests/           pytest suite on synthetic audio
 ```

@@ -27,6 +27,9 @@ class FeatureStore:
     def exists(self, track_id: int) -> bool:
         return self.path(track_id).exists()
 
+    def delete(self, track_id: int) -> None:
+        self.path(track_id).unlink(missing_ok=True)
+
     def save(self, track_id: int, feats: TrackFeatures) -> None:
         path = self.path(track_id)
         path.parent.mkdir(parents=True, exist_ok=True)

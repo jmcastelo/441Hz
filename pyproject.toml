@@ -20,10 +20,10 @@ dependencies = [
     "pyqtgraph",
     "pygfx==0.18.*",      # 3D view; young API, bump deliberately
     "rendercanvas",
+    "umap-learn",
 ]
 
 [project.optional-dependencies]
-umap = ["umap-learn"]
 dev = ["pytest"]
 
 [project.scripts]

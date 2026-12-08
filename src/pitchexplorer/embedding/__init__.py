@@ -1,6 +1,7 @@
-from .model import (Embedding, EmbeddingModel, embed_tracks, embedding_dir, fit_model, fit_states,
-                    list_embeddings, load_model, save_model)
-from .views import VIEWS
+from .measures import MEASURES, SCALARS, STANDARD_SPACES, VECTORS, Measure
+from .model import (DEFAULT_SILENCE_DB, Embedding, EmbeddingModel, embed_tracks, embedding_dir, fit_model,
+                    fit_states, fit_umap, list_embeddings, load_model, save_model, suggest_n_states)
 
-__all__ = ["Embedding", "EmbeddingModel", "embed_tracks", "embedding_dir", "fit_model", "fit_states",
-           "list_embeddings", "load_model", "save_model", "VIEWS"]
+__all__ = ["MEASURES", "SCALARS", "STANDARD_SPACES", "VECTORS", "Measure", "DEFAULT_SILENCE_DB", "Embedding",
+           "EmbeddingModel", "embed_tracks", "embedding_dir", "fit_model", "fit_states", "fit_umap",
+           "list_embeddings", "load_model", "save_model", "suggest_n_states"]
