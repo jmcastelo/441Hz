@@ -1,21 +1,37 @@
-"""3D view of the shared space: library cloud, song trajectories and the playhead."""
+"""3D view of the shared space (pygfx on wgpu/Vulkan): library cloud, song trajectories, playhead.
+
+GPU picking: hover a trajectory or the cloud for (track, time); click (without dragging) to play
+from there. 2D panels use pyqtgraph; this is the only pygfx widget.
+"""
 
 from __future__ import annotations
 
+import time
+
 import numpy as np
+import pygfx as gfx
 import pyqtgraph as pg
-import pyqtgraph.opengl as gl
-from PySide6.QtGui import QColor, QVector3D
-from PySide6.QtWidgets import (QCheckBox, QComboBox, QHBoxLayout, QLabel, QSpinBox, QVBoxLayout, QWidget)
+from PySide6.QtGui import QColor, QCursor
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QHBoxLayout, QLabel, QSpinBox, QToolTip, QVBoxLayout,
+                               QWidget)
+from rendercanvas.qt import QRenderWidget
 
 from ..analysis.similarity import smooth as smooth_traj
 from .state import AppState
 
-TAIL = 24  # segments in the playhead's fading tail
+TAIL = 24          # segments in the playhead's fading tail
+CLICK_SLOP = 4.0   # pixels the pointer may move between down and up and still count as a click
+BACKGROUND = "#121216"
+HOME = (6.8, 6.8, 3.8)  # initial camera position; PCs are scaled so PC1 has unit std
 
 
 def _rgba(color: QColor, alpha: float = 1.0) -> tuple[float, float, float, float]:
     return color.redF(), color.greenF(), color.blueF(), alpha
+
+
+def _fmt_time(seconds: float) -> str:
+    m, s = divmod(int(seconds), 60)
+    return f"{m}:{s:02d}"
 
 
 class SpaceView(QWidget):
@@ -24,8 +40,11 @@ class SpaceView(QWidget):
         self.state = state
         self.scale = 1.0
         self._traj_cache: dict[int, np.ndarray] = {}
-        self._track_items: dict[int, list[gl.GLGraphicsItem.GLGraphicsItem]] = {}
+        self._track_objs: dict[int, list[gfx.WorldObject]] = {}
+        self._cloud_rows = np.zeros(0, dtype=np.int64)  # embedding row of every cloud point
         self._cmap = pg.colormap.get("viridis")
+        self._down: tuple[float, float] | None = None
+        self._frame_times: list[float] = []
 
         # --- controls ---
         self.dims = []
@@ -43,7 +62,7 @@ class SpaceView(QWidget):
         self.color_mode.currentIndexChanged.connect(self._rebuild)
         self.cloud_check = QCheckBox("Library cloud", checked=True)
         self.cloud_check.toggled.connect(self._rebuild_cloud)
-        self.cloud_size = QSpinBox(prefix="Cloud: ", suffix=" pts", minimum=1000, maximum=1_000_000,
+        self.cloud_size = QSpinBox(prefix="Cloud: ", suffix=" pts", minimum=1000, maximum=5_000_000,
                                    singleStep=10_000, value=30_000)
         self.cloud_size.setKeyboardTracking(False)
         self.cloud_size.valueChanged.connect(self._rebuild_cloud)
@@ -54,31 +73,112 @@ class SpaceView(QWidget):
         controls.addWidget(self.variance)
 
         # --- 3D scene ---
-        self.view = gl.GLViewWidget()
-        self.view.setBackgroundColor(QColor(18, 18, 22))
-        self.view.opts["fov"] = 45
-        self.cloud = gl.GLScatterPlotItem(pos=np.zeros((1, 3)), size=2.0, pxMode=True)
-        self.cloud.setGLOptions("additive")
-        self.view.addItem(self.cloud)
-        self.axes: list[gl.GLGraphicsItem.GLGraphicsItem] = []
-        self.tail = gl.GLLinePlotItem(width=5, antialias=True, mode="line_strip")
-        self.tail.setGLOptions("translucent")
-        self.head = gl.GLScatterPlotItem(pos=np.zeros((1, 3)), size=16, color=(1, 1, 1, 1), pxMode=True)
-        self.head.setGLOptions("translucent")
-        self.tail.setVisible(False)
-        self.head.setVisible(False)
-        self.view.addItem(self.tail)
-        self.view.addItem(self.head)
+        self.canvas = QRenderWidget(self, update_mode="ondemand", vsync=True)
+        self.renderer = gfx.WgpuRenderer(self.canvas)
+        self.scene = gfx.Scene()
+        self.scene.add(gfx.Background.from_color(BACKGROUND))
+        self.camera = gfx.PerspectiveCamera(45, 16 / 9)
+        self.camera.world.reference_up = (0, 0, 1)  # Z (third chosen PC) points up
+        self.camera.local.position = HOME           # before the controller: it needs a non-zero distance
+        self.camera.look_at((0, 0, 0))
+        self.controller = gfx.OrbitController(self.camera, register_events=self.renderer, target=(0, 0, 0))
+
+        self.axes = gfx.Group()
+        self.tracks = gfx.Group()
+        self.scene.add(self.axes, self.tracks)
+
+        # Cloud: additive blending is order independent, so a dense cloud glows instead of flickering.
+        self.cloud = gfx.Points(
+            gfx.Geometry(positions=np.zeros((1, 3), np.float32)),
+            gfx.PointsMaterial(size=2.0, color=(0.55, 0.6, 0.7, 0.2), alpha_mode="add",
+                               depth_write=False, pick_write=True))
+        self.scene.add(self.cloud)
+
+        # Playhead: preallocated buffers, updated in place ~30x per second.
+        self.tail = gfx.Line(
+            gfx.Geometry(positions=np.full((TAIL + 1, 3), np.nan, np.float32),
+                         colors=np.zeros((TAIL + 1, 4), np.float32)),
+            gfx.LineMaterial(thickness=6, color_mode="vertex", alpha_mode="blend", aa=True,
+                             render_queue=3000))
+        self.head = gfx.Points(
+            gfx.Geometry(positions=np.zeros((1, 3), np.float32)),
+            gfx.PointsMarkerMaterial(size=16, color="#ffffff", marker="circle", edge_width=2,
+                                     edge_color="#000000", aa=True, render_queue=3100))
+        self.tail.visible = self.head.visible = False
+        self.scene.add(self.tail, self.head)
+
+        self.canvas.request_draw(self._draw)
+        self.renderer.add_event_handler(self._on_pointer, "pointer_down", "pointer_up", "pointer_move")
+
+        self.fps = QLabel()
+        self.fps.setStyleSheet("color: #888;")
+        controls.addWidget(self.fps)
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.addLayout(controls)
-        layout.addWidget(self.view, 1)
+        layout.addWidget(self.canvas, 1)
 
         state.embeddingChanged.connect(self._on_embedding)
         state.selectionChanged.connect(lambda _ids: self._rebuild_tracks())
         state.currentTrackChanged.connect(lambda _tid: self._rebuild_tracks())
         state.positionChanged.connect(self._update_head)
+
+    # --- rendering --------------------------------------------------------------------
+
+    def _draw(self) -> None:
+        t0 = time.perf_counter()
+        self.renderer.render(self.scene, self.camera)
+        self._frame_times.append(time.perf_counter() - t0)
+        if len(self._frame_times) >= 30:
+            ms = 1000 * float(np.median(self._frame_times))
+            self.fps.setText(f"  render {ms:.1f} ms")
+            self._frame_times.clear()
+
+    def _redraw(self) -> None:
+        self.canvas.request_draw()
+
+    # --- picking ----------------------------------------------------------------------
+
+    def _pick(self, event) -> tuple[int, float] | None:
+        """(track_id, seconds) under the pointer, or None."""
+        emb = self.state.embedding
+        info = getattr(event, "pick_info", None) or {}
+        obj, vi = info.get("world_object"), info.get("vertex_index")
+        if emb is None or obj is None or vi is None:
+            return None
+        if obj is self.cloud:
+            if vi >= len(self._cloud_rows):
+                return None
+            row = int(self._cloud_rows[vi])
+            tid = int(emb.segment_owner(np.array([row]))[0])
+            local = row - emb.rows(tid).start
+        else:
+            tid = getattr(obj, "track_id", None)
+            if tid is None:
+                return None
+            local = int(vi)
+        times = emb.track_times(tid)
+        return tid, float(times[min(local, len(times) - 1)])
+
+    def _on_pointer(self, event) -> None:
+        if event.type == "pointer_down" and event.button == 1:
+            self._down = (event.x, event.y)
+        elif event.type == "pointer_up" and event.button == 1 and self._down is not None:
+            dx, dy = event.x - self._down[0], event.y - self._down[1]
+            self._down = None
+            if dx * dx + dy * dy <= CLICK_SLOP ** 2:
+                hit = self._pick(event)
+                if hit is not None:
+                    self.state.request_seek(*hit)
+        elif event.type == "pointer_move" and not event.buttons:
+            hit = self._pick(event)
+            if hit is None:
+                QToolTip.hideText()
+            else:
+                tid, t = hit
+                QToolTip.showText(QCursor.pos(), f"{self.state.label(tid)}\n{_fmt_time(t)}  (click to play)",
+                                  self.canvas)
 
     # --- helpers ----------------------------------------------------------------------
 
@@ -96,27 +196,33 @@ class SpaceView(QWidget):
         return ids
 
     def _trajectory(self, tid: int) -> np.ndarray:
-        """Smoothed, scaled coordinates (n, 3) of a track in the chosen dimensions."""
+        """Smoothed, scaled float32 coordinates (n, 3) of a track in the chosen dimensions."""
         if tid not in self._traj_cache:
             x = self.state.embedding.track(tid)[:, self._dims()]
-            self._traj_cache[tid] = smooth_traj(x, self.smooth.value()) * self.scale
+            self._traj_cache[tid] = (smooth_traj(x, self.smooth.value()) * self.scale).astype(np.float32)
         return self._traj_cache[tid]
 
     # --- scene building ---------------------------------------------------------------
 
     def _on_embedding(self, emb) -> None:
         k = emb.coords.shape[1]
-        reset = any(s.value() > k for s in self.dims)  # current choice impossible in this embedding
+        reset = any(s.value() > k for s in self.dims)
         for i, spin in enumerate(self.dims):
             spin.blockSignals(True)
             if reset:
                 spin.setValue(i + 1)
             spin.setMaximum(k)
             spin.blockSignals(False)
-        # One global scale (not per axis) keeps the true proportions between PCs.
         self.scale = 1.0 / max(float(emb.coords[:, 0].std()), 1e-9)
         self._rebuild()
-        self.view.setCameraPosition(pos=QVector3D(0, 0, 0), distance=12, elevation=20, azimuth=45)
+        self.home()
+
+    def home(self) -> None:
+        """Reset the camera to look at the origin from the default direction."""
+        self.camera.local.position = HOME
+        self.camera.look_at((0, 0, 0))
+        self.controller.target = (0, 0, 0)
+        self._redraw()
 
     def _rebuild(self, *_):
         if self.state.embedding is None:
@@ -131,36 +237,37 @@ class SpaceView(QWidget):
         self._rebuild_tracks()
 
     def _rebuild_axes(self) -> None:
-        for item in self.axes:
-            self.view.removeItem(item)
-        self.axes = []
+        self.axes.clear()
         length = 4.0
         for i, name in enumerate(f"PC{d + 1}" for d in self._dims()):
-            end = np.zeros(3)
+            end = np.zeros(3, np.float32)
             end[i] = length
-            line = gl.GLLinePlotItem(pos=np.array([-end, end]), color=(0.5, 0.5, 0.55, 0.6), width=1)
-            text = gl.GLTextItem(pos=end * 1.05, text=name, color=QColor(170, 170, 180))
-            for item in (line, text):
-                self.view.addItem(item)
-                self.axes.append(item)
+            self.axes.add(gfx.Line(gfx.Geometry(positions=np.array([-end, end])),
+                                   gfx.LineMaterial(thickness=1, color=(0.5, 0.5, 0.55, 0.6))))
+            label = gfx.Text(text=name, font_size=14, screen_space=True, anchor="bottom-left",
+                             material=gfx.TextMaterial(color="#aaaab4"))
+            label.local.position = end * 1.05
+            self.axes.add(label)
+        self._redraw()
 
     def _rebuild_cloud(self, *_):
         emb = self.state.embedding
         if emb is None or not self.cloud_check.isChecked():
-            self.cloud.setVisible(False)
+            self.cloud.visible = False
+            self._redraw()
             return
         n = min(self.cloud_size.value(), emb.n_segments)
-        idx = np.random.default_rng(0).choice(emb.n_segments, size=n, replace=False)
-        pos = emb.coords[idx][:, self._dims()] * self.scale
-        alpha = float(np.clip(3000.0 / n, 0.04, 0.35))
-        self.cloud.setData(pos=pos, color=(0.55, 0.6, 0.7, alpha), size=2.0)
-        self.cloud.setVisible(True)
+        rows = np.sort(np.random.default_rng(0).choice(emb.n_segments, size=n, replace=False))
+        self._cloud_rows = rows
+        pos = (emb.coords[rows][:, self._dims()] * self.scale).astype(np.float32)
+        self.cloud.geometry = gfx.Geometry(positions=pos)
+        self.cloud.material.color = (0.55, 0.6, 0.7, float(np.clip(3000.0 / n, 0.04, 0.35)))
+        self.cloud.visible = True
+        self._redraw()
 
     def _rebuild_tracks(self) -> None:
-        for items in self._track_items.values():
-            for item in items:
-                self.view.removeItem(item)
-        self._track_items.clear()
+        self.tracks.clear()
+        self._track_objs.clear()
         if self.state.embedding is None:
             return
         by_time = self.color_mode.currentIndex() == 1
@@ -170,38 +277,46 @@ class SpaceView(QWidget):
                 continue
             base = self.state.color(tid)
             if by_time:
-                colors = self._cmap.map(np.linspace(0, 1, len(x)), mode="float")
+                colors = self._cmap.map(np.linspace(0, 1, len(x)), mode="float").astype(np.float32)
                 colors[:, 3] = 0.9
             else:
-                colors = np.tile(_rgba(base, 0.85), (len(x), 1))
+                colors = np.tile(np.float32(_rgba(base, 0.9)), (len(x), 1))
             current = tid == self.state.current_track
-            line = gl.GLLinePlotItem(pos=x, color=colors, width=3 if current else 2,
-                                     antialias=True, mode="line_strip")
-            line.setGLOptions("translucent")
-            ends = gl.GLScatterPlotItem(pos=x[[0, -1]], size=10, pxMode=True,
-                                        color=np.array([_rgba(base), (1, 1, 1, 0.9)]))
-            for item in (line, ends):
-                self.view.addItem(item)
-            self._track_items[tid] = [line, ends]
+            line = gfx.Line(gfx.Geometry(positions=x, colors=colors),
+                            gfx.LineMaterial(thickness=3.5 if current else 2.5, color_mode="vertex",
+                                             aa=True, pick_write=True))
+            ends = gfx.Points(gfx.Geometry(positions=x[[0, -1]],
+                                           colors=np.array([_rgba(base), (1, 1, 1, 0.9)], np.float32)),
+                              gfx.PointsMarkerMaterial(size=11, color_mode="vertex", marker="circle",
+                                                       edge_width=1, edge_color="#000", aa=True))
+            line.track_id = tid
+            self.tracks.add(line, ends)
+            self._track_objs[tid] = [line, ends]
         self._update_head(self.state.position)
 
     def _update_head(self, seconds: float) -> None:
         emb, tid = self.state.embedding, self.state.current_track
         if emb is None or tid < 0 or tid not in emb:
-            self.head.setVisible(False)
-            self.tail.setVisible(False)
+            self.head.visible = self.tail.visible = False
+            self._redraw()
             return
         x = self._trajectory(tid)
         i = emb.segment_at(tid, seconds) - emb.rows(tid).start
         seg = x[max(0, i - TAIL):i + 1]
-        color = self.state.color(tid)
-        self.head.setData(pos=x[i:i + 1], color=(1, 1, 1, 1), size=16)
-        self.head.setVisible(True)
+
+        hp = self.head.geometry.positions
+        hp.data[0] = x[i]
+        hp.update_full()
+        self.head.visible = True
+
+        tp, tc = self.tail.geometry.positions, self.tail.geometry.colors
+        tp.data[:] = np.nan                     # NaN vertices are not drawn
+        tp.data[:len(seg)] = seg
         if len(seg) >= 2:
-            alpha = np.linspace(0.05, 1.0, len(seg))
-            rgba = np.column_stack([np.tile(_rgba(color)[:3], (len(seg), 1)), alpha])
-            rgba[:, :3] = rgba[:, :3] * 0.4 + 0.6  # lighter than the trajectory itself
-            self.tail.setData(pos=seg, color=rgba, width=6)
-            self.tail.setVisible(True)
-        else:
-            self.tail.setVisible(False)
+            rgb = np.array(_rgba(self.state.color(tid))[:3], np.float32) * 0.4 + 0.6
+            tc.data[:len(seg), :3] = rgb
+            tc.data[:len(seg), 3] = np.linspace(0.05, 1.0, len(seg))
+        tp.update_full()
+        tc.update_full()
+        self.tail.visible = len(seg) >= 2
+        self._redraw()

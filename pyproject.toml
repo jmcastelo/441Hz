@@ -18,7 +18,8 @@ dependencies = [
     "mutagen",
     "PySide6",
     "pyqtgraph",
-    "PyOpenGL",
+    "pygfx==0.18.*",      # 3D view; young API, bump deliberately
+    "rendercanvas",
 ]
 
 [project.optional-dependencies]

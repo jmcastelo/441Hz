@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import os
 import sys
 
 from PySide6.QtCore import QSettings, Qt
@@ -13,6 +12,7 @@ from ..config import FeatureConfig
 from ..project import Project
 from .library_panel import LibraryPanel
 from .player import Player
+from .space_view import SpaceView
 from .state import AppState
 from .transport import Transport
 
@@ -24,11 +24,6 @@ class MainWindow(QMainWindow):
         self.state = AppState(project)
         self.player = Player(self.state, self)
 
-        # 3D engine under evaluation: PITCHEXPLORER_3D=gl for the pyqtgraph view, default pygfx.
-        if os.environ.get("PITCHEXPLORER_3D", "gfx") == "gl":
-            from .space_view import SpaceView
-        else:
-            from .space_view_gfx import SpaceViewGfx as SpaceView
         self.space = SpaceView(self.state)
         self.setCentralWidget(self.space)
 
@@ -56,6 +51,8 @@ class MainWindow(QMainWindow):
         view_menu = self.menuBar().addMenu("&View")
         view_menu.addAction(library.toggleViewAction())
         view_menu.addAction(transport.toggleViewAction())
+        view_menu.addSeparator()
+        view_menu.addAction("Reset camera", self.space.home)
         help_menu = self.menuBar().addMenu("&Help")
         help_menu.addAction("About", self._about)
 

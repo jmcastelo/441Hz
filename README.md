@@ -44,7 +44,7 @@ src/pitchexplorer/
                  out-of-core standardise + IncrementalPCA, sound states (MiniBatchKMeans)
   analysis/      self/cross-similarity, novelty, trajectory speed, passage search,
                  state histograms/transitions, similar songs
-  gui/           PySide6 + pyqtgraph desktop explorer (see docs/GUI_PLAN.md)
+  gui/           PySide6 desktop explorer: pygfx 3D, pyqtgraph 2D (see docs/GUI_PLAN.md)
   project.py     Project: the GUI's single entry point to the library code
 docs/GUI_PLAN.md GUI architecture and milestones
 tests/           pytest suite on synthetic audio
