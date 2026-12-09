@@ -1,0 +1,245 @@
+"""The song map: songs as points, placed by a perspective (M13).
+
+A *perspective* is a set of items: any of the measures (as for spaces), plus "key" (pitch classes
+by key), "tempo" and "states" (time per sound state in a space). Each song becomes one vector:
+
+1. the summary statistics of the chosen items (`profiles.py`); a missing value takes the column's
+   median;
+2. standardised across the songs (mean 0, spread 1) and capped at ±`CAP` spreads, so one odd song
+   cannot take an axis; constant columns are zero;
+3. weighted by block, as the spaces are: every block present has the same total variance (the
+   scalar measures and tempo share the "dynamics" block; every other item is a block of its own),
+   so 64 spectrum bands do not outvote three loudness values;
+4. sound states: the square root of each song's state shares (Hellinger distance, close to the
+   Jensen–Shannon distance of the Songs tab), centred, not standardised, then weighted as a block.
+
+`song_map` places the songs: PCA of those vectors, signs fixed so each axis's strongest
+statistic increases along it, with each statistic's correlation with each axis (for the arrows of
+a biplot and the axis names) and the share of the songs' variation each axis carries. Distances in
+the full vectors give the nearest songs.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from dataclasses import dataclass
+
+import numpy as np
+
+from ..embedding.measures import MEASURES, SCALARS
+from .profiles import Profiles
+
+CAP = 4.0
+ITEMS: tuple[str, ...] = tuple(MEASURES) + ("key", "tempo", "states")
+ITEM_LABELS = {**{m: MEASURES[m].label.split(" (")[0] for m in MEASURES},
+               "harmony": "Harmony (key-free)", "key": "Key (pitch classes)", "tempo": "Tempo",
+               "states": "Sound states (current space)"}
+DEFAULT_ITEMS: tuple[str, ...] = tuple(MEASURES) + ("tempo",)
+PRESETS: dict[str, tuple[str, ...]] = {
+    "Everything": DEFAULT_ITEMS,
+    "Dynamics": SCALARS + ("tempo",),
+    "Spectrum": ("spectrum",),
+    "Timbre": ("timbre",),
+    "Harmony": ("harmony",),
+    "Key": ("key",),
+    "Sound states": ("states",),
+}
+# What a high / low value of a scalar measure sounds like (for axis names).
+WORDS = {
+    "loudness": ("louder", "quieter"),
+    "brightness": ("brighter", "darker"),
+    "noisiness": ("noisier", "more tonal"),
+    "onset": ("busier", "sparser"),
+    "loudness_var": ("more dynamic", "steadier in level"),
+    "brightness_var": ("changing brightness", "steady brightness"),
+    "noisiness_var": ("changing noisiness", "steady noisiness"),
+    "onset_var": ("uneven rhythm", "even rhythm"),
+    "tempo": ("faster", "slower"),
+}
+ORDINALS = ("1st", "2nd", "3rd")
+# Spectrum regions (upper edge in Hz, name), so neighbouring bands share one word.
+REGIONS = ((80, "deep bass"), (250, "bass"), (800, "low mids"), (2500, "mids"), (6000, "upper mids"),
+           (float("inf"), "highs"))
+
+
+def region(hz: float) -> str:
+    return next(name for top, name in REGIONS if hz < top)
+
+
+def block_of(item: str) -> str:
+    return "dynamics" if item in SCALARS or item == "tempo" else item
+
+
+@dataclass(frozen=True)
+class Column:
+    """One coordinate of the perspective vectors."""
+    key: str      # statistic key ("brightness.median") or "state.<s>"
+    label: str
+    item: str     # perspective item
+    high: str     # words for a high value ("brighter")
+    low: str
+
+
+def _words(stat_key: str, item: str, label: str) -> tuple[str, str]:
+    if item in WORDS:
+        return WORDS[item]
+    if item == "spectrum":
+        r = region(float(label.rsplit(" at ", 1)[-1].split()[0]))
+        return f"more {r}", f"less {r}"
+    if item == "timbre":
+        if ".spread." in stat_key:
+            return "changing timbre", "steady timbre"
+        name = label.split(", ", 1)[-1].replace(" mean", "")
+        return f"{name} higher", f"{name} lower"
+    if item == "key":
+        p = label.rsplit(" ", 1)[-1]
+        return f"more {p}", f"less {p}"
+    if stat_key == "harmony.clarity":
+        return "tonally clearer", "tonally vaguer"
+    if stat_key == "harmony.0":
+        return "one pitch class dominant", "pitch classes even"
+    if item == "harmony":
+        what = label.split(", ", 1)[-1].replace(" above the strongest", "")
+        return f"more {what}", f"less {what}"
+    return f"more {label.lower()}", f"less {label.lower()}"
+
+
+def _standardise(x: np.ndarray) -> np.ndarray:
+    x = x.astype(np.float64, copy=True)
+    for j in range(x.shape[1]):
+        bad = ~np.isfinite(x[:, j])
+        if bad.any():
+            ok = x[~bad, j]
+            x[bad, j] = np.median(ok) if len(ok) else 0.0
+    sd = x.std(axis=0)
+    x = (x - x.mean(axis=0)) / np.where(sd > 1e-12, sd, 1.0)
+    x[:, sd <= 1e-12] = 0.0
+    return np.clip(x, -CAP, CAP)
+
+
+def perspective_matrix(profiles: Profiles, items: Sequence[str],
+                       histograms: np.ndarray | None = None) -> tuple[np.ndarray, list[Column]]:
+    """(songs × columns) weighted vectors and their columns, for `items` (in `ITEMS` order).
+    `histograms`: (songs × states) state shares in `profiles.track_ids` order, needed for "states"."""
+    items = [i for i in ITEMS if i in set(items)]
+    if "states" in items and histograms is None:
+        items.remove("states")
+    blocks: dict[str, tuple[list[np.ndarray], list[Column]]] = {}
+    for item in items:
+        if item == "states":
+            h = np.sqrt(np.clip(np.asarray(histograms, np.float64), 0, None))
+            part = h - h.mean(axis=0)
+            cols = [Column(f"state.{s}", f"State {s}", "states", f"more state {s}", f"less state {s}")
+                    for s in range(h.shape[1])]
+        else:
+            idx = profiles.columns_of(item)
+            part = _standardise(profiles.values[:, idx])
+            cols = [Column(profiles.stats[j].key, profiles.stats[j].label, item,
+                           *_words(profiles.stats[j].key, item, profiles.stats[j].label)) for j in idx]
+        parts, columns = blocks.setdefault(block_of(item), ([], []))
+        parts.append(part)
+        columns.extend(cols)
+    xs, columns = [], []
+    for parts, cols in blocks.values():
+        x = np.hstack(parts)
+        total = x.var(axis=0).sum()
+        xs.append(x / np.sqrt(total) if total > 1e-12 else x)
+        columns.extend(cols)
+    if not xs:
+        return np.zeros((len(profiles), 0)), []
+    return np.hstack(xs), columns
+
+
+@dataclass
+class SongMap:
+    track_ids: np.ndarray   # (n,)
+    coords: np.ndarray      # (n, k) positions along the main directions
+    explained: np.ndarray   # (k,) share of the songs' total variation along each axis
+    corr: np.ndarray        # (C, k) correlation of each column with each axis
+    columns: list[Column]
+
+    @property
+    def coverage(self) -> np.ndarray:
+        """(k,) share of the variation shown by the first 1, 2, 3… axes."""
+        return np.cumsum(self.explained)
+
+    def axis_words(self, k: int, n: int = 2) -> tuple[list[str], list[str]]:
+        """Words for the positive and negative ends of axis k, from its most correlated columns
+        (distinct words only, at most `n` each)."""
+        order = np.argsort(-np.abs(self.corr[:, k]))
+        pos: list[str] = []
+        neg: list[str] = []
+        for j in order:
+            if abs(self.corr[j, k]) < 0.4 or (len(pos) >= n and len(neg) >= n):
+                break
+            c = self.columns[j]
+            hi, lo = (c.high, c.low) if self.corr[j, k] > 0 else (c.low, c.high)
+            if hi not in pos and len(pos) < n:
+                pos.append(hi)
+            if lo not in neg and len(neg) < n:
+                neg.append(lo)
+        return pos, neg
+
+    def axis_name(self, k: int) -> str:
+        """E.g. '1st (41 %): louder, brighter ↔ quieter, darker'."""
+        pos, neg = self.axis_words(k)
+        head = f"{ORDINALS[k] if k < len(ORDINALS) else f'{k + 1}th'} ({100 * self.explained[k]:.0f} %)"
+        if not pos:
+            return f"{head}: mixed"
+        return f"{head}: {', '.join(pos)} ↔ {', '.join(neg)}"
+
+    def arrows(self, n: int = 10, dims: int = 2) -> np.ndarray:
+        """Indices of the `n` columns best shown by the first `dims` axes (longest arrows)."""
+        length = np.linalg.norm(self.corr[:, :dims], axis=1)
+        return np.argsort(-length)[:n]
+
+
+def song_map(x: np.ndarray, track_ids: Sequence[int], columns: list[Column], k: int = 3) -> SongMap:
+    """PCA of the perspective vectors `x` (from `perspective_matrix`)."""
+    n = len(x)
+    ids = np.asarray(track_ids, dtype=np.int64)
+    k = max(1, min(k, n - 1, x.shape[1])) if n > 1 and x.shape[1] else 0
+    if k == 0:
+        return SongMap(ids, np.zeros((n, 3)), np.zeros(3), np.zeros((len(columns), 3)), columns)
+    xc = x - x.mean(axis=0)
+    u, s, vt = np.linalg.svd(xc, full_matrices=False)
+    coords = u[:, :k] * s[:k]
+    total = (s ** 2).sum()
+    explained = (s[:k] ** 2) / total if total > 0 else np.zeros(k)
+    sd = xc.std(axis=0)
+    csd = coords.std(axis=0)
+    with np.errstate(invalid="ignore", divide="ignore"):
+        corr = (xc.T @ coords) / n / np.outer(sd, csd)
+    corr = np.nan_to_num(corr)
+    for a in range(k):                       # the axis's strongest column increases along it
+        j = int(np.argmax(np.abs(corr[:, a])))
+        if corr[j, a] < 0:
+            coords[:, a] *= -1
+            corr[:, a] *= -1
+    pad = 3 - k
+    if pad > 0:                              # always three axes (a flat map has zeros)
+        coords = np.hstack([coords, np.zeros((n, pad))])
+        explained = np.concatenate([explained, np.zeros(pad)])
+        corr = np.hstack([corr, np.zeros((len(columns), pad))])
+    return SongMap(ids, coords, explained, corr, columns)
+
+
+def histograms_for(histograms: np.ndarray, hist_ids: Sequence[int], track_ids: Sequence[int]) -> np.ndarray:
+    """State shares (from `states.state_histograms`, rows in `hist_ids` order) for `track_ids`;
+    a song missing from the space gets the average shares (it then sits at the centre)."""
+    row = {int(t): i for i, t in enumerate(hist_ids)}
+    mean = histograms.mean(axis=0) if len(histograms) else np.zeros(histograms.shape[1])
+    return np.array([histograms[row[int(t)]] if int(t) in row else mean for t in track_ids]).reshape(
+        len(track_ids), histograms.shape[1])
+
+
+def nearest(x: np.ndarray, i: int, k: int = 10) -> list[tuple[int, float]]:
+    """The `k` rows closest to row `i` in the full perspective vectors: (row, distance)."""
+    d = np.linalg.norm(x - x[i], axis=1)
+    d[i] = np.inf
+    order = np.argsort(d)[:k]
+    return [(int(j), float(d[j])) for j in order if np.isfinite(d[j])]
+
+
+__all__ = ["CAP", "Column", "DEFAULT_ITEMS", "ITEMS", "ITEM_LABELS", "PRESETS", "SongMap", "block_of", "histograms_for", "nearest",
+           "perspective_matrix", "song_map"]

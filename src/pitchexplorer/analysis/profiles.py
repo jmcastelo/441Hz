@@ -38,6 +38,8 @@ QUANTILES = (0.1, 0.5, 0.9)
 Q_NAMES = ("p10", "median", "p90")
 Q_LABELS = ("10th percentile", "median", "90th percentile")
 PITCHES = ("C", "C♯", "D", "E♭", "E", "F", "F♯", "G", "A♭", "A", "B♭", "B")
+INTERVALS = ("unison", "minor second", "major second", "minor third", "major third", "fourth", "tritone", "fifth",
+             "minor sixth", "major sixth", "minor seventh", "major seventh")
 VERSION = 1      # bump when the summary changes: stored summaries are then recomputed
 
 
@@ -83,8 +85,7 @@ def stat_columns(cfg: FeatureConfig) -> list[Stat]:
         stats.append(Stat(f"key.{p}", f"Pitch class {PITCHES[p]}", "key", _fmt_share))
     stats.append(Stat("harmony.0", "Harmony, strongest pitch class", "harmony", _fmt_share))
     for p in range(1, 12):
-        stats.append(Stat(f"harmony.{p}", f"Harmony, {p} semitone{'s' if p > 1 else ''} above the strongest",
-                          "harmony", _fmt_share))
+        stats.append(Stat(f"harmony.{p}", f"Harmony, {INTERVALS[p]} above the strongest", "harmony", _fmt_share))
     stats.append(Stat("harmony.clarity", "Tonal clarity", "harmony", lambda v: f"{v:.2f}" if np.isfinite(v) else "–"))
     stats.append(Stat("tempo", "Tempo", "tempo", _fmt_bpm))
     stats.append(Stat("duration", "Duration", "duration", _fmt_duration))

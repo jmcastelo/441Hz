@@ -777,3 +777,55 @@ def test_song_summaries(project):
     store.forget([t])
     assert ProfileStore(project.store).stale(ids) == [t]          # forgetting is stored
     assert t in store.get(ids)                                    # and the song is summarised again
+
+
+def test_song_map_perspectives(project):
+    from pitchexplorer.analysis.songmap import (CAP, PRESETS, _standardise, histograms_for, nearest,
+                                                perspective_matrix, song_map)
+
+    prof = project.song_profiles()
+    ids = prof.track_ids.tolist()
+    emb = project.load_embedding("all")
+    h = histograms_for(state_histograms_all(emb), emb.track_ids, ids)
+
+    # Every block present gets the same total variance; values capped; no gaps.
+    x, cols = perspective_matrix(prof, ("loudness", "brightness", "tempo", "spectrum", "harmony", "states"), h)
+    assert len(cols) == x.shape[1] and np.isfinite(x).all()
+    for block in (["loudness", "brightness", "tempo"], ["spectrum"], ["harmony"], ["states"]):
+        mask = np.array([c.item in block for c in cols])
+        assert x[:, mask].var(axis=0).sum() == pytest.approx(1.0)
+
+    # One wild value is capped, a missing one takes the median.
+    col = np.r_[np.linspace(90, 110, 98), 1e6, np.nan][:, None]
+    z = _standardise(col)
+    assert z.max() == CAP and np.isfinite(z).all() and z[-1, 0] == pytest.approx(np.median(z[:-1, 0]), abs=0.05)
+
+    # The map: low and its copy coincide; the strongest column increases along each axis.
+    m = song_map(x, ids, cols)
+    labels = {project.label(t): ids.index(t) for t in ids}
+    assert np.allclose(m.coords[labels["low"]], m.coords[labels["low_copy"]], atol=1e-3)   # FLAC decodes a hair apart
+    assert nearest(x, labels["low"], 1)[0][0] == labels["low_copy"]
+    assert m.coverage[0] <= m.coverage[1] <= m.coverage[2] <= 1.0 + 1e-9
+    for k in range(3):
+        if m.explained[k] > 0:
+            assert m.corr[np.argmax(np.abs(m.corr[:, k])), k] > 0
+            assert m.axis_name(k).startswith(("1st", "2nd", "3rd"))
+    assert len(m.arrows(4)) == 4
+
+    xb, colsb = perspective_matrix(prof, PRESETS["Dynamics"])
+    mb = song_map(xb, ids, colsb)
+    j = [i for i, c in enumerate(colsb) if c.key == "brightness.median"][0]
+    raw = prof.column("brightness.median")          # arrows are real correlations with the axes
+    for k in range(2):
+        assert mb.corr[j, k] == pytest.approx(np.corrcoef(raw, mb.coords[:, k])[0, 1], abs=1e-6)
+
+    # Two songs, or nothing ticked: still three axes, nothing breaks.
+    two = song_map(x[:2], ids[:2], cols)
+    assert two.coords.shape == (2, 3) and two.explained[1:].sum() == 0
+    none, ncols = perspective_matrix(prof, ())
+    assert none.shape == (len(ids), 0) and song_map(none, ids, ncols).coords.shape == (len(ids), 3)
+
+
+def state_histograms_all(emb):
+    from pitchexplorer.analysis import state_histograms
+    return state_histograms(emb)
