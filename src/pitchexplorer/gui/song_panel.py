@@ -16,7 +16,7 @@ from PySide6.QtWidgets import QDoubleSpinBox, QHBoxLayout, QLabel, QSplitter, QV
 from ..analysis.similarity import novelty, pool, section_boundaries, self_similarity, time_grid
 from .space_view import SILENT_RGBA, state_palette
 from .colorbar import attach, image_bar, set_levels
-from .plot_style import frame
+from .plot_style import frame, limit
 from .state import AppState
 
 MAX_SEGMENTS = 2000   # longer recordings are pooled before the self-similarity matrix
@@ -159,6 +159,7 @@ class SongPanel(QWidget):
         self.ssm_img.setImage(img, levels=levels)
         set_levels(self.ssm_bar, *levels)
         self.ssm_img.setRect(0, 0, self.duration, self.duration)
+        limit(self.ssm_plot, (0, self.duration), (0, self.duration))
         self.ssm_plot.setRange(xRange=(0, self.duration), yRange=(0, self.duration), padding=0)
 
         # Novelty and sections.
@@ -187,6 +188,8 @@ class SongPanel(QWidget):
         model = emb.settings.get("state_model", "?")
         self.info.setText(f"{len(bounds) + 1} sections · {len(times)} segments · space '{emb.name}' · "
                           f"states: {model}")
+        for p in (self.state_plot, self.nov_plot):
+            limit(p, (0, self.duration))
         self.state_plot.setXRange(0, self.duration, padding=0)
         self._move_playhead(self.state.position)
 

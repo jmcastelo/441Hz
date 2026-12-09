@@ -28,7 +28,7 @@ from ..analysis.states import similar_songs, state_histograms
 from ..playlist import Entry, write_m3u
 from ..audition import MAX_DECKS, DeckSpec, typical_moment
 from .colorbar import attach, image_bar, set_levels
-from .plot_style import frame
+from .plot_style import frame, limit
 from .state import AppState
 
 BG = "#121216"
@@ -474,6 +474,7 @@ class CompareTab(QWidget):
         set_levels(self.bar, *levels)
         self.image.setRect(0, 0, da, db)
         self.path.setData(al.path_a, al.path_b)
+        limit(self.plot, (0, da), (0, db))
         self.plot.setRange(xRange=(0, da), yRange=(0, db), padding=0)
         kind = "B found inside A" if al.subsequence and da > db else \
             "A found inside B" if al.subsequence else "whole songs aligned"

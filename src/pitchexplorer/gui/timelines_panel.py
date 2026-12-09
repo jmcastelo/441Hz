@@ -34,7 +34,7 @@ from .colorbar import image_bar, set_levels
 from .flow_layout import FlowLayout, pair
 from .plot_names import label_rows
 from .space_view import SILENT_RGBA, state_palette
-from .plot_style import frame, numbered
+from .plot_style import frame, limit, numbered
 from .state import AppState
 
 BG = "#121216"
@@ -656,6 +656,8 @@ class TimelinesPanel(QWidget):
         if not self.plots:
             return
         duration = getattr(self, "duration", 0.0) or 1.0
+        for p in self.plots:
+            limit(p, (0, duration))
         x = self._playhead_x(self.state.position)
         if self.follow.isChecked() and x is not None:
             w = float(self.window.value())

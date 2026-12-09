@@ -112,6 +112,8 @@ silent segments, states).
 Every colour scale has a **colour bar** saying which value each colour stands for, in the measure's
 units: beside each image (Timelines, Song, Compare two songs, States), under a 3D view coloured by a
 value, and under the 3D surface. Values beyond either end take that end's colour.
+Zoomable plots (Timelines, Song, Compare two songs) stay within their data: zooming out stops
+when all of it shows.
 The **status bar** shows the library summary, running jobs, and failed files if any. The
 **player** is the fixed bar at the bottom.
 
@@ -294,7 +296,7 @@ Measures, components and states against time, on one time axis with the playhead
 shown while the song is playing). A dashed orange **cursor** follows the mouse across all tracks,
 and the time under it is shown next to the title (with several songs: also which song, and its
 own time there). **Click** anywhere to play from that moment; scroll over a track to zoom in time,
-drag to move.
+drag to move (within the song: zooming out stops when all of it shows).
 
 **One song, several tracks** (the focused song, or the first checked one).
 Tracks are stacked under each other:
