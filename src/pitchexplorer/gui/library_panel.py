@@ -114,12 +114,16 @@ class LibraryPanel(QWidget):
         self.view.setUniformItemSizes(True)
 
         self.count = QLabel()
+        every = QPushButton("All")
+        every.setToolTip("Check every song the search leaves visible")
+        every.clicked.connect(lambda: self._check_visible())
         none = QPushButton("None")
         none.setToolTip("Uncheck every song")
         none.clicked.connect(lambda: self.state.set_shown([]))
 
         bottom = QHBoxLayout()
         bottom.addWidget(self.count, 1)
+        bottom.addWidget(every)
         bottom.addWidget(none)
 
         layout = QVBoxLayout(self)
@@ -196,13 +200,18 @@ class LibraryPanel(QWidget):
         if [t for t in self.state.shown if t != tid]:
             self.state.set_shown([tid])
             return
+        self._check_visible(first=tid)
+
+    def _check_visible(self, first: int = -1) -> None:
+        """Check every song the search leaves visible (`first` leads the list: it gets the first colour).
+        Asks first above MANY songs."""
         visible = self._visible()
         if len(visible) > MANY and QMessageBox.question(
                 self, "Check all", f"Check all {len(visible)} songs? Drawing that many trajectories "
                 "slows the 3D view down.\n(Type in the search box to narrow the list first.)") \
                 != QMessageBox.StandardButton.Yes:
             return
-        self.state.set_shown([tid] + [t for t in visible if t != tid])
+        self.state.set_shown(([first] if first >= 0 else []) + [t for t in visible if t != first])
 
     def _play(self, index: QModelIndex) -> None:
         tid = self._tid(index)

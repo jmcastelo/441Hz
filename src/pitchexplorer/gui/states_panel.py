@@ -20,6 +20,7 @@ from ..audition import DeckSpec
 from .plot_names import label_rows
 from .space_view import state_palette
 from .colorbar import attach, image_bar, set_levels
+from .plot_style import frame
 from .state import AppState
 
 BG = "#121216"
@@ -38,6 +39,7 @@ def _plot() -> pg.PlotWidget:
     w.hideButtons()
     w.setMouseEnabled(False, False)
     w.invertY(True)
+    frame(w)
     return w
 
 

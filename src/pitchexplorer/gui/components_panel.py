@@ -15,6 +15,8 @@ from PySide6.QtWidgets import QLabel, QMenu, QToolTip, QVBoxLayout, QWidget
 
 from ..embedding.axes import AxisSource
 from ..embedding.measures import MEASURES, SCALARS
+from .colorbar import ColorBar
+from .plot_style import frame
 from .state import AppState
 
 # One colour per measure, stable across spaces.
@@ -47,9 +49,13 @@ class ComponentsPanel(QWidget):
         self.corr.getAxis("bottom").setLabel("component")
         for plot in (self.bars, self.corr):  # same left margin, so the columns line up
             plot.getAxis("left").setWidth(125)
+            frame(plot)
         self.image = pg.ImageItem()
-        self.image.setColorMap(pg.ColorMap([0.0, 0.5, 1.0], [QColor("#3a7bd5"), QColor("#1b1b22"),
-                                                            QColor("#e05a47")]))
+        diverging = pg.ColorMap([0.0, 0.5, 1.0], [QColor("#3a7bd5"), QColor("#1b1b22"), QColor("#e05a47")])
+        self.image.setColorMap(diverging)
+        self.corr_bar = ColorBar()
+        self.corr_bar.set_scale(diverging, -1, 1, "correlation of the component with the measure",
+                                lambda v: f"{v:+.1f}" if v else "0")
         self.image.setLevels((-1, 1))
         self.corr.addItem(self.image)
 
@@ -62,6 +68,7 @@ class ComponentsPanel(QWidget):
         corr_title.setStyleSheet("color: gray;")
         layout.addWidget(corr_title)
         layout.addWidget(self.corr, 3)
+        layout.addWidget(self.corr_bar)
         self.corr.setMinimumHeight(170)
         hint = QLabel("Hover for details · click a component to show it on an axis")
         hint.setStyleSheet("color: gray;")

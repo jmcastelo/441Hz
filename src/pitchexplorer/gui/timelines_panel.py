@@ -34,6 +34,7 @@ from .colorbar import image_bar, set_levels
 from .flow_layout import FlowLayout, pair
 from .plot_names import label_rows
 from .space_view import SILENT_RGBA, state_palette
+from .plot_style import frame, numbered
 from .state import AppState
 
 BG = "#121216"
@@ -403,7 +404,7 @@ class TimelinesPanel(QWidget):
         p.hideButtons()
         p.setMouseEnabled(x=True, y=False)
         p.getAxis("left").setWidth(56)
-        p.hideAxis("bottom")
+        frame(p, bottom=False)      # a closed box; only the last track numbers the time axis
         if self.plots:
             p.setXLink(self.plots[0])
         line = pg.InfiniteLine(angle=90, pen=PLAYHEAD)
@@ -432,7 +433,7 @@ class TimelinesPanel(QWidget):
         else:
             self._draw_songs()
         if self.plots:
-            self.plots[-1].showAxis("bottom")
+            numbered(self.plots[-1].getAxis("bottom"))
         self._fit_x()
         self._move_playhead(self.state.position)
         if self._surface is not None and self._surface.isVisible():

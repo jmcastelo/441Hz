@@ -28,6 +28,7 @@ from ..analysis.states import similar_songs, state_histograms
 from ..playlist import Entry, write_m3u
 from ..audition import MAX_DECKS, DeckSpec, typical_moment
 from .colorbar import attach, image_bar, set_levels
+from .plot_style import frame
 from .state import AppState
 
 BG = "#121216"
@@ -347,6 +348,7 @@ class CompareTab(QWidget):
         self.plot.invertY(True)
         self.plot.setLabel("bottom", "song A (s)")
         self.plot.setLabel("left", "song B (s)")
+        frame(self.plot)
         self.image = pg.ImageItem()
         self.plot.addItem(self.image)
         self.bar = image_bar("inferno", "similarity (cosine)")

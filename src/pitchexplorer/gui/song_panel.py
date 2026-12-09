@@ -16,6 +16,7 @@ from PySide6.QtWidgets import QDoubleSpinBox, QHBoxLayout, QLabel, QSplitter, QV
 from ..analysis.similarity import novelty, pool, section_boundaries, self_similarity, time_grid
 from .space_view import SILENT_RGBA, state_palette
 from .colorbar import attach, image_bar, set_levels
+from .plot_style import frame
 from .state import AppState
 
 MAX_SEGMENTS = 2000   # longer recordings are pooled before the self-similarity matrix
@@ -37,6 +38,7 @@ def _plot(widget: pg.GraphicsLayoutWidget, row: int, label: str) -> pg.PlotItem:
     p.getAxis("left").setWidth(48)
     p.setLabel("left", label)
     p.setMouseEnabled(x=True, y=False)
+    frame(p)
     return p
 
 
@@ -69,6 +71,7 @@ class SongPanel(QWidget):
         self.ssm_plot.hideButtons()
         self.ssm_plot.invertY(True)
         self.ssm_plot.setLabel("bottom", "time (s)")
+        frame(self.ssm_plot)
         self.ssm_img = pg.ImageItem()
         self.ssm_plot.addItem(self.ssm_img)
         self.ssm_bar = image_bar("inferno", "similarity (cosine)")

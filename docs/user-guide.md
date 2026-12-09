@@ -257,6 +257,7 @@ Two different things are chosen here:
 | double-click a name | play it |
 | ↑ / ↓ | move the focus |
 | Enter | check or uncheck the focused song |
+| **All** | check every song the search leaves visible (asks first above 300) |
 | **None** | uncheck every song |
 
 The song loaded in the player is in bold. Checking more than 300 songs at once asks first, since

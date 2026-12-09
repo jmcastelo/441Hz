@@ -60,8 +60,9 @@ class ColorBar(QWidget):
         self.setMinimumWidth(160)
         self.setMaximumWidth(360)
 
-    def set_scale(self, cmap: str, lo: float, hi: float, title: str = "", fmt=_fmt) -> None:
-        colors = pg.colormap.get(cmap).map(np.linspace(0, 1, 256), mode="byte")[:, :3]
+    def set_scale(self, cmap: str | pg.ColorMap, lo: float, hi: float, title: str = "", fmt=_fmt) -> None:
+        cmap = pg.colormap.get(cmap) if isinstance(cmap, str) else cmap
+        colors = cmap.map(np.linspace(0, 1, 256), mode="byte")[:, :3]
         row = np.ascontiguousarray(colors.astype(np.uint8)[None, :, :])
         self._image = QImage(row.data, 256, 1, 256 * 3, QImage.Format.Format_RGB888).copy()
         self._lo, self._hi, self._title, self._fmt = float(lo), float(hi), title, fmt
