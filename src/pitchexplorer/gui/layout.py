@@ -136,6 +136,10 @@ class Docking:
         for key in self.order:
             d = self.docks[key]
             d.toggleView(True)
+            if d.isInFloatingContainer():
+                # Back into the window first: QtAds cannot pin a panel that sits in a floating
+                # window, and the broken state crashes later (segfault in toggleView).
+                self.manager.addDockWidget(A.LeftDockWidgetArea, d)
             if not d.isAutoHide():
                 d.setAutoHide(True, ads.SideBarLeft)
         views = [self.docks[k] for k in self.views]

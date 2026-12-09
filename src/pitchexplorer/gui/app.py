@@ -498,18 +498,28 @@ class MainWindow(QMainWindow):
             if answer != QMessageBox.StandardButton.Yes:
                 event.ignore()
                 return
-            self.jobs.cancel()
+        self.jobs.shutdown()
         self.docking.save()
-        for view in self.views.values():
-            view.canvas.close()
         s = QSettings()
         s.setValue("geometry", self.saveGeometry())
         s.setValue("windowState", self.saveState())
+        self.player.media.stop()
+        for view in self.views.values():
+            view.canvas.close()
+        # Let Qt tear the docks down now, in order, rather than Python's garbage collector at exit:
+        # the panels are owned both by Python and by QtAds, and an unordered teardown can crash
+        # ("shared QObject was deleted directly"). QtAds's own Python examples do the same.
+        self.views.clear()
+        self.active_view = None
+        self.docking.manager.deleteLater()
         super().closeEvent(event)
 
 
 def main() -> None:
     """Entry point. Data directory: $PITCHEXPLORER_DATA or ~/.local/share/pitchexplorer."""
+    import faulthandler
+
+    faulthandler.enable()   # a crash in Qt code then still prints the Python traceback
     run()
 
 
@@ -520,4 +530,6 @@ def run(data_dir=None, segmentation: str = "beats") -> None:
     app.setStyle("Fusion")
     window = MainWindow(Project(data_dir, FeatureConfig(segmentation=segmentation)))
     window.show()
-    sys.exit(app.exec())
+    code = app.exec()
+    del window          # destroy the window while the QApplication still exists
+    sys.exit(code)

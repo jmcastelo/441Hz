@@ -49,6 +49,7 @@ class JobRunner(QObject):
         self._current: Job | None = None
         self._cancel = threading.Event()
         self._last_emit = 0.0
+        self._thread: threading.Thread | None = None
         self._done.connect(lambda job, result: job.on_done(result) if job.on_done else None)
         self._ended.connect(self._next)
 
@@ -66,6 +67,13 @@ class JobRunner(QObject):
         self._queue.clear()
         self._cancel.set()
 
+    def shutdown(self, timeout: float = 10.0) -> None:
+        """Cancel everything and wait for the running job to stop (at quit, before the window goes)."""
+        self.cancel()
+        if self._thread is not None and self._thread.is_alive():
+            self._thread.join(timeout)
+        self.blockSignals(True)     # a job still running after the timeout reaches nobody
+
     def _next(self) -> None:
         if not self._queue:
             self._current = None
@@ -77,8 +85,9 @@ class JobRunner(QObject):
         if was_idle:
             self.busyChanged.emit(True)
         self.started.emit(self._current.title)
-        threading.Thread(target=self._run, args=(self._current,), daemon=True,
-                         name=f"job: {self._current.title}").start()
+        self._thread = threading.Thread(target=self._run, args=(self._current,), daemon=True,
+                                        name=f"job: {self._current.title}")
+        self._thread.start()
 
     def _report(self, stage: str, done: int, total: int) -> None:
         if self._cancel.is_set():
