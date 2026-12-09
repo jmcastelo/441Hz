@@ -31,14 +31,15 @@ gui/
   state.py         AppState (QObject): the single source of truth, broadcast via signals
   player.py        Player: QMediaPlayer wrapper emitting smooth position updates (~30 Hz)
   library_panel.py track list with search; selection = tracks shown in the views
-  space_view.py    pygfx 3D view: library cloud, trajectories, playhead, picking
+  space_view.py    pygfx 3D view (one per panel): base space, cloud, trajectories, playhead, picking
+  flow_layout.py   wrapping layout for panel controls
   transport.py     play/pause, seek slider, time, current track (fixed bar, not a panel)
   jobs.py          JobRunner: one background job at a time, progress, cooperative cancel
   job_bar.py       status-bar progress, ETA and Cancel
   dialogs.py       music folders, fit a space, failed files
   components_panel.py  composition and scalar correlations of the current space's components
   song_panel.py    inside one song: self-similarity, spectrogram, state strip, novelty, sections
-  spectrogram3d.py the song's spectrogram as a pygfx surface
+  spectrogram3d.py the song's spectrogram as a pygfx surface (Spectrogram 3D panel)
   across_panel.py  across songs: similar passages (A/B), compare two songs (DTW), similar songs
   states_panel.py  library-wide states: usage per song, transition matrix
   state_info.py    StateInfo: per-state shares, profiles, transitions, descriptions (cached in AppState)
@@ -201,57 +202,68 @@ Not everything at once, and arranged at will:
 
 ## Planned
 
-The next milestones, from ideas gathered after M7. Each starts with the riskiest part as a short
-spike, so a dead end shows up before the rest is built. The order is a proposal: M8 is small and
-settles the window; M9 changes how data is organised, so it comes before the views that will live
-inside it; M10 and M11 share the frame-level analysis of one song; M12 builds on M11's meters.
+The milestones from ideas gathered after M7. Each starts with the riskiest part as a short spike,
+so a dead end shows up before the rest is built. Order: M8 is small and settles the window (done);
+M9 changes how data is organised, so it comes before the views that will live inside it; M10 and
+M11 share the frame-level analysis of one song; M12 builds on M11's meters.
 
-### M8 – The 3D view as a panel, and several 3D views
-Today the 3D view is QtAds' fixed central widget. Making it an ordinary panel lets it be tabbed,
-moved, floated or closed like the others, and opens the door to several 3D views at once.
-- **Spike first**: float, re-dock, close and reopen a pygfx canvas (`QRenderWidget`) inside a QtAds
-  panel, on Wayland and on XWayland. The wgpu surface is tied to a native window; if it does not
-  survive reparenting, recreate the canvas on reparent, or keep 3D panels dockable but not
-  floatable.
-- The dock manager runs without a central widget; an empty window shows a hint
-  ("View → New 3D view").
-- **View → New 3D view** adds further 3D panels ("3D view 2", …). Each has its own axes, colour
-  mode, cloud, state map, camera and **base space** (default: the toolbar's space); they share
-  the selection, the playhead and the passage markers. Uses: harmony and timbre side by side; the
-  same space as components and as UMAP; a close-up next to an overview.
-- `SpaceView` takes its base space from its own setting instead of `AppState.embedding`; all
-  spaces describe the same rows (aligned embeddings), so markers and picking work across views.
-- Layouts remember which 3D views exist and their settings; QtAds only restores panels that
-  exist, so they are recreated from a saved list before `restoreState`.
-- The Song panel's separate "3D surface" window becomes a panel too.
+### M8 – The 3D view as a panel, and several 3D views (done)
+- **Spike** (done first): pygfx canvases in QtAds panels survive floating, re-docking, tabbing,
+  closing/reopening and auto-hide, on native Wayland and on XWayland (checked on screen).
+- No central widget: the 3D views are panels like the others. **View → New 3D view** (Ctrl+N) adds
+  "3D view 2", …; extra views are deleted when closed (their canvas is closed first, so no draw is
+  left scheduled), the first one is only hidden. Open views are recreated at start-up before the
+  layout is restored (`Docking.saved_views`).
+- **Per-view base space**: each `SpaceView` has a *Space* chooser ("Toolbar" = follow the toolbar,
+  or any space aligned with it) and reads its space through `SpaceView.emb`; axes, colours, cloud,
+  state map and camera are per view; selection, playhead and passage markers are shared.
+  `AppState.state_info(emb)` caches StateInfo per space. Settings are stored per view
+  (`views/<key>/…`).
+- The "active" 3D view (last focused or clicked) receives View → Reset camera, Save 3D view as image,
+  and the Components panel's "show on axis".
+- Built-in layouts place the views in the middle, side by side with equal widths, and close the
+  panels they do not list. The Song panel's 3D surface is now the *Spectrogram 3D* panel, docked
+  beside the views when opened.
+- The 3D view's controls sit in a wrapping flow layout (`flow_layout.py`), so narrow views stay
+  usable; the legend and render time moved to a status line under the canvas. Panels are no longer
+  wrapped in scroll areas.
+- Views connect to `AppState` with bound methods only: Qt drops those connections when a view is
+  deleted, but not lambdas.
 
-### M9 – Libraries
+### M9 – Selections
 Today everything (spaces, states, statistics) covers all analysed songs. Instead, the user keeps
-as many **libraries** as wanted and works in one at a time.
+as many **selections** of songs as wanted and works in one at a time. ("Selection" rather than
+"library": neutral, and it says what it is.)
 
-**Recommended design: one catalog, many libraries as selections.** Music folders and files stay
-in one catalog and every file is analysed once; a library is a named selection of those songs,
-with its own spaces, states, UMAP, passage index and statistics.
+**Design: one catalog, many selections.** Music folders and files stay in one catalog and every
+file is analysed once; a selection is a named set of those songs, with its own spaces, states,
+UMAP, passage index and statistics.
 - Defined by **folders** (any subset of the music folders), by **rules** (artist, album, genre,
-  year, path contains…, combined), or **by hand** (from the Library panel's selection:
-  "Add to library…"), plus the built-in *All music*. Folder and rule libraries follow the catalog
-  as files are added or removed.
-- Toolbar: **Library** chooser next to **Space**. The Library panel lists the current library;
-  *Update library* refits what is out of date in each library.
-- Storage: `embeddings/<config>/<library>/<space>.*`. Existing spaces move to *All music*.
+  year, path contains…, combined), or **by hand** (from the song list's selection:
+  "Add to selection…"), plus the built-in *All music*. Folder and rule selections follow the
+  catalog as files are added or removed.
+- Naming in the window: the toolbar gets a **Selection** chooser next to **Space**; the *Library*
+  panel becomes *Songs* (the songs of the current selection); the *Library* menu becomes *Music*
+  (music folders, update, failed files). *Update* refits whatever is out of date in each selection.
+- Storage: `embeddings/<config>/<selection>/<space>.*`. Existing spaces move to *All music*.
 - **Tags**: the catalog adds genre, year, track number and duration (schema migration; a rescan
   reads tags without re-analysing audio, since tags do not change features).
-- **Placing other songs in a library's space** (M9b): a fitted space can project any analysed
+- **Placing other songs in a selection's space** (M9b): a fitted space can project any analysed
   song (`EmbeddingModel.transform`, then states by `predict` for k-means and Gaussian mixtures, by
-  decoding for the hidden Markov model). "Show songs from another library here" puts, say, a new
-  album into the space of a reference collection without refitting it.
+  decoding for the hidden Markov model). "Show songs from another selection here" puts, say, a
+  new album into the space of a reference selection without refitting it.
+
+**Standard spaces per selection** (decided): all five, fitted in the background in order, *all*
+first, so the selection is usable as soon as *all* is ready; the other four follow as one
+cancellable job. Fitting with k-means takes seconds for small selections and minutes for
+~10,000 songs, so this stays affordable. The number of k-means states is capped by the
+selection's size (about one state per 50 non-silent segments, at least 8, at most the setting),
+so tiny selections do not get 64 states for 1,500 beats. UMAP is never automatic. A per-selection
+setting can limit the standard spaces to *all* only.
 
 **Alternative considered: fully separate libraries** (one data folder each, switched like
 profiles). Simpler to build, but songs in several libraries are analysed several times, nothing
-can be compared across libraries, and nothing is gained, since fits are per library in both
-designs. Selections give the same separation with shared analysis.
-
-To decide: which standard spaces each new library fits automatically (all five, or only *all*).
+can be compared across them, and nothing is gained, since fits are per selection in both designs.
 
 ### M10 – Time
 Time is so far only an implicit order along trajectories. Plots against time make it explicit.
@@ -289,7 +301,7 @@ The measures at the playing instant, in the spirit of an amplifier's VU meters.
   - (b) *live audio*: `QAudioBufferOutput` (available in our PySide6) delivers the samples being
     played, analysed as they come. Exactly what is heard, with no wait, but components and states
     need beat-level features that a 23 ms buffer does not give.
-  - Proposal: (a) for everything, (b) only if the spectrum analyser feels late.
+  - Decided: (a) for everything; (b) only if the spectrum analyser feels late.
 - Meters per deck in M12.
 
 ### M12 – Listening side by side

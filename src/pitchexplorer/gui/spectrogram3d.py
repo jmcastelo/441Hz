@@ -1,6 +1,6 @@
 """The current song's spectrogram as a 3D surface (time × frequency band × level), in pygfx.
 
-A separate window; it follows the playhead with a bright line across the frequency axis.
+A panel fed by the Song panel; it follows the playhead with a bright line across the frequency axis.
 """
 
 from __future__ import annotations
@@ -18,10 +18,8 @@ LENGTH, WIDTH, HEIGHT = 8.0, 3.0, 1.2   # world size of the surface: time, bands
 class SpectrogramSurface(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.setWindowTitle("Spectrogram surface")
-        self.resize(1000, 650)
         self.duration = 1.0
-        self.caption = QLabel()
+        self.caption = QLabel("Play or select a song, then press '3D surface' in the Song panel")
         self.caption.setStyleSheet("color: gray;")
         self.canvas = QRenderWidget(self, update_mode="ondemand", vsync=True)
         self.renderer = gfx.WgpuRenderer(self.canvas)

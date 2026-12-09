@@ -1,8 +1,9 @@
 """Panel docking with Qt Advanced Docking System (QtAds): arrange panels freely, keep layouts.
 
-The 3D view is the fixed centre. Every other panel can be dragged anywhere (drop targets appear
-while dragging), stacked as tabs, floated in its own window, closed, or pinned to a window edge
-("auto-hide": it then shows as a tab on that edge and slides out when clicked).
+Every panel, the 3D views included, can be dragged anywhere (drop targets appear while dragging),
+stacked as tabs, floated in its own window, closed, or pinned to a window edge ("auto-hide": it
+then shows as a tab on that edge and slides out when clicked). Further 3D views are created on
+demand (`add_view`) and deleted when closed; the first one is only hidden.
 
 Built-in layouts show only what one task needs; the rest waits on the edges. Your own arrangements
 can be saved under a name. The arrangement in use when quitting is restored on the next start.
@@ -22,7 +23,8 @@ EDGE = {"left": ads.SideBarLeft, "right": ads.SideBarRight, "bottom": ads.SideBa
 
 # name -> (description, {panel: placement}); placement: ("left"|"right"|"bottom", share) docked with
 # that share of the window, or ("pin-left"|"pin-right"|"pin-bottom",) pinned to that edge.
-# Panels listed under the same docked side are stacked as tabs (the first one in front).
+# Panels listed under the same docked side are stacked as tabs (the first one in front). The 3D
+# views always take the middle, side by side; panels a layout does not list are closed.
 LAYOUTS: dict[str, tuple[str, dict[str, tuple]]] = {
     "Explore": ("The 3D view with the library; everything else on the edges", {
         "library": ("left", 0.18), "across": ("pin-right",), "components": ("pin-right",),
@@ -44,7 +46,8 @@ LAYOUTS: dict[str, tuple[str, dict[str, tuple]]] = {
         "song": ("bottom", 0.4), "states": ("bottom", 0.4)}),
 }
 DEFAULT = "Explore"
-STATE_VERSION = 1
+STATE_VERSION = 2   # 2: no central widget (the 3D views are panels)
+VIEW_PREFIX = "view"
 
 
 def configure() -> None:
@@ -58,18 +61,13 @@ def configure() -> None:
 
 
 class Docking:
-    def __init__(self, parent: QWidget, center: QWidget, center_title: str):
+    def __init__(self, parent: QWidget):
         configure()
         self.manager = ads.CDockManager(parent)
         self.manager.setStyleSheet(self.manager.styleSheet() + _STYLE)
-        c = ads.CDockWidget(self.manager, center_title)
-        c.setObjectName("center")
-        c.setWidget(center)
-        c.setFeatures(F.NoDockWidgetFeatures)
-        c.setFeature(F.NoTab, True)
-        self.manager.setCentralWidget(c)
         self.docks: dict[str, ads.CDockWidget] = {}
-        self.order: list[str] = []
+        self.order: list[str] = []      # fixed panels, in layout order
+        self.views: list[str] = []      # 3D views, in creation order
         self.current = DEFAULT
         # Built-in layouts as window actions, so their shortcuts (Ctrl+1…) work anywhere.
         self.builtin: dict[str, QAction] = {}
@@ -82,13 +80,51 @@ class Docking:
             self.builtin[name] = act
 
     def add(self, key: str, title: str, widget: QWidget) -> ads.CDockWidget:
-        d = ads.CDockWidget(self.manager, title)
-        d.setObjectName(key)
-        d.setWidget(widget)
-        self.docks[key] = d
+        d = self._dock(key, title, widget)
         self.order.append(key)
         self.manager.addDockWidget(A.LeftDockWidgetArea, d)   # placed properly by apply()
         return d
+
+    def add_view(self, key: str, title: str, widget: QWidget, beside: bool = True) -> ads.CDockWidget:
+        """A 3D view panel. All but the first are deleted when closed."""
+        d = self._dock(key, title, widget)
+        if self.views:
+            d.setFeature(F.DockWidgetDeleteOnClose, True)
+            d.closed.connect(lambda key=key: self._forget(key))
+        self.views.append(key)
+        first = self.docks[self.views[0]]
+        if beside and first is not d and first.dockAreaWidget() is not None and not first.isClosed():
+            self.manager.addDockWidget(A.RightDockWidgetArea, d, first.dockAreaWidget())
+        else:
+            self.manager.addDockWidget(A.CenterDockWidgetArea, d)
+        return d
+
+    def _dock(self, key: str, title: str, widget: QWidget) -> ads.CDockWidget:
+        d = ads.CDockWidget(self.manager, title)
+        d.setObjectName(key)
+        # No scroll area around panels: they lay themselves out for any size (no stray scrollbars).
+        d.setWidget(widget, ads.CDockWidget.eInsertMode.ForceNoScrollArea)
+        self.docks[key] = d
+        return d
+
+    def show_beside_views(self, key: str) -> None:
+        """Show a panel; if it is closed or pinned, dock it to the right of the 3D views."""
+        d = self.docks[key]
+        if d.isAutoHide():
+            d.setAutoHide(False)
+        if d.isClosed() or (not d.isFloating() and d.dockAreaWidget() is None):
+            views = [self.docks[k] for k in self.views if not self.docks[k].isClosed()]
+            if views and views[-1].dockAreaWidget() is not None:
+                self.manager.addDockWidget(A.RightDockWidgetArea, d, views[-1].dockAreaWidget())
+            else:
+                self.manager.addDockWidget(A.RightDockWidgetArea, d)
+        d.toggleView(True)
+        d.setAsCurrentTab()
+
+    def _forget(self, key: str) -> None:
+        self.docks.pop(key, None)
+        if key in self.views:
+            self.views.remove(key)
 
     # --- built-in layouts -------------------------------------------------------------
 
@@ -96,9 +132,22 @@ class Docking:
         """Arrange the panels as the built-in layout `name`."""
         _, spec = LAYOUTS[name]
         self.current = name
-        for d in self.docks.values():
+        # Clear the stage: every fixed panel pinned (out of the dock areas), views docked.
+        for key in self.order:
+            d = self.docks[key]
+            d.toggleView(True)
+            if not d.isAutoHide():
+                d.setAutoHide(True, ads.SideBarLeft)
+        views = [self.docks[k] for k in self.views]
+        for i, d in enumerate(views):
+            d.toggleView(True)
             if d.isAutoHide():
                 d.setAutoHide(False)
+            if i == 0:
+                if d.isFloating() or d.dockAreaWidget() is None:
+                    self.manager.addDockWidget(A.CenterDockWidgetArea, d)
+            else:
+                self.manager.addDockWidget(A.RightDockWidgetArea, d, views[0].dockAreaWidget())
         areas: dict[str, ads.CDockAreaWidget] = {}
         shares: dict[str, float] = {}
         for side in ("left", "right", "bottom"):     # left/right first: bottom then spans the width
@@ -107,7 +156,7 @@ class Docking:
                 if where is None or where[0] != side:
                     continue
                 d = self.docks[key]
-                d.toggleView(True)
+                d.setAutoHide(False)
                 if side in areas:
                     self.manager.addDockWidgetTabToArea(d, areas[side])
                 else:
@@ -117,14 +166,19 @@ class Docking:
                     shares[side] = where[1]
         for key in self.order:
             where = spec.get(key)
-            if where is not None and where[0].startswith("pin-"):
-                d = self.docks[key]
-                d.toggleView(True)
+            d = self.docks[key]
+            if where is None:              # not part of this layout: closed (docked, not pinned)
+                d.setAutoHide(False)
+                d.toggleView(False)
+            elif where[0].startswith("pin-"):
+                d.setAutoHide(False)                  # re-pin, possibly on another edge
                 d.setAutoHide(True, EDGE[where[0][4:]])
         for side, area in areas.items():     # the first panel listed in front
+            if side not in shares:
+                continue
             first = next(k for k in self.order if spec.get(k, ("",))[0] == side)
             self.docks[first].setAsCurrentTab()
-        QTimer.singleShot(0, lambda: self._size(areas, shares))
+        QTimer.singleShot(0, lambda: (self._size(areas, shares), self._even_views()))
 
     def _size(self, areas: dict, shares: dict) -> None:
         """Give each docked side its share of the window (QtAds builds the splitters itself)."""
@@ -145,6 +199,22 @@ class Docking:
             sizes = [want if j == i else max(1, int(s * (total - want) / max(rest, 1)))
                      for j, s in enumerate(sizes)]
             splitter.setSizes(sizes)
+
+    def _even_views(self) -> None:
+        """Side-by-side 3D views share their space equally."""
+        areas = [self.docks[k].dockAreaWidget() for k in self.views if not self.docks[k].isClosed()]
+        areas = [a for a in areas if a is not None]
+        if len(areas) < 2:
+            return
+        splitter = areas[0].parentWidget()
+        if not isinstance(splitter, QSplitter) or any(a.parentWidget() is not splitter for a in areas):
+            return
+        sizes = splitter.sizes()
+        idx = [splitter.indexOf(a) for a in areas]
+        each = sum(sizes[i] for i in idx) // len(idx)
+        for i in idx:
+            sizes[i] = each
+        splitter.setSizes(sizes)
 
     # --- saved layouts ----------------------------------------------------------------
 
@@ -213,11 +283,17 @@ class Docking:
 
     def save(self) -> None:
         s = QSettings()
+        s.setValue("docks_views", self.views)
         s.setValue("docks", self.manager.saveState(STATE_VERSION))
         s.setValue("docks_layout", self.current)
 
     def toggle_actions(self, keys: list[str] | None = None) -> list:
         return [self.docks[k].toggleViewAction() for k in (keys or self.order)]
+
+    @staticmethod
+    def saved_views() -> list[str]:
+        """The 3D views open when the last session ended (to recreate before `restore`)."""
+        return [str(v) for v in (QSettings().value("docks_views") or []) if str(v).startswith(VIEW_PREFIX)]
 
 
 # Thinner splitters and a clearer focused tab than the QtAds default.

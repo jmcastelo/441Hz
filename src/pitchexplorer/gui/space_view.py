@@ -15,7 +15,7 @@ import time
 import numpy as np
 import pygfx as gfx
 import pyqtgraph as pg
-from PySide6.QtCore import QSettings
+from PySide6.QtCore import QSettings, Signal
 from PySide6.QtGui import QAction, QColor, QCursor, QFont
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QHBoxLayout, QLabel, QMenu, QSpinBox, QToolButton, QToolTip,
                                QVBoxLayout, QWidget)
@@ -25,6 +25,7 @@ from sklearn.neighbors import NearestNeighbors
 from ..analysis.similarity import smooth as smooth_traj
 from ..embedding.axes import AxisSource, describe, display_coords, values
 from ..embedding.measures import MEASURES, SCALARS
+from .flow_layout import FlowLayout, pair
 from .state import AppState
 
 TAIL = 24          # segments in the playhead's fading tail
@@ -66,9 +67,17 @@ def _caption(src: AxisSource, mixed_spaces: bool) -> str:
 
 
 class SpaceView(QWidget):
-    def __init__(self, state: AppState, parent=None):
+    """One 3D view. Several can be open; each has its own base space, axes, colours and camera,
+    and they share the selection, the playhead and the passage markers (through AppState)."""
+
+    activated = Signal()   # the user interacted with this view (it becomes the "active" one)
+
+    def __init__(self, state: AppState, key: str = "view1", parent=None):
         super().__init__(parent)
         self.state = state
+        self.key = key                                 # settings group of this view
+        self.space_choice: str | None = None           # base space; None = follow the toolbar
+        self._emb_cache: tuple | None = None
         self._xyz: np.ndarray | None = None          # (N, 3) display coordinates of every segment
         self._sources: list[AxisSource] = []
         self._traj_cache: dict[int, np.ndarray] = {}
@@ -85,16 +94,21 @@ class SpaceView(QWidget):
         self._down: tuple[float, float] | None = None
         self._frame_times: list[float] = []
 
-        # --- controls: axes ---
+        # --- controls: base space and axes ---
         self.axis_boxes: list[QComboBox] = []
-        row1 = QHBoxLayout()
+        row1 = FlowLayout()   # wraps onto more lines when the view is narrow
+        self.space_box = QComboBox()
+        self.space_box.setToolTip("Base space of this view: its cloud, states, colours, similar sounds and "
+                                  "state map. 'Toolbar' follows the space chosen in the toolbar.")
+        self.space_box.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
+        self.space_box.currentIndexChanged.connect(self._on_space_chosen)
+        row1.addWidget(pair("Space:", self.space_box))
         for name in "XYZ":
-            row1.addWidget(QLabel(f"{name}:"))
             box = QComboBox()
-            box.setMinimumContentsLength(22)
+            box.setMinimumContentsLength(20)
             box.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
             box.currentIndexChanged.connect(self._on_axes_changed)
-            row1.addWidget(box)
+            row1.addWidget(pair(f"{name}:", box))
             self.axis_boxes.append(box)
         self.presets = QToolButton(text="Presets ")
         self.presets.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
@@ -112,19 +126,14 @@ class SpaceView(QWidget):
         self.links.valueChanged.connect(lambda _v: self._update_state_map())
         row1.addWidget(self.state_map)
         row1.addWidget(self.links)
-        row1.addStretch(1)
-        self.fps = QLabel()
-        self.fps.setStyleSheet("color: #888;")
-        row1.addWidget(self.fps)
 
-        # --- controls: appearance ---
-        row2 = QHBoxLayout()
-        row2.addWidget(QLabel("Colour:"))
+        # --- controls: appearance (same flow, after the axes) ---
+        row2 = row1
         self.color_mode = QComboBox()
         for key, label in COLOR_MODES:
             self.color_mode.addItem(label, key)
         self.color_mode.currentIndexChanged.connect(self._on_colors_changed)
-        row2.addWidget(self.color_mode)
+        row2.addWidget(pair("Colour:", self.color_mode))
         self.smooth = QSpinBox(prefix="Smoothing: ", minimum=1, maximum=64, value=8)
         self.smooth.setToolTip("Moving average over this many segments")
         self.smooth.valueChanged.connect(self._rebuild)
@@ -151,10 +160,15 @@ class SpaceView(QWidget):
         for w in (self.smooth, self.cloud_check, self.cloud_size, self.cloud_from, self.hide_silence, self.similar_check,
                   self.follow):
             row2.addWidget(w)
-        row2.addStretch(1)
+        # Legend and render time: a status line under the canvas.
         self.legend = QLabel()
         self.legend.setStyleSheet("color: #888;")
-        row2.addWidget(self.legend)
+        self.legend.setMinimumWidth(10)
+        self.fps = QLabel()
+        self.fps.setStyleSheet("color: #888;")
+        status = QHBoxLayout()
+        status.addWidget(self.legend, 1)
+        status.addWidget(self.fps)
 
         # --- 3D scene ---
         self.canvas = QRenderWidget(self, update_mode="ondemand", vsync=True)
@@ -230,16 +244,22 @@ class SpaceView(QWidget):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(2)
-        layout.addLayout(row1)
-        layout.addLayout(row2)
+        controls = QWidget()               # a widget, so the wrapped height is honoured
+        controls.setLayout(row1)
+        size_policy = controls.sizePolicy()
+        size_policy.setHeightForWidth(True)
+        controls.setSizePolicy(size_policy)
+        layout.addWidget(controls)
         layout.addWidget(self.canvas, 1)
+        layout.addLayout(status)
 
-        state.embeddingChanged.connect(self._on_embedding)
+        state.embeddingChanged.connect(self._on_toolbar_space)
         state.selectionChanged.connect(self._on_selection)
-        state.currentTrackChanged.connect(lambda _tid: self._rebuild_tracks())
+        # Bound methods only (no lambdas): extra views are deleted when closed, and Qt then drops
+        # connections to their methods automatically, but not to lambdas.
+        state.currentTrackChanged.connect(self._on_current_track)
         state.positionChanged.connect(self._update_head)
-        state.axisRequested.connect(self.set_axis)
-        state.markersChanged.connect(lambda _m: self._update_markers())
+        state.markersChanged.connect(self._on_markers)
 
     # --- rendering --------------------------------------------------------------------
 
@@ -261,11 +281,69 @@ class SpaceView(QWidget):
         self.controller.target = (0, 0, 0)
         self._redraw()
 
+    # --- base space -------------------------------------------------------------------
+
+    @property
+    def emb(self):
+        """This view's base space: its own choice if aligned with the toolbar's space, else the toolbar's."""
+        base, name = self.state.embedding, self.space_choice
+        if base is None or not name or name == base.name:
+            return base
+        if self._emb_cache is not None and self._emb_cache[0] is base and self._emb_cache[1] == name:
+            return self._emb_cache[2]
+        try:
+            emb = self.state.get_embedding(name)
+        except Exception:
+            emb = None
+        if emb is None or not emb.aligned_with(base):
+            emb = base
+        self._emb_cache = (base, name, emb)
+        return emb
+
+    def _settings(self) -> QSettings:
+        s = QSettings()
+        s.beginGroup(f"views/{self.key}")
+        return s
+
+    def _fill_space_box(self) -> None:
+        base = self.state.embedding
+        box = self.space_box
+        box.blockSignals(True)
+        box.clear()
+        box.addItem(f"Toolbar ({base.name})", None)
+        for name in self.state.space_names():
+            try:
+                if self.state.get_embedding(name).aligned_with(base):
+                    box.addItem(name, name)
+            except Exception:
+                continue
+        i = box.findData(self.space_choice) if self.space_choice else 0
+        box.setCurrentIndex(max(i, 0))
+        box.blockSignals(False)
+
+    def _on_toolbar_space(self, base) -> None:
+        if self.space_choice is None and self.space_box.count() == 0:
+            self.space_choice = self._settings().value("space") or None   # first load
+        self._emb_cache = None
+        pinned = self.space_choice is not None and self.emb is not base
+        self._fill_space_box()
+        if pinned and self._xyz is not None:
+            self._populate_axes()    # the pinned space stays; only the axis lists may change
+            return
+        self._on_embedding(self.emb)
+
+    def _on_space_chosen(self, _i: int) -> None:
+        self.space_choice = self.space_box.currentData()
+        self._settings().setValue("space", self.space_choice or "")
+        self._emb_cache = None
+        if self.state.embedding is not None:
+            self._on_embedding(self.emb)
+
     # --- axes -------------------------------------------------------------------------
 
     def _populate_axes(self) -> None:
         """Fill the X/Y/Z choosers with every source aligned with the base space."""
-        base = self.state.embedding
+        base = self.emb
         bold = QFont()
         bold.setBold(True)
         entries: list[tuple[str, str | None]] = [("Measures", None)]
@@ -316,7 +394,7 @@ class SpaceView(QWidget):
         self._select(keys)
 
     def _preset_keys(self) -> dict[str, list[str]]:
-        base = self.state.embedding
+        base = self.emb
         presets = {f"PC1–3 of '{base.name}'": [AxisSource.pc(base.name, k).key() for k in range(3)]}
         if base.umap is not None:
             presets[f"UMAP of '{base.name}'"] = [AxisSource.umap(base.name, k).key() for k in range(3)]
@@ -332,7 +410,7 @@ class SpaceView(QWidget):
     def _fill_presets(self) -> None:
         menu = self.presets.menu()
         menu.clear()
-        if self.state.embedding is None:
+        if self.emb is None:
             return
         for title, keys in self._preset_keys().items():
             action = QAction(title, menu)
@@ -342,13 +420,13 @@ class SpaceView(QWidget):
 
     def _on_axes_changed(self, *_):
         keys = [b.currentData() for b in self.axis_boxes]
-        if self.state.embedding is None or None in keys:
+        if self.emb is None or None in keys:
             return
-        QSettings().setValue("axes", keys)
+        self._settings().setValue("axes", keys)
         self._rebuild()
 
     def _compute_xyz(self) -> None:
-        base = self.state.embedding
+        base = self.emb
         sources = [AxisSource.from_key(b.currentData()) for b in self.axis_boxes]
         try:
             cols = [values(s, self.state.get_embedding, base) for s in sources]
@@ -366,7 +444,7 @@ class SpaceView(QWidget):
 
     def _raw_values(self, mode: str) -> np.ndarray | None:
         """Per-segment values (N,) for continuous colour modes."""
-        emb = self.state.embedding
+        emb = self.emb
         if mode.startswith("m:"):
             return emb.scalar(mode[2:])
         if mode == "speed":
@@ -385,14 +463,14 @@ class SpaceView(QWidget):
 
     def _range(self, mode: str, v: np.ndarray) -> tuple[float, float]:
         if mode not in self._ranges:
-            audible = v[~self.state.embedding.silent]
+            audible = v[~self.emb.silent]
             lo, hi = np.percentile(audible if len(audible) else v, [2, 98])
             self._ranges[mode] = (float(lo), float(hi) if hi > lo else float(lo) + 1e-6)
         return self._ranges[mode]
 
     def _segment_colors(self, rows: slice | np.ndarray, smooth: int = 1) -> np.ndarray | None:
         """(n, 4) colours of the given rows for the current mode, None for per-track modes."""
-        emb, mode = self.state.embedding, self._mode()
+        emb, mode = self.emb, self._mode()
         if mode == "state":
             if emb.states is None:
                 return None
@@ -414,7 +492,7 @@ class SpaceView(QWidget):
 
     def _on_colors_changed(self, *_):
         mode = self._mode()
-        emb = self.state.embedding
+        emb = self.emb
         if emb is not None:
             if mode == "confidence" and emb.state_confidence is None:
                 self.legend.setText("No confidence: this space's states are k-means (refit with a GMM)")
@@ -434,7 +512,7 @@ class SpaceView(QWidget):
 
     def _pick(self, event) -> tuple[int, float, int] | None:
         """(track_id, seconds, global row) under the pointer, or None."""
-        emb = self.state.embedding
+        emb = self.emb
         info = getattr(event, "pick_info", None) or {}
         obj, vi = info.get("world_object"), info.get("vertex_index")
         if emb is None or obj is None or vi is None:
@@ -453,7 +531,7 @@ class SpaceView(QWidget):
         return tid, float(emb.times[row]), row
 
     def _describe_row(self, row: int) -> str:
-        emb = self.state.embedding
+        emb = self.emb
         parts = []
         if emb.states is not None:
             s = int(emb.states[row])
@@ -473,9 +551,11 @@ class SpaceView(QWidget):
         return None
 
     def _on_pointer(self, event) -> None:
+        if event.type == "pointer_down":
+            self.activated.emit()
         node = self._node_at(event) if self.state_nodes.visible else None
         if node is not None:
-            info = self.state.state_info()
+            info = self.state.state_info(self.emb)
             if event.type == "pointer_up" and event.button == 1 and self._down is not None:
                 dx, dy = event.x - self._down[0], event.y - self._down[1]
                 self._down = None
@@ -509,7 +589,7 @@ class SpaceView(QWidget):
     # --- scene building ---------------------------------------------------------------
 
     def _shown_tracks(self) -> list[int]:
-        emb = self.state.embedding
+        emb = self.emb
         if emb is None:
             return []
         ids = [t for t in self.state.selection if t in emb]
@@ -521,10 +601,10 @@ class SpaceView(QWidget):
     def _trajectory(self, tid: int) -> np.ndarray:
         """Smoothed display coordinates (n, 3) of a track; silent segments NaN if hidden."""
         if tid not in self._traj_cache:
-            rows = self.state.embedding.rows(tid)
+            rows = self.emb.rows(tid)
             x = smooth_traj(self._xyz[rows], self.smooth.value()).astype(np.float32)
             if self.hide_silence.isChecked():
-                x[self.state.embedding.silent[rows]] = np.nan  # NaN breaks the line
+                x[self.emb.silent[rows]] = np.nan  # NaN breaks the line
             self._traj_cache[tid] = x
         return self._traj_cache[tid]
 
@@ -538,7 +618,7 @@ class SpaceView(QWidget):
         self._populate_axes()
         if None in previous:
             # First load: restore last session's axes, if they still exist.
-            keys = list(QSettings().value("axes") or [])
+            keys = list(self._settings().value("axes") or QSettings().value("axes") or [])
         elif all(s.kind in ("pc", "umap") for s in previous) and len({s.space for s in previous}) == 1:
             # The axes showed one space's components: show the same components of the new base.
             kind = "umap" if previous[0].kind == "umap" and emb.umap is not None else "pc"
@@ -551,7 +631,7 @@ class SpaceView(QWidget):
         self.home()
 
     def _rebuild(self, *_):
-        if self.state.embedding is None:
+        if self.emb is None:
             return
         self._traj_cache.clear()
         self._compute_xyz()
@@ -583,7 +663,7 @@ class SpaceView(QWidget):
         self._redraw()
 
     def _rebuild_cloud(self, *_):
-        emb = self.state.embedding
+        emb = self.emb
         self._similar_row = -1
         if emb is None or self._xyz is None or not self.cloud_check.isChecked() or emb.silent.all():
             self.cloud.visible = self.similar.visible = False
@@ -655,19 +735,19 @@ class SpaceView(QWidget):
         if key in (None, "all"):
             return None
         if key == "selected":
-            return [t for t in self.state.selection if t in self.state.embedding]
+            return [t for t in self.state.selection if t in self.emb]
         return self._cloud_groups.get(key, [])
 
     # --- state map --------------------------------------------------------------------
 
     def _update_state_map(self) -> None:
-        info = self.state.state_info() if self.state_map.isChecked() else None
+        info = self.state.state_info(self.emb) if self.state_map.isChecked() else None
         if info is None or self._xyz is None:
             self.state_nodes.visible = self.state_links.visible = self.state_ring.visible = False
             self._node_xyz = None
             self._redraw()
             return
-        emb = self.state.embedding
+        emb = self.emb
         keep = (emb.states >= 0) & np.isfinite(self._xyz).all(axis=1)
         k = info.n
         counts = np.bincount(emb.states[keep], minlength=k)
@@ -704,7 +784,7 @@ class SpaceView(QWidget):
             self.state_ring.visible = False
             return
         row = self._current_row()
-        s = int(self.state.embedding.states[row]) if row >= 0 else -1
+        s = int(self.emb.states[row]) if row >= 0 else -1
         if s < 0 or not np.isfinite(self._node_xyz[s]).all():
             self.state_ring.visible = False
             return
@@ -726,7 +806,7 @@ class SpaceView(QWidget):
     def _rebuild_tracks(self) -> None:
         self.tracks.clear()
         self._track_objs.clear()
-        emb = self.state.embedding
+        emb = self.emb
         if emb is None or self._xyz is None:
             return
         mode = self._mode()
@@ -757,9 +837,15 @@ class SpaceView(QWidget):
             self._track_objs[tid] = [line, ends]
         self._update_head(self.state.position)
 
+    def _on_current_track(self, _tid: int) -> None:
+        self._rebuild_tracks()
+
+    def _on_markers(self, _markers) -> None:
+        self._update_markers()
+
     def _update_markers(self) -> None:
         """Mark the source passage and its matches (rows of the current space)."""
-        markers, emb = self.state.markers, self.state.embedding
+        markers, emb = self.state.markers, self.emb
         if not markers or emb is None or self._xyz is None:
             self.markers.visible = False
             self._redraw()
@@ -785,14 +871,14 @@ class SpaceView(QWidget):
     # --- playback ---------------------------------------------------------------------
 
     def _current_row(self) -> int:
-        emb, tid = self.state.embedding, self.state.current_track
+        emb, tid = self.emb, self.state.current_track
         if emb is None or tid < 0 or tid not in emb:
             return -1
         return emb.segment_at(tid, self.state.position)
 
     def _update_similar(self, force: bool = False) -> None:
         """Light up the cloud points nearest (in the full base space) to the playing segment."""
-        emb, row = self.state.embedding, self._current_row()
+        emb, row = self.emb, self._current_row()
         show = (self.similar_check.isChecked() and self.cloud.visible and row >= 0 and self._nn is not None
                 and not emb.silent[row])
         if not show:
@@ -813,7 +899,7 @@ class SpaceView(QWidget):
         self.similar.visible = True
 
     def _update_head(self, seconds: float) -> None:
-        emb, tid = self.state.embedding, self.state.current_track
+        emb, tid = self.emb, self.state.current_track
         if emb is None or self._xyz is None or tid < 0 or tid not in emb:
             self.head.visible = self.tail.visible = False
             self._update_similar()

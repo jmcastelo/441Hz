@@ -76,6 +76,7 @@ class SongPanel(QWidget):
         self.duration = 0.0
         self._spec: tuple[np.ndarray, float] | None = None   # current spectrogram image, duration
         self._surface = None
+        self._show_surface = lambda: None
         self._loader = _Loader(self)
         self._loader.done.connect(self._detailed_ready)
 
@@ -289,13 +290,17 @@ class SongPanel(QWidget):
                 self._click(p, event)
                 return
 
-    def _open_surface(self) -> None:
-        from .spectrogram3d import SpectrogramSurface
+    def attach_surface(self, surface, show) -> None:
+        """The 3D spectrogram panel, and a function that shows it (the app owns the panel)."""
+        self._surface, self._show_surface = surface, show
 
-        if self._surface is None:
-            self._surface = SpectrogramSurface()
-        self._surface.show()
-        self._surface.raise_()
-        if self._spec is not None:
+    def feed_surface(self) -> None:
+        """Give the 3D spectrogram panel the current song (when it becomes visible)."""
+        if self._surface is not None and self._spec is not None:
             self._surface.set_data(*self._spec, self.title.text())
             self._surface.set_playhead(self.state.position)
+
+    def _open_surface(self) -> None:
+        if self._surface is not None:
+            self._show_surface()
+            self.feed_surface()

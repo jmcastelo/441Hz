@@ -70,8 +70,8 @@ states and similarity searches, and drawn in grey.
 
 ## The window
 
-The **3D view** sits in the centre. The panels around it (Library, Components, Song, Across songs,
-States) can be arranged freely:
+The window is made of panels: one or more **3D views**, Library, Components, Song, Across songs,
+States and Spectrogram 3D. All of them can be arranged freely:
 
 - drag a panel by its tab to another side of the window or onto another panel; drop targets
   appear while you drag;
@@ -81,6 +81,8 @@ States) can be arranged freely:
 - **View → Panels** shows or hides each panel.
 
 **View → Layouts** arranges the panels for one task at a time:
+
+Layouts put the 3D views in the middle, side by side; panels a layout does not mention are closed.
 
 | Layout | Shortcut | Shows | On the edges |
 |---|---|---|---|
@@ -99,6 +101,21 @@ The **status bar** shows the library summary, running jobs, and failed files if 
 **player** is the fixed bar at the bottom.
 
 ## The 3D view
+
+### Several 3D views
+
+**View → New 3D view** (Ctrl+N) opens another one beside the others. Each view has its own
+**Space** (the first control), axes, colours, cloud, state map and camera; all views share the
+selected songs, the playhead and the marked passages. So you can watch a song in the harmony space
+and in the timbre space at once, or the same space as components and as UMAP.
+
+A view's **Space** is *Toolbar* by default: it follows the space chosen in the toolbar. Choosing a
+space there pins the view to it. Only spaces fitted on the same songs as the toolbar's are offered.
+
+Closing an extra view removes it; the first view is only hidden (bring it back with **View →
+Panels**). Menu commands such as *Reset camera* and *Save 3D view as image*, and "show on an axis"
+from the Components panel, apply to the 3D view you used last. Open views and their settings are
+restored on the next start.
 
 ### Moving around
 
@@ -193,7 +210,8 @@ The playing song (or, when nothing plays, the first selected one), seen from ins
   parallel to the main diagonal.
 - **Spectrogram**: frequency content over time. By default from the stored analysis (one column
   per beat, instant); **Detailed spectrogram** decodes the audio for full resolution.
-  **3D surface** opens it as a landscape you can orbit, following the playhead.
+  **3D surface** opens it as a landscape you can orbit, in the *Spectrogram 3D* panel, following
+  the playhead.
 - **State strip**: the sound state of every moment, in the state colours.
 - **Novelty**: how much the sound changes around each moment. Its peaks, marked by dashed orange
   lines across all strips, are the boundaries between sections. **Section scale** (default 10 s)
@@ -310,6 +328,7 @@ status bar says when an update is due. **Library → Music folders…** adds or 
 | B | A/B between source and match (Similar passages) |
 | J | jump to the aligned moment of the other song (Compare two songs) |
 | Ctrl+1 … Ctrl+6 | layouts |
+| Ctrl+N | new 3D view |
 | Ctrl+U | update library |
 | Ctrl+Shift+S | save 3D view as image |
 | Ctrl+Q | quit |
