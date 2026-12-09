@@ -46,6 +46,7 @@ class Player(QObject):
                 return
             self._loaded_track = track_id
             self._pending_seek = seconds
+            self.state.set_focus(track_id)          # playing a song from anywhere focuses it
             self.state.set_current_track(track_id)
             self.media.setSource(QUrl.fromLocalFile(track.path))
             self.media.play()
@@ -56,9 +57,15 @@ class Player(QObject):
             self.state.set_position(seconds)
 
     def toggle(self) -> None:
-        if self._loaded_track < 0:
+        """Pause; or play the focused song (from its start if it is not the one loaded)."""
+        if self.playing:
+            self.media.pause()
             return
-        self.media.pause() if self.playing else self.media.play()
+        focus = self.state.focus
+        if focus >= 0 and focus != self._loaded_track:
+            self.play_at(focus, 0.0)
+        elif self._loaded_track >= 0:
+            self.media.play()
 
     def seek(self, seconds: float) -> None:
         if self._loaded_track >= 0:

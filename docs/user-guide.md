@@ -115,7 +115,7 @@ The **status bar** shows the library summary, running jobs, and failed files if 
 
 **View → New 3D view** (Ctrl+N) opens another one beside the others. Each view has its own
 **Space** (the first control), axes, colours, cloud, state map and camera; all views share the
-selected songs, the playhead and the marked passages. So you can watch a song in the harmony space
+checked songs, the playhead and the marked passages. So you can watch a song in the harmony space
 and in the timbre space at once, or the same space as components and as UMAP.
 
 A view's **Space** is *Toolbar* by default: it follows the space chosen in the toolbar. Choosing a
@@ -169,7 +169,7 @@ Silent segments are grey. The legend on the right explains the scale.
 - **Smoothing** averages the paths over this many segments (default 8), so the shape of a song
   shows through beat-to-beat jitter.
 - **Cloud** draws a random sample of the library's segments (default 30,000 points) as a faint
-  background. **Cloud: all songs / selected songs / Artist: … / Album: …** restricts it.
+  background. **Cloud: all songs / checked songs / Artist: … / Album: …** restricts it.
 - **Hide silence** breaks paths where the song is silent.
 - **Similar sounds**: while a song plays, the 150 cloud points that sound most like the current
   moment light up. They are the nearest in the whole space, so they may appear anywhere in the
@@ -207,8 +207,8 @@ selection. *All music* holds every analysed song and cannot be deleted.
 - **Music folders**: tick some of your music folders;
 - **Rules on the tags**: e.g. *artist contains pixies*, *year is between 1985 and 1995*, *genre is
   jazz*; songs must match all rules or any of them. Text comparisons ignore case;
-- **By hand**: starts with the songs picked in the Songs panel. **Selections → New selection from
-  shown songs…** does the same in one step.
+- **By hand**: starts with the songs checked in the Songs panel. **Selections → New selection from
+  checked songs…** does the same in one step.
 
 A live count shows how many songs match. Folder and rule selections follow your music: songs
 added to a folder, or newly matching a rule, join at the next update.
@@ -221,8 +221,8 @@ non-silent beats, at least 8), so a handful of songs is not split into 64 states
 
 - **Edit current selection…** changes the name, folders, rules or automatic spaces; spaces that
   no longer match the songs are refitted.
-- **Add shown songs to** adds the songs picked in the Songs panel to a hand-made selection;
-  **Remove shown songs from the current selection** takes them out. The selection's spaces are
+- **Add checked songs to** adds the songs checked in the Songs panel to a hand-made selection;
+  **Remove checked songs from the current selection** takes them out. The selection's spaces are
   refitted.
 - **Delete current selection** removes the selection and its spaces; songs and their analysis are
   kept.
@@ -234,9 +234,27 @@ Choosing a selection that has no spaces yet (e.g. after deleting them) fits them
 The songs of the current selection (those its space was fitted on), searchable by title, artist,
 album or path.
 
-- **Select** songs (Ctrl/Shift for several) to draw their paths in the 3D view.
-- **Double-click** to play.
-- The playing song is in bold; selected songs show their colour.
+Two different things are chosen here:
+
+- **Checked** songs (the checkboxes) are drawn and compared: their paths in the 3D views, the rows
+  of *several songs* timelines, the States usage rows. A checked song shows its colour.
+- The **focused** song (click its name; it is highlighted) is the one you are looking at: the Song
+  panel, one-song Timelines, the 3D surface and Similar songs show it, and **Play** (or Space)
+  plays it. Clicking another song does not interrupt playback; Play then switches to it. Playing a
+  song from anywhere (a passage, a similar song…) focuses it.
+
+| Action | Effect |
+|---|---|
+| click a checkbox | check or uncheck that song |
+| double-click a checkbox | only that song checked; if it already was the only one: all songs the search leaves visible (type "pixies" first to check every Pixies song) |
+| click a name | focus that song |
+| double-click a name | play it |
+| ↑ / ↓ | move the focus |
+| Enter | check or uncheck the focused song |
+| **None** | uncheck every song |
+
+The song loaded in the player is in bold. Checking more than 300 songs at once asks first, since
+drawing that many paths slows the 3D view down.
 
 ## Components
 
@@ -250,7 +268,7 @@ What the current space's 16 components are made of.
 
 ## Song
 
-The playing song (or, when nothing plays, the first selected one), seen from inside.
+The focused song (or, when none is, the first checked one), seen from inside.
 
 - **Self-similarity matrix** (left): both axes are time; a bright point at (x, y) means the
   moments x and y sound alike. Repeated sections show as bright squares and diagonal stripes
@@ -271,7 +289,7 @@ and the time under it is shown next to the title (with several songs: also which
 own time there). **Click** anywhere to play from that moment; scroll over a track to zoom in time,
 drag to move.
 
-**One song, several tracks** (the playing song, or the first one picked in the Songs panel).
+**One song, several tracks** (the focused song, or the first checked one).
 Tracks are stacked under each other:
 
 - curves: the eight single measures, components of any space, **novelty** (as in the Song panel)
@@ -285,8 +303,8 @@ away. **Preset** puts in a ready arrangement (*Song*: spectrogram, states, novel
 *Variation*; *Harmony*; *Timbre*; *Components*); **Save…** keeps the current one under a name.
 Tracks marked "current space" follow the toolbar's space.
 
-**One track, several songs** compares the songs picked in the Songs panel (up to 12; the playing
-one comes first and is the *reference*):
+**One track, several songs** compares the songs checked in the Songs panel (up to 12; the focused
+one, if checked, comes first and is the *reference*):
 
 - **Display**: *Overlay* draws one curve per song, in the song colours; *Rows* stacks the songs as
   rows of an image (states are always shown as rows).
@@ -307,7 +325,7 @@ the chosen width centred on the playhead.
 **3D surface** opens the *3D surface* panel: the song as a landscape you can orbit, with the
 playhead running across it. **Show** at the top of that panel picks what it is: *Spectrogram*,
 *Harmony*, *Timbre* or *Spectral shape*. It follows the song and the resolution of the timelines;
-in *several songs* mode it shows the playing song, else the first one picked.
+in *several songs* mode it shows the reference song.
 
 ## Across songs
 
@@ -417,7 +435,7 @@ files** tries the files that could not be decoded again.
 
 | Key | Action |
 |---|---|
-| Space | play / pause |
+| Space | play / pause (plays the focused song) |
 | B | A/B between source and match (Similar passages) |
 | J | jump to the aligned moment of the other song (Compare two songs) |
 | Ctrl+1 … Ctrl+6 | layouts |

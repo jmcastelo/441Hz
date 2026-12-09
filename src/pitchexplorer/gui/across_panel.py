@@ -560,7 +560,7 @@ class SongsTab(QWidget):
                                "Order and tempo do not matter. Double-click to play."))
 
         state.embeddingChanged.connect(self._on_embedding)
-        state.currentTrackChanged.connect(lambda _t: self._update())
+        state.focusChanged.connect(lambda _t: self._update())
         state.shownChanged.connect(lambda _ids: self._update())
         self._update_buttons()
 
@@ -572,9 +572,7 @@ class SongsTab(QWidget):
         emb = self.state.embedding
         if emb is None:
             return
-        tid = self.state.current_track
-        if tid < 0 or tid not in emb:
-            tid = next((t for t in self.state.shown if t in emb), -1)
+        tid = self.state.focused_song()
         if not force and (tid == self.track or (tid == self._held and self.track >= 0)):
             return
         self._held = None
@@ -584,7 +582,7 @@ class SongsTab(QWidget):
         if self._hist is None:
             self.caption.setText(f"Space '{emb.name}' has no sound states")
         elif tid < 0:
-            self.caption.setText("Play or select a song")
+            self.caption.setText("Click a song in the song list")
         else:
             self.results = similar_songs(emb, tid, k=self.k.value(), histograms=self._hist)
             self.caption.setText(f"Songs that use the same sounds as <b>{self.state.label(tid)}</b> "

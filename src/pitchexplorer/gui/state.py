@@ -17,8 +17,9 @@ TRACK_COLORS = ["#4e9cf5", "#f5a623", "#5fd068", "#f25f5c", "#b78af7", "#3dd6d0"
 class AppState(QObject):
     selectionChanged = Signal(int)         # the named selection of songs being explored (its id)
     embeddingChanged = Signal(object)      # Embedding
-    shownChanged = Signal(list)            # [track_id, ...] picked in the song list: drawn in the views
-    currentTrackChanged = Signal(int)      # playing / focused track (-1 for none)
+    shownChanged = Signal(list)            # [track_id, ...] checked in the song list: drawn and compared
+    focusChanged = Signal(int)             # the one song being looked at (Song, Timelines…; -1 for none)
+    currentTrackChanged = Signal(int)      # the song loaded in the player (-1 for none)
     positionChanged = Signal(float)        # playback position in seconds
     seekRequested = Signal(int, float)     # (track_id, seconds): somebody wants to play this
     axisRequested = Signal(int, str)       # (axis 0-2, AxisSource key): show this on an axis
@@ -31,6 +32,7 @@ class AppState(QObject):
         self.embedding: Embedding | None = None
         self.embedding_name: str | None = None
         self.shown: list[int] = []
+        self.focus: int = -1
         self.current_track: int = -1
         self.position: float = 0.0
         self.markers: tuple[int, list[int]] | None = None
@@ -101,6 +103,22 @@ class AppState(QObject):
         if track_ids != self.shown:
             self.shown = track_ids
             self.shownChanged.emit(list(track_ids))
+
+    def set_focus(self, track_id: int) -> None:
+        """The song the one-song panels show and Play plays (clicked in the song list, or played)."""
+        track_id = int(track_id)
+        if track_id != self.focus:
+            self.focus = track_id
+            self.focusChanged.emit(track_id)
+
+    def focused_song(self) -> int:
+        """The focused song if it is in the current space, else the first checked one, else -1."""
+        emb = self.embedding
+        if emb is None:
+            return -1
+        if self.focus >= 0 and self.focus in emb:
+            return self.focus
+        return next((t for t in self.shown if t in emb), -1)
 
     def set_current_track(self, track_id: int) -> None:
         if track_id != self.current_track:

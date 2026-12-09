@@ -56,11 +56,15 @@ class Transport(QWidget):
         player.playingChanged.connect(self._on_playing)
         player.durationChanged.connect(self._on_duration)
         state.positionChanged.connect(self._on_position)
-        state.currentTrackChanged.connect(self._on_track)
+        state.currentTrackChanged.connect(lambda _t: self._on_track())
+        state.focusChanged.connect(lambda _t: self._on_track())
 
-    def _on_track(self, tid: int) -> None:
+    def _on_track(self) -> None:
+        """The title names what Play acts on: the playing song, else the focused one."""
+        playing = self.player.playing
+        tid = self.state.current_track if playing or self.state.focus < 0 else self.state.focus
         self.play.setEnabled(tid >= 0)
-        self.title.setText(self.state.label(tid) if tid >= 0 else "No track")
+        self.title.setText(self.state.label(tid) if tid >= 0 else "No song")
         self.title.setToolTip(self.title.text())
 
     def _on_duration(self, seconds: float) -> None:
@@ -73,5 +77,6 @@ class Transport(QWidget):
         self.time.setText(f"{fmt(seconds)} / {fmt(self.duration)}")
 
     def _on_playing(self, playing: bool) -> None:
+        self._on_track()
         icon = QStyle.StandardPixmap.SP_MediaPause if playing else QStyle.StandardPixmap.SP_MediaPlay
         self.play.setIcon(self.style().standardIcon(icon))

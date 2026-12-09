@@ -117,13 +117,13 @@ class MainWindow(QMainWindow):
 
         sel_menu = self.menuBar().addMenu("S&elections")
         sel_menu.addAction("&New selection…", self._new_selection)
-        sel_menu.addAction("New selection from &shown songs…", lambda: self._new_selection(kind="manual"))
+        sel_menu.addAction("New selection from &checked songs…", lambda: self._new_selection(kind="manual"))
         self.edit_sel_action = sel_menu.addAction("&Edit current selection…", self._edit_selection)
         self.delete_sel_action = sel_menu.addAction("&Delete current selection", self._delete_selection)
         sel_menu.addSeparator()
-        self.add_to_menu = sel_menu.addMenu("&Add shown songs to")
+        self.add_to_menu = sel_menu.addMenu("&Add checked songs to")
         self.add_to_menu.aboutToShow.connect(self._fill_add_to)
-        self.remove_shown_action = sel_menu.addAction("&Remove shown songs from the current selection",
+        self.remove_shown_action = sel_menu.addAction("&Remove checked songs from the current selection",
                                                       self._remove_shown)
         sel_menu.aboutToShow.connect(self._update_selection_actions)
 

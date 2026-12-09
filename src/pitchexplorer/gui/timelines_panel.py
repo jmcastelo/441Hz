@@ -1,10 +1,10 @@
 """Timelines: measures, components and states against time, sharing one time axis with the playhead.
 
 Two modes:
-- *One song, several tracks*: stacked tracks (curves, images, the state strip) for the playing
-  song (or the first one picked in the song list). Tracks are added from a menu, reordered by
+- *One song, several tracks*: stacked tracks (curves, images, the state strip) for the focused
+  song (clicked in the song list or played; else the first checked one). Tracks are added from a menu, reordered by
   dragging in the list, removed with Delete; arrangements are kept as presets.
-- *One track, several songs*: the picked songs overlaid as curves (in their colours) or stacked as
+- *One track, several songs*: the checked songs overlaid as curves (in their colours) or stacked as
   rows of an image. Time in seconds, as a percentage of each song, or aligned to a reference song
   (dynamic time warping in the current space, as in Compare two songs), to compare versions at
   matching moments.
@@ -125,8 +125,9 @@ class TimelinesPanel(QWidget):
         self.time_mode.addItem("Seconds", "seconds")
         self.time_mode.addItem("% of each song", "percent")
         self.time_mode.addItem("Aligned to the reference", "aligned")
-        self.time_mode.setToolTip("Aligned: every song's time is mapped onto the reference song (the playing "
-                                  "one, else the first picked) by dynamic time warping in the current space")
+        self.time_mode.setToolTip("Aligned: every song's time is mapped onto the reference song (the focused "
+                                  "one if checked, else the first checked) by dynamic time warping in the "
+                                  "current space")
         self.display = QComboBox()
         self.display.addItem("Overlay", "overlay")
         self.display.addItem("Rows", "rows")
@@ -226,7 +227,8 @@ class TimelinesPanel(QWidget):
         self._show_mode_controls()
 
         state.embeddingChanged.connect(self._on_embedding)
-        state.currentTrackChanged.connect(lambda _t: self._choose())
+        state.focusChanged.connect(lambda _t: self._choose())
+        state.currentTrackChanged.connect(lambda _t: self._move_playhead(self.state.position))
         state.shownChanged.connect(lambda _ids: self._choose())
         state.positionChanged.connect(self._move_playhead)
         state.frames.ready.connect(self._frames_ready)
@@ -350,16 +352,16 @@ class TimelinesPanel(QWidget):
         emb = self.state.embedding
         if emb is None:
             return
-        cur = self.state.current_track
         if self.mode.currentData() == "song":
-            tid = cur if cur >= 0 and cur in emb else next((t for t in self.state.shown if t in emb), -1)
+            tid = self.state.focused_song()
             if tid != self.track or force:
                 self.track = tid
                 self._draw()
             return
         songs = [t for t in self.state.shown if t in emb]
-        if cur >= 0 and cur in emb:
-            songs = [cur] + [t for t in songs if t != cur]
+        focus = self.state.focus
+        if focus in songs:                       # the focused song is the reference
+            songs = [focus] + [t for t in songs if t != focus]
         songs = songs[:MAX_SONGS]
         if songs != self.songs or force:
             self.songs = songs
@@ -431,7 +433,7 @@ class TimelinesPanel(QWidget):
     def _draw_song(self) -> None:
         tid = self.track
         if tid < 0:
-            self.title.setText("No song: play one or pick one in the song list")
+            self.title.setText("No song: click one in the song list")
             self.info.setText("")
             return
         self.title.setText(self.state.label(tid))
@@ -507,7 +509,7 @@ class TimelinesPanel(QWidget):
         key = self.source.currentData()
         QSettings().setValue("timelines/source", key)
         if not self.songs:
-            self.title.setText("Pick songs in the song list (the playing one is the reference)")
+            self.title.setText("Check songs in the song list (the focused one is the reference)")
             self.info.setText("")
             return
         emb = self.state.embedding
@@ -758,19 +760,18 @@ class TimelinesPanel(QWidget):
         surface.whatChanged.connect(lambda _key: self.feed_surface())
 
     def _surface_song(self) -> int:
-        """The song the 3D surface shows: this panel's song, or in "several songs" mode the playing
-        one if shown, else the first one."""
+        """The song the 3D surface shows: this panel's song, or in "several songs" mode the reference
+        (the focused song if checked, else the first checked one)."""
         if self.mode.currentData() == "song":
             return self.track
-        cur = self.state.current_track
-        return cur if cur in self.songs else (self.songs[0] if self.songs else -1)
+        return self.songs[0] if self.songs else -1
 
     def feed_surface(self) -> None:
         if self._surface is None or self.state.embedding is None:
             return
         tid = self._surface_song()
         if tid < 0 or tid not in self.state.embedding:
-            self._surface.clear("No song: play one or pick one in the song list")
+            self._surface.clear("No song: click one in the song list")
             return
         key = self._surface.what_key()
         per_frame = self.resolution.currentData() == "frame"

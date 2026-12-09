@@ -382,9 +382,9 @@ class SelectionDialog(QDialog):
         if kind == "manual":
             n = len(self.project.library.selection_track_ids(self.selection)) if self.selection else len(self.shown)
             self.manual_note.setText(
-                f"<p>{n} songs.</p><p>{'Starts with the songs picked in the song list. ' if not self.selection else ''}"
-                "Add or remove songs later with <b>Selections → Add shown songs to</b> and "
-                "<b>Remove shown songs from the current selection</b>.</p>")
+                f"<p>{n} songs.</p><p>{'Starts with the songs checked in the song list. ' if not self.selection else ''}"
+                "Add or remove songs later with <b>Selections → Add checked songs to</b> and "
+                "<b>Remove checked songs from the current selection</b>.</p>")
         self._count()
 
     def definition(self) -> dict:
@@ -429,7 +429,7 @@ class SelectionDialog(QDialog):
             return
         if self.kind.currentData() == "manual" and self.selection is None and not self.shown:
             QMessageBox.information(self, self.windowTitle(),
-                                    "Pick some songs in the song list first: a hand-made selection starts "
+                                    "Check some songs in the song list first: a hand-made selection starts "
                                     "with them.")
             return
         self.accept()

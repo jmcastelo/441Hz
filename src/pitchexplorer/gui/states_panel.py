@@ -47,12 +47,12 @@ class StatesPanel(QWidget):
         self.title = QLabel()
         self.title.setStyleSheet("color: gray;")
         self.songs = QComboBox()
-        self.songs.addItem("Songs: selected and playing", "selected")
+        self.songs.addItem("Songs: checked and focused", "selected")
         self.songs.addItem("Songs: all", "all")
         self.songs.currentIndexChanged.connect(lambda _i: self._show_usage())
         self.scope = QComboBox()
         self.scope.addItem("Transitions: whole selection", "library")
-        self.scope.addItem("Transitions: playing song", "song")
+        self.scope.addItem("Transitions: focused song", "song")
         self.scope.currentIndexChanged.connect(lambda _i: self._show_transitions())
         top = QHBoxLayout()
         top.addWidget(self.title, 1)
@@ -102,7 +102,7 @@ class StatesPanel(QWidget):
                 and f(self._cell(plot, ev.scenePos())))
         state.embeddingChanged.connect(lambda _e: self._show())
         state.shownChanged.connect(lambda _ids: self._show_usage())
-        state.currentTrackChanged.connect(lambda _t: (self._show_usage(), self._show_transitions()))
+        state.focusChanged.connect(lambda _t: (self._show_usage(), self._show_transitions()))
 
     # --- drawing ----------------------------------------------------------------------
 
@@ -129,7 +129,7 @@ class StatesPanel(QWidget):
             rows = [int(t) for t in emb.track_ids]
         else:
             rows = [t for t in self.state.shown if t in emb]
-            cur = self.state.current_track
+            cur = self.state.focus
             if cur >= 0 and cur in emb and cur not in rows:
                 rows.insert(0, cur)
         rows = sorted(rows, key=lambda t: self.state.label(t).lower())[:MAX_ROWS]
@@ -156,8 +156,8 @@ class StatesPanel(QWidget):
         if info is None:
             return
         k = info.n
-        cur = self.state.current_track
-        if self.scope.currentData() == "song" and cur >= 0 and cur in emb:
+        cur = self.state.focused_song()
+        if self.scope.currentData() == "song" and cur >= 0:
             counts = transition_counts(emb, cur)
         else:
             counts = info.counts
@@ -214,7 +214,7 @@ class StatesPanel(QWidget):
         info = self.state.state_info()
         a, b = int(info.order[cell[1]]), int(info.order[cell[0]])
         counts, probs = self._trans
-        where = "the playing song" if self.scope.currentData() == "song" else "the selection"
+        where = "the focused song" if self.scope.currentData() == "song" else "the selection"
         QToolTip.showText(QCursor.pos(), f"State {a} → state {b}: {probs[a, b]:.0%} of the changes out of "
                           f"state {a} ({int(counts[a, b])} times in {where})\n"
                           f"{a}: {info.words(a)}\n{b}: {info.words(b)}", self.trans)
@@ -224,7 +224,7 @@ class StatesPanel(QWidget):
             return
         info = self.state.state_info()
         a, b = int(info.order[cell[1]]), int(info.order[cell[0]])
-        where = info.where_to_hear(a, prefer=self.state.current_track, then=b)
+        where = info.where_to_hear(a, prefer=self.state.focus, then=b)
         if where is not None:
             tid, t = where
             # Start a little before the change: the longest stretch of `a` may be long.

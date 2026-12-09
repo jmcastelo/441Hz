@@ -1,18 +1,92 @@
-"""Searchable list of the tracks in the current embedding.
+"""The songs of the current selection: checkboxes choose which are drawn and compared, a click on a
+name focuses one song (the Song and Timelines panels show it, Play plays it).
 
-Selecting tracks shows their trajectories; double-clicking plays one.
+- Click a name: focus that song. Double-click a name: play it.
+- Click a checkbox: show or hide that song. Double-click a checkbox: only that song checked, or, if
+  it already was the only one, every song the search leaves visible.
+- Keys: Up/Down move the focus, Enter checks or unchecks the focused song (Space is play/pause).
 """
 
 from __future__ import annotations
 
-from PySide6.QtCore import QItemSelectionModel, QSortFilterProxyModel, Qt
+from PySide6.QtCore import QModelIndex, QSortFilterProxyModel, Qt, Signal
 from PySide6.QtGui import QIcon, QPixmap, QStandardItem, QStandardItemModel
-from PySide6.QtWidgets import (QAbstractItemView, QHBoxLayout, QLabel, QLineEdit, QListView, QPushButton,
-                               QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QAbstractItemView, QHBoxLayout, QLabel, QLineEdit, QListView, QMessageBox,
+                               QPushButton, QStyle, QStyleOptionViewItem, QVBoxLayout, QWidget)
 
 from .state import AppState
 
 TRACK_ID = Qt.ItemDataRole.UserRole + 1
+MANY = 300    # checking more songs than this at once asks first (the 3D view slows down)
+
+
+class SongListView(QListView):
+    """A list whose checkboxes are handled apart from the rows: clicking a checkbox does not move the
+    focus, and double-clicking one is reported instead of toggling it twice."""
+
+    checkToggled = Signal(QModelIndex)
+    checkDoubleClicked = Signal(QModelIndex)
+    playRequested = Signal(QModelIndex)
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._press: QModelIndex | None = None
+        self._after_double = False
+
+    def on_checkbox(self, pos) -> QModelIndex | None:
+        index = self.indexAt(pos)
+        if not index.isValid():
+            return None
+        option = QStyleOptionViewItem()
+        self.initViewItemOption(option)
+        option.rect = self.visualRect(index)
+        option.features |= QStyleOptionViewItem.ViewItemFeature.HasCheckIndicator
+        rect = self.style().subElementRect(QStyle.SubElement.SE_ItemViewItemCheckIndicator, option, self)
+        return index if rect.adjusted(-2, -2, 2, 2).contains(pos) else None
+
+    def mousePressEvent(self, event) -> None:  # noqa: N802 - Qt API
+        index = self.on_checkbox(event.position().toPoint())
+        if index is not None and event.button() == Qt.MouseButton.LeftButton:
+            self._press = index
+            event.accept()
+            return
+        super().mousePressEvent(event)
+
+    def mouseReleaseEvent(self, event) -> None:  # noqa: N802
+        if self._after_double:                      # the release that ends a double-click
+            self._after_double = False
+            self._press = None
+            event.accept()
+            return
+        if self._press is not None:
+            index = self.on_checkbox(event.position().toPoint())
+            if index is not None and index == self._press:
+                self.checkToggled.emit(index)
+            self._press = None
+            event.accept()
+            return
+        super().mouseReleaseEvent(event)
+
+    def mouseDoubleClickEvent(self, event) -> None:  # noqa: N802
+        index = self.on_checkbox(event.position().toPoint())
+        if index is not None:
+            self._after_double = True
+            self.checkDoubleClicked.emit(index)
+            event.accept()
+            return
+        index = self.indexAt(event.position().toPoint())
+        if index.isValid():
+            self.playRequested.emit(index)
+            event.accept()
+            return
+        super().mouseDoubleClickEvent(event)
+
+    def keyPressEvent(self, event) -> None:  # noqa: N802
+        if event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter) and self.currentIndex().isValid():
+            self.checkToggled.emit(self.currentIndex())
+            event.accept()
+            return
+        super().keyPressEvent(event)
 
 
 class LibraryPanel(QWidget):
@@ -31,36 +105,46 @@ class LibraryPanel(QWidget):
         self.proxy.setFilterCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive)
         self.proxy.setFilterRole(Qt.ItemDataRole.ToolTipRole)  # tooltip holds label + path
 
-        self.view = QListView()
+        self.view = SongListView()
         self.view.setModel(self.proxy)
-        self.view.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
+        self.view.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self.view.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.view.setUniformItemSizes(True)
 
         self.count = QLabel()
-        clear = QPushButton("Clear")
-        clear.clicked.connect(self.view.clearSelection)
+        none = QPushButton("None")
+        none.setToolTip("Uncheck every song")
+        none.clicked.connect(lambda: self.state.set_shown([]))
 
         bottom = QHBoxLayout()
         bottom.addWidget(self.count, 1)
-        bottom.addWidget(clear)
+        bottom.addWidget(none)
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(4, 4, 4, 4)
         layout.addWidget(self.search)
         layout.addWidget(self.view, 1)
         layout.addLayout(bottom)
-        hint = QLabel("Select to show trajectories · double-click to play")
+        hint = QLabel("Check to draw and compare · click a name to focus · double-click to play")
         hint.setStyleSheet("color: gray;")
+        hint.setWordWrap(True)
+        hint.setToolTip("Double-click a checkbox: only that song, or (if it already was the only one) all "
+                        "songs the search leaves visible.\nEnter checks or unchecks the focused song; "
+                        "Space plays or pauses it.")
         layout.addWidget(hint)
 
         self.search.textChanged.connect(self.proxy.setFilterFixedString)
         self.search.textChanged.connect(self._update_count)
-        self.view.selectionModel().selectionChanged.connect(self._on_selection)
-        self.view.doubleClicked.connect(self._on_double_click)
+        self.view.selectionModel().currentChanged.connect(self._on_current)
+        self.view.checkToggled.connect(self._toggle)
+        self.view.checkDoubleClicked.connect(self._solo_or_all)
+        self.view.playRequested.connect(self._play)
         state.embeddingChanged.connect(self._populate)
-        state.shownChanged.connect(self._sync_selection)
-        state.currentTrackChanged.connect(self._mark_current)
+        state.shownChanged.connect(self._sync_checks)
+        state.focusChanged.connect(self._sync_focus)
+        state.currentTrackChanged.connect(self._mark_playing)
+
+    # --- contents ---------------------------------------------------------------------
 
     def _populate(self, emb) -> None:
         self._updating = True
@@ -72,48 +156,93 @@ class LibraryPanel(QWidget):
         for label, tid in entries:
             item = QStandardItem(label)
             item.setData(tid, TRACK_ID)
+            item.setCheckable(True)
+            item.setCheckState(Qt.CheckState.Unchecked)
             path = tracks[tid].path if tid in tracks else ""
             item.setToolTip(f"{label}\n{path}")
             self.model.appendRow(item)
             self._items[tid] = item
         self._updating = False
-        self._update_count()
+        self._sync_checks(self.state.shown)
+        self._sync_focus(self.state.focus)
+        self._mark_playing(self.state.current_track)
+
+    def _tid(self, index: QModelIndex) -> int:
+        return int(self.proxy.data(index, TRACK_ID))
+
+    def _visible(self) -> list[int]:
+        return [self._tid(self.proxy.index(r, 0)) for r in range(self.proxy.rowCount())]
 
     def _update_count(self) -> None:
-        shown, total = self.proxy.rowCount(), self.model.rowCount()
-        self.count.setText(f"{shown} of {total} tracks" if shown != total else f"{total} tracks")
+        visible, total = self.proxy.rowCount(), self.model.rowCount()
+        checked = len(self.state.shown)
+        text = f"{visible} of {total} songs" if visible != total else f"{total} songs"
+        self.count.setText(f"{checked} checked · {text}" if checked else text)
 
-    def _on_selection(self, *_):
-        if self._updating:
+    # --- checking ---------------------------------------------------------------------
+
+    def _toggle(self, index: QModelIndex) -> None:
+        tid = self._tid(index)
+        shown = list(self.state.shown)
+        self.state.set_shown([t for t in shown if t != tid] if tid in shown else shown + [tid])
+
+    def _solo_or_all(self, index: QModelIndex) -> None:
+        """Only this song; or, if it already was the only checked one, every visible song."""
+        tid = self._tid(index)
+        if [t for t in self.state.shown if t != tid]:
+            self.state.set_shown([tid])
             return
-        ids = [self.proxy.data(i, TRACK_ID) for i in self.view.selectionModel().selectedIndexes()]
-        self.state.set_shown(ids)
-        self._update_icons(ids)
+        visible = self._visible()
+        if len(visible) > MANY and QMessageBox.question(
+                self, "Check all", f"Check all {len(visible)} songs? Drawing that many trajectories "
+                "slows the 3D view down.\n(Type in the search box to narrow the list first.)") \
+                != QMessageBox.StandardButton.Yes:
+            return
+        self.state.set_shown([tid] + [t for t in visible if t != tid])
 
-    def _sync_selection(self, ids: list[int]) -> None:
-        """Reflect selection changes made elsewhere (e.g. embedding reload)."""
-        self._update_icons(ids)
+    def _play(self, index: QModelIndex) -> None:
+        tid = self._tid(index)
+        self.state.set_focus(tid)
+        self.state.request_seek(tid, 0.0)
 
-    def _update_icons(self, ids) -> None:
-        selected = set(ids)
+    def _sync_checks(self, ids: list[int]) -> None:
+        """Checkboxes and colour marks follow AppState.shown (changed here or by another panel)."""
+        checked = set(ids)
+        self._updating = True
         for tid, item in self._items.items():
-            if tid in selected:
+            on = tid in checked
+            state = Qt.CheckState.Checked if on else Qt.CheckState.Unchecked
+            if item.checkState() != state:
+                item.setCheckState(state)
+            if on:
                 pix = QPixmap(12, 12)
                 pix.fill(self.state.color(tid))
                 item.setIcon(QIcon(pix))
             elif not item.icon().isNull():
                 item.setIcon(QIcon())
+        self._updating = False
+        self._update_count()
 
-    def _on_double_click(self, index) -> None:
-        tid = self.proxy.data(index, TRACK_ID)
-        # Make sure the played track is shown.
-        if tid not in self.state.shown:
-            src = self.proxy.mapFromSource(self._items[tid].index())
-            self.view.selectionModel().select(src, QItemSelectionModel.SelectionFlag.Select)
-        self.state.request_seek(tid, 0.0)
+    # --- focus ------------------------------------------------------------------------
 
-    def _mark_current(self, tid: int) -> None:
+    def _on_current(self, current: QModelIndex, _previous) -> None:
+        if not self._updating and current.isValid():
+            self.state.set_focus(self._tid(current))
+
+    def _sync_focus(self, tid: int) -> None:
+        item = self._items.get(tid)
+        if item is None:
+            return
+        index = self.proxy.mapFromSource(item.index())
+        if index.isValid() and index != self.view.currentIndex():
+            self._updating = True
+            self.view.setCurrentIndex(index)
+            self.view.scrollTo(index)
+            self._updating = False
+
+    def _mark_playing(self, tid: int) -> None:
         for t, item in self._items.items():
             font = item.font()
-            font.setBold(t == tid)
-            item.setFont(font)
+            if font.bold() != (t == tid):
+                font.setBold(t == tid)
+                item.setFont(font)

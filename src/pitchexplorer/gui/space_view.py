@@ -723,7 +723,7 @@ class SpaceView(QWidget):
         box.blockSignals(True)
         box.clear()
         box.addItem("Cloud: all songs", "all")
-        box.addItem("Cloud: selected songs", "selected")
+        box.addItem("Cloud: checked songs", "selected")
         if artists:
             box.insertSeparator(box.count())
             for a in sorted(artists, key=str.lower):

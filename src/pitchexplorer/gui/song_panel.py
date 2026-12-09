@@ -1,6 +1,7 @@
 """Inside one song: self-similarity, sound-state timeline, novelty and sections.
 
-Shows the playing track (or, when nothing plays, the first picked one) in the current space.
+Shows the focused song (clicked in the song list, or played; else the first checked one) in the
+current space.
 Every view follows the playhead; clicking any of them plays from that moment. (Spectrograms and
 other measures over time are in the Timelines panel.)
 """
@@ -110,7 +111,8 @@ class SongPanel(QWidget):
         self.ssm_plot.scene().sigMouseClicked.connect(lambda ev: self._click(self.ssm_plot.plotItem, ev))
         self.strips.scene().sigMouseClicked.connect(self._click_strips)
         state.embeddingChanged.connect(lambda _e: self._choose_track(force=True))
-        state.currentTrackChanged.connect(lambda _t: self._choose_track())
+        state.focusChanged.connect(lambda _t: self._choose_track())
+        state.currentTrackChanged.connect(lambda _t: self._move_playhead(self.state.position))
         state.shownChanged.connect(lambda _ids: self._choose_track())
         state.positionChanged.connect(self._move_playhead)
 
@@ -120,9 +122,7 @@ class SongPanel(QWidget):
         emb = self.state.embedding
         if emb is None:
             return
-        tid = self.state.current_track
-        if tid < 0 or tid not in emb:
-            tid = next((t for t in self.state.shown if t in emb), -1)
+        tid = self.state.focused_song()
         if tid != self.track or force:
             self.track = tid
             self._analyse()
@@ -135,7 +135,7 @@ class SongPanel(QWidget):
             plot.removeItem(line)
         self.boundary_lines = []
         if emb is None or tid < 0:
-            self.title.setText("No song: select or play one")
+            self.title.setText("No song: click one in the song list")
             for img in (self.ssm_img, self.state_img):
                 img.clear()
             self.nov_curve.clear()
