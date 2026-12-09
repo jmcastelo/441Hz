@@ -30,7 +30,7 @@ on 20 cores).
 - [Installing](docs/install.md): requirements, data location, troubleshooting
 - [User guide](docs/user-guide.md): the window, every panel, fitting spaces, shortcuts
 - [How it works](docs/how-it-works.md): features, spaces, states, similarity and alignment, in detail
-- [Development notes](docs/GUI_PLAN.md): architecture and milestones
+- [Development notes](docs/gui-plan.md): architecture, milestones done and planned
 
 ## License
 

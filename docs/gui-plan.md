@@ -53,9 +53,13 @@ Panels never talk to each other directly. They read from and write to `AppState`
 | `currentTrackChanged(int)`     | the playing / focused track changes           |
 | `positionChanged(float)`       | playback position (s) moves                   |
 | `seekRequested(int, float)`    | any view asks to play (track, time)           |
+| `axisRequested(int, str)`      | a panel asks to show a source on X, Y or Z    |
+| `markersChanged(object)`       | passages to point out (source and matches)    |
 
-Adding a panel means connecting it to `AppState`, not to every other panel. Panels are
-`QDockWidget`s, so the layout is user-arrangeable and saved between sessions (`QSettings`).
+Adding a panel means connecting it to `AppState`, not to every other panel, and registering it
+with `Docking` (`layout.py`), which makes it arrangeable and saves the arrangement between
+sessions. Derived facts shared by several panels are computed once and cached in `AppState`
+(e.g. `state_info()`).
 
 Heavy work (scanning, extraction, fitting) never runs on the GUI thread: `JobRunner` runs one job
 at a time in a worker thread with its own `Project` (SQLite connections are per thread; the
@@ -185,7 +189,7 @@ The *Across songs* dock (tabbed with Components) has three tabs:
   (M3U8 with VLC start/stop times, 20 s per passage) and Similar songs.
 - t-SNE: not added; UMAP has been enough so far.
 
-### After M6 – Panels with QtAds (done)
+### M7 – Panels with QtAds (done)
 Not everything at once, and arranged at will:
 - The 3D view is the fixed centre; Library, Across songs, Components, Song and States are QtAds
   panels. The player is a fixed bar under the docking area, outside the panel system.
@@ -194,6 +198,125 @@ Not everything at once, and arranged at will:
   the window edge that slide out when clicked. "Save current layout as…" keeps your own
   arrangements by name; the arrangement in use is restored on the next start.
 - View → Panels shows or hides each panel.
+
+## Planned
+
+The next milestones, from ideas gathered after M7. Each starts with the riskiest part as a short
+spike, so a dead end shows up before the rest is built. The order is a proposal: M8 is small and
+settles the window; M9 changes how data is organised, so it comes before the views that will live
+inside it; M10 and M11 share the frame-level analysis of one song; M12 builds on M11's meters.
+
+### M8 – The 3D view as a panel, and several 3D views
+Today the 3D view is QtAds' fixed central widget. Making it an ordinary panel lets it be tabbed,
+moved, floated or closed like the others, and opens the door to several 3D views at once.
+- **Spike first**: float, re-dock, close and reopen a pygfx canvas (`QRenderWidget`) inside a QtAds
+  panel, on Wayland and on XWayland. The wgpu surface is tied to a native window; if it does not
+  survive reparenting, recreate the canvas on reparent, or keep 3D panels dockable but not
+  floatable.
+- The dock manager runs without a central widget; an empty window shows a hint
+  ("View → New 3D view").
+- **View → New 3D view** adds further 3D panels ("3D view 2", …). Each has its own axes, colour
+  mode, cloud, state map, camera and **base space** (default: the toolbar's space); they share
+  the selection, the playhead and the passage markers. Uses: harmony and timbre side by side; the
+  same space as components and as UMAP; a close-up next to an overview.
+- `SpaceView` takes its base space from its own setting instead of `AppState.embedding`; all
+  spaces describe the same rows (aligned embeddings), so markers and picking work across views.
+- Layouts remember which 3D views exist and their settings; QtAds only restores panels that
+  exist, so they are recreated from a saved list before `restoreState`.
+- The Song panel's separate "3D surface" window becomes a panel too.
+
+### M9 – Libraries
+Today everything (spaces, states, statistics) covers all analysed songs. Instead, the user keeps
+as many **libraries** as wanted and works in one at a time.
+
+**Recommended design: one catalog, many libraries as selections.** Music folders and files stay
+in one catalog and every file is analysed once; a library is a named selection of those songs,
+with its own spaces, states, UMAP, passage index and statistics.
+- Defined by **folders** (any subset of the music folders), by **rules** (artist, album, genre,
+  year, path contains…, combined), or **by hand** (from the Library panel's selection:
+  "Add to library…"), plus the built-in *All music*. Folder and rule libraries follow the catalog
+  as files are added or removed.
+- Toolbar: **Library** chooser next to **Space**. The Library panel lists the current library;
+  *Update library* refits what is out of date in each library.
+- Storage: `embeddings/<config>/<library>/<space>.*`. Existing spaces move to *All music*.
+- **Tags**: the catalog adds genre, year, track number and duration (schema migration; a rescan
+  reads tags without re-analysing audio, since tags do not change features).
+- **Placing other songs in a library's space** (M9b): a fitted space can project any analysed
+  song (`EmbeddingModel.transform`, then states by `predict` for k-means and Gaussian mixtures, by
+  decoding for the hidden Markov model). "Show songs from another library here" puts, say, a new
+  album into the space of a reference collection without refitting it.
+
+**Alternative considered: fully separate libraries** (one data folder each, switched like
+profiles). Simpler to build, but songs in several libraries are analysed several times, nothing
+can be compared across libraries, and nothing is gained, since fits are per library in both
+designs. Selections give the same separation with shared analysis.
+
+To decide: which standard spaces each new library fits automatically (all five, or only *all*).
+
+### M10 – Time
+Time is so far only an implicit order along trajectories. Plots against time make it explicit.
+- **Timelines** panel, with a shared time axis that follows the playhead (click to play):
+  - *One song, several measures*: stacked tracks, each one a scalar measure (curve), a component of
+    any space (curve), the state strip, a vector measure as an image (spectrum; harmony as 12
+    pitch-class rows C…B; timbre), novelty or speed. Tracks can be added, removed and reordered;
+    arrangements are saved as presets.
+  - *One measure, several songs*: the selected songs overlaid (one curve per song, in the song
+    colours) or stacked as rows of an image. Time in seconds, as a percentage of each song, or
+    **aligned to a reference song** through the DTW path of M5, to compare two versions at
+    matching moments.
+  - Smoothing (seconds), and resolution: per beat (stored, instant) or per frame (about 43 values
+    a second, from a background analysis of the song's audio; shared with M11 and the Song
+    panel's detailed spectrogram).
+- **Time as a 3D axis**: a new axis source *time* (seconds, or 0–1 of the song), so the 3D view
+  can show, e.g., time × PC1 × PC2 (a song as a ribbon) or time × loudness × brightness.
+- The 3D surface generalises to any vector measure over time (spectrum, harmony, timbre).
+- The Song panel keeps self-similarity, novelty and sections; its strips become a Timelines preset.
+
+### M11 – Meters
+The measures at the playing instant, in the spirit of an amplifier's VU meters.
+- **Meters** panel:
+  - bars for the eight scalar measures, each shown as a **percentile of the library** (50 % =
+    typical, so different units compare), with the real values (dB, Hz) on the scale; VU-like
+    ballistics (fast rise, slow fall of about 300 ms) and peak-hold marks;
+  - a spectrum analyser (64 mel bands);
+  - harmony: 12 pitch-class bars, or a chroma wheel on the circle of fifths;
+  - the space: centre-zero meters for the first components (0 = the library's average sound),
+    and a state lamp (colour, number, description, confidence).
+- **Data source, to decide**:
+  - (a) *precomputed per frame*: when a song starts, its audio is analysed per frame in the
+    background (about a second), and the meters read the arrays at the playhead. Every measure
+    and component is available and consistent with the rest of the program.
+  - (b) *live audio*: `QAudioBufferOutput` (available in our PySide6) delivers the samples being
+    played, analysed as they come. Exactly what is heard, with no wait, but components and states
+    need beat-level features that a 23 ms buffer does not give.
+  - Proposal: (a) for everything, (b) only if the spectrum analyser feels late.
+- Meters per deck in M12.
+
+### M12 – Listening side by side
+Comparing two or more songs by ear at chosen moments.
+- **Audition** panel with **decks** (up to about six): each holds a song, a cue point and
+  optionally a loop length (seconds or beats). Decks are filled from anywhere:
+  - Library and 3D view ("Send to deck");
+  - Similar passages (the source and its matches);
+  - Compare two songs (A and B, cue points kept aligned through the DTW path);
+  - the State map (examples of one state in several songs);
+  - Similar songs.
+- Modes:
+  - **Switch** (default): one deck sounds at a time; keys 1–6 switch instantly and seamlessly at
+    the same offset from each cue (A/B generalised to n songs). For two aligned songs, the offset
+    can follow the alignment path instead.
+  - **Sequence**: each deck's excerpt in turn (n seconds each), looping.
+  - **Mix**: decks sound together, each with volume, mute/solo and left/right pan (e.g. two
+    versions, one per ear).
+- **Loudness matching** on by default: every excerpt plays at the same loudness, since the louder
+  of two otherwise tends to sound "better".
+- **Engine**: excerpts (e.g. 30 s around each cue) decoded into memory with ffmpeg, mixed in numpy
+  and streamed through `QAudioSink`. This gives sample-accurate switching and sync, with short
+  crossfades (about 10 ms) against clicks. It is separate from the main player: starting the
+  board pauses the player and vice versa.
+- Every deck shows its moment in the views (markers) and has small meters (M11).
+- A built-in layout *Listen*.
+- Later, maybe: tempo matching by time-stretching, for mixing songs of different tempi.
 
 ## Decided
 - Within-segment standard deviation of the scalar measures: stored (feature version 2).

@@ -1,4 +1,4 @@
-"""AppState: the single source of truth shared by all panels (see docs/GUI_PLAN.md)."""
+"""AppState: the single source of truth shared by all panels (see docs/gui-plan.md)."""
 
 from __future__ import annotations
 
