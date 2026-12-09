@@ -206,7 +206,8 @@ Not everything at once, and arranged at will:
 The milestones from ideas gathered after M7. Each starts with the riskiest part as a short spike,
 so a dead end shows up before the rest is built. Order: M8 is small and settles the window (done);
 M9 changes how data is organised, so it comes before the views that will live inside it (done); M10 and
-M11 share the frame-level analysis of one song; M12 builds on M11's meters.
+M11 share the frame-level analysis of one song; M12 builds on M11's meters; M13 adds a view of
+whole songs.
 
 ### M8 – The 3D view as a panel, and several 3D views (done)
 - **Spike** (done first): pygfx canvases in QtAds panels survive floating, re-docking, tabbing,
@@ -399,6 +400,102 @@ Comparing two or more songs by ear at chosen moments.
   board; `Player.other` lets Space pause the board.
 - The focus is left alone while decks switch (the one-song panels would otherwise redraw on every
   switch); the playhead and Meters follow the sounding deck.
+
+### M13 – The song map
+Every other view follows songs beat by beat. The **Map** panel shows each song of the selection as
+**one point**, placed by a **perspective** (the measures ticked), so songs that sound alike from
+that perspective lie close together. Points are coloured by a statistic or a group, groups are
+outlined by their convex hulls, and the map is used like the other views (focus, play, decks,
+picking songs).
+
+**Song summaries** (`analysis/profiles.py`). Each song is summarised once from its stored per-beat
+features, weighted by beat duration, silent beats left out (the spaces' silence rule):
+- the eight scalar measures: 10th percentile, median, 90th percentile (typical level and range);
+- spectral shape: mean mel spectrum, its average level removed (as in the spaces);
+- timbre: mean and spread of the MFCCs (without c0);
+- harmony: mean chroma; a key-free version (rotated so the strongest pitch class comes first);
+  tonal clarity (strength of the chroma average on the circle of fifths, as the Meters wheel);
+- tempo (stored), duration and year (tags).
+
+Every statistic has a label and unit ("Brightness, median (Hz)"), formatted like the Meters.
+Summaries are computed when a song is analysed, with one background job for songs analysed
+before; they are stored once for the whole catalog (one file keyed by song, invalidated when a
+song's feature file changes), so selections cost nothing and switching is instant.
+
+**From perspective to positions** (`analysis/songmap.py`).
+- Perspective: tick boxes for the measures (as for spaces), plus *Tempo* and *Sound states
+  (current space)*. Statistics are standardised across the selection's songs, capped at ±4
+  spreads (one odd song cannot take an axis), and weighted by block so every measure block has
+  the same total variance (64 mel bands do not outvote three loudness values).
+- Sound states: each song's share of time per state in the current space, square-rooted
+  (Hellinger distance, close to the Jensen–Shannon distance of the Songs tab), so it joins the
+  same pipeline.
+- Two layouts:
+  - **Axes**: x, y (and z in 3D) are statistics chosen by the user, in real units, with ticks in
+    Hz, dB, BPM… Optional 10th–90th percentile whiskers per song, reference lines (planes in 3D)
+    at the selection's medians, and the correlation of x and y in the status line. Positions
+    use only the chosen statistics; the perspective still drives nearest songs and the matrix.
+  - **Map**: PCA of the perspective vectors; axes are the main directions in which the songs
+    differ, named from their strongest ingredients ("1st (41 %): louder, brighter ↔ quieter,
+    darker"), signs fixed so the map does not flip when the perspective changes. Optional
+    arrows (correlation biplot): each statistic points to where songs high in it lie, its
+    length is how well the map shows it; only the longest ~10 are drawn. The status line gives
+    the coverage ("this map shows 58 % of how these songs differ").
+- PCA rather than MDS or UMAP: linear and explainable, cheap for 10,000 songs (a distance matrix
+  would be ~800 MB), and the same method as the spaces.
+
+**The panel** (`gui/map_panel.py`), with a **2D / 3D** switch sharing every setting.
+- 2D (pyqtgraph): the usual frame, zoom limits and colour bar.
+- 3D (pygfx, via a small shared `gui/scene3d.py`: canvas, camera, orbit, picking, image saving,
+  closing the canvas first): perspective, optional drop lines to a floor grid with ticks,
+  screen-space labels, buttons to look down each axis (looking down z is the 2D view of x and y),
+  Home. The 3D views themselves are left as they are in M13.
+- Points: coloured by a group or any statistic (colour bar); the focused song ringed, the playing
+  one marked; songs shown in the Songs list stand out, the others dim; names on hover, for the
+  focused song, and for all when there are few.
+- **Groups and hulls**: group by none, artist, album, genre, decade or saved selection. A group of
+  three songs or more gets a see-through convex hull in its colour (a closed surface in 3D,
+  scipy `ConvexHull`), labelled at its centre; two songs a line, one song nothing; coplanar groups
+  in 3D a flat outline. A legend list ticks which groups are outlined (all, or by default the
+  focused song's group and those ticked). Clicking a hull or legend entry shows its songs.
+- Interaction: hover for name and values; click focuses; double-click plays; Shift+click sends to
+  the decks; Ctrl+drag a rectangle picks songs (in 3D, by projecting all songs, hidden ones
+  included) → *Show these songs* or *New selection from these songs*.
+- **Distance matrix**: song × song distances in the perspective, ordered by hierarchical
+  clustering (optimal leaf order) so groups show as blocks; names on the axes; up to ~1,500 songs.
+- **Nearest songs** to the focused song in the full perspective (not the 2–3 shown axes), with
+  Play and Send to decks.
+- Settings per panel. The panel joins the built-in layouts, plus a layout *Songs map* (Songs,
+  Map, Audition). Later in M13: **View → New map**, more Map panels side by side (as M8's views).
+
+**Order**:
+1. **Spike**: summaries for the test library, Map and Axes scatters off-screen for a few
+   perspectives (do albums and artists group sensibly?), load time for all feature files
+   (projected to 10,000 songs), and translucent hull meshes in pygfx (a dozen groups with a few
+   thousand points: clear, and fast to render?).
+2. Summaries: storage, computing at analysis, the backfill job, tests.
+3. Perspective vectors, weighting, PCA, Hellinger, tests.
+4. The panel in 2D: Axes, then Map with arrows.
+5. Groups, hulls, legend, colour by statistic.
+6. Interactions: focus, play, decks, rectangle picking, new selection.
+7. 3D: canvas, both layouts, depth cues and fixed views; hull surfaces; rectangle picking.
+8. Distance matrix and nearest songs; New map.
+9. Docs and smoke tests.
+
+**Spike results** (45 songs, four albums, 19,629 beats):
+- Loading every feature file and summarising took 0.07 s, about 20 s for 10,000 songs, so
+  summaries could even be recomputed on the fly; storing them still saves that wait.
+- How well albums separate (mean distance to the album's centre ÷ mean distance between album
+  centres; lower is better): dynamics 0.35, all measures 0.40, timbre 0.55, spectrum 0.84,
+  key-free harmony 1.84 (no separation: these albums do not differ in kind of harmony). The
+  Axes layout brightness × loudness alone gives 0.31. Coverage of the Map layout: 39–74 % in 2D,
+  51–83 % in 3D, lowest for harmony and all measures, so 3D and the coverage figure both matter.
+- Hulls follow the extreme songs: one atypical song stretches its album's hull (Felt Mountain in
+  timbre). Outlines keep this honest, but the legend should allow outlining only chosen groups.
+- pygfx: twelve translucent hull meshes with 3,000 points render in 2 ms a frame; clear for a few
+  groups, muddy when a dozen overlap (so by default only chosen groups are outlined). Hull edges
+  should be drawn only between faces that are not coplanar (scipy splits flat faces into
+  triangles). In pyqtgraph, hulls are filled polygons (`QGraphicsPolygonItem`), not curve fills.
 
 ## Decided
 - Within-segment standard deviation of the scalar measures: stored (feature version 2).
