@@ -264,6 +264,19 @@ average over the given number of seconds.
 **Time as an axis** (`embedding/axes.py`): a segment's start time, or that time divided by the
 song's duration.
 
+**Meters** (`analysis/meters.py`). At each redraw (about 30 a second while playing) the per-frame
+values of the last 60 ms before the playhead are averaged. Scalar measures are shown as their
+percentile among the non-silent segments of the current space's selection (the per-beat values
+stored with the space; per-frame values vary more, so extremes are reached more often). The
+spectrum is the stored mel spectrum in dB, mapped linearly from −60 to +30 dB. Components are
+standardised by the selection: (value − mean) / standard deviation over its non-silent segments,
+shown over ±3. The state lamp shows the stored per-beat state of the segment under the playhead
+(and its probability for Gaussian-mixture and hidden-Markov states). The circle-of-fifths arrow is
+the weighted mean of the twelve unit vectors placed on the circle, weighted by the chroma; its
+length is 0 for a flat chroma and 1 for a single pitch class. Meter motion: values approach a
+rising target with a time constant of 10 ms and a falling one with 300 ms (250 ms for harmony;
+components take 50 ms away from zero and 150 ms back); peaks are held for a second, then fall.
+
 ## 13. Across songs
 
 **Similar passages** (`analysis/neighbors.py`). A passage is **4 consecutive segments**; its

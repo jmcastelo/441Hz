@@ -16,6 +16,7 @@ This guide walks through the window. [How it works](how-it-works.md) explains wh
 - [Components](#components)
 - [Song](#song)
 - [Timelines](#timelines)
+- [Meters](#meters)
 - [Across songs](#across-songs)
 - [States](#states)
 - [The player](#the-player)
@@ -79,7 +80,7 @@ states and similarity searches, and drawn in grey.
 ## The window
 
 The window is made of panels: one or more **3D views**, Songs, Components, Song, Across songs,
-Timelines, States and 3D surface. All of them can be arranged freely:
+Timelines, Meters, States and 3D surface. All of them can be arranged freely:
 
 - drag a panel by its tab to another side of the window or onto another panel; drop targets
   appear while you drag;
@@ -96,7 +97,7 @@ Layouts put the 3D views in the middle, side by side; panels a layout does not m
 |---|---|---|---|
 | Explore (default) | Ctrl+1 | 3D view, Songs | everything else |
 | 3D only | Ctrl+2 | 3D view | all panels |
-| Inside a song | Ctrl+3 | 3D view, Songs, Timelines and Song (tabs) | the rest |
+| Inside a song | Ctrl+3 | 3D view, Songs, Timelines and Song (tabs), Meters | the rest |
 | Across songs | Ctrl+4 | 3D view, Songs, Across songs | the rest |
 | Sound states | Ctrl+5 | 3D view, Songs, States | the rest |
 | Everything | Ctrl+6 | all panels | none |
@@ -326,6 +327,35 @@ the chosen width centred on the playhead.
 playhead running across it. **Show** at the top of that panel picks what it is: *Spectrogram*,
 *Harmony*, *Timbre* or *Spectral shape*. It follows the song and the resolution of the timelines;
 in *several songs* mode it shows the reference song.
+
+## Meters
+
+The measures of the playing song at the playing instant, in the spirit of an amplifier's VU
+meters. They read the same per-frame analysis as Timelines, so they appear about a second after a
+song starts ("Analysing … frame by frame" meanwhile). When paused they hold the values at the
+playhead, so clicking around in a paused song shows each moment.
+
+- **Levels**: the eight single measures (loudness, brightness, noisiness, rhythmic activity and
+  their variations). Each bar shows a **percentile of the selection**: half-way means a typical
+  moment, near the end louder (brighter, …) than nine moments in ten, so measures with different
+  units compare at a glance. The real value is on the right; ticks mark 10, 50 and 90 % and, when
+  the panel is tall enough, are labelled with the real values there. Bars rise fast and fall in
+  about 0.3 s; the thin mark is the recent peak, held for a second.
+- **Spectrum**: the level in each of the 64 mel bands, on a fixed scale from −60 to +30 dB (the
+  same for every song, so a quiet master looks quieter), with peak marks.
+- **Harmony**: the strength of each pitch class (1 = the strongest at this moment), as **Bars**
+  (C to B) or as a **Circle of fifths** (C at the top, then G, D, A… clockwise; neighbouring keys
+  are neighbours on the circle and share similar colours). On the circle, the arrow points to the
+  tonal centre of what sounds and grows the clearer it is; it shrinks when every pitch class
+  sounds alike (noise, drums).
+- **Space**: a lamp with the current **sound state** (its colour as in the 3D view, its number
+  and description, how sure the state model is, and how common the state is), and centre-zero
+  meters for the first components of the current space (choose how many beside the title). Zero
+  is the selection's average sound; ticks mark one and two times the selection's typical spread
+  along that component. The value on the right is in those units.
+
+The meters are laid out in one column (scroll if the panel is short), or in two when the panel is
+wide.
 
 ## Across songs
 

@@ -24,6 +24,7 @@ from .player import Player
 from .across_panel import AcrossPanel
 from .song_panel import SongPanel
 from .states_panel import StatesPanel
+from .meters_panel import MetersPanel
 from .timelines_panel import TimelinesPanel
 from .space_view import SpaceView
 from .spectrogram3d import SpectrogramSurface
@@ -66,6 +67,7 @@ class MainWindow(QMainWindow):
         timelines = TimelinesPanel(self.state)
         self.docking.add("timelines", "Timelines", timelines)
         self.docking.add("states", "States", StatesPanel(self.state))
+        self.docking.add("meters", "Meters", MetersPanel(self.state))
         surface = SpectrogramSurface()
         surface_dock = self.docking.add("surface", "3D surface", surface)
         timelines.attach_surface(surface, lambda: self.docking.show_beside_views("surface"))

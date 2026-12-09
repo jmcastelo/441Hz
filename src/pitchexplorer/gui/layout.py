@@ -28,21 +28,26 @@ EDGE = {"left": ads.SideBarLeft, "right": ads.SideBarRight, "bottom": ads.SideBa
 LAYOUTS: dict[str, tuple[str, dict[str, tuple]]] = {
     "Explore": ("The 3D view with the song list; everything else on the edges", {
         "library": ("left", 0.18), "across": ("pin-right",), "components": ("pin-right",),
-        "song": ("pin-bottom",), "timelines": ("pin-bottom",), "states": ("pin-bottom",)}),
+        "song": ("pin-bottom",), "timelines": ("pin-bottom",), "states": ("pin-bottom",),
+        "meters": ("pin-right",)}),
     "3D only": ("Just the 3D view; all panels on the edges", {
         "library": ("pin-left",), "across": ("pin-right",), "components": ("pin-right",),
-        "song": ("pin-bottom",), "timelines": ("pin-bottom",), "states": ("pin-bottom",)}),
-    "Inside a song": ("The playing song's structure and timelines under the 3D view", {
+        "song": ("pin-bottom",), "timelines": ("pin-bottom",), "states": ("pin-bottom",),
+        "meters": ("pin-right",)}),
+    "Inside a song": ("The playing song's timelines and structure under the 3D view, its meters beside it", {
         "library": ("left", 0.16), "timelines": ("bottom", 0.5), "song": ("bottom", 0.5),
-        "states": ("pin-bottom",), "across": ("pin-right",), "components": ("pin-right",)}),
+        "meters": ("right", 0.24), "states": ("pin-bottom",), "across": ("pin-right",),
+        "components": ("pin-right",)}),
     "Across songs": ("Similar passages, song comparison and similar songs beside the 3D view", {
         "library": ("left", 0.16), "across": ("right", 0.4), "components": ("pin-right",),
-        "song": ("pin-bottom",), "timelines": ("pin-bottom",), "states": ("pin-bottom",)}),
+        "song": ("pin-bottom",), "timelines": ("pin-bottom",), "states": ("pin-bottom",),
+        "meters": ("pin-right",)}),
     "Sound states": ("State usage and transitions under the 3D view (turn on its State map)", {
         "library": ("left", 0.16), "states": ("bottom", 0.45), "song": ("pin-bottom",),
-        "timelines": ("pin-bottom",), "components": ("pin-right",), "across": ("pin-right",)}),
+        "timelines": ("pin-bottom",), "components": ("pin-right",), "across": ("pin-right",),
+        "meters": ("pin-right",)}),
     "Everything": ("All panels docked at once", {
-        "library": ("left", 0.17), "across": ("right", 0.3), "components": ("right", 0.3),
+        "library": ("left", 0.17), "across": ("right", 0.3), "components": ("right", 0.3), "meters": ("right", 0.3),
         "timelines": ("bottom", 0.4), "song": ("bottom", 0.4), "states": ("bottom", 0.4)}),
 }
 DEFAULT = "Explore"

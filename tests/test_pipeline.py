@@ -602,3 +602,50 @@ def test_frame_cache_keeps_shown_songs():
     cache.want("timelines", [])                  # nothing shown: only KEEP stay, the newest
     assert list(cache._done) == (shown + [100, 101])[-KEEP:]
     cache.shutdown()
+
+
+def test_meter_readings(project):
+    """Meters read the per-frame values at an instant, place scalars as percentiles of the selection
+    and components in units of its spread."""
+    from pitchexplorer.analysis.meters import LibraryScale, SongMeters, spectrum_level
+    from pitchexplorer.features.frames import analyse_file
+
+    emb = project.load_embedding("all")
+    scale = LibraryScale(emb)
+    loud = emb.scalar("loudness")[~emb.silent]
+    assert scale.percentile("loudness", np.median(loud)) == pytest.approx(0.5, abs=0.05)
+    assert scale.percentile("loudness", loud.max() + 1) == 1.0
+    assert scale.value_at("loudness", 0.0) == pytest.approx(loud.min())
+    z = scale.standardise(emb.coords[~emb.silent])
+    assert np.allclose(z.mean(0), 0, atol=1e-3) and np.allclose(z.std(0), 1, atol=1e-3)
+
+    tid = ids_by_label(project, emb)["mixed"]
+    ff = analyse_file(project.tracks()[tid].path, project.cfg, beat_seconds=0.5)
+    m = SongMeters(ff, project.load_model("all"))
+    r = m.at(ff.duration / 2)
+    assert r.scalars.shape == (len(SCALARS),) and np.isfinite(r.scalars).all()
+    assert r.spectrum.shape == (project.cfg.n_mels,) and r.chroma.shape == (12,)
+    assert r.coords.shape == (emb.coords.shape[1],)
+    assert 0 <= spectrum_level(r.spectrum).min() and spectrum_level(r.spectrum).max() <= 1
+    # Readings past either end stay inside the song.
+    assert np.isfinite(m.at(-5).scalars).all() and np.isfinite(m.at(ff.duration + 5).scalars).all()
+
+
+def test_meter_ballistics_and_chroma_wheel():
+    from pitchexplorer.analysis.meters import FIFTHS, Ballistics, chroma_vector
+
+    b = Ballistics(2, rise=0.01, fall=0.3, hold=0.5, drop=1.0)
+    b.update(np.array([1.0, 0.5]), 0.05)                  # fast rise
+    assert b.value[0] > 0.99 and b.peak[0] == pytest.approx(b.value[0])
+    b.update(np.zeros(2), 0.3)                             # slow fall: about 1/e after 0.3 s
+    assert 0.3 < b.value[0] < 0.4
+    assert b.peak[0] > 0.99                                # peak held
+    for _ in range(20):
+        b.update(np.zeros(2), 0.1)
+    assert b.peak[0] < 0.05 and b.settled(np.zeros(2), eps=0.05)
+
+    c_major = np.zeros(12)
+    c_major[[0, 4, 7]] = 1.0                               # C, E, G
+    steps, strength = chroma_vector(c_major)
+    assert FIFTHS[round(steps) % 12] in (0, 7) and strength > 0.3   # between C and G on the circle
+    assert chroma_vector(np.ones(12))[1] < 1e-6            # all alike: no direction

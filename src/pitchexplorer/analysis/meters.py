@@ -1,0 +1,172 @@
+"""What the Meters panel reads at the playing instant, and how it scales it.
+
+All values come from the per-frame analysis of the playing song (`features.frames`), so they are the
+same measures, in the same units, as everywhere else in the program:
+
+- the eight scalar measures, each placed as a *percentile of the selection* (from the per-beat values
+  stored with the space: 50 % = typical), with the real value for the scale;
+- the mel spectrum (64 bands, dB on a fixed absolute scale, so songs compare);
+- the chroma (12 pitch classes, 0–1 per frame);
+- the coordinates in a space (its fitted model applied to the frames), in units of the selection's
+  spread along each component (0 = the selection's average sound).
+
+`Ballistics` gives values a meter's motion: fast rise, slow fall, and peak-hold marks.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+import numpy as np
+
+from ..embedding.measures import MEASURES, SCALARS, measure_values, space_matrix
+from ..embedding.model import Embedding
+from ..features.frames import FrameFeatures
+
+SPECTRUM_DB = (-60.0, 30.0)     # analyser scale: power in dB, absolute reference (as stored)
+WINDOW = 0.06                   # seconds of frames averaged at each reading
+# Circle of fifths, as pitch-class numbers (C = 0).
+FIFTHS = [0, 7, 2, 9, 4, 11, 6, 1, 8, 3, 10, 5]
+
+
+def format_value(name: str, v: float) -> str:
+    """A scalar measure's value in its natural unit."""
+    if not np.isfinite(v):
+        return "–"
+    if name == "loudness":
+        return f"{v:.0f} dB"
+    if name == "brightness":
+        return f"{2 ** v:.0f} Hz"
+    if name == "noisiness":
+        return f"{10 ** v:.3f}"
+    if name == "loudness_var":
+        return f"±{v:.1f} dB"
+    if name == "brightness_var":
+        return f"±{v:.2f} oct"
+    return f"{v:.2f}"
+
+
+def short_label(name: str) -> str:
+    return MEASURES[name].label.split(" (")[0]
+
+
+class LibraryScale:
+    """Percentiles of the scalar measures, and the spread of each component, over a space's
+    non-silent segments (the selection the space was fitted on)."""
+
+    def __init__(self, emb: Embedding):
+        self.name = emb.name
+        keep = ~emb.silent
+        self.sorted: dict[str, np.ndarray] = {}
+        if emb.scalars is not None:
+            for j, name in enumerate(SCALARS):
+                v = emb.scalars[keep, j]
+                self.sorted[name] = np.sort(v[np.isfinite(v)])
+        coords = emb.coords[keep] if keep.any() else emb.coords
+        self.mean = coords.mean(axis=0) if len(coords) else np.zeros(emb.coords.shape[1])
+        self.spread = np.maximum(coords.std(axis=0), 1e-9) if len(coords) else np.ones(emb.coords.shape[1])
+
+    def percentile(self, name: str, v: np.ndarray | float) -> np.ndarray:
+        """0..1: share of the selection's segments below `v` (NaN if unknown)."""
+        s = self.sorted.get(name)
+        v = np.asarray(v, dtype=float)
+        if s is None or not len(s):
+            return np.full(v.shape, np.nan)
+        return np.searchsorted(s, v, side="right") / len(s)
+
+    def value_at(self, name: str, p: float) -> float:
+        """The value at percentile p (0..1)."""
+        s = self.sorted.get(name)
+        if s is None or not len(s):
+            return float("nan")
+        return float(s[int(np.clip(round(p * (len(s) - 1)), 0, len(s) - 1))])
+
+    def standardise(self, coords: np.ndarray) -> np.ndarray:
+        """Coordinates in units of the selection's spread, from its average."""
+        k = min(coords.shape[-1], len(self.spread))
+        return (coords[..., :k] - self.mean[:k]) / self.spread[:k]
+
+
+@dataclass
+class Reading:
+    scalars: np.ndarray       # (8,) values in their units (SCALARS order)
+    spectrum: np.ndarray      # (n_mels,) dB
+    chroma: np.ndarray        # (12,) 0..1
+    coords: np.ndarray | None  # (k,) raw coordinates in the space, or None
+
+
+class SongMeters:
+    """One song's per-frame values, read at any instant."""
+
+    def __init__(self, frames: FrameFeatures, model=None):
+        self.frames = frames
+        self.scalars = np.column_stack([measure_values(frames, s)[:, 0] for s in SCALARS])
+        self.spectrum = frames["mel"]
+        self.chroma = frames["chroma"]
+        self.coords = None
+        if model is not None:
+            x = np.nan_to_num(space_matrix(frames, model.measures))
+            self.coords = model.transform(x).astype(np.float32)
+
+    def _span(self, t: float, window: float) -> slice:
+        rate, n = self.frames.frame_rate, self.frames.n_frames
+        end = int(np.clip(np.floor(t * rate) + 1, 1, n))
+        start = max(0, min(end - 1, end - int(round(window * rate))))
+        return slice(start, end)
+
+    def at(self, t: float, window: float = WINDOW) -> Reading:
+        sl = self._span(t, window)
+        return Reading(scalars=self.scalars[sl].mean(axis=0),
+                       spectrum=self.spectrum[sl].mean(axis=0),
+                       chroma=self.chroma[sl].mean(axis=0),
+                       coords=None if self.coords is None else self.coords[sl].mean(axis=0))
+
+
+def spectrum_level(db: np.ndarray) -> np.ndarray:
+    lo, hi = SPECTRUM_DB
+    return np.clip((db - lo) / (hi - lo), 0.0, 1.0)
+
+
+def chroma_vector(chroma: np.ndarray) -> tuple[float, float]:
+    """(angle in fifths steps 0..12, strength 0..1) of the chroma's mean direction on the circle of
+    fifths: points at the tonal centre of what sounds, short when every pitch class sounds alike."""
+    w = np.asarray(chroma, dtype=float)[FIFTHS]
+    ang = 2 * np.pi * np.arange(12) / 12
+    z = (w * np.exp(1j * ang)).sum() / max(w.sum(), 1e-9)
+    return float((np.angle(z) / (2 * np.pi) * 12) % 12), float(abs(z))
+
+
+class Ballistics:
+    """Meter motion for n values in 0..1 (or signed): rise in `rise` seconds, fall in `fall` seconds
+    (exponential), and peak marks held for `hold` seconds, then falling at `drop` per second."""
+
+    def __init__(self, n: int, rise: float = 0.01, fall: float = 0.3, hold: float = 1.0, drop: float = 0.6):
+        self.rise, self.fall, self.hold, self.drop = rise, fall, hold, drop
+        self.value = np.zeros(n)
+        self.peak = np.zeros(n)
+        self._held = np.zeros(n)
+
+    def reset(self, values: np.ndarray | None = None) -> None:
+        v = np.zeros_like(self.value) if values is None else np.nan_to_num(np.asarray(values, float))
+        self.value, self.peak, self._held = v.copy(), v.copy(), np.zeros_like(v)
+
+    def update(self, target: np.ndarray, dt: float) -> None:
+        target = np.nan_to_num(np.asarray(target, dtype=float))
+        if target.shape != self.value.shape:
+            self.reset(target)
+            return
+        up = np.abs(target) > np.abs(self.value)
+        tau = np.where(up, self.rise, self.fall)
+        self.value += (target - self.value) * (1.0 - np.exp(-dt / tau))
+        higher = np.abs(self.value) >= np.abs(self.peak)
+        self.peak = np.where(higher, self.value, self.peak)
+        self._held = np.where(higher, 0.0, self._held + dt)
+        falling = ~higher & (self._held > self.hold)
+        step = np.sign(self.peak) * self.drop * dt
+        self.peak = np.where(falling & (np.abs(self.peak) - np.abs(step) > np.abs(self.value)),
+                             self.peak - step, np.where(falling, self.value, self.peak))
+
+    def settled(self, target: np.ndarray, eps: float = 1e-3) -> bool:
+        target = np.nan_to_num(np.asarray(target, dtype=float))
+        return target.shape == self.value.shape and bool(
+            np.all(np.abs(self.value - target) < eps) and np.all(np.abs(self.peak - self.value) < eps))

@@ -315,7 +315,7 @@ Time is so far only an implicit order along trajectories. Plots against time mak
   (`docks_panels`) are docked and then pinned to the bottom after restoring it (pinning a panel
   that QtAds left floating deletes it).
 
-### M11 – Meters
+### M11 – Meters (done)
 The measures at the playing instant, in the spirit of an amplifier's VU meters.
 - **Meters** panel:
   - bars for the eight scalar measures, each shown as a **percentile of the library** (50 % =
@@ -334,6 +334,21 @@ The measures at the playing instant, in the spirit of an amplifier's VU meters.
     need beat-level features that a 23 ms buffer does not give.
   - Decided: (a) for everything; (b) only if the spectrum analyser feels late.
 - Meters per deck in M12.
+
+**As built.**
+- `analysis/meters.py` (no Qt): `LibraryScale` (sorted per-beat scalar values and component
+  mean/spread of a space's non-silent segments: `percentile`, `value_at`, `standardise`),
+  `SongMeters` (per-frame scalars, mel, chroma and coordinates via the space's model;
+  `at(t)` averages the last 60 ms), `Ballistics` (rise/fall time constants, peak hold and drop,
+  `settled`), `chroma_vector` (circle-of-fifths mean direction), `format_value`.
+- `gui/meters_panel.py`: four QPainter meters (Levels, Spectrum, Harmony bars or wheel, Space with
+  the state lamp) in a scroll area, one or two columns by the panel's shape. Reads
+  `AppState.current_track` and `position`; asks `FrameCache` (owner "meters") only while visible.
+  A 30 Hz timer runs while the position moves or a meter is still settling, then stops.
+- The state lamp uses the stored per-beat state at the playhead (states are fitted per beat;
+  per-frame coordinates are noisier and would flicker).
+- Layouts: docked on the right in *Inside a song* and *Everything* (tab), pinned on the right in
+  the others. Saved arrangements get it pinned at the bottom (the `docks_panels` rule of M10).
 
 ### M12 – Listening side by side
 Comparing two or more songs by ear at chosen moments.
