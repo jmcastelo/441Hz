@@ -19,7 +19,7 @@ class SpectrogramSurface(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.duration = 1.0
-        self.caption = QLabel("Play or select a song, then press '3D surface' in the Timelines panel")
+        self.caption = QLabel("Play or pick a song, then choose what to show under '3D surface' in the Timelines panel")
         self.caption.setStyleSheet("color: gray;")
         self.canvas = QRenderWidget(self, update_mode="ondemand", vsync=True)
         self.renderer = gfx.WgpuRenderer(self.canvas)

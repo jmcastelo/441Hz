@@ -50,6 +50,8 @@ PRESETS: dict[str, list[str]] = {
     "Timbre": ["measure:timbre", "pc:timbre:0", "pc:timbre:1"],
     "Components": ["pc:@:0", "pc:@:1", "pc:@:2", "pc:@:3", "states"],
 }
+SURFACES = [("Spectrogram", "spectrogram"), ("Harmony", "measure:harmony"), ("Timbre", "measure:timbre"),
+            ("Spectral shape", "measure:spectrum")]
 COLORMAPS = {"spectrogram": "magma", "measure:spectrum": "magma"}
 
 
@@ -123,9 +125,24 @@ class TimelinesPanel(QWidget):
         self.display = QComboBox()
         self.display.addItem("Overlay", "overlay")
         self.display.addItem("Rows", "rows")
-        surface = QPushButton("3D surface")
-        surface.setToolTip("Show the first image track (default: the spectrogram) as a 3D surface")
+        self.surface_what = QComboBox()
+        for label, key in SURFACES:
+            self.surface_what.addItem(label, key)
+        self.surface_what.setToolTip("What the 3D surface shows: level per frequency band, per pitch class, "
+                                     "per timbre coefficient, or spectral shape (level relative to the beat's average)")
+        i = self.surface_what.findData(settings.value("timelines/surface", "spectrogram"))
+        self.surface_what.setCurrentIndex(max(i, 0))
+        self.surface_what.currentIndexChanged.connect(self._surface_changed)
+        surface = QPushButton("Show")
+        surface.setToolTip("Open the 3D surface panel")
         surface.clicked.connect(self._open_surface)
+        surface_box = QWidget()
+        sb = QHBoxLayout(surface_box)
+        sb.setContentsMargins(0, 0, 0, 0)
+        sb.setSpacing(4)
+        sb.addWidget(QLabel("3D surface:"))
+        sb.addWidget(self.surface_what)
+        sb.addWidget(surface)
 
         self.song_controls = [pair("Preset:", self.preset), save]
         self.songs_controls = [pair("Track:", self.source), pair("Time:", self.time_mode),
@@ -133,7 +150,7 @@ class TimelinesPanel(QWidget):
         controls = QWidget()
         flow = FlowLayout(controls)
         for w in [self.mode, self.resolution, pair("Smoothing:", self.smoothing), self.follow, self.window,
-                  *self.song_controls, *self.songs_controls, surface]:
+                  *self.song_controls, *self.songs_controls, surface_box]:
             flow.addWidget(w)
         policy = QSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Preferred)
         policy.setHeightForWidth(True)
@@ -710,9 +727,7 @@ class TimelinesPanel(QWidget):
         if tid < 0 or tid not in self.state.embedding:
             self._surface.clear("No song: play one or pick one in the song list")
             return
-        keys = [k for k in self.keys() if k == "spectrogram" or
-                (k.startswith("measure:") and not MEASURES[k[8:]].scalar)] or ["spectrogram"]
-        key = keys[0] if self.mode.currentData() == "song" else "spectrogram"
+        key = self.surface_what.currentData()
         per_frame = self.resolution.currentData() == "frame"
         s = song_series(key, self._context(tid, per_frame), per_frame)
         bands = {"measure:harmony": "pitch class →", "measure:timbre": "timbre coefficient →"}.get(
@@ -724,6 +739,13 @@ class TimelinesPanel(QWidget):
             self._surface.set_playhead(self.state.position)
         else:
             self._surface.playhead.visible = False
+
+    def _surface_changed(self, _i: int) -> None:
+        QSettings().setValue("timelines/surface", self.surface_what.currentData())
+        if self._surface is not None and self._surface.isVisible():
+            self.feed_surface()
+        else:
+            self._open_surface()
 
     def _open_surface(self) -> None:
         if self._surface is not None:
