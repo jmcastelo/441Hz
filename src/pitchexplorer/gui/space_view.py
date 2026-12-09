@@ -116,7 +116,7 @@ class SpaceView(QWidget):
         self.presets.menu().aboutToShow.connect(self._fill_presets)
         row1.addWidget(self.presets)
         self.state_map = QCheckBox("State map")
-        self.state_map.setToolTip("Draw the sound states as nodes (size = how much of the library they cover, "
+        self.state_map.setToolTip("Draw the sound states as nodes (size = how much of the selection they cover, "
                                   "at the average position of their segments) linked to the states they "
                                   "most often move on to. Hover a node for a description; click to hear it.")
         self.state_map.toggled.connect(lambda _on: self._update_state_map())
@@ -254,7 +254,7 @@ class SpaceView(QWidget):
         layout.addLayout(status)
 
         state.embeddingChanged.connect(self._on_toolbar_space)
-        state.selectionChanged.connect(self._on_selection)
+        state.shownChanged.connect(self._on_shown)
         # Bound methods only (no lambdas): extra views are deleted when closed, and Qt then drops
         # connections to their methods automatically, but not to lambdas.
         state.currentTrackChanged.connect(self._on_current_track)
@@ -592,7 +592,7 @@ class SpaceView(QWidget):
         emb = self.emb
         if emb is None:
             return []
-        ids = [t for t in self.state.selection if t in emb]
+        ids = [t for t in self.state.shown if t in emb]
         cur = self.state.current_track
         if cur >= 0 and cur in emb and cur not in ids:
             ids.append(cur)
@@ -641,7 +641,7 @@ class SpaceView(QWidget):
         self._update_markers()
         self._update_state_map()
 
-    def _on_selection(self, _ids) -> None:
+    def _on_shown(self, _ids) -> None:
         if self.cloud_from.currentData() == "selected":
             self._rebuild_cloud()
         self._rebuild_tracks()
@@ -735,7 +735,7 @@ class SpaceView(QWidget):
         if key in (None, "all"):
             return None
         if key == "selected":
-            return [t for t in self.state.selection if t in self.emb]
+            return [t for t in self.state.shown if t in self.emb]
         return self._cloud_groups.get(key, [])
 
     # --- state map --------------------------------------------------------------------

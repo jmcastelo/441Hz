@@ -1,8 +1,8 @@
-"""The sound states of the current space, library-wide.
+"""The sound states of the current space, across the current selection.
 
 Left: which states each song uses (rows = songs, columns = states, most used states first; the
 strip on top shows each state's colour, as in the 3D view). Right: how states follow each other
-(row = from, column = to; self-repeats left out), for the whole library or just the playing song.
+(row = from, column = to; self-repeats left out), for the whole selection or just the playing song.
 Hover for details; click to hear it: a long stretch of that state in that song, or a place where
 one state turns into the other.
 """
@@ -51,7 +51,7 @@ class StatesPanel(QWidget):
         self.songs.addItem("Songs: all", "all")
         self.songs.currentIndexChanged.connect(lambda _i: self._show_usage())
         self.scope = QComboBox()
-        self.scope.addItem("Transitions: whole library", "library")
+        self.scope.addItem("Transitions: whole selection", "library")
         self.scope.addItem("Transitions: playing song", "song")
         self.scope.currentIndexChanged.connect(lambda _i: self._show_transitions())
         top = QHBoxLayout()
@@ -101,7 +101,7 @@ class StatesPanel(QWidget):
                 lambda ev, plot=plot, f=click: ev.button() == Qt.MouseButton.LeftButton
                 and f(self._cell(plot, ev.scenePos())))
         state.embeddingChanged.connect(lambda _e: self._show())
-        state.selectionChanged.connect(lambda _ids: self._show_usage())
+        state.shownChanged.connect(lambda _ids: self._show_usage())
         state.currentTrackChanged.connect(lambda _t: (self._show_usage(), self._show_transitions()))
 
     # --- drawing ----------------------------------------------------------------------
@@ -128,7 +128,7 @@ class StatesPanel(QWidget):
         if self.songs.currentData() == "all":
             rows = [int(t) for t in emb.track_ids]
         else:
-            rows = [t for t in self.state.selection if t in emb]
+            rows = [t for t in self.state.shown if t in emb]
             cur = self.state.current_track
             if cur >= 0 and cur in emb and cur not in rows:
                 rows.insert(0, cur)
@@ -214,7 +214,7 @@ class StatesPanel(QWidget):
         info = self.state.state_info()
         a, b = int(info.order[cell[1]]), int(info.order[cell[0]])
         counts, probs = self._trans
-        where = "the playing song" if self.scope.currentData() == "song" else "the library"
+        where = "the playing song" if self.scope.currentData() == "song" else "the selection"
         QToolTip.showText(QCursor.pos(), f"State {a} → state {b}: {probs[a, b]:.0%} of the changes out of "
                           f"state {a} ({int(counts[a, b])} times in {where})\n"
                           f"{a}: {info.words(a)}\n{b}: {info.words(b)}", self.trans)

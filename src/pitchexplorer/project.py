@@ -2,8 +2,11 @@
 
     p = Project()                       # ~/.local/share/pitchexplorer by default
     p.add_source("~/Music")
-    p.scan(); p.extract(); p.fit_standard()
-    emb = p.load_embedding("all")
+    p.scan(); p.extract(); p.update_spaces()
+    emb = p.load_embedding("all")              # a space of the built-in selection 'All music'
+
+Spaces belong to a *selection* of songs (`sel`, an id; default: All music) and are stored under
+`embeddings/<config>/s<id>/`.
 
 Every long operation takes a `progress(stage, done, total)` callback that may raise
 `progress.Cancelled` to stop it.
@@ -21,16 +24,22 @@ import numpy as np
 from .config import FeatureConfig, default_data_dir
 from .embedding.measures import MEASURES, SCALARS, STANDARD_SPACES, check, measure_values
 from .embedding.model import (DEFAULT_SILENCE_DB, Embedding, embed_tracks, embedding_dir, fit_model, fit_states,
-                              fit_umap, list_embeddings, load_model, save_model, write_info)
+                              fit_umap, load_model, save_model, write_info)
 from .features.batch import extract_library
 from .features.store import FeatureStore
-from .library import Library, ScanResult, Track
+from .library import ALL_MUSIC, Library, ScanResult, Selection, Track
 from .progress import Progress
 
 
 def _signature(track_ids) -> str:
     """Fingerprint of a set of tracks, to tell whether a space is out of date."""
     return hashlib.sha1(",".join(map(str, sorted(int(t) for t in track_ids))).encode()).hexdigest()[:16]
+
+
+MIN_STATES = 8
+SEGMENTS_PER_STATE = 50     # automatic fits: at most one state per this many non-silent segments
+FIT_SETTINGS = ("n_components", "n_states", "state_model", "umap", "silence_db", "per_track", "p_stay",
+                "cap_states")
 
 
 def _prefixed(progress: Progress | None, prefix: str) -> Progress | None:
@@ -46,6 +55,17 @@ class Project:
         self.library = Library(self.data_dir)
         self.store = FeatureStore(self.data_dir, self.cfg)
         self._tracks: dict[int, Track] | None = None
+        self._move_old_spaces()
+
+    def _move_old_spaces(self) -> None:
+        """Spaces saved before selections existed belong to 'All music'."""
+        root = embedding_dir(self.data_dir, self.cfg.key)
+        old = [f for f in root.glob("*") if f.is_file()] if root.exists() else []
+        if old:
+            target = self.space_dir(ALL_MUSIC)
+            target.mkdir(parents=True, exist_ok=True)
+            for f in old:
+                f.replace(target / f.name)
 
     def close(self) -> None:
         self.library.close()
@@ -80,6 +100,28 @@ class Project:
         self._tracks = None
         return len(removed)
 
+    # --- selections -------------------------------------------------------------------
+
+    def selections(self) -> list[Selection]:
+        return self.library.selections()
+
+    def selection(self, sel: int) -> Selection | None:
+        return self.library.selection(sel)
+
+    def selection_ids(self, sel: int = ALL_MUSIC) -> list[int]:
+        """Analysed songs of a selection (what its spaces are fitted on), sorted."""
+        members = set(self.library.selection_track_ids(sel, list(self.tracks().values())))
+        return [t for t in self.analysed_ids() if t in members]
+
+    def delete_selection(self, sel: int) -> None:
+        import shutil
+
+        self.library.delete_selection(sel)
+        shutil.rmtree(self.space_dir(sel), ignore_errors=True)
+
+    def space_dir(self, sel: int = ALL_MUSIC) -> Path:
+        return embedding_dir(self.data_dir, self.cfg.key) / f"s{int(sel)}"
+
     # --- pipeline ---------------------------------------------------------------------
 
     def scan(self, progress: Progress | None = None) -> ScanResult:
@@ -105,23 +147,35 @@ class Project:
 
     def fit(self, name: str, measures: Sequence[str], n_components: int = 16, n_states: int = 64,
             state_model: str = "kmeans", umap: bool = False, silence_db: float = DEFAULT_SILENCE_DB,
-            per_track: int = 300, p_stay: float = 0.9, progress: Progress | None = None) -> Embedding:
-        """Fit a space on every analysed track, embed them all, find states (and UMAP), save."""
+            per_track: int = 300, p_stay: float = 0.9, cap_states: bool = False, sel: int = ALL_MUSIC,
+            progress: Progress | None = None) -> Embedding:
+        """Fit a space on the analysed songs of a selection, embed them, find states (and UMAP), save.
+
+        With `cap_states`, small selections get fewer states: at most one per 50 non-silent segments
+        (at least 8), so three songs do not get 64 states.
+        """
         measures = check(measures)
         progress = _prefixed(progress, f"[{name}] ")
-        ids = self.analysed_ids()
+        ids = self.selection_ids(sel)
+        if not ids:
+            raise ValueError("this selection has no analysed songs")
         model = fit_model(self.store, ids, measures, n_components=n_components, per_track=per_track,
                           silence_db=silence_db, progress=progress)
         emb = embed_tracks(model, self.store, ids, name, silence_db=silence_db, progress=progress)
-        if n_states > 0:
-            fit_states(emb, n_states=n_states, method=state_model, p_stay=p_stay, progress=progress)
+        used_states = n_states
+        if cap_states and n_states > 0:
+            audible = int((~emb.silent).sum())
+            used_states = int(min(n_states, max(MIN_STATES, audible // SEGMENTS_PER_STATE)))
+        if used_states > 0:
+            fit_states(emb, n_states=used_states, method=state_model, p_stay=p_stay, progress=progress)
         if umap:
             fit_umap(emb, progress=progress)
-        out = embedding_dir(self.data_dir, self.cfg.key)
+        out = self.space_dir(sel)
         emb.save(out / f"{name}.npz")
         save_model(model, out / f"{name}.model.pkl")
         write_info(out / f"{name}.json", {
             "name": name,
+            "selection": int(sel),
             "measures": list(measures),
             "standard": STANDARD_SPACES.get(name) == measures,
             "tracks": len(emb.track_ids),
@@ -129,64 +183,88 @@ class Project:
             "segments": emb.n_segments,
             "silent_segments": int(emb.silent.sum()),
             "n_components": int(emb.coords.shape[1]),
+            "n_states_used": int(emb.n_states),
             "explained_variance_ratio": [round(float(v), 4) for v in emb.explained_variance_ratio],
             "components": [emb.component_label(k) for k in range(emb.coords.shape[1])],
             "settings": {"n_components": n_components, "n_states": n_states, "state_model": state_model,
-                         "umap": umap, "silence_db": silence_db, "per_track": per_track, "p_stay": p_stay},
+                         "umap": umap, "silence_db": silence_db, "per_track": per_track, "p_stay": p_stay,
+                         "cap_states": cap_states},
         })
         return emb
 
-    def update_spaces(self, progress: Progress | None = None, force: bool = False) -> list[str]:
-        """Fit missing standard spaces and refit out-of-date ones with their own saved settings.
+    def standard_spaces(self, sel: int = ALL_MUSIC) -> list[str]:
+        """The standard spaces a selection gets automatically ('all' only, or all five)."""
+        s = self.selection(sel)
+        return ["all"] if s is not None and s.standard == "all" else list(STANDARD_SPACES)
 
-        Returns the names of the spaces (re)fitted.
-        """
-        if not self.analysed_ids():
+    def spaces_to_fit(self, sel: int = ALL_MUSIC, force: bool = False) -> list[str]:
+        """Missing standard spaces and out-of-date spaces of a selection, 'all' first."""
+        if not self.selection_ids(sel):
             return []
-        existing = set(self.embeddings())
-        todo = [n for n in STANDARD_SPACES if n not in existing]
-        todo += [n for n in self.embeddings() if force or n in self.stale_spaces()]
-        for name in dict.fromkeys(todo):
-            info = self.space_info(name)
-            measures = info.get("measures") or STANDARD_SPACES[name]
-            settings = {k: v for k, v in info.get("settings", {}).items()
-                        if k in ("n_components", "n_states", "state_model", "umap", "silence_db", "per_track", "p_stay")}
-            self.fit(name, measures, progress=progress, **settings)
-        return list(dict.fromkeys(todo))
+        existing = set(self.embeddings(sel))
+        todo = [n for n in self.standard_spaces(sel) if n not in existing]
+        todo += [n for n in self.embeddings(sel) if force or n in self.stale_spaces(sel)]
+        todo = list(dict.fromkeys(todo))
+        return sorted(todo, key=lambda n: n != "all")
+
+    def update_spaces(self, progress: Progress | None = None, force: bool = False, sel: int | None = None,
+                      only: Sequence[str] | None = None) -> list[str]:
+        """Fit missing standard spaces and refit out-of-date ones with their own saved settings, in one
+        selection or (sel=None) in every selection. `only` limits it to the given space names.
+
+        Returns "selection/space" labels of the spaces (re)fitted.
+        """
+        done = []
+        for selection in self.selections() if sel is None else [self.selection(sel)]:
+            if selection is None:
+                continue
+            for name in self.spaces_to_fit(selection.id, force):
+                if only is not None and name not in only:
+                    continue
+                info = self.space_info(name, selection.id)
+                measures = info.get("measures") or STANDARD_SPACES[name]
+                settings = {k: v for k, v in info.get("settings", {}).items() if k in FIT_SETTINGS}
+                if not info:              # a new standard space: states scaled to the selection's size
+                    settings["cap_states"] = True
+                self.fit(name, measures, sel=selection.id, progress=_prefixed(progress, f"{selection.name}: "),
+                         **settings)
+                done.append(f"{selection.name}/{name}")
+        return done
 
     def refresh(self) -> None:
         """Forget cached catalog data (after another connection changed it)."""
         self._tracks = None
 
-    def fit_standard(self, progress: Progress | None = None, **settings) -> list[str]:
-        """(Re)fit the standard spaces: all measures, one per vector measure, and dynamics."""
+    def fit_standard(self, progress: Progress | None = None, sel: int = ALL_MUSIC, **settings) -> list[str]:
+        """(Re)fit the standard spaces of a selection: all measures, one per vector measure, and dynamics."""
         for name, measures in STANDARD_SPACES.items():
-            self.fit(name, measures, progress=progress, **settings)
+            self.fit(name, measures, sel=sel, progress=progress, **settings)
         return list(STANDARD_SPACES)
 
     # --- results ----------------------------------------------------------------------
 
-    def embeddings(self) -> list[str]:
-        """Saved spaces, standard ones first."""
-        names = list_embeddings(self.data_dir, self.cfg.key)
+    def embeddings(self, sel: int = ALL_MUSIC) -> list[str]:
+        """Saved spaces of a selection, standard ones first."""
+        d = self.space_dir(sel)
+        names = sorted(p.stem for p in d.glob("*.npz") if not p.name.endswith(".tmp.npz")) if d.exists() else []
         return [n for n in STANDARD_SPACES if n in names] + [n for n in names if n not in STANDARD_SPACES]
 
-    def space_info(self, name: str) -> dict:
-        path = embedding_dir(self.data_dir, self.cfg.key) / f"{name}.json"
+    def space_info(self, name: str, sel: int = ALL_MUSIC) -> dict:
+        path = self.space_dir(sel) / f"{name}.json"
         return json.loads(path.read_text()) if path.exists() else {}
 
-    def stale_spaces(self) -> list[str]:
-        """Spaces fitted on a different set of tracks than the ones analysed now."""
-        sig = _signature(self.analysed_ids())
-        return [n for n in self.embeddings() if self.space_info(n).get("tracks_signature") != sig]
+    def stale_spaces(self, sel: int = ALL_MUSIC) -> list[str]:
+        """Spaces fitted on a different set of songs than the selection's analysed songs now."""
+        sig = _signature(self.selection_ids(sel))
+        return [n for n in self.embeddings(sel) if self.space_info(n, sel).get("tracks_signature") != sig]
 
-    def delete_space(self, name: str) -> None:
-        d = embedding_dir(self.data_dir, self.cfg.key)
+    def delete_space(self, name: str, sel: int = ALL_MUSIC) -> None:
+        d = self.space_dir(sel)
         for suffix in (".npz", ".model.pkl", ".json"):
             (d / f"{name}{suffix}").unlink(missing_ok=True)
 
-    def load_embedding(self, name: str = "all") -> Embedding:
-        emb = Embedding.load(embedding_dir(self.data_dir, self.cfg.key) / f"{name}.npz")
+    def load_embedding(self, name: str = "all", sel: int = ALL_MUSIC) -> Embedding:
+        emb = Embedding.load(self.space_dir(sel) / f"{name}.npz")
         if emb.scalars is None:  # fitted before scalar values were stored: read them from the cache
             groups = tuple({MEASURES[s].source for s in SCALARS})
             emb.scalars = np.vstack([
@@ -194,11 +272,12 @@ class Project:
                 for t in emb.track_ids]).astype(np.float32)
         return emb
 
-    def load_model(self, name: str = "all"):
-        return load_model(embedding_dir(self.data_dir, self.cfg.key) / f"{name}.model.pkl")
+    def load_model(self, name: str = "all", sel: int = ALL_MUSIC):
+        return load_model(self.space_dir(sel) / f"{name}.model.pkl")
 
     def status(self) -> dict:
         s = self.library.stats(self.cfg.key)
         s["sources"] = len(self.sources())
         s["spaces"] = len(self.embeddings())
+        s["selections"] = len(self.selections())
         return s

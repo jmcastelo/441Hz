@@ -11,7 +11,8 @@ This guide walks through the window. [How it works](how-it-works.md) explains wh
 - [Ideas you will meet](#ideas-you-will-meet)
 - [The window](#the-window)
 - [The 3D view](#the-3d-view)
-- [Library](#library)
+- [Selections](#selections)
+- [Songs](#songs)
 - [Components](#components)
 - [Song](#song)
 - [Across songs](#across-songs)
@@ -29,12 +30,13 @@ This guide walks through the window. [How it works](how-it-works.md) explains wh
    or more and press OK. Sub-folders are included.
 2. Pitch Explorer then works in the background, with progress, an estimated time and a *Cancel*
    button in the status bar:
-   - **scanning**: finds the audio files and reads their tags (title, artist, album);
+   - **scanning**: finds the audio files and reads their tags (title, artist, album, genre,
+     year, track number, duration);
    - **analysing**: listens to every song, using all processor cores but one. Expect about
      30 songs per second on a 20-core machine, so a 10,000-song library takes a few minutes;
    - **fitting**: builds the standard sound spaces (seconds to a minute).
 3. When it finishes, the 3D view shows a cloud of points: every point is a moment of some song.
-   Pick a song in the **Library** panel to see its path, double-click it to play.
+   Pick a song in the **Songs** panel to see its path, double-click it to play.
 
 Everything is kept, so later starts are immediate. Cancelling is safe: finished work is kept and
 the next *Update library* continues from there.
@@ -54,6 +56,11 @@ The **all** space uses every measure; **harmony**, **timbre**, **spectrum** and 
 one aspect each, so "sounds similar" can mean "same chords" or "same instruments". You choose the
 space in the toolbar; every panel works in it. You can fit your own spaces.
 
+**Selection.** A named set of your songs: a few music folders, songs matching rules (artist,
+year, genre…), or songs picked by hand. *All music* is always there. Each selection has its own
+spaces and states, fitted on its songs only, so "the main contrast" or "a typical sound" means
+typical *of that selection*. You choose the selection in the toolbar, next to the space.
+
 **Component (PC1, PC2, …).** A direction in the space along which the library varies most, in
 order: PC1 is the main contrast in your music, PC2 the next one independent of it, and so on.
 What each one means depends on your music; the [Components](#components) panel tells you.
@@ -70,7 +77,7 @@ states and similarity searches, and drawn in grey.
 
 ## The window
 
-The window is made of panels: one or more **3D views**, Library, Components, Song, Across songs,
+The window is made of panels: one or more **3D views**, Songs, Components, Song, Across songs,
 States and Spectrogram 3D. All of them can be arranged freely:
 
 - drag a panel by its tab to another side of the window or onto another panel; drop targets
@@ -86,17 +93,18 @@ Layouts put the 3D views in the middle, side by side; panels a layout does not m
 
 | Layout | Shortcut | Shows | On the edges |
 |---|---|---|---|
-| Explore (default) | Ctrl+1 | 3D view, Library | everything else |
+| Explore (default) | Ctrl+1 | 3D view, Songs | everything else |
 | 3D only | Ctrl+2 | 3D view | all panels |
-| Inside a song | Ctrl+3 | 3D view, Library, Song | the rest |
-| Across songs | Ctrl+4 | 3D view, Library, Across songs | the rest |
-| Sound states | Ctrl+5 | 3D view, Library, States | the rest |
+| Inside a song | Ctrl+3 | 3D view, Songs, Song | the rest |
+| Across songs | Ctrl+4 | 3D view, Songs, Across songs | the rest |
+| Sound states | Ctrl+5 | 3D view, Songs, States | the rest |
 | Everything | Ctrl+6 | all panels | none |
 
 *Save current layout as…* keeps your own arrangements by name; they appear in the same menu. The
 arrangement in use when you quit is restored next time.
 
-The **toolbar** chooses the space and summarises it (songs, segments, silent segments, states).
+The **toolbar** chooses the selection and the space, and summarises the space (songs, segments,
+silent segments, states).
 The **status bar** shows the library summary, running jobs, and failed files if any. The
 **player** is the fixed bar at the bottom.
 
@@ -183,9 +191,43 @@ UMAP rearranges the space so that similar moments form clear clumps; it is good 
 but distances between clumps and the axes themselves have no meaning. Use components to read
 directions ("louder", "brighter"), UMAP to see groups.
 
-## Library
+## Selections
 
-All songs of the current space, searchable by title, artist, album or path.
+The **Selection** chooser in the toolbar switches between sets of songs. Everything follows: the
+song list, the 3D views, states, similar passages and similar songs all work within the current
+selection. *All music* holds every analysed song and cannot be deleted.
+
+**Selections → New selection…** makes one:
+
+- **Music folders**: tick some of your music folders;
+- **Rules on the tags**: e.g. *artist contains pixies*, *year is between 1985 and 1995*, *genre is
+  jazz*; songs must match all rules or any of them. Text comparisons ignore case;
+- **By hand**: starts with the songs picked in the Songs panel. **Selections → New selection from
+  shown songs…** does the same in one step.
+
+A live count shows how many songs match. Folder and rule selections follow your music: songs
+added to a folder, or newly matching a rule, join at the next update.
+
+When a selection is created, its **all** space is fitted first and the window switches to it as
+soon as it is ready (usually seconds); the other four standard spaces follow in the background.
+For very large selections, *Fit automatically: only the 'all' space* saves time; you can fit more
+later with **Spaces → Fit a space…**. Small selections get fewer sound states (about one per 50
+non-silent beats, at least 8), so a handful of songs is not split into 64 states.
+
+- **Edit current selection…** changes the name, folders, rules or automatic spaces; spaces that
+  no longer match the songs are refitted.
+- **Add shown songs to** adds the songs picked in the Songs panel to a hand-made selection;
+  **Remove shown songs from the current selection** takes them out. The selection's spaces are
+  refitted.
+- **Delete current selection** removes the selection and its spaces; songs and their analysis are
+  kept.
+
+Choosing a selection that has no spaces yet (e.g. after deleting them) fits them in the same way.
+
+## Songs
+
+The songs of the current selection (those its space was fitted on), searchable by title, artist,
+album or path.
 
 - **Select** songs (Ctrl/Shift for several) to draw their paths in the 3D view.
 - **Double-click** to play.
@@ -285,7 +327,8 @@ song. Every view that shows time can start playback by clicking.
 
 ## Spaces: fitting your own
 
-**Spaces → Fit a space…** builds a new space or refits an existing one (pick its name).
+**Spaces → Fit a space…** builds a new space in the current selection, or refits an existing one
+(pick its name).
 
 | Option | What it does |
 |---|---|
@@ -301,15 +344,16 @@ Ideas: *harmony + timbre* ("same chords on the same instruments"), *timbre + dyn
 texture without harmony), *harmony* alone with a hidden Markov model (smooth chord-colour
 timelines).
 
-**Spaces → Refit all spaces** refits every space with its own settings; **Delete current space**
-removes one (the standard spaces come back on the next update).
+**Spaces → Refit all spaces** refits every space of the current selection with its own settings;
+**Delete current space** removes one (the standard spaces come back on the next update).
 
 ## Keeping the library up to date
 
-**Library → Update library** (Ctrl+U) scans the music folders again, analyses new and changed
-files, forgets removed ones, and refits the spaces that no longer match the analysed songs. The
-status bar says when an update is due. **Library → Music folders…** adds or removes folders.
-**Library → Retry failed files** tries the files that could not be decoded again.
+**Music → Update library** (Ctrl+U) scans the music folders again, analyses new and changed
+files, forgets removed ones, and, in every selection, fits missing standard spaces and refits the
+spaces that no longer match the selection's songs. The status bar lists what is due ("to fit:
+Pixies/all, …"). **Music → Music folders…** adds or removes folders. **Music → Retry failed
+files** tries the files that could not be decoded again.
 
 ## Saving images and playlists
 

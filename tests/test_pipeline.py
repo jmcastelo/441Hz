@@ -407,3 +407,109 @@ def test_playlist(tmp_path):
     text = (tmp_path / "p.m3u8").read_text(encoding="utf-8").splitlines()
     assert text == ["#EXTM3U", "#EXTINF:200,A – Song", "/m/a.flac", "#EXTINF:15,B – Other",
                     "#EXTVLCOPT:start-time=30.50", "#EXTVLCOPT:stop-time=45.50", "/m/b.mp3"]
+
+
+def test_selections_resolve(project):
+    from pitchexplorer.library import ALL_MUSIC
+
+    lib = project.library
+    every = project.selection_ids(ALL_MUSIC)
+    assert len(every) == 5
+    folder = lib.sources()[0]
+    sid = lib.add_selection("folder", "folders", {"folders": [folder]})
+    assert project.selection_ids(sid) == every
+    low = lib.add_selection("lows", "rules", {"match": "all", "rules": [
+        {"field": "path", "op": "contains", "value": "LOW"}]})          # case-insensitive
+    assert sorted(project.label(t) for t in project.selection_ids(low)) == ["low", "low_copy"]
+    either = lib.add_selection("either", "rules", {"match": "any", "rules": [
+        {"field": "path", "op": "contains", "value": "low"}, {"field": "path", "op": "contains", "value": "high"}]})
+    assert len(project.selection_ids(either)) == 3
+    hand = lib.add_selection("hand", "manual", track_ids=every[:2])
+    lib.add_to_selection(hand, [every[2]])
+    lib.remove_from_selection(hand, [every[0]])
+    assert project.selection_ids(hand) == every[1:3]
+    with pytest.raises(ValueError):
+        lib.delete_selection(ALL_MUSIC)
+    for s in (sid, low, either, hand):
+        project.delete_selection(s)
+    assert [s.name for s in project.selections()] == ["All music"]
+
+
+def test_rules_on_tags():
+    from pitchexplorer.library import Track, rule_matches, rules_match
+
+    t = Track(1, "/m/Pixies/Doolittle/01.flac", "Debaser", "Pixies", "Doolittle", "Rock", 1989, 1, 172.0)
+    assert rule_matches(t, {"field": "year", "op": "between", "value": [1985, 1990]})
+    assert not rule_matches(t, {"field": "year", "op": "between", "value": [1990, ""]})
+    assert rule_matches(t, {"field": "genre", "op": "is", "value": "rock"})
+    assert rule_matches(t, {"field": "artist", "op": "not_contains", "value": "doors"})
+    assert not rules_match(t, {"match": "all", "rules": [{"field": "artist", "op": "is", "value": "pixies"},
+                                                         {"field": "album", "op": "is_not", "value": "doolittle"}]})
+    assert not rules_match(t, {"match": "all", "rules": []})
+
+
+def test_selection_spaces_all_first_and_capped(project):
+    lib = project.library
+    sid = lib.add_selection("lows", "rules", {"match": "all", "rules": [
+        {"field": "path", "op": "contains", "value": "low"}]}, standard="five")
+    assert project.spaces_to_fit(sid)[0] == "all" and len(project.spaces_to_fit(sid)) == 5
+    done = project.update_spaces(sel=sid, only=["all"])
+    assert done == ["lows/all"]
+    assert project.embeddings(sid) == ["all"] and project.spaces_to_fit(sid) == [
+        "harmony", "timbre", "spectrum", "dynamics"]
+    emb = project.load_embedding("all", sel=sid)
+    assert len(emb.track_ids) == 2
+    audible = int((~emb.silent).sum())
+    assert emb.n_states == min(64, max(8, audible // 50))       # capped for a small selection
+    assert project.space_info("all", sid)["settings"]["n_states"] == 64
+    assert "all" in project.embeddings()                         # All music is untouched
+    lib.update_selection(sid, standard="all")
+    assert project.spaces_to_fit(sid) == []
+    project.delete_selection(sid)
+    assert not project.space_dir(sid).exists()
+
+
+def test_tags_and_one_time_refresh(tmp_path):
+    import sqlite3
+
+    import mutagen
+    from pitchexplorer.library import Library
+
+    music = tmp_path / "music"
+    music.mkdir()
+    sf.write(music / "song.flac", tone_song([220, 330], seconds_each=2.0), SR)
+    tags = mutagen.File(str(music / "song.flac"), easy=True)
+    tags.update({"title": "Song", "artist": "Band", "album": "Record", "genre": "Rock", "date": "1988-03-01",
+                 "tracknumber": "3/12"})
+    tags.save()
+    lib = Library(tmp_path / "data")
+    lib.add_source(music)
+    lib.scan_sources()
+    t = lib.tracks()[0]
+    assert (t.title, t.artist, t.album, t.genre, t.year, t.tracknumber) == ("Song", "Band", "Record", "Rock", 1988, 3)
+    assert t.duration == pytest.approx(4.0, abs=0.1)
+    lib.close()
+    # A catalog from before the extra tags: they are read once, without counting the file as changed.
+    db = sqlite3.connect(tmp_path / "data" / "library.sqlite")
+    db.execute("UPDATE tracks SET genre=NULL, year=NULL, tracknumber=NULL, duration=NULL")
+    db.commit()
+    db.close()
+    lib = Library(tmp_path / "data")
+    result = lib.scan_sources()
+    assert result.unchanged == 1 and not result.changed and not result.changed_ids
+    assert lib.tracks()[0].year == 1988
+
+
+def test_old_spaces_move_to_all_music(tmp_path):
+    from pitchexplorer.embedding.model import embedding_dir
+
+    data = tmp_path / "data"
+    p = Project(data)
+    root = embedding_dir(data, p.cfg.key)
+    p.close()
+    root.mkdir(parents=True, exist_ok=True)
+    for suffix in (".npz", ".json", ".model.pkl"):
+        (root / f"all{suffix}").write_bytes(b"x")
+    p = Project(data)
+    assert sorted(f.name for f in p.space_dir().iterdir()) == ["all.json", "all.model.pkl", "all.npz"]
+    assert not any(f.is_file() for f in root.iterdir())

@@ -136,8 +136,15 @@ your music" and a direction is a way of departing from it.
 | spectrum | spectral shape |
 | dynamics | the eight scalar measures |
 
-All spaces describe the same segments in the same order, so their components can be mixed on the
-display axes.
+All spaces of a selection describe the same segments in the same order, so their components can
+be mixed on the display axes.
+
+**Selections.** Spaces are fitted per **selection**: a named set of analysed songs (folders, rules
+on the tags, or picked by hand; `library.py`). Every song is analysed once, whatever selections it
+belongs to; a selection only decides which songs a space is fitted on, so standardisation, the
+components and the states describe *that* set. *All music* is the built-in selection of every
+song. A new selection gets its *all* space first, then the other standard spaces (or *all* only,
+a per-selection setting).
 
 ## 8. Reading the components
 
@@ -187,6 +194,10 @@ all searches use the space's components.
 `embedding/model.py`. The non-silent segments are grouped into a vocabulary of **K states**
 (default 64), in the space's 16 dimensions. States are numbered by population (state 0 is the most
 common sound). Three models:
+
+Standard spaces fitted automatically cap K by the selection's size: at most one state per 50
+non-silent segments, at least 8 (`n_states_used` in the space's description). A few songs thus
+get a vocabulary they can fill, instead of 64 states for 1,500 beats.
 
 **k-means** (mini-batch). Each state is a centre; each segment belongs to the nearest one. Fast,
 but beat-to-beat noise makes timelines flicker between neighbouring states.
@@ -286,15 +297,18 @@ they are made of the same sounds in the same proportions.
 ## 15. Storage and caching
 
 - **Catalog** (`library.py`, SQLite): music folders, files with size, modification time and tags
-  (read with mutagen), analysis status and errors. A file counts as changed when its size or
-  modification time changes; changed files are analysed again.
+  (title, artist, album, genre, year, track number, duration; read with mutagen), analysis status
+  and errors, and the selections (definition as JSON, members of hand-made ones). A file counts as
+  changed when its size or modification time changes; changed files are analysed again. Tags
+  added in a newer version are read once on the next scan, without analysing the audio again.
 - **Features** (`features/store.py`): one compressed NumPy file per song, under a folder named
   after a hash of all extraction parameters (`config.py`). Changing a parameter therefore starts a
   separate cache instead of mixing incompatible features.
-- **Spaces** (`embeddings/`): for each space the coordinates, times, silence, states and UMAP of
+- **Spaces** (`embeddings/<config>/s<selection id>/`): for each space the coordinates, times, silence, states and UMAP of
   every segment (`.npz`), the fitted model (`.model.pkl`) and a description with the settings and
-  a signature of the songs it was fitted on (`.json`). When the analysed songs change, the
-  signature no longer matches, and *Update library* refits the space with its own settings.
+  a signature of the songs it was fitted on (`.json`). When the selection's analysed songs
+  change, the signature no longer matches, and *Update library* refits the space with its own
+  settings. Spaces from before selections existed are moved into *All music* (`s1`).
 
 ## 16. Cost
 

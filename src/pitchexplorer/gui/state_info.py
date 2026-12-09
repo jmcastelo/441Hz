@@ -1,4 +1,4 @@
-"""Library-wide facts about the sound states of one space, computed once and shared by the views."""
+"""Selection-wide facts about the sound states of one space, computed once and shared by the views."""
 
 from __future__ import annotations
 
@@ -18,7 +18,7 @@ class StateInfo:
     def __init__(self, emb: Embedding):
         self.emb = emb
         self.n = emb.n_states
-        self.shares = state_shares(emb)                       # (K,) share of the library's time
+        self.shares = state_shares(emb)                       # (K,) share of the selection's time
         self.profile = state_profiles(emb, PROFILE)           # (K, len(PROFILE)) percentiles 0..1
         self.counts = transition_counts(emb)                  # (K, K) incl. self-loops
         moves = self.counts.copy()
@@ -55,7 +55,7 @@ class StateInfo:
     def describe(self, s: int, label) -> str:
         """Multi-line tooltip text; `label(track_id)` names songs."""
         lines = [f"State {s}: {self.words(s)}",
-                 f"{self.shares[s]:.1%} of the library's time · in {self.n_songs[s]} songs · "
+                 f"{self.shares[s]:.1%} of the selection's time · in {self.n_songs[s]} songs · "
                  f"stays {self.stay[s]:.0%} of the time"]
         prof = " · ".join(f"{MEASURES[m].label.split(' (')[0].lower()} {self.profile[s, j]:.0%}"
                           for j, m in enumerate(PROFILE) if np.isfinite(self.profile[s, j]))

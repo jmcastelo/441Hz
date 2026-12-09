@@ -38,7 +38,7 @@ class LibraryPanel(QWidget):
         self.view.setUniformItemSizes(True)
 
         self.count = QLabel()
-        clear = QPushButton("Clear selection")
+        clear = QPushButton("Clear")
         clear.clicked.connect(self.view.clearSelection)
 
         bottom = QHBoxLayout()
@@ -59,7 +59,7 @@ class LibraryPanel(QWidget):
         self.view.selectionModel().selectionChanged.connect(self._on_selection)
         self.view.doubleClicked.connect(self._on_double_click)
         state.embeddingChanged.connect(self._populate)
-        state.selectionChanged.connect(self._sync_selection)
+        state.shownChanged.connect(self._sync_selection)
         state.currentTrackChanged.connect(self._mark_current)
 
     def _populate(self, emb) -> None:
@@ -87,7 +87,7 @@ class LibraryPanel(QWidget):
         if self._updating:
             return
         ids = [self.proxy.data(i, TRACK_ID) for i in self.view.selectionModel().selectedIndexes()]
-        self.state.set_selection(ids)
+        self.state.set_shown(ids)
         self._update_icons(ids)
 
     def _sync_selection(self, ids: list[int]) -> None:
@@ -107,7 +107,7 @@ class LibraryPanel(QWidget):
     def _on_double_click(self, index) -> None:
         tid = self.proxy.data(index, TRACK_ID)
         # Make sure the played track is shown.
-        if tid not in self.state.selection:
+        if tid not in self.state.shown:
             src = self.proxy.mapFromSource(self._items[tid].index())
             self.view.selectionModel().select(src, QItemSelectionModel.SelectionFlag.Select)
         self.state.request_seek(tid, 0.0)

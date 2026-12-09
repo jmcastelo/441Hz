@@ -26,7 +26,7 @@ EDGE = {"left": ads.SideBarLeft, "right": ads.SideBarRight, "bottom": ads.SideBa
 # Panels listed under the same docked side are stacked as tabs (the first one in front). The 3D
 # views always take the middle, side by side; panels a layout does not list are closed.
 LAYOUTS: dict[str, tuple[str, dict[str, tuple]]] = {
-    "Explore": ("The 3D view with the library; everything else on the edges", {
+    "Explore": ("The 3D view with the song list; everything else on the edges", {
         "library": ("left", 0.18), "across": ("pin-right",), "components": ("pin-right",),
         "song": ("pin-bottom",), "states": ("pin-bottom",)}),
     "3D only": ("Just the 3D view; all panels on the edges", {

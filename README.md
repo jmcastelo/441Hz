@@ -7,7 +7,8 @@ every beat in a sound space shared by the whole library, and lets you:
 - find **passages that sound alike** anywhere in the library and switch between them (A/B);
 - see a song's **structure**: self-similarity, sections, spectrogram, sound states;
 - **align two songs** and jump between matching moments;
-- describe the library as a **vocabulary of sound states**, and find songs made of the same sounds.
+- describe the library as a **vocabulary of sound states**, and find songs made of the same sounds;
+- do all of this within **selections**: some folders, songs matching tags, or songs picked by hand.
 
 A PySide6 desktop program (pygfx for 3D, pyqtgraph for 2D, librosa for analysis), successor of
 the C++/Qt5 *PitchExplorer*.

@@ -1,4 +1,4 @@
-"""Dialogs: music folders, fitting a space, failed files."""
+"""Dialogs: music folders, selections, fitting a space, failed files."""
 
 from __future__ import annotations
 
@@ -6,12 +6,13 @@ from pathlib import Path
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QDoubleSpinBox, QFileDialog,
-                               QFormLayout, QGridLayout, QGroupBox, QHBoxLayout, QLabel, QListWidget,
-                               QMessageBox, QPushButton, QSpinBox, QTableWidget, QTableWidgetItem,
-                               QVBoxLayout, QWidget)
+                               QFormLayout, QGridLayout, QGroupBox, QHBoxLayout, QLabel, QLineEdit, QListWidget,
+                               QListWidgetItem, QMessageBox, QPushButton, QSpinBox, QStackedWidget,
+                               QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
 from ..embedding.measures import MEASURES, SCALARS, STANDARD_SPACES, VECTORS
 from ..embedding.model import DEFAULT_SILENCE_DB, suggest_n_states
+from ..library import ALL_MUSIC, RULE_FIELDS, RULE_OPS, Selection
 from ..project import Project
 from .jobs import JobRunner
 
@@ -88,14 +89,15 @@ class SourcesDialog(QDialog):
 class FitDialog(QDialog):
     """Choose measures and settings for a space, new or existing."""
 
-    def __init__(self, project: Project, runner: JobRunner, name: str = "all", parent=None):
+    def __init__(self, project: Project, runner: JobRunner, name: str = "all", sel: int = ALL_MUSIC,
+                 parent=None):
         super().__init__(parent)
         self.setWindowTitle("Fit a space")
-        self.project, self.runner = project, runner
+        self.project, self.runner, self.sel = project, runner, sel
 
         self.name = QComboBox()
         self.name.setEditable(True)
-        names = list(dict.fromkeys(list(STANDARD_SPACES) + project.embeddings()))
+        names = list(dict.fromkeys(list(STANDARD_SPACES) + project.embeddings(sel)))
         self.name.addItems(names)
         self.name.setToolTip("Pick an existing space to refit it, or type a new name")
 
@@ -168,7 +170,7 @@ class FitDialog(QDialog):
 
     def _load(self, name: str) -> None:
         """Fill the form from a saved space, or from the standard definition."""
-        info = self.project.space_info(name)
+        info = self.project.space_info(name, self.sel)
         measures = info.get("measures") or STANDARD_SPACES.get(name)
         if measures is None:
             return  # a new name: keep whatever is ticked
@@ -182,7 +184,7 @@ class FitDialog(QDialog):
         self.p_stay.setEnabled(self.state_model.currentData() == "hmm")
         self.umap.setChecked(settings.get("umap", False))
         self.silence.setValue(settings.get("silence_db", DEFAULT_SILENCE_DB))
-        self.suggest.setEnabled(name in self.project.embeddings())
+        self.suggest.setEnabled(name in self.project.embeddings(self.sel))
         self.suggestion.clear()
 
     def _suggest(self) -> None:
@@ -190,8 +192,10 @@ class FitDialog(QDialog):
         self.suggest.setEnabled(False)
         self.suggestion.setText("computing…")
 
+        sel = self.sel
+
         def job(project, progress):
-            return suggest_n_states(project.load_embedding(name), progress=progress)
+            return suggest_n_states(project.load_embedding(name, sel), progress=progress)
 
         def done(scores):
             self.suggest.setEnabled(True)
@@ -225,6 +229,214 @@ class FitDialog(QDialog):
             "umap": self.umap.isChecked(),
             "silence_db": self.silence.value(),
         }
+
+
+class SelectionDialog(QDialog):
+    """Create or edit a selection: by music folders, by rules on the tags, or by hand."""
+
+    KINDS = [("folders", "Music folders"), ("rules", "Rules on the tags"), ("manual", "By hand")]
+
+    def __init__(self, project: Project, selection: Selection | None = None, shown: list[int] = (),
+                 kind: str | None = None, parent=None):
+        super().__init__(parent)
+        self.project = project
+        self.selection = selection
+        self.shown = list(shown)
+        self.setWindowTitle("Edit selection" if selection else "New selection")
+        self.resize(620, 480)
+
+        self.name = QLineEdit(selection.name if selection else "")
+        self.name.setPlaceholderText("e.g. Pixies, 1980s, Ambient")
+        self.kind = QComboBox()
+        for key, label in self.KINDS:
+            self.kind.addItem(label, key)
+        if selection is not None:
+            self.kind.setCurrentIndex(self.kind.findData(selection.kind))
+            self.kind.setEnabled(False)          # a selection keeps its kind
+        elif kind is not None:
+            self.kind.setCurrentIndex(self.kind.findData(kind))
+        self.kind.currentIndexChanged.connect(self._kind_changed)
+        self.count = QLabel()                    # live count of matching songs
+        self.count.setStyleSheet("color: gray;")
+
+        # Folders
+        self.folders = QListWidget()
+        chosen = set(selection.definition.get("folders", [])) if selection and selection.kind == "folders" else set()
+        for f in project.sources():
+            item = QListWidgetItem(f)
+            item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
+            item.setCheckState(Qt.CheckState.Checked if f in chosen else Qt.CheckState.Unchecked)
+            self.folders.addItem(item)
+        self.folders.itemChanged.connect(lambda _i: self._count())
+
+        # Rules
+        rules_box = QWidget()
+        rules_layout = QVBoxLayout(rules_box)
+        rules_layout.setContentsMargins(0, 0, 0, 0)
+        self.match = QComboBox()
+        self.match.addItem("Songs matching all of these rules", "all")
+        self.match.addItem("Songs matching any of these rules", "any")
+        self.match.currentIndexChanged.connect(lambda _i: self._count())
+        self.rules_grid = QVBoxLayout()
+        add = QPushButton("Add rule")
+        add.clicked.connect(lambda: self._add_rule())
+        rules_layout.addWidget(self.match)
+        rules_layout.addLayout(self.rules_grid)
+        rules_layout.addWidget(add, alignment=Qt.AlignmentFlag.AlignLeft)
+        rules_layout.addStretch(1)
+        self.rule_rows: list[tuple[QWidget, QComboBox, QComboBox, QLineEdit, QLineEdit]] = []
+        if selection is not None and selection.kind == "rules":
+            self.match.setCurrentIndex(self.match.findData(selection.definition.get("match", "all")))
+            for r in selection.definition.get("rules", []):
+                self._add_rule(r)
+        else:
+            self._add_rule()
+
+        # By hand
+        self.manual_note = QLabel()
+        self.manual_note.setWordWrap(True)
+
+        self.pages = QStackedWidget()
+        self.pages.addWidget(self.folders)
+        self.pages.addWidget(rules_box)
+        self.pages.addWidget(self.manual_note)
+
+        self.standard = QComboBox()
+        self.standard.addItem("All five standard spaces", "five")
+        self.standard.addItem("Only the 'all' space (faster for large selections)", "all")
+        self.standard.setToolTip("Spaces fitted automatically for this selection. 'all' comes first, so the "
+                                 "selection opens as soon as it is ready; the others follow in the background.")
+        if selection is not None:
+            self.standard.setCurrentIndex(self.standard.findData(selection.standard))
+        form = QFormLayout()
+        form.addRow("Name:", self.name)
+        form.addRow("Songs:", self.kind)
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
+        buttons.accepted.connect(self._accept)
+        buttons.rejected.connect(self.reject)
+        layout = QVBoxLayout(self)
+        layout.addLayout(form)
+        layout.addWidget(self.pages, 1)
+        layout.addWidget(self.count)
+        form2 = QFormLayout()
+        form2.addRow("Fit automatically:", self.standard)
+        layout.addLayout(form2)
+        layout.addWidget(buttons)
+        self._kind_changed()
+
+    # --- rules ------------------------------------------------------------------------
+
+    def _add_rule(self, rule: dict | None = None) -> None:
+        row = QWidget()
+        h = QHBoxLayout(row)
+        h.setContentsMargins(0, 0, 0, 0)
+        field, op = QComboBox(), QComboBox()
+        for k, v in RULE_FIELDS.items():
+            field.addItem(v, k)
+        for k, v in RULE_OPS.items():
+            op.addItem(v, k)
+        value, value2 = QLineEdit(), QLineEdit()
+        value2.setPlaceholderText("to")
+        remove = QPushButton("✕")
+        remove.setFixedWidth(28)
+        for w in (field, op, value, value2, remove):
+            h.addWidget(w)
+        if rule:
+            field.setCurrentIndex(field.findData(rule["field"]))
+            op.setCurrentIndex(op.findData(rule["op"]))
+            v = rule.get("value")
+            if isinstance(v, list):
+                value.setText(str(v[0]))
+                value2.setText(str(v[1]))
+            else:
+                value.setText(str(v or ""))
+        elif self.rule_rows == []:
+            op.setCurrentIndex(op.findData("contains"))
+        entry = (row, field, op, value, value2)
+        self.rule_rows.append(entry)
+        self.rules_grid.addWidget(row)
+
+        def update():
+            between = op.currentData() == "between"
+            value2.setVisible(between)
+            value.setPlaceholderText("from" if between else "text")
+            self._count()
+
+        def drop():
+            self.rule_rows.remove(entry)
+            row.deleteLater()
+            self._count()
+
+        for w in (field, op):
+            w.currentIndexChanged.connect(lambda _i: update())
+        for w in (value, value2):
+            w.textChanged.connect(lambda _t: self._count())
+        remove.clicked.connect(drop)
+        update()
+
+    # --- result -----------------------------------------------------------------------
+
+    def _kind_changed(self, *_):
+        kind = self.kind.currentData()
+        self.pages.setCurrentIndex([k for k, _ in self.KINDS].index(kind))
+        if kind == "manual":
+            n = len(self.project.library.selection_track_ids(self.selection)) if self.selection else len(self.shown)
+            self.manual_note.setText(
+                f"<p>{n} songs.</p><p>{'Starts with the songs picked in the song list. ' if not self.selection else ''}"
+                "Add or remove songs later with <b>Selections → Add shown songs to</b> and "
+                "<b>Remove shown songs from the current selection</b>.</p>")
+        self._count()
+
+    def definition(self) -> dict:
+        kind = self.kind.currentData()
+        if kind == "folders":
+            return {"folders": [self.folders.item(i).text() for i in range(self.folders.count())
+                                if self.folders.item(i).checkState() == Qt.CheckState.Checked]}
+        if kind == "rules":
+            rules = []
+            for _row, field, op, value, value2 in self.rule_rows:
+                if op.currentData() == "between":
+                    v = [value.text().strip(), value2.text().strip()]
+                    if not any(v):
+                        continue
+                else:
+                    v = value.text().strip()
+                    if not v and op.currentData() in ("contains", "not_contains"):
+                        continue
+                rules.append({"field": field.currentData(), "op": op.currentData(), "value": v})
+            return {"match": self.match.currentData(), "rules": rules}
+        return {}
+
+    def _count(self) -> None:
+        kind = self.kind.currentData()
+        if kind == "manual":
+            self.count.setText("")
+            return
+        probe = Selection(0, "", kind, self.definition())
+        ids = set(self.project.library.selection_track_ids(probe, list(self.project.tracks().values())))
+        analysed = sum(1 for t in self.project.analysed_ids() if t in ids)
+        self.count.setText(f"{len(ids)} songs match ({analysed} analysed)")
+
+    def _accept(self) -> None:
+        name = self.name.text().strip()
+        if not name:
+            QMessageBox.information(self, self.windowTitle(), "Give the selection a name.")
+            return
+        others = {s.name.lower() for s in self.project.selections()
+                  if self.selection is None or s.id != self.selection.id}
+        if name.lower() in others:
+            QMessageBox.information(self, self.windowTitle(), f"There is already a selection named '{name}'.")
+            return
+        if self.kind.currentData() == "manual" and self.selection is None and not self.shown:
+            QMessageBox.information(self, self.windowTitle(),
+                                    "Pick some songs in the song list first: a hand-made selection starts "
+                                    "with them.")
+            return
+        self.accept()
+
+    def result_spec(self) -> dict:
+        return {"name": self.name.text().strip(), "kind": self.kind.currentData(),
+                "definition": self.definition(), "standard": self.standard.currentData()}
 
 
 class FailedFilesDialog(QDialog):

@@ -6,6 +6,7 @@ from PySide6.QtCore import QObject, Signal
 from PySide6.QtGui import QColor
 
 from ..embedding.model import Embedding
+from ..library import ALL_MUSIC
 from ..project import Project
 
 # Distinct, readable on a dark background.
@@ -14,8 +15,9 @@ TRACK_COLORS = ["#4e9cf5", "#f5a623", "#5fd068", "#f25f5c", "#b78af7", "#3dd6d0"
 
 
 class AppState(QObject):
+    selectionChanged = Signal(int)         # the named selection of songs being explored (its id)
     embeddingChanged = Signal(object)      # Embedding
-    selectionChanged = Signal(list)        # [track_id, ...] shown in the views
+    shownChanged = Signal(list)            # [track_id, ...] picked in the song list: drawn in the views
     currentTrackChanged = Signal(int)      # playing / focused track (-1 for none)
     positionChanged = Signal(float)        # playback position in seconds
     seekRequested = Signal(int, float)     # (track_id, seconds): somebody wants to play this
@@ -25,9 +27,10 @@ class AppState(QObject):
     def __init__(self, project: Project):
         super().__init__()
         self.project = project
+        self.sel: int = ALL_MUSIC
         self.embedding: Embedding | None = None
         self.embedding_name: str | None = None
-        self.selection: list[int] = []
+        self.shown: list[int] = []
         self.current_track: int = -1
         self.position: float = 0.0
         self.markers: tuple[int, list[int]] | None = None
@@ -37,17 +40,25 @@ class AppState(QObject):
 
     # --- spaces -----------------------------------------------------------------------
 
+    def set_selection(self, sel: int) -> None:
+        """Explore another selection: its spaces replace the current ones (load one next)."""
+        if sel != self.sel:
+            self.sel = sel
+            self.invalidate()
+            self.embedding_name = None
+            self.selectionChanged.emit(sel)
+
     def space_names(self) -> list[str]:
-        return self.project.embeddings()
+        return self.project.embeddings(self.sel)
 
     def get_embedding(self, name: str) -> Embedding:
         """A space, loaded once and kept (axes may borrow components from several spaces)."""
         if name not in self._spaces:
-            self._spaces[name] = self.project.load_embedding(name)
+            self._spaces[name] = self.project.load_embedding(name, self.sel)
         return self._spaces[name]
 
     def invalidate(self) -> None:
-        """Forget loaded spaces (after a job refitted or deleted them)."""
+        """Forget loaded spaces (after a job refitted or deleted them, or the selection changed)."""
         self._spaces.clear()
         self._state_info: dict = {}
 
@@ -67,18 +78,18 @@ class AppState(QObject):
     def load_embedding(self, name: str) -> None:
         self.embedding = self.get_embedding(name)
         self.embedding_name = name
-        self.selection = [t for t in self.selection if t in self.embedding]
+        self.shown = [t for t in self.shown if t in self.embedding]
         self.embeddingChanged.emit(self.embedding)
-        self.selectionChanged.emit(list(self.selection))
+        self.shownChanged.emit(list(self.shown))
         self.set_markers(None)
 
     # --- tracks -----------------------------------------------------------------------
 
-    def set_selection(self, track_ids: list[int]) -> None:
+    def set_shown(self, track_ids: list[int]) -> None:
         track_ids = [int(t) for t in track_ids]
-        if track_ids != self.selection:
-            self.selection = track_ids
-            self.selectionChanged.emit(list(track_ids))
+        if track_ids != self.shown:
+            self.shown = track_ids
+            self.shownChanged.emit(list(track_ids))
 
     def set_current_track(self, track_id: int) -> None:
         if track_id != self.current_track:

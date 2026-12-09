@@ -17,8 +17,9 @@ across the library, the structure inside a song, songs made of the same sounds.
 1. **Analysis.** Every song is decoded, cut into beats, and each beat described by its spectral
    shape, harmony, timbre, loudness, brightness, noisiness and rhythmic activity.
 2. **Spaces.** These descriptions are condensed by principal component analysis into a few
-   components per beat, in one space shared by the whole library. Different spaces weigh
-   different aspects (harmony only, timbre only, everything).
+   components per beat, in one space shared by all songs of a **selection** (all your music, some
+   folders, songs matching tags, or picked by hand). Different spaces weigh different aspects
+   (harmony only, timbre only, everything).
 3. **States.** The library's beats are grouped into a vocabulary of typical sounds, so songs become
    sequences of states that can be compared.
 4. **Views.** A 3D view of the space with song trajectories and the library as a cloud; inside one

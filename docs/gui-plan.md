@@ -50,7 +50,8 @@ Panels never talk to each other directly. They read from and write to `AppState`
 | signal                         | emitted when                                  |
 |--------------------------------|-----------------------------------------------|
 | `embeddingChanged(Embedding)`  | a different embedding is loaded               |
-| `selectionChanged(list[int])`  | the set of displayed tracks changes           |
+| `selectionChanged(int)`        | another selection of songs is explored        |
+| `shownChanged(list[int])`      | the songs picked in the song list change      |
 | `currentTrackChanged(int)`     | the playing / focused track changes           |
 | `positionChanged(float)`       | playback position (s) moves                   |
 | `seekRequested(int, float)`    | any view asks to play (track, time)           |
@@ -204,7 +205,7 @@ Not everything at once, and arranged at will:
 
 The milestones from ideas gathered after M7. Each starts with the riskiest part as a short spike,
 so a dead end shows up before the rest is built. Order: M8 is small and settles the window (done);
-M9 changes how data is organised, so it comes before the views that will live inside it; M10 and
+M9 changes how data is organised, so it comes before the views that will live inside it (done); M10 and
 M11 share the frame-level analysis of one song; M12 builds on M11's meters.
 
 ### M8 – The 3D view as a panel, and several 3D views (done)
@@ -230,7 +231,7 @@ M11 share the frame-level analysis of one song; M12 builds on M11's meters.
 - Views connect to `AppState` with bound methods only: Qt drops those connections when a view is
   deleted, but not lambdas.
 
-### M9 – Selections
+### M9 – Selections (done)
 Today everything (spaces, states, statistics) covers all analysed songs. Instead, the user keeps
 as many **selections** of songs as wanted and works in one at a time. ("Selection" rather than
 "library": neutral, and it says what it is.)
@@ -260,6 +261,17 @@ cancellable job. Fitting with k-means takes seconds for small selections and min
 selection's size (about one state per 50 non-silent segments, at least 8, at most the setting),
 so tiny selections do not get 64 states for 1,500 beats. UMAP is never automatic. A per-selection
 setting can limit the standard spaces to *all* only.
+
+**As built.** `selections` and `selection_tracks` tables (kinds *all*, *folders*, *rules*,
+*manual*; rule fields artist, album, title, genre, year, path; operators contains, does not
+contain, is, is not, is between), resolved against the catalog when needed. Spaces live in
+`embeddings/<config>/s<id>/`; `Project.fit/update_spaces/embeddings/load_embedding/…` take `sel`.
+`AppState.sel` plus `selectionChanged(int)`; the former `selectionChanged(list)` (songs picked in
+the list) is now `shownChanged`, so "selection" means one thing in code and window. Choosing a
+selection without spaces queues its *all* space and switches when it is ready; a second queued job
+fits the other standard spaces. Selections menu: new, new from shown songs, edit, delete, add shown
+songs to a hand-made selection, remove them. M9b (placing other selections' songs in a space) is
+not built yet.
 
 **Alternative considered: fully separate libraries** (one data folder each, switched like
 profiles). Simpler to build, but songs in several libraries are analysed several times, nothing

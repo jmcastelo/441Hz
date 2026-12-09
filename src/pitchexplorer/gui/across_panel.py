@@ -561,7 +561,7 @@ class SongsTab(QWidget):
 
         state.embeddingChanged.connect(self._on_embedding)
         state.currentTrackChanged.connect(lambda _t: self._update())
-        state.selectionChanged.connect(lambda _ids: self._update())
+        state.shownChanged.connect(lambda _ids: self._update())
         self._update_buttons()
 
     def _on_embedding(self, emb) -> None:
@@ -574,7 +574,7 @@ class SongsTab(QWidget):
             return
         tid = self.state.current_track
         if tid < 0 or tid not in emb:
-            tid = next((t for t in self.state.selection if t in emb), -1)
+            tid = next((t for t in self.state.shown if t in emb), -1)
         if not force and (tid == self.track or (tid == self._held and self.track >= 0)):
             return
         self._held = None
@@ -616,7 +616,7 @@ class SongsTab(QWidget):
     def _select_both(self) -> None:
         t = self._selected()
         if t is not None and self.track >= 0:
-            self.state.set_selection([self.track, t])
+            self.state.set_shown([self.track, t])
 
     def _compare(self) -> None:
         t = self._selected()

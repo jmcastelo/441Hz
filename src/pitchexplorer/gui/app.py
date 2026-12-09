@@ -1,5 +1,5 @@
-"""Main window: panels docked around the 3D view (see layout.py), the player underneath; menus
-drive the analysis pipeline."""
+"""Main window: panels docked around the 3D views (see layout.py), the player underneath; the
+toolbar picks the selection of songs and its space; menus drive the analysis pipeline."""
 
 from __future__ import annotations
 
@@ -12,9 +12,10 @@ from PySide6.QtWidgets import (QApplication, QComboBox, QFileDialog, QFrame, QLa
 
 from ..config import FeatureConfig
 from ..embedding.measures import MEASURES
+from ..library import ALL_MUSIC
 from ..project import Project
 from .components_panel import ComponentsPanel
-from .dialogs import FailedFilesDialog, FitDialog, SourcesDialog
+from .dialogs import FailedFilesDialog, FitDialog, SelectionDialog, SourcesDialog
 from .job_bar import JobBar
 from .layout import Docking
 from .jobs import JobRunner
@@ -30,7 +31,7 @@ from .transport import Transport
 
 
 def _update_library(project: Project, progress) -> dict:
-    """Scan all folders, analyse new files, (re)fit the spaces that need it."""
+    """Scan all folders, analyse new files, (re)fit the spaces that need it, in every selection."""
     scan = project.scan(progress=progress)
     ok, err = project.extract(progress=progress)
     fitted = project.update_spaces(progress=progress)
@@ -57,7 +58,7 @@ class MainWindow(QMainWindow):
         self.active_view: SpaceView | None = None
         for key in dict.fromkeys(["view1", *Docking.saved_views()]):
             self._new_view(key, beside=False)
-        self.docking.add("library", "Library", LibraryPanel(self.state))
+        self.docking.add("library", "Songs", LibraryPanel(self.state))
         self.docking.add("across", "Across songs", AcrossPanel(self.state))
         self.docking.add("components", "Components", ComponentsPanel(self.state))
         song_panel = SongPanel(self.state)
@@ -79,7 +80,12 @@ class MainWindow(QMainWindow):
 
         toolbar = QToolBar("Space")
         toolbar.setObjectName("space-toolbar")
-        toolbar.addWidget(QLabel(" Space: "))
+        toolbar.addWidget(QLabel(" Selection: "))
+        self.sel_box = QComboBox()
+        self.sel_box.setMinimumWidth(140)
+        self.sel_box.setToolTip("The songs being explored. Selections → New selection… makes another one.")
+        toolbar.addWidget(self.sel_box)
+        toolbar.addWidget(QLabel("  Space: "))
         self.spaces = QComboBox()
         self.spaces.setMinimumWidth(140)
         toolbar.addWidget(self.spaces)
@@ -98,14 +104,26 @@ class MainWindow(QMainWindow):
         self.statusBar().addPermanentWidget(JobBar(self.jobs))
 
         # --- menus ---
-        lib_menu = self.menuBar().addMenu("&Library")
-        lib_menu.addAction("Music &folders…", self._edit_sources)
-        self.update_action = lib_menu.addAction("&Update library", self.update_library)
+        music_menu = self.menuBar().addMenu("&Music")
+        music_menu.addAction("Music &folders…", self._edit_sources)
+        self.update_action = music_menu.addAction("&Update library", self.update_library)
         self.update_action.setShortcut(QKeySequence("Ctrl+U"))
-        self.update_action.setToolTip("Scan folders, analyse new files, refit out-of-date spaces")
-        self.retry_action = lib_menu.addAction("&Retry failed files", self._retry_failed)
-        lib_menu.addSeparator()
-        lib_menu.addAction("&Quit", self.close, QKeySequence.StandardKey.Quit)
+        self.update_action.setToolTip("Scan folders, analyse new files, fit missing and out-of-date spaces")
+        self.retry_action = music_menu.addAction("&Retry failed files", self._retry_failed)
+        music_menu.addSeparator()
+        music_menu.addAction("&Quit", self.close, QKeySequence.StandardKey.Quit)
+
+        sel_menu = self.menuBar().addMenu("S&elections")
+        sel_menu.addAction("&New selection…", self._new_selection)
+        sel_menu.addAction("New selection from &shown songs…", lambda: self._new_selection(kind="manual"))
+        self.edit_sel_action = sel_menu.addAction("&Edit current selection…", self._edit_selection)
+        self.delete_sel_action = sel_menu.addAction("&Delete current selection", self._delete_selection)
+        sel_menu.addSeparator()
+        self.add_to_menu = sel_menu.addMenu("&Add shown songs to")
+        self.add_to_menu.aboutToShow.connect(self._fill_add_to)
+        self.remove_shown_action = sel_menu.addAction("&Remove shown songs from the current selection",
+                                                      self._remove_shown)
+        sel_menu.aboutToShow.connect(self._update_selection_actions)
 
         space_menu = self.menuBar().addMenu("&Spaces")
         self.fit_action = space_menu.addAction("&Fit a space…", self._fit_dialog)
@@ -128,11 +146,15 @@ class MainWindow(QMainWindow):
         help_menu.addAction("About", self._about)
 
         self.spaces.currentTextChanged.connect(self._load_space)
+        self.sel_box.activated.connect(self._on_selection_chosen)
         self.jobs.busyChanged.connect(self._on_busy)
         self.jobs.failed.connect(lambda title, err: QMessageBox.warning(self, title, err))
         self.jobs.cancelled.connect(lambda title: self.statusBar().showMessage(
             f"{title}: cancelled. Finished work is kept; Update library continues from there.", 8000))
         self._restore()
+        saved = int(QSettings().value("selection", ALL_MUSIC))
+        self.state.set_selection(saved if self.project.selection(saved) is not None else ALL_MUSIC)
+        self._list_selections()
         self._list_spaces()
         self._refresh_summary()
         if not project.sources():
@@ -170,28 +192,174 @@ class MainWindow(QMainWindow):
     def _show_failed(self) -> None:
         FailedFilesDialog(self.project.library.errors(self.project.cfg.key), self).exec()
 
+    # --- selections -------------------------------------------------------------------
+
+    def _sel_name(self, sel: int) -> str:
+        s = self.project.selection(sel)
+        return s.name if s is not None else f"#{sel}"
+
+    def _list_selections(self) -> None:
+        self.sel_box.blockSignals(True)
+        self.sel_box.clear()
+        for s in self.project.selections():
+            self.sel_box.addItem(s.name, s.id)
+            self.sel_box.setItemData(self.sel_box.count() - 1, s.describe().capitalize(), Qt.ItemDataRole.ToolTipRole)
+        self.sel_box.setCurrentIndex(max(self.sel_box.findData(self.state.sel), 0))
+        self.sel_box.blockSignals(False)
+
+    def _spaces_to_fit(self) -> list[str]:
+        """'Selection/space' for every space that Update library would fit."""
+        selections = self.project.selections()
+        todo = []
+        for s in selections:
+            prefix = f"{s.name}/" if len(selections) > 1 else ""
+            todo += [prefix + n for n in self.project.spaces_to_fit(s.id)]
+        return todo
+
+    def _on_selection_chosen(self, i: int) -> None:
+        sel = self.sel_box.itemData(i)
+        if sel is None or sel == self.state.sel:
+            return
+        if self.project.embeddings(sel):
+            self._switch_selection(sel)
+        else:
+            self.sel_box.setCurrentIndex(max(self.sel_box.findData(self.state.sel), 0))  # until it is ready
+            self._prepare_selection(sel)
+
+    def _switch_selection(self, sel: int, select: str | None = None) -> None:
+        self.state.set_selection(sel)
+        QSettings().setValue("selection", sel)
+        self._list_selections()
+        self._list_spaces(select or "all")
+        self._refresh_summary()
+
+    def _prepare_selection(self, sel: int) -> None:
+        """Fit a selection's spaces: 'all' first, then switch to it; the others follow in a second job."""
+        name = self._sel_name(sel)
+        if not self.project.selection_ids(sel):
+            QMessageBox.information(self, "Selection", f"'{name}' has no analysed songs yet. Edit it, or add "
+                                    "music folders and update the library.")
+            return
+        self.statusBar().showMessage(f"Preparing '{name}': fitting its 'all' space first", 8000)
+
+        def first(project, progress):
+            return project.update_spaces(progress, sel=sel, only=["all"])
+
+        def first_done(_fitted):
+            self.project.refresh()
+            if self.project.selection(sel) is not None and self.project.embeddings(sel):
+                self.state.invalidate()
+                self._switch_selection(sel, "all")
+
+        self.jobs.submit(f"Preparing '{name}'", first, first_done)
+        if len(self.project.standard_spaces(sel)) > 1:
+            self.jobs.submit(f"Fitting the other spaces of '{name}'",
+                             lambda project, progress: project.update_spaces(progress, sel=sel),
+                             lambda _fitted: self._after_change())
+
+    def _new_selection(self, kind: str | None = None) -> None:
+        dialog = SelectionDialog(self.project, shown=self.state.shown, kind=kind, parent=self)
+        if not dialog.exec():
+            return
+        spec = dialog.result_spec()
+        manual = spec["kind"] == "manual"
+        sel = self.project.library.add_selection(spec["name"], spec["kind"], spec["definition"], spec["standard"],
+                                                 track_ids=self.state.shown if manual else ())
+        self._list_selections()
+        self._prepare_selection(sel)
+
+    def _edit_selection(self) -> None:
+        current = self.project.selection(self.state.sel)
+        if current is None or current.builtin:
+            return
+        dialog = SelectionDialog(self.project, selection=current, parent=self)
+        if not dialog.exec():
+            return
+        spec = dialog.result_spec()
+        self.project.library.update_selection(current.id, name=spec["name"],
+                                              definition=None if current.kind == "manual" else spec["definition"],
+                                              standard=spec["standard"])
+        self._list_selections()
+        self._update_selection_spaces(current.id)
+
+    def _update_selection_spaces(self, sel: int) -> None:
+        """Refit what a change of songs made out of date (and fit standard spaces now wanted)."""
+        if self.project.spaces_to_fit(sel):
+            self.jobs.submit(f"Updating the spaces of '{self._sel_name(sel)}'",
+                             lambda project, progress: project.update_spaces(progress, sel=sel),
+                             lambda _fitted: self._after_change())
+        else:
+            self._refresh_summary()
+
+    def _delete_selection(self) -> None:
+        current = self.project.selection(self.state.sel)
+        if current is None or current.builtin:
+            return
+        if QMessageBox.question(self, "Delete selection", f"Delete the selection '{current.name}' and its spaces?"
+                                "\nThe songs themselves are not touched.") != QMessageBox.StandardButton.Yes:
+            return
+        self._switch_selection(ALL_MUSIC)
+        self.project.delete_selection(current.id)
+        self._after_change()
+
+    def _update_selection_actions(self) -> None:
+        current = self.project.selection(self.state.sel)
+        own = current is not None and not current.builtin
+        self.edit_sel_action.setEnabled(own)
+        self.delete_sel_action.setEnabled(own and not self.jobs.busy)
+        self.remove_shown_action.setEnabled(own and current.kind == "manual" and bool(self.state.shown))
+        self.add_to_menu.setEnabled(bool(self.state.shown))
+
+    def _fill_add_to(self) -> None:
+        self.add_to_menu.clear()
+        manual = [s for s in self.project.selections() if s.kind == "manual"]
+        for s in manual:
+            self.add_to_menu.addAction(s.name, lambda sel=s.id: self._add_shown(sel))
+        if manual:
+            self.add_to_menu.addSeparator()
+        self.add_to_menu.addAction("New selection…", lambda: self._new_selection(kind="manual"))
+
+    def _add_shown(self, sel: int) -> None:
+        ids = list(self.state.shown)
+        self.project.library.add_to_selection(sel, ids)
+        self.statusBar().showMessage(f"Added {len(ids)} songs to '{self._sel_name(sel)}'", 6000)
+        if self.project.embeddings(sel):
+            self._update_selection_spaces(sel)
+
+    def _remove_shown(self) -> None:
+        sel, ids = self.state.sel, list(self.state.shown)
+        self.project.library.remove_from_selection(sel, ids)
+        self.statusBar().showMessage(f"Removed {len(ids)} songs from '{self._sel_name(sel)}'", 6000)
+        self._update_selection_spaces(sel)
+
     # --- spaces -----------------------------------------------------------------------
 
     def _fit_dialog(self) -> None:
         current = self.spaces.currentText() or "all"
-        dialog = FitDialog(self.project, self.jobs, name=current, parent=self)
+        sel = self.state.sel
+        dialog = FitDialog(self.project, self.jobs, name=current, sel=sel, parent=self)
         if not dialog.exec():
             return
         spec = dialog.spec()
         name = spec.pop("name")
 
         def job(project, progress):
-            project.fit(name, progress=progress, **spec)
+            project.fit(name, sel=sel, progress=progress, **spec)
             return name
 
         def done(fitted):
             self.statusBar().showMessage(f"Space '{fitted}' fitted", 8000)
-            self._after_change(select=fitted)
+            if self.state.sel == sel:
+                self._after_change(select=fitted)
+            else:
+                self._after_change()
 
         self.jobs.submit(f"Fitting '{name}'", job, done)
 
     def _refit_all(self) -> None:
-        self.jobs.submit("Refitting all spaces", lambda p, progress: p.update_spaces(progress, force=True),
+        sel = self.state.sel
+        self.jobs.submit(f"Refitting the spaces of '{self._sel_name(sel)}'",
+                         lambda p, progress: p.update_spaces(progress, force=True, sel=sel),
                          lambda names: self._after_change())
 
     def _delete_space(self) -> None:
@@ -200,23 +368,23 @@ class MainWindow(QMainWindow):
             return
         if QMessageBox.question(self, "Delete space", f"Delete the space '{name}'?") \
                 == QMessageBox.StandardButton.Yes:
-            self.project.delete_space(name)
+            self.project.delete_space(name, self.state.sel)
             self.state.embedding_name = None
             self._after_change()
 
     def _list_spaces(self, select: str | None = None) -> None:
-        names = self.project.embeddings()
+        names = self.state.space_names()
         self.spaces.blockSignals(True)
         self.spaces.clear()
         for n in names:
             self.spaces.addItem(n)
-            measures = self.project.space_info(n).get("measures", [])
+            measures = self.project.space_info(n, self.state.sel).get("measures", [])
             self.spaces.setItemData(self.spaces.count() - 1,
                                     "Measures: " + ", ".join(MEASURES[m].label for m in measures if m in MEASURES),
                                     Qt.ItemDataRole.ToolTipRole)
         self.spaces.blockSignals(False)
         if not names:
-            self.info.setText("  no spaces yet: Library → Update library")
+            self.info.setText("  no spaces yet: Music → Update library")
             return
         wanted = select or self.state.embedding_name or QSettings().value("space", "all")
         self.spaces.setCurrentText(wanted if wanted in names else names[0])
@@ -236,7 +404,10 @@ class MainWindow(QMainWindow):
     def _after_change(self, select: str | None = None) -> None:
         """Reload everything that a job may have changed."""
         self.project.refresh()
+        if self.project.selection(self.state.sel) is None:      # deleted meanwhile
+            self.state.set_selection(ALL_MUSIC)
         self.state.invalidate()
+        self._list_selections()
         self._list_spaces(select)
         self._refresh_summary()
 
@@ -245,10 +416,10 @@ class MainWindow(QMainWindow):
         text = f"{s['tracks']:,} tracks · {s['ok']:,} analysed"
         if s["pending"]:
             text += f" · {s['pending']:,} to analyse"
-        stale = self.project.stale_spaces()
-        if stale:
-            text += f" · out of date: {', '.join(stale)}"
-        if s["pending"] or stale:
+        todo = self._spaces_to_fit()
+        if todo:
+            text += f" · to fit: {', '.join(todo[:4])}" + (f" and {len(todo) - 4} more" if len(todo) > 4 else "")
+        if s["pending"] or todo:
             text += " (Ctrl+U to update)"
         self.summary.setText(text)
         self.failed_button.setText(f"{s['error']} failed…")
@@ -256,7 +427,8 @@ class MainWindow(QMainWindow):
         self.retry_action.setEnabled(s["error"] > 0 and not self.jobs.busy)
 
     def _on_busy(self, busy: bool) -> None:
-        for action in (self.update_action, self.fit_action, self.refit_action, self.delete_action):
+        for action in (self.update_action, self.fit_action, self.refit_action, self.delete_action,
+                       self.delete_sel_action):
             action.setEnabled(not busy)
         self._refresh_summary()
 

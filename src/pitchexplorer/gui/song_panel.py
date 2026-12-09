@@ -157,7 +157,7 @@ class SongPanel(QWidget):
         self.strips.scene().sigMouseClicked.connect(self._click_strips)
         state.embeddingChanged.connect(lambda _e: self._choose_track(force=True))
         state.currentTrackChanged.connect(lambda _t: self._choose_track())
-        state.selectionChanged.connect(lambda _ids: self._choose_track())
+        state.shownChanged.connect(lambda _ids: self._choose_track())
         state.positionChanged.connect(self._move_playhead)
 
     # --- which song -------------------------------------------------------------------
@@ -168,7 +168,7 @@ class SongPanel(QWidget):
             return
         tid = self.state.current_track
         if tid < 0 or tid not in emb:
-            tid = next((t for t in self.state.selection if t in emb), -1)
+            tid = next((t for t in self.state.shown if t in emb), -1)
         if tid != self.track or force:
             self.track = tid
             self._analyse()
