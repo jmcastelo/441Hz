@@ -109,6 +109,9 @@ arrangement in use when you quit is restored next time.
 
 The **toolbar** chooses the selection and the space, and summarises the space (songs, segments,
 silent segments, states).
+Every colour scale has a **colour bar** saying which value each colour stands for, in the measure's
+units: beside each image (Timelines, Song, Compare two songs, States), under a 3D view coloured by a
+value, and under the 3D surface. Values beyond either end take that end's colour.
 The **status bar** shows the library summary, running jobs, and failed files if any. The
 **player** is the fixed bar at the bottom.
 

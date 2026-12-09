@@ -19,6 +19,7 @@ from ..analysis.states import transition_counts
 from ..audition import DeckSpec
 from .plot_names import label_rows
 from .space_view import state_palette
+from .colorbar import attach, image_bar, set_levels
 from .state import AppState
 
 BG = "#121216"
@@ -68,17 +69,19 @@ class StatesPanel(QWidget):
 
         self.usage = _plot()
         self.usage_img = pg.ImageItem()
-        self.usage_img.setColorMap(pg.colormap.get("viridis"))
         self.strip = pg.ImageItem()
         self.usage.addItem(self.usage_img)
         self.usage.addItem(self.strip)
+        self.usage_bar = image_bar("viridis", "share of the song's time (%)")
+        attach(self.usage_bar, self.usage_img, self.usage.getPlotItem())
         self.usage.setLabel("bottom", "state (most used first)")
 
         self.trans = _plot()
         self.trans.setAspectLocked(True)
         self.trans_img = pg.ImageItem()
-        self.trans_img.setColorMap(pg.colormap.get("inferno"))
         self.trans.addItem(self.trans_img)
+        self.trans_bar = image_bar("inferno", "chance of moving to that state (%)")
+        attach(self.trans_bar, self.trans_img, self.trans.getPlotItem())
         self.trans.setLabel("bottom", "to state")
         self.trans.setLabel("left", "from state")
         self.trans_strip_x, self.trans_strip_y = pg.ImageItem(), pg.ImageItem()
@@ -148,7 +151,9 @@ class StatesPanel(QWidget):
         else:
             index = {int(t): i for i, t in enumerate(emb.track_ids)}
             h = info.histograms[[index[t] for t in rows]][:, info.order]       # (songs, states)
-            self.usage_img.setImage(h.T.astype(np.float32), levels=(0, max(float(h.max()), 1e-6)))
+            hi = max(float(h.max()) * 100, 1e-6)
+            self.usage_img.setImage(h.T.astype(np.float32) * 100, levels=(0, hi))
+            set_levels(self.usage_bar, 0, hi)
             self.usage_img.setRect(0, 0, k, len(rows))
             label_rows(self.usage.getAxis("left"),
                        [self.state.label(t) for t in rows] if len(rows) <= LABEL_ROWS else [], self.font())
@@ -173,7 +178,9 @@ class StatesPanel(QWidget):
         probs = moves / np.maximum(moves.sum(axis=1, keepdims=True), 1e-9)
         self._trans = (counts, probs)
         img = probs[np.ix_(info.order, info.order)]
-        self.trans_img.setImage(img.T.astype(np.float32), levels=(0, max(float(np.percentile(img, 99.5)), 1e-6)))
+        hi = max(float(np.percentile(img, 99.5)) * 100, 1e-6)
+        self.trans_img.setImage(img.T.astype(np.float32) * 100, levels=(0, hi))
+        set_levels(self.trans_bar, 0, hi)
         self.trans_img.setRect(0, 0, k, k)
         colors = (state_palette(k)[info.order] * 255).astype(np.uint8)
         w = max(0.6, k * 0.03)

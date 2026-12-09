@@ -22,9 +22,11 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QHBoxLayout, QLabel, QMenu,
 from rendercanvas.qt import QRenderWidget
 from sklearn.neighbors import NearestNeighbors
 
+from ..analysis.meters import format_value
 from ..analysis.similarity import smooth as smooth_traj
 from ..embedding.axes import AxisSource, describe, display_coords, values
 from ..embedding.measures import MEASURES, SCALARS
+from .colorbar import ColorBar
 from .flow_layout import FlowLayout, pair
 from .state import AppState
 
@@ -166,7 +168,10 @@ class SpaceView(QWidget):
         self.legend.setMinimumWidth(10)
         self.fps = QLabel()
         self.fps.setStyleSheet("color: #888;")
+        self.colorbar = ColorBar()          # for colours that stand for values
+        self.colorbar.setVisible(False)
         status = QHBoxLayout()
+        status.addWidget(self.colorbar, 1)
         status.addWidget(self.legend, 1)
         status.addWidget(self.fps)
 
@@ -510,13 +515,22 @@ class SpaceView(QWidget):
     def _on_colors_changed(self, *_):
         mode = self._mode()
         emb = self.emb
+        self.colorbar.setVisible(False)
         if emb is not None:
             if mode == "confidence" and emb.state_confidence is None:
                 self.legend.setText("No confidence: this space's states are k-means (refit with a GMM)")
             elif mode.startswith("m:") or mode in ("speed", "confidence"):
                 lo, hi = self._range(mode, self._raw_values(mode))
-                unit = " dB" if mode == "m:loudness" else ""
-                self.legend.setText(f"{self.color_mode.currentText()}: {lo:.3g}{unit} (dark) → {hi:.3g}{unit} (bright)")
+                if mode.startswith("m:"):
+                    fmt = lambda v, name=mode[2:]: format_value(name, v)          # noqa: E731
+                elif mode == "confidence":
+                    fmt = lambda v: f"{v:.0%}"                                     # noqa: E731
+                else:
+                    fmt = lambda v: f"{v:.3g}"                                     # noqa: E731
+                self.colorbar.set_scale("plasma" if mode == "speed" else "viridis", lo, hi,
+                                        self.color_mode.currentText(), fmt)
+                self.colorbar.setVisible(True)
+                self.legend.setText("grey = silence; values outside the scale take its end colours")
             elif mode == "state":
                 self.legend.setText(f"{emb.n_states} states ({emb.settings.get('state_model', '?')}); "
                                     "grey = silence")

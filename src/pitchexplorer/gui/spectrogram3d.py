@@ -13,6 +13,8 @@ from PySide6.QtCore import QSettings, Signal
 from PySide6.QtWidgets import QComboBox, QHBoxLayout, QLabel, QVBoxLayout, QWidget
 from rendercanvas.qt import QRenderWidget
 
+from .colorbar import ColorBar
+
 MAX_COLUMNS = 800   # time resolution of the mesh
 LENGTH, WIDTH, HEIGHT = 8.0, 3.0, 1.2   # world size of the surface: time, bands, level
 SURFACES = [("Spectrogram", "spectrogram"), ("Harmony", "measure:harmony"), ("Timbre", "measure:timbre"),
@@ -69,10 +71,14 @@ class SpectrogramSurface(QWidget):
         layout.addLayout(top)
         layout.addWidget(self.caption)
         layout.addWidget(self.canvas, 1)
+        self.bar = ColorBar()
+        self.bar.setVisible(False)
+        layout.addWidget(self.bar)
 
     def set_data(self, image: np.ndarray, duration: float, title: str, bands: str = "frequency →",
-                 colormap: str = "magma") -> None:
-        """image: (time, bands), uniform in time (dB for a spectrogram)."""
+                 colormap: str = "magma", measure: str = "") -> None:
+        """image: (time, bands), uniform in time (dB for a spectrogram). `measure`: what the colours
+        (and heights) stand for, for the colour bar."""
         self.labels["bands"].set_text(bands)
         self.duration = max(duration, 1e-3)
         t = image.shape[0]
@@ -97,6 +103,8 @@ class SpectrogramSurface(QWidget):
         self.mesh = gfx.Mesh(geometry, gfx.MeshBasicMaterial(color_mode="vertex", side="both"))
         self.scene.add(self.mesh)
         self.caption.setText(f"{title} · drag to orbit, scroll to zoom")
+        self.bar.set_scale(colormap, lo, hi, f"Colour and height: {measure}" if measure else "Colour and height")
+        self.bar.setVisible(True)
         self.canvas.request_draw()
 
     def what_key(self) -> str:
@@ -111,6 +119,7 @@ class SpectrogramSurface(QWidget):
         if self.mesh is not None:
             self.scene.remove(self.mesh)
             self.mesh = None
+        self.bar.setVisible(False)
         self.playhead.visible = False
         self.caption.setText(caption)
         self.canvas.request_draw()

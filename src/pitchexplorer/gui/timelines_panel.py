@@ -30,6 +30,7 @@ from ..analysis.similarity import time_grid
 from ..analysis.timeline import (Series, SongContext, needs_frames, resample, smooth, song_series,
                                  track_keys, track_label)
 from ..embedding.measures import MEASURES, SCALARS
+from .colorbar import image_bar, set_levels
 from .flow_layout import FlowLayout, pair
 from .plot_names import label_rows
 from .space_view import SILENT_RGBA, state_palette
@@ -52,6 +53,13 @@ PRESETS: dict[str, list[str]] = {
     "Components": ["pc:@:0", "pc:@:1", "pc:@:2", "pc:@:3", "states"],
 }
 COLORMAPS = {"spectrogram": "magma", "measure:spectrum": "magma"}
+# What the colours of an image track measure (others: the track's name and unit).
+BAR_LABELS = {"spectrogram": "level (dB)", "measure:spectrum": "dB vs. the average band",
+              "measure:harmony": "pitch-class strength (0–1)", "measure:timbre": "MFCC value"}
+
+
+def bar_label(key: str, s: Series) -> str:
+    return BAR_LABELS.get(key, s.label + (f" ({s.unit})" if s.unit and s.unit not in s.label else ""))
 
 
 def _fmt_time(seconds: float) -> str:
@@ -451,7 +459,7 @@ class TimelinesPanel(QWidget):
                 text = pg.TextItem(f"{track_label(key, ctx.emb)}: {exc}", color="#d9822b")
                 p.addItem(text)
                 continue
-            self._draw_series(p, s, key)
+            self._draw_series(p, s, key, i)
             stretch = {"image": 3, "curve": 2, "strip": 1}[s.kind]
             self.glw.ci.layout.setRowStretchFactor(i, stretch)
         if self.plots:
@@ -461,7 +469,7 @@ class TimelinesPanel(QWidget):
                           (" · analysing the audio for per-frame values…" if waiting else "") +
                           (f" · per-frame analysis failed ({error})" if error else ""))
 
-    def _draw_series(self, p: pg.PlotItem, s: Series, key: str) -> None:
+    def _draw_series(self, p: pg.PlotItem, s: Series, key: str, row: int) -> None:
         if s.kind == "curve":
             p.plot(s.times, s.values, pen=pg.mkPen("#3dd6d0", width=1.2), connect="finite")
             return
@@ -477,12 +485,15 @@ class TimelinesPanel(QWidget):
         values = self._uniform(s)
         self.images.append(Series("image", s.times, values, s.duration, s.label, s.rows, s.unit, s.per_frame))
         img = pg.ImageItem(values)
-        img.setColorMap(pg.colormap.get(COLORMAPS.get(key, "viridis")))
         finite = values[np.isfinite(values)]
         lo, hi = (np.percentile(finite, [2, 99.5]) if finite.size else (0.0, 1.0))
         if key == "spectrogram":
             lo = hi - 70   # 70 dB of range, as the Song panel showed it
-        img.setLevels((float(lo), float(max(hi, lo + 1e-6))))
+        # The colour bar sits in a column of its own, so every track keeps the same width.
+        bar = image_bar(COLORMAPS.get(key, "viridis"), bar_label(key, s))
+        self.glw.addItem(bar, row=row, col=2)
+        bar.setImageItem(img)
+        set_levels(bar, lo, hi)
         img.setRect(0, 0, s.duration, values.shape[1])
         p.addItem(img)
         p.setYRange(0, values.shape[1], padding=0)
@@ -627,6 +638,9 @@ class TimelinesPanel(QWidget):
             rgba = pg.colormap.get("viridis").map(np.nan_to_num(norm).reshape(-1), mode="float")
             rgba = rgba.reshape(len(rows), GRID, 4).astype(np.float32)
             rgba[~np.isfinite(vals)] = (0, 0, 0, 0)
+            bar = image_bar("viridis", bar_label(key, first))     # a scale only (the image is RGBA)
+            self.glw.addItem(bar, row=0, col=2)
+            set_levels(bar, lo, hi)
         img = pg.ImageItem((rgba.transpose(1, 0, 2) * 255).astype(np.uint8))
         img.setRect(0, 0, x_end, len(rows))
         p.addItem(img)
@@ -772,7 +786,7 @@ class TimelinesPanel(QWidget):
             key, "frequency →")
         self._surface_track = tid
         self._surface.set_data(self._uniform(s), s.duration, f"{self.state.label(tid)} · {s.label}",
-                               bands=bands, colormap=COLORMAPS.get(key, "viridis"))
+                               bands=bands, colormap=COLORMAPS.get(key, "viridis"), measure=bar_label(key, s))
         if tid == self.state.current_track:
             self._surface.set_playhead(self.state.position)
         else:

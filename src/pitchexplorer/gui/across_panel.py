@@ -27,6 +27,7 @@ from ..analysis.similarity import time_grid
 from ..analysis.states import similar_songs, state_histograms
 from ..playlist import Entry, write_m3u
 from ..audition import MAX_DECKS, DeckSpec, typical_moment
+from .colorbar import attach, image_bar, set_levels
 from .state import AppState
 
 BG = "#121216"
@@ -347,8 +348,9 @@ class CompareTab(QWidget):
         self.plot.setLabel("bottom", "song A (s)")
         self.plot.setLabel("left", "song B (s)")
         self.image = pg.ImageItem()
-        self.image.setColorMap(pg.colormap.get("inferno"))
         self.plot.addItem(self.image)
+        self.bar = image_bar("inferno", "similarity (cosine)")
+        attach(self.bar, self.image, self.plot.getPlotItem())
         self.path = self.plot.plot(pen=pg.mkPen("#3dd6d0", width=1.5))
         self.line_a = pg.InfiniteLine(angle=90, pen=PLAYHEAD)
         self.line_b = pg.InfiniteLine(angle=0, pen=PLAYHEAD)
@@ -465,7 +467,9 @@ class CompareTab(QWidget):
         ia, _ = time_grid(al.times_a, da, GRID_BINS)
         ib, _ = time_grid(al.times_b, db, GRID_BINS)
         img = al.similarity[np.ix_(ia, ib)]
-        self.image.setImage(img, levels=tuple(np.percentile(img, [35, 99.7])))  # contrast among the closer pairs
+        levels = tuple(np.percentile(img, [35, 99.7]))       # contrast among the closer pairs
+        self.image.setImage(img, levels=levels)
+        set_levels(self.bar, *levels)
         self.image.setRect(0, 0, da, db)
         self.path.setData(al.path_a, al.path_b)
         self.plot.setRange(xRange=(0, da), yRange=(0, db), padding=0)

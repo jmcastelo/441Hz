@@ -15,6 +15,7 @@ from PySide6.QtWidgets import QDoubleSpinBox, QHBoxLayout, QLabel, QSplitter, QV
 
 from ..analysis.similarity import novelty, pool, section_boundaries, self_similarity, time_grid
 from .space_view import SILENT_RGBA, state_palette
+from .colorbar import attach, image_bar, set_levels
 from .state import AppState
 
 MAX_SEGMENTS = 2000   # longer recordings are pooled before the self-similarity matrix
@@ -69,8 +70,9 @@ class SongPanel(QWidget):
         self.ssm_plot.invertY(True)
         self.ssm_plot.setLabel("bottom", "time (s)")
         self.ssm_img = pg.ImageItem()
-        self.ssm_img.setColorMap(pg.colormap.get("inferno"))
         self.ssm_plot.addItem(self.ssm_img)
+        self.ssm_bar = image_bar("inferno", "similarity (cosine)")
+        attach(self.ssm_bar, self.ssm_img, self.ssm_plot.getPlotItem())
         self.cross_v = pg.InfiniteLine(angle=90, pen=PLAYHEAD)
         self.cross_h = pg.InfiniteLine(angle=0, pen=PLAYHEAD)
         for line in (self.cross_v, self.cross_h):
@@ -150,7 +152,9 @@ class SongPanel(QWidget):
         ssm = self_similarity(x)
         idx, width = time_grid(t, self.duration, GRID_BINS)
         img = ssm[np.ix_(idx, idx)].astype(np.float32)
-        self.ssm_img.setImage(img, levels=tuple(np.percentile(img, [5, 99.5])))
+        levels = tuple(np.percentile(img, [5, 99.5]))
+        self.ssm_img.setImage(img, levels=levels)
+        set_levels(self.ssm_bar, *levels)
         self.ssm_img.setRect(0, 0, self.duration, self.duration)
         self.ssm_plot.setRange(xRange=(0, self.duration), yRange=(0, self.duration), padding=0)
 
