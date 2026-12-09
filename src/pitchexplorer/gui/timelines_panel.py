@@ -19,7 +19,7 @@ import threading
 
 import numpy as np
 import pyqtgraph as pg
-from PySide6.QtCore import QObject, QSettings, Qt, Signal
+from PySide6.QtCore import QObject, QSettings, Qt, QTimer, Signal
 from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDoubleSpinBox, QHBoxLayout,
                                QInputDialog, QLabel, QListWidget, QListWidgetItem, QMenu, QPushButton,
@@ -88,6 +88,8 @@ class TimelinesPanel(QWidget):
         self._show_surface = lambda: None
         self._aligner = _Aligner(self)
         self._aligner.done.connect(self._aligned)
+        self._redraw = QTimer(self, singleShot=True, interval=200)   # batches analyses finishing together
+        self._redraw.timeout.connect(self._draw)
         settings = QSettings()
 
         # --- controls ---
@@ -357,7 +359,7 @@ class TimelinesPanel(QWidget):
 
     def _frames_ready(self, tid: int) -> None:
         if self.resolution.currentData() == "frame" and (tid == self.track or tid in self.songs):
-            self._draw()
+            self._redraw.start()
 
     # --- drawing ----------------------------------------------------------------------
 
@@ -384,7 +386,11 @@ class TimelinesPanel(QWidget):
         return p
 
     def _draw(self) -> None:
+        self._redraw.stop()
         self._clear()
+        songs = [self.track] if self.mode.currentData() == "song" else self.songs
+        per_frame = self.resolution.currentData() == "frame"
+        self.state.frames.want("timelines", [t for t in songs if t >= 0] if per_frame else [])
         if self.state.embedding is None:
             return
         if self.mode.currentData() == "song":
@@ -405,7 +411,8 @@ class TimelinesPanel(QWidget):
         self.title.setText(self.state.label(tid))
         per_frame = self.resolution.currentData() == "frame" and any(needs_frames(k) for k in self.keys())
         ctx = self._context(tid, per_frame)
-        waiting = per_frame and ctx.frames is None
+        error = self.state.frames.error(tid) if per_frame else None
+        waiting = per_frame and ctx.frames is None and error is None
         self.duration = ctx.duration
         self.images: list[Series] = []
         for i, key in enumerate(self.keys()):
@@ -423,7 +430,8 @@ class TimelinesPanel(QWidget):
             self.plots[-1].setLabel("bottom", "time (s)")
         res = "per frame" if per_frame and not waiting else "per beat"
         self.info.setText(f"{_fmt_time(ctx.duration)} · {res}" +
-                          (" · analysing the audio for per-frame values…" if waiting else ""))
+                          (" · analysing the audio for per-frame values…" if waiting else "") +
+                          (f" · per-frame analysis failed ({error})" if error else ""))
 
     def _draw_series(self, p: pg.PlotItem, s: Series, key: str) -> None:
         if s.kind == "curve":
@@ -485,7 +493,7 @@ class TimelinesPanel(QWidget):
         series, waiting, aligning = {}, 0, 0
         for tid in self.songs:
             ctx = self._context(tid, per_frame)
-            waiting += per_frame and ctx.frames is None
+            waiting += per_frame and ctx.frames is None and self.state.frames.error(tid) is None
             series[tid] = smooth(song_series(key, ctx, per_frame), self.smoothing.value())
         ref_duration = series[ref].duration
         for tid, s in series.items():

@@ -585,3 +585,20 @@ def test_time_axis(project):
         assert f[0] == 0 and 0.9 < f[-1] < 1 and np.all(np.diff(f) > 0)
     for s in (AxisSource.time(), AxisSource.time(fraction=True)):
         assert AxisSource.from_key(s.key()) == s
+
+
+def test_frame_cache_keeps_shown_songs():
+    """Songs a panel shows are never dropped, so showing more songs than KEEP cannot make the
+    cache evict and re-analyse them in a loop."""
+    from pitchexplorer.gui.frames import KEEP, FrameCache
+
+    cache = FrameCache(project=None)
+    shown = list(range(KEEP + 6))
+    cache.want("timelines", shown)
+    for t in shown + [100, 101]:                 # as analyses finish, oldest first
+        cache._done[t] = object()
+        cache._trim()
+    assert all(t in cache._done for t in shown)
+    cache.want("timelines", [])                  # nothing shown: only KEEP stay, the newest
+    assert list(cache._done) == (shown + [100, 101])[-KEEP:]
+    cache.shutdown()
