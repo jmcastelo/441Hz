@@ -871,3 +871,18 @@ def test_outlines_in_3d():
     verts, tri, edges = outline3d(np.array([[0, 0, 0], [1, 1, 1], [2, 2, 2]], float))
     assert len(tri) == 0 and edges.tolist() == [[0, 1]] and np.allclose(sorted(verts[:, 0]), [0, 2])
     assert len(outline3d(np.zeros((1, 3)))[0]) == 0
+
+
+def test_distance_matrix_orders_groups_together():
+    from pitchexplorer.analysis.songmap import distance_matrix
+
+    rng = np.random.default_rng(3)
+    centres = np.array([[0, 0], [10, 0], [0, 10]], float)
+    labels = np.array([0, 1, 2] * 6)                      # interleaved on input
+    x = centres[labels] + rng.normal(scale=0.3, size=(18, 2))
+    d, order = distance_matrix(x)
+    assert d.shape == (18, 18) and np.allclose(d, d.T) and np.allclose(np.diag(d), 0)
+    assert sorted(order.tolist()) == list(range(18))
+    runs = 1 + int(np.sum(np.diff(labels[order]) != 0))
+    assert runs == 3                                       # each group in one block
+    assert distance_matrix(np.zeros((3, 0)))[0].shape == (3, 3)

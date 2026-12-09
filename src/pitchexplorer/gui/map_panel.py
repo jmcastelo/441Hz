@@ -22,18 +22,21 @@ import pygfx as gfx
 import pyqtgraph as pg
 from PySide6.QtCore import QRectF, QSettings, Qt, QTimer, Signal
 from PySide6.QtGui import QBrush, QColor, QCursor, QFont, QIcon, QPen, QPixmap, QPolygonF
-from PySide6.QtWidgets import (QCheckBox, QComboBox, QGraphicsPolygonItem, QHBoxLayout, QLabel, QListWidget,
-                               QListWidgetItem, QMenu, QPushButton, QStackedWidget, QToolButton, QToolTip,
-                               QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QGraphicsPolygonItem, QHBoxLayout, QHeaderView, QLabel,
+                               QListWidget, QListWidgetItem, QMenu, QPushButton, QSplitter, QStackedWidget,
+                               QToolButton, QToolTip, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
 
 from ..analysis.profiles import Profiles
 from ..audition import MAX_DECKS
-from ..analysis.songmap import (GROUPINGS, ITEM_LABELS, ITEMS, MISSING, PRESETS, SongMap, group_songs, histograms_for,
-                                outline, outline3d, perspective_matrix, song_map)
+from ..analysis.songmap import (GROUPINGS, ITEM_LABELS, ITEMS, MAX_MATRIX, MISSING, PRESETS, SongMap, distance_matrix,
+                                group_songs, histograms_for, nearest, outline, outline3d, perspective_matrix,
+                                song_map)
 from ..analysis.states import state_histograms
 from ..embedding.measures import SCALARS
 from .colorbar import ColorBar
 from .flow_layout import FlowLayout, pair
+from .layout import str_list
+from .plot_names import label_rows
 from .plot_style import frame, limit
 from .state import TRACK_COLORS, AppState
 
@@ -43,6 +46,8 @@ PAD = 0.06              # margin around the songs, as a share of their extent
 EXTRA_AXES = ("harmony.clarity", "harmony.0", "tempo", "duration", "year")
 MISSING_COLOR = "#77777f"
 STAT_CMAP = "viridis"
+NEAREST = 12            # songs in the nearest list
+MAX_NAMED = 120         # the matrix names its rows up to this many songs
 BG_RGB = np.array([0x12, 0x12, 0x16]) / 255
 
 
@@ -114,8 +119,9 @@ class _StayOpenMenu(QMenu):
 
 
 class MapPanel(QWidget):
-    def __init__(self, state: AppState, jobs, parent=None):
+    def __init__(self, state: AppState, jobs, key: str = "map", parent=None):
         super().__init__(parent)
+        self.key = key                          # settings group of this panel ("map", "map2", …)
         self.state = state
         self.jobs = jobs
         self.profiles: Profiles | None = None
@@ -127,7 +133,8 @@ class MapPanel(QWidget):
         self._dirty = True
         self._hover = -1
         s = QSettings()
-        self.items = set(s.value("map/items", list(PRESETS["Everything"])) or [])
+        saved = s.value(f"{self.key}/items")
+        self.items = set(str_list(saved)) if saved is not None else set(PRESETS["Everything"])
 
         # --- controls ---
         row = FlowLayout()
@@ -136,13 +143,16 @@ class MapPanel(QWidget):
         self.layout_box.addItem("Axes", "axes")
         self.layout_box.setToolTip("Map: the main directions in which the songs differ, for the ticked measures.\n"
                                    "Axes: two statistics of your choice, in their units.")
-        self.layout_box.setCurrentIndex(max(0, self.layout_box.findData(s.value("map/layout", "map"))))
+        self.layout_box.setCurrentIndex(max(0, self.layout_box.findData(s.value(f"{self.key}/layout", "map"))))
         self.layout_box.currentIndexChanged.connect(self._on_layout)
         row.addWidget(pair("Layout:", self.layout_box))
         self.dims_box = QComboBox()
         self.dims_box.addItem("2D", 2)
         self.dims_box.addItem("3D", 3)
-        self.dims_box.setCurrentIndex(max(0, self.dims_box.findData(int(s.value("map/dims", 2)))))
+        self.dims_box.addItem("Matrix", 0)
+        self.dims_box.setToolTip("2D or 3D map, or the matrix of distances between every two songs (in the "
+                                 "perspective), ordered so that similar songs sit together")
+        self.dims_box.setCurrentIndex(max(0, self.dims_box.findData(int(s.value(f"{self.key}/dims", 2)))))
         self.dims_box.currentIndexChanged.connect(self._on_layout)
         row.addWidget(self.dims_box)
 
@@ -170,7 +180,7 @@ class MapPanel(QWidget):
             box.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
             for k in keys:
                 box.addItem(k, k)      # labels are filled once the statistics are known
-            box.setCurrentIndex(max(0, box.findData(s.value(f"map/{name.lower()}", default))))
+            box.setCurrentIndex(max(0, box.findData(s.value(f"{self.key}/{name.lower()}", default))))
             box.currentIndexChanged.connect(lambda _i: self._redraw(keep_view=False))
             self.axis_boxes.append(box)
             row.addWidget(pair(f"{name}:", box))
@@ -178,9 +188,9 @@ class MapPanel(QWidget):
 
         def check(text, key, default, tip):
             box = QCheckBox(text)
-            box.setChecked(s.value(f"map/{key}", default, type=bool))
+            box.setChecked(s.value(f"{self.key}/{key}", default, type=bool))
             box.setToolTip(tip)
-            box.toggled.connect(lambda on: (QSettings().setValue(f"map/{key}", on), self._redraw()))
+            box.toggled.connect(lambda on: (QSettings().setValue(f"{self.key}/{key}", on), self._redraw()))
             row.addWidget(box)
             return box
 
@@ -208,7 +218,7 @@ class MapPanel(QWidget):
         for key, label in GROUPINGS.items():
             self.group_box.addItem(label, key)
         self.group_box.setToolTip("Groups of songs: coloured alike, listed beside the map, outlined when ticked")
-        self.group_box.setCurrentIndex(max(0, self.group_box.findData(s.value("map/group", "album"))))
+        self.group_box.setCurrentIndex(max(0, self.group_box.findData(s.value(f"{self.key}/group", "album"))))
         self.group_box.currentIndexChanged.connect(self._on_grouping)
         row.addWidget(pair("Groups:", self.group_box))
         self.color_box = QComboBox()
@@ -218,7 +228,7 @@ class MapPanel(QWidget):
         self.color_box.insertSeparator(2)
         for k in keys:
             self.color_box.addItem(k, k)
-        self.color_box.setCurrentIndex(max(0, self.color_box.findData(s.value("map/colour", "group"))))
+        self.color_box.setCurrentIndex(max(0, self.color_box.findData(s.value(f"{self.key}/colour", "group"))))
         self.color_box.currentIndexChanged.connect(self._on_color_mode)
         row.addWidget(pair("Colour:", self.color_box))
 
@@ -280,18 +290,62 @@ class MapPanel(QWidget):
         side.setContentsMargins(0, 0, 0, 0)
         side.addLayout(buttons)
         side.addWidget(self.legend, 1)
-        self.legend_box.setFixedWidth(210)
+
+        # --- nearest songs to the focused one, in the full perspective ---
+        self.near_title = QLabel()
+        self.near_title.setWordWrap(True)
+        self.near = QTreeWidget()
+        self.near.setHeaderLabels(["Song", "Distance"])
+        self.near.setRootIsDecorated(False)
+        self.near.header().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+        self.near.header().setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
+        self.near.header().setStretchLastSection(False)
+        self.near.setToolTip("Songs nearest the focused one in the perspective's full vectors (not only the axes "
+                             "shown). Double-click to play.")
+        self.near.itemDoubleClicked.connect(lambda item: self.state.request_seek(item.data(0, Qt.ItemDataRole.UserRole)))
+        play, decks = QPushButton("Play"), QPushButton("Send to decks")
+        play.clicked.connect(self._play_nearest)
+        decks.setToolTip(f"The focused song and its {MAX_DECKS - 1} nearest on the Audition decks")
+        decks.clicked.connect(self._nearest_to_decks)
+        near_buttons = QHBoxLayout()
+        near_buttons.addWidget(play)
+        near_buttons.addWidget(decks)
+        near_box = QWidget()
+        near_col = QVBoxLayout(near_box)
+        near_col.setContentsMargins(0, 0, 0, 0)
+        near_col.addWidget(self.near_title)
+        near_col.addWidget(self.near, 1)
+        near_col.addLayout(near_buttons)
+        self.side = QSplitter(Qt.Orientation.Vertical)
+        self.side.addWidget(self.legend_box)
+        self.side.addWidget(near_box)
+        self.side.setFixedWidth(230)
 
         middle = QHBoxLayout()
         self.stack = QStackedWidget()
         self.stack.addWidget(self.plot)
+        self.matrix = pg.PlotWidget(background="#121216")
+        self.matrix.setMenuEnabled(False)
+        self.matrix.hideButtons()
+        self.matrix.setAspectLocked(True)
+        self.matrix.invertY(True)
+        frame(self.matrix)
+        self.matrix.getAxis("bottom").setStyle(showValues=False)
+        self.matrix_image = pg.ImageItem()
+        self.matrix_strip = pg.ImageItem()       # group colours of the rows, left of the matrix
+        self.matrix.addItem(self.matrix_image)
+        self.matrix.addItem(self.matrix_strip)
+        self.matrix.scene().sigMouseMoved.connect(self._on_matrix_hover)
+        self.matrix.scene().sigMouseClicked.connect(self._on_matrix_click)
+        self._matrix: tuple | None = None        # (x it was computed from, distances, order)
+        self.stack.addWidget(self.matrix)
         self.scene3d = None                   # created the first time 3D is shown
         self.xyz = np.zeros((0, 3))
         left_col = QVBoxLayout()
         left_col.addWidget(self.stack, 1)
         left_col.addWidget(self.bar)
         middle.addLayout(left_col, 1)
-        middle.addWidget(self.legend_box)
+        middle.addWidget(self.side)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(4, 4, 4, 4)
         layout.addLayout(row)
@@ -408,7 +462,7 @@ class MapPanel(QWidget):
 
     def _set_items(self, items: set[str]) -> None:
         self.items = items
-        QSettings().setValue("map/items", sorted(items))
+        QSettings().setValue(f"{self.key}/items", sorted(items))
         self._sync_item_actions()
         self._update_persp_text()
         self._compute(keep_view=False)
@@ -426,23 +480,26 @@ class MapPanel(QWidget):
         return self.layout_box.currentData()
 
     def _dims(self) -> int:
+        """2, 3, or 0 for the distance matrix."""
         return int(self.dims_box.currentData())
 
     def _on_layout(self, *_args, save: bool = True) -> None:
-        axes = self._mode() == "axes"
+        matrix = self._dims() == 0
+        axes = self._mode() == "axes" and not matrix
         three = self._dims() == 3
         if save:
-            QSettings().setValue("map/layout", self._mode())
-            QSettings().setValue("map/dims", self._dims())
+            QSettings().setValue(f"{self.key}/layout", self._mode())
+            QSettings().setValue(f"{self.key}/dims", self._dims())
         for w in (self.x_pair, self.y_pair, self.ranges, self.medians):
             w.setVisible(axes)
         self.z_pair.setVisible(axes and three)
         for w in (self.drops, *self.view_buttons):
             w.setVisible(three)
-        self.arrows.setVisible(not axes)
+        self.arrows.setVisible(not axes and not matrix)
+        self.layout_box.parentWidget().setVisible(not matrix)
         if three and self.scene3d is None:
             self._make_scene3d()
-        self.stack.setCurrentIndex(1 if three else 0)
+        self.stack.setCurrentWidget(self.matrix if matrix else self.scene3d if three else self.plot)
         self.persp.parentWidget().setToolTip("" if not axes else
                                              "In the Axes layout the perspective decides the nearest songs only")
         self._redraw(keep_view=False)
@@ -451,7 +508,7 @@ class MapPanel(QWidget):
         if self.profiles is None or self.map is None:
             return
         for key, box in zip(("x", "y", "z"), self.axis_boxes):
-            QSettings().setValue(f"map/{key}", box.currentData())
+            QSettings().setValue(f"{self.key}/{key}", box.currentData())
         bottom, left = self.plot.getAxis("bottom"), self.plot.getAxis("left")
         self._clear_texts(self.arrow_labels)
         tips = np.zeros((0, 2))
@@ -499,6 +556,9 @@ class MapPanel(QWidget):
         self._place_arrow_labels()
         if self._dims() == 3 and self.scene3d is not None and not keep_view:
             self._home3d()
+        if self._dims() == 0:
+            self._draw_matrix()
+        self._update_nearest()
         QTimer.singleShot(0, self._place_arrow_labels)     # again once the view has its final geometry
 
     def _items_text(self) -> str:
@@ -598,6 +658,9 @@ class MapPanel(QWidget):
                              size=[sizes[i] for i in idx], pen=[pens[i] for i in idx])
         self._draw_hulls()
         self._colors_now = (colors, shown, plain)
+        self._update_nearest()
+        if self._dims() == 0:
+            self._draw_matrix()
         if self._dims() == 3 and self.scene3d is not None and self.map is not None:
             self._compute_xyz()
             self._build3d()
@@ -624,12 +687,12 @@ class MapPanel(QWidget):
         return self.group_box.currentData() or ""
 
     def _on_grouping(self, *_args) -> None:
-        QSettings().setValue("map/group", self._grouping())
+        QSettings().setValue(f"{self.key}/group", self._grouping())
         self._regroup()
         self._restyle()
 
     def _on_color_mode(self, *_args) -> None:
-        QSettings().setValue("map/colour", self.color_box.currentData())
+        QSettings().setValue(f"{self.key}/colour", self.color_box.currentData())
         self._restyle()
 
     def _regroup(self) -> None:
@@ -652,8 +715,8 @@ class MapPanel(QWidget):
             else:
                 self.group_colors[name] = QColor(TRACK_COLORS[n % len(TRACK_COLORS)])
                 n += 1
-        saved = QSettings().value(f"map/outlined/{by}", []) if by else []
-        self.outlined = set(saved or []) & set(self.groups)
+        saved = QSettings().value(f"{self.key}/outlined/{by}") if by else None
+        self.outlined = set(str_list(saved)) & set(self.groups)
         self._fill_legend()
 
     def _fill_legend(self) -> None:
@@ -674,7 +737,7 @@ class MapPanel(QWidget):
 
     def _save_outlined(self) -> None:
         if self._grouping():
-            QSettings().setValue(f"map/outlined/{self._grouping()}", sorted(self.outlined))
+            QSettings().setValue(f"{self.key}/outlined/{self._grouping()}", sorted(self.outlined))
 
     def _on_legend_tick(self, item: QListWidgetItem) -> None:
         name = item.data(Qt.ItemDataRole.UserRole)
@@ -1136,3 +1199,125 @@ class MapPanel(QWidget):
         inside = ok & (screen[:, 0] >= rect.left()) & (screen[:, 0] <= rect.right()) \
             & (screen[:, 1] >= rect.top()) & (screen[:, 1] <= rect.bottom())
         self._offer_picked(screen, inside, rect)
+
+    # --- nearest songs ----------------------------------------------------------------------
+
+    def _nearest_rows(self) -> tuple[int, list[tuple[int, float]]]:
+        r = self._row(self.state.focus)
+        if r < 0 or self._x is None or not self._x.shape[1]:
+            return r, []
+        return r, nearest(self._x, r, NEAREST)
+
+    def _update_nearest(self) -> None:
+        r, near = self._nearest_rows()
+        self.near.clear()
+        if r < 0:
+            self.near_title.setText("Nearest songs: focus a song (click it) to list them")
+            return
+        self.near_title.setText(f"Nearest to <b>{self._short(int(self.ids[r]))}</b>")
+        if not near:
+            self.near_title.setText(self.near_title.text() + " (tick some measures)")
+        for j, d in near:
+            tid = int(self.ids[j])
+            item = QTreeWidgetItem([self._short(tid), f"{d:.2f}"])
+            item.setData(0, Qt.ItemDataRole.UserRole, tid)
+            item.setToolTip(0, self.state.label(tid))
+            self.near.addTopLevelItem(item)
+
+    def _play_nearest(self) -> None:
+        item = self.near.currentItem() or self.near.topLevelItem(0)
+        if item is not None:
+            self.state.request_seek(item.data(0, Qt.ItemDataRole.UserRole))
+
+    def _nearest_to_decks(self) -> None:
+        r, near = self._nearest_rows()
+        if r >= 0:
+            self._to_decks([int(self.ids[r])] + [int(self.ids[j]) for j, _ in near[:MAX_DECKS - 1]])
+
+    # --- distance matrix --------------------------------------------------------------------
+
+    def _draw_matrix(self) -> None:
+        """Distances between every two songs in the perspective, ordered by clustering."""
+        n = len(self.ids)
+        if self._x is None or not n:
+            return
+        if n > MAX_MATRIX:
+            self.matrix_image.clear()
+            self.matrix_strip.clear()
+            self.status.setText(f"The distance matrix is drawn for up to {MAX_MATRIX} songs (this selection has "
+                                f"{n}); use a smaller selection.")
+            return
+        if not self._x.shape[1]:
+            self.status.setText("Tick some measures in Perspective")
+            return
+        fresh = self._matrix is None or self._matrix[0] is not self._x
+        if fresh:
+            d, order = distance_matrix(self._x)
+            self._matrix = (self._x, d, order)
+        _, d, order = self._matrix
+        shown = d[np.ix_(order, order)]
+        off = shown[~np.eye(n, dtype=bool)]
+        hi = float(np.percentile(off, 98)) if len(off) else 1.0
+        hi = hi if hi > 0 else 1.0
+        base = pg.colormap.get(STAT_CMAP)       # shared by pyqtgraph: never modify it in place
+        pos, colors = base.getStops(mode="byte")
+        cmap = pg.ColorMap(1.0 - pos[::-1], colors[::-1])    # reversed: near (similar) = bright
+        self.matrix_image.setImage(shown.T, levels=(0, hi), autoLevels=False)
+        self.matrix_image.setColorMap(cmap)
+        self.matrix_image.setRect(QRectF(0, 0, n, n))
+        colors, _shown, _plain = getattr(self, "_colors_now", ([QColor(BASE_COLOR)] * n, set(), True))
+        strip = np.array([[[c.red(), c.green(), c.blue()] for c in (colors[i] for i in order)]], np.uint8)
+        self.matrix_strip.setImage(strip, autoLevels=False, levels=(0, 255))
+        width = max(1.0, n / 40)
+        self.matrix_strip.setRect(QRectF(-1.5 * width, 0, width, n))
+        left = self.matrix.getAxis("left")
+        row_px = self.matrix.getViewBox().height() / n if n else 0
+        if n <= MAX_NAMED and row_px >= 11:      # names only when rows are tall enough to read them
+            label_rows(left, [self._short(int(self.ids[i])) for i in order], self.font(), max_width=200)
+            left.setStyle(showValues=True)
+        else:
+            left.setTicks([[]])
+        limit(self.matrix, (-1.5 * width, n), (0, n))
+        if fresh:
+            def fit(x0=-1.5 * width, n=n):
+                self.matrix.setRange(xRange=(x0, n), yRange=(0, n), padding=0)
+            fit()
+            QTimer.singleShot(0, fit)           # again once the page has its final size
+        self.bar.set_scale(cmap, 0, hi, "distance in the perspective (bright = alike)", lambda v: f"{v:.2f}")
+        self.bar.show()
+        self.status.setText(f"{n} songs, ordered so that songs alike in {self._items_text()} sit together: "
+                            "bright blocks are groups of similar songs. Hover for a pair; click to focus a song; "
+                            "Shift+click to send the pair to the decks.")
+
+    def _matrix_cell(self, scene_pos) -> tuple[int, int] | None:
+        if self._matrix is None or self._dims() != 0:
+            return None
+        p = self.matrix.getViewBox().mapSceneToView(scene_pos)
+        n = len(self._matrix[2])
+        i, j = int(np.floor(p.y())), int(np.floor(p.x()))
+        if 0 <= i < n and 0 <= j < n:
+            order = self._matrix[2]
+            return int(order[i]), int(order[j])
+        return None
+
+    def _on_matrix_hover(self, scene_pos) -> None:
+        cell = self._matrix_cell(scene_pos)
+        if cell is None:
+            QToolTip.hideText()
+            return
+        a, b = cell
+        d = self._matrix[1][a, b]
+        QToolTip.showText(QCursor.pos(), f"{self.state.label(int(self.ids[a]))}\n↔ {self.state.label(int(self.ids[b]))}"
+                          f"\ndistance {d:.2f}", self.matrix)
+
+    def _on_matrix_click(self, ev) -> None:
+        cell = self._matrix_cell(ev.scenePos())
+        if cell is None:
+            return
+        a, b = cell
+        if ev.modifiers() & Qt.KeyboardModifier.ShiftModifier:
+            self._to_decks([int(self.ids[a]), int(self.ids[b])] if a != b else [int(self.ids[a])])
+        elif ev.double():
+            self.state.request_seek(int(self.ids[a]))
+        else:
+            self.state.set_focus(int(self.ids[a]))

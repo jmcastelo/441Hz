@@ -376,6 +376,26 @@ def histograms_for(histograms: np.ndarray, hist_ids: Sequence[int], track_ids: S
         len(track_ids), histograms.shape[1])
 
 
+MAX_MATRIX = 1500      # songs: beyond this the distance matrix is not drawn (memory, ordering time)
+
+
+def distance_matrix(x: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """(distances (n, n), order): Euclidean distances between the perspective vectors, and an order of
+    the songs from hierarchical clustering (average linkage, optimal leaf order), so that groups of
+    similar songs sit next to each other and show as blocks."""
+    from scipy.cluster.hierarchy import leaves_list, linkage
+    from scipy.spatial.distance import pdist, squareform
+
+    n = len(x)
+    if n < 2 or x.shape[1] == 0:
+        return np.zeros((n, n)), np.arange(n)
+    condensed = pdist(x)
+    if not condensed.any():
+        return squareform(condensed), np.arange(n)
+    order = leaves_list(linkage(condensed, method="average", optimal_ordering=True))
+    return squareform(condensed), order
+
+
 def nearest(x: np.ndarray, i: int, k: int = 10) -> list[tuple[int, float]]:
     """The `k` rows closest to row `i` in the full perspective vectors: (row, distance)."""
     d = np.linalg.norm(x - x[i], axis=1)
@@ -384,5 +404,5 @@ def nearest(x: np.ndarray, i: int, k: int = 10) -> list[tuple[int, float]]:
     return [(int(j), float(d[j])) for j in order if np.isfinite(d[j])]
 
 
-__all__ = ["CAP", "Column", "DEFAULT_ITEMS", "GROUPINGS", "group_songs", "outline", "outline3d", "split_genres", "ITEMS", "ITEM_LABELS", "PRESETS", "SongMap", "arrow_group", "block_of", "histograms_for", "nearest",
+__all__ = ["CAP", "Column", "DEFAULT_ITEMS", "GROUPINGS", "group_songs", "outline", "outline3d", "split_genres", "ITEMS", "ITEM_LABELS", "PRESETS", "SongMap", "arrow_group", "block_of", "distance_matrix", "histograms_for", "nearest",
            "perspective_matrix", "song_map"]

@@ -82,6 +82,10 @@ class MainWindow(QMainWindow):
         self.docking.add("audition", "Audition", self.audition)
         self.map_panel = MapPanel(self.state, self.jobs)
         self.docking.add("map", "Map", self.map_panel)
+        self.maps: dict[str, MapPanel] = {"map": self.map_panel}
+        for key in Docking.saved_extras():
+            if key.startswith("map") and key[3:].isdigit():
+                self._new_map(key)
         self.state.deckRequested.connect(lambda *_: self.docking.show_beside_views("audition", below=True))
         self.state.newSelectionRequested.connect(lambda: self._new_selection(kind="manual"))
         surface = SpectrogramSurface()
@@ -152,6 +156,7 @@ class MainWindow(QMainWindow):
 
         view_menu = self.menuBar().addMenu("&View")
         view_menu.addAction("&New 3D view", self._new_view, QKeySequence("Ctrl+N"))
+        view_menu.addAction("New &map", self._new_map)
         panels = view_menu.addMenu("&Panels")
         panels.addAction(self.docking.docks["view1"].toggleViewAction())
         for action in self.docking.toggle_actions():
@@ -476,6 +481,26 @@ class MainWindow(QMainWindow):
             view._on_toolbar_space(self.state.embedding)
         return view
 
+    def _new_map(self, key: str | None = None) -> MapPanel:
+        """Another Map panel (View → New map), with its own settings; `key` recreates one from the last
+        session. Extra maps are deleted when closed."""
+        if key is None:
+            n = 2
+            while f"map{n}" in self.maps:
+                n += 1
+            key = f"map{n}"
+        panel = MapPanel(self.state, self.jobs, key=key)
+        dock = self.docking.add_extra(key, f"Map {key[3:]}", panel, beside="map")
+        self.maps[key] = panel
+        dock.closed.connect(lambda key=key: self._map_closed(key))
+        dock.toggleView(True)
+        return panel
+
+    def _map_closed(self, key: str) -> None:
+        panel = self.maps.pop(key, None)
+        if panel is not None:
+            panel.shutdown()      # stop a 3D canvas's draw scheduler before Qt deletes the widget
+
     def _view_closed(self, key: str) -> None:
         view = self.views.pop(key, None)
         if view is not None:
@@ -528,7 +553,9 @@ class MainWindow(QMainWindow):
         self.player.media.stop()
         for view in self.views.values():
             view.canvas.close()
-        self.map_panel.shutdown()
+        for panel in self.maps.values():
+            panel.shutdown()
+        self.maps.clear()
         # Let Qt tear the docks down now, in order, rather than Python's garbage collector at exit:
         # the panels are owned both by Python and by QtAds, and an unordered teardown can crash
         # ("shared QObject was deleted directly"). QtAds's own Python examples do the same.

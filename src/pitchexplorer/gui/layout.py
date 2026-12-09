@@ -82,6 +82,7 @@ class Docking:
         self.manager.setStyleSheet(self.manager.styleSheet() + _STYLE)
         self.docks: dict[str, ads.CDockWidget] = {}
         self.order: list[str] = []      # fixed panels, in layout order
+        self.extras: list[str] = []     # extra copies of panels (Map 2, …), deleted when closed
         self.views: list[str] = []      # 3D views, in creation order
         self.current = DEFAULT
         # Built-in layouts as window actions, so their shortcuts (Ctrl+1…) work anywhere.
@@ -114,6 +115,26 @@ class Docking:
             self.manager.addDockWidget(A.CenterDockWidgetArea, d)
         return d
 
+    def add_extra(self, key: str, title: str, widget: QWidget, beside: str) -> ads.CDockWidget:
+        """An extra copy of a panel (e.g. a second Map): beside the panel `beside`, deleted when closed,
+        recreated at start-up (`saved_extras`)."""
+        d = self._dock(key, title, widget)
+        d.setFeature(F.DockWidgetDeleteOnClose, True)
+        d.closed.connect(lambda key=key: self._forget(key))
+        self.extras.append(key)
+        first = self.docks.get(beside)
+        if first is not None and first.dockAreaWidget() is not None and not first.isClosed() \
+                and not first.isAutoHide():
+            self.manager.addDockWidget(A.RightDockWidgetArea, d, first.dockAreaWidget())
+        else:
+            self.manager.addDockWidget(A.RightDockWidgetArea, d)
+        return d
+
+    @staticmethod
+    def saved_extras() -> list[str]:
+        """The extra panels open when the last session ended (to recreate before `restore`)."""
+        return str_list(QSettings().value("docks_extras"))
+
     def _dock(self, key: str, title: str, widget: QWidget) -> ads.CDockWidget:
         d = ads.CDockWidget(self.manager, title)
         d.setObjectName(key)
@@ -141,6 +162,8 @@ class Docking:
         self.docks.pop(key, None)
         if key in self.views:
             self.views.remove(key)
+        if key in self.extras:
+            self.extras.remove(key)
 
     # --- built-in layouts -------------------------------------------------------------
 
@@ -314,6 +337,7 @@ class Docking:
     def save(self) -> None:
         s = QSettings()
         s.setValue("docks_views", self.views)
+        s.setValue("docks_extras", self.extras)
         s.setValue("docks_panels", self.order)
         s.setValue("docks", self.manager.saveState(STATE_VERSION))
         s.setValue("docks_layout", self.current)
@@ -324,7 +348,14 @@ class Docking:
     @staticmethod
     def saved_views() -> list[str]:
         """The 3D views open when the last session ended (to recreate before `restore`)."""
-        return [str(v) for v in (QSettings().value("docks_views") or []) if str(v).startswith(VIEW_PREFIX)]
+        return [v for v in str_list(QSettings().value("docks_views")) if v.startswith(VIEW_PREFIX)]
+
+
+def str_list(value) -> list[str]:
+    """A list of strings read from QSettings, which returns a one-item list as a plain string."""
+    if not value:
+        return []
+    return [value] if isinstance(value, str) else [str(v) for v in value]
 
 
 # Thinner splitters and a clearer focused tab than the QtAds default.
