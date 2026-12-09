@@ -242,6 +242,28 @@ The curve is normalised to [0, 1].
 **Sections.** Section boundaries are novelty peaks with prominence ≥ 0.12 and at least one
 section scale apart.
 
+**Per-frame values** (`features/frames.py`, used by the Timelines panel). The stored features are
+per beat. For a closer look, the song is decoded again and analysed per frame (about 43 frames a
+second) with the same feature code as the stored analysis (`features/extract.py: frame_groups`),
+so every measure has the same units. The variation measures (`*_var`, a spread *within* a beat)
+become a rolling standard deviation over a window of the song's median beat length. A space's
+fitted model (scaler, weights, PCA) then places every frame in the space, so components are
+available per frame too: averaged back over each beat, they match the stored per-beat coordinates
+(correlation above 0.97 on test songs). States and novelty stay per beat. About a second per song;
+the last six songs are kept in memory, nothing is stored.
+
+**Timelines of several songs** (`analysis/timeline.py`). Each song's values are drawn against a
+common axis: seconds, the percentage of the song, or the reference song's time. For the last, the
+song is aligned with the reference by DTW in the current space (see [Compare two songs](#13-across-songs));
+the alignment path, a list of matching (reference time, song time) pairs, maps song times to the
+reference by linear interpolation, and back for clicks. Outside the aligned stretch there is no
+value. *Rows* resamples every song on a grid of 1200 points along that axis. *Speed* is the
+distance between consecutive coordinates divided by the time between them; *smoothing* is a moving
+average over the given number of seconds.
+
+**Time as an axis** (`embedding/axes.py`): a segment's start time, or that time divided by the
+song's duration.
+
 ## 13. Across songs
 
 **Similar passages** (`analysis/neighbors.py`). A passage is **4 consecutive segments**; its

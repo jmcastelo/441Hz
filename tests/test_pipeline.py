@@ -513,3 +513,75 @@ def test_old_spaces_move_to_all_music(tmp_path):
     p = Project(data)
     assert sorted(f.name for f in p.space_dir().iterdir()) == ["all.json", "all.model.pkl", "all.npz"]
     assert not any(f.is_file() for f in root.iterdir())
+
+
+def test_frame_features_match_beats(project):
+    """Per-frame analysis uses the stored feature code: frames averaged per beat give the beat values,
+    and a space's model places frames close to where their beats are."""
+    from pitchexplorer.embedding.measures import space_matrix
+    from pitchexplorer.features.frames import analyse_file
+
+    emb = project.load_embedding("all")
+    tid = ids_by_label(project, emb)["low"]
+    ff = analyse_file(project.tracks()[tid].path, project.cfg, beat_seconds=0.5)
+    assert ff.n_frames == pytest.approx(ff.duration * ff.frame_rate, abs=2)
+    assert ff["mel_fine"].shape == (ff.n_frames, 128)
+    beats = project.store.load(tid, ("rms",))
+    starts = np.round(beats.times * ff.frame_rate).astype(int)
+    per_beat = np.add.reduceat(ff["rms"][:, 0], starts) / np.diff(np.append(starts, ff.n_frames))
+    assert np.allclose(per_beat, beats["rms"][:, 0], rtol=1e-3, atol=1e-6)
+
+    c = project.load_model("all").transform(np.nan_to_num(space_matrix(ff, emb.measures)))
+    rows = emb.rows(tid)
+    avg = np.array([c[a:b].mean(0) for a, b in zip(starts, np.append(starts[1:], ff.n_frames))])
+    assert np.corrcoef(avg[:, 0], emb.coords[rows][:, 0])[0, 1] > 0.9
+
+
+def test_timeline_series(project):
+    from pitchexplorer.analysis.timeline import SongContext, resample, smooth, song_series, track_keys
+    from pitchexplorer.features.frames import analyse_file
+
+    emb = project.load_embedding("all")
+    tid = ids_by_label(project, emb)["mixed"]
+    ctx = SongContext(tid, emb, lambda n: emb, lambda n: project.load_model(n), project.store)
+    n = emb.rows(tid).stop - emb.rows(tid).start
+    keys = [k for _, entries in track_keys([]) for _, k in entries]
+    kinds = {}
+    for key in keys:
+        s = song_series(key, ctx)
+        kinds[key] = s.kind
+        assert len(s.times) == len(s.values) and s.duration == pytest.approx(ctx.duration)
+        if key not in ("novelty",):
+            assert len(s.times) == n            # per beat: one value per segment
+    assert kinds["spectrogram"] == kinds["measure:harmony"] == "image"
+    assert kinds["states"] == "strip" and kinds["measure:loudness"] == kinds["pc:@:0"] == "curve"
+    assert song_series("measure:harmony", ctx).rows[0] == "C"
+
+    ctx.frames = analyse_file(project.tracks()[tid].path, project.cfg)
+    fine = song_series("pc:@:0", ctx, per_frame=True)
+    assert fine.per_frame and len(fine.values) == ctx.frames.n_frames > 5 * n
+    assert song_series("spectrogram", ctx, per_frame=True).values.shape[1] == 128
+
+    loud = song_series("measure:loudness", ctx)
+    smoothed = smooth(loud, 4.0)
+    assert np.diff(smoothed.values).std() < np.diff(loud.values).std()
+    # Resampling onto another time axis: halfway through the song, outside it nothing.
+    grid = np.array([0.0, 1.0, 2.0])
+    out = resample(loud, grid, np.array([ctx.duration / 2, np.nan, ctx.duration + 5]))
+    assert np.isfinite(out[0]) and np.isnan(out[1]) and np.isnan(out[2])
+    strip = resample(song_series("states", ctx), grid, np.array([1.0, np.nan, -1.0]))
+    assert strip[0] >= -1 and strip[1] == strip[2] == -2
+
+
+def test_time_axis(project):
+    from pitchexplorer.embedding.axes import AxisSource, values
+
+    emb = project.load_embedding("all")
+    secs = values(AxisSource.time(), lambda n: emb, emb)
+    frac = values(AxisSource.time(fraction=True), lambda n: emb, emb)
+    assert np.array_equal(secs, emb.times)
+    for tid in emb.track_ids:
+        f = frac[emb.rows(int(tid))]
+        assert f[0] == 0 and 0.9 < f[-1] < 1 and np.all(np.diff(f) > 0)
+    for s in (AxisSource.time(), AxisSource.time(fraction=True)):
+        assert AxisSource.from_key(s.key()) == s

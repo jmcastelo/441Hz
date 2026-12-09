@@ -24,6 +24,7 @@ from .player import Player
 from .across_panel import AcrossPanel
 from .song_panel import SongPanel
 from .states_panel import StatesPanel
+from .timelines_panel import TimelinesPanel
 from .space_view import SpaceView
 from .spectrogram3d import SpectrogramSurface
 from .state import AppState
@@ -61,13 +62,14 @@ class MainWindow(QMainWindow):
         self.docking.add("library", "Songs", LibraryPanel(self.state))
         self.docking.add("across", "Across songs", AcrossPanel(self.state))
         self.docking.add("components", "Components", ComponentsPanel(self.state))
-        song_panel = SongPanel(self.state)
-        self.docking.add("song", "Song", song_panel)
+        self.docking.add("song", "Song", SongPanel(self.state))
+        timelines = TimelinesPanel(self.state)
+        self.docking.add("timelines", "Timelines", timelines)
         self.docking.add("states", "States", StatesPanel(self.state))
         surface = SpectrogramSurface()
-        surface_dock = self.docking.add("surface", "Spectrogram 3D", surface)
-        song_panel.attach_surface(surface, lambda: self.docking.show_beside_views("surface"))
-        surface_dock.visibilityChanged.connect(lambda visible: visible and song_panel.feed_surface())
+        surface_dock = self.docking.add("surface", "3D surface", surface)
+        timelines.attach_surface(surface, lambda: self.docking.show_beside_views("surface"))
+        surface_dock.visibilityChanged.connect(lambda visible: visible and timelines.feed_surface())
         self.docking.manager.focusedDockWidgetChanged.connect(self._on_focus)
         self.state.axisRequested.connect(lambda axis, key: self.active_view and self.active_view.set_axis(axis, key))
         line = QFrame()
@@ -499,6 +501,7 @@ class MainWindow(QMainWindow):
                 event.ignore()
                 return
         self.jobs.shutdown()
+        self.state.frames.shutdown()
         self.docking.save()
         s = QSettings()
         s.setValue("geometry", self.saveGeometry())

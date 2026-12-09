@@ -23,5 +23,5 @@ across the library, the structure inside a song, songs made of the same sounds.
 3. **States.** The library's beats are grouped into a vocabulary of typical sounds, so songs become
    sequences of states that can be compared.
 4. **Views.** A 3D view of the space with song trajectories and the library as a cloud; inside one
-   song (self-similarity, sections, spectrogram); across songs (similar passages, aligned
+   song (self-similarity, sections, timelines of any measure per beat or per frame); across songs (similar passages, aligned
    comparison of two songs, similar songs); and the states of the whole library.

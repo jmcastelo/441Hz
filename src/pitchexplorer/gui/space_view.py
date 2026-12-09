@@ -61,7 +61,7 @@ def state_palette(n: int) -> np.ndarray:
 
 def _caption(src: AxisSource, mixed_spaces: bool) -> str:
     """3D axis label: 'PC2', or 'harmony PC1' when axes come from several spaces."""
-    if src.kind == "measure" or not mixed_spaces:
+    if src.kind in ("measure", "time") or not mixed_spaces:
         return src.short()
     return f"{src.space} {src.short()}"
 
@@ -348,6 +348,8 @@ class SpaceView(QWidget):
         bold.setBold(True)
         entries: list[tuple[str, str | None]] = [("Measures", None)]
         entries += [(MEASURES[s].label, AxisSource.of_measure(s).key()) for s in SCALARS]
+        entries += [("Time", None), ("Time (s)", AxisSource.time().key()),
+                    ("Time (fraction of song)", AxisSource.time(fraction=True).key())]
         for name in self.state.space_names():
             try:
                 emb = self.state.get_embedding(name)
@@ -405,6 +407,11 @@ class SpaceView(QWidget):
             AxisSource.of_measure("loudness").key()]
         presets["Harmony PC1–3"] = [AxisSource.pc("harmony", k).key() for k in range(3)]
         presets["Timbre PC1–3"] = [AxisSource.pc("timbre", k).key() for k in range(3)]
+        presets[f"Time · PC1 · PC2 of '{base.name}' (songs as ribbons)"] = [
+            AxisSource.time(fraction=True).key(), AxisSource.pc(base.name, 0).key(), AxisSource.pc(base.name, 1).key()]
+        presets["Time · loudness · brightness"] = [
+            AxisSource.time(fraction=True).key(), AxisSource.of_measure("loudness").key(),
+            AxisSource.of_measure("brightness").key()]
         return presets
 
     def _fill_presets(self) -> None:
@@ -649,8 +656,8 @@ class SpaceView(QWidget):
     def _rebuild_axes(self) -> None:
         self.axes.clear()
         length = 4.0
-        mixed = len({s.space for s in self._sources if s.kind != "measure"}) > 1 or \
-            any(s.kind == "measure" for s in self._sources)
+        mixed = len({s.space for s in self._sources if s.kind in ("pc", "umap")}) > 1 or \
+            any(s.kind in ("measure", "time") for s in self._sources)
         for i, src in enumerate(self._sources):
             end = np.zeros(3, np.float32)
             end[i] = length

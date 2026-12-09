@@ -15,6 +15,7 @@ This guide walks through the window. [How it works](how-it-works.md) explains wh
 - [Songs](#songs)
 - [Components](#components)
 - [Song](#song)
+- [Timelines](#timelines)
 - [Across songs](#across-songs)
 - [States](#states)
 - [The player](#the-player)
@@ -78,7 +79,7 @@ states and similarity searches, and drawn in grey.
 ## The window
 
 The window is made of panels: one or more **3D views**, Songs, Components, Song, Across songs,
-States and Spectrogram 3D. All of them can be arranged freely:
+Timelines, States and 3D surface. All of them can be arranged freely:
 
 - drag a panel by its tab to another side of the window or onto another panel; drop targets
   appear while you drag;
@@ -95,7 +96,7 @@ Layouts put the 3D views in the middle, side by side; panels a layout does not m
 |---|---|---|---|
 | Explore (default) | Ctrl+1 | 3D view, Songs | everything else |
 | 3D only | Ctrl+2 | 3D view | all panels |
-| Inside a song | Ctrl+3 | 3D view, Songs, Song | the rest |
+| Inside a song | Ctrl+3 | 3D view, Songs, Timelines and Song (tabs) | the rest |
 | Across songs | Ctrl+4 | 3D view, Songs, Across songs | the rest |
 | Sound states | Ctrl+5 | 3D view, Songs, States | the rest |
 | Everything | Ctrl+6 | all panels | none |
@@ -140,10 +141,14 @@ X, Y and Z can each show anything that describes every segment:
 - a **component** of any space (`all · PC1 · noisiness (17%)`: space, component, what it mostly
   follows, share of the variation it explains);
 - a **UMAP axis** of a space fitted with UMAP (see [UMAP](#umap-views));
-- a single **measure**: loudness, brightness, noisiness, rhythmic activity, and their variations.
+- a single **measure**: loudness, brightness, noisiness, rhythmic activity, and their variations;
+- **time**: seconds, or the fraction of the song (0 at its start, 1 at its end, so songs of
+  different lengths line up).
 
 So you can look at the harmony space's first component against loudness and brightness, for
-example. **Presets** offers common choices. When all three axes are components of one space they
+example. With time on one axis a song becomes a ribbon running along it: *Time · PC1 · PC2* shows
+how a song moves through the space from start to end, *Time · loudness · brightness* its dynamics.
+**Presets** offers these and other common choices. When all three axes are components of one space they
 share one scale, so the picture keeps their true proportions; otherwise each axis is scaled on its
 own.
 
@@ -250,15 +255,54 @@ The playing song (or, when nothing plays, the first selected one), seen from ins
 - **Self-similarity matrix** (left): both axes are time; a bright point at (x, y) means the
   moments x and y sound alike. Repeated sections show as bright squares and diagonal stripes
   parallel to the main diagonal.
-- **Spectrogram**: frequency content over time. By default from the stored analysis (one column
-  per beat, instant); **Detailed spectrogram** decodes the audio for full resolution.
-  **3D surface** opens it as a landscape you can orbit, in the *Spectrogram 3D* panel, following
-  the playhead.
 - **State strip**: the sound state of every moment, in the state colours.
 - **Novelty**: how much the sound changes around each moment. Its peaks, marked by dashed orange
   lines across all strips, are the boundaries between sections. **Section scale** (default 10 s)
   sets how long a passage must be to count as a section: smaller finds more, shorter sections.
 - Every view follows the playhead; **click** anywhere to play from that moment.
+
+The spectrogram and every other measure over time are in [Timelines](#timelines).
+
+## Timelines
+
+Measures, components and states against time, on one time axis with the playhead. **Click**
+anywhere to play from that moment; scroll over a track to zoom in time, drag to move.
+
+**One song, several tracks** (the playing song, or the first one picked in the Songs panel).
+Tracks are stacked under each other:
+
+- curves: the eight single measures, components of any space, **novelty** (as in the Song panel)
+  and **speed** (how fast the song moves through the current space);
+- images: the **spectrogram** (level per frequency band), **harmony** (one row per pitch class,
+  C to B), **timbre** and **spectral shape**;
+- the **sound states** strip.
+
+**Add track** adds one; drag tracks in the list to reorder them; **Remove** or Delete takes one
+away. **Preset** puts in a ready arrangement (*Song*: spectrogram, states, novelty; *Dynamics*;
+*Variation*; *Harmony*; *Timbre*; *Components*); **Save…** keeps the current one under a name.
+Tracks marked "current space" follow the toolbar's space.
+
+**One track, several songs** compares the songs picked in the Songs panel (up to 12; the playing
+one comes first and is the *reference*):
+
+- **Display**: *Overlay* draws one curve per song, in the song colours; *Rows* stacks the songs as
+  rows of an image (states are always shown as rows).
+- **Time**: *Seconds*; *% of each song*, so beginnings and endings line up; or *Aligned to the
+  reference*: every song's time is mapped onto the reference song's by the same alignment as
+  [Compare two songs](#compare-two-songs), so matching moments line up, e.g. the choruses of two
+  versions of a song. Where a song has no counterpart, its row is left empty.
+- Clicking a row plays that song at the matching moment.
+
+**Resolution**: *Per beat* uses the stored values (one per beat, instant). *Per frame* gives about
+43 values a second: the song's audio is analysed again in the background (about a second per
+song; "analysing the audio…" shows meanwhile). Spectrograms then show 128 bands instead of 64.
+States and novelty stay per beat.
+
+**Smoothing** averages over the given number of seconds. **Follow playhead** keeps a window of
+the chosen width centred on the playhead.
+
+**3D surface** shows the first image track (default: the spectrogram) as a landscape you can
+orbit, in the *3D surface* panel, following the playhead.
 
 ## Across songs
 

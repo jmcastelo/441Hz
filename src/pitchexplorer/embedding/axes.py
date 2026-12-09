@@ -1,7 +1,7 @@
 """Display axes: each of X, Y, Z can come from any source describing the same segments.
 
-Sources: a scalar measure (loudness, brightness, ...), a principal component of any space, or a
-UMAP axis of any space. All spaces fitted on the same tracks have the same rows, so mixing
+Sources: a scalar measure (loudness, brightness, ...), a principal component of any space, a
+UMAP axis of any space, or time (seconds, or the fraction of the song: 0 at its start, 1 at its end). All spaces fitted on the same tracks have the same rows, so mixing
 sources keeps every trajectory consistent ("aligned" embeddings, see Embedding.aligned_with).
 
 Scaling: when all three axes are components of one space, they share one scale, so the picture
@@ -23,9 +23,9 @@ from .model import Embedding
 
 @dataclass(frozen=True)
 class AxisSource:
-    kind: str           # "measure", "pc" or "umap"
+    kind: str           # "measure", "pc", "umap" or "time"
     space: str = ""     # for "pc" and "umap"
-    index: int = 0      # component (0-based) or UMAP axis
+    index: int = 0      # component (0-based), UMAP axis, or time unit (0 = seconds, 1 = fraction)
     measure: str = ""   # for "measure"
 
     @classmethod
@@ -35,6 +35,10 @@ class AxisSource:
     @classmethod
     def umap(cls, space: str, index: int) -> AxisSource:
         return cls("umap", space=space, index=index)
+
+    @classmethod
+    def time(cls, fraction: bool = False) -> AxisSource:
+        return cls("time", index=int(fraction))
 
     @classmethod
     def of_measure(cls, name: str) -> AxisSource:
@@ -50,6 +54,8 @@ class AxisSource:
         try:
             if parts[0] == "measure" and parts[1] in MEASURES:
                 return cls.of_measure(parts[1])
+            if parts[0] == "time":
+                return cls.time(parts[2] == "1")
             if parts[0] in ("pc", "umap"):
                 return cls(parts[0], space=parts[1], index=int(parts[2]))
         except (IndexError, ValueError):
@@ -60,12 +66,14 @@ class AxisSource:
         """Axis caption: 'PC2', 'UMAP 1', 'Loudness (dB)'."""
         if self.kind == "measure":
             return MEASURES[self.measure].label
+        if self.kind == "time":
+            return "Time (fraction of song)" if self.index else "Time (s)"
         return f"PC{self.index + 1}" if self.kind == "pc" else f"UMAP {self.index + 1}"
 
 
 def describe(source: AxisSource, emb: Embedding | None) -> str:
     """Readable description, e.g. 'PC2 · loudness (11%)' for a component of `emb`."""
-    if source.kind == "measure":
+    if source.kind in ("measure", "time"):
         return source.short()
     if source.kind == "umap" or emb is None:
         return source.short()
@@ -80,6 +88,8 @@ def values(source: AxisSource, get: Callable[[str], Embedding], base: Embedding)
     """
     if source.kind == "measure":
         return base.scalar(source.measure)
+    if source.kind == "time":
+        return base.times / song_durations(base) if source.index else base.times
     emb = base if source.space == base.name else get(source.space)
     if not emb.aligned_with(base):
         raise ValueError(f"space '{source.space}' is out of date (different tracks); update the library")
@@ -88,6 +98,13 @@ def values(source: AxisSource, get: Callable[[str], Embedding], base: Embedding)
     if emb.umap is None:
         raise ValueError(f"space '{source.space}' has no UMAP projection")
     return emb.umap[:, source.index]
+
+
+def song_durations(emb: Embedding) -> np.ndarray:
+    """(N,) the duration of the song each segment belongs to."""
+    last = emb.offsets[1:] - 1
+    ends = emb.times[last] + emb.durations[last]
+    return np.repeat(np.maximum(ends, 1e-6), np.diff(emb.offsets)).astype(np.float32)
 
 
 def _robust(v: np.ndarray) -> tuple[float, float]:

@@ -1,0 +1,220 @@
+"""One song's values over time, for the Timelines panel.
+
+A *track* is named by a key:
+
+    measure:<name>     any measure: a scalar one is a curve, a vector one (spectrum, harmony,
+                       timbre) an image with one row per column
+    spectrogram        the level per mel band in dB (an image; finer bands per frame)
+    pc:<space>:<k>     component k of a space ("@" = the current space)
+    states             the sound states of the current space (a colour strip)
+    novelty            how much the sound changes around each moment (current space)
+    speed              how fast the song moves through the current space
+
+Values come per beat (the stored features and spaces: instant) or per frame (about 43 a second,
+from `features.frames`, analysed when needed). States and novelty are per beat only.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from dataclasses import dataclass, field
+
+import numpy as np
+from scipy.ndimage import uniform_filter1d
+
+from ..embedding.measures import MEASURES, SCALARS, measure_values, space_matrix
+from ..embedding.model import Embedding, EmbeddingModel
+from ..features.frames import FrameFeatures
+from ..features.store import FeatureStore
+from .similarity import novelty, pool, self_similarity
+
+PITCH_CLASSES = ["C", "C♯", "D", "E♭", "E", "F", "F♯", "G", "A♭", "A", "B♭", "B"]
+NOVELTY_SECONDS = 10.0
+MAX_NOVELTY_SEGMENTS = 2000
+
+
+@dataclass
+class Series:
+    kind: str                       # "curve", "image" or "strip"
+    times: np.ndarray               # (n,) start time of each value, seconds
+    values: np.ndarray              # curve (n,), image (n, d), strip (n,) state numbers (-1 = silent)
+    duration: float                 # song duration, seconds
+    label: str
+    rows: list[str] | None = None   # image: label of each row (bottom to top)
+    unit: str = ""
+    per_frame: bool = False
+
+
+@dataclass
+class SongContext:
+    """What a song's tracks are computed from."""
+    track_id: int
+    emb: Embedding                                  # the current space
+    get: Callable[[str], Embedding]                 # any space of the selection, by name
+    model: Callable[[str], EmbeddingModel]          # its fitted model (for per-frame components)
+    store: FeatureStore
+    frames: FrameFeatures | None = None             # per-frame analysis, when available
+    _cache: dict = field(default_factory=dict)
+
+    @property
+    def rows(self) -> slice:
+        return self.emb.rows(self.track_id)
+
+    @property
+    def beat_times(self) -> np.ndarray:
+        return self.emb.times[self.rows]
+
+    @property
+    def duration(self) -> float:
+        r = self.rows
+        return float(self.emb.times[r][-1] + self.emb.durations[r][-1])
+
+    def beat_seconds(self) -> float:
+        return float(np.median(self.emb.durations[self.rows]))
+
+    def coords(self, space: str, per_frame: bool) -> tuple[np.ndarray, np.ndarray]:
+        """(times, coordinates) of the song in a space."""
+        key = (space, per_frame)
+        if key not in self._cache:
+            if per_frame:
+                model = self.model(space)
+                x = np.nan_to_num(space_matrix(self.frames, model.measures))
+                self._cache[key] = (self.frames.times, model.transform(x))
+            else:
+                emb = self.emb if space == self.emb.name else self.get(space)
+                self._cache[key] = (emb.times[emb.rows(self.track_id)], emb.coords[emb.rows(self.track_id)])
+        return self._cache[key]
+
+
+BEAT_ONLY = ("states", "novelty")
+
+
+def needs_frames(key: str) -> bool:
+    """Whether a track can use the per-frame analysis (states and novelty are per beat only)."""
+    return key not in BEAT_ONLY
+
+
+def track_label(key: str, emb: Embedding | None = None) -> str:
+    kind, _, rest = key.partition(":")
+    if kind == "measure":
+        return MEASURES[rest].label if rest in MEASURES else rest
+    if kind == "pc":
+        space, _, k = rest.rpartition(":")
+        space = emb.name if space == "@" and emb is not None else space
+        return f"{space} PC{int(k) + 1}"
+    return {"spectrogram": "Spectrogram", "states": "Sound states", "novelty": "Novelty",
+            "speed": "Speed"}.get(key, key)
+
+
+def track_keys(spaces: list[str], n_components: int = 4) -> list[tuple[str, list[tuple[str, str]]]]:
+    """Every track that can be added, grouped: [(group, [(label, key), ...]), ...]."""
+    groups = [
+        ("Sound", [("Spectrogram", "spectrogram")] +
+         [(MEASURES[m].label, f"measure:{m}") for m in ("spectrum", "harmony", "timbre")]),
+        ("Dynamics and texture", [(MEASURES[s].label, f"measure:{s}") for s in SCALARS]),
+        ("Current space", [(f"PC{k + 1}", f"pc:@:{k}") for k in range(n_components)] +
+         [("Sound states", "states"), ("Novelty", "novelty"), ("Speed", "speed")]),
+    ]
+    for space in spaces:
+        groups.append((f"Space '{space}'", [(f"PC{k + 1}", f"pc:{space}:{k}") for k in range(n_components)]))
+    return groups
+
+
+def song_series(key: str, ctx: SongContext, per_frame: bool = False) -> Series:
+    """The values of one track for one song. Per frame only if `ctx.frames` is set."""
+    per_frame = per_frame and ctx.frames is not None
+    kind, _, rest = key.partition(":")
+    label = track_label(key, ctx.emb)
+    if kind == "measure" or key == "spectrogram":
+        name = rest if kind == "measure" else "mel"
+        if per_frame:
+            src, times = ctx.frames, ctx.frames.times
+            if key == "spectrogram" and "mel_fine" in src.groups:
+                name = "mel_fine"
+        else:
+            src = ctx.store.load(ctx.track_id, (MEASURES[name].source if name in MEASURES else name,
+                                                "rms"))
+            times = ctx.beat_times
+        if key == "spectrogram":
+            values = src[name].astype(np.float32)
+            return Series("image", times, values, ctx.duration, label, rows=_band_labels(values.shape[1]),
+                          unit="dB", per_frame=per_frame)
+        values = measure_values(src, name)
+        if MEASURES[name].scalar:
+            return Series("curve", times, values[:, 0], ctx.duration, label, per_frame=per_frame)
+        rows = PITCH_CLASSES if name == "harmony" else [f"{name} {i + 1}" for i in range(values.shape[1])]
+        return Series("image", times, values, ctx.duration, label, rows=rows, per_frame=per_frame)
+    if kind == "pc":
+        space, _, k = rest.rpartition(":")
+        space = ctx.emb.name if space == "@" else space
+        times, c = ctx.coords(space, per_frame)
+        return Series("curve", times, c[:, int(k)], ctx.duration, label, per_frame=per_frame)
+    if key == "states":
+        emb = ctx.emb
+        states = emb.states[ctx.rows] if emb.states is not None else np.full(len(ctx.beat_times), -1)
+        return Series("strip", ctx.beat_times, states.astype(np.int32), ctx.duration, label)
+    if key == "novelty":
+        times, c = ctx.coords(ctx.emb.name, False)
+        return Series("curve", *song_novelty(c, times), ctx.duration, label)
+    if key == "speed":
+        times, c = ctx.coords(ctx.emb.name, per_frame)
+        return Series("curve", times, song_speed(c, times), ctx.duration, label, unit="/s", per_frame=per_frame)
+    raise KeyError(key)
+
+
+def song_novelty(coords: np.ndarray, times: np.ndarray, kernel_seconds: float = NOVELTY_SECONDS
+                 ) -> tuple[np.ndarray, np.ndarray]:
+    """(times, novelty) as in the Song panel: self-similarity, then a checkerboard kernel."""
+    x, t = pool(coords.astype(np.float64), times, MAX_NOVELTY_SEGMENTS)
+    seg = float(np.median(np.diff(t))) if len(t) > 1 else 1.0
+    k = max(4, int(round(kernel_seconds / max(seg, 1e-3))) // 2 * 2)
+    return t, novelty(self_similarity(x), kernel_size=k)
+
+
+def song_speed(coords: np.ndarray, times: np.ndarray) -> np.ndarray:
+    """Distance moved in the space per second, at each step (the first repeats the second)."""
+    if len(coords) < 2:
+        return np.zeros(len(coords), np.float32)
+    v = np.linalg.norm(np.diff(coords, axis=0), axis=1) / np.maximum(np.diff(times), 1e-3)
+    return np.concatenate([v[:1], v]).astype(np.float32)
+
+
+def smooth(series: Series, seconds: float) -> Series:
+    """Moving average over about `seconds` (curves and images; strips are left as they are)."""
+    if seconds <= 0 or series.kind == "strip" or len(series.times) < 3:
+        return series
+    step = float(np.median(np.diff(series.times)))
+    size = int(round(seconds / max(step, 1e-3)))
+    if size < 2:
+        return series
+    values = np.nan_to_num(series.values.astype(np.float64))
+    out = uniform_filter1d(values, size, axis=0, mode="nearest").astype(np.float32)
+    return Series(series.kind, series.times, out, series.duration, series.label, series.rows, series.unit,
+                  series.per_frame)
+
+
+def _band_labels(n: int, fmin: float = 30.0, fmax: float = 11000.0) -> list[str]:
+    import librosa
+
+    freqs = librosa.mel_frequencies(n + 2, fmin=fmin, fmax=fmax)[1:-1]
+    return [f"{f / 1000:.1f} kHz" if f >= 1000 else f"{f:.0f} Hz" for f in freqs]
+
+
+# --- several songs on one time axis ------------------------------------------------------
+
+def resample(series: Series, grid: np.ndarray, song_times: np.ndarray) -> np.ndarray:
+    """Values at `song_times` (seconds in this song; NaN = none), e.g. a common grid mapped back
+    into the song. Curves are interpolated, strips and images take the value in force."""
+    ok = np.isfinite(song_times) & (song_times >= 0) & (song_times <= series.duration)
+    if series.kind == "curve":
+        out = np.full(len(grid), np.nan, np.float32)
+        out[ok] = np.interp(song_times[ok], series.times, series.values)
+        return out
+    idx = np.clip(np.searchsorted(series.times, song_times[ok], side="right") - 1, 0, len(series.times) - 1)
+    if series.kind == "strip":
+        out = np.full(len(grid), -2, np.int32)           # -2: outside the song
+        out[ok] = series.values[idx]
+        return out
+    out = np.full((len(grid), series.values.shape[1]), np.nan, np.float32)
+    out[ok] = series.values[idx]
+    return out

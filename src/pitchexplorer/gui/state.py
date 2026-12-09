@@ -36,6 +36,10 @@ class AppState(QObject):
         self.markers: tuple[int, list[int]] | None = None
         self._colors: dict[int, QColor] = {}
         self._spaces: dict[str, Embedding] = {}
+        self._models: dict[str, object] = {}
+        from .frames import FrameCache
+
+        self.frames = FrameCache(project, self)   # per-frame analyses of songs, shared by panels
         self._state_info: dict = {}
 
     # --- spaces -----------------------------------------------------------------------
@@ -57,9 +61,16 @@ class AppState(QObject):
             self._spaces[name] = self.project.load_embedding(name, self.sel)
         return self._spaces[name]
 
+    def get_model(self, name: str):
+        """A space's fitted model (to place per-frame values in it), loaded once."""
+        if name not in self._models:
+            self._models[name] = self.project.load_model(name, self.sel)
+        return self._models[name]
+
     def invalidate(self) -> None:
         """Forget loaded spaces (after a job refitted or deleted them, or the selection changed)."""
         self._spaces.clear()
+        self._models.clear()
         self._state_info: dict = {}
 
     def state_info(self, emb: Embedding | None = None):

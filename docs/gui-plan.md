@@ -277,7 +277,7 @@ not built yet.
 profiles). Simpler to build, but songs in several libraries are analysed several times, nothing
 can be compared across them, and nothing is gained, since fits are per selection in both designs.
 
-### M10 – Time
+### M10 – Time (done)
 Time is so far only an implicit order along trajectories. Plots against time make it explicit.
 - **Timelines** panel, with a shared time axis that follows the playhead (click to play):
   - *One song, several measures*: stacked tracks, each one a scalar measure (curve), a component of
@@ -295,6 +295,25 @@ Time is so far only an implicit order along trajectories. Plots against time mak
   can show, e.g., time × PC1 × PC2 (a song as a ribbon) or time × loudness × brightness.
 - The 3D surface generalises to any vector measure over time (spectrum, harmony, timbre).
 - The Song panel keeps self-similarity, novelty and sections; its strips become a Timelines preset.
+
+**As built.**
+- **Spike** (done first): a per-frame analysis of one song (`features/frames.py`) reuses the
+  extraction code (`extract.frame_groups`, split out of `extract_features`), takes 0.3–0.7 s per
+  song, and a space's fitted model transforms the frames directly (`*_var` as a rolling std over
+  one beat). Frame coordinates averaged per beat correlate 0.97–0.99 with the stored ones, so
+  components per frame are sound; M11's meters get them for free.
+- `gui/frames.py`: `FrameCache` on `AppState.frames` (two worker threads, last six songs kept,
+  `ready(track_id)`), plus `AppState.get_model`. Shut down in `closeEvent`.
+- `analysis/timeline.py`: track keys (`measure:…`, `spectrogram`, `pc:<space|@>:k`, `states`,
+  `novelty`, `speed`), `song_series` → `Series` (curve / image / strip), `smooth`, `resample`.
+- `gui/timelines_panel.py`: the two modes; presets built in and saved (`timelines/presets/…`);
+  aligned time through `analysis.align` in a background thread, cached per (space, reference, song).
+- The spectrogram, its detailed (per-frame) version and the 3D surface button moved from the Song
+  panel to Timelines; the *Spectrogram 3D* panel is now *3D surface* and shows any vector measure.
+- Time is an axis source (`AxisSource.time`, seconds or fraction of the song), with two presets.
+- Layouts: Timelines in front of Song in *Inside a song*. Panels newer than a saved arrangement
+  (`docks_panels`) are docked and then pinned to the bottom after restoring it (pinning a panel
+  that QtAds left floating deletes it).
 
 ### M11 – Meters
 The measures at the playing instant, in the spirit of an amplifier's VU meters.

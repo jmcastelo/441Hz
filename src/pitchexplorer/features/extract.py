@@ -98,11 +98,13 @@ _STD_SCALES = {
 }
 
 
-def extract_features(signal: np.ndarray, cfg: FeatureConfig) -> TrackFeatures:
-    sr, hop = cfg.sample_rate, cfg.hop_length
-    frame_rate = sr / hop
-    duration = len(signal) / sr
+def frame_groups(signal: np.ndarray, cfg: FeatureConfig, fine_mels: int = 0
+                 ) -> tuple[dict[str, np.ndarray], np.ndarray]:
+    """Frame-level feature groups {name: (d, n_frames)} and the onset envelope.
 
+    With `fine_mels`, also "mel_fine": a log-mel spectrum with that many bands, for display.
+    """
+    sr, hop = cfg.sample_rate, cfg.hop_length
     stft = librosa.stft(signal, n_fft=cfg.n_fft, hop_length=hop)
     magnitude = np.abs(stft)
     power = magnitude ** 2
@@ -125,9 +127,22 @@ def extract_features(signal: np.ndarray, cfg: FeatureConfig) -> TrackFeatures:
     onset_env = librosa.onset.onset_strength(S=log_mel, sr=sr)
     frames["onset"] = onset_env[np.newaxis, :]
 
+    if fine_mels:
+        fine = librosa.feature.melspectrogram(S=power, sr=sr, n_mels=fine_mels, fmin=cfg.fmin, fmax=cfg.fmax)
+        frames["mel_fine"] = np.maximum(librosa.power_to_db(fine, ref=1.0, amin=1e-10, top_db=None), -100.0)
+
     n_frames = log_mel.shape[1]
     for name, value in frames.items():  # guard against off-by-one frame counts
         frames[name] = value[:, :n_frames]
+    return frames, onset_env[:n_frames]
+
+
+def extract_features(signal: np.ndarray, cfg: FeatureConfig) -> TrackFeatures:
+    sr, hop = cfg.sample_rate, cfg.hop_length
+    frame_rate = sr / hop
+    duration = len(signal) / sr
+    frames, onset_env = frame_groups(signal, cfg)
+    n_frames = frames["mel"].shape[1]
 
     tempo, beat_frames = 0.0, None
     if cfg.segmentation == "beats":

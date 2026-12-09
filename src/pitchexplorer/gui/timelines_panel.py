@@ -1,0 +1,696 @@
+"""Timelines: measures, components and states against time, sharing one time axis with the playhead.
+
+Two modes:
+- *One song, several tracks*: stacked tracks (curves, images, the state strip) for the playing
+  song (or the first one picked in the song list). Tracks are added from a menu, reordered by
+  dragging in the list, removed with Delete; arrangements are kept as presets.
+- *One track, several songs*: the picked songs overlaid as curves (in their colours) or stacked as
+  rows of an image. Time in seconds, as a percentage of each song, or aligned to a reference song
+  (dynamic time warping in the current space, as in Compare two songs), to compare versions at
+  matching moments.
+
+Resolution: per beat (stored, instant) or per frame (about 43 values a second, from an analysis of
+the audio made in the background; see `gui/frames.py`). Clicking anywhere plays from that moment.
+"""
+
+from __future__ import annotations
+
+import threading
+
+import numpy as np
+import pyqtgraph as pg
+from PySide6.QtCore import QObject, QSettings, Qt, Signal
+from PySide6.QtGui import QKeySequence, QShortcut
+from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDoubleSpinBox, QHBoxLayout,
+                               QInputDialog, QLabel, QListWidget, QListWidgetItem, QMenu, QPushButton,
+                               QSizePolicy, QSpinBox, QSplitter, QToolButton, QVBoxLayout, QWidget)
+
+from ..analysis.align import Alignment, align
+from ..analysis.similarity import time_grid
+from ..analysis.timeline import (Series, SongContext, needs_frames, resample, smooth, song_series,
+                                 track_keys, track_label)
+from ..embedding.measures import MEASURES, SCALARS
+from .flow_layout import FlowLayout, pair
+from .space_view import SILENT_RGBA, state_palette
+from .state import AppState
+
+BG = "#121216"
+PLAYHEAD = pg.mkPen("#ffffff", width=1.5)
+MAX_SONGS = 12          # in "several songs" mode
+MAX_COLUMNS = 4000      # time resolution of images
+GRID = 1200             # common time grid of the "rows" display
+LABEL_WIDTH = 110       # column of track names
+
+PRESETS: dict[str, list[str]] = {
+    "Song": ["spectrogram", "states", "novelty"],
+    "Dynamics": [f"measure:{s}" for s in ("loudness", "brightness", "noisiness", "onset")],
+    "Variation": [f"measure:{s}" for s in ("loudness_var", "brightness_var", "noisiness_var", "onset_var")],
+    "Harmony": ["measure:harmony", "pc:harmony:0", "pc:harmony:1"],
+    "Timbre": ["measure:timbre", "pc:timbre:0", "pc:timbre:1"],
+    "Components": ["pc:@:0", "pc:@:1", "pc:@:2", "pc:@:3", "states"],
+}
+COLORMAPS = {"spectrogram": "magma", "measure:spectrum": "magma"}
+
+
+def _fmt_time(seconds: float) -> str:
+    m, s = divmod(int(seconds), 60)
+    return f"{m}:{s:02d}"
+
+
+class _Aligner(QObject):
+    """Aligns songs with a reference in a background thread."""
+    done = Signal(object, object)   # key, Alignment or Exception
+
+    def run(self, key, fn) -> None:
+        def work():
+            try:
+                self.done.emit(key, fn())
+            except Exception as exc:  # noqa: BLE001 - shown as a status text
+                self.done.emit(key, exc)
+
+        threading.Thread(target=work, daemon=True).start()
+
+
+class TimelinesPanel(QWidget):
+    def __init__(self, state: AppState, parent=None):
+        super().__init__(parent)
+        self.state = state
+        self.track = -1                       # one-song mode: the song shown
+        self.duration = 0.0                   # length of the time axis (s, or 100 for percentages)
+        self.images: list = []
+        self.songs: list[int] = []            # several-songs mode: the songs shown, reference first
+        self.plots: list[pg.PlotItem] = []
+        self.playheads: list[pg.InfiniteLine] = []
+        self._rows: list[int] = []            # several songs, rows display: track id of each row
+        self._x_of: dict[int, tuple] = {}     # several songs: track id -> (to_x, from_x) time maps
+        self._alignments: dict[tuple, Alignment | Exception] = {}
+        self._surface = None
+        self._show_surface = lambda: None
+        self._aligner = _Aligner(self)
+        self._aligner.done.connect(self._aligned)
+        settings = QSettings()
+
+        # --- controls ---
+        self.mode = QComboBox()
+        self.mode.addItem("One song, several tracks", "song")
+        self.mode.addItem("One track, several songs", "songs")
+        self.resolution = QComboBox()
+        self.resolution.addItem("Per beat", "beat")
+        self.resolution.addItem("Per frame", "frame")
+        self.resolution.setToolTip("Per beat: the stored values, instant. Per frame: about 43 values a second, "
+                                   "from an analysis of the audio (about a second per song)")
+        self.smoothing = QDoubleSpinBox(minimum=0, maximum=30, singleStep=0.5, decimals=1, suffix=" s")
+        self.smoothing.setToolTip("Moving average over this many seconds (0 = none)")
+        self.follow = QCheckBox("Follow playhead")
+        self.window = QSpinBox(minimum=5, maximum=600, value=30, suffix=" s")
+        self.window.setToolTip("Width of the time window that follows the playhead")
+        self.preset = QComboBox()
+        self.preset.setToolTip("Track arrangements: built-in ones and your own (Save…)")
+        save = QPushButton("Save…")
+        save.setToolTip("Keep the current tracks as a preset")
+        save.clicked.connect(self._save_preset)
+        self.source = QComboBox()
+        self.source.setToolTip("What to compare across the songs")
+        self.time_mode = QComboBox()
+        self.time_mode.addItem("Seconds", "seconds")
+        self.time_mode.addItem("% of each song", "percent")
+        self.time_mode.addItem("Aligned to the reference", "aligned")
+        self.time_mode.setToolTip("Aligned: every song's time is mapped onto the reference song (the playing "
+                                  "one, else the first picked) by dynamic time warping in the current space")
+        self.display = QComboBox()
+        self.display.addItem("Overlay", "overlay")
+        self.display.addItem("Rows", "rows")
+        surface = QPushButton("3D surface")
+        surface.setToolTip("Show the first image track (default: the spectrogram) as a 3D surface")
+        surface.clicked.connect(self._open_surface)
+
+        self.song_controls = [pair("Preset:", self.preset), save]
+        self.songs_controls = [pair("Track:", self.source), pair("Time:", self.time_mode),
+                               pair("Display:", self.display)]
+        controls = QWidget()
+        flow = FlowLayout(controls)
+        for w in [self.mode, self.resolution, pair("Smoothing:", self.smoothing), self.follow, self.window,
+                  *self.song_controls, *self.songs_controls, surface]:
+            flow.addWidget(w)
+        policy = QSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Preferred)
+        policy.setHeightForWidth(True)
+        controls.setSizePolicy(policy)
+
+        self.title = QLabel()
+        self.title.setStyleSheet("font-weight: bold;")
+        self.info = QLabel()
+        self.info.setStyleSheet("color: gray;")
+        head = QHBoxLayout()
+        head.addWidget(self.title)
+        head.addStretch(1)
+        head.addWidget(self.info)
+
+        # --- track list (one-song mode) ---
+        self.list = QListWidget()
+        self.list.setDragDropMode(QAbstractItemView.DragDropMode.InternalMove)
+        self.list.setToolTip("Drag to reorder; Delete removes the selected track")
+        self.list.model().rowsMoved.connect(lambda *_: self._tracks_changed())
+        QShortcut(QKeySequence.StandardKey.Delete, self.list, self._remove_track,
+                  context=Qt.ShortcutContext.WidgetShortcut)
+        self.add_button = QToolButton()
+        self.add_button.setText("Add track")
+        self.add_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        self.add_menu = QMenu(self)
+        self.add_menu.aboutToShow.connect(self._fill_add_menu)
+        self.add_button.setMenu(self.add_menu)
+        remove = QPushButton("Remove")
+        remove.clicked.connect(self._remove_track)
+        self.list_box = QWidget()
+        lb = QVBoxLayout(self.list_box)
+        lb.setContentsMargins(0, 0, 0, 0)
+        lb.addWidget(self.list, 1)
+        buttons = QHBoxLayout()
+        buttons.addWidget(self.add_button)
+        buttons.addWidget(remove)
+        lb.addLayout(buttons)
+
+        self.glw = pg.GraphicsLayoutWidget()
+        self.glw.setBackground(BG)
+        self.glw.scene().sigMouseClicked.connect(self._click)
+        splitter = QSplitter()
+        splitter.addWidget(self.list_box)
+        splitter.addWidget(self.glw)
+        splitter.setStretchFactor(0, 0)
+        splitter.setStretchFactor(1, 1)
+        splitter.setSizes([170, 800])
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(4, 2, 4, 2)
+        layout.addWidget(controls)
+        layout.addLayout(head)
+        layout.addWidget(splitter, 1)
+
+        # --- restore and connect ---
+        self._fill_presets()
+        keys = settings.value("timelines/tracks")
+        self._set_tracks(list(keys) if keys else PRESETS["Song"])
+        for box, key in ((self.mode, "mode"), (self.resolution, "resolution"), (self.time_mode, "time"),
+                         (self.display, "display")):
+            i = box.findData(settings.value(f"timelines/{key}"))
+            if i >= 0:
+                box.setCurrentIndex(i)
+            box.currentIndexChanged.connect(lambda _i, box=box, key=key: self._option_changed(key, box))
+        self.smoothing.setValue(float(settings.value("timelines/smoothing", 0.0)))
+        self.follow.setChecked(settings.value("timelines/follow", "false") == "true")
+        self.smoothing.valueChanged.connect(lambda v: (QSettings().setValue("timelines/smoothing", v),
+                                                       self._draw()))
+        self.follow.toggled.connect(lambda on: (QSettings().setValue("timelines/follow", on),
+                                                self._fit_x(), self.window.setEnabled(on)))
+        self.window.setEnabled(self.follow.isChecked())
+        self.window.valueChanged.connect(lambda _v: self._fit_x())
+        self.preset.activated.connect(self._preset_chosen)
+        self.source.currentIndexChanged.connect(lambda _i: self.mode.currentData() == "songs" and self._draw())
+        self._show_mode_controls()
+
+        state.embeddingChanged.connect(self._on_embedding)
+        state.currentTrackChanged.connect(lambda _t: self._choose())
+        state.shownChanged.connect(lambda _ids: self._choose())
+        state.positionChanged.connect(self._move_playhead)
+        state.frames.ready.connect(self._frames_ready)
+        state.frames.failed.connect(lambda tid, msg: self.info.setText(f"Could not analyse the audio: {msg}"))
+
+    # --- tracks and presets -----------------------------------------------------------
+
+    def keys(self) -> list[str]:
+        return [self.list.item(i).data(Qt.ItemDataRole.UserRole) for i in range(self.list.count())]
+
+    def _set_tracks(self, keys: list[str]) -> None:
+        self.list.clear()
+        for key in keys:
+            item = QListWidgetItem(track_label(key, self.state.embedding))
+            item.setData(Qt.ItemDataRole.UserRole, key)
+            self.list.addItem(item)
+
+    def _relabel(self) -> None:
+        for i in range(self.list.count()):
+            item = self.list.item(i)
+            item.setText(track_label(item.data(Qt.ItemDataRole.UserRole), self.state.embedding))
+
+    def _tracks_changed(self) -> None:
+        QSettings().setValue("timelines/tracks", self.keys())
+        self._draw()
+
+    def _fill_add_menu(self) -> None:
+        self.add_menu.clear()
+        emb = self.state.embedding
+        others = [n for n in self.state.space_names() if emb is None or n != emb.name]
+        for group, entries in track_keys(others):
+            sub = self.add_menu.addMenu(group)
+            for label, key in entries:
+                sub.addAction(label, lambda key=key: self._add_track(key))
+
+    def _add_track(self, key: str) -> None:
+        self._set_tracks(self.keys() + [key])
+        self._tracks_changed()
+
+    def _remove_track(self) -> None:
+        for item in self.list.selectedItems():
+            self.list.takeItem(self.list.row(item))
+        self._tracks_changed()
+
+    def _user_presets(self) -> dict[str, list[str]]:
+        s = QSettings()
+        s.beginGroup("timelines/presets")
+        return {name: list(s.value(name) or []) for name in s.childKeys()}
+
+    def _fill_presets(self) -> None:
+        self.preset.blockSignals(True)
+        self.preset.clear()
+        self.preset.addItem("Choose…", None)
+        for name in PRESETS:
+            self.preset.addItem(name, name)
+        user = self._user_presets()
+        if user:
+            self.preset.insertSeparator(self.preset.count())
+            for name in user:
+                self.preset.addItem(name, f"user:{name}")
+        self.preset.blockSignals(False)
+
+    def _preset_chosen(self, _i: int) -> None:
+        name = self.preset.currentData()
+        if name is None:
+            return
+        keys = self._user_presets().get(name[5:], []) if name.startswith("user:") else PRESETS[name]
+        self._set_tracks(keys)
+        self._tracks_changed()
+        self.preset.setCurrentIndex(0)
+
+    def _save_preset(self) -> None:
+        name, ok = QInputDialog.getText(self, "Save preset", "Name of the preset:")
+        name = name.strip().replace("/", "-")
+        if ok and name:
+            QSettings().setValue(f"timelines/presets/{name}", self.keys())
+            self._fill_presets()
+
+    # --- options ----------------------------------------------------------------------
+
+    def _option_changed(self, key: str, box: QComboBox) -> None:
+        QSettings().setValue(f"timelines/{key}", box.currentData())
+        if key == "mode":
+            self._show_mode_controls()
+            self._choose(force=True)
+        else:
+            self._draw()
+
+    def _show_mode_controls(self) -> None:
+        one = self.mode.currentData() == "song"
+        for w in self.song_controls:
+            w.setVisible(one)
+        for w in self.songs_controls:
+            w.setVisible(not one)
+        self.list_box.setVisible(one)
+
+    def _fill_sources(self) -> None:
+        emb = self.state.embedding
+        current = self.source.currentData()
+        self.source.blockSignals(True)
+        self.source.clear()
+        for s in SCALARS:
+            self.source.addItem(MEASURES[s].label, f"measure:{s}")
+        for k in range(min(4, emb.coords.shape[1]) if emb is not None else 0):
+            self.source.addItem(f"{emb.name} PC{k + 1}", f"pc:@:{k}")
+        self.source.addItem("Sound states", "states")
+        self.source.addItem("Speed", "speed")
+        i = self.source.findData(current or QSettings().value("timelines/source"))
+        self.source.setCurrentIndex(max(i, 0))
+        self.source.blockSignals(False)
+
+    # --- which songs ------------------------------------------------------------------
+
+    def _on_embedding(self, _emb) -> None:
+        self._alignments.clear()
+        self._relabel()
+        self._fill_sources()
+        self._choose(force=True)
+
+    def _choose(self, force: bool = False) -> None:
+        emb = self.state.embedding
+        if emb is None:
+            return
+        cur = self.state.current_track
+        if self.mode.currentData() == "song":
+            tid = cur if cur >= 0 and cur in emb else next((t for t in self.state.shown if t in emb), -1)
+            if tid != self.track or force:
+                self.track = tid
+                self._draw()
+            return
+        songs = [t for t in self.state.shown if t in emb]
+        if cur >= 0 and cur in emb:
+            songs = [cur] + [t for t in songs if t != cur]
+        songs = songs[:MAX_SONGS]
+        if songs != self.songs or force:
+            self.songs = songs
+            self._draw()
+
+    def _context(self, tid: int, per_frame: bool) -> SongContext:
+        emb = self.state.embedding
+        frames = None
+        if per_frame:
+            frames = self.state.frames.get(tid, float(np.median(emb.durations[emb.rows(tid)])))
+        return SongContext(tid, emb, self.state.get_embedding, self.state.get_model, self.state.project.store,
+                           frames)
+
+    def _frames_ready(self, tid: int) -> None:
+        if self.resolution.currentData() == "frame" and (tid == self.track or tid in self.songs):
+            self._draw()
+
+    # --- drawing ----------------------------------------------------------------------
+
+    def _clear(self) -> None:
+        self.glw.clear()
+        self.plots, self.playheads = [], []
+
+    def _new_plot(self, row: int, label: str) -> pg.PlotItem:
+        name = self.glw.addLabel(label, row=row, col=0, justify="right", color="#aaaab4", size="9pt")
+        name.setFixedWidth(LABEL_WIDTH)
+        p = self.glw.addPlot(row=row, col=1)
+        p.setMenuEnabled(False)
+        p.hideButtons()
+        p.setMouseEnabled(x=True, y=False)
+        p.getAxis("left").setWidth(56)
+        p.hideAxis("bottom")
+        if self.plots:
+            p.setXLink(self.plots[0])
+        line = pg.InfiniteLine(angle=90, pen=PLAYHEAD)
+        line.setVisible(False)
+        p.addItem(line)
+        self.plots.append(p)
+        self.playheads.append(line)
+        return p
+
+    def _draw(self) -> None:
+        self._clear()
+        if self.state.embedding is None:
+            return
+        if self.mode.currentData() == "song":
+            self._draw_song()
+        else:
+            self._draw_songs()
+        if self.plots:
+            self.plots[-1].showAxis("bottom")
+        self._fit_x()
+        self._move_playhead(self.state.position)
+
+    def _draw_song(self) -> None:
+        tid = self.track
+        if tid < 0:
+            self.title.setText("No song: play one or pick one in the song list")
+            self.info.setText("")
+            return
+        self.title.setText(self.state.label(tid))
+        per_frame = self.resolution.currentData() == "frame" and any(needs_frames(k) for k in self.keys())
+        ctx = self._context(tid, per_frame)
+        waiting = per_frame and ctx.frames is None
+        self.duration = ctx.duration
+        self.images: list[Series] = []
+        for i, key in enumerate(self.keys()):
+            p = self._new_plot(i, track_label(key, ctx.emb))
+            try:
+                s = smooth(song_series(key, ctx, per_frame), self.smoothing.value())
+            except Exception as exc:  # noqa: BLE001 - e.g. a space that is not fitted in this selection
+                text = pg.TextItem(f"{track_label(key, ctx.emb)}: {exc}", color="#d9822b")
+                p.addItem(text)
+                continue
+            self._draw_series(p, s, key)
+            stretch = {"image": 3, "curve": 2, "strip": 1}[s.kind]
+            self.glw.ci.layout.setRowStretchFactor(i, stretch)
+        if self.plots:
+            self.plots[-1].setLabel("bottom", "time (s)")
+        res = "per frame" if per_frame and not waiting else "per beat"
+        self.info.setText(f"{_fmt_time(ctx.duration)} · {res}" +
+                          (" · analysing the audio for per-frame values…" if waiting else ""))
+
+    def _draw_series(self, p: pg.PlotItem, s: Series, key: str) -> None:
+        if s.kind == "curve":
+            p.plot(s.times, s.values, pen=pg.mkPen("#3dd6d0", width=1.2), connect="finite")
+            return
+        if s.kind == "strip":
+            colors = state_palette(max(int(s.values.max()) + 1, 1))[np.maximum(s.values, 0)]
+            colors[s.values < 0] = SILENT_RGBA
+            idx, _ = time_grid(s.times, s.duration, MAX_COLUMNS)
+            img = pg.ImageItem((colors[idx][:, None, :] * 255).astype(np.uint8))
+            img.setRect(0, 0, s.duration, 1)
+            p.addItem(img)
+            p.getAxis("left").setTicks([[]])
+            return
+        values = self._uniform(s)
+        self.images.append(Series("image", s.times, values, s.duration, s.label, s.rows, s.unit, s.per_frame))
+        img = pg.ImageItem(values)
+        img.setColorMap(pg.colormap.get(COLORMAPS.get(key, "viridis")))
+        finite = values[np.isfinite(values)]
+        lo, hi = (np.percentile(finite, [2, 99.5]) if finite.size else (0.0, 1.0))
+        if key == "spectrogram":
+            lo = hi - 70   # 70 dB of range, as the Song panel showed it
+        img.setLevels((float(lo), float(max(hi, lo + 1e-6))))
+        img.setRect(0, 0, s.duration, values.shape[1])
+        p.addItem(img)
+        p.setYRange(0, values.shape[1], padding=0)
+        if s.rows:
+            step = max(1, int(np.ceil(len(s.rows) / 4)))
+            p.getAxis("left").setTicks([[(i + 0.5, s.rows[i]) for i in range(0, len(s.rows), step)]])
+
+    def _uniform(self, s: Series) -> np.ndarray:
+        """An image (time, rows) on a uniform time grid (beats are not evenly spaced)."""
+        if s.per_frame:
+            v = s.values
+            f = int(np.ceil(len(v) / MAX_COLUMNS))
+            if f > 1:
+                m = len(v) // f * f
+                v = v[:m].reshape(-1, f, v.shape[1]).mean(axis=1)
+            return v.astype(np.float32)
+        idx, _ = time_grid(s.times, s.duration, MAX_COLUMNS)
+        return s.values[idx].astype(np.float32)
+
+    # --- several songs ----------------------------------------------------------------
+
+    def _draw_songs(self) -> None:
+        self._rows, self._x_of = [], {}
+        key = self.source.currentData()
+        QSettings().setValue("timelines/source", key)
+        if not self.songs:
+            self.title.setText("Pick songs in the song list (the playing one is the reference)")
+            self.info.setText("")
+            return
+        emb = self.state.embedding
+        per_frame = self.resolution.currentData() == "frame" and needs_frames(key)
+        ref = self.songs[0]
+        mode = self.time_mode.currentData()
+        self.title.setText(f"{track_label(key, emb)} · {len(self.songs)} songs"
+                           + (f" · reference: {self.state.label(ref)}" if mode == "aligned" else ""))
+        series, waiting, aligning = {}, 0, 0
+        for tid in self.songs:
+            ctx = self._context(tid, per_frame)
+            waiting += per_frame and ctx.frames is None
+            series[tid] = smooth(song_series(key, ctx, per_frame), self.smoothing.value())
+        ref_duration = series[ref].duration
+        for tid, s in series.items():
+            maps = self._time_maps(mode, ref, tid, s.duration)
+            if maps is None:
+                aligning += 1
+                continue
+            self._x_of[tid] = maps
+        if mode == "seconds":
+            x_end = max(s.duration for s in series.values())
+        elif mode == "percent":
+            x_end = 100.0
+        else:
+            x_end = ref_duration
+        self.duration = x_end
+
+        rows = self.display.currentData() == "rows" or series[ref].kind != "curve"
+        p = self._new_plot(0, track_label(key, emb))
+        p.setLabel("bottom", {"seconds": "time (s)", "percent": "% of each song",
+                              "aligned": "time in the reference song (s)"}[mode])
+        if rows:
+            self._draw_rows(p, series, key, x_end)
+        else:
+            legend = p.addLegend(offset=(-10, 5))
+            legend.setBrush(pg.mkBrush(18, 18, 22, 200))
+            for tid in self.songs:
+                if tid not in self._x_of:
+                    continue
+                s = series[tid]
+                x = self._x_of[tid][0](s.times)
+                pen = pg.mkPen(self.state.color(tid), width=2.0 if tid == ref else 1.2)
+                p.plot(x, s.values, pen=pen, connect="finite", name=self.state.label(tid))
+        notes = []
+        if waiting:
+            notes.append(f"analysing {waiting} songs for per-frame values…")
+        if aligning:
+            notes.append(f"aligning {aligning} songs…")
+        self.info.setText(" · ".join(notes))
+
+    def _time_maps(self, mode: str, ref: int, tid: int, duration: float):
+        """(song time -> x, x -> song time) for one song, or None while its alignment is computed."""
+        if mode == "seconds" or (mode == "aligned" and tid == ref):
+            return (lambda t: np.asarray(t, np.float64), lambda x: np.asarray(x, np.float64))
+        if mode == "percent":
+            d = max(duration, 1e-6)
+            return (lambda t: np.asarray(t, np.float64) / d * 100, lambda x: np.asarray(x, np.float64) * d / 100)
+        emb = self.state.embedding
+        key = (emb.name, ref, tid)
+        if key not in self._alignments:
+            self._alignments[key] = None              # None: being computed
+            ra, rb = emb.rows(ref), emb.rows(tid)
+            x, tx, y, ty = emb.coords[ra], emb.times[ra], emb.coords[rb], emb.times[rb]
+            self._aligner.run(key, lambda: align(x, tx, y, ty))
+            return None
+        al = self._alignments[key]
+        if al is None or isinstance(al, Exception):
+            return None
+
+        def to_x(t, al=al):
+            t = np.asarray(t, np.float64)
+            out = np.interp(t, al.path_b, al.path_a)
+            out[(t < al.path_b[0]) | (t > al.path_b[-1])] = np.nan
+            return out
+
+        def from_x(x, al=al):
+            x = np.asarray(x, np.float64)
+            out = np.interp(x, al.path_a, al.path_b)
+            out[(x < al.path_a[0]) | (x > al.path_a[-1])] = np.nan
+            return out
+
+        return to_x, from_x
+
+    def _aligned(self, key, result) -> None:
+        self._alignments[key] = result
+        emb = self.state.embedding
+        if emb is not None and key[0] == emb.name and self.mode.currentData() == "songs" \
+                and self.time_mode.currentData() == "aligned":
+            if all(self._alignments.get((emb.name, self.songs[0], t)) is not None
+                   for t in self.songs[1:]):
+                self._draw()
+
+    def _draw_rows(self, p: pg.PlotItem, series: dict[int, Series], key: str, x_end: float) -> None:
+        grid = (np.arange(GRID) + 0.5) * x_end / GRID
+        rows = [t for t in self.songs if t in self._x_of]
+        self._rows = rows
+        first = series[rows[0]] if rows else None
+        if first is None:
+            return
+        if first.kind == "strip":
+            n = max(int(max(series[t].values.max() for t in rows)) + 1, 1)
+            palette = state_palette(n)
+            rgba = np.zeros((len(rows), GRID, 4), np.float32)
+            for i, tid in enumerate(rows):
+                v = resample(series[tid], grid, self._x_of[tid][1](grid))
+                rgba[i] = palette[np.maximum(v, 0)]
+                rgba[i][v == -1] = SILENT_RGBA
+                rgba[i][v == -2] = (0, 0, 0, 0)
+        else:
+            vals = np.vstack([resample(series[tid], grid, self._x_of[tid][1](grid)) for tid in rows])
+            finite = vals[np.isfinite(vals)]
+            lo, hi = np.percentile(finite, [2, 98]) if finite.size else (0.0, 1.0)
+            norm = np.clip((vals - lo) / max(hi - lo, 1e-9), 0, 1)
+            rgba = pg.colormap.get("viridis").map(np.nan_to_num(norm).reshape(-1), mode="float")
+            rgba = rgba.reshape(len(rows), GRID, 4).astype(np.float32)
+            rgba[~np.isfinite(vals)] = (0, 0, 0, 0)
+        img = pg.ImageItem((rgba.transpose(1, 0, 2) * 255).astype(np.uint8))
+        img.setRect(0, 0, x_end, len(rows))
+        p.addItem(img)
+        p.invertY(True)
+        p.setYRange(0, len(rows), padding=0)
+        p.getAxis("left").setWidth(170)
+        p.getAxis("left").setTicks([[(i + 0.5, self.state.label(t)) for i, t in enumerate(rows)]])
+        self.glw.ci.layout.setRowStretchFactor(0, 1)
+
+    # --- time axis, playhead, clicks --------------------------------------------------
+
+    def _fit_x(self) -> None:
+        if not self.plots:
+            return
+        duration = getattr(self, "duration", 0.0) or 1.0
+        x = self._playhead_x(self.state.position)
+        if self.follow.isChecked() and x is not None:
+            w = float(self.window.value())
+            if self.mode.currentData() == "songs" and self.time_mode.currentData() == "percent":
+                w = w / max(self.duration_of(self.state.current_track), 1e-6) * 100
+            self.plots[0].setXRange(x - w / 2, x + w / 2, padding=0)
+        else:
+            self.plots[0].setXRange(0, duration, padding=0)
+
+    def duration_of(self, tid: int) -> float:
+        emb = self.state.embedding
+        if emb is None or tid not in emb:
+            return 0.0
+        r = emb.rows(tid)
+        return float(emb.times[r][-1] + emb.durations[r][-1])
+
+    def _playhead_x(self, seconds: float) -> float | None:
+        cur = self.state.current_track
+        if self.mode.currentData() == "song":
+            return seconds if cur >= 0 and cur == self.track else None
+        if cur in self._x_of:
+            x = float(self._x_of[cur][0](np.array([seconds]))[0])
+            return x if np.isfinite(x) else None
+        return None
+
+    def _move_playhead(self, seconds: float) -> None:
+        x = self._playhead_x(seconds)
+        for line in self.playheads:
+            line.setVisible(x is not None)
+            if x is not None:
+                line.setValue(x)
+        if x is not None and self.follow.isChecked() and self.plots:
+            self._fit_x()
+        if self._surface is not None and self._surface.isVisible() and self.mode.currentData() == "song" \
+                and x is not None:
+            self._surface.set_playhead(seconds)
+
+    def _click(self, event) -> None:
+        if event.button() != Qt.MouseButton.LeftButton:
+            return
+        for p in self.plots:
+            if p.sceneBoundingRect().contains(event.scenePos()):
+                pos = p.vb.mapSceneToView(event.scenePos())
+                self._seek_at(pos.x(), pos.y())
+                return
+
+    def _seek_at(self, x: float, y: float) -> None:
+        if self.mode.currentData() == "song":
+            if self.track >= 0:
+                self.state.request_seek(self.track, float(np.clip(x, 0, max(self.duration - 0.1, 0))))
+            return
+        if self._rows:
+            i = int(np.floor(y))
+            if not 0 <= i < len(self._rows):
+                return
+            tid = self._rows[i]
+        else:
+            cur = self.state.current_track
+            tid = cur if cur in self._x_of else (self.songs[0] if self.songs else -1)
+        if tid in self._x_of:
+            t = float(self._x_of[tid][1](np.array([x]))[0])
+            if np.isfinite(t):
+                self.state.request_seek(tid, max(t, 0.0))
+
+    # --- 3D surface -------------------------------------------------------------------
+
+    def attach_surface(self, surface, show) -> None:
+        """The 3D surface panel, and a function that shows it (the app owns the panel)."""
+        self._surface, self._show_surface = surface, show
+
+    def feed_surface(self) -> None:
+        if self._surface is None or self.track < 0 or self.state.embedding is None:
+            return
+        keys = [k for k in self.keys() if k == "spectrogram" or
+                (k.startswith("measure:") and not MEASURES[k[8:]].scalar)] or ["spectrogram"]
+        key = keys[0]
+        per_frame = self.resolution.currentData() == "frame"
+        s = song_series(key, self._context(self.track, per_frame), per_frame)
+        bands = {"measure:harmony": "pitch class →", "measure:timbre": "timbre coefficient →"}.get(
+            key, "frequency →")
+        self._surface.set_data(self._uniform(s), s.duration, f"{self.state.label(self.track)} · {s.label}",
+                               bands=bands, colormap=COLORMAPS.get(key, "viridis"))
+        self._surface.set_playhead(self.state.position)
+
+    def _open_surface(self) -> None:
+        if self._surface is not None:
+            self._show_surface()
+            self.feed_surface()

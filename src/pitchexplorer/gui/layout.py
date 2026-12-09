@@ -23,31 +23,32 @@ EDGE = {"left": ads.SideBarLeft, "right": ads.SideBarRight, "bottom": ads.SideBa
 
 # name -> (description, {panel: placement}); placement: ("left"|"right"|"bottom", share) docked with
 # that share of the window, or ("pin-left"|"pin-right"|"pin-bottom",) pinned to that edge.
-# Panels listed under the same docked side are stacked as tabs (the first one in front). The 3D
+# Panels listed under the same docked side are stacked as tabs (the first one listed in front). The 3D
 # views always take the middle, side by side; panels a layout does not list are closed.
 LAYOUTS: dict[str, tuple[str, dict[str, tuple]]] = {
     "Explore": ("The 3D view with the song list; everything else on the edges", {
         "library": ("left", 0.18), "across": ("pin-right",), "components": ("pin-right",),
-        "song": ("pin-bottom",), "states": ("pin-bottom",)}),
+        "song": ("pin-bottom",), "timelines": ("pin-bottom",), "states": ("pin-bottom",)}),
     "3D only": ("Just the 3D view; all panels on the edges", {
         "library": ("pin-left",), "across": ("pin-right",), "components": ("pin-right",),
-        "song": ("pin-bottom",), "states": ("pin-bottom",)}),
-    "Inside a song": ("The playing song's structure under the 3D view", {
-        "library": ("left", 0.16), "song": ("bottom", 0.5), "states": ("pin-bottom",),
-        "across": ("pin-right",), "components": ("pin-right",)}),
+        "song": ("pin-bottom",), "timelines": ("pin-bottom",), "states": ("pin-bottom",)}),
+    "Inside a song": ("The playing song's structure and timelines under the 3D view", {
+        "library": ("left", 0.16), "timelines": ("bottom", 0.5), "song": ("bottom", 0.5),
+        "states": ("pin-bottom",), "across": ("pin-right",), "components": ("pin-right",)}),
     "Across songs": ("Similar passages, song comparison and similar songs beside the 3D view", {
         "library": ("left", 0.16), "across": ("right", 0.4), "components": ("pin-right",),
-        "song": ("pin-bottom",), "states": ("pin-bottom",)}),
+        "song": ("pin-bottom",), "timelines": ("pin-bottom",), "states": ("pin-bottom",)}),
     "Sound states": ("State usage and transitions under the 3D view (turn on its State map)", {
         "library": ("left", 0.16), "states": ("bottom", 0.45), "song": ("pin-bottom",),
-        "components": ("pin-right",), "across": ("pin-right",)}),
+        "timelines": ("pin-bottom",), "components": ("pin-right",), "across": ("pin-right",)}),
     "Everything": ("All panels docked at once", {
         "library": ("left", 0.17), "across": ("right", 0.3), "components": ("right", 0.3),
-        "song": ("bottom", 0.4), "states": ("bottom", 0.4)}),
+        "timelines": ("bottom", 0.4), "song": ("bottom", 0.4), "states": ("bottom", 0.4)}),
 }
 DEFAULT = "Explore"
 STATE_VERSION = 2   # 2: no central widget (the 3D views are panels)
 VIEW_PREFIX = "view"
+NEW_PANELS = ("timelines",)   # panels newer than arrangements saved without "docks_panels"
 
 
 def configure() -> None:
@@ -180,7 +181,7 @@ class Docking:
         for side, area in areas.items():     # the first panel listed in front
             if side not in shares:
                 continue
-            first = next(k for k in self.order if spec.get(k, ("",))[0] == side)
+            first = next(k for k in spec if spec[k][0] == side)   # as listed in the layout
             self.docks[first].setAsCurrentTab()
         QTimer.singleShot(0, lambda: (self._size(areas, shares), self._even_views()))
 
@@ -284,10 +285,21 @@ class Docking:
         self.current = s.value("docks_layout", DEFAULT)
         if not state or not self.manager.restoreState(state, STATE_VERSION):
             self.apply(DEFAULT)
+            return
+        # Panels added in a newer version than the saved arrangement: pinned to the bottom edge.
+        known = s.value("docks_panels") or [k for k in self.order if k not in NEW_PANELS]
+        for key in self.order:
+            if key not in known:
+                # Unknown to the saved state, so closed with no place: dock it first (showing it
+                # could float it, and pinning a floating panel deletes it), then pin it.
+                d = self.docks[key]
+                self.manager.addDockWidget(A.BottomDockWidgetArea, d)
+                d.setAutoHide(True, ads.SideBarBottom)
 
     def save(self) -> None:
         s = QSettings()
         s.setValue("docks_views", self.views)
+        s.setValue("docks_panels", self.order)
         s.setValue("docks", self.manager.saveState(STATE_VERSION))
         s.setValue("docks_layout", self.current)
 
