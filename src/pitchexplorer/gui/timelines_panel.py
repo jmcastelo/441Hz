@@ -19,7 +19,7 @@ import threading
 
 import numpy as np
 import pyqtgraph as pg
-from PySide6.QtCore import QObject, QSettings, Qt, QTimer, Signal
+from PySide6.QtCore import QEvent, QObject, QSettings, Qt, QTimer, Signal
 from PySide6.QtGui import QFontMetrics, QKeySequence, QShortcut
 from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDoubleSpinBox, QHBoxLayout,
                                QInputDialog, QLabel, QListWidget, QListWidgetItem, QMenu, QPushButton,
@@ -36,6 +36,7 @@ from .state import AppState
 
 BG = "#121216"
 PLAYHEAD = pg.mkPen("#ffffff", width=1.5)
+CURSOR = pg.mkPen("#f5a623", width=1.5, style=Qt.PenStyle.DashLine)   # follows the mouse
 MAX_SONGS = 12          # in "several songs" mode
 MAX_COLUMNS = 4000      # time resolution of images
 GRID = 1200             # common time grid of the "rows" display
@@ -56,6 +57,11 @@ COLORMAPS = {"spectrogram": "magma", "measure:spectrum": "magma"}
 def _fmt_time(seconds: float) -> str:
     m, s = divmod(int(seconds), 60)
     return f"{m}:{s:02d}"
+
+
+def _fmt_precise(seconds: float) -> str:
+    m, s = divmod(max(float(seconds), 0.0), 60)
+    return f"{int(m)}:{s:04.1f}"
 
 
 class _Aligner(QObject):
@@ -82,6 +88,7 @@ class TimelinesPanel(QWidget):
         self.songs: list[int] = []            # several-songs mode: the songs shown, reference first
         self.plots: list[pg.PlotItem] = []
         self.playheads: list[pg.InfiniteLine] = []
+        self.cursors: list[pg.InfiniteLine] = []    # dashed lines following the mouse
         self._rows: list[int] = []            # several songs, rows display: track id of each row
         self._x_of: dict[int, tuple] = {}     # several songs: track id -> (to_x, from_x) time maps
         self._alignments: dict[tuple, Alignment | Exception] = {}
@@ -145,6 +152,12 @@ class TimelinesPanel(QWidget):
         self.info.setStyleSheet("color: gray;")
         head = QHBoxLayout()
         head.addWidget(self.title)
+        self.cursor_text = QLabel()
+        self.cursor_text.setStyleSheet("color: #f5a623;")
+        self.cursor_text.setMinimumWidth(self.cursor_text.fontMetrics().horizontalAdvance("▸ 00:00.0") + 8)
+        self.cursor_text.setToolTip("Where the mouse is (the dashed line): click plays from there")
+        head.addSpacing(12)
+        head.addWidget(self.cursor_text)
         head.addStretch(1)
         head.addWidget(self.info)
 
@@ -175,6 +188,8 @@ class TimelinesPanel(QWidget):
         self.glw = pg.GraphicsLayoutWidget()
         self.glw.setBackground(BG)
         self.glw.scene().sigMouseClicked.connect(self._click)
+        self.glw.scene().sigMouseMoved.connect(self._hover)
+        self.glw.viewport().installEventFilter(self)      # hide the cursor when the mouse leaves
         splitter = QSplitter()
         splitter.addWidget(self.list_box)
         splitter.addWidget(self.glw)
@@ -366,7 +381,8 @@ class TimelinesPanel(QWidget):
 
     def _clear(self) -> None:
         self.glw.clear()
-        self.plots, self.playheads = [], []
+        self.plots, self.playheads, self.cursors = [], [], []
+        self.cursor_text.setText("")
 
     def _new_plot(self, row: int, label: str | None) -> pg.PlotItem:
         if label is not None:     # track name in a column of its own (None: the title says it)
@@ -382,9 +398,15 @@ class TimelinesPanel(QWidget):
             p.setXLink(self.plots[0])
         line = pg.InfiniteLine(angle=90, pen=PLAYHEAD)
         line.setVisible(False)
+        line.setZValue(20)        # above images, which are added later
         p.addItem(line)
+        cursor = pg.InfiniteLine(angle=90, pen=CURSOR)
+        cursor.setVisible(False)
+        cursor.setZValue(21)
+        p.addItem(cursor, ignoreBounds=True)
         self.plots.append(p)
         self.playheads.append(line)
+        self.cursors.append(cursor)
         return p
 
     def _draw(self) -> None:
@@ -661,6 +683,45 @@ class TimelinesPanel(QWidget):
         if self._surface is not None and self._surface.isVisible() \
                 and getattr(self, "_surface_track", -1) == self.state.current_track:
             self._surface.set_playhead(seconds)
+
+    def _hover(self, scene_pos) -> None:
+        """A dashed line across all tracks at the mouse, and what is there."""
+        plot = next((p for p in self.plots if p.sceneBoundingRect().contains(scene_pos)), None)
+        if plot is None:
+            self._hide_cursor()
+            return
+        pos = plot.vb.mapSceneToView(scene_pos)
+        x = pos.x()
+        for line in self.cursors:
+            line.setValue(x)
+            line.setVisible(True)
+        self.cursor_text.setText(self._describe_x(x, pos.y()))
+
+    def _hide_cursor(self) -> None:
+        for line in self.cursors:
+            line.setVisible(False)
+        self.cursor_text.setText("")
+
+    def eventFilter(self, obj, event) -> bool:  # noqa: N802 - Qt API
+        if event.type() == QEvent.Type.Leave:
+            self._hide_cursor()
+        return super().eventFilter(obj, event)
+
+    def _describe_x(self, x: float, y: float) -> str:
+        if self.mode.currentData() == "song":
+            return f"▸ {_fmt_precise(x)}" if 0 <= x <= self.duration else ""
+        mode = self.time_mode.currentData()
+        text = {"seconds": f"▸ {_fmt_precise(x)}", "percent": f"▸ {x:.1f} %",
+                "aligned": f"▸ reference at {_fmt_precise(x)}"}[mode]
+        if self._rows and 0 <= int(np.floor(y)) < len(self._rows) and mode != "seconds":
+            tid = self._rows[int(np.floor(y))]
+            if tid in self._x_of:
+                t = float(self._x_of[tid][1](np.array([x]))[0])
+                text += f" · {self.state.label(tid)} at {_fmt_precise(t)}" if np.isfinite(t) else \
+                    f" · {self.state.label(tid)}: no matching moment"
+        elif self._rows and 0 <= int(np.floor(y)) < len(self._rows):
+            text += f" · {self.state.label(self._rows[int(np.floor(y))])}"
+        return text
 
     def _click(self, event) -> None:
         if event.button() != Qt.MouseButton.LeftButton:

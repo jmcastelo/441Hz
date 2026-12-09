@@ -265,8 +265,11 @@ The spectrogram and every other measure over time are in [Timelines](#timelines)
 
 ## Timelines
 
-Measures, components and states against time, on one time axis with the playhead. **Click**
-anywhere to play from that moment; scroll over a track to zoom in time, drag to move.
+Measures, components and states against time, on one time axis with the playhead (white line,
+shown while the song is playing). A dashed orange **cursor** follows the mouse across all tracks,
+and the time under it is shown next to the title (with several songs: also which song, and its
+own time there). **Click** anywhere to play from that moment; scroll over a track to zoom in time,
+drag to move.
 
 **One song, several tracks** (the playing song, or the first one picked in the Songs panel).
 Tracks are stacked under each other:
