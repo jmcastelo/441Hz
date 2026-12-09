@@ -18,6 +18,7 @@ This guide walks through the window. [How it works](how-it-works.md) explains wh
 - [Timelines](#timelines)
 - [Meters](#meters)
 - [Audition](#audition)
+- [Map](#map)
 - [Across songs](#across-songs)
 - [States](#states)
 - [The player](#the-player)
@@ -81,7 +82,7 @@ states and similarity searches, and drawn in grey.
 ## The window
 
 The window is made of panels: one or more **3D views**, Songs, Components, Song, Across songs,
-Timelines, Meters, Audition, States and 3D surface. All of them can be arranged freely:
+Timelines, Meters, Audition, Map, States and 3D surface. All of them can be arranged freely:
 
 - drag a panel by its tab to another side of the window or onto another panel; drop targets
   appear while you drag;
@@ -103,6 +104,7 @@ Layouts put the 3D views in the middle, side by side; panels a layout does not m
 | Sound states | Ctrl+5 | 3D view, Songs, States | the rest |
 | Everything | Ctrl+6 | all panels | none |
 | Listen | Ctrl+7 | 3D view, Songs, Audition, Across songs and Meters (tabs) | the rest |
+| Songs map | Ctrl+8 | 3D view, Songs, Map, Audition | the rest |
 
 *Save current layout as…* keeps your own arrangements by name; they appear in the same menu. The
 arrangement in use when you quit is restored next time.
@@ -112,7 +114,7 @@ silent segments, states).
 Every colour scale has a **colour bar** saying which value each colour stands for, in the measure's
 units: beside each image (Timelines, Song, Compare two songs, States), under a 3D view coloured by a
 value, and under the 3D surface. Values beyond either end take that end's colour.
-Zoomable plots (Timelines, Song, Compare two songs) stay within their data: zooming out stops
+Zoomable plots (Timelines, Song, Compare two songs, Map) stay within their data: zooming out stops
 when all of it shows.
 The **status bar** shows the library summary, running jobs, and failed files if any. The
 **player** is the fixed bar at the bottom.
@@ -415,6 +417,96 @@ playhead, Timelines and Meters follow it. Every deck is marked in the 3D views w
 its song colour, larger for the one sounding. The board and the player never play together:
 starting one pauses the other. **Space** pauses whichever is playing.
 
+## Map
+
+Every other view follows songs beat by beat; the Map shows each song of the selection as **one
+point**. Songs that sound alike lie close together. What "alike" means is the **perspective**:
+the measures you tick. Open it with **Songs map** (Ctrl+8) or *View → Panels → Map*.
+
+The first time, every song is summarised (its typical level and range of each measure, its average
+spectrum, timbre and harmony, its tempo); this takes about 2 ms a song, in the background when
+there are many, and is kept for later.
+
+### Perspective
+
+**Perspective** lists presets (*Everything*, *Dynamics*, *Spectrum*, *Timbre*, *Harmony*, *Key*,
+*Sound states*) and a tick box for every measure, plus:
+
+- **Key (pitch classes)**: which pitch classes sound, by key, so songs in the same key gather;
+- **Harmony (key-free)**: the same, shifted so that every song's strongest pitch class comes first,
+  so songs with the same kind of harmony gather whatever their key; plus **tonal clarity** (how
+  clearly one tonal centre stands out);
+- **Tempo**;
+- **Sound states (current space)**: how each song shares its time among the space's sound states
+  (the comparison of *Similar songs*).
+
+Every measure counts equally, however many numbers describe it (the 64 bands of the spectrum
+count as much as the loudness), as in the spaces.
+
+### Layouts
+
+- **Map**: the axes are the main directions in which these songs differ, for the ticked measures.
+  Each axis is named after what changes most along it, e.g. *1st (44 %): uneven rhythm, changing
+  noisiness ↔ even rhythm, steady noisiness*; the percentage is the share of the songs'
+  differences along that axis. **Arrows** show the measures behind the map: an arrow points to
+  where songs high in that measure lie, and the longer it is, the better the map shows that
+  measure. The status line says how much of the songs' differences the map shows ("This map shows
+  43 % of how these 109 songs differ"); when that is low, two songs close on the map can still
+  differ in something not shown, so check the nearest songs (below), which use everything.
+- **Axes**: X and Y (and Z in 3D) are measures you choose, in their units: the median, 10th or 90th
+  percentile of any of the eight single measures, tonal clarity, the share of the strongest pitch
+  class, tempo, duration or year. **Ranges** draw each song's 10th to 90th percentile (short: the
+  song stays put; long: it travels); **Medians** draw the selection's medians. The status line
+  gives the correlation of X and Y. The perspective then decides only the nearest songs.
+
+The menu beside the layout chooses **2D**, **3D** or **Matrix**:
+
+- **3D**: the Map layout shows three main directions, the Axes layout a third measure on Z (each
+  axis scaled to the box, ticks in its units). Drag to turn, scroll to zoom; **Home** and
+  **↓X ↓Y ↓Z** look from the default direction or straight down an axis (↓Z is the 2D view of X
+  and Y). **Drop lines** link each song to the floor, so height and place read separately.
+- **Matrix**: the distance between every two songs in the perspective, ordered so that similar
+  songs sit together: bright blocks are groups of songs alike. The strip on the left shows each
+  song's group colour (see below). Hover a cell for the two songs and their distance; click to
+  focus the row's song, double-click to play it, Shift+click to send both to the decks. Names show
+  when the rows are tall enough; drawn for up to 1 500 songs.
+
+### Groups and colours
+
+**Groups** gathers songs by **artist**, **album**, **genre**, **decade** or **selection** (your
+other selections). A song with several genres in its tag ("Soft Rock; Pop") is in each; songs
+without the tag form a grey group of their own ("No genre"). The list beside the map shows the
+groups with their colours and sizes:
+
+- tick a group to **outline** it (its convex hull: the smallest region containing all its songs;
+  in 3D a see-through surface); **All** and **None** tick or untick every group; the focused
+  song's groups are always outlined; groups with exactly the same songs share one outline;
+- double-click a group, or its outline, to check its songs in the Songs list.
+
+An outline follows its most unusual songs: one odd song stretches its group's outline.
+
+**Colour**: by **group**, **plain** (checked songs then take their colours from the Songs list),
+or by any **measure**, with a colour bar.
+
+Songs checked in the Songs list are drawn larger and the others dimmed; the focused song has a
+white ring and its name, the playing song a yellow triangle; **Names** shows every song's name.
+
+### Using the map
+
+- hover a song for its name, album, year, genre and values;
+- **click** to focus it (the one-song panels follow), **double-click** to play it,
+  **Shift+click** to send it to the Audition decks;
+- **Ctrl+drag** a rectangle to pick songs (in 3D, every song inside the rectangle, hidden ones
+  too), then *Show these songs*, *Add these songs to the checked ones*, *New selection from these
+  songs…* or *Send to the decks* (the six most central);
+- **Nearest to** (under the groups): the focused song's nearest songs in the perspective, using
+  every measure ticked, not only the axes shown. **Play** plays the chosen one; **Send to decks**
+  puts the focused song and its five nearest on the decks.
+
+**View → New map** opens another Map panel with its own settings, e.g. a Harmony map in 3D beside
+an Everything map in 2D. Extra maps close for good when closed, and come back at the next start if
+they were open.
+
 ## Across songs
 
 Three tabs, for comparing across the library.
@@ -528,8 +620,9 @@ files** tries the files that could not be decoded again.
 | B | A/B between source and match (Similar passages) |
 | J | jump to the aligned moment of the other song (Compare two songs) |
 | 1 … 6 | switch Audition decks (while the board plays) |
-| Shift+click | in a 3D view or the States panel: send to the Audition decks |
-| Ctrl+1 … Ctrl+7 | layouts |
+| Shift+click | in a 3D view, the Map or the States panel: send to the Audition decks |
+| Ctrl+drag | in the Map: pick songs inside a rectangle |
+| Ctrl+1 … Ctrl+8 | layouts |
 | Ctrl+N | new 3D view |
 | Ctrl+U | update library |
 | Ctrl+Shift+S | save 3D view as image |
@@ -546,3 +639,7 @@ files** tries the files that could not be decoded again.
   then do the same in the **timbre** space.
 - Open *Inside a song* (Ctrl+3) and change **Section scale** to see the structure at different
   sizes.
+- Open *Songs map* (Ctrl+8), group by **album** and try each perspective: which albums stay apart
+  in *Timbre*, which in *Dynamics*? Then switch to **Matrix** and look for the albums' blocks.
+- In the Map's **Axes** layout, put **year** on X and **loudness** on Y.
+- Focus a song and play its **nearest** songs in the *Harmony* perspective, then in *Sound states*.

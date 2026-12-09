@@ -207,7 +207,7 @@ The milestones from ideas gathered after M7. Each starts with the riskiest part 
 so a dead end shows up before the rest is built. Order: M8 is small and settles the window (done);
 M9 changes how data is organised, so it comes before the views that will live inside it (done); M10 and
 M11 share the frame-level analysis of one song; M12 builds on M11's meters; M13 adds a view of
-whole songs.
+whole songs (done).
 
 ### M8 – The 3D view as a panel, and several 3D views (done)
 - **Spike** (done first): pygfx canvases in QtAds panels survive floating, re-docking, tabbing,
@@ -401,7 +401,7 @@ Comparing two or more songs by ear at chosen moments.
 - The focus is left alone while decks switch (the one-song panels would otherwise redraw on every
   switch); the playhead and Meters follow the sounding deck.
 
-### M13 – The song map
+### M13 – The song map (done)
 Every other view follows songs beat by beat. The **Map** panel shows each song of the selection as
 **one point**, placed by a **perspective** (the measures ticked), so songs that sound alike from
 that perspective lie close together. Points are coloured by a statistic or a group, groups are
@@ -497,6 +497,38 @@ no extra step is added to the analysis.
   groups, muddy when a dozen overlap (so by default only chosen groups are outlined). Hull edges
   should be drawn only between faces that are not coplanar (scipy splits flat faces into
   triangles). In pyqtgraph, hulls are filled polygons (`QGraphicsPolygonItem`), not curve fills.
+
+**As built.**
+- `analysis/profiles.py`: `Stat`, `stat_columns`, `summarise` (153 columns: scalar percentiles,
+  spectral shape, MFCC mean and spread, key shares, key-free shares, tonal clarity, tempo,
+  duration), `Profiles`, `ProfileStore` (one `profiles.npz` per feature config, rows stamped with
+  the feature file's mtime, signature of version, silence threshold and columns; computed on demand
+  under a lock, written atomically, reloaded when another store wrote it). `Project.song_profiles`;
+  a scan forgets removed songs. Summaries are computed directly for up to 100 stale songs, in a
+  background job above that.
+- `analysis/songmap.py`: items and presets, `perspective_matrix` (standardise, cap ±4, block
+  weights, Hellinger for states), `song_map` (PCA by SVD, fixed signs, coverage, correlations,
+  axis words, `arrows` one per `arrow_group`), `group_songs` (genre splitting, a group for missing
+  tags), `outline` / `outline3d` (coplanar faces merged; flat and collinear groups handled),
+  `distance_matrix` (average linkage, optimal leaf order, up to `MAX_MATRIX` = 1 500), `nearest`.
+- `gui/map_panel.py`: `MapPanel` (Map/Axes × 2D/3D/Matrix, perspective menu that stays open while
+  ticking, statistic axes with tick labels in units, arrows with labels placed apart on screen,
+  ranges and medians, hulls with a legend, colour by group/plain/statistic with a colour bar,
+  Ctrl+drag picking with *Show*, *Add*, *New selection…*, *Send to decks*, the matrix with a group
+  strip, nearest songs). Settings are saved per panel key, so extra maps keep their own.
+- `gui/scene3d.py`: `Scene3D`, a pygfx widget with Z up, orbit controls, click/double-click/hover
+  signals, Ctrl+drag rectangle on a screen overlay, `home`, `look_along`, `project`. The 3D views
+  were left on their own code; moving them onto `Scene3D` is a later refactor.
+- Layout *Songs map* (Ctrl+8); the Map is pinned right in the other layouts. **View → New map**
+  adds docks registered as layout extras (`Docking.add_extra`, saved as `docks_extras`), restored
+  at start.
+- Fixes on the way: a one-item list comes back from QSettings as a string (`layout.str_list`);
+  pyqtgraph colormaps from `pg.colormap.get` are shared, so a reversed map is built anew, never
+  reversed in place; with a locked aspect `setRange` is repeated after layout; rendercanvas's
+  call-later thread is turned off (`_use_call_later_via_thread = False`), which removed an
+  intermittent error at exit; `QMenu.exec` cannot be patched in PySide, so the panel opens menus
+  through `_exec_menu` (tests replace it).
+- Tests: summaries, perspectives, groups and outlines, outlines in 3D, the matrix order.
 
 ## Decided
 - Within-segment standard deviation of the scalar measures: stored (feature version 2).
