@@ -301,10 +301,10 @@ States and novelty stay per beat.
 **Smoothing** averages over the given number of seconds. **Follow playhead** keeps a window of
 the chosen width centred on the playhead.
 
-**3D surface** shows the song as a landscape you can orbit, in the *3D surface* panel, with the
-playhead running across it. Choose what it shows (*Spectrogram*, *Harmony*, *Timbre* or *Spectral
-shape*) in the box next to it; **Show** opens the panel. It follows the song and the resolution
-of the timelines; in *several songs* mode it shows the playing song, else the first one picked.
+**3D surface** opens the *3D surface* panel: the song as a landscape you can orbit, with the
+playhead running across it. **Show** at the top of that panel picks what it is: *Spectrogram*,
+*Harmony*, *Timbre* or *Spectral shape*. It follows the song and the resolution of the timelines;
+in *several songs* mode it shows the playing song, else the first one picked.
 
 ## Across songs
 

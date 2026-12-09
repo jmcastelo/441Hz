@@ -1,6 +1,7 @@
 """A song's spectrogram, or another vector measure, as a 3D surface (time × band × level), in pygfx.
 
-A panel fed by the Timelines panel; it follows the playhead with a bright line across the bands.
+A panel fed by the Timelines panel (its song and resolution); the chooser above the surface picks
+what it shows. It follows the playhead with a bright line across the bands.
 """
 
 from __future__ import annotations
@@ -8,19 +9,32 @@ from __future__ import annotations
 import numpy as np
 import pygfx as gfx
 import pyqtgraph as pg
-from PySide6.QtWidgets import QLabel, QVBoxLayout, QWidget
+from PySide6.QtCore import QSettings, Signal
+from PySide6.QtWidgets import QComboBox, QHBoxLayout, QLabel, QVBoxLayout, QWidget
 from rendercanvas.qt import QRenderWidget
 
 MAX_COLUMNS = 800   # time resolution of the mesh
 LENGTH, WIDTH, HEIGHT = 8.0, 3.0, 1.2   # world size of the surface: time, bands, level
+SURFACES = [("Spectrogram", "spectrogram"), ("Harmony", "measure:harmony"), ("Timbre", "measure:timbre"),
+            ("Spectral shape", "measure:spectrum")]
 
 
 class SpectrogramSurface(QWidget):
+    whatChanged = Signal(str)   # a timeline track key: what the surface should show now
+
     def __init__(self, parent=None):
         super().__init__(parent)
         self.duration = 1.0
-        self.caption = QLabel("Play or pick a song, then choose what to show under '3D surface' in the Timelines panel")
+        self.what = QComboBox()
+        for label, key in SURFACES:
+            self.what.addItem(label, key)
+        self.what.setToolTip("Level per frequency band, per pitch class, per timbre coefficient, or spectral "
+                             "shape (level relative to the beat's average)")
+        self.what.setCurrentIndex(max(self.what.findData(QSettings().value("surface/what", "spectrogram")), 0))
+        self.what.currentIndexChanged.connect(self._what_changed)
+        self.caption = QLabel("Play a song, or pick one in the song list")
         self.caption.setStyleSheet("color: gray;")
+        self.caption.setWordWrap(True)          # the panel is often narrow
         self.canvas = QRenderWidget(self, update_mode="ondemand", vsync=True)
         self.renderer = gfx.WgpuRenderer(self.canvas)
         self.scene = gfx.Scene()
@@ -48,6 +62,11 @@ class SpectrogramSurface(QWidget):
         self.canvas.request_draw(lambda: self.renderer.render(self.scene, self.camera))
         layout = QVBoxLayout(self)
         layout.setContentsMargins(4, 4, 4, 4)
+        top = QHBoxLayout()
+        top.addWidget(QLabel("Show:"))
+        top.addWidget(self.what)
+        top.addStretch(1)
+        layout.addLayout(top)
         layout.addWidget(self.caption)
         layout.addWidget(self.canvas, 1)
 
@@ -79,6 +98,13 @@ class SpectrogramSurface(QWidget):
         self.scene.add(self.mesh)
         self.caption.setText(f"{title} · drag to orbit, scroll to zoom")
         self.canvas.request_draw()
+
+    def what_key(self) -> str:
+        return self.what.currentData()
+
+    def _what_changed(self, _i: int) -> None:
+        QSettings().setValue("surface/what", self.what_key())
+        self.whatChanged.emit(self.what_key())
 
     def clear(self, caption: str) -> None:
         """Show no surface, and say why."""
