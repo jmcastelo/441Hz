@@ -25,4 +25,4 @@ across the library, the structure inside a song, songs made of the same sounds.
 4. **Views.** A 3D view of the space with song trajectories and the library as a cloud; inside one
    song (self-similarity, sections, timelines of any measure per beat or per frame, meters at the playing
    instant); across songs (similar passages, aligned
-   comparison of two songs, similar songs); and the states of the whole library.
+   comparison of two songs, similar songs); listening side by side (decks switched, sequenced or mixed, loudness-matched); and the states of the whole library.

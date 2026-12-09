@@ -69,6 +69,20 @@ class StateInfo:
             lines.append("Moves on to: " + ", ".join(f"{j} ({p:.0%})" for j, p in nxt))
         return "\n".join(lines)
 
+    def examples(self, s: int, n: int = 6, prefer: int = -1, then: int | None = None) -> list[tuple[int, float]]:
+        """(track, time) of long stretches of state `s` (followed by `then`, if given) in up to n songs:
+        the preferred song first if it has one, then the songs that use the state most."""
+        order = [int(self.emb.track_ids[i]) for i in np.argsort(-self.histograms[:, s])[:40 if then is None else 200]
+                 if self.histograms[i, s] > 0]
+        out = []
+        for tid in dict.fromkeys(([prefer] if prefer >= 0 and prefer in self.emb else []) + order):
+            t = longest_run(self.emb, tid, s, then)
+            if t is not None:
+                out.append((tid, t))
+            if len(out) == n:
+                break
+        return out
+
     def where_to_hear(self, s: int, prefer: int = -1, then: int | None = None) -> tuple[int, float] | None:
         """(track, time) of a long stretch of state `s` (followed by `then`, if given): in the
         preferred song if it has one, else in the song that uses the state most."""

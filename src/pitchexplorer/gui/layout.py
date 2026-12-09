@@ -29,26 +29,31 @@ LAYOUTS: dict[str, tuple[str, dict[str, tuple]]] = {
     "Explore": ("The 3D view with the song list; everything else on the edges", {
         "library": ("left", 0.18), "across": ("pin-right",), "components": ("pin-right",),
         "song": ("pin-bottom",), "timelines": ("pin-bottom",), "states": ("pin-bottom",),
-        "meters": ("pin-right",)}),
+        "meters": ("pin-right",), "audition": ("pin-bottom",)}),
     "3D only": ("Just the 3D view; all panels on the edges", {
         "library": ("pin-left",), "across": ("pin-right",), "components": ("pin-right",),
         "song": ("pin-bottom",), "timelines": ("pin-bottom",), "states": ("pin-bottom",),
-        "meters": ("pin-right",)}),
+        "meters": ("pin-right",), "audition": ("pin-bottom",)}),
     "Inside a song": ("The playing song's timelines and structure under the 3D view, its meters beside it", {
         "library": ("left", 0.16), "timelines": ("bottom", 0.5), "song": ("bottom", 0.5),
         "meters": ("right", 0.24), "states": ("pin-bottom",), "across": ("pin-right",),
-        "components": ("pin-right",)}),
+        "components": ("pin-right",), "audition": ("pin-bottom",)}),
     "Across songs": ("Similar passages, song comparison and similar songs beside the 3D view", {
         "library": ("left", 0.16), "across": ("right", 0.4), "components": ("pin-right",),
         "song": ("pin-bottom",), "timelines": ("pin-bottom",), "states": ("pin-bottom",),
-        "meters": ("pin-right",)}),
+        "meters": ("pin-right",), "audition": ("pin-bottom",)}),
     "Sound states": ("State usage and transitions under the 3D view (turn on its State map)", {
         "library": ("left", 0.16), "states": ("bottom", 0.45), "song": ("pin-bottom",),
         "timelines": ("pin-bottom",), "components": ("pin-right",), "across": ("pin-right",),
-        "meters": ("pin-right",)}),
+        "meters": ("pin-right",), "audition": ("pin-bottom",)}),
     "Everything": ("All panels docked at once", {
         "library": ("left", 0.17), "across": ("right", 0.3), "components": ("right", 0.3), "meters": ("right", 0.3),
-        "timelines": ("bottom", 0.4), "song": ("bottom", 0.4), "states": ("bottom", 0.4)}),
+        "timelines": ("bottom", 0.4), "song": ("bottom", 0.4), "states": ("bottom", 0.4),
+        "audition": ("bottom", 0.4)}),
+    "Listen": ("Songs side by side by ear: the Audition decks under the 3D view, passages and meters beside it", {
+        "library": ("left", 0.16), "audition": ("bottom", 0.38), "across": ("right", 0.28),
+        "meters": ("right", 0.28), "song": ("pin-bottom",), "timelines": ("pin-bottom",),
+        "states": ("pin-bottom",), "components": ("pin-right",)}),
 }
 DEFAULT = "Explore"
 STATE_VERSION = 2   # 2: no central widget (the 3D views are panels)
@@ -113,17 +118,18 @@ class Docking:
         self.docks[key] = d
         return d
 
-    def show_beside_views(self, key: str) -> None:
-        """Show a panel; if it is closed or pinned, dock it to the right of the 3D views."""
+    def show_beside_views(self, key: str, below: bool = False) -> None:
+        """Show a panel; if it is closed or pinned, dock it to the right of (or below) the 3D views."""
         d = self.docks[key]
         if d.isAutoHide():
             d.setAutoHide(False)
         if d.isClosed() or (not d.isFloating() and d.dockAreaWidget() is None):
             views = [self.docks[k] for k in self.views if not self.docks[k].isClosed()]
+            area = A.BottomDockWidgetArea if below else A.RightDockWidgetArea
             if views and views[-1].dockAreaWidget() is not None:
-                self.manager.addDockWidget(A.RightDockWidgetArea, d, views[-1].dockAreaWidget())
+                self.manager.addDockWidget(area, d, views[-1].dockAreaWidget())
             else:
-                self.manager.addDockWidget(A.RightDockWidgetArea, d)
+                self.manager.addDockWidget(area, d)
         d.toggleView(True)
         d.setAsCurrentTab()
 

@@ -219,6 +219,15 @@ class SpaceView(QWidget):
         self.markers.visible = False
         self.scene.add(self.markers)
 
+        # Audition decks: a square at each deck's moment, larger for the sounding one.
+        self.deck_marks = gfx.Points(
+            gfx.Geometry(positions=np.zeros((1, 3), np.float32), colors=np.zeros((1, 4), np.float32),
+                         sizes=np.ones(1, np.float32)),
+            gfx.PointsMarkerMaterial(marker="square", color_mode="vertex", size_mode="vertex",
+                                     edge_width=2, edge_color="#ffffff", aa=True, render_queue=3060))
+        self.deck_marks.visible = False
+        self.scene.add(self.deck_marks)
+
         # State map: nodes, links and a ring around the playing state.
         self.state_nodes = gfx.Points(
             gfx.Geometry(positions=np.zeros((1, 3), np.float32), colors=np.zeros((1, 4), np.float32),
@@ -260,6 +269,7 @@ class SpaceView(QWidget):
         state.currentTrackChanged.connect(self._on_current_track)
         state.positionChanged.connect(self._update_head)
         state.markersChanged.connect(self._on_markers)
+        state.decksChanged.connect(self._on_decks)
 
     # --- rendering --------------------------------------------------------------------
 
@@ -567,13 +577,21 @@ class SpaceView(QWidget):
                 dx, dy = event.x - self._down[0], event.y - self._down[1]
                 self._down = None
                 if dx * dx + dy * dy <= CLICK_SLOP ** 2:
+                    if "Shift" in getattr(event, "modifiers", ()):
+                        from ..audition import DeckSpec
+
+                        self.state.send_to_decks([DeckSpec(t, s) for t, s in
+                                                  info.examples(node, prefer=self.state.current_track)],
+                                                 replace=True)
+                        return
                     where = info.where_to_hear(node, prefer=self.state.current_track)
                     if where is not None:
                         self.state.request_seek(*where)
                 return
             if event.type == "pointer_move" and not event.buttons:
                 QToolTip.showText(QCursor.pos(), info.describe(node, self.state.label) +
-                                  "\n(click to hear it: in the playing song if it has it)", self.canvas)
+                                  "\n(click to hear it: in the playing song if it has it; Shift+click: "
+                                  "examples in several songs on the Audition decks)", self.canvas)
                 return
         if event.type == "pointer_down" and event.button == 1:
             self._down = (event.x, event.y)
@@ -582,7 +600,11 @@ class SpaceView(QWidget):
             self._down = None
             if dx * dx + dy * dy <= CLICK_SLOP ** 2:
                 hit = self._pick(event)
-                if hit is not None:
+                if hit is not None and "Shift" in getattr(event, "modifiers", ()):
+                    from ..audition import DeckSpec
+
+                    self.state.send_to_decks([DeckSpec(hit[0], hit[1])])
+                elif hit is not None:
                     self.state.request_seek(hit[0], hit[1])
         elif event.type == "pointer_move" and not event.buttons:
             hit = self._pick(event)
@@ -591,7 +613,7 @@ class SpaceView(QWidget):
             else:
                 tid, t, row = hit
                 QToolTip.showText(QCursor.pos(), f"{self.state.label(tid)}\n{_fmt_time(t)} · "
-                                  f"{self._describe_row(row)}\n(click to play)", self.canvas)
+                                  f"{self._describe_row(row)}\n(click to play; Shift+click: to an Audition deck)", self.canvas)
 
     # --- scene building ---------------------------------------------------------------
 
@@ -646,6 +668,7 @@ class SpaceView(QWidget):
         self._rebuild_cloud()
         self._rebuild_tracks()
         self._update_markers()
+        self._on_decks(self.state.decks)
         self._update_state_map()
 
     def _on_shown(self, _ids) -> None:
@@ -873,6 +896,32 @@ class SpaceView(QWidget):
         self.markers.geometry = gfx.Geometry(positions=self._xyz[rows].astype(np.float32), colors=colors,
                                              sizes=sizes)
         self.markers.visible = True
+        self._redraw()
+
+    def _on_decks(self, decks) -> None:
+        """Mark where each Audition deck is (rows of this view's space)."""
+        emb = self.emb
+        marks = [(tid, t, on) for tid, t, on in decks] if emb is not None and self._xyz is not None else []
+        marks = [(tid, emb.segment_at(tid, t), on) for tid, t, on in marks if tid in emb]
+        if not marks:
+            if self.deck_marks.visible:
+                self.deck_marks.visible = False
+                self._redraw()
+            return
+        rows = np.array([r for _, r, _ in marks], dtype=np.int64)
+        pos = self._xyz[rows].astype(np.float32)
+        colors = np.array([_rgba(self.state.color(int(t))) for t, _, _ in marks], np.float32)
+        sizes = np.array([20 if on else 13 for _, _, on in marks], np.float32)
+        geo = self.deck_marks.geometry
+        if geo.positions.data.shape == pos.shape:
+            geo.positions.data[:] = pos
+            geo.colors.data[:] = colors
+            geo.sizes.data[:] = sizes
+            for buf in (geo.positions, geo.colors, geo.sizes):
+                buf.update_full()
+        else:
+            self.deck_marks.geometry = gfx.Geometry(positions=pos, colors=colors, sizes=sizes)
+        self.deck_marks.visible = True
         self._redraw()
 
     # --- playback ---------------------------------------------------------------------

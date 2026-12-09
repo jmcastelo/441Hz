@@ -309,6 +309,31 @@ non-silent time spent in each state (weighted by segment duration). Songs are co
 common), and *Similarity* = 1 − distance. It ignores order and tempo: two songs are similar if
 they are made of the same sounds in the same proportions.
 
+**Listening side by side** (`audition.py`). Each deck's excerpt (from 2 s before the cue to two
+minutes after it) is decoded by ffmpeg to 44.1 kHz stereo and kept as 16-bit samples. A mixer
+renders blocks of about 50 ms on demand for the audio device. It runs in its own thread, so a busy
+window cannot starve the sound; the device holds 80 ms, which is also how late a switch is heard.
+Every deck has an *origin*: the block count at which its offset from the cue was zero. The deck
+plays its excerpt at `cue + (now − origin)`, wrapped by its loop. Modes only move origins and gains:
+
+- Switch gives the new deck the old one's origin (same offset from each cue). For aligned decks,
+  the origin is set so the new deck resumes at the time the DTW path matches with the old one's.
+- Sequence sets a deck's origin when its turn starts.
+- Mix leaves them all at zero.
+
+Audio is never resampled to follow an alignment (that would change the pitch). Gains move linearly
+over 10 ms (a crossfade on every switch). Loops and the excerpt's end fade over 4 ms against
+clicks. The sum passes a soft limiter (unchanged below 0.8, bent smoothly towards 1 above).
+
+*Loudness* of an excerpt is measured over its loop, or the first 30 s from the cue. It is the mean
+power of 0.4 s blocks, leaving out blocks below −70 dB and then blocks 10 dB below the average:
+EBU R128's gating, without its K-weighting filter. Matching brings every deck to −20 dB, with gains
+limited to −24…+12 dB.
+
+*Beat loops* use the song's stored beat segments: the cue snaps to the start of the segment it
+falls in, and the loop ends n segments later. *Most typical moment*: the non-silent segment
+nearest to the song's mean coordinates in the current space, within the middle 80 % of the song.
+
 ## 14. State statistics
 
 `gui/state_info.py`, shown in the State map and the States panel.

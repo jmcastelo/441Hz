@@ -25,6 +25,7 @@ class Player(QObject):
         self.media.setAudioOutput(self.audio)
         self._pending_seek: float | None = None
         self._loaded_track = -1
+        self.other = None   # another sound source (the Audition board): Space pauses it if it plays
 
         self.timer = QTimer(self)
         self.timer.setInterval(33)
@@ -58,6 +59,9 @@ class Player(QObject):
 
     def toggle(self) -> None:
         """Pause; or play the focused song (from its start if it is not the one loaded)."""
+        if self.other is not None and self.other.playing:
+            self.other.pause()
+            return
         if self.playing:
             self.media.pause()
             return

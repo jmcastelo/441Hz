@@ -5,15 +5,17 @@ name focuses one song (the Song and Timelines panels show it, Play plays it).
 - Click a checkbox: show or hide that song. Double-click a checkbox: only that song checked, or, if
   it already was the only one, every song the search leaves visible.
 - Keys: Up/Down move the focus, Enter checks or unchecks the focused song (Space is play/pause).
+- Right-click: put songs on the Audition decks.
 """
 
 from __future__ import annotations
 
 from PySide6.QtCore import QModelIndex, QSortFilterProxyModel, Qt, Signal
 from PySide6.QtGui import QIcon, QPixmap, QStandardItem, QStandardItemModel
-from PySide6.QtWidgets import (QAbstractItemView, QHBoxLayout, QLabel, QLineEdit, QListView, QMessageBox,
+from PySide6.QtWidgets import (QAbstractItemView, QHBoxLayout, QLabel, QLineEdit, QListView, QMenu, QMessageBox,
                                QPushButton, QStyle, QStyleOptionViewItem, QVBoxLayout, QWidget)
 
+from ..audition import MAX_DECKS, DeckSpec, typical_moment
 from .state import AppState
 
 TRACK_ID = Qt.ItemDataRole.UserRole + 1
@@ -139,6 +141,8 @@ class LibraryPanel(QWidget):
         self.view.checkToggled.connect(self._toggle)
         self.view.checkDoubleClicked.connect(self._solo_or_all)
         self.view.playRequested.connect(self._play)
+        self.view.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.view.customContextMenuRequested.connect(self._menu)
         state.embeddingChanged.connect(self._populate)
         state.shownChanged.connect(self._sync_checks)
         state.focusChanged.connect(self._sync_focus)
@@ -204,6 +208,29 @@ class LibraryPanel(QWidget):
         tid = self._tid(index)
         self.state.set_focus(tid)
         self.state.request_seek(tid, 0.0)
+
+    def _menu(self, pos) -> None:
+        index = self.view.indexAt(pos)
+        menu = QMenu(self)
+        if index.isValid():
+            tid = self._tid(index)
+            playing = tid == self.state.current_track
+            menu.addAction("Send to a deck" + (" (where it plays)" if playing else ""),
+                           lambda: self.state.send_to_decks([DeckSpec(tid, self._cue(tid))]))
+        checked = [t for t in self.state.shown if t in self._items][:MAX_DECKS]
+        act = menu.addAction(f"Send the checked songs to the decks ({len(checked)})",
+                             lambda: self.state.send_to_decks([DeckSpec(t, self._cue(t)) for t in checked],
+                                                              replace=True))
+        act.setEnabled(bool(checked))
+        act.setToolTip(f"Replaces the decks; at most {MAX_DECKS} songs")
+        menu.exec(self.view.viewport().mapToGlobal(pos))
+
+    def _cue(self, tid: int) -> float:
+        """Where a song sent to a deck starts: where it plays, else its most typical moment."""
+        if tid == self.state.current_track:
+            return self.state.position
+        emb = self.state.embedding
+        return typical_moment(emb, tid) if emb is not None and tid in emb else 0.0
 
     def _sync_checks(self, ids: list[int]) -> None:
         """Checkboxes and colour marks follow AppState.shown (changed here or by another panel)."""

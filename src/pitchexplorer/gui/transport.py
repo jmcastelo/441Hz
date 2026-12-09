@@ -74,7 +74,9 @@ class Transport(QWidget):
     def _on_position(self, seconds: float) -> None:
         if not self.slider.isSliderDown():
             self.slider.setValue(int(seconds * 10))
-        self.time.setText(f"{fmt(seconds)} / {fmt(self.duration)}")
+        # The Audition board drives the position of songs the player has not loaded: no duration then.
+        loaded = self.duration > 0 and self.state.current_track == self.player._loaded_track
+        self.time.setText(f"{fmt(seconds)} / {fmt(self.duration)}" if loaded else fmt(seconds))
 
     def _on_playing(self, playing: bool) -> None:
         self._on_track()

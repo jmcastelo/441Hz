@@ -350,7 +350,7 @@ The measures at the playing instant, in the spirit of an amplifier's VU meters.
 - Layouts: docked on the right in *Inside a song* and *Everything* (tab), pinned on the right in
   the others. Saved arrangements get it pinned at the bottom (the `docks_panels` rule of M10).
 
-### M12 – Listening side by side
+### M12 – Listening side by side (done)
 Comparing two or more songs by ear at chosen moments.
 - **Audition** panel with **decks** (up to about six): each holds a song, a cue point and
   optionally a loop length (seconds or beats). Decks are filled from anywhere:
@@ -375,6 +375,30 @@ Comparing two or more songs by ear at chosen moments.
 - Every deck shows its moment in the views (markers) and has small meters (M11).
 - A built-in layout *Listen*.
 - Later, maybe: tempo matching by time-stretching, for mixing songs of different tempi.
+
+**As built.**
+- **Spike** (done first): `QAudioSink` in pull mode reading a Python `QIODevice` that renders numpy
+  blocks runs at real-time rate. It calls `readData` from the thread that owns the sink. In the GUI
+  thread, 120 ms stalls every 300 ms dropped delivery to 80 %. In a dedicated `QThread` it kept
+  full rate even with the main thread holding the GIL in pure Python. Hence: sink and device live
+  in an audio thread (`AudioEngine`); the window talks to it through queued signals; stopping is a
+  blocking queued call, so the sink is deleted in its own thread at quit.
+- `audition.py` (no Qt): `DeckSpec` (what panels send), `Deck`, `Mixer` (origins and ramped gains
+  for all three modes, alignment by origin, loops, loudness gains, soft limiter, `snapshot`),
+  `decode_excerpt`, `loudness_db`, `apply_pan`, `beat_loop`, `typical_moment`.
+- `gui/audition_panel.py`: `AuditionPanel` with one `DeckRow` per deck; excerpts decoded by two
+  worker threads. Keys 1–6 are application shortcuts enabled only while the board plays.
+- Wiring: `AppState.send_to_decks` / `deckRequested(specs, replace)` from Songs (context menu),
+  3D view (Shift+click a moment or a state node), Similar passages, Compare two songs (aligned
+  pair: the path made monotonic in A), Similar songs and States (Shift+click). The panel shows
+  itself below the views when filled.
+- While playing, the sounding deck is published as `current_track`/`position` (so the playhead,
+  Timelines and Meters follow it), and all decks via `AppState.decksChanged`. The 3D views draw
+  squares at the deck moments. The decks' small meters are their RMS in the mixer.
+- Exclusivity: the board pauses the player when it starts; `Player.playingChanged(True)` pauses the
+  board; `Player.other` lets Space pause the board.
+- The focus is left alone while decks switch (the one-song panels would otherwise redraw on every
+  switch); the playhead and Meters follow the sounding deck.
 
 ## Decided
 - Within-segment standard deviation of the scalar measures: stored (feature version 2).

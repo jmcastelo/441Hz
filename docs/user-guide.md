@@ -17,6 +17,7 @@ This guide walks through the window. [How it works](how-it-works.md) explains wh
 - [Song](#song)
 - [Timelines](#timelines)
 - [Meters](#meters)
+- [Audition](#audition)
 - [Across songs](#across-songs)
 - [States](#states)
 - [The player](#the-player)
@@ -80,7 +81,7 @@ states and similarity searches, and drawn in grey.
 ## The window
 
 The window is made of panels: one or more **3D views**, Songs, Components, Song, Across songs,
-Timelines, Meters, States and 3D surface. All of them can be arranged freely:
+Timelines, Meters, Audition, States and 3D surface. All of them can be arranged freely:
 
 - drag a panel by its tab to another side of the window or onto another panel; drop targets
   appear while you drag;
@@ -101,6 +102,7 @@ Layouts put the 3D views in the middle, side by side; panels a layout does not m
 | Across songs | Ctrl+4 | 3D view, Songs, Across songs | the rest |
 | Sound states | Ctrl+5 | 3D view, Songs, States | the rest |
 | Everything | Ctrl+6 | all panels | none |
+| Listen | Ctrl+7 | 3D view, Songs, Audition, Across songs and Meters (tabs) | the rest |
 
 *Save current layout as…* keeps your own arrangements by name; they appear in the same menu. The
 arrangement in use when you quit is restored next time.
@@ -357,6 +359,56 @@ playhead, so clicking around in a paused song shows each moment.
 The meters are laid out in one column (scroll if the panel is short), or in two when the panel is
 wide.
 
+## Audition
+
+Comparing songs by ear at chosen moments. Up to six **decks**, each holding a song, a **cue**
+(where it starts) and optionally a **loop**.
+
+**Filling the decks**:
+
+| From | How | What goes on the decks |
+|---|---|---|
+| Songs | right-click a song: *Send to a deck* | that song, where it plays if it is playing, else at its most typical moment |
+| Songs | right-click: *Send the checked songs to the decks* | the checked songs (replaces the decks) |
+| 3D view | **Shift+click** a trajectory or the cloud | that moment |
+| 3D view, State map | **Shift+click** a state | long stretches of that state in up to six songs (the playing song first) |
+| Similar passages | *Send to decks* | the source and its first five matches |
+| Compare two songs | *Send to decks* | A and B, **aligned** (see Switch) |
+| Similar songs | *Send to decks* | the song and the first five similar ones, each at its most typical moment |
+| States | **Shift+click** a cell | usage: that state in several songs; transitions: that change in several songs |
+| Audition | *Add playing moment* | the song the player is playing, where it is |
+
+Sending one song adds a deck (the oldest makes room when all six are taken); the other ways
+replace the decks. The *most typical moment* of a song is the one whose sound is closest to the
+song's average in the current space (leaving out its first and last tenth).
+
+**Modes**:
+
+- **Switch** (default): one deck sounds at a time. Press **1–6** (while the board plays) or click
+  a deck's number to switch instantly. The new deck continues at the same distance from its cue,
+  so the same moment of two versions cued at the same beat stays lined up. Decks sent from
+  *Compare two songs* are aligned: switching jumps to the moment the alignment matches, however
+  the tempo or the structure differ.
+- **Sequence**: each deck in turn for the given number of seconds, from its cue, round and round.
+- **Mix**: all decks together, each with its own **Vol**ume, **Pan** (double-click to centre),
+  **M**ute and **S**olo. For example, two versions of a song, one per ear. A deck panned fully to
+  one side is folded to mono, so none of it is lost.
+
+**Per deck**: **Cue** in seconds; **Cue here** moves the cue to where the deck is now and sends every
+deck back to its cue, so the board restarts from that moment. **Loop**: a number of **beats** (the
+cue then snaps to the beat it falls in) or **seconds**; *no loop* plays on (two minutes past
+the cue are loaded). The row also shows where the deck is, a small level meter, and the
+loudness-matching gain.
+
+**Match loudness** (on by default) plays every excerpt at the same loudness. The louder of two
+sounds otherwise tends to seem "better". The gain each deck gets is shown on its row.
+
+**Restart** sends every deck back to its cue; **Clear** empties the board. While the board plays,
+the sounding deck (in Mix, the selected one) is the program's current song: the 3D view's
+playhead, Timelines and Meters follow it. Every deck is marked in the 3D views with a square in
+its song colour, larger for the one sounding. The board and the player never play together:
+starting one pauses the other. **Space** pauses whichever is playing.
+
 ## Across songs
 
 Three tabs, for comparing across the library.
@@ -420,7 +472,8 @@ The current space's sound states, library-wide.
 ## The player
 
 The bar at the bottom: play/pause (**Space**), position slider, time, volume, and the playing
-song. Every view that shows time can start playback by clicking.
+song. Every view that shows time can start playback by clicking. Its volume also sets the
+Audition board's. While the board plays, the bar shows the sounding deck's song and time.
 
 ## Spaces: fitting your own
 
@@ -465,10 +518,12 @@ files** tries the files that could not be decoded again.
 
 | Key | Action |
 |---|---|
-| Space | play / pause (plays the focused song) |
+| Space | play / pause (plays the focused song; pauses the Audition board if it plays) |
 | B | A/B between source and match (Similar passages) |
 | J | jump to the aligned moment of the other song (Compare two songs) |
-| Ctrl+1 … Ctrl+6 | layouts |
+| 1 … 6 | switch Audition decks (while the board plays) |
+| Shift+click | in a 3D view or the States panel: send to the Audition decks |
+| Ctrl+1 … Ctrl+7 | layouts |
 | Ctrl+N | new 3D view |
 | Ctrl+U | update library |
 | Ctrl+Shift+S | save 3D view as image |

@@ -26,6 +26,7 @@ from ..analysis.neighbors import Match, PassageIndex
 from ..analysis.similarity import time_grid
 from ..analysis.states import similar_songs, state_histograms
 from ..playlist import Entry, write_m3u
+from ..audition import MAX_DECKS, DeckSpec, typical_moment
 from .state import AppState
 
 BG = "#121216"
@@ -171,13 +172,18 @@ class PassagesTab(QWidget):
         self.ab.clicked.connect(self.toggle_ab)
         self.back = QPushButton("Back to source")
         self.back.clicked.connect(lambda: self.source and self.state.request_seek(*self.source))
-        self.compare = QPushButton("Compare the two songs")
+        self.compare = QPushButton("Compare")
+        self.compare.setToolTip("Compare the two songs (the source's and the selected match's) in the next tab")
         self.compare.clicked.connect(self._compare)
         self.save = QPushButton("Save playlist…")
         self.save.setToolTip("The source and its matches as an M3U playlist; VLC plays just the passages")
         self.save.clicked.connect(self._save)
+        self.decks = QPushButton("Send to decks")
+        self.decks.setToolTip(f"The source and the first {MAX_DECKS - 1} matches on the Audition decks, "
+                              "to switch between them by ear")
+        self.decks.clicked.connect(self._to_decks)
         bottom = QHBoxLayout()
-        for w in (self.ab, self.back, self.compare, self.save):
+        for w in (self.ab, self.back, self.compare, self.decks, self.save):
             bottom.addWidget(w)
         bottom.addStretch(1)
 
@@ -259,6 +265,14 @@ class PassagesTab(QWidget):
         self.compare.setEnabled(has)
         self.back.setEnabled(self.source is not None)
         self.save.setEnabled(bool(self.matches))
+        self.decks.setEnabled(bool(self.matches))
+
+    def _to_decks(self) -> None:
+        if self.source is not None:
+            self.follow.setChecked(False)
+            self.state.send_to_decks([DeckSpec(*self.source)] + [DeckSpec(m.track_id, m.time)
+                                                                  for m in self.matches[:MAX_DECKS - 1]],
+                                     replace=True)
 
     def _save(self) -> None:
         if self.source is None:
@@ -354,8 +368,14 @@ class CompareTab(QWidget):
         self.show_path.toggled.connect(self.path.setVisible)
         self.info = QLabel()
         self.info.setStyleSheet("color: gray;")
+        self.decks = QPushButton("Send to decks")
+        self.decks.setToolTip("A and B on the Audition decks, aligned: switching between them jumps to the "
+                              "matching moment (A from where it plays, or from the start of the path)")
+        self.decks.clicked.connect(self._to_decks)
+        self.decks.setEnabled(False)
         bottom = QHBoxLayout()
         bottom.addWidget(self.jump)
+        bottom.addWidget(self.decks)
         bottom.addWidget(self.show_path)
         bottom.addStretch(1)
         bottom.addWidget(self.info)
@@ -423,6 +443,7 @@ class CompareTab(QWidget):
             self._show(self._cache[key])
             return
         self.alignment = None
+        self.decks.setEnabled(False)
         self.info.setText("Aligning…")
         x, tx = emb.coords[rows_a], emb.times[rows_a]
         y, ty = emb.coords[rows_b], emb.times[rows_b]
@@ -439,6 +460,7 @@ class CompareTab(QWidget):
 
     def _show(self, al: Alignment) -> None:
         self.alignment = al
+        self.decks.setEnabled(True)
         da, db = self.durations
         ia, _ = time_grid(al.times_a, da, GRID_BINS)
         ib, _ = time_grid(al.times_b, db, GRID_BINS)
@@ -479,6 +501,20 @@ class CompareTab(QWidget):
         self.aligned_b.setVisible(on_a and not on_b and other is not None)
         self.aligned_a.setVisible(on_b and not on_a and other is not None)
         self.jump.setEnabled(al is not None and (on_a or on_b))
+
+    def _to_decks(self) -> None:
+        pair, al = self._pair(), self.alignment
+        if pair is None or al is None or not len(al.path_a):
+            return
+        a, b = pair
+        start = self.state.position if self.state.current_track == a else float(al.path_a[0])
+        tb = al.b_at(start)
+        if tb is None:
+            start, tb = float(al.path_a[0]), float(al.path_b[0])
+        # Monotonic path for interpolation (DTW paths repeat times where one song waits for the other).
+        pa, idx = np.unique(al.path_a, return_index=True)
+        self.state.send_to_decks([DeckSpec(a, start), DeckSpec(b, tb, align=(0, pa, al.path_b[idx]))],
+                                 replace=True)
 
     def jump_aligned(self) -> None:
         pair, al = self._pair(), self.alignment
@@ -545,8 +581,12 @@ class SongsTab(QWidget):
         self.save.clicked.connect(lambda: self.track >= 0 and _save_playlist(
             self, self.state, f"like {self.state.label(self.track)}.m3u8".replace("/", "-"),
             [(self.track, None)] + [(t, None) for t, _ in self.results]))
+        self.decks = QPushButton("Send to decks")
+        self.decks.setToolTip(f"This song and the first {MAX_DECKS - 1} similar ones on the Audition decks, "
+                              "each cued at the moment that sounds most like the whole song")
+        self.decks.clicked.connect(self._to_decks)
         bottom = QHBoxLayout()
-        for w in (self.play, self.select, self.compare, self.save):
+        for w in (self.play, self.select, self.compare, self.decks, self.save):
             bottom.addWidget(w)
         bottom.addStretch(1)
 
@@ -604,6 +644,14 @@ class SongsTab(QWidget):
         for b in (self.play, self.select, self.compare):
             b.setEnabled(has)
         self.save.setEnabled(bool(self.results))
+        self.decks.setEnabled(bool(self.results))
+
+    def _to_decks(self) -> None:
+        emb = self.state.embedding
+        if emb is None or self.track < 0:
+            return
+        ids = [self.track] + [t for t, _ in self.results[:MAX_DECKS - 1]]
+        self.state.send_to_decks([DeckSpec(t, typical_moment(emb, t)) for t in ids if t in emb], replace=True)
 
     def _play(self) -> None:
         t = self._selected()

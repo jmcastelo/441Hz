@@ -22,6 +22,7 @@ from .jobs import JobRunner
 from .library_panel import LibraryPanel
 from .player import Player
 from .across_panel import AcrossPanel
+from .audition_panel import AuditionPanel
 from .song_panel import SongPanel
 from .states_panel import StatesPanel
 from .meters_panel import MetersPanel
@@ -68,6 +69,9 @@ class MainWindow(QMainWindow):
         self.docking.add("timelines", "Timelines", timelines)
         self.docking.add("states", "States", StatesPanel(self.state))
         self.docking.add("meters", "Meters", MetersPanel(self.state))
+        self.audition = AuditionPanel(self.state, self.player)
+        self.docking.add("audition", "Audition", self.audition)
+        self.state.deckRequested.connect(lambda *_: self.docking.show_beside_views("audition", below=True))
         surface = SpectrogramSurface()
         surface_dock = self.docking.add("surface", "3D surface", surface)
         timelines.attach_surface(surface, lambda: self.docking.show_beside_views("surface"))
@@ -503,6 +507,7 @@ class MainWindow(QMainWindow):
                 event.ignore()
                 return
         self.jobs.shutdown()
+        self.audition.shutdown()
         self.state.frames.shutdown()
         self.docking.save()
         s = QSettings()

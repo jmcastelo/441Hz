@@ -12,10 +12,11 @@ from __future__ import annotations
 import numpy as np
 import pyqtgraph as pg
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QCursor
+from PySide6.QtGui import QCursor, QGuiApplication
 from PySide6.QtWidgets import QComboBox, QHBoxLayout, QLabel, QSplitter, QToolTip, QVBoxLayout, QWidget
 
 from ..analysis.states import transition_counts
+from ..audition import DeckSpec
 from .space_view import state_palette
 from .state import AppState
 
@@ -36,6 +37,11 @@ def _plot() -> pg.PlotWidget:
     w.setMouseEnabled(False, False)
     w.invertY(True)
     return w
+
+
+
+def _shift() -> bool:
+    return bool(QGuiApplication.keyboardModifiers() & Qt.KeyboardModifier.ShiftModifier)
 
 
 class StatesPanel(QWidget):
@@ -86,7 +92,8 @@ class StatesPanel(QWidget):
         splitter.setStretchFactor(1, 2)
 
         hint = QLabel("Hover for details · click a cell to hear it (usage: that state in that song; "
-                      "transitions: a moment where one state turns into the other)")
+                      "transitions: a moment where one state turns into the other) · Shift+click: "
+                      "examples from several songs on the Audition decks")
         hint.setStyleSheet("color: gray;")
         layout = QVBoxLayout(self)
         layout.setContentsMargins(4, 2, 4, 2)
@@ -203,6 +210,9 @@ class StatesPanel(QWidget):
             return
         info = self.state.state_info()
         s, tid = int(info.order[cell[0]]), self.rows[cell[1]]
+        if _shift():
+            self.state.send_to_decks([DeckSpec(t, at) for t, at in info.examples(s, prefer=tid)], replace=True)
+            return
         where = info.where_to_hear(s, prefer=tid)
         if where is not None:
             self.state.request_seek(*where)
@@ -224,14 +234,21 @@ class StatesPanel(QWidget):
             return
         info = self.state.state_info()
         a, b = int(info.order[cell[1]]), int(info.order[cell[0]])
+        if _shift():
+            self.state.send_to_decks([DeckSpec(tid, self._before_change(tid, t, a)) for tid, t in
+                                      info.examples(a, prefer=self.state.focus, then=b)], replace=True)
+            return
         where = info.where_to_hear(a, prefer=self.state.focus, then=b)
         if where is not None:
             tid, t = where
-            # Start a little before the change: the longest stretch of `a` may be long.
-            emb = self.state.embedding
-            states, times = emb.track_states(tid), emb.track_times(tid)
-            i = int(np.searchsorted(times, t))
-            while i + 1 < len(states) and states[i + 1] == a:
-                i += 1
-            change = float(times[min(i + 1, len(times) - 1)])
-            self.state.request_seek(tid, max(t, change - 4.0))
+            self.state.request_seek(tid, self._before_change(tid, t, a))
+
+    def _before_change(self, tid: int, t: float, a: int) -> float:
+        """A little before a stretch of state `a` starting at t ends (the stretch may be long)."""
+        emb = self.state.embedding
+        states, times = emb.track_states(tid), emb.track_times(tid)
+        i = int(np.searchsorted(times, t))
+        while i + 1 < len(states) and states[i + 1] == a:
+            i += 1
+        change = float(times[min(i + 1, len(times) - 1)])
+        return max(t, change - 4.0)

@@ -24,6 +24,8 @@ class AppState(QObject):
     seekRequested = Signal(int, float)     # (track_id, seconds): somebody wants to play this
     axisRequested = Signal(int, str)       # (axis 0-2, AxisSource key): show this on an axis
     markersChanged = Signal(object)        # (source row, [match rows]) in the current space, or None
+    deckRequested = Signal(object, bool)   # ([DeckSpec, ...], replace the board): put songs on decks
+    decksChanged = Signal(object)          # [(track_id, seconds, sounding), ...]: where the decks are
 
     def __init__(self, project: Project):
         super().__init__()
@@ -36,6 +38,7 @@ class AppState(QObject):
         self.current_track: int = -1
         self.position: float = 0.0
         self.markers: tuple[int, list[int]] | None = None
+        self.decks: list[tuple[int, float, bool]] = []
         self._colors: dict[int, QColor] = {}
         self._spaces: dict[str, Embedding] = {}
         self._models: dict[str, object] = {}
@@ -132,6 +135,15 @@ class AppState(QObject):
 
     def request_seek(self, track_id: int, seconds: float = 0.0) -> None:
         self.seekRequested.emit(int(track_id), float(seconds))
+
+    def send_to_decks(self, specs: list, replace: bool = False) -> None:
+        """Put songs on the Audition panel's decks (`audition.DeckSpec`s); `replace` empties it first."""
+        if specs:
+            self.deckRequested.emit(list(specs), replace)
+
+    def set_decks(self, decks: list[tuple[int, float, bool]]) -> None:
+        self.decks = decks
+        self.decksChanged.emit(decks)
 
     def set_markers(self, markers: tuple[int, list[int]] | None) -> None:
         """Passages to point out in the views: a source row and the rows that sound like it."""

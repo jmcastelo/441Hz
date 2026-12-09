@@ -649,3 +649,92 @@ def test_meter_ballistics_and_chroma_wheel():
     steps, strength = chroma_vector(c_major)
     assert FIFTHS[round(steps) % 12] in (0, 7) and strength > 0.3   # between C and G on the circle
     assert chroma_vector(np.ones(12))[1] < 1e-6            # all alike: no direction
+
+
+def _tone_deck(freq, level_db, cue=10.0, seconds=60.0, **kw):
+    from pitchexplorer.audition import SR, Deck
+
+    t = np.arange(int(seconds * SR)) / SR
+    x = (10 ** (level_db / 20) * np.sqrt(2) * np.sin(2 * np.pi * freq * t) * 32767).astype(np.int16)
+    d = Deck(track_id=int(freq), cue=cue, **kw)
+    d.audio, d.start = np.column_stack([x, x]), 0.0
+    d.measure()
+    return d
+
+
+def test_mixer_switch_keeps_offset_and_follows_alignment():
+    from pitchexplorer.audition import SR, Mixer
+
+    m = Mixer()
+    a, b, c = _tone_deck(220, -20), _tone_deck(330, -20, cue=20.0), _tone_deck(440, -20, cue=5.0)
+    for d in (a, b, c):
+        m.add(d)
+    m.restart()
+    m.render(SR)                                              # one second of deck A
+    assert m.song_time(a) == pytest.approx(11.0)
+    m.switch(1)
+    assert m.song_time(b) == pytest.approx(21.0)              # same offset from its cue
+    # C is aligned with B at half speed: B time 20 + x matches C time 5 + x/2.
+    c.align = (b.id, np.array([20.0, 60.0]), np.array([5.0, 25.0]))
+    m.render(SR)
+    m.switch(2)
+    assert m.song_time(c) == pytest.approx(6.0)               # B at 22 s -> C at 6 s
+    m.switch(1)
+    assert m.song_time(b) == pytest.approx(22.0)              # and back through the inverse
+
+
+def test_mixer_crossfade_and_loops_do_not_click():
+    from pitchexplorer.audition import SR, Mixer
+
+    m = Mixer()
+    a, b = _tone_deck(220, -12), _tone_deck(331, -12, loop=0.5)
+    m.add(a), m.add(b)
+    m.restart()
+    out = [m.render(1024)]
+    m.switch(1)
+    out += [m.render(1024) for _ in range(60)]                # 1.4 s: the 0.5 s loop wraps twice
+    y = np.concatenate(out)[:, 0]
+    assert np.abs(np.diff(y)).max() < 0.05                    # a step would be ~0.3
+    assert 0 <= m.offset(b) < 0.5
+    assert np.abs(y).max() <= 1.0
+
+
+def test_mixer_sequence_mix_and_loudness_matching():
+    from pitchexplorer.audition import SR, Mixer, TARGET_DB, apply_pan, soft_clip
+
+    quiet, loud = _tone_deck(220, -30), _tone_deck(330, -14)
+    assert quiet.loudness == pytest.approx(-30, abs=0.3) and loud.loudness == pytest.approx(-14, abs=0.3)
+    m = Mixer()
+    m.add(quiet), m.add(loud)
+    m.set_mode("sequence")
+    m.seq_seconds = 1.0
+    levels = []
+    for _ in range(int(2.2 * SR / 2048)):
+        x = m.render(2048)
+        levels.append((m.active, 20 * np.log10(np.sqrt((x ** 2).mean()) + 1e-12)))
+    assert {a for a, _ in levels} == {0, 1}                   # took turns
+    steady = [db for _, db in levels[5:20]] + [db for _, db in levels[30:]]
+    assert np.ptp(steady) < 1.0 and np.mean(steady) == pytest.approx(TARGET_DB, abs=1.0)   # matched
+    assert m.offset(m.decks[m.active]) < 1.0                  # each turn starts at the cue
+
+    m.set_mode("mix")
+    loud.solo = True
+    assert m._targets()[0] == 0 and m._targets()[1] > 0
+    loud.solo, quiet.mute = False, True
+    assert m._targets()[0] == 0
+
+    left = apply_pan(np.ones((4, 2), np.float32) * [0.5, -0.5], -1.0)
+    assert np.allclose(left[:, 1], 0) and np.allclose(left[:, 0], 0.0)    # folded to mono: L+R cancel
+    assert np.abs(soft_clip(np.linspace(-3, 3, 101))).max() < 1.0
+
+
+def test_excerpts_and_beat_loops(project):
+    from pitchexplorer.audition import SR, beat_loop, decode_excerpt
+
+    emb = project.load_embedding("all")
+    tid = ids_by_label(project, emb)["mixed"]
+    x = decode_excerpt(project.tracks()[tid].path, 3.0, 5.0)
+    assert x.shape == (5 * SR, 2) and x.dtype == np.int16 and np.abs(x).max() > 1000
+    times = emb.track_times(tid)
+    cue, length = beat_loop(times, float(times[3]) + 0.1, 4)
+    assert cue == pytest.approx(times[3]) and length == pytest.approx(times[7] - times[3])
