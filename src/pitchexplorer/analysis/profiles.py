@@ -194,7 +194,14 @@ class ProfileStore:
         return json.dumps({"version": VERSION, "silence_db": self.silence_db,
                            "columns": [s.key for s in self.stats]})
 
+    def _file_stamp(self) -> float:
+        try:
+            return self.path.stat().st_mtime_ns
+        except OSError:
+            return -1
+
     def _read(self) -> None:
+        self._read_stamp = self._file_stamp()
         if not self.path.exists():
             return
         try:
@@ -210,6 +217,7 @@ class ProfileStore:
         np.savez(tmp, signature=np.array(self._signature()), track_ids=self._ids, stamps=self._stamps,
                  values=self._values)
         tmp.replace(self.path)
+        self._read_stamp = self._file_stamp()
 
     def _stamp(self, track_id: int) -> float:
         try:
@@ -217,8 +225,14 @@ class ProfileStore:
         except OSError:
             return float("nan")
 
+    def _reload_if_changed(self) -> None:
+        """Another `ProfileStore` (a background job's) may have written the file since."""
+        if self._file_stamp() != self._read_stamp:
+            self._read()
+
     def stale(self, track_ids: Sequence[int]) -> list[int]:
         """Songs whose summary is missing or older than their features."""
+        self._reload_if_changed()
         have = {int(t): s for t, s in zip(self._ids, self._stamps)}
         return [int(t) for t in track_ids if have.get(int(t)) != self._stamp(int(t))]
 
@@ -229,6 +243,7 @@ class ProfileStore:
             return self._get(track_ids, progress)
 
     def _get(self, track_ids: Sequence[int], progress: Progress | None) -> Profiles:
+        self._reload_if_changed()
         todo = [t for t in self.stale(track_ids) if self.store.exists(t)]
         if todo:
             new_ids, new_stamps, new_values = [], [], []

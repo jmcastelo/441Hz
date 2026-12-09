@@ -188,10 +188,38 @@ class SongMap:
             return f"{head}: mixed"
         return f"{head}: {', '.join(pos)} ↔ {', '.join(neg)}"
 
-    def arrows(self, n: int = 10, dims: int = 2) -> np.ndarray:
-        """Indices of the `n` columns best shown by the first `dims` axes (longest arrows)."""
-        length = np.linalg.norm(self.corr[:, :dims], axis=1)
-        return np.argsort(-length)[:n]
+    def arrows(self, n: int = 10, dims: int = 2, min_gap: float = 0.07) -> list[tuple[int, str]]:
+        """The `n` statistics best shown by the first `dims` axes (longest arrows), as (column, label):
+        one per measure (or spectrum region, timbre coefficient…), none whose tip nearly
+        coincides with a longer one's (closer than `min_gap`, in correlation units)."""
+        c = self.corr[:, :dims]
+        length = np.linalg.norm(c, axis=1)
+        kept: list[tuple[int, str]] = []
+        groups: set[str] = set()
+        for j in np.argsort(-length):
+            if len(kept) >= n or length[j] <= 0:
+                break
+            group, label = arrow_group(self.columns[j])
+            if group in groups or any(np.linalg.norm(c[j] - c[i]) < min_gap for i, _ in kept):
+                continue
+            groups.add(group)
+            kept.append((int(j), label))
+        return kept
+
+
+def arrow_group(col: Column) -> tuple[str, str]:
+    """(group, label) of a column's arrow: the percentiles of one measure share an arrow, and so do
+    the bands of one spectrum region and the spreads of the MFCCs."""
+    if col.item in SCALARS or col.item == "tempo":
+        return col.item, ITEM_LABELS[col.item]
+    if col.item == "spectrum":
+        r = col.high.removeprefix("more ")
+        return f"spectrum:{r}", f"Spectrum, {r}"
+    if col.item == "timbre":
+        if ".spread." in col.key:
+            return "timbre:spread", "Timbre changes"
+        return col.key, col.label.replace(" mean", "")
+    return col.key, col.label
 
 
 def song_map(x: np.ndarray, track_ids: Sequence[int], columns: list[Column], k: int = 3) -> SongMap:
@@ -241,5 +269,5 @@ def nearest(x: np.ndarray, i: int, k: int = 10) -> list[tuple[int, float]]:
     return [(int(j), float(d[j])) for j in order if np.isfinite(d[j])]
 
 
-__all__ = ["CAP", "Column", "DEFAULT_ITEMS", "ITEMS", "ITEM_LABELS", "PRESETS", "SongMap", "block_of", "histograms_for", "nearest",
+__all__ = ["CAP", "Column", "DEFAULT_ITEMS", "ITEMS", "ITEM_LABELS", "PRESETS", "SongMap", "arrow_group", "block_of", "histograms_for", "nearest",
            "perspective_matrix", "song_map"]

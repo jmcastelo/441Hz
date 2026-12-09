@@ -20,6 +20,7 @@ from .job_bar import JobBar
 from .layout import Docking
 from .jobs import JobRunner
 from .library_panel import LibraryPanel
+from .map_panel import MapPanel
 from .player import Player
 from .across_panel import AcrossPanel
 from .audition_panel import AuditionPanel
@@ -71,6 +72,7 @@ class MainWindow(QMainWindow):
         self.docking.add("meters", "Meters", MetersPanel(self.state))
         self.audition = AuditionPanel(self.state, self.player)
         self.docking.add("audition", "Audition", self.audition)
+        self.docking.add("map", "Map", MapPanel(self.state, self.jobs))
         self.state.deckRequested.connect(lambda *_: self.docking.show_beside_views("audition", below=True))
         surface = SpectrogramSurface()
         surface_dock = self.docking.add("surface", "3D surface", surface)

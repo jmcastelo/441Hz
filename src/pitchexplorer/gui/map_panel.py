@@ -1,0 +1,527 @@
+"""The Map panel (M13): every song of the selection as one point, placed by a perspective.
+
+- **Map** layout: the main directions in which the songs differ for the ticked measures (PCA of the
+  song summaries, `analysis/songmap.py`); axes named from their strongest statistics; optional
+  arrows (each statistic points where songs high in it lie; length = how well the map shows it);
+  the status line gives the coverage.
+- **Axes** layout: x and y are statistics chosen by the user, in real units (ticks in Hz, dB…),
+  with optional 10th–90th percentile ranges and lines at the selection's medians.
+
+Hover a song for its name and values; click to focus it, double-click to play it, Shift+click to
+send it to the Audition decks. Summaries are computed in a background job when many are missing.
+"""
+
+from __future__ import annotations
+
+import numpy as np
+import pyqtgraph as pg
+from PySide6.QtCore import QRectF, QSettings, Qt, QTimer
+from PySide6.QtGui import QColor, QCursor, QFont
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QLabel, QMenu, QToolButton, QToolTip, QVBoxLayout,
+                               QWidget)
+
+from ..analysis.profiles import Profiles
+from ..analysis.songmap import ITEM_LABELS, ITEMS, PRESETS, SongMap, histograms_for, perspective_matrix, song_map
+from ..analysis.states import state_histograms
+from ..embedding.measures import SCALARS
+from .flow_layout import FlowLayout, pair
+from .plot_style import frame, limit
+from .state import AppState
+
+MAX_DIRECT = 100        # more missing summaries than this: compute them in a background job
+BASE_COLOR = "#8aa4c8"
+PAD = 0.06              # margin around the songs, as a share of their extent
+EXTRA_AXES = ("harmony.clarity", "harmony.0", "tempo", "duration", "year")
+
+
+def _axis_keys() -> list[str]:
+    keys = [f"{s}.{q}" for s in SCALARS for q in ("median", "p10", "p90")]
+    return keys + list(EXTRA_AXES)
+
+
+class _ValueAxis(pg.AxisItem):
+    """An axis whose tick labels are a statistic's values in its unit (`fmt`), or plain numbers."""
+
+    def __init__(self, orientation: str):
+        super().__init__(orientation)
+        self.fmt = None
+        self.enableAutoSIPrefix(False)
+
+    def tickStrings(self, values, scale, spacing):  # noqa: N802 - pyqtgraph API
+        if self.fmt is None:
+            return super().tickStrings(values, scale, spacing)
+        return [self.fmt(v) for v in values]
+
+
+class _StayOpenMenu(QMenu):
+    """A menu whose tick boxes can be toggled several times without it closing."""
+
+    def mouseReleaseEvent(self, event):  # noqa: N802 - Qt API
+        action = self.activeAction()
+        if action is not None and action.isCheckable() and action.isEnabled():
+            action.trigger()
+            return
+        super().mouseReleaseEvent(event)
+
+
+class MapPanel(QWidget):
+    def __init__(self, state: AppState, jobs, parent=None):
+        super().__init__(parent)
+        self.state = state
+        self.jobs = jobs
+        self.profiles: Profiles | None = None
+        self.ids = np.zeros(0, np.int64)
+        self.pos = np.zeros((0, 2))
+        self.map: SongMap | None = None
+        self._x: np.ndarray | None = None
+        self._loading = False
+        self._dirty = True
+        self._hover = -1
+        s = QSettings()
+        self.items = set(s.value("map/items", list(PRESETS["Everything"])) or [])
+
+        # --- controls ---
+        row = FlowLayout()
+        self.layout_box = QComboBox()
+        self.layout_box.addItem("Map", "map")
+        self.layout_box.addItem("Axes", "axes")
+        self.layout_box.setToolTip("Map: the main directions in which the songs differ, for the ticked measures.\n"
+                                   "Axes: two statistics of your choice, in their units.")
+        self.layout_box.setCurrentIndex(max(0, self.layout_box.findData(s.value("map/layout", "map"))))
+        self.layout_box.currentIndexChanged.connect(self._on_layout)
+        row.addWidget(pair("Layout:", self.layout_box))
+
+        self.persp = QToolButton()
+        self.persp.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        self.persp.setToolTip("Which measures decide where songs lie (Map layout) and which songs are nearest")
+        menu = _StayOpenMenu(self.persp)
+        for name, items in PRESETS.items():
+            menu.addAction(name, lambda items=items: self._set_items(set(items)))
+        menu.addSeparator()
+        self.item_actions = {}
+        for item in ITEMS:
+            a = menu.addAction(ITEM_LABELS[item])
+            a.setCheckable(True)
+            a.toggled.connect(lambda on, item=item: self._toggle_item(item, on))
+            self.item_actions[item] = a
+        menu.aboutToShow.connect(self._sync_item_actions)
+        self.persp.setMenu(menu)
+        row.addWidget(pair("Perspective:", self.persp))
+
+        self.axis_boxes = []
+        keys = _axis_keys()
+        for name, default in (("X", "brightness.median"), ("Y", "loudness.median")):
+            box = QComboBox()
+            box.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
+            for k in keys:
+                box.addItem(k, k)      # labels are filled once the statistics are known
+            box.setCurrentIndex(max(0, box.findData(s.value(f"map/{name.lower()}", default))))
+            box.currentIndexChanged.connect(lambda _i: self._redraw(keep_view=False))
+            self.axis_boxes.append(box)
+            row.addWidget(pair(f"{name}:", box))
+        self.x_pair, self.y_pair = (self.axis_boxes[0].parentWidget(), self.axis_boxes[1].parentWidget())
+
+        def check(text, key, default, tip):
+            box = QCheckBox(text)
+            box.setChecked(s.value(f"map/{key}", default, type=bool))
+            box.setToolTip(tip)
+            box.toggled.connect(lambda on: (QSettings().setValue(f"map/{key}", on), self._redraw()))
+            row.addWidget(box)
+            return box
+
+        self.arrows = check("Arrows", "arrows", True, "Each statistic points to where songs high in it lie; "
+                                                      "the longer the arrow, the better the map shows it")
+        self.ranges = check("Ranges", "ranges", False, "Each song's 10th to 90th percentile of the measures on "
+                                                       "the axes: short = steady, long = it travels")
+        self.medians = check("Medians", "medians", True, "Lines at the selection's medians")
+        self.names = check("Names", "names", False, "Every song's name (the focused song is always named)")
+
+        # --- plot ---
+        self.plot = pg.PlotWidget(background="#121216",
+                                  axisItems={"bottom": _ValueAxis("bottom"), "left": _ValueAxis("left")})
+        self.plot.setMenuEnabled(False)
+        self.plot.hideButtons()
+        frame(self.plot)
+        p = self.plot.getPlotItem()
+        self.scatter = pg.ScatterPlotItem(size=8, hoverable=True, tip=None, pen=None)
+        self.scatter.sigHovered.connect(self._on_hover)
+        self.scatter.sigClicked.connect(self._on_click)
+        self.plot.getViewBox().sigRangeChanged.connect(self._place_arrow_labels)
+        self.plot.getViewBox().sigResized.connect(self._place_arrow_labels)
+        self.ring = pg.ScatterPlotItem(size=17, symbol="o", brush=None, pen=pg.mkPen("#ffffff", width=2))
+        self.playing = pg.ScatterPlotItem(size=13, symbol="t1", brush=None, pen=pg.mkPen("#ffd75e", width=2))
+        self.whiskers = pg.ErrorBarItem(beam=0, pen=pg.mkPen(255, 255, 255, 40))
+        self.arrow_lines = pg.PlotCurveItem(pen=pg.mkPen("#e0b060", width=1.3), connect="pairs")
+        self.arrow_heads = pg.ScatterPlotItem(size=5, brush=pg.mkBrush("#e0b060"), pen=None)
+        self.median_lines = [pg.InfiniteLine(angle=a, pen=pg.mkPen("#666670", style=Qt.PenStyle.DashLine))
+                             for a in (90, 0)]
+        for item in (self.whiskers, *self.median_lines, self.arrow_lines, self.arrow_heads, self.scatter, self.ring, self.playing):
+            p.addItem(item)
+        self.arrow_labels: list[pg.TextItem] = []
+        self.name_labels: list[pg.TextItem] = []
+        self._small = QFont()
+        self._small.setPointSizeF(8)
+
+        self.status = QLabel()
+        self.status.setWordWrap(True)
+        self.status.setStyleSheet("color: gray;")
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(4, 4, 4, 4)
+        layout.addLayout(row)
+        layout.addWidget(self.plot, 1)
+        layout.addWidget(self.status)
+
+        state.selectionChanged.connect(self._on_selection)
+        state.embeddingChanged.connect(self._on_embedding)
+        state.shownChanged.connect(self._restyle)
+        state.focusChanged.connect(self._restyle)
+        state.currentTrackChanged.connect(self._restyle)
+        self._update_persp_text()
+        self._on_layout(save=False)
+
+    # --- data ---------------------------------------------------------------------------
+
+    def _on_selection(self, _sel: int) -> None:
+        self.profiles = None
+        self._invalidate()
+
+    def _on_embedding(self, _emb) -> None:
+        self._invalidate()
+
+    def _invalidate(self) -> None:
+        self._dirty = True
+        if self.isVisible():
+            self._refresh()
+
+    def showEvent(self, event):  # noqa: N802 - Qt API
+        super().showEvent(event)
+        if self._dirty:
+            self._refresh()
+
+    def _refresh(self) -> None:
+        """Make sure the summaries are those of the current selection, then place the songs."""
+        project, sel = self.state.project, self.state.sel
+        ids = project.selection_ids(sel)
+        if self.profiles is not None and self.profiles.track_ids.tolist() == ids:
+            self._dirty = False
+            self._compute()
+            return
+        stale = project.profile_store.stale(ids)
+        if len(stale) <= MAX_DIRECT:
+            self._set_profiles(project.song_profiles(sel), sel)
+        elif not self._loading:
+            self._loading = True
+            self.status.setText(f"Summarising {len(stale)} songs…")
+
+            def job(project, progress, sel=sel):
+                return sel, project.song_profiles(sel, progress)
+
+            self.jobs.submit("Summarising songs", job, lambda r: self._job_done(*r))
+
+    def _job_done(self, sel: int, profiles: Profiles) -> None:
+        self._loading = False
+        if sel == self.state.sel:
+            self._set_profiles(profiles, sel)
+        else:
+            self._invalidate()
+
+    def _set_profiles(self, profiles: Profiles, _sel: int) -> None:
+        self.profiles = profiles
+        self.ids = profiles.track_ids
+        self._dirty = False
+        for box in self.axis_boxes:
+            for i in range(box.count()):
+                box.setItemText(i, self._stat_label(box.itemData(i)))
+        self._compute(keep_view=False)
+
+    def _stat_label(self, key: str) -> str:
+        if key == "year":
+            return "Year"
+        return self.profiles.stat(key).label if self.profiles is not None else key
+
+    def _values(self, key: str) -> np.ndarray:
+        if key == "year":
+            tracks = self.state.project.tracks()
+            return np.array([tracks[int(t)].year or np.nan for t in self.ids], dtype=float)
+        return self.profiles.column(key).astype(float)
+
+    def _fmt(self, key: str):
+        if key == "year":
+            return lambda v: f"{v:.0f}" if np.isfinite(v) else "–"
+        return self.profiles.stat(key).fmt
+
+    def _histograms(self) -> np.ndarray | None:
+        emb = self.state.embedding
+        if emb is None or emb.states is None:
+            return None
+        return histograms_for(state_histograms(emb), emb.track_ids, self.ids)
+
+    def _compute(self, keep_view: bool = True) -> None:
+        """Perspective vectors and the map (Map layout), then draw."""
+        if self.profiles is None:
+            return
+        self._x, columns = perspective_matrix(self.profiles, self.items, self._histograms())
+        self.map = song_map(self._x, self.ids, columns)
+        self._redraw(keep_view=keep_view)
+
+    # --- perspective ----------------------------------------------------------------------
+
+    def _sync_item_actions(self) -> None:
+        has_states = self.state.embedding is not None and self.state.embedding.states is not None
+        for item, a in self.item_actions.items():
+            a.blockSignals(True)
+            a.setChecked(item in self.items)
+            a.blockSignals(False)
+            if item == "states":
+                a.setEnabled(has_states)
+                a.setToolTip("" if has_states else "The current space has no sound states")
+
+    def _set_items(self, items: set[str]) -> None:
+        self.items = items
+        QSettings().setValue("map/items", sorted(items))
+        self._sync_item_actions()
+        self._update_persp_text()
+        self._compute(keep_view=False)
+
+    def _toggle_item(self, item: str, on: bool) -> None:
+        self._set_items(self.items | {item} if on else self.items - {item})
+
+    def _update_persp_text(self) -> None:
+        name = next((n for n, items in PRESETS.items() if set(items) == self.items), None)
+        self.persp.setText(name or (f"{len(self.items)} measures" if self.items else "Nothing ticked"))
+
+    # --- drawing ----------------------------------------------------------------------------
+
+    def _mode(self) -> str:
+        return self.layout_box.currentData()
+
+    def _on_layout(self, *_args, save: bool = True) -> None:
+        axes = self._mode() == "axes"
+        if save:
+            QSettings().setValue("map/layout", self._mode())
+        for w in (self.x_pair, self.y_pair, self.ranges, self.medians):
+            w.setVisible(axes)
+        self.arrows.setVisible(not axes)
+        self.persp.parentWidget().setToolTip("" if not axes else
+                                             "In the Axes layout the perspective decides the nearest songs only")
+        self._redraw(keep_view=False)
+
+    def _redraw(self, *_args, keep_view: bool = True) -> None:
+        if self.profiles is None or self.map is None:
+            return
+        for key, box in zip(("x", "y"), self.axis_boxes):
+            QSettings().setValue(f"map/{key}", box.currentData())
+        bottom, left = self.plot.getAxis("bottom"), self.plot.getAxis("left")
+        self._clear_texts(self.arrow_labels)
+        tips = np.zeros((0, 2))
+        if self._mode() == "axes":
+            kx, ky = (box.currentData() for box in self.axis_boxes)
+            self.pos = np.column_stack([self._values(kx), self._values(ky)])
+            bottom.fmt, left.fmt = self._fmt(kx), self._fmt(ky)
+            bottom.setLabel(self._stat_label(kx))
+            left.setLabel(self._stat_label(ky))
+            self.arrow_lines.setData([], [])
+            self.arrow_heads.setData(x=[], y=[])
+            self._draw_ranges(kx, ky)
+            self._draw_medians()
+            ok = np.isfinite(self.pos).all(axis=1)
+            text = f"{ok.sum()} songs"
+            if ok.sum() > 2:
+                r = np.corrcoef(self.pos[ok, 0], self.pos[ok, 1])[0, 1]
+                text += f" · correlation of x and y: r = {r:+.2f}"
+            if (~ok).any():
+                text += f" · {(~ok).sum()} without a value not shown"
+            self.status.setText(text)
+        else:
+            m = self.map
+            self.pos = m.coords[:, :2].copy()
+            bottom.fmt = left.fmt = None
+            bottom.setLabel(m.axis_name(0) if self._x.shape[1] else "")
+            left.setLabel(m.axis_name(1) if self._x.shape[1] else "")
+            self._clear_ranges()
+            for line in self.median_lines:
+                line.hide()
+            if self.arrows.isChecked() and self._x.shape[1]:
+                tips = self._draw_arrows()
+            else:
+                self.arrow_lines.setData([], [])
+                self.arrow_heads.setData(x=[], y=[])
+            if not self._x.shape[1]:
+                self.status.setText("Tick some measures in Perspective")
+            else:
+                self.status.setText(f"This map shows {100 * m.coverage[1]:.0f} % of how these {len(self.ids)} songs "
+                                    f"differ ({100 * m.coverage[2]:.0f} % with a third axis). Nearby songs sound "
+                                    f"alike in: {self._items_text()}.")
+        self._restyle()
+        self._fit(tips, keep_view)
+        self._place_arrow_labels()
+        QTimer.singleShot(0, self._place_arrow_labels)     # again once the view has its final geometry
+
+    def _items_text(self) -> str:
+        return ", ".join(ITEM_LABELS[i].lower() for i in ITEMS if i in self.items)
+
+    def _clear_ranges(self) -> None:
+        self.whiskers.setData(x=None, y=None, left=None, right=None, top=None, bottom=None)
+
+    def _draw_ranges(self, kx: str, ky: str) -> None:
+        self._clear_ranges()
+        if not self.ranges.isChecked():
+            return
+        x, y = self.pos[:, 0], self.pos[:, 1]
+        args = dict.fromkeys(("left", "right", "top", "bottom"))
+        for key, (lo_name, hi_name), v in ((kx, ("left", "right"), x), (ky, ("bottom", "top"), y)):
+            measure = key.split(".")[0]
+            if measure in SCALARS:
+                lo, hi = self._values(f"{measure}.p10"), self._values(f"{measure}.p90")
+                args[lo_name], args[hi_name] = np.maximum(v - lo, 0), np.maximum(hi - v, 0)
+        ok = np.isfinite(self.pos).all(axis=1)
+        self.whiskers.setData(x=x[ok], y=y[ok], **{k: None if a is None else a[ok] for k, a in args.items()})
+
+    def _draw_medians(self) -> None:
+        for line, v in zip(self.median_lines, self.pos.T):
+            ok = np.isfinite(v)
+            line.setVisible(bool(self.medians.isChecked() and ok.any()))
+            if ok.any():
+                line.setValue(float(np.median(v[ok])))
+
+    def _draw_arrows(self) -> np.ndarray:
+        m = self.map
+        arrows = [(j, label) for j, label in m.arrows(10, dims=2) if np.hypot(*m.corr[j, :2]) > 0.3]
+        reach = np.abs(self.pos).max(axis=0) if len(self.pos) else np.ones(2)
+        tips = np.array([m.corr[j, :2] for j, _ in arrows]).reshape(-1, 2) * 0.85 * reach
+        pts = np.zeros((2 * len(arrows), 2))
+        pts[1::2] = tips
+        self.arrow_lines.setData(pts[:, 0], pts[:, 1])
+        self.arrow_heads.setData(x=tips[:, 0], y=tips[:, 1])
+        for (_j, text), (tx, ty) in zip(arrows, tips):
+            label = pg.TextItem(text, color="#e0b060")
+            label.setFont(self._small)
+            label.setPos(tx, ty)
+            self.plot.addItem(label)
+            self.arrow_labels.append(label)
+        return tips * 1.35          # room for the labels beyond the tips
+
+    def _place_arrow_labels(self, *_args) -> None:
+        """Each arrow label beside its tip, moved by whole lines (0, +1, −1, +2…) until it overlaps
+        no label placed before it (longest arrows first, so they stay closest)."""
+        vb = self.plot.getViewBox()
+        placed: list[QRectF] = []
+        for label in self.arrow_labels:
+            pos = label.pos()
+            tip = vb.mapViewToScene(pos)
+            rect = label.textItem.boundingRect()
+            w, h = rect.width(), rect.height()
+            right, up = pos.x() >= 0, pos.y() >= 0
+            x = tip.x() if right else tip.x() - w
+            for k in (0, 1, -1, 2, -2, 3, -3, 4):     # positive k: away from the centre
+                a = 1.0 + k if up else -float(k)      # anchor: the label's top is at tip − a·height
+                box = QRectF(x, tip.y() - a * h, w, h).adjusted(1, 4, -1, -4)
+                if not any(box.intersects(r) for r in placed):
+                    break
+            placed.append(box)
+            label.setAnchor((0.0 if right else 1.0, a))
+
+    def _clear_texts(self, texts: list) -> None:
+        for t in texts:
+            self.plot.removeItem(t)
+        texts.clear()
+
+    def _restyle(self, *_args) -> None:
+        """Colours, sizes, the focused ring, the playing marker and names."""
+        if self.profiles is None or len(self.pos) != len(self.ids):
+            return
+        ok = np.isfinite(self.pos).all(axis=1)
+        shown = set(self.state.shown)
+        base = QColor(BASE_COLOR)
+        dim = QColor(base)
+        dim.setAlpha(90)
+        brushes, sizes = [], []
+        for t in self.ids:
+            t = int(t)
+            if t in shown:
+                brushes.append(pg.mkBrush(self.state.color(t)))
+                sizes.append(11)
+            else:
+                brushes.append(pg.mkBrush(dim if shown else base))
+                sizes.append(8)
+        idx = np.flatnonzero(ok)
+        self.scatter.setData(x=self.pos[ok, 0], y=self.pos[ok, 1], data=idx,
+                             brush=[brushes[i] for i in idx], size=[sizes[i] for i in idx])
+        for item, tid in ((self.ring, self.state.focus), (self.playing, self.state.current_track)):
+            i = self._row(tid)
+            if i >= 0 and ok[i]:
+                item.setData(x=[self.pos[i, 0]], y=[self.pos[i, 1]])
+            else:
+                item.setData(x=[], y=[])
+        self._clear_texts(self.name_labels)
+        named = idx if self.names.isChecked() else [i for i in [self._row(self.state.focus)] if i >= 0 and ok[i]]
+        for i in named:
+            focused = int(self.ids[i]) == self.state.focus
+            label = pg.TextItem(self._short(int(self.ids[i])), color="#ffffff" if focused else "#9a9aa8",
+                                anchor=(0.0, 1.0))
+            label.setFont(self._small)
+            label.setPos(*self.pos[i])
+            self.plot.addItem(label)
+            self.name_labels.append(label)
+
+    def _short(self, tid: int) -> str:
+        t = self.state.project.tracks().get(tid)
+        return (t.title or self.state.label(tid)) if t else self.state.label(tid)
+
+    def _row(self, tid: int) -> int:
+        hit = np.flatnonzero(self.ids == int(tid))
+        return int(hit[0]) if len(hit) else -1
+
+    def _fit(self, tips: np.ndarray, keep_view: bool) -> None:
+        ok = np.isfinite(self.pos).all(axis=1)
+        pts = np.vstack([self.pos[ok], tips]) if len(tips) else self.pos[ok]
+        if not len(pts):
+            return
+        lo, hi = pts.min(axis=0), pts.max(axis=0)
+        span = np.where(hi - lo > 0, hi - lo, 1.0)
+        lo, hi = [float(v) for v in lo - PAD * span], [float(v) for v in hi + PAD * span]
+        limit(self.plot, (lo[0], hi[0]), (lo[1], hi[1]))
+        if not keep_view:
+            self.plot.setRange(xRange=(lo[0], hi[0]), yRange=(lo[1], hi[1]), padding=0)
+
+    # --- interaction ----------------------------------------------------------------------
+
+    def _describe(self, i: int) -> str:
+        tid = int(self.ids[i])
+        t = self.state.project.tracks().get(tid)
+        lines = [self.state.label(tid)]
+        if t is not None:
+            lines.append(" · ".join(str(v) for v in (t.album, t.year, t.genre) if v))
+        if self._mode() == "axes":
+            for box in self.axis_boxes:
+                k = box.currentData()
+                lines.append(f"{self._stat_label(k)}: {self._fmt(k)(self._values(k)[i])}")
+        lines.append("Click: focus · double-click: play · Shift+click: to the decks")
+        return "\n".join(lines)
+
+    def _on_hover(self, _item, points, _ev) -> None:
+        if len(points):
+            i = int(points[0].data())
+            if i != self._hover:
+                self._hover = i
+                QToolTip.showText(QCursor.pos(), self._describe(i), self.plot)
+        elif self._hover >= 0:
+            self._hover = -1
+            QToolTip.hideText()
+
+    def _on_click(self, _item, points, ev) -> None:
+        if not len(points):
+            return
+        tid = int(self.ids[int(points[0].data())])
+        if ev.double():
+            self.state.request_seek(tid, 0.0)
+        elif ev.modifiers() & Qt.KeyboardModifier.ShiftModifier:
+            from ..audition import DeckSpec, typical_moment
+
+            emb = self.state.embedding
+            cue = typical_moment(emb, tid) if emb is not None and tid in emb else 0.0
+            self.state.send_to_decks([DeckSpec(tid, cue)])
+        else:
+            self.state.set_focus(tid)
+        ev.accept()

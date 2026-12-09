@@ -810,7 +810,8 @@ def test_song_map_perspectives(project):
         if m.explained[k] > 0:
             assert m.corr[np.argmax(np.abs(m.corr[:, k])), k] > 0
             assert m.axis_name(k).startswith(("1st", "2nd", "3rd"))
-    assert len(m.arrows(4)) == 4
+    arrows = m.arrows(4)
+    assert 1 <= len(arrows) <= 4 and len({label for _, label in arrows}) == len(arrows)
 
     xb, colsb = perspective_matrix(prof, PRESETS["Dynamics"])
     mb = song_map(xb, ids, colsb)

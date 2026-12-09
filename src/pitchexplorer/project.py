@@ -115,11 +115,15 @@ class Project:
         members = set(self.library.selection_track_ids(sel, list(self.tracks().values())))
         return [t for t in self.analysed_ids() if t in members]
 
-    def song_profiles(self, sel: int = ALL_MUSIC, progress: Progress | None = None) -> Profiles:
-        """Summaries of a selection's analysed songs (one vector each), computing missing ones."""
+    @property
+    def profile_store(self) -> ProfileStore:
         if self._profiles is None:
             self._profiles = ProfileStore(self.store)
-        return self._profiles.get(self.selection_ids(sel), progress)
+        return self._profiles
+
+    def song_profiles(self, sel: int = ALL_MUSIC, progress: Progress | None = None) -> Profiles:
+        """Summaries of a selection's analysed songs (one vector each), computing missing ones."""
+        return self.profile_store.get(self.selection_ids(sel), progress)
 
     def delete_selection(self, sel: int) -> None:
         import shutil
@@ -138,7 +142,7 @@ class Project:
         for tid in result.removed_ids + result.changed_ids:
             self.store.delete(tid)
         if result.removed_ids and (self.store.root / "profiles.npz").exists():
-            (self._profiles or ProfileStore(self.store)).forget(result.removed_ids)
+            self.profile_store.forget(result.removed_ids)
         self._tracks = None
         return result
 
