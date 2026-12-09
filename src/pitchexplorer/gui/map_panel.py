@@ -7,6 +7,10 @@
 - **Axes** layout: x and y are statistics chosen by the user, in real units (ticks in Hz, dB…),
   with optional 10th–90th percentile ranges and lines at the selection's medians.
 
+Both layouts exist in 2D (pyqtgraph) and 3D (pygfx, `scene3d.py`): in 3D the Map layout shows the
+three main directions, the Axes layout a third statistic on Z (each axis scaled to the box), with
+drop lines to the floor and buttons to look down each axis.
+
 Hover a song for its name and values; click to focus it, double-click to play it, Shift+click to
 send it to the Audition decks. Summaries are computed in a background job when many are missing.
 """
@@ -14,16 +18,18 @@ send it to the Audition decks. Summaries are computed in a background job when m
 from __future__ import annotations
 
 import numpy as np
+import pygfx as gfx
 import pyqtgraph as pg
 from PySide6.QtCore import QRectF, QSettings, Qt, QTimer, Signal
 from PySide6.QtGui import QBrush, QColor, QCursor, QFont, QIcon, QPen, QPixmap, QPolygonF
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QGraphicsPolygonItem, QHBoxLayout, QLabel, QListWidget,
-                               QListWidgetItem, QMenu, QPushButton, QToolButton, QToolTip, QVBoxLayout, QWidget)
+                               QListWidgetItem, QMenu, QPushButton, QStackedWidget, QToolButton, QToolTip,
+                               QVBoxLayout, QWidget)
 
 from ..analysis.profiles import Profiles
 from ..audition import MAX_DECKS
 from ..analysis.songmap import (GROUPINGS, ITEM_LABELS, ITEMS, MISSING, PRESETS, SongMap, group_songs, histograms_for,
-                                outline, perspective_matrix, song_map)
+                                outline, outline3d, perspective_matrix, song_map)
 from ..analysis.states import state_histograms
 from ..embedding.measures import SCALARS
 from .colorbar import ColorBar
@@ -37,6 +43,7 @@ PAD = 0.06              # margin around the songs, as a share of their extent
 EXTRA_AXES = ("harmony.clarity", "harmony.0", "tempo", "duration", "year")
 MISSING_COLOR = "#77777f"
 STAT_CMAP = "viridis"
+BG_RGB = np.array([0x12, 0x12, 0x16]) / 255
 
 
 def _axis_keys() -> list[str]:
@@ -132,6 +139,12 @@ class MapPanel(QWidget):
         self.layout_box.setCurrentIndex(max(0, self.layout_box.findData(s.value("map/layout", "map"))))
         self.layout_box.currentIndexChanged.connect(self._on_layout)
         row.addWidget(pair("Layout:", self.layout_box))
+        self.dims_box = QComboBox()
+        self.dims_box.addItem("2D", 2)
+        self.dims_box.addItem("3D", 3)
+        self.dims_box.setCurrentIndex(max(0, self.dims_box.findData(int(s.value("map/dims", 2)))))
+        self.dims_box.currentIndexChanged.connect(self._on_layout)
+        row.addWidget(self.dims_box)
 
         self.persp = QToolButton()
         self.persp.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
@@ -152,7 +165,7 @@ class MapPanel(QWidget):
 
         self.axis_boxes = []
         keys = _axis_keys()
-        for name, default in (("X", "brightness.median"), ("Y", "loudness.median")):
+        for name, default in (("X", "brightness.median"), ("Y", "loudness.median"), ("Z", "onset.median")):
             box = QComboBox()
             box.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
             for k in keys:
@@ -161,7 +174,7 @@ class MapPanel(QWidget):
             box.currentIndexChanged.connect(lambda _i: self._redraw(keep_view=False))
             self.axis_boxes.append(box)
             row.addWidget(pair(f"{name}:", box))
-        self.x_pair, self.y_pair = (self.axis_boxes[0].parentWidget(), self.axis_boxes[1].parentWidget())
+        self.x_pair, self.y_pair, self.z_pair = (b.parentWidget() for b in self.axis_boxes)
 
         def check(text, key, default, tip):
             box = QCheckBox(text)
@@ -177,6 +190,18 @@ class MapPanel(QWidget):
                                                        "the axes: short = steady, long = it travels")
         self.medians = check("Medians", "medians", True, "Lines at the selection's medians")
         self.names = check("Names", "names", False, "Every song's name (the focused song is always named)")
+        self.drops = check("Drop lines", "drops", False, "3D: a line from each song down to the floor, so height "
+                                                        "and place on the floor read separately")
+        self.view_buttons = []
+        for text, tip, fn in (("Home", "The whole map from the default direction", lambda: self._home3d()),
+                              ("↓X", "Look down the X axis", lambda: self._look(0)),
+                              ("↓Y", "Look down the Y axis", lambda: self._look(1)),
+                              ("↓Z", "Look down the Z axis: the 2D view of X and Y", lambda: self._look(2))):
+            b = QToolButton(text=text)
+            b.setToolTip(tip)
+            b.clicked.connect(fn)
+            row.addWidget(b)
+            self.view_buttons.append(b)
 
         self.group_box = QComboBox()
         self.group_box.addItem("None", "")
@@ -258,8 +283,12 @@ class MapPanel(QWidget):
         self.legend_box.setFixedWidth(210)
 
         middle = QHBoxLayout()
+        self.stack = QStackedWidget()
+        self.stack.addWidget(self.plot)
+        self.scene3d = None                   # created the first time 3D is shown
+        self.xyz = np.zeros((0, 3))
         left_col = QVBoxLayout()
-        left_col.addWidget(self.plot, 1)
+        left_col.addWidget(self.stack, 1)
         left_col.addWidget(self.bar)
         middle.addLayout(left_col, 1)
         middle.addWidget(self.legend_box)
@@ -396,13 +425,24 @@ class MapPanel(QWidget):
     def _mode(self) -> str:
         return self.layout_box.currentData()
 
+    def _dims(self) -> int:
+        return int(self.dims_box.currentData())
+
     def _on_layout(self, *_args, save: bool = True) -> None:
         axes = self._mode() == "axes"
+        three = self._dims() == 3
         if save:
             QSettings().setValue("map/layout", self._mode())
+            QSettings().setValue("map/dims", self._dims())
         for w in (self.x_pair, self.y_pair, self.ranges, self.medians):
             w.setVisible(axes)
+        self.z_pair.setVisible(axes and three)
+        for w in (self.drops, *self.view_buttons):
+            w.setVisible(three)
         self.arrows.setVisible(not axes)
+        if three and self.scene3d is None:
+            self._make_scene3d()
+        self.stack.setCurrentIndex(1 if three else 0)
         self.persp.parentWidget().setToolTip("" if not axes else
                                              "In the Axes layout the perspective decides the nearest songs only")
         self._redraw(keep_view=False)
@@ -410,13 +450,13 @@ class MapPanel(QWidget):
     def _redraw(self, *_args, keep_view: bool = True) -> None:
         if self.profiles is None or self.map is None:
             return
-        for key, box in zip(("x", "y"), self.axis_boxes):
+        for key, box in zip(("x", "y", "z"), self.axis_boxes):
             QSettings().setValue(f"map/{key}", box.currentData())
         bottom, left = self.plot.getAxis("bottom"), self.plot.getAxis("left")
         self._clear_texts(self.arrow_labels)
         tips = np.zeros((0, 2))
         if self._mode() == "axes":
-            kx, ky = (box.currentData() for box in self.axis_boxes)
+            kx, ky = (box.currentData() for box in self.axis_boxes[:2])
             self.pos = np.column_stack([self._values(kx), self._values(ky)])
             bottom.fmt, left.fmt = self._fmt(kx), self._fmt(ky)
             bottom.setLabel(self._stat_label(kx))
@@ -450,12 +490,15 @@ class MapPanel(QWidget):
             if not self._x.shape[1]:
                 self.status.setText("Tick some measures in Perspective")
             else:
-                self.status.setText(f"This map shows {100 * m.coverage[1]:.0f} % of how these {len(self.ids)} songs "
-                                    f"differ ({100 * m.coverage[2]:.0f} % with a third axis). Nearby songs sound "
-                                    f"alike in: {self._items_text()}.")
+                shown, other = (m.coverage[2], m.coverage[1]) if self._dims() == 3 else (m.coverage[1], m.coverage[2])
+                self.status.setText(f"This map shows {100 * shown:.0f} % of how these {len(self.ids)} songs differ "
+                                    f"({100 * other:.0f} % with {'two' if self._dims() == 3 else 'three'} axes). "
+                                    f"Nearby songs sound alike in: {self._items_text()}.")
         self._restyle()
         self._fit(tips, keep_view)
         self._place_arrow_labels()
+        if self._dims() == 3 and self.scene3d is not None and not keep_view:
+            self._home3d()
         QTimer.singleShot(0, self._place_arrow_labels)     # again once the view has its final geometry
 
     def _items_text(self) -> str:
@@ -554,6 +597,10 @@ class MapPanel(QWidget):
         self.scatter.setData(x=self.pos[ok, 0], y=self.pos[ok, 1], data=idx, brush=[brushes[i] for i in idx],
                              size=[sizes[i] for i in idx], pen=[pens[i] for i in idx])
         self._draw_hulls()
+        self._colors_now = (colors, shown, plain)
+        if self._dims() == 3 and self.scene3d is not None and self.map is not None:
+            self._compute_xyz()
+            self._build3d()
         for item, tid in ((self.ring, self.state.focus), (self.playing, self.state.current_track)):
             i = self._row(tid)
             if i >= 0 and ok[i]:
@@ -743,7 +790,7 @@ class MapPanel(QWidget):
         if t is not None:
             lines.append(" · ".join(str(v) for v in (t.album, t.year, t.genre) if v))
         if self._mode() == "axes":
-            for box in self.axis_boxes:
+            for box in self.axis_boxes[:self._dims()]:
                 k = box.currentData()
                 lines.append(f"{self._stat_label(k)}: {self._fmt(k)(self._values(k)[i])}")
         lines.append("Click: focus · double-click: play · Shift+click: to the decks · Ctrl+drag: pick songs")
@@ -782,10 +829,14 @@ class MapPanel(QWidget):
         ok = np.isfinite(self.pos).all(axis=1)
         inside = ok & (self.pos[:, 0] >= rect.left()) & (self.pos[:, 0] <= rect.right()) \
             & (self.pos[:, 1] >= rect.top()) & (self.pos[:, 1] <= rect.bottom())
+        self._offer_picked(self.pos, inside, rect)
+
+    def _offer_picked(self, pos: np.ndarray, inside: np.ndarray, rect: QRectF) -> None:
+        """The menu for picked songs (`inside`, positions `pos` in the rectangle's coordinates)."""
         rows = np.flatnonzero(inside)
         centre = np.array([rect.center().x(), rect.center().y()])
         scale = np.array([max(rect.width(), 1e-12), max(rect.height(), 1e-12)])
-        rows = rows[np.argsort(np.linalg.norm((self.pos[rows] - centre) / scale, axis=1))]   # central first
+        rows = rows[np.argsort(np.linalg.norm((pos[rows] - centre) / scale, axis=1))]   # central first
         picked = [int(t) for t in self.ids[rows]]
         if not picked:
             return
@@ -811,3 +862,277 @@ class MapPanel(QWidget):
         specs = [DeckSpec(t, typical_moment(emb, t) if emb is not None and t in emb else 0.0)
                  for t in track_ids[:MAX_DECKS]]
         self.state.send_to_decks(specs, replace=True)
+
+    # --- 3D ------------------------------------------------------------------------------
+
+    def _make_scene3d(self) -> None:
+        from .scene3d import Scene3D
+
+        self.scene3d = Scene3D()
+        self.group3d = gfx.Group()
+        self.scene3d.scene.add(self.group3d)
+        self.scene3d.hovered.connect(self._on_hover3d)
+        self.scene3d.clicked.connect(self._on_click3d)
+        self.scene3d.doubleClicked.connect(self._on_double3d)
+        self.scene3d.rectPicked.connect(self._on_rect3d)
+        self.stack.addWidget(self.scene3d)
+        self._rows3d = np.zeros(0, int)
+
+    def shutdown(self) -> None:
+        """Stop the 3D canvas's draw scheduler (before the window is torn down)."""
+        if self.scene3d is not None:
+            self.scene3d.close_canvas()
+
+    def _compute_xyz(self) -> None:
+        """3D positions in a box around the origin: the Map keeps one scale for all axes (distances stay
+        true); the Axes layout scales each statistic to −1…1 (their units differ)."""
+        self._ticks3d = []
+        if self._mode() == "axes":
+            raw = np.column_stack([self._values(b.currentData()) for b in self.axis_boxes])
+            xyz = np.full_like(raw, np.nan)
+            for k, box in enumerate(self.axis_boxes):
+                v = raw[:, k]
+                ok = np.isfinite(v)
+                lo, hi = (np.min(v[ok]), np.max(v[ok])) if ok.any() else (0.0, 1.0)
+                hi = hi if hi > lo else lo + 1e-9
+                xyz[:, k] = 2 * (v - lo) / (hi - lo) - 1
+                fmt = self._fmt(box.currentData())
+                ticks = [lo + q * (hi - lo) for q in (0.1, 0.5, 0.9)]     # clear of the shared corners
+                self._ticks3d.append([(2 * (t - lo) / (hi - lo) - 1, fmt(t)) for t in ticks])
+            self._scale3d = None
+        else:
+            raw = self.map.coords[:, :3]
+            reach = np.nanmax(np.abs(raw)) if np.isfinite(raw).any() else 1.0
+            reach = reach if reach > 0 else 1.0
+            xyz = raw / reach
+            self._scale3d = reach
+        self.xyz = xyz
+
+    def _rgba(self, colors: list[QColor], dim: np.ndarray) -> np.ndarray:
+        out = np.array([[c.redF(), c.greenF(), c.blueF(), 1.0] for c in colors], np.float32).reshape(-1, 4)
+        out[dim, :3] = 0.35 * out[dim, :3] + 0.65 * BG_RGB          # dimmed without transparency
+        return out
+
+    def _text3d(self, text: str, pos, color: str, size: int = 12, anchor: str = "bottom-left"):
+        t = gfx.Text(text=text, font_size=size, screen_space=True, anchor=anchor,
+                     material=gfx.TextMaterial(color=color))
+        t.local.position = tuple(float(v) for v in pos)
+        self.group3d.add(t)
+
+    def _segments3d(self, pts: np.ndarray, color, thickness: float = 1.0, opacity: float = 1.0):
+        if len(pts):
+            self.group3d.add(gfx.Line(gfx.Geometry(positions=np.asarray(pts, np.float32).reshape(-1, 3)),
+                                      gfx.LineSegmentMaterial(color=color, thickness=thickness, opacity=opacity,
+                                                              alpha_mode="blend")))
+
+    def _build3d(self, home: bool = False) -> None:
+        """Rebuild the 3D scene's content from the current positions and styles."""
+        if self.scene3d is None or self.profiles is None or len(self.xyz) != len(self.ids):
+            return
+        g = self.group3d
+        g.clear()
+        xyz = self.xyz
+        ok = np.isfinite(xyz).all(axis=1)
+        rows = np.flatnonzero(ok)
+        self._rows3d = rows
+        axes = self._mode() == "axes"
+        floor = -1.0 if axes else (float(np.nanmin(xyz[:, 2])) - 0.05 if ok.any() else -1.0)
+
+        # Frame: the box with ticks (Axes), or axis lines through the origin (Map); a floor grid.
+        if axes:
+            c = np.array([[x, y, z] for x in (-1, 1) for y in (-1, 1) for z in (-1, 1)], float)
+            edges = [(a, b) for a in range(8) for b in range(a + 1, 8) if np.sum(c[a] != c[b]) == 1]
+            self._segments3d(np.array([[c[a], c[b]] for a, b in edges]), "#55555f")
+            for k, box in enumerate(self.axis_boxes):
+                for v, text in self._ticks3d[k]:
+                    p = np.array([-1.0, -1.0, -1.0])
+                    p[k] = v
+                    self._text3d(text, p, "#8a8a96", 10, "top-right")
+                end = np.array([-1.0, -1.0, -1.0])
+                end[k] = 1.12
+                self._text3d(f"{'XYZ'[k]}: {self._stat_label(box.currentData())}", end, "#c8c8d0", 12)
+        else:
+            for k in range(3):
+                end = np.zeros(3)
+                end[k] = 1.15
+                self._segments3d(np.array([-end, end]), "#55555f")
+                if self._x.shape[1]:
+                    pos, neg = self.map.axis_words(k)
+                    head = f"{('1st', '2nd', '3rd')[k]} ({100 * self.map.explained[k]:.0f} %)"
+                    self._text3d(f"{head}: {', '.join(pos) or 'mixed'}", end, "#c8c8d0", 12)
+                    if neg:
+                        self._text3d(", ".join(neg), -end, "#8a8a96", 11, "top-right")
+        grid = np.linspace(-1, 1, 5)
+        lines = [[[v, -1, floor], [v, 1, floor]] for v in grid] + [[[-1, v, floor], [1, v, floor]] for v in grid]
+        self._segments3d(np.array(lines), "#3a3a44")
+
+        # Songs.
+        colors, shown_ids, plain = getattr(self, "_colors_now", ([QColor(BASE_COLOR)] * len(self.ids), set(), True))
+        shown = np.array([int(t) in shown_ids for t in self.ids])
+        dim = ~shown if shown.any() else np.zeros(len(self.ids), bool)
+        rgba = self._rgba(colors, dim)
+        if plain:
+            for r in np.flatnonzero(shown):
+                q = self.state.color(int(self.ids[r]))
+                rgba[r] = (q.redF(), q.greenF(), q.blueF(), 1.0)
+        sizes = np.where(shown, 12.0, 8.0).astype(np.float32)
+        if len(rows):
+            if self.drops.isChecked():
+                drop = np.stack([xyz[rows], np.column_stack([xyz[rows, :2], np.full(len(rows), floor)])], axis=1)
+                self._segments3d(drop, "#5a5a66", 1.0, 0.7)
+            if axes and self.ranges.isChecked():
+                self._ranges3d(rows)
+            if axes and self.medians.isChecked():
+                self._medians3d()
+            self.points3d = gfx.Points(
+                gfx.Geometry(positions=xyz[rows].astype(np.float32), colors=rgba[rows], sizes=sizes[rows]),
+                gfx.PointsMarkerMaterial(marker="circle", color_mode="vertex", size_mode="vertex", edge_width=1,
+                                         edge_color="#121216", aa=True, pick_write=True))
+            self.points3d.map_rows = rows        # rows of this object's vertices (picks may lag a rebuild)
+            self.points3d.map_ids = self.ids
+            g.add(self.points3d)
+        for tid, marker, color, size in ((self.state.focus, "ring", "#ffffff", 22),
+                                         (self.state.current_track, "triangle_up", "#ffd75e", 16)):
+            r = self._row(tid)
+            if r >= 0 and ok[r]:
+                g.add(gfx.Points(gfx.Geometry(positions=xyz[[r]].astype(np.float32)),
+                                 gfx.PointsMarkerMaterial(marker=marker, size=size, color=color, aa=True,
+                                                          render_queue=3100)))
+        named = rows if self.names.isChecked() else [r for r in [self._row(self.state.focus)] if r >= 0 and ok[r]]
+        for r in named:
+            focused = int(self.ids[r]) == self.state.focus
+            self._text3d(self._short(int(self.ids[r])), xyz[r], "#ffffff" if focused else "#9a9aa8", 11)
+
+        if not axes and self.arrows.isChecked() and self._x.shape[1]:
+            self._arrows3d()
+        self._hulls3d(ok)
+        self._radius3d = 1.9 if axes else max(1.25, float(np.max(np.linalg.norm(xyz[rows], axis=1)))
+                                              if len(rows) else 1.25)
+        if home:
+            self.scene3d.home(self._radius3d)
+        self.scene3d.request_draw()
+
+    def _ranges3d(self, rows: np.ndarray) -> None:
+        segs = []
+        for k, box in enumerate(self.axis_boxes):
+            measure = box.currentData().split(".")[0]
+            if measure not in SCALARS:
+                continue
+            v = self._values(box.currentData())
+            lo_v, hi_v = self._values(f"{measure}.p10"), self._values(f"{measure}.p90")
+            ok = np.isfinite(v)
+            vmin, vmax = np.min(v[ok]), np.max(v[ok])
+            span = vmax - vmin if vmax > vmin else 1e-9
+            for r in rows:
+                a, b = self.xyz[r].copy(), self.xyz[r].copy()
+                a[k] = 2 * (lo_v[r] - vmin) / span - 1
+                b[k] = 2 * (hi_v[r] - vmin) / span - 1
+                segs.append([a, b])
+        self._segments3d(np.array(segs), "#ffffff", 1.0, 0.25)
+
+    def _medians3d(self) -> None:
+        segs = []
+        for k in range(3):
+            v = self.xyz[:, k]
+            ok = np.isfinite(v)
+            if not ok.any():
+                continue
+            m = float(np.median(v[ok]))
+            a, b = [j for j in range(3) if j != k]
+            corners = []
+            for ca, cb in ((-1, -1), (1, -1), (1, 1), (-1, 1)):
+                p = np.zeros(3)
+                p[k], p[a], p[b] = m, ca, cb
+                corners.append(p)
+            segs += [[corners[i], corners[(i + 1) % 4]] for i in range(4)]
+        self._segments3d(np.array(segs), "#7a7a86", 1.0, 0.6)
+
+    def _arrows3d(self) -> None:
+        m = self.map
+        arrows = [(j, label) for j, label in m.arrows(6, dims=3) if np.linalg.norm(m.corr[j, :3]) > 0.3]
+        reach = np.nanmax(np.abs(self.xyz), axis=0)
+        tips = np.array([m.corr[j, :3] for j, _ in arrows]).reshape(-1, 3) * 0.85 * reach
+        self._segments3d(np.stack([np.zeros_like(tips), tips], axis=1), "#e0b060", 1.5)
+        if len(tips):
+            self.group3d.add(gfx.Points(gfx.Geometry(positions=tips.astype(np.float32)),
+                                        gfx.PointsMaterial(size=5, color="#e0b060")))
+        for (_j, text), tip in zip(arrows, tips):
+            self._text3d(text, tip, "#e0b060", 11)
+
+    def _hulls3d(self, ok: np.ndarray) -> None:
+        if not self.groups:
+            return
+        focus_row = self._row(self.state.focus)
+        merged: dict[frozenset, list[str]] = {}
+        for name, rows in self.groups.items():
+            if name in self.outlined or (focus_row >= 0 and focus_row in rows):
+                merged.setdefault(frozenset(rows), []).append(name)
+        for same in merged.values():
+            rows = [r for r in self.groups[same[0]] if ok[r]]
+            verts, tri, edges = outline3d(self.xyz[rows])
+            if not len(verts):
+                continue
+            color = self.group_colors[same[0]].name()
+            if len(tri):
+                self.group3d.add(gfx.Mesh(
+                    gfx.Geometry(positions=verts.astype(np.float32), indices=tri.astype(np.int32)),
+                    gfx.MeshBasicMaterial(color=color, opacity=0.16, alpha_mode="blend", depth_write=False,
+                                          side="both")))
+            self._segments3d(verts[edges.ravel()], color, 1.2, 0.8)
+            self._text3d(" · ".join(same), verts[int(np.argmax(verts[:, 2]))], color, 11, "bottom-center")
+
+    def _home3d(self) -> None:
+        if self.scene3d is not None:
+            self.scene3d.home(getattr(self, "_radius3d", 1.5))
+
+    def _look(self, axis: int) -> None:
+        if self.scene3d is not None:
+            self.scene3d.look_along(axis, getattr(self, "_radius3d", 1.5))
+
+    def _row3d(self, info) -> int:
+        """The song row under the pointer, from a pick on any (possibly just replaced) points object."""
+        obj = (info or {}).get("world_object")
+        rows, ids = getattr(obj, "map_rows", None), getattr(obj, "map_ids", None)
+        i = (info or {}).get("vertex_index")
+        if rows is None or i is None or not 0 <= int(i) < len(rows) or ids is not self.ids:
+            return -1
+        return int(rows[int(i)])
+
+    def _on_hover3d(self, info) -> None:
+        r = self._row3d(info)
+        if r >= 0:
+            if r != self._hover:
+                self._hover = r
+                QToolTip.showText(QCursor.pos(), self._describe(r), self.scene3d)
+        elif self._hover >= 0:
+            self._hover = -1
+            QToolTip.hideText()
+
+    def _on_click3d(self, info, mods) -> None:
+        r = self._row3d(info)
+        if r < 0:
+            return
+        tid = int(self.ids[r])
+        if "Shift" in mods:
+            from ..audition import DeckSpec, typical_moment
+
+            emb = self.state.embedding
+            self.state.send_to_decks([DeckSpec(tid, typical_moment(emb, tid) if emb is not None and tid in emb
+                                               else 0.0)])
+        else:
+            self.state.set_focus(tid)
+
+    def _on_double3d(self, info) -> None:
+        r = self._row3d(info)
+        if r >= 0:
+            self.state.request_seek(int(self.ids[r]), 0.0)
+
+    def _on_rect3d(self, rect: QRectF) -> None:
+        """Ctrl+drag in 3D: every song whose screen position falls in the rectangle, hidden ones included."""
+        if self.scene3d is None or len(self.xyz) != len(self.ids):
+            return
+        screen = self.scene3d.project(np.nan_to_num(self.xyz, nan=np.inf))
+        ok = np.isfinite(self.xyz).all(axis=1) & np.isfinite(screen).all(axis=1)
+        inside = ok & (screen[:, 0] >= rect.left()) & (screen[:, 0] <= rect.right()) \
+            & (screen[:, 1] >= rect.top()) & (screen[:, 1] <= rect.bottom())
+        self._offer_picked(screen, inside, rect)

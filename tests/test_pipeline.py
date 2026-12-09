@@ -856,3 +856,18 @@ def test_song_groups_and_outlines():
     line = outline(np.array([[0, 0], [1, 1], [2, 2], [3, 3]]))
     assert line.tolist() in ([[0, 0], [3, 3]], [[3, 3], [0, 0]])                         # collinear → segment
     assert len(outline(np.array([[1, 1], [1, 1]]))) == 0 and len(outline(np.array([[np.nan, 0], [1, 1]]))) == 0
+
+
+def test_outlines_in_3d():
+    from pitchexplorer.analysis.songmap import outline3d
+
+    cube = np.array([[x, y, z] for x in (0, 1) for y in (0, 1) for z in (0, 1)], float)
+    verts, tri, edges = outline3d(np.vstack([cube, [[0.5, 0.5, 0.5]]]))
+    assert len(verts) == 9 and len(tri) == 12            # 6 square faces, two triangles each
+    assert len(edges) == 12                               # the cube's 12 edges; no face diagonals
+    sq = np.array([[0, 0, 1], [1, 0, 1], [1, 1, 1], [0, 1, 1], [0.5, 0.5, 1]], float)
+    verts, tri, edges = outline3d(sq)                     # coplanar: a flat square
+    assert len(verts) == 4 and len(tri) == 2 and len(edges) == 4 and np.allclose(verts[:, 2], 1)
+    verts, tri, edges = outline3d(np.array([[0, 0, 0], [1, 1, 1], [2, 2, 2]], float))
+    assert len(tri) == 0 and edges.tolist() == [[0, 1]] and np.allclose(sorted(verts[:, 0]), [0, 2])
+    assert len(outline3d(np.zeros((1, 3)))[0]) == 0

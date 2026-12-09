@@ -321,6 +321,52 @@ def outline(points: np.ndarray) -> np.ndarray:
     return pts[[int(np.argmin(t)), int(np.argmax(t))]]
 
 
+def outline3d(points: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """A group's outline in 3D: (vertices (v, 3), triangles (t, 3), edges (e, 2)).
+
+    Four or more points not in one plane: the convex hull's surface, with edges only where faces
+    meet at an angle (flat faces are split into triangles, but those inner lines are left out).
+    Points in one plane: the 2D hull within that plane (a fan of triangles). Points on a line, or
+    two points: one edge between the extremes and no triangles. Fewer: empty.
+    """
+    pts = np.unique(np.asarray(points, dtype=float).reshape(-1, 3), axis=0)
+    pts = pts[np.isfinite(pts).all(axis=1)]
+    empty_t, empty_e = np.zeros((0, 3), int), np.zeros((0, 2), int)
+    if len(pts) < 2:
+        return np.zeros((0, 3)), empty_t, empty_e
+    centre = pts.mean(axis=0)
+    _, sv, vt = np.linalg.svd(pts - centre, full_matrices=False)
+    scale = sv[0] if sv[0] > 0 else 1.0
+    if len(pts) >= 4 and sv[-1] > 1e-6 * scale:
+        from scipy.spatial import ConvexHull, QhullError
+
+        try:
+            h = ConvexHull(pts)
+        except QhullError:
+            h = None
+        if h is not None:
+            tri = h.simplices
+            normals = h.equations[:, :3]
+            edges: dict[tuple[int, int], list[int]] = {}
+            for f, (a, b, c) in enumerate(tri):
+                for e in ((a, b), (b, c), (c, a)):
+                    edges.setdefault(tuple(sorted(e)), []).append(f)
+            keep = [e for e, faces in edges.items()
+                    if len(faces) != 2 or float(normals[faces[0]] @ normals[faces[1]]) < 1 - 1e-6]
+            return pts, tri.astype(int), np.array(keep, dtype=int).reshape(-1, 2)
+    if len(sv) >= 2 and sv[1] > 1e-6 * scale and len(pts) >= 3:        # flat: hull within the plane
+        flat = (pts - centre) @ vt[:2].T
+        ring = outline(flat)[:-1]
+        idx = [int(np.flatnonzero((flat == q).all(axis=1))[0]) for q in ring]
+        verts = pts[idx]
+        tri = np.array([[0, i, i + 1] for i in range(1, len(verts) - 1)], dtype=int).reshape(-1, 3)
+        edges = np.array([[i, (i + 1) % len(verts)] for i in range(len(verts))], dtype=int)
+        return verts, tri, edges
+    t = (pts - centre) @ vt[0]
+    ends = pts[[int(np.argmin(t)), int(np.argmax(t))]]
+    return ends, empty_t, np.array([[0, 1]])
+
+
 def histograms_for(histograms: np.ndarray, hist_ids: Sequence[int], track_ids: Sequence[int]) -> np.ndarray:
     """State shares (from `states.state_histograms`, rows in `hist_ids` order) for `track_ids`;
     a song missing from the space gets the average shares (it then sits at the centre)."""
@@ -338,5 +384,5 @@ def nearest(x: np.ndarray, i: int, k: int = 10) -> list[tuple[int, float]]:
     return [(int(j), float(d[j])) for j in order if np.isfinite(d[j])]
 
 
-__all__ = ["CAP", "Column", "DEFAULT_ITEMS", "GROUPINGS", "group_songs", "outline", "split_genres", "ITEMS", "ITEM_LABELS", "PRESETS", "SongMap", "arrow_group", "block_of", "histograms_for", "nearest",
+__all__ = ["CAP", "Column", "DEFAULT_ITEMS", "GROUPINGS", "group_songs", "outline", "outline3d", "split_genres", "ITEMS", "ITEM_LABELS", "PRESETS", "SongMap", "arrow_group", "block_of", "histograms_for", "nearest",
            "perspective_matrix", "song_map"]

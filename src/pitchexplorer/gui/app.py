@@ -11,6 +11,14 @@ from PySide6.QtWidgets import (QApplication, QComboBox, QFileDialog, QFrame, QLa
                                QPushButton, QToolBar, QVBoxLayout, QWidget)
 
 from ..config import FeatureConfig
+
+# pygfx canvases schedule their draws through rendercanvas's Qt loop. By default it times delayed
+# calls in a helper thread, which can fire into Qt objects already deleted when the app quits
+# ("Error in CallLaterThread callback: Signal source has been deleted"). Qt's own timers avoid that
+# (rendercanvas only prefers the thread for timing accuracy on Windows).
+from rendercanvas.qt import loop as _canvas_loop  # noqa: E402
+
+_canvas_loop._use_call_later_via_thread = False
 from ..embedding.measures import MEASURES
 from ..library import ALL_MUSIC
 from ..project import Project
@@ -72,7 +80,8 @@ class MainWindow(QMainWindow):
         self.docking.add("meters", "Meters", MetersPanel(self.state))
         self.audition = AuditionPanel(self.state, self.player)
         self.docking.add("audition", "Audition", self.audition)
-        self.docking.add("map", "Map", MapPanel(self.state, self.jobs))
+        self.map_panel = MapPanel(self.state, self.jobs)
+        self.docking.add("map", "Map", self.map_panel)
         self.state.deckRequested.connect(lambda *_: self.docking.show_beside_views("audition", below=True))
         self.state.newSelectionRequested.connect(lambda: self._new_selection(kind="manual"))
         surface = SpectrogramSurface()
@@ -519,6 +528,7 @@ class MainWindow(QMainWindow):
         self.player.media.stop()
         for view in self.views.values():
             view.canvas.close()
+        self.map_panel.shutdown()
         # Let Qt tear the docks down now, in order, rather than Python's garbage collector at exit:
         # the panels are owned both by Python and by QtAds, and an unordered teardown can crash
         # ("shared QObject was deleted directly"). QtAds's own Python examples do the same.
