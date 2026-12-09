@@ -20,7 +20,7 @@ import threading
 import numpy as np
 import pyqtgraph as pg
 from PySide6.QtCore import QObject, QSettings, Qt, QTimer, Signal
-from PySide6.QtGui import QKeySequence, QShortcut
+from PySide6.QtGui import QFontMetrics, QKeySequence, QShortcut
 from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDoubleSpinBox, QHBoxLayout,
                                QInputDialog, QLabel, QListWidget, QListWidgetItem, QMenu, QPushButton,
                                QSizePolicy, QSpinBox, QSplitter, QToolButton, QVBoxLayout, QWidget)
@@ -40,6 +40,7 @@ MAX_SONGS = 12          # in "several songs" mode
 MAX_COLUMNS = 4000      # time resolution of images
 GRID = 1200             # common time grid of the "rows" display
 LABEL_WIDTH = 110       # column of track names
+MAX_NAMES_WIDTH = 320   # widest song-name axis in the rows display (longer names are shortened)
 
 PRESETS: dict[str, list[str]] = {
     "Song": ["spectrogram", "states", "novelty"],
@@ -367,9 +368,10 @@ class TimelinesPanel(QWidget):
         self.glw.clear()
         self.plots, self.playheads = [], []
 
-    def _new_plot(self, row: int, label: str) -> pg.PlotItem:
-        name = self.glw.addLabel(label, row=row, col=0, justify="right", color="#aaaab4", size="9pt")
-        name.setFixedWidth(LABEL_WIDTH)
+    def _new_plot(self, row: int, label: str | None) -> pg.PlotItem:
+        if label is not None:     # track name in a column of its own (None: the title says it)
+            name = self.glw.addLabel(label, row=row, col=0, justify="right", color="#aaaab4", size="9pt")
+            name.setFixedWidth(LABEL_WIDTH)
         p = self.glw.addPlot(row=row, col=1)
         p.setMenuEnabled(False)
         p.hideButtons()
@@ -511,7 +513,7 @@ class TimelinesPanel(QWidget):
         self.duration = x_end
 
         rows = self.display.currentData() == "rows" or series[ref].kind != "curve"
-        p = self._new_plot(0, track_label(key, emb))
+        p = self._new_plot(0, None if rows else track_label(key, emb))
         p.setLabel("bottom", {"seconds": "time (s)", "percent": "% of each song",
                               "aligned": "time in the reference song (s)"}[mode])
         if rows:
@@ -604,8 +606,15 @@ class TimelinesPanel(QWidget):
         p.addItem(img)
         p.invertY(True)
         p.setYRange(0, len(rows), padding=0)
-        p.getAxis("left").setWidth(170)
-        p.getAxis("left").setTicks([[(i + 0.5, self.state.label(t)) for i, t in enumerate(rows)]])
+        # pyqtgraph leaves out a tick label wider than its axis: size the axis to the names, and
+        # shorten the ones that would still not fit.
+        axis = p.getAxis("left")
+        metrics = QFontMetrics(axis.style.get("tickFont") or self.font())
+        names = [self.state.label(t) for t in rows]
+        room = min(max(metrics.horizontalAdvance(n) for n in names) + 4, MAX_NAMES_WIDTH)
+        names = [metrics.elidedText(n, Qt.TextElideMode.ElideRight, room) for n in names]
+        axis.setWidth(room + 16)
+        axis.setTicks([[(i + 0.5, n) for i, n in enumerate(names)]])
         self.glw.ci.layout.setRowStretchFactor(0, 1)
 
     # --- time axis, playhead, clicks --------------------------------------------------
