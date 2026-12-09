@@ -74,6 +74,7 @@ class MainWindow(QMainWindow):
         self.docking.add("audition", "Audition", self.audition)
         self.docking.add("map", "Map", MapPanel(self.state, self.jobs))
         self.state.deckRequested.connect(lambda *_: self.docking.show_beside_views("audition", below=True))
+        self.state.newSelectionRequested.connect(lambda: self._new_selection(kind="manual"))
         surface = SpectrogramSurface()
         surface_dock = self.docking.add("surface", "3D surface", surface)
         timelines.attach_surface(surface, lambda: self.docking.show_beside_views("surface"))

@@ -15,12 +15,13 @@ from __future__ import annotations
 
 import numpy as np
 import pyqtgraph as pg
-from PySide6.QtCore import QRectF, QSettings, Qt, QTimer
+from PySide6.QtCore import QRectF, QSettings, Qt, QTimer, Signal
 from PySide6.QtGui import QBrush, QColor, QCursor, QFont, QIcon, QPen, QPixmap, QPolygonF
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QGraphicsPolygonItem, QHBoxLayout, QLabel, QListWidget,
                                QListWidgetItem, QMenu, QPushButton, QToolButton, QToolTip, QVBoxLayout, QWidget)
 
 from ..analysis.profiles import Profiles
+from ..audition import MAX_DECKS
 from ..analysis.songmap import (GROUPINGS, ITEM_LABELS, ITEMS, MISSING, PRESETS, SongMap, group_songs, histograms_for,
                                 outline, perspective_matrix, song_map)
 from ..analysis.states import state_histograms
@@ -74,6 +75,24 @@ class _Hull(QGraphicsPolygonItem):
         if ev.double():
             self._on_double()
             ev.accept()
+
+
+class _PickViewBox(pg.ViewBox):
+    """A ViewBox where Ctrl+drag draws a rectangle that picks songs (instead of panning)."""
+
+    sigPicked = Signal(object)      # QRectF in data coordinates
+
+    def mouseDragEvent(self, ev, axis=None):  # noqa: N802 - pyqtgraph API
+        if ev.button() != Qt.MouseButton.LeftButton or not (ev.modifiers() & Qt.KeyboardModifier.ControlModifier):
+            super().mouseDragEvent(ev, axis)
+            return
+        ev.accept()
+        if ev.isFinish():
+            self.rbScaleBox.hide()
+            rect = QRectF(self.mapToView(ev.buttonDownPos()), self.mapToView(ev.pos())).normalized()
+            self.sigPicked.emit(rect)
+        else:
+            self.updateScaleBox(ev.buttonDownPos(), ev.pos())
 
 
 class _StayOpenMenu(QMenu):
@@ -179,7 +198,9 @@ class MapPanel(QWidget):
         row.addWidget(pair("Colour:", self.color_box))
 
         # --- plot ---
-        self.plot = pg.PlotWidget(background="#121216",
+        self.view = _PickViewBox()
+        self.view.sigPicked.connect(self._on_picked)
+        self.plot = pg.PlotWidget(background="#121216", viewBox=self.view,
                                   axisItems={"bottom": _ValueAxis("bottom"), "left": _ValueAxis("left")})
         self.plot.setMenuEnabled(False)
         self.plot.hideButtons()
@@ -725,7 +746,7 @@ class MapPanel(QWidget):
             for box in self.axis_boxes:
                 k = box.currentData()
                 lines.append(f"{self._stat_label(k)}: {self._fmt(k)(self._values(k)[i])}")
-        lines.append("Click: focus · double-click: play · Shift+click: to the decks")
+        lines.append("Click: focus · double-click: play · Shift+click: to the decks · Ctrl+drag: pick songs")
         return "\n".join(lines)
 
     def _on_hover(self, _item, points, _ev) -> None:
@@ -749,7 +770,44 @@ class MapPanel(QWidget):
 
             emb = self.state.embedding
             cue = typical_moment(emb, tid) if emb is not None and tid in emb else 0.0
-            self.state.send_to_decks([DeckSpec(tid, cue)])
+            self.state.send_to_decks([DeckSpec(tid, cue)])     # added to the board
         else:
             self.state.set_focus(tid)
         ev.accept()
+
+    def _on_picked(self, rect: QRectF) -> None:
+        """Songs inside a Ctrl+dragged rectangle: show them, add them, make a selection, or audition them."""
+        if self.profiles is None or len(self.pos) != len(self.ids):
+            return
+        ok = np.isfinite(self.pos).all(axis=1)
+        inside = ok & (self.pos[:, 0] >= rect.left()) & (self.pos[:, 0] <= rect.right()) \
+            & (self.pos[:, 1] >= rect.top()) & (self.pos[:, 1] <= rect.bottom())
+        rows = np.flatnonzero(inside)
+        centre = np.array([rect.center().x(), rect.center().y()])
+        scale = np.array([max(rect.width(), 1e-12), max(rect.height(), 1e-12)])
+        rows = rows[np.argsort(np.linalg.norm((self.pos[rows] - centre) / scale, axis=1))]   # central first
+        picked = [int(t) for t in self.ids[rows]]
+        if not picked:
+            return
+        n = len(picked)
+        songs = f"{n} song{'s' if n != 1 else ''}"
+        menu = QMenu(self)
+        menu.addAction(f"Show these {songs}", lambda: self.state.set_shown(picked))
+        menu.addAction(f"Add these {songs} to the checked ones",
+                       lambda: self.state.set_shown(list(dict.fromkeys(self.state.shown + picked))))
+        menu.addAction(f"New selection from these {songs}…",
+                       lambda: (self.state.set_shown(picked), self.state.newSelectionRequested.emit()))
+        menu.addAction("Send to the decks" + (f" (the first {MAX_DECKS})" if n > MAX_DECKS else ""),
+                       lambda: self._to_decks(picked))
+        self._exec_menu(menu)
+
+    def _exec_menu(self, menu: QMenu) -> None:
+        menu.exec(QCursor.pos())
+
+    def _to_decks(self, track_ids: list[int]) -> None:
+        from ..audition import DeckSpec, typical_moment
+
+        emb = self.state.embedding
+        specs = [DeckSpec(t, typical_moment(emb, t) if emb is not None and t in emb else 0.0)
+                 for t in track_ids[:MAX_DECKS]]
+        self.state.send_to_decks(specs, replace=True)

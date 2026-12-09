@@ -26,6 +26,7 @@ class AppState(QObject):
     markersChanged = Signal(object)        # (source row, [match rows]) in the current space, or None
     deckRequested = Signal(object, bool)   # ([DeckSpec, ...], replace the board): put songs on decks
     decksChanged = Signal(object)          # [(track_id, seconds, sounding), ...]: where the decks are
+    newSelectionRequested = Signal()       # make a hand-made selection of the checked songs (asks for a name)
 
     def __init__(self, project: Project):
         super().__init__()
