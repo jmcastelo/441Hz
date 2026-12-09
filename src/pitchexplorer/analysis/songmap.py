@@ -252,6 +252,75 @@ def song_map(x: np.ndarray, track_ids: Sequence[int], columns: list[Column], k: 
     return SongMap(ids, coords, explained, corr, columns)
 
 
+GROUPINGS = {"artist": "Artist", "album": "Album", "genre": "Genre", "decade": "Decade",
+             "selection": "Selection"}
+MISSING = {"artist": "Unknown artist", "album": "Unknown album", "genre": "No genre", "decade": "No year",
+           "selection": "In no other selection"}
+
+
+def split_genres(text: str | None) -> list[str]:
+    """'Soft Rock; Pop' → ['Soft Rock', 'Pop'] (also split on '/' and ',')."""
+    if not text:
+        return []
+    for sep in ("/", ","):
+        text = text.replace(sep, ";")
+    return [g.strip() for g in text.split(";") if g.strip()]
+
+
+def group_songs(by: str, tracks: dict, track_ids: Sequence[int],
+                memberships: dict[str, set[int]] | None = None) -> dict[str, list[int]]:
+    """Groups of songs by a tag (`GROUPINGS`): {group name: [row in `track_ids`, ...]}, largest first,
+    songs without the tag in a group of their own (last). A song can be in several genres (split
+    tags) and several selections (`memberships`: selection name → song ids)."""
+    groups: dict[str, list[int]] = {}
+    names: dict[str, str] = {}          # case-folded → first spelling seen (genres)
+    missing: list[int] = []
+    for row, tid in enumerate(track_ids):
+        t = tracks.get(int(tid))
+        if by == "artist":
+            keys = [t.artist] if t is not None and t.artist else []
+        elif by == "album":
+            keys = [t.album] if t is not None and t.album else []
+        elif by == "genre":
+            keys = split_genres(t.genre if t is not None else None)
+        elif by == "decade":
+            keys = [f"{t.year // 10 * 10}s"] if t is not None and t.year else []
+        elif by == "selection":
+            keys = [name for name, ids in (memberships or {}).items() if int(tid) in ids]
+        else:
+            raise ValueError(f"unknown grouping {by!r}")
+        if not keys:
+            missing.append(row)
+        for k in dict.fromkeys(keys):
+            k = names.setdefault(k.casefold(), k)
+            groups.setdefault(k, []).append(row)
+    ordered = dict(sorted(groups.items(), key=lambda kv: (-len(kv[1]), kv[0].casefold())))
+    if missing:
+        ordered[MISSING[by]] = missing
+    return ordered
+
+
+def outline(points: np.ndarray) -> np.ndarray:
+    """The 2D outline of a group of points: its convex hull as a closed polygon (k+1, 2); for two
+    distinct points, or points on one line, the segment between the extremes (2, 2); else empty."""
+    pts = np.unique(np.asarray(points, dtype=float).reshape(-1, 2), axis=0)
+    pts = pts[np.isfinite(pts).all(axis=1)]
+    if len(pts) < 2:
+        return np.zeros((0, 2))
+    if len(pts) >= 3:
+        from scipy.spatial import ConvexHull, QhullError
+
+        try:
+            h = ConvexHull(pts)
+            return pts[np.r_[h.vertices, h.vertices[0]]]
+        except QhullError:
+            pass                               # collinear: fall through to the segment
+    d = pts - pts.mean(axis=0)
+    u = np.linalg.svd(d, full_matrices=False)[2][0]
+    t = d @ u
+    return pts[[int(np.argmin(t)), int(np.argmax(t))]]
+
+
 def histograms_for(histograms: np.ndarray, hist_ids: Sequence[int], track_ids: Sequence[int]) -> np.ndarray:
     """State shares (from `states.state_histograms`, rows in `hist_ids` order) for `track_ids`;
     a song missing from the space gets the average shares (it then sits at the centre)."""
@@ -269,5 +338,5 @@ def nearest(x: np.ndarray, i: int, k: int = 10) -> list[tuple[int, float]]:
     return [(int(j), float(d[j])) for j in order if np.isfinite(d[j])]
 
 
-__all__ = ["CAP", "Column", "DEFAULT_ITEMS", "ITEMS", "ITEM_LABELS", "PRESETS", "SongMap", "arrow_group", "block_of", "histograms_for", "nearest",
+__all__ = ["CAP", "Column", "DEFAULT_ITEMS", "GROUPINGS", "group_songs", "outline", "split_genres", "ITEMS", "ITEM_LABELS", "PRESETS", "SongMap", "arrow_group", "block_of", "histograms_for", "nearest",
            "perspective_matrix", "song_map"]

@@ -16,22 +16,26 @@ from __future__ import annotations
 import numpy as np
 import pyqtgraph as pg
 from PySide6.QtCore import QRectF, QSettings, Qt, QTimer
-from PySide6.QtGui import QColor, QCursor, QFont
-from PySide6.QtWidgets import (QCheckBox, QComboBox, QLabel, QMenu, QToolButton, QToolTip, QVBoxLayout,
-                               QWidget)
+from PySide6.QtGui import QBrush, QColor, QCursor, QFont, QIcon, QPen, QPixmap, QPolygonF
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QGraphicsPolygonItem, QHBoxLayout, QLabel, QListWidget,
+                               QListWidgetItem, QMenu, QPushButton, QToolButton, QToolTip, QVBoxLayout, QWidget)
 
 from ..analysis.profiles import Profiles
-from ..analysis.songmap import ITEM_LABELS, ITEMS, PRESETS, SongMap, histograms_for, perspective_matrix, song_map
+from ..analysis.songmap import (GROUPINGS, ITEM_LABELS, ITEMS, MISSING, PRESETS, SongMap, group_songs, histograms_for,
+                                outline, perspective_matrix, song_map)
 from ..analysis.states import state_histograms
 from ..embedding.measures import SCALARS
+from .colorbar import ColorBar
 from .flow_layout import FlowLayout, pair
 from .plot_style import frame, limit
-from .state import AppState
+from .state import TRACK_COLORS, AppState
 
 MAX_DIRECT = 100        # more missing summaries than this: compute them in a background job
 BASE_COLOR = "#8aa4c8"
 PAD = 0.06              # margin around the songs, as a share of their extent
 EXTRA_AXES = ("harmony.clarity", "harmony.0", "tempo", "duration", "year")
+MISSING_COLOR = "#77777f"
+STAT_CMAP = "viridis"
 
 
 def _axis_keys() -> list[str]:
@@ -51,6 +55,25 @@ class _ValueAxis(pg.AxisItem):
         if self.fmt is None:
             return super().tickStrings(values, scale, spacing)
         return [self.fmt(v) for v in values]
+
+
+class _Hull(QGraphicsPolygonItem):
+    """A group's outline; double-click shows the group's songs."""
+
+    def __init__(self, polygon: QPolygonF, color: QColor, on_double):
+        super().__init__(polygon)
+        fill = QColor(color)
+        fill.setAlpha(38)
+        self.setBrush(QBrush(fill))
+        pen = QPen(color, 1.5)
+        pen.setCosmetic(True)
+        self.setPen(pen)
+        self._on_double = on_double
+
+    def mouseClickEvent(self, ev):  # noqa: N802 - pyqtgraph API
+        if ev.double():
+            self._on_double()
+            ev.accept()
 
 
 class _StayOpenMenu(QMenu):
@@ -136,6 +159,25 @@ class MapPanel(QWidget):
         self.medians = check("Medians", "medians", True, "Lines at the selection's medians")
         self.names = check("Names", "names", False, "Every song's name (the focused song is always named)")
 
+        self.group_box = QComboBox()
+        self.group_box.addItem("None", "")
+        for key, label in GROUPINGS.items():
+            self.group_box.addItem(label, key)
+        self.group_box.setToolTip("Groups of songs: coloured alike, listed beside the map, outlined when ticked")
+        self.group_box.setCurrentIndex(max(0, self.group_box.findData(s.value("map/group", "album"))))
+        self.group_box.currentIndexChanged.connect(self._on_grouping)
+        row.addWidget(pair("Groups:", self.group_box))
+        self.color_box = QComboBox()
+        self.color_box.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
+        self.color_box.addItem("Group", "group")
+        self.color_box.addItem("Plain", "plain")
+        self.color_box.insertSeparator(2)
+        for k in keys:
+            self.color_box.addItem(k, k)
+        self.color_box.setCurrentIndex(max(0, self.color_box.findData(s.value("map/colour", "group"))))
+        self.color_box.currentIndexChanged.connect(self._on_color_mode)
+        row.addWidget(pair("Colour:", self.color_box))
+
         # --- plot ---
         self.plot = pg.PlotWidget(background="#121216",
                                   axisItems={"bottom": _ValueAxis("bottom"), "left": _ValueAxis("left")})
@@ -155,8 +197,13 @@ class MapPanel(QWidget):
         self.arrow_heads = pg.ScatterPlotItem(size=5, brush=pg.mkBrush("#e0b060"), pen=None)
         self.median_lines = [pg.InfiniteLine(angle=a, pen=pg.mkPen("#666670", style=Qt.PenStyle.DashLine))
                              for a in (90, 0)]
-        for item in (self.whiskers, *self.median_lines, self.arrow_lines, self.arrow_heads, self.scatter, self.ring, self.playing):
+        for item in (self.whiskers, *self.median_lines, self.arrow_lines, self.arrow_heads, self.scatter, self.ring,
+                     self.playing):
             p.addItem(item)
+        self.hulls: list = []                  # outline items and their labels
+        self.groups: dict[str, list[int]] = {}
+        self.group_colors: dict[str, QColor] = {}
+        self.outlined: set[str] = set()
         self.arrow_labels: list[pg.TextItem] = []
         self.name_labels: list[pg.TextItem] = []
         self._small = QFont()
@@ -166,10 +213,39 @@ class MapPanel(QWidget):
         self.status.setWordWrap(True)
         self.status.setStyleSheet("color: gray;")
 
+        self.bar = ColorBar()
+        self.bar.hide()
+
+        # --- legend: the groups, ticked = outlined ---
+        self.legend = QListWidget()
+        self.legend.setToolTip("Tick a group to outline it (the focused song's groups always are).\n"
+                               "Double-click a group, or its outline, to show its songs.")
+        self.legend.itemChanged.connect(self._on_legend_tick)
+        self.legend.itemDoubleClicked.connect(lambda item: self._show_group(item.data(Qt.ItemDataRole.UserRole)))
+        all_btn, none_btn = QPushButton("All"), QPushButton("None")
+        all_btn.clicked.connect(lambda: self._outline_all(True))
+        none_btn.clicked.connect(lambda: self._outline_all(False))
+        buttons = QHBoxLayout()
+        buttons.addWidget(QLabel("Outline:"))
+        buttons.addWidget(all_btn)
+        buttons.addWidget(none_btn)
+        self.legend_box = QWidget()
+        side = QVBoxLayout(self.legend_box)
+        side.setContentsMargins(0, 0, 0, 0)
+        side.addLayout(buttons)
+        side.addWidget(self.legend, 1)
+        self.legend_box.setFixedWidth(210)
+
+        middle = QHBoxLayout()
+        left_col = QVBoxLayout()
+        left_col.addWidget(self.plot, 1)
+        left_col.addWidget(self.bar)
+        middle.addLayout(left_col, 1)
+        middle.addWidget(self.legend_box)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(4, 4, 4, 4)
         layout.addLayout(row)
-        layout.addWidget(self.plot, 1)
+        layout.addLayout(middle, 1)
         layout.addWidget(self.status)
 
         state.selectionChanged.connect(self._on_selection)
@@ -230,9 +306,12 @@ class MapPanel(QWidget):
         self.profiles = profiles
         self.ids = profiles.track_ids
         self._dirty = False
-        for box in self.axis_boxes:
+        for box in (*self.axis_boxes, self.color_box):
             for i in range(box.count()):
-                box.setItemText(i, self._stat_label(box.itemData(i)))
+                key = box.itemData(i)
+                if key and key not in ("group", "plain"):
+                    box.setItemText(i, self._stat_label(key))
+        self._regroup()
         self._compute(keep_view=False)
 
     def _stat_label(self, key: str) -> str:
@@ -433,21 +512,27 @@ class MapPanel(QWidget):
             return
         ok = np.isfinite(self.pos).all(axis=1)
         shown = set(self.state.shown)
-        base = QColor(BASE_COLOR)
-        dim = QColor(base)
-        dim.setAlpha(90)
-        brushes, sizes = [], []
-        for t in self.ids:
+        colors = self._point_colors()
+        plain = self.color_box.currentData() == "plain"
+        brushes, sizes, pens = [], [], []
+        white = pg.mkPen("#ffffff", width=1.2)
+        for row, t in enumerate(self.ids):
             t = int(t)
+            c = QColor(colors[row])
             if t in shown:
-                brushes.append(pg.mkBrush(self.state.color(t)))
+                brushes.append(pg.mkBrush(self.state.color(t) if plain else c))
                 sizes.append(11)
+                pens.append(None if plain else white)
             else:
-                brushes.append(pg.mkBrush(dim if shown else base))
+                if shown:
+                    c.setAlpha(70)
+                brushes.append(pg.mkBrush(c))
                 sizes.append(8)
+                pens.append(None)
         idx = np.flatnonzero(ok)
-        self.scatter.setData(x=self.pos[ok, 0], y=self.pos[ok, 1], data=idx,
-                             brush=[brushes[i] for i in idx], size=[sizes[i] for i in idx])
+        self.scatter.setData(x=self.pos[ok, 0], y=self.pos[ok, 1], data=idx, brush=[brushes[i] for i in idx],
+                             size=[sizes[i] for i in idx], pen=[pens[i] for i in idx])
+        self._draw_hulls()
         for item, tid in ((self.ring, self.state.focus), (self.playing, self.state.current_track)):
             i = self._row(tid)
             if i >= 0 and ok[i]:
@@ -464,6 +549,149 @@ class MapPanel(QWidget):
             label.setPos(*self.pos[i])
             self.plot.addItem(label)
             self.name_labels.append(label)
+
+    # --- groups and colours ----------------------------------------------------------------
+
+    def _grouping(self) -> str:
+        return self.group_box.currentData() or ""
+
+    def _on_grouping(self, *_args) -> None:
+        QSettings().setValue("map/group", self._grouping())
+        self._regroup()
+        self._restyle()
+
+    def _on_color_mode(self, *_args) -> None:
+        QSettings().setValue("map/colour", self.color_box.currentData())
+        self._restyle()
+
+    def _regroup(self) -> None:
+        """Groups of the current songs, their colours and the legend."""
+        by = self._grouping()
+        self.groups = {}
+        if by and self.profiles is not None:
+            memberships = None
+            if by == "selection":
+                project = self.state.project
+                tracks = list(project.tracks().values())
+                memberships = {sel.name: set(project.library.selection_track_ids(sel, tracks))
+                               for sel in project.selections() if not sel.builtin}
+            self.groups = group_songs(by, self.state.project.tracks(), self.ids, memberships)
+        self.group_colors = {}
+        n = 0
+        for name in self.groups:
+            if name == MISSING.get(by):
+                self.group_colors[name] = QColor(MISSING_COLOR)
+            else:
+                self.group_colors[name] = QColor(TRACK_COLORS[n % len(TRACK_COLORS)])
+                n += 1
+        saved = QSettings().value(f"map/outlined/{by}", []) if by else []
+        self.outlined = set(saved or []) & set(self.groups)
+        self._fill_legend()
+
+    def _fill_legend(self) -> None:
+        self.legend.blockSignals(True)
+        self.legend.clear()
+        for name, rows in self.groups.items():
+            pix = QPixmap(12, 12)
+            pix.fill(self.group_colors[name])
+            item = QListWidgetItem(QIcon(pix), f"{name} ({len(rows)})")
+            item.setData(Qt.ItemDataRole.UserRole, name)
+            item.setToolTip(f"{name}: {len(rows)} song{'s' if len(rows) != 1 else ''}\n"
+                            "Tick to outline; double-click to show its songs")
+            item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
+            item.setCheckState(Qt.CheckState.Checked if name in self.outlined else Qt.CheckState.Unchecked)
+            self.legend.addItem(item)
+        self.legend.blockSignals(False)
+        self.legend_box.setVisible(bool(self.groups))
+
+    def _save_outlined(self) -> None:
+        if self._grouping():
+            QSettings().setValue(f"map/outlined/{self._grouping()}", sorted(self.outlined))
+
+    def _on_legend_tick(self, item: QListWidgetItem) -> None:
+        name = item.data(Qt.ItemDataRole.UserRole)
+        if item.checkState() == Qt.CheckState.Checked:
+            self.outlined.add(name)
+        else:
+            self.outlined.discard(name)
+        self._save_outlined()
+        self._draw_hulls()
+
+    def _outline_all(self, on: bool) -> None:
+        self.outlined = set(self.groups) if on else set()
+        self._save_outlined()
+        self._fill_legend()
+        self._draw_hulls()
+
+    def _show_group(self, name: str) -> None:
+        rows = self.groups.get(name, [])
+        if rows:
+            self.state.set_shown([int(self.ids[r]) for r in rows])
+
+    def _point_colors(self) -> list[QColor]:
+        """Each song's colour for the colour mode; also sets up the colour bar."""
+        mode = self.color_box.currentData()
+        n = len(self.ids)
+        self.bar.hide()
+        if mode == "group" and self.groups:
+            first: dict[int, QColor] = {}
+            for name, rows in self.groups.items():
+                for r in rows:
+                    first.setdefault(r, self.group_colors[name])
+            return [first.get(r, QColor(BASE_COLOR)) for r in range(n)]
+        if mode in ("group", "plain") or self.profiles is None:
+            return [QColor(BASE_COLOR)] * n
+        v = self._values(mode)
+        ok = np.isfinite(v)
+        if not ok.any():
+            return [QColor(MISSING_COLOR)] * n
+        lo, hi = np.percentile(v[ok], [2, 98])
+        hi = hi if hi > lo else lo + 1e-9
+        cmap = pg.colormap.get(STAT_CMAP)
+        rgba = cmap.map(np.clip((np.nan_to_num(v, nan=lo) - lo) / (hi - lo), 0, 1), mode="byte")
+        self.bar.set_scale(STAT_CMAP, lo, hi, self._stat_label(mode), self._fmt(mode))
+        self.bar.show()
+        return [QColor(*map(int, rgba[r][:3])) if ok[r] else QColor(MISSING_COLOR) for r in range(n)]
+
+    def _draw_hulls(self) -> None:
+        """Outlines of the ticked groups and of the focused song's groups."""
+        for item in self.hulls:
+            self.plot.removeItem(item)
+        self.hulls.clear()
+        if not self.groups:
+            return
+        focus_row = self._row(self.state.focus)
+        names = [name for name, rows in self.groups.items()
+                 if name in self.outlined or (focus_row >= 0 and focus_row in rows)]
+        merged: dict[frozenset, list[str]] = {}     # groups with the same songs share one outline
+        for name in names:
+            merged.setdefault(frozenset(self.groups[name]), []).append(name)
+        for same in merged.values():
+            name = " · ".join(same)
+            rows = self.groups[same[0]]
+            pts = outline(self.pos[rows])
+            if not len(pts):
+                continue
+            color = self.group_colors[same[0]]
+            if len(pts) == 2:
+                item = pg.PlotCurveItem(pts[:, 0], pts[:, 1], pen=pg.mkPen(color, width=1.5))
+            else:
+                from PySide6.QtCore import QPointF
+
+                item = _Hull(QPolygonF([QPointF(x, y) for x, y in pts]), color,
+                             lambda name=same[0]: self._show_group(name))
+            item.setZValue(-5)
+            item.setToolTip(f"{name}: {len(rows)} song{'s' if len(rows) != 1 else ''}\n"
+                            "Double-click to show its songs")
+            self.plot.addItem(item)
+            self.hulls.append(item)
+            top = pts[int(np.argmax(pts[:, 1]))]
+            label = pg.TextItem(name, color=color, anchor=(0.5, 1.0))
+            label.setFont(self._small)
+            label.setPos(*top)
+            label.setZValue(-4)
+            self.plot.addItem(label)
+            self.hulls.append(label)
 
     def _short(self, tid: int) -> str:
         t = self.state.project.tracks().get(tid)

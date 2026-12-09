@@ -830,3 +830,29 @@ def test_song_map_perspectives(project):
 def state_histograms_all(emb):
     from pitchexplorer.analysis import state_histograms
     return state_histograms(emb)
+
+
+def test_song_groups_and_outlines():
+    from types import SimpleNamespace as T
+
+    from pitchexplorer.analysis.songmap import group_songs, outline, split_genres
+
+    assert split_genres("Soft Rock; Pop") == ["Soft Rock", "Pop"]
+    assert split_genres("Rock/Pop, Jazz") == ["Rock", "Pop", "Jazz"] and split_genres(None) == []
+    tracks = {1: T(artist="A", album="X", genre="Rock; Pop", year=1989),
+              2: T(artist="A", album="Y", genre="rock", year=1983),
+              3: T(artist="B", album="Y", genre=None, year=None),
+              4: T(artist=None, album=None, genre="Pop", year=2001)}
+    ids = [1, 2, 3, 4]
+    assert group_songs("artist", tracks, ids) == {"A": [0, 1], "B": [2], "Unknown artist": [3]}
+    assert group_songs("genre", tracks, ids) == {"Rock": [0, 1], "Pop": [0, 3], "No genre": [2]}   # case folded
+    assert group_songs("decade", tracks, ids) == {"1980s": [0, 1], "2000s": [3], "No year": [2]}
+    assert group_songs("selection", tracks, ids, {"mine": {2, 4}}) == {"mine": [1, 3],
+                                                                      "In no other selection": [0, 2]}
+
+    square = np.array([[0, 0], [1, 0], [1, 1], [0, 1], [0.5, 0.5]])
+    hull = outline(square)
+    assert len(hull) == 5 and np.allclose(hull[0], hull[-1]) and [0.5, 0.5] not in hull.tolist()
+    line = outline(np.array([[0, 0], [1, 1], [2, 2], [3, 3]]))
+    assert line.tolist() in ([[0, 0], [3, 3]], [[3, 3], [0, 0]])                         # collinear → segment
+    assert len(outline(np.array([[1, 1], [1, 1]]))) == 0 and len(outline(np.array([[np.nan, 0], [1, 1]]))) == 0
