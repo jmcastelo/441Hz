@@ -38,7 +38,7 @@ def format_value(name: str, v: float) -> str:
     if name == "brightness":
         return f"{2 ** v:.0f} Hz"
     if name == "noisiness":
-        return f"{10 ** v:.3f}"
+        return f"{10 ** v:.2g}" if 10 ** v < 0.01 else f"{10 ** v:.3f}"
     if name == "loudness_var":
         return f"±{v:.1f} dB"
     if name == "brightness_var":

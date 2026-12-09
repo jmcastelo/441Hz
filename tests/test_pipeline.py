@@ -1,3 +1,5 @@
+import os
+
 import numpy as np
 import pytest
 import soundfile as sf
@@ -738,3 +740,40 @@ def test_excerpts_and_beat_loops(project):
     times = emb.track_times(tid)
     cue, length = beat_loop(times, float(times[3]) + 0.1, 4)
     assert cue == pytest.approx(times[3]) and length == pytest.approx(times[7] - times[3])
+
+
+def test_song_summaries(project):
+    from pitchexplorer.analysis.profiles import ProfileStore, weighted_quantiles
+
+    v = np.array([1.0, 2.0, 3.0, 100.0])
+    assert weighted_quantiles(v, np.array([1.0, 1.0, 1.0, 0.0]), [0.5])[0] == pytest.approx(2.0)   # weight 0 ignored
+    assert weighted_quantiles(np.array([np.nan, 5.0]), np.ones(2), [0.1, 0.9]).tolist() == [5.0, 5.0]
+
+    ids = project.analysed_ids()
+    prof = project.song_profiles()
+    assert prof.track_ids.tolist() == ids and prof.values.shape == (len(ids), len(prof.stats))
+    labels = {project.label(t): t for t in ids}
+    low, high = prof.row(labels["low"]), prof.row(labels["high"])
+    j = {s.key: i for i, s in enumerate(prof.stats)}
+    assert high[j["brightness.median"]] > low[j["brightness.median"]]       # 880 Hz brighter than 110 Hz
+    for row in (low, high):
+        assert row[j["loudness.p10"]] <= row[j["loudness.median"]] <= row[j["loudness.p90"]]
+        assert row[j["harmony.0"]] == pytest.approx(row[[j[f"key.{p}"] for p in range(12)]].max())
+        assert sum(row[j[f"key.{p}"]] for p in range(12)) == pytest.approx(1.0, abs=1e-4)
+        assert 0 <= row[j["harmony.clarity"]] <= 1
+    assert prof.stat("brightness.median").fmt(np.log2(1000.0)) == "1000 Hz"
+    assert prof.stat("duration").fmt(125.0) == "2:05"
+    assert len(prof.columns_of("spectrum")) == project.cfg.n_mels
+
+    # Stored once, reused, and recomputed only for songs whose features changed.
+    store = ProfileStore(project.store)
+    assert store.path.exists() and store.stale(ids) == []
+    t = labels["low"]
+    path = project.store.path(t)
+    os.utime(path, (path.stat().st_atime, path.stat().st_mtime + 10))
+    assert store.stale(ids) == [t]
+    again = store.get(ids)
+    assert np.allclose(again.values, prof.values) and store.stale(ids) == []
+    store.forget([t])
+    assert ProfileStore(project.store).stale(ids) == [t]          # forgetting is stored
+    assert t in store.get(ids)                                    # and the song is summarised again

@@ -25,6 +25,7 @@ from .config import FeatureConfig, default_data_dir
 from .embedding.measures import MEASURES, SCALARS, STANDARD_SPACES, check, measure_values
 from .embedding.model import (DEFAULT_SILENCE_DB, Embedding, embed_tracks, embedding_dir, fit_model, fit_states,
                               fit_umap, load_model, save_model, write_info)
+from .analysis.profiles import Profiles, ProfileStore
 from .features.batch import extract_library
 from .features.store import FeatureStore
 from .library import ALL_MUSIC, Library, ScanResult, Selection, Track
@@ -55,6 +56,7 @@ class Project:
         self.library = Library(self.data_dir)
         self.store = FeatureStore(self.data_dir, self.cfg)
         self._tracks: dict[int, Track] | None = None
+        self._profiles: ProfileStore | None = None
         self._move_old_spaces()
 
     def _move_old_spaces(self) -> None:
@@ -113,6 +115,12 @@ class Project:
         members = set(self.library.selection_track_ids(sel, list(self.tracks().values())))
         return [t for t in self.analysed_ids() if t in members]
 
+    def song_profiles(self, sel: int = ALL_MUSIC, progress: Progress | None = None) -> Profiles:
+        """Summaries of a selection's analysed songs (one vector each), computing missing ones."""
+        if self._profiles is None:
+            self._profiles = ProfileStore(self.store)
+        return self._profiles.get(self.selection_ids(sel), progress)
+
     def delete_selection(self, sel: int) -> None:
         import shutil
 
@@ -129,6 +137,8 @@ class Project:
         result = self.library.scan_sources(progress=progress)
         for tid in result.removed_ids + result.changed_ids:
             self.store.delete(tid)
+        if result.removed_ids and (self.store.root / "profiles.npz").exists():
+            (self._profiles or ProfileStore(self.store)).forget(result.removed_ids)
         self._tracks = None
         return result
 

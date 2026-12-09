@@ -418,9 +418,10 @@ features, weighted by beat duration, silent beats left out (the spaces' silence 
 - tempo (stored), duration and year (tags).
 
 Every statistic has a label and unit ("Brightness, median (Hz)"), formatted like the Meters.
-Summaries are computed when a song is analysed, with one background job for songs analysed
-before; they are stored once for the whole catalog (one file keyed by song, invalidated when a
-song's feature file changes), so selections cost nothing and switching is instant.
+Summaries are stored once for the whole catalog (one file keyed by song, stamped with the feature
+file's modification time), so selections cost nothing and switching is instant. Missing or stale
+summaries are computed when asked for (about 2 ms a song, in a background job in the window), so
+no extra step is added to the analysis.
 
 **From perspective to positions** (`analysis/songmap.py`).
 - Perspective: tick boxes for the measures (as for spaces), plus *Tempo* and *Sound states
@@ -473,7 +474,7 @@ song's feature file changes), so selections cost nothing and switching is instan
    perspectives (do albums and artists group sensibly?), load time for all feature files
    (projected to 10,000 songs), and translucent hull meshes in pygfx (a dozen groups with a few
    thousand points: clear, and fast to render?).
-2. Summaries: storage, computing at analysis, the backfill job, tests.
+2. Summaries: storage, computing on demand, tests.
 3. Perspective vectors, weighting, PCA, Hellinger, tests.
 4. The panel in 2D: Axes, then Map with arrows.
 5. Groups, hulls, legend, colour by statistic.
