@@ -17,6 +17,7 @@ from PySide6.QtWidgets import QComboBox, QHBoxLayout, QLabel, QSplitter, QToolTi
 
 from ..analysis.states import transition_counts
 from ..audition import DeckSpec
+from .plot_names import label_rows
 from .space_view import state_palette
 from .state import AppState
 
@@ -72,7 +73,6 @@ class StatesPanel(QWidget):
         self.usage.addItem(self.usage_img)
         self.usage.addItem(self.strip)
         self.usage.setLabel("bottom", "state (most used first)")
-        self.usage.getAxis("left").setWidth(170)
 
         self.trans = _plot()
         self.trans.setAspectLocked(True)
@@ -150,8 +150,8 @@ class StatesPanel(QWidget):
             h = info.histograms[[index[t] for t in rows]][:, info.order]       # (songs, states)
             self.usage_img.setImage(h.T.astype(np.float32), levels=(0, max(float(h.max()), 1e-6)))
             self.usage_img.setRect(0, 0, k, len(rows))
-            ticks = [(i + 0.5, self.state.label(t)) for i, t in enumerate(rows)] if len(rows) <= LABEL_ROWS else []
-            self.usage.getAxis("left").setTicks([ticks])
+            label_rows(self.usage.getAxis("left"),
+                       [self.state.label(t) for t in rows] if len(rows) <= LABEL_ROWS else [], self.font())
         colors = (state_palette(k)[info.order] * 255).astype(np.uint8)
         strip_h = max(0.6, 0.04 * max(len(rows), 1))
         self.strip.setImage(colors[:, None, :])

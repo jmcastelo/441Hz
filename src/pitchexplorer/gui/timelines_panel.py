@@ -20,7 +20,7 @@ import threading
 import numpy as np
 import pyqtgraph as pg
 from PySide6.QtCore import QEvent, QObject, QSettings, Qt, QTimer, Signal
-from PySide6.QtGui import QFontMetrics, QKeySequence, QShortcut
+from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDoubleSpinBox, QHBoxLayout,
                                QInputDialog, QLabel, QListWidget, QListWidgetItem, QMenu, QPushButton,
                                QSizePolicy, QSpinBox, QSplitter, QToolButton, QVBoxLayout, QWidget)
@@ -31,6 +31,7 @@ from ..analysis.timeline import (Series, SongContext, needs_frames, resample, sm
                                  track_keys, track_label)
 from ..embedding.measures import MEASURES, SCALARS
 from .flow_layout import FlowLayout, pair
+from .plot_names import label_rows
 from .space_view import SILENT_RGBA, state_palette
 from .state import AppState
 
@@ -41,7 +42,6 @@ MAX_SONGS = 12          # in "several songs" mode
 MAX_COLUMNS = 4000      # time resolution of images
 GRID = 1200             # common time grid of the "rows" display
 LABEL_WIDTH = 110       # column of track names
-MAX_NAMES_WIDTH = 320   # widest song-name axis in the rows display (longer names are shortened)
 
 PRESETS: dict[str, list[str]] = {
     "Song": ["spectrogram", "states", "novelty"],
@@ -632,15 +632,7 @@ class TimelinesPanel(QWidget):
         p.addItem(img)
         p.invertY(True)
         p.setYRange(0, len(rows), padding=0)
-        # pyqtgraph leaves out a tick label wider than its axis: size the axis to the names, and
-        # shorten the ones that would still not fit.
-        axis = p.getAxis("left")
-        metrics = QFontMetrics(axis.style.get("tickFont") or self.font())
-        names = [self.state.label(t) for t in rows]
-        room = min(max(metrics.horizontalAdvance(n) for n in names) + 4, MAX_NAMES_WIDTH)
-        names = [metrics.elidedText(n, Qt.TextElideMode.ElideRight, room) for n in names]
-        axis.setWidth(room + 16)
-        axis.setTicks([[(i + 0.5, n) for i, n in enumerate(names)]])
+        label_rows(p.getAxis("left"), [self.state.label(t) for t in rows], self.font())
         self.glw.ci.layout.setRowStretchFactor(0, 1)
 
     # --- time axis, playhead, clicks --------------------------------------------------
