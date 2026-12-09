@@ -80,6 +80,15 @@ class SpectrogramSurface(QWidget):
         self.caption.setText(f"{title} · drag to orbit, scroll to zoom")
         self.canvas.request_draw()
 
+    def clear(self, caption: str) -> None:
+        """Show no surface, and say why."""
+        if self.mesh is not None:
+            self.scene.remove(self.mesh)
+            self.mesh = None
+        self.playhead.visible = False
+        self.caption.setText(caption)
+        self.canvas.request_draw()
+
     def set_playhead(self, seconds: float) -> None:
         x = LENGTH * float(np.clip(seconds / self.duration, 0, 1))
         pos = self.playhead.geometry.positions

@@ -403,6 +403,8 @@ class TimelinesPanel(QWidget):
             self.plots[-1].showAxis("bottom")
         self._fit_x()
         self._move_playhead(self.state.position)
+        if self._surface is not None and self._surface.isVisible():
+            self.feed_surface()      # new song, tracks or resolution, or per-frame values arrived
 
     def _draw_song(self) -> None:
         tid = self.track
@@ -656,8 +658,8 @@ class TimelinesPanel(QWidget):
                 line.setValue(x)
         if x is not None and self.follow.isChecked() and self.plots:
             self._fit_x()
-        if self._surface is not None and self._surface.isVisible() and self.mode.currentData() == "song" \
-                and x is not None:
+        if self._surface is not None and self._surface.isVisible() \
+                and getattr(self, "_surface_track", -1) == self.state.current_track:
             self._surface.set_playhead(seconds)
 
     def _click(self, event) -> None:
@@ -693,19 +695,35 @@ class TimelinesPanel(QWidget):
         """The 3D surface panel, and a function that shows it (the app owns the panel)."""
         self._surface, self._show_surface = surface, show
 
+    def _surface_song(self) -> int:
+        """The song the 3D surface shows: this panel's song, or in "several songs" mode the playing
+        one if shown, else the first one."""
+        if self.mode.currentData() == "song":
+            return self.track
+        cur = self.state.current_track
+        return cur if cur in self.songs else (self.songs[0] if self.songs else -1)
+
     def feed_surface(self) -> None:
-        if self._surface is None or self.track < 0 or self.state.embedding is None:
+        if self._surface is None or self.state.embedding is None:
+            return
+        tid = self._surface_song()
+        if tid < 0 or tid not in self.state.embedding:
+            self._surface.clear("No song: play one or pick one in the song list")
             return
         keys = [k for k in self.keys() if k == "spectrogram" or
                 (k.startswith("measure:") and not MEASURES[k[8:]].scalar)] or ["spectrogram"]
-        key = keys[0]
+        key = keys[0] if self.mode.currentData() == "song" else "spectrogram"
         per_frame = self.resolution.currentData() == "frame"
-        s = song_series(key, self._context(self.track, per_frame), per_frame)
+        s = song_series(key, self._context(tid, per_frame), per_frame)
         bands = {"measure:harmony": "pitch class →", "measure:timbre": "timbre coefficient →"}.get(
             key, "frequency →")
-        self._surface.set_data(self._uniform(s), s.duration, f"{self.state.label(self.track)} · {s.label}",
+        self._surface_track = tid
+        self._surface.set_data(self._uniform(s), s.duration, f"{self.state.label(tid)} · {s.label}",
                                bands=bands, colormap=COLORMAPS.get(key, "viridis"))
-        self._surface.set_playhead(self.state.position)
+        if tid == self.state.current_track:
+            self._surface.set_playhead(self.state.position)
+        else:
+            self._surface.playhead.visible = False
 
     def _open_surface(self) -> None:
         if self._surface is not None:
