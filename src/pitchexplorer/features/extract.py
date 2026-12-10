@@ -5,7 +5,9 @@ several feature groups, stored separately so analyses can pick which notion of
 "sounding similar" to use:
 
     mel       log-mel spectrum (dB)             overall spectral content / timbre + pitch range
-    chroma    energy per pitch class (12)       harmony, key, chords
+    pitch     energy per semitone, C1–B7 (84)   pitch over octaves, overtones included (dB)
+    notes     note estimates, C1–B7 (84)        the notes that would explain what sounds
+    chroma    notes per pitch class (12)        harmony, key, chords
     mfcc      mel-frequency cepstral coeffs     timbre, instrumentation
     rms       loudness                          dynamics
     centroid  spectral centroid (Hz)            brightness
@@ -15,6 +17,9 @@ several feature groups, stored separately so analyses can pick which notion of
 For the four scalar measures, the within-segment standard deviation is stored too
 (`*_std`, computed on the same scale the measures are used on: dB, log2 Hz, log10, raw).
 It separates e.g. a held chord (steady) from an arpeggio or a drum fill (fluctuating).
+
+`pitch`, `notes` and `chroma` come from a variable-Q transform (see `pitch.py`); chroma is the
+notes folded into one octave, so its bass is clean and overtones do not count as pitch classes.
 """
 
 from __future__ import annotations
@@ -25,8 +30,9 @@ import librosa
 import numpy as np
 
 from ..config import FeatureConfig
+from .pitch import pitch_groups
 
-FEATURE_GROUPS = ("mel", "chroma", "mfcc", "rms", "centroid", "flatness", "onset",
+FEATURE_GROUPS = ("mel", "pitch", "notes", "chroma", "mfcc", "rms", "centroid", "flatness", "onset",
                   "rms_std", "centroid_std", "flatness_std", "onset_std")
 
 
@@ -118,12 +124,12 @@ def frame_groups(signal: np.ndarray, cfg: FeatureConfig, fine_mels: int = 0
 
     frames = {
         "mel": log_mel,
-        "chroma": librosa.feature.chroma_stft(S=power, sr=sr),
         "mfcc": librosa.feature.mfcc(S=log_mel, n_mfcc=cfg.n_mfcc),
         "rms": librosa.feature.rms(S=magnitude, frame_length=cfg.n_fft),
         "centroid": librosa.feature.spectral_centroid(S=magnitude, sr=sr),
         "flatness": librosa.feature.spectral_flatness(S=magnitude),
     }
+    frames.update(pitch_groups(signal, sr, hop, power))
     onset_env = librosa.onset.onset_strength(S=log_mel, sr=sr)
     frames["onset"] = onset_env[np.newaxis, :]
 
@@ -133,6 +139,8 @@ def frame_groups(signal: np.ndarray, cfg: FeatureConfig, fine_mels: int = 0
 
     n_frames = log_mel.shape[1]
     for name, value in frames.items():  # guard against off-by-one frame counts
+        if value.shape[1] < n_frames:
+            value = np.pad(value, ((0, 0), (0, n_frames - value.shape[1])), mode="edge")
         frames[name] = value[:, :n_frames]
     return frames, onset_env[:n_frames]
 

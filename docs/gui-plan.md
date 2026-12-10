@@ -582,13 +582,12 @@ and meters. Every song is analysed again (feature version 3).
     (hop 512). Constant-Q windows are about 1.6 s long at C1; the variable-Q shortens the low ones;
   - **energy**: the power of each semitone (its three bins), in dB;
   - **notes**: the harmonic part of the VQT (harmonic–percussive separation by median filtering,
-    so drums do not become notes); a log level with the broadband background removed (a running
+    so drums do not become notes); the magnitude with the broadband background removed (a running
     mean over 1½ octaves subtracted); then a non-negative fit to 84 note templates (12 partials,
     amplitude 0.6^(h−1), placed at 12·log₂h semitones on the fine grid), with a small sparsity
     term, all frames at once by multiplicative updates; then a 5-frame median in time;
-  - stored per beat (beat means), as the groups `pitch` (energy, 84) and `notes` (84). The
-    `chroma` group stays, unless step 1 shows that chroma folded from the notes finds keys better
-    (its bass would be clean);
+  - stored per beat (beat means), as the groups `pitch` (energy, 84) and `notes` (84); the
+    `chroma` group becomes the notes folded into one octave (clean bass);
   - the same, per frame, in `frames.py`, for the meters and timelines.
 - **Measures** (`embedding/measures.py`):
   - **Pitch** (vector, its own block): the note estimates as shares of the beat's notes;
@@ -619,6 +618,21 @@ and meters. Every song is analysed again (feature version 3).
   bass, chords and runs up to C7. Sparsity and the median remove most of the rest. In the lowest
   octave, the rumble of an old recording still leaves a faint smudge.
 - Normalising each frame on its own makes quiet frames look like loud ones; normalise per song.
+
+**Step 1 findings**:
+- The fit works on linear magnitudes. On a log level a note's overtones flatten out and the fit
+  explains them as extra notes: a lone A2 put 34 % of its weight on A3 and on E4 (log), 1 %
+  (linear). On real songs the linear fit also removes the faint notes the log fit scattered over
+  the upper octaves and the rumble of old recordings in the lowest octave. Notes are stored as
+  magnitudes and shown through a square root.
+- The harmonic–percussive mask computed per semitone instead of per fine bin: 3.5 times faster,
+  nearly the same notes (correlation 0.96).
+- Chroma folded from the notes against `chroma_stft`, on 19 songs of known key (Krumhansl–Kessler
+  profiles): 10 keys found against 8, and a clearer fit in most songs (e.g. *Here Comes Your Man*
+  0.95 against 0.83 for the best key's correlation). Folding the square root of the notes found
+  the same keys less clearly. So `chroma` is now the folded notes.
+- Cost: about 1 s of processor time per 4-minute song (0.6 s before); the pitch analysis about
+  0.4 s of it, plus a one-off second for the first song in each process.
 
 Order:
 1. Analysis: `features/pitch.py`, the `pitch` and `notes` groups, feature version 3, per-frame

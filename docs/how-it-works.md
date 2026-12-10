@@ -48,12 +48,45 @@ transform: **2048 samples (93 ms) per window, a new window every 512 samples (23
 | Feature | Computation | Size |
 |---|---|---|
 | log-mel spectrum | power spectrum on **64 mel bands from 30 Hz to 11 kHz**, in dB relative to an absolute reference (not to each song's maximum, so levels compare across songs), floored at −100 dB | 64 |
-| chroma | energy per pitch class (C, C♯, … B), folded over all octaves | 12 |
+| pitch energy | power per semitone from C1 to B7, in dB (see below) | 84 |
+| notes | note estimates from C1 to B7 (see below) | 84 |
+| chroma | the notes folded into one octave: per pitch class (C, C♯, … B), the strongest 1 | 12 |
 | MFCC | 20 mel-frequency cepstral coefficients of the log-mel spectrum | 20 |
 | RMS | root-mean-square amplitude | 1 |
 | spectral centroid | the spectrum's centre of mass, in Hz | 1 |
 | spectral flatness | geometric / arithmetic mean of the spectrum: near 1 for noise, near 0 for tones | 1 |
 | onset strength | rise of energy across mel bands from one frame to the next (how much "starts" here) | 1 |
+
+**Pitch across octaves** (`features/pitch.py`). The STFT's bins are 10.8 Hz apart, wider than a
+semitone below about 180 Hz (F3), so it cannot tell bass notes apart. Pitch is measured instead
+with a **variable-Q transform**: bins spaced in semitones, 3 per semitone, from C1 (32.7 Hz) to B7
+(3.95 kHz), tuned to the song (the recording's offset from A = 440 Hz, estimated from the
+spectrum's peaks), with windows long enough to separate semitones in the bass yet shorter there
+than a constant-Q transform's (about 1.6 s at C1), so the bass stays sharp in time.
+
+- **Pitch energy**: the power of each semitone, in dB. It shows what sounds, overtones included: a
+  single A2 also lights A3, E4, A4, C♯5…
+- **Notes**: the notes that would explain what sounds.
+  1. The harmonic part only: a harmonic–percussive separation (median filters along time keep
+     sustained tones; along frequency they keep broadband hits), its mask computed per semitone, so
+     drum hits do not become notes.
+  2. The broadband background removed: each bin minus the mean of the 1½ octaves around it.
+  3. A non-negative fit to 84 note templates, each a note with 12 overtones at 12·log₂h semitones
+     above it, of amplitude 0.6^(h−1), for every frame at once (multiplicative updates, 60
+     iterations), with a penalty on the total, relative to the frame's level, that prefers a few
+     notes to many faint ones. On linear magnitudes: on a log scale the overtones flatten out and
+     come back as extra notes an octave or a twelfth up.
+  4. A median over 5 frames (0.1 s).
+  
+  The values are magnitudes above the background, so they follow loudness. On synthetic tones the
+  fit finds a lone A2 as A2 (its octave gets about 1 % of its weight), and a chord E1, G♯3, B4 as
+  those three notes.
+- **Chroma** is the notes folded into one octave. Its bass is clean, and a note's overtones (its
+  fifth and third) do not count as pitch classes. On 19 songs of known key, the Krumhansl–Kessler
+  key profiles (as in state names) found 10 keys from it, against 8 from the STFT chroma used
+  before (`chroma_stft`), and fitted the key more clearly in most songs.
+
+The pitch analysis costs about 0.4 s per 4-minute song, more than the rest of the frame analysis.
 
 ## 3. Segments
 
@@ -487,8 +520,8 @@ possible), so groups of similar songs show as bright square blocks on the diagon
 
 Measured on the development machine (20 cores):
 
-- analysis: about 0.6 s of processor time per 4-minute song, about 30 songs per second in
-  parallel;
+- analysis: about 1 s of processor time per 4-minute song (0.6 s before pitch across octaves),
+  about 20 songs per second in parallel;
 - fitting a space: seconds for thousands of songs (sampling keeps it nearly independent of the
   library size); Gaussian-mixture and hidden-Markov states take longer (about 12 s for 64 states
   on 20 000 segments); UMAP the longest;

@@ -44,6 +44,44 @@ def test_beat_segmentation_follows_tempo():
         assert (feats[name] >= 0).all() and feats[name].max() > 0, name
 
 
+def harmonic_tone(midis, seconds=4.0, partials=10, decay=0.7, seed=0):
+    """Notes with decaying overtones (as an instrument), sounding together."""
+    import librosa
+
+    t = np.arange(int(seconds * SR)) / SR
+    x = np.zeros_like(t)
+    for m in midis:
+        f = librosa.midi_to_hz(m)
+        for h in range(1, partials + 1):
+            if h * f < SR / 2:
+                x += 0.2 * decay ** (h - 1) * np.sin(2 * np.pi * h * f * t)
+    return (x + 0.002 * np.random.default_rng(seed).standard_normal(len(t))).astype(np.float32)
+
+
+def test_notes_across_octaves():
+    from pitchexplorer.features.pitch import MIDI_LOW, N_NOTES, note_name, pitch_groups
+
+    def strongest(midis, k):
+        g = pitch_groups(harmonic_tone(midis), SR, 512)
+        assert g["pitch"].shape[0] == g["notes"].shape[0] == N_NOTES and g["chroma"].shape[0] == 12
+        mid = g["notes"][:, g["notes"].shape[1] // 4: -g["notes"].shape[1] // 4].mean(axis=1)
+        return sorted(MIDI_LOW + np.argsort(-mid)[:k]), g
+
+    # A single low note is that note, not its overtones (A3, E4, A4…), although they sound.
+    found, g = strongest([45], 1)
+    assert [note_name(m) for m in found] == ["A2"]
+    energy = g["pitch"].mean(axis=1)
+    assert energy[45 + 12 - MIDI_LOW] > energy[45 - MIDI_LOW] - 20     # the octave sounds strongly…
+    notes = g["notes"].mean(axis=1)
+    assert notes[45 + 12 - MIDI_LOW] < 0.2 * notes[45 - MIDI_LOW]       # …but is not a note
+    # Its chroma is A, the fifth (E) well below: overtones are not pitch classes of their own.
+    chroma = g["chroma"].mean(axis=1)
+    assert int(np.argmax(chroma)) == 9 and chroma[4] < 0.3
+    # A chord spread over octaves: bass E1, then A♭3 (G♯) and B4.
+    found, _ = strongest([28, 56, 71], 3)
+    assert [note_name(m) for m in found] == ["E1", "A♭3", "B4"]
+
+
 def test_no_pulse_falls_back_to_fixed_grid():
     cfg = FeatureConfig(segment_seconds=0.5)
     starts, grid = segment_boundaries(n_frames=431, frame_rate=SR / 512, cfg=cfg, beat_frames=np.array([10]))

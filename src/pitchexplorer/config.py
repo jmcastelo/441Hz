@@ -46,7 +46,8 @@ class FeatureConfig:
     min_segment_seconds: float = 0.2
     # Bump when the extracted feature set changes, so old caches are never mixed in.
     # 2: within-segment standard deviation of the scalar measures.
-    version: int = 2
+    # 3: pitch over octaves (pitch, notes) and chroma folded from the notes (features/pitch.py).
+    version: int = 3
 
     @property
     def key(self) -> str:
