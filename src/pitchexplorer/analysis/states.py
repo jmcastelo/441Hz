@@ -84,6 +84,30 @@ def longest_run(emb: Embedding, track_id: int, state: int, then: int | None = No
     return float(times[starts[i]])
 
 
+def _runs(emb: Embedding, track_id: int):
+    """The song's runs of one state: (state, start time, end time) arrays."""
+    rows = emb.rows(track_id)
+    states, times, durations = emb.states[rows], emb.times[rows], emb.durations[rows]
+    labels, lengths = run_lengths(states)
+    first = np.concatenate([[0], np.cumsum(lengths)[:-1]]).astype(int)
+    last = first + lengths - 1
+    return labels, times[first].astype(float), (times[last] + durations[last]).astype(float)
+
+
+def stretches(emb: Embedding, track_id: int, state: int) -> list[tuple[float, float]]:
+    """(start, end) in seconds of every stretch of `state` in the song, in time order."""
+    labels, start, end = _runs(emb, track_id)
+    return [(float(a), float(b)) for a, b in zip(start[labels == state], end[labels == state])]
+
+
+def changes(emb: Embedding, track_id: int, a: int, b: int) -> list[tuple[float, float, float]]:
+    """(start of the `a` stretch, the change, end of the `b` stretch) for every place where the song
+    goes straight from state `a` to state `b`, in time order."""
+    labels, start, end = _runs(emb, track_id)
+    idx = np.flatnonzero((labels[:-1] == a) & (labels[1:] == b))
+    return [(float(start[i]), float(start[i + 1]), float(end[i + 1])) for i in idx]
+
+
 def run_lengths(states: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     """(state, length) of each run of identical consecutive states (-1 = silence)."""
     if len(states) == 0:

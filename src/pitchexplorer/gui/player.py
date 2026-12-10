@@ -12,6 +12,10 @@ class Player(QObject):
     """Plays the current track and publishes the position at ~30 Hz for smooth animation.
 
     (QMediaPlayer.positionChanged alone is too coarse for a moving playhead.)
+
+    It also plays "tours": excerpts (track, start, end) one after another, with a short pause
+    between them, stopping after the last. Requesting the same tour again skips to the next excerpt;
+    any other seek, or pausing, ends it.
     """
 
     playingChanged = Signal(bool)
@@ -26,6 +30,10 @@ class Player(QObject):
         self._pending_seek: float | None = None
         self._loaded_track = -1
         self.other = None   # another sound source (the Audition board): Space pauses it if it plays
+        self._tour: list[tuple[int, float, float]] | None = None
+        self._tour_key = None
+        self._tour_i = -1
+        self._gap = False                   # between two excerpts
 
         self.timer = QTimer(self)
         self.timer.setInterval(33)
@@ -35,12 +43,17 @@ class Player(QObject):
         self.media.mediaStatusChanged.connect(self._on_status)
         self.media.durationChanged.connect(lambda ms: self.durationChanged.emit(ms / 1000.0))
         state.seekRequested.connect(self.play_at)
+        state.excerptsRequested.connect(self.play_excerpts)
 
     @property
     def playing(self) -> bool:
         return self.media.playbackState() == QMediaPlayer.PlaybackState.PlayingState
 
     def play_at(self, track_id: int, seconds: float) -> None:
+        self._end_tour()
+        self._play(track_id, seconds)
+
+    def _play(self, track_id: int, seconds: float) -> None:
         if track_id != self._loaded_track:
             track = self.state.project.tracks().get(track_id)
             if track is None:
@@ -62,6 +75,10 @@ class Player(QObject):
         if self.other is not None and self.other.playing:
             self.other.pause()
             return
+        if self._tour is not None:              # Space stops a tour
+            self._end_tour()
+            self.media.pause()
+            return
         if self.playing:
             self.media.pause()
             return
@@ -72,6 +89,7 @@ class Player(QObject):
             self.media.play()
 
     def seek(self, seconds: float) -> None:
+        self._end_tour()
         if self._loaded_track >= 0:
             self.media.setPosition(int(seconds * 1000))
             self.state.set_position(seconds)
@@ -79,7 +97,47 @@ class Player(QObject):
     def set_volume(self, value: float) -> None:
         self.audio.setVolume(value)
 
+    # --- tours --------------------------------------------------------------------------
+
+    def play_excerpts(self, excerpts: list, key=None) -> None:
+        if self._tour is not None and key is not None and key == self._tour_key:
+            self._next_excerpt()                # the same request again: skip ahead
+            return
+        self._end_tour()
+        self._tour, self._tour_key, self._tour_i = list(excerpts), key, -1
+        self._next_excerpt()
+
+    def _next_excerpt(self) -> None:
+        if self._tour is None:
+            return
+        self._gap = False
+        self._tour_i += 1
+        if self._tour_i >= len(self._tour):
+            self._end_tour()
+            self.media.pause()
+            return
+        tid, start, _end = self._tour[self._tour_i]
+        self._play(tid, start)
+        self.state.tourChanged.emit((self._tour_key, self._tour_i, len(self._tour), self._tour[self._tour_i]))
+
+    def _end_tour(self) -> None:
+        if self._tour is not None:
+            self._tour, self._tour_key, self._gap = None, None, False
+            self.state.tourChanged.emit(None)
+
+    def _excerpt_over(self) -> None:
+        """The current excerpt has played: a short pause, then the next one."""
+        if self._gap:
+            return
+        self._gap = True
+        tour = self._tour
+        self.media.pause()
+        QTimer.singleShot(400, lambda: self._next_excerpt() if self._tour is tour and self._gap else None)
+
     def _on_status(self, status) -> None:
+        if status == QMediaPlayer.MediaStatus.EndOfMedia and self._tour is not None:
+            self._excerpt_over()
+            return
         loaded = status in (QMediaPlayer.MediaStatus.LoadedMedia, QMediaPlayer.MediaStatus.BufferedMedia)
         if loaded and self._pending_seek is not None:
             self.media.setPosition(int(self._pending_seek * 1000))
@@ -93,4 +151,9 @@ class Player(QObject):
 
     def _tick(self) -> None:
         if self._pending_seek is None:
-            self.state.set_position(self.media.position() / 1000.0)
+            pos = self.media.position() / 1000.0
+            self.state.set_position(pos)
+            if self._tour is not None and not self._gap:
+                tid, start, end = self._tour[self._tour_i]
+                if tid == self._loaded_track and start - 0.25 <= pos and pos >= end:
+                    self._excerpt_over()

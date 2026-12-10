@@ -22,6 +22,8 @@ class AppState(QObject):
     currentTrackChanged = Signal(int)      # the song loaded in the player (-1 for none)
     positionChanged = Signal(float)        # playback position in seconds
     seekRequested = Signal(int, float)     # (track_id, seconds): somebody wants to play this
+    excerptsRequested = Signal(object, object)  # ([(track_id, start, end), ...], key): play them in turn
+    tourChanged = Signal(object)           # (key, index, count, (track_id, start, end)) playing, or None
     axisRequested = Signal(int, str)       # (axis 0-2, AxisSource key): show this on an axis
     markersChanged = Signal(object)        # (source row, [match rows]) in the current space, or None
     deckRequested = Signal(object, bool)   # ([DeckSpec, ...], replace the board): put songs on decks
@@ -137,6 +139,12 @@ class AppState(QObject):
 
     def request_seek(self, track_id: int, seconds: float = 0.0) -> None:
         self.seekRequested.emit(int(track_id), float(seconds))
+
+    def request_excerpts(self, excerpts: list, key=None) -> None:
+        """Play excerpts one after another (a "tour"); asking again with the same `key` while it
+        plays skips to the next excerpt."""
+        if excerpts:
+            self.excerptsRequested.emit(list(excerpts), key)
 
     def send_to_decks(self, specs: list, replace: bool = False) -> None:
         """Put songs on the Audition panel's decks (`audition.DeckSpec`s); `replace` empties it first."""

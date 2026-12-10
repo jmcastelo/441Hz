@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import numpy as np
 
-from ..analysis.states import (longest_run, state_histograms, state_profiles, state_shares, transition_counts)
+from ..analysis.states import (changes, longest_run, state_histograms, state_profiles, state_shares, stretches,
+                               transition_counts)
 from ..embedding.measures import MEASURES
 from ..embedding.model import Embedding
 
@@ -32,7 +33,8 @@ class StateInfo:
         self.order = np.argsort(-self.shares)
 
     def words(self, s: int) -> str:
-        """e.g. 'loud, bright, percussive' (only the clearly high or low measures)."""
+        """e.g. 'loud, bright, percussive' (the clearly high or low measures), else e.g. 'rather
+        loud' (the one that sets the state apart most), else 'middling'."""
         out = []
         for j, (_, low, high) in enumerate(WORDS):
             v = self.profile[s, j]
@@ -40,7 +42,19 @@ class StateInfo:
                 out.append(high)
             elif np.isfinite(v) and v <= 0.3:
                 out.append(low)
-        return ", ".join(out) or "middling"
+        if out:
+            return ", ".join(out)
+        # Nothing clearly high or low: the measure that sets it apart most, if any does.
+        dev = np.abs(np.nan_to_num(self.profile[s] - 0.5))
+        j = int(np.argmax(dev)) if len(dev) else 0
+        if len(dev) and dev[j] >= 0.08:
+            _, low, high = WORDS[j]
+            return "rather " + (high if self.profile[s, j] > 0.5 else low)
+        return "middling"
+
+    def name(self, s: int) -> str:
+        """e.g. '3 · loud, bright, percussive' (the number keeps names unique)."""
+        return f"{s} · {self.words(s)}"
 
     def top_songs(self, s: int, n: int = 3) -> list[tuple[int, float]]:
         col = self.histograms[:, s]
@@ -93,3 +107,52 @@ class StateInfo:
             if t is not None:
                 return tid, t
         return None
+
+    # --- tours: excerpts to hear one after another, (track, start, end) in seconds ------------
+
+    def _songs_using(self, s: int, prefer: int = -1, limit: int = 200) -> list[int]:
+        order = [int(self.emb.track_ids[i]) for i in np.argsort(-self.histograms[:, s])[:limit]
+                 if self.histograms[i, s] > 0]
+        return list(dict.fromkeys(([prefer] if prefer >= 0 and prefer in self.emb else []) + order))
+
+    def song_tour(self, track_id: int, s: int, min_length: float = 1.0) -> list[tuple[int, float, float]]:
+        """Every stretch of state `s` in one song, in time order, at its own length; blips shorter
+        than `min_length` are left out (unless there is nothing else)."""
+        found = stretches(self.emb, track_id, s)
+        long = [x for x in found if x[1] - x[0] >= min_length]
+        if not long and found:
+            long = [max(found, key=lambda x: x[1] - x[0])]
+        return [(int(track_id), a, b) for a, b in long]
+
+    def state_tour(self, s: int, n: int = 6, prefer: int = -1) -> list[tuple[int, float, float]]:
+        """The longest stretch of state `s` in each of up to n songs (the preferred song first, then
+        the songs that use it most): does the state sound the same in different songs?"""
+        out = []
+        for tid in self._songs_using(s, prefer, 40):
+            found = stretches(self.emb, tid, s)
+            if found:
+                a, b = max(found, key=lambda x: x[1] - x[0])
+                out.append((tid, a, b))
+            if len(out) == n:
+                break
+        return out
+
+    def change_tour(self, a: int, b: int, song: int = -1, n: int = 6, prefer: int = -1,
+                    around: float = 4.0) -> list[tuple[int, float, float]]:
+        """Places where state `a` turns into `b`, from a little before the change to a little after
+        (at most `around` s each side, within the two stretches): every one in `song` if given, else
+        the one with the longest `a` stretch in each of up to n songs."""
+        def window(tid, x):
+            start, change, end = x
+            return int(tid), max(start, change - around), min(end, change + around)
+
+        if song >= 0:
+            return [window(song, x) for x in changes(self.emb, song, a, b)]
+        out = []
+        for tid in self._songs_using(a, prefer):
+            found = changes(self.emb, tid, a, b)
+            if found:
+                out.append(window(tid, max(found, key=lambda x: x[1] - x[0])))
+            if len(out) == n:
+                break
+        return out

@@ -609,15 +609,29 @@ list.
 The current space's sound states, across the current selection. The title gives the number of
 states, the state model, and how much of the time the five most used cover.
 
+Each state is named by its number and what it sounds like compared with the rest of the selection
+("3 · loud, bright, percussive"; "rather loud" when nothing stands out clearly; "middling" when
+nothing stands out at all). The names stand over the columns, and beside the transition rows when
+they are tall enough to read (else their numbers).
+
 - **Usage** (left): rows are songs (*checked and focused*, or *all*, up to 400, in alphabetical
   order), columns are states, most used first; brighter cells mean more of the song's time in that
-  state. The strip on top shows the state colours. **Click** a cell to hear that state in that
-  song (its longest stretch).
+  state. The strip on top shows the state colours.
 - **Transitions** (right): row = from, column = to; brighter means that state more often moves on
   to that one (staying in the same state is left out). For the *whole selection* or the *focused
-  song*. **Click** a cell to hear a moment where one state turns into the other (from about 4 s
-  before).
-- **Shift+click** a cell to send examples from up to six songs to the [Audition](#audition) decks.
+  song*.
+
+**Clicking plays a tour**: several excerpts one after another, each at its own length, with a
+short pause between them. **Click again** on the same thing for the next excerpt; **Space** stops.
+The line under the maps says what is playing (excerpt *n* of *m*, the song, where, how long).
+
+| Click | Plays |
+|---|---|
+| a usage cell | every stretch of that state in that song, in order (blips under a second left out) |
+| a state's name or colour | its longest stretch in each of the six songs that use it most (the focused song first): does it sound the same everywhere? |
+| a transition cell | places where one state turns into the other, from up to 4 s before the change to 4 s after: every one in the focused song, or one per song for the whole selection |
+
+- **Shift+click** sends examples from up to six songs to the [Audition](#audition) decks instead.
 - **Hover** anything for a description of the states involved.
 
 ## The player

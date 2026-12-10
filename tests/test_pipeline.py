@@ -917,3 +917,41 @@ def test_distance_matrix_orders_groups_together():
     runs = 1 + int(np.sum(np.diff(labels[order]) != 0))
     assert runs == 3                                       # each group in one block
     assert distance_matrix(np.zeros((3, 0)))[0].shape == (3, 3)
+
+
+def test_state_stretches_and_tours(project):
+    from pitchexplorer.analysis.states import changes, stretches
+    from pitchexplorer.gui.state_info import StateInfo
+
+    emb = project.load_embedding("all")
+    info = StateInfo(emb)
+    tid = int(emb.track_ids[0])
+    rows = emb.rows(tid)
+    states, times, durations = emb.states[rows], emb.times[rows], emb.durations[rows]
+    for s in range(emb.n_states):
+        found = stretches(emb, tid, s)
+        # the stretches cover exactly the song's segments in that state, in order, without overlap
+        covered = sum(int(((times >= a - 1e-6) & (times < b - 1e-6)).sum()) for a, b in found)
+        assert covered == int((states == s).sum())
+        assert all(a < b for a, b in found) and all(b1 <= a2 for (_, b1), (a2, _) in zip(found, found[1:]))
+        tour = info.song_tour(tid, s)
+        assert all(t == tid and b - a >= 1.0 for t, a, b in tour) or len(tour) <= 1
+        assert [x[1:] for x in tour] == sorted(x[1:] for x in tour)
+    # every change from a to b: the a stretch ends where the b stretch starts
+    labels = states[np.r_[True, np.diff(states) != 0]]
+    a, b = int(labels[0]), int(labels[1])
+    found = changes(emb, tid, a, b)
+    assert found and all(start < change < end for start, change, end in found)
+    for start, change, end in found:
+        i = int(np.searchsorted(times, change))
+        assert states[i] == b and states[i - 1] == a
+    windows = info.change_tour(a, b, song=tid)
+    assert len(windows) == len(found) and all(x[1] < x[2] and x[2] - x[1] <= 8.0 + 1e-6 for x in windows)
+    # across songs: at most one excerpt per song, each the song's longest stretch of the state
+    s = int(info.order[0])
+    tour = info.state_tour(s)
+    assert len({t for t, _, _ in tour}) == len(tour) > 0
+    for t, start, end in tour:
+        assert end - start == pytest.approx(max(y - x for x, y in stretches(emb, t, s)))
+    assert info.name(s).startswith(f"{s} · ")
+    assert durations.min() > 0
