@@ -30,8 +30,10 @@ python -m venv .venv
 .venv/bin/pip install -e .
 ```
 
-This installs everything else: numpy, scipy, scikit-learn, librosa (audio analysis), PySide6
-(Qt), PySide6-QtAds (docking panels), pyqtgraph (2D plots), pygfx (3D), umap-learn.
+This installs everything else: numpy, scipy, scikit-learn, librosa (audio analysis), soundfile
+and mutagen (audio files and tags), PySide6 (Qt), PySide6-QtAds (docking panels), pyqtgraph (2D
+plots), pygfx and rendercanvas (3D), umap-learn. PySide6 and PySide6-QtAds are pinned to
+exact versions (see [Troubleshooting](#troubleshooting)), pygfx to 0.18.x (its API still changes).
 
 For running the tests, install the development extra and run pytest:
 
@@ -64,8 +66,8 @@ The folder holds:
 | Path | What |
 |---|---|
 | `library.sqlite` | the catalog: music folders, files, tags, analysis status |
-| `features/<config>/` | one file of features per song (about 0.15 MB for a 4-minute song) |
-| `embeddings/<config>/` | the fitted spaces: coordinates of every segment, states, model (about 0.05 MB per song and space) |
+| `features/<config>/` | one file of features per song (about 0.15 MB for a 4-minute song), in sub-folders of a thousand; `profiles.npz`, the song summaries of the Map |
+| `embeddings/<config>/s<id>/` | the fitted spaces of each selection: coordinates of every segment, states, model (about 0.05 MB per song and space) |
 
 Your music files are only read, never modified. Deleting the data folder resets Pitch Explorer
 completely; everything is recomputed on the next *Update library*. Window layout and other
@@ -85,14 +87,17 @@ the compiled code is cached, and later fits are much faster.
 
 **"No audio decoded" or decode errors for some files.** These files are listed under the orange
 *N failed…* button in the status bar, with the error. Check that ffmpeg can play them
-(`ffplay file`); *Library → Retry failed files* tries again. A file that crashes the analysis
+(`ffplay file`); *Music → Retry failed files* tries again. A file that crashes the analysis
 outright is listed the same way ("the analysis process crashed on this file"), and the other songs
 are analysed as usual.
 
-**The first analysis is slower at the start.** The first songs are analysed one at a time while
-librosa compiles its code (numba) and caches it; then all cores join in. Several processes writing
-that cache at once can corrupt it, which made every later analysis crash; a corrupt cache is now
-detected, cleared and rebuilt.
+**Analysis starts with one song at a time.** librosa compiles parts of its code (numba) the first
+time it runs and caches it on disk, next to librosa's files. Several processes writing that cache
+at once can corrupt it, so songs are analysed one at a time until the first succeeds; then all
+cores but one join in. If that first song crashes the analysis, the cache is assumed corrupt,
+deleted and rebuilt (this needs write access to librosa's folder, as in a virtual environment).
+If three songs crash before any succeeds, the update stops with "check the librosa and numba
+installation": reinstall them (`.venv/bin/pip install --force-reinstall librosa numba`).
 
 **Upgrading PySide6.** PySide6-QtAds is built against one exact PySide6 version, so both are
 pinned together in `pyproject.toml`. Upgrade them together, to a pair published by

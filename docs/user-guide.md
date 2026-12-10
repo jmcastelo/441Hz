@@ -31,16 +31,17 @@ This guide walks through the window. [How it works](how-it-works.md) explains wh
 ## First start
 
 1. Start the program (see [Installing](install.md)). It asks for your **music folders**: add one
-   or more and press OK. Sub-folders are included.
+   or more and press **Update library**. Sub-folders are included.
 2. Pitch Explorer then works in the background, with progress, an estimated time and a *Cancel*
    button in the status bar:
-   - **scanning**: finds the audio files and reads their tags (title, artist, album, genre,
+   - **Scanning**: finds the audio files and reads their tags (title, artist, album, genre,
      year, track number, duration);
-   - **analysing**: listens to every song, using all processor cores but one. Expect about
-     30 songs per second on a 20-core machine, so a 10,000-song library takes a few minutes;
-   - **fitting**: builds the standard sound spaces (seconds to a minute).
+   - **Extracting features**: listens to every song, using all processor cores but one (the very
+     first songs one at a time, while the analysis code is compiled). Expect about 30 songs per
+     second on a 20-core machine, so a 10,000-song library takes a few minutes;
+   - **Fitting**: builds the standard sound spaces (seconds to a minute).
 3. When it finishes, the 3D view shows a cloud of points: every point is a moment of some song.
-   Pick a song in the **Songs** panel to see its path, double-click it to play.
+   Tick a song in the **Songs** panel to see its path, double-click its name to play it.
 
 Everything is kept, so later starts are immediate. Cancelling is safe: finished work is kept and
 the next *Update library* continues from there.
@@ -94,6 +95,7 @@ Timelines, Meters, Audition, Map, States and 3D surface. All of them can be arra
 **View → Layouts** arranges the panels for one task at a time:
 
 Layouts put the 3D views in the middle, side by side; panels a layout does not mention are closed.
+The 3D surface is in none of them (it opens from Timelines), and extra maps stay where they are.
 
 | Layout | Shortcut | Shows | On the edges |
 |---|---|---|---|
@@ -102,22 +104,26 @@ Layouts put the 3D views in the middle, side by side; panels a layout does not m
 | Inside a song | Ctrl+3 | 3D view, Songs, Timelines and Song (tabs), Meters | the rest |
 | Across songs | Ctrl+4 | 3D view, Songs, Across songs | the rest |
 | Sound states | Ctrl+5 | 3D view, Songs, States | the rest |
-| Everything | Ctrl+6 | all panels | none |
+| Everything | Ctrl+6 | all panels but the 3D surface | none |
 | Listen | Ctrl+7 | 3D view, Songs, Audition, Across songs and Meters (tabs) | the rest |
 | Songs map | Ctrl+8 | 3D view, Songs, Map, Audition | the rest |
 
-*Save current layout as…* keeps your own arrangements by name; they appear in the same menu. The
-arrangement in use when you quit is restored next time.
+*Save current layout as…* keeps your own arrangements by name; they appear in the same menu, and
+*Delete saved layout* removes them. The arrangement in use when you quit is restored next time.
+**View → Panels** lists the first 3D view and the fixed panels; extra 3D views and maps are closed
+with their tab's cross (or a middle-click on the tab).
 
 The **toolbar** chooses the selection and the space, and summarises the space (songs, segments,
-silent segments, states).
+silent segments, states and the state model).
 Every colour scale has a **colour bar** saying which value each colour stands for, in the measure's
 units: beside each image (Timelines, Song, Compare two songs, States), under a 3D view coloured by a
-value, and under the 3D surface. Values beyond either end take that end's colour.
+value, under the 3D surface, in Components and in the Map. Values beyond either end take that end's colour.
 Zoomable plots (Timelines, Song, Compare two songs, Map) stay within their data: zooming out stops
 when all of it shows.
-The **status bar** shows the library summary, running jobs, and failed files if any. The
-**player** is the fixed bar at the bottom.
+The **status bar** shows the library summary (with "Ctrl+U to update" when something is due),
+running jobs, and an orange **N failed…** button when files could not be analysed: it lists them
+with their errors. Quitting while a job runs asks first. **Help → About** shows where the data is
+kept. The **player** is the fixed bar at the bottom.
 
 ## The 3D view
 
@@ -133,16 +139,17 @@ space there pins the view to it. Only spaces fitted on the same songs as the too
 
 Closing an extra view removes it; the first view is only hidden (bring it back with **View →
 Panels**). Menu commands such as *Reset camera* and *Save 3D view as image*, and "show on an axis"
-from the Components panel, apply to the 3D view you used last. Open views and their settings are
-restored on the next start.
+from the Components panel, apply to the 3D view you used last. Open views, with their space and
+axes, are restored on the next start; colour, cloud and the other display settings start from
+their defaults.
 
 ### Moving around
 
-- **Left-drag**: orbit. **Right-drag**: pan. **Scroll**: zoom. **Middle button** (hold): quick
-  zoom towards the pointer.
+- **Left-drag**: orbit. **Right-drag**: pan. **Scroll**: zoom. **Alt+scroll**: field of view.
+  The mouse's **back** button (hold), on mice that have one: quick zoom towards the pointer.
 - **View → Reset camera** returns to the starting view.
 - **Hover** a point or a path: song, time, state, colour value. **Click** it (without dragging):
-  play from there.
+  play from there. **Shift+click**: send that moment to the [Audition](#audition) decks.
 
 ### Axes
 
@@ -158,34 +165,43 @@ X, Y and Z can each show anything that describes every segment:
 So you can look at the harmony space's first component against loudness and brightness, for
 example. With time on one axis a song becomes a ribbon running along it: *Time · PC1 · PC2* shows
 how a song moves through the space from start to end, *Time · loudness · brightness* its dynamics.
-**Presets** offers these and other common choices. When all three axes are components of one space they
+**Presets** offers these and other common choices: PC1–3 of the view's space, its UMAP (when it has
+one), *Time · PC1 · PC2* and *Time · loudness · brightness* (time as the fraction of the song),
+*Loudness · brightness · rhythmic activity*, *Harmony · timbre · loudness*, *Harmony PC1–3* and
+*Timbre PC1–3*. When all three axes are components of one space they
 share one scale, so the picture keeps their true proportions; otherwise each axis is scaled on its
-own.
+own. When all three axes are components of the view's space and you choose another space, they
+move to the same components of the new one. Spaces fitted on other songs than the selection's
+current ones are listed as out of date and cannot be chosen until the next update.
 
 ### Colour
 
 - **Track**: one colour per song (the same in every panel).
-- **Time in song**: dark at the start, bright at the end.
+- **Time in song**: dark at the start, bright at the end (paths only; the cloud stays plain).
 - **Sound state**: the state of each segment (same colours as in the Song and States panels).
-- **State confidence**: how clearly a segment belongs to its state (Gaussian mixture and hidden
+- **State confidence (GMM)**: how clearly a segment belongs to its state (Gaussian mixture and hidden
   Markov states only).
-- **Speed**: how fast the song moves through the space; peaks are changes of section.
-- **Loudness, Brightness, …**: the value of one measure.
+- **Speed (section changes)**: how fast the song moves through the space; peaks are changes of section.
+- **Loudness (dB), Brightness (Hz), …**: the value of one measure.
 
-Silent segments are grey. The legend on the right explains the scale.
+In every mode but *Track* and *Time in song*, silent segments are grey. The line under the view
+explains the colours: a colour bar for values (measures, speed, confidence), the number of states
+for *Sound state*; it also shows how long the view takes to draw.
 
 ### Paths, cloud and highlights
 
 - **Smoothing** averages the paths over this many segments (default 8), so the shape of a song
   shows through beat-to-beat jitter.
-- **Cloud** draws a random sample of the library's segments (default 30,000 points) as a faint
-  background. **Cloud: all songs / checked songs / Artist: … / Album: …** restricts it.
+- **Cloud** draws a sample of the selection's non-silent segments (default 30,000 points, set
+  beside it) as a faint background. **Cloud: all songs / checked songs / Artist: … / Album: …** restricts it.
 - **Hide silence** breaks paths where the song is silent.
-- **Similar sounds**: while a song plays, the 150 cloud points that sound most like the current
-  moment light up. They are the nearest in the whole space, so they may appear anywhere in the
+- **Similar sounds** (with the cloud on): while a song plays, the 150 cloud points that sound most
+  like the current moment light up. They are the nearest in the whole space, so they may appear anywhere in the
   three axes you chose. With a cloud restricted to one artist, this shows "which moments of this
   artist sound like this".
 - **Follow playhead** keeps the camera centred on the playing moment.
+- Each path starts with a dot in its song colour and ends with a white one; the playing song's path
+  is drawn thicker, and drawn even when the song is not checked.
 - The playing moment is a white dot with a fading tail.
 - Diamonds mark the passages found by [Similar passages](#similar-passages): white for the
   source, song colours for the matches.
@@ -193,11 +209,12 @@ Silent segments are grey. The legend on the right explains the scale.
 ### State map
 
 **State map** draws the sound states as circles: each sits at the average position of its
-segments, and its size shows how much of the library's time it covers. **Links** connects each
-state to the states it most often moves on to (bright end = destination). A ring marks the state
+segments, and its size shows how much of the selection's time it covers. **Links** (default 2)
+connects each state to the states it most often moves on to (bright end = destination). A ring marks the state
 playing now. Hover a state for a description (for example "loud, bright, percussive", how common it
-is, which songs use it most, where it goes next); click it to hear it, in the playing song if
-the song has it.
+is, how often it stays itself, which songs use it most, where it goes next); click it to hear it,
+in the playing song if the song has it; Shift+click sends long stretches of it in several songs to
+the decks.
 
 ### UMAP views
 
@@ -215,12 +232,14 @@ selection. *All music* holds every analysed song and cannot be deleted.
 **Selections → New selection…** makes one:
 
 - **Music folders**: tick some of your music folders;
-- **Rules on the tags**: e.g. *artist contains pixies*, *year is between 1985 and 1995*, *genre is
-  jazz*; songs must match all rules or any of them. Text comparisons ignore case;
+- **Rules on the tags** (artist, album, title, genre, year, file path): e.g. *artist contains
+  pixies*, *year is between 1985 and 1995*, *genre is jazz*; songs must match all rules or any of
+  them. Text comparisons ignore case;
 - **By hand**: starts with the songs checked in the Songs panel. **Selections → New selection from
   checked songs…** does the same in one step.
 
-A live count shows how many songs match. Folder and rule selections follow your music: songs
+A live count shows how many songs match and how many of them are analysed. Names must be unique;
+the kind (folders, rules, by hand) is fixed once the selection exists. Folder and rule selections follow your music: songs
 added to a folder, or newly matching a rule, join at the next update.
 
 When a selection is created, its **all** space is fitted first and the window switches to it as
@@ -231,9 +250,9 @@ non-silent beats, at least 8), so a handful of songs is not split into 64 states
 
 - **Edit current selection…** changes the name, folders, rules or automatic spaces; spaces that
   no longer match the songs are refitted.
-- **Add checked songs to** adds the songs checked in the Songs panel to a hand-made selection;
-  **Remove checked songs from the current selection** takes them out. The selection's spaces are
-  refitted.
+- **Add checked songs to** adds the songs checked in the Songs panel to a hand-made selection (or
+  a new one); **Remove checked songs from the current selection** takes them out (when the current
+  selection is hand-made). The selection's spaces are refitted.
 - **Delete current selection** removes the selection and its spaces; songs and their analysis are
   kept.
 
@@ -241,8 +260,8 @@ Choosing a selection that has no spaces yet (e.g. after deleting them) fits them
 
 ## Songs
 
-The songs of the current selection (those its space was fitted on), searchable by title, artist,
-album or path.
+The songs of the current selection (those its space was fitted on), searchable by artist, title or
+file path (so by album too when the album is a folder name).
 
 Two different things are chosen here:
 
@@ -250,13 +269,14 @@ Two different things are chosen here:
   of *several songs* timelines, the States usage rows. A checked song shows its colour.
 - The **focused** song (click its name; it is highlighted) is the one you are looking at: the Song
   panel, one-song Timelines, the 3D surface and Similar songs show it, and **Play** (or Space)
-  plays it. Clicking another song does not interrupt playback; Play then switches to it. Playing a
-  song from anywhere (a passage, a similar song…) focuses it.
+  plays it from its start. Clicking another song does not interrupt playback: Play pauses the
+  playing song, and pressed again plays the focused one. Playing a song from anywhere (a passage,
+  a similar song…) focuses it.
 
 | Action | Effect |
 |---|---|
 | click a checkbox | check or uncheck that song |
-| double-click a checkbox | only that song checked; if it already was the only one: all songs the search leaves visible (type "pixies" first to check every Pixies song) |
+| double-click a checkbox | only that song checked; if no other song was checked: all songs the search leaves visible (type "pixies" first to check every Pixies song) |
 | click a name | focus that song |
 | double-click a name | play it |
 | ↑ / ↓ | move the focus |
@@ -269,17 +289,20 @@ drawing that many paths slows the 3D view down.
 
 ## Components
 
-What the current space's 16 components are made of.
+What the current space's components (16 unless the space was fitted with another number) are made
+of. The title says how much of the variation they explain together.
 
 - **Top**: for each component, the share of each measure in it (stacked bars). A component mostly
   made of harmony follows chords and key; one made of spectrum and timbre follows instrumentation.
 - **Bottom**: how each component correlates with the single measures (red = rises with it,
   blue = falls). This names components: one strongly red on loudness is a loudness axis.
-- **Hover** a component for details; **click** it to put it on X, Y or Z.
+- **Hover** a component for details (its share of the variation, main measures, strongest
+  correlations); **click** it for a menu that shows it on X, Y or Z of the 3D view you used last.
 
 ## Song
 
-The focused song (or, when none is, the first checked one), seen from inside.
+The focused song (or, when none is or it is not in the current space, the first checked one),
+seen from inside.
 
 - **Self-similarity matrix** (left): both axes are time; a bright point at (x, y) means the
   moments x and y sound alike. Repeated sections show as bright squares and diagonal stripes
@@ -287,51 +310,58 @@ The focused song (or, when none is, the first checked one), seen from inside.
 - **State strip**: the sound state of every moment, in the state colours.
 - **Novelty**: how much the sound changes around each moment. Its peaks, marked by dashed orange
   lines across all strips, are the boundaries between sections. **Section scale** (default 10 s)
-  sets how long a passage must be to count as a section: smaller finds more, shorter sections.
-- Every view follows the playhead; **click** anywhere to play from that moment.
+  sets how long a passage must be to count as a section (2 to 60 s): smaller finds more, shorter
+  sections.
+- Every view follows the playhead; **click** anywhere to play from that moment. Scroll and drag
+  zoom and move in time, in the matrix and the strips.
 
 The spectrogram and every other measure over time are in [Timelines](#timelines).
 
 ## Timelines
 
 Measures, components and states against time, on one time axis with the playhead (white line,
-shown while the song is playing). A dashed orange **cursor** follows the mouse across all tracks,
-and the time under it is shown next to the title (with several songs: also which song, and its
-own time there). **Click** anywhere to play from that moment; scroll over a track to zoom in time,
+shown when the song is the one loaded in the player, playing or paused). A dashed orange **cursor**
+follows the mouse across all tracks, and the time under it is shown next to the title (with
+several songs shown as rows: also which song, and, in % or aligned time, its own time there). **Click** anywhere to play from that moment; scroll over a track to zoom in time,
 drag to move (within the song: zooming out stops when all of it shows).
 
 **One song, several tracks** (the focused song, or the first checked one).
 Tracks are stacked under each other:
 
-- curves: the eight single measures, components of any space, **novelty** (as in the Song panel)
-  and **speed** (how fast the song moves through the current space);
+- curves: the eight single measures, the first four components of any space, **novelty** (as in
+  the Song panel, with a fixed 10 s scale) and **speed** (how fast the song moves through the
+  current space);
 - images: the **spectrogram** (level per frequency band), **harmony** (one row per pitch class,
   C to B), **timbre** and **spectral shape**;
 - the **sound states** strip.
 
-**Add track** adds one; drag tracks in the list to reorder them; **Remove** or Delete takes one
+**Add track** adds one, from the groups *Sound*, *Dynamics and texture*, *Current space* and one
+per space; drag tracks in the list to reorder them; **Remove** or Delete takes one
 away. **Preset** puts in a ready arrangement (*Song*: spectrogram, states, novelty; *Dynamics*;
 *Variation*; *Harmony*; *Timbre*; *Components*); **Save…** keeps the current one under a name.
-Tracks marked "current space" follow the toolbar's space.
+Tracks added from *Current space* follow the toolbar's space (the list names the space in use).
+The tracks and every setting of the panel are kept between sessions.
 
 **One track, several songs** compares the songs checked in the Songs panel (up to 12; the focused
-one, if checked, comes first and is the *reference*):
+one, if checked, comes first and is the *reference*). The track is one of the eight single measures,
+PC1–4 of the current space, the sound states or speed:
 
-- **Display**: *Overlay* draws one curve per song, in the song colours; *Rows* stacks the songs as
-  rows of an image (states are always shown as rows).
+- **Display**: *Overlay* draws one curve per song, in the song colours (the reference thicker, with
+  a legend); *Rows* stacks the songs as rows of an image (states are always shown as rows).
 - **Time**: *Seconds*; *% of each song*, so beginnings and endings line up; or *Aligned to the
   reference*: every song's time is mapped onto the reference song's by the same alignment as
   [Compare two songs](#compare-two-songs), so matching moments line up, e.g. the choruses of two
   versions of a song. Where a song has no counterpart, its row is left empty.
-- Clicking a row plays that song at the matching moment.
+- Clicking a row plays that song at the matching moment; in *Overlay*, a click plays the playing
+  song if it is among them, else the reference.
 
 **Resolution**: *Per beat* uses the stored values (one per beat, instant). *Per frame* gives about
 43 values a second: the song's audio is analysed again in the background (about a second per
-song; "analysing the audio…" shows meanwhile). Spectrograms then show 128 bands instead of 64.
+song; "analysing the audio for per-frame values…" shows meanwhile). Spectrograms then show 128 bands instead of 64.
 States and novelty stay per beat.
 
-**Smoothing** averages over the given number of seconds. **Follow playhead** keeps a window of
-the chosen width centred on the playhead.
+**Smoothing** averages over the given number of seconds (not the states). **Follow playhead** keeps
+a window of the chosen width (default 30 s) centred on the playhead.
 
 **3D surface** opens the *3D surface* panel: the song as a landscape you can orbit, with the
 playhead running across it. **Show** at the top of that panel picks what it is: *Spectrogram*,
@@ -376,18 +406,21 @@ Comparing songs by ear at chosen moments. Up to six **decks**, each holding a so
 
 | From | How | What goes on the decks |
 |---|---|---|
-| Songs | right-click a song: *Send to a deck* | that song, where it plays if it is playing, else at its most typical moment |
-| Songs | right-click: *Send the checked songs to the decks* | the checked songs (replaces the decks) |
+| Songs | right-click a song: *Send to a deck* | that song, where the player is if it is the player's song, else at its most typical moment |
+| Songs | right-click: *Send the checked songs to the decks* | the first six checked songs |
 | 3D view | **Shift+click** a trajectory or the cloud | that moment |
 | 3D view, State map | **Shift+click** a state | long stretches of that state in up to six songs (the playing song first) |
 | Similar passages | *Send to decks* | the source and its first five matches |
 | Compare two songs | *Send to decks* | A and B, **aligned** (see Switch) |
 | Similar songs | *Send to decks* | the song and the first five similar ones, each at its most typical moment |
 | States | **Shift+click** a cell | usage: that state in several songs; transitions: that change in several songs |
-| Audition | *Add playing moment* | the song the player is playing, where it is |
+| Map | **Shift+click** a song | that song, at its most typical moment |
+| Map | Ctrl+drag, *Send to the decks*; matrix Shift+click; Nearest, *Send to decks* | the six most central picked songs; the two songs of the cell; the focused song and its five nearest |
+| Audition | *Add playing moment* | the player's song, where it is |
 
-Sending one song adds a deck (the oldest makes room when all six are taken); the other ways
-replace the decks. The *most typical moment* of a song is the one whose sound is closest to the
+Sending one song (Shift+click, *Send to a deck*, *Add playing moment*) adds a deck (the oldest
+makes room when all six are taken); the other ways replace the decks. Sending anything brings the
+Audition panel into view. The *most typical moment* of a song is the one whose sound is closest to the
 song's average in the current space (leaving out its first and last tenth).
 
 **Modes**:
@@ -397,7 +430,8 @@ song's average in the current space (leaving out its first and last tenth).
   so the same moment of two versions cued at the same beat stays lined up. Decks sent from
   *Compare two songs* are aligned: switching jumps to the moment the alignment matches, however
   the tempo or the structure differ.
-- **Sequence**: each deck in turn for the given number of seconds, from its cue, round and round.
+- **Sequence**: each deck in turn for the given number of seconds (default 8), from its cue, round
+  and round.
 - **Mix**: all decks together, each with its own **Vol**ume, **Pan** (double-click to centre),
   **M**ute and **S**olo. For example, two versions of a song, one per ear. A deck panned fully to
   one side is folded to mono, so none of it is lost.
@@ -406,15 +440,17 @@ song's average in the current space (leaving out its first and last tenth).
 deck back to its cue, so the board restarts from that moment. **Loop**: a number of **beats** (the
 cue then snaps to the beat it falls in) or **seconds**; *no loop* plays on (two minutes past
 the cue are loaded). The row also shows where the deck is, a small level meter, and the
-loudness-matching gain.
+loudness-matching gain; **×** removes the deck. Clicking a row makes that deck the sounding one
+(the selected one in Mix) without starting the board.
 
-**Match loudness** (on by default) plays every excerpt at the same loudness. The louder of two
-sounds otherwise tends to seem "better". The gain each deck gets is shown on its row.
+**Match loudness** (on by default) plays every excerpt at the same loudness, measured over the loop
+or the first 30 s from the cue. The louder of two sounds otherwise tends to seem "better". The gain
+each deck gets is shown on its row; with matching off, the row shows its loudness instead.
 
 **Restart** sends every deck back to its cue; **Clear** empties the board. While the board plays,
 the sounding deck (in Mix, the selected one) is the program's current song: the 3D view's
 playhead, Timelines and Meters follow it. Every deck is marked in the 3D views with a square in
-its song colour, larger for the one sounding. The board and the player never play together:
+its song colour, larger for the one sounding (in Mix, for every deck that is heard). The board and the player never play together:
 starting one pauses the other. **Space** pauses whichever is playing.
 
 ## Map
@@ -440,8 +476,9 @@ there are many, and is kept for later.
 - **Sound states (current space)**: how each song shares its time among the space's sound states
   (the comparison of *Similar songs*).
 
-Every measure counts equally, however many numbers describe it (the 64 bands of the spectrum
-count as much as the loudness), as in the spaces.
+Every block of measures counts equally, however many numbers describe it, as in the spaces: the
+64 bands of the spectrum count as much as timbre, or as the eight single measures and tempo
+together (the dynamics block).
 
 ### Layouts
 
@@ -457,31 +494,33 @@ count as much as the loudness), as in the spaces.
   percentile of any of the eight single measures, tonal clarity, the share of the strongest pitch
   class, tempo, duration or year. **Ranges** draw each song's 10th to 90th percentile (short: the
   song stays put; long: it travels); **Medians** draw the selection's medians. The status line
-  gives the correlation of X and Y. The perspective then decides only the nearest songs.
+  gives the correlation of X and Y, and how many songs have no value (missing year…) and are left
+  out. The perspective then decides only the nearest songs and the matrix.
 
 The menu beside the layout chooses **2D**, **3D** or **Matrix**:
 
+- **2D** is the default; arrows are limited to the ten longest in 2D, six in 3D.
 - **3D**: the Map layout shows three main directions, the Axes layout a third measure on Z (each
   axis scaled to the box, ticks in its units). Drag to turn, scroll to zoom; **Home** and
   **↓X ↓Y ↓Z** look from the default direction or straight down an axis (↓Z is the 2D view of X
   and Y). **Drop lines** link each song to the floor, so height and place read separately.
 - **Matrix**: the distance between every two songs in the perspective, ordered so that similar
   songs sit together: bright blocks are groups of songs alike. The strip on the left shows each
-  song's group colour (see below). Hover a cell for the two songs and their distance; click to
+  song's colour (see *Colour* below). Hover a cell for the two songs and their distance; click to
   focus the row's song, double-click to play it, Shift+click to send both to the decks. Names show
-  when the rows are tall enough; drawn for up to 1 500 songs.
+  when the rows are tall enough (up to 120 songs); drawn for up to 1 500 songs.
 
 ### Groups and colours
 
-**Groups** gathers songs by **artist**, **album**, **genre**, **decade** or **selection** (your
-other selections). A song with several genres in its tag ("Soft Rock; Pop") is in each; songs
+**Groups** gathers songs by **artist**, **album** (the default), **genre**, **decade** or
+**selection** (your other selections), or **none**. A song with several genres in its tag ("Soft Rock; Pop") is in each; songs
 without the tag form a grey group of their own ("No genre"). The list beside the map shows the
 groups with their colours and sizes:
 
 - tick a group to **outline** it (its convex hull: the smallest region containing all its songs;
   in 3D a see-through surface); **All** and **None** tick or untick every group; the focused
   song's groups are always outlined; groups with exactly the same songs share one outline;
-- double-click a group, or its outline, to check its songs in the Songs list.
+- double-click a group, or its outline in 2D, to make its songs the checked ones in the Songs list.
 
 An outline follows its most unusual songs: one odd song stretches its group's outline.
 
@@ -493,19 +532,19 @@ white ring and its name, the playing song a yellow triangle; **Names** shows eve
 
 ### Using the map
 
-- hover a song for its name, album, year, genre and values;
+- hover a song for its name, album, year, genre and, in the Axes layout, its values;
 - **click** to focus it (the one-song panels follow), **double-click** to play it,
   **Shift+click** to send it to the Audition decks;
 - **Ctrl+drag** a rectangle to pick songs (in 3D, every song inside the rectangle, hidden ones
   too), then *Show these songs*, *Add these songs to the checked ones*, *New selection from these
   songs…* or *Send to the decks* (the six most central);
-- **Nearest to** (under the groups): the focused song's nearest songs in the perspective, using
-  every measure ticked, not only the axes shown. **Play** plays the chosen one; **Send to decks**
+- **Nearest to** (under the groups): the focused song's 12 nearest songs in the perspective, using
+  every measure ticked, not only the axes shown. **Play** (or double-click) plays the chosen one; **Send to decks**
   puts the focused song and its five nearest on the decks.
 
 **View → New map** opens another Map panel with its own settings, e.g. a Harmony map in 3D beside
-an Everything map in 2D. Extra maps close for good when closed, and come back at the next start if
-they were open.
+an Everything map in 2D. Every map keeps its settings between sessions. Extra maps close for good
+when closed, and come back at the next start if they were open.
 
 ## Across songs
 
@@ -518,13 +557,14 @@ playing now, with their song, time and distance (smaller = closer).
 
 - **Follow playback** searches again as the song plays (every 2 s of play). **Search here** searches
   once, for the moment playing now.
-- **Show** sets how many matches, **Max per song** how many from one song, **Same song too**
+- **Show** sets how many matches (default 15), **Max per song** how many from one song (default 2), **Same song too**
   includes the source song itself (at least 8 s away from the source).
-- **Click** a match to hear it. This pauses following, so the list stays.
+- **Click** a match to hear it. This turns *Follow playback* off, so the list stays (A/B and *Send
+  to decks* do too).
 - **A/B** (key **B**) switches between the source and the selected match at the same offset: if
   you are 3 s into the match, it plays the source 3 s after its start, and back. **Back to source**
   returns to where you searched from.
-- **Compare the two songs** opens the source song and the match's song in *Compare two songs*.
+- **Compare** opens the source song and the match's song in *Compare two songs*.
 - **Save playlist…** saves the source and its matches as a playlist (see
   [Saving](#saving-images-and-playlists)).
 
@@ -534,10 +574,11 @@ Choose songs **A** and **B** (**A = playing** puts the playing song in A, **⇄*
 image shows how alike every moment of A (horizontal) is to every moment of B (vertical): bright
 diagonal streaks are passages the two songs share.
 
-The cyan line is the **alignment**: the best way to walk through both songs together, matching
+The cyan line (**Alignment path**) is the **alignment**: the best way to walk through both songs together, matching
 each moment of A with a moment of B. A straight diagonal means the songs unfold alike; steps and
 bends show where one lingers or skips. If one recording is much longer (a song against a whole
-album in one file), the shorter one is searched for inside the longer one.
+album in one file, at least 1.8 times as long), the shorter one is searched for inside the longer
+one; the caption says which.
 
 - Playhead lines follow whichever song is playing; a dashed line marks the matching moment of the
   other song. **Jump to aligned** (key **J**) plays it.
@@ -548,29 +589,34 @@ album in one file), the shorter one is searched for inside the longer one.
 
 ### Similar songs
 
-Songs that use the same sound states as the playing (or first selected) song, in about the same
-proportions, whatever their order or tempo. *Similarity* is 100 % for identical usage.
+Songs that use the same sound states as the focused song (or the first checked one), in about the
+same proportions, whatever their order or tempo. *Similarity* is 100 % for identical usage. **Show**
+sets how many (default 20).
 
-**Play** (or double-click) plays a song while keeping the list; **Show both in 3D** selects the
-pair; **Compare the two songs** opens them in *Compare two songs*; **Save playlist…** saves the
+**Play** (or double-click) plays a song while keeping the list; **Show both in 3D** makes the two
+songs the checked ones; **Compare the two songs** opens them in *Compare two songs*; **Save playlist…** saves the
 list.
 
 ## States
 
-The current space's sound states, library-wide.
+The current space's sound states, across the current selection. The title gives the number of
+states, the state model, and how much of the time the five most used cover.
 
-- **Usage** (left): rows are songs (the selected and playing ones, or all of them), columns are
-  states, most used first; brighter cells mean more of the song's time in that state. The strip on
-  top shows the state colours. **Click** a cell to hear that state in that song.
+- **Usage** (left): rows are songs (*checked and focused*, or *all*, up to 400, in alphabetical
+  order), columns are states, most used first; brighter cells mean more of the song's time in that
+  state. The strip on top shows the state colours. **Click** a cell to hear that state in that
+  song (its longest stretch).
 - **Transitions** (right): row = from, column = to; brighter means that state more often moves on
-  to that one (staying in the same state is left out). For the whole library or just the playing
-  song. **Click** a cell to hear a moment where one state turns into the other.
+  to that one (staying in the same state is left out). For the *whole selection* or the *focused
+  song*. **Click** a cell to hear a moment where one state turns into the other (from about 4 s
+  before).
+- **Shift+click** a cell to send examples from up to six songs to the [Audition](#audition) decks.
 - **Hover** anything for a description of the states involved.
 
 ## The player
 
 The bar at the bottom: play/pause (**Space**), position slider, time, volume, and the playing
-song. Every view that shows time can start playback by clicking. Its volume also sets the
+song (or, when nothing is loaded, the focused one). Every view that shows time can start playback by clicking. Its volume also sets the
 Audition board's. While the board plays, the bar shows the sounding deck's song and time.
 
 ## Spaces: fitting your own
@@ -580,20 +626,22 @@ Audition board's. While the board plays, the bar shows the sounding deck's song 
 
 | Option | What it does |
 |---|---|
+| Space | Its name; an existing name refits that space. |
 | Measures | Which aspects of the sound count. Vector measures: spectral shape, harmony, timbre. Dynamics and texture: the eight single measures. |
 | Components | How many components to keep (default 16). More keeps finer detail; the 3D view shows three at a time anyway. |
 | State model | **k-means**: fast. **Gaussian mixture**: softer, and gives each moment a confidence. **Hidden Markov model**: like the Gaussian mixture, but a moment tends to stay in the same state as the previous one, so state timelines are smoother and less flickery. |
-| States | Size of the sound vocabulary (default 64). **Suggest…** compares several sizes on this space and proposes one. |
+| Number of states | Size of the sound vocabulary (default 64; not reduced for small selections, unlike automatic fits). **Suggest…** (for a space that exists already) compares several sizes with Gaussian mixtures and proposes one. |
 | Stay probability | Hidden Markov model only (default 0.9): how strongly states persist from beat to beat. Higher = longer, steadier states. |
 | UMAP | Also compute a 3D UMAP view (slower; for display only). |
-| Silence | Loudness below which a segment counts as silence (default −50 dB). |
+| Silence below | Loudness below which a segment counts as silence (default −50 dB). |
 
 Ideas: *harmony + timbre* ("same chords on the same instruments"), *timbre + dynamics* (sound
 texture without harmony), *harmony* alone with a hidden Markov model (smooth chord-colour
 timelines).
 
 **Spaces → Refit all spaces** refits every space of the current selection with its own settings;
-**Delete current space** removes one (the standard spaces come back on the next update).
+**Delete current space** removes one (the selection's automatic spaces come back on the next
+update).
 
 ## Keeping the library up to date
 
@@ -620,6 +668,9 @@ files** tries the files that could not be decoded again.
 | B | A/B between source and match (Similar passages) |
 | J | jump to the aligned moment of the other song (Compare two songs) |
 | 1 … 6 | switch Audition decks (while the board plays) |
+| ↑ / ↓, Enter | Songs: move the focus, check or uncheck |
+| Delete | Timelines: remove the chosen track |
+| Ctrl+click | Compare two songs: play B |
 | Shift+click | in a 3D view, the Map or the States panel: send to the Audition decks |
 | Ctrl+drag | in the Map: pick songs inside a rectangle |
 | Ctrl+1 … Ctrl+8 | layouts |
@@ -630,7 +681,7 @@ files** tries the files that could not be decoded again.
 
 ## Things to try
 
-- Select every song of one album and colour by **Track**: do the songs share a region, or does
+- Check every song of one album and colour by **Track**: do the songs share a region, or does
   each have its own?
 - Play a song with **Similar sounds** on, and the cloud restricted to one artist.
 - Turn on the **State map**, colour by **Sound state**, and follow a song's ring hopping from

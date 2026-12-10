@@ -62,7 +62,7 @@ Frames are therefore grouped into **segments, one per beat**:
 
 - the beats are tracked by librosa (`beat_track`) on the onset strength;
 - beats shorter than **0.2 s** are merged with the next one (tempo doubling on fast songs);
-- if fewer than one beat every 3 s is found (ambient music, speech, noise), the song is cut
+- if fewer than 4 beats, or fewer than one beat every 3 s, are found (ambient music, speech, noise), the song is cut
   instead into **fixed 0.5 s segments**.
 
 Beat segments make the analysis tempo-invariant: the same riff played faster gives the same
@@ -76,6 +76,18 @@ single-number features, the **standard deviation within the segment** is stored 
 the same scale as the measure uses (dB for RMS, log₂ Hz for the centroid, log₁₀ for flatness).
 It separates a held chord (steady) from an arpeggio or a drum fill (fluctuating) that average to
 the same values.
+
+**Running the analysis** (`features/batch.py`). Songs are analysed in worker processes, one per
+processor core but one, each using a single thread for its numerical libraries. librosa compiles
+parts of its code with numba the first time they run and caches the result on disk; since several
+processes writing that cache at once can corrupt it, songs are analysed one at a time until the
+first one succeeds, and only then by all the workers. If that first process crashes, the cache is
+taken to be corrupt: librosa's cached code is deleted and the song retried (three songs crashing
+before any succeeds stop the run: the installation is then suspect). Later, a song that crashes
+its worker breaks the pool: the songs that were in progress are rerun one at a time, the one that
+crashes is recorded as failed ("the analysis process crashed on this file"), and a new pool goes
+on with the rest. Files shorter than about 0.4 s fail with "audio too short". Every song's result
+is recorded as soon as it arrives, so a cancelled run resumes where it stopped.
 
 ## 5. Measures
 
@@ -100,9 +112,11 @@ measures**, which can also be used directly as display axes.
 
 A segment whose loudness is below **−50 dB** (music typically sits around −20 dB) is **silent**.
 Silent segments are kept in the trajectories (so time stays continuous) but left out of fitting,
-of the sound states (their state is "silence"), of the correlations, and of every similarity
-search: all silences sound alike, so they would only match each other and pull components
-towards "is it silent?". The threshold is a per-space setting.
+of the sound states (their state is "silence"), of the correlations, and of the searches for
+similar sounds and passages: all silences sound alike, so they would only match each other and
+pull components towards "is it silent?". (Self-similarity, novelty and the alignment of two songs
+use every segment, so their time axes stay whole.) The threshold is a per-space setting; song
+summaries always use the default.
 
 ## 7. Spaces
 
@@ -116,13 +130,15 @@ measures:
    gets weight 1/√n per column. Without this, the 64-column spectrum would dominate the space just
    by its size, and with one block per scalar, four 1-number measures would dominate the first
    components.
-4. **PCA** keeps the first **16 components** (directions of largest variance, uncorrelated with
-   each other).
+4. **PCA** keeps the first **16 components** by default (directions of largest variance,
+   uncorrelated with each other); a space can keep 2 to 64, and never more than it has columns
+   (harmony has 12, dynamics 8).
 
 The fit uses a sample of up to **300 non-silent segments per song**, so long recordings don't
 dominate and the memory used does not grow with the library: the scaler and the PCA are fitted
 incrementally in batches (`IncrementalPCA`), reading one song's features at a time. Then **every**
-segment of every song is projected, giving 16 coordinates per segment.
+segment of every song is projected, giving one coordinate per component (16 by default) per
+segment.
 
 Coordinates are centred on the library's average sound, so the origin is "a typical moment of
 your music" and a direction is a way of departing from it.
@@ -171,13 +187,13 @@ UMAP axis, or a scalar measure.
 - If all three are components of the same space, they are divided by **one common scale** (the
   standard deviation of the most varied of the three), keeping the true proportions between them.
 - Otherwise each axis is **centred on its median and divided by its median absolute deviation**
-  (over non-silent segments), because dB and a dimensionless component share no unit. Median
+  (scaled by 1.4826 to match a standard deviation; over non-silent segments), because dB and a dimensionless component share no unit. Median
   and MAD are used instead of mean and standard deviation so a few outliers cannot squash the
   picture.
 
 **Smoothing** of trajectories is a moving average of the display coordinates over a window of
 segments (default 8). **Speed** colour is the distance moved from one segment to the next in the
-full 16-dimensional space (not just the three shown); its peaks mark changes of section.
+full space, all its components (not just the three shown); its peaks mark changes of section.
 **Similar sounds** are the 150 cloud points nearest to the playing segment, again in the full
 space (Euclidean distance).
 
@@ -185,7 +201,7 @@ space (Euclidean distance).
 
 Optional per space. UMAP (uniform manifold approximation and projection) builds a 3D layout in
 which each segment keeps its nearest neighbours close. It is fitted on a sample of up to 50 000
-non-silent segments, using their 16 components, with 30 neighbours and minimum distance 0.1;
+non-silent segments, using their first 16 components (or all, if fewer), with 30 neighbours and minimum distance 0.1;
 then every segment is placed in the layout. It shows clumps of similar sound clearly, but
 distances between clumps and the directions are not meaningful, so it is for viewing only:
 all searches use the space's components.
@@ -193,10 +209,10 @@ all searches use the space's components.
 ## 11. Sound states
 
 `embedding/model.py`. The non-silent segments are grouped into a vocabulary of **K states**
-(default 64), in the space's 16 dimensions. States are numbered by population (state 0 is the most
-common sound). Three models:
+(default 64), using all the space's components. States are numbered by population (state 0 is the most
+common sound). Three models (k-means unless chosen otherwise):
 
-Standard spaces fitted automatically cap K by the selection's size: at most one state per 50
+Standard spaces fitted automatically (when first created) cap K by the selection's size: at most one state per 50
 non-silent segments, at least 8 (`n_states_used` in the space's description). A few songs thus
 get a vocabulary they can fill, instead of 64 states for 1,500 beats.
 
@@ -269,19 +285,21 @@ song's duration.
 values of the last 60 ms before the playhead are averaged. Scalar measures are shown as their
 percentile among the non-silent segments of the current space's selection (the per-beat values
 stored with the space; per-frame values vary more, so extremes are reached more often). The
-spectrum is the stored mel spectrum in dB, mapped linearly from −60 to +30 dB. Components are
+spectrum is the per-frame mel spectrum in dB, mapped linearly from −60 to +30 dB. Components are
 standardised by the selection: (value − mean) / standard deviation over its non-silent segments,
 shown over ±3. The state lamp shows the stored per-beat state of the segment under the playhead
 (and its probability for Gaussian-mixture and hidden-Markov states). The circle-of-fifths arrow is
 the weighted mean of the twelve unit vectors placed on the circle, weighted by the chroma; its
 length is 0 for a flat chroma and 1 for a single pitch class. Meter motion: values approach a
 rising target with a time constant of 10 ms and a falling one with 300 ms (250 ms for harmony;
-components take 50 ms away from zero and 150 ms back); peaks are held for a second, then fall.
+components take 50 ms away from zero and 150 ms back); peaks are held for a second (0.6 s for
+harmony; components have none), then fall.
 
 ## 13. Across songs
 
 **Similar passages** (`analysis/neighbors.py`). A passage is **4 consecutive segments**; its
-vector is the concatenation of their first **12 components** (48 numbers), so a match must agree
+vector is the concatenation of their first **12 components** (48 numbers; fewer for spaces with
+fewer components), so a match must agree
 on a short sequence, not a single isolated beat. Passages that touch silence are excluded. All
 passages of the library are indexed for nearest-neighbour search (Euclidean distance; the index
 takes a fraction of a second for a few tens of thousands of passages, a search a few
@@ -387,8 +405,8 @@ each state of the current space. Then:
    spreads, so one odd song cannot take an axis alone;
 3. columns are weighted by **block**, as in the spaces: every block present gets the same total
    variance. The eight single measures and tempo form one block, *dynamics*; every other item is a
-   block of its own. So the 64 spectrum bands weigh as much as the loudness, flux and the others
-   together;
+   block of its own. So the 64 spectrum bands weigh as much as loudness, brightness, noisiness,
+   rhythmic activity, their variations and tempo together;
 4. sound states: the square root of each share (so that Euclidean distance becomes the Hellinger
    distance between the two songs' state distributions, close to the Jensen–Shannon comparison of
    *Similar songs*), centred but not standardised, then weighted as a block.
@@ -397,10 +415,11 @@ each state of the current space. Then:
 sign of each fixed so its strongest column increases along it. Each axis's percentage is its share
 of the total variance, and the status line gives the share of the shown axes together. For every
 column the **correlation** with each axis is computed: the arrows of the biplot are those
-correlations (an arrow of length 1 means the axes shown carry that column fully). The ten longest
-arrows are drawn, one per measure (its percentiles usually point the same way), spectrum region or
-timbre group, leaving out any whose tip nearly coincides with a longer one's. An axis is named after the columns most
-correlated with it, in words for each end: a measure's name with *high/low*, a spectrum band's
+correlations (an arrow of length 1 means the axes shown carry that column fully). The longest
+arrows are drawn (up to ten in 2D, six in 3D, none shorter than 0.3), one per measure (its
+percentiles usually point the same way), spectrum region, timbre coefficient or the timbre spreads
+together, leaving out any whose tip nearly coincides with a longer one's. An axis is named after
+the columns most correlated with it, in words for each end: a measure's name with *high/low*, a spectrum band's
 region (*deep bass* below 80 Hz, *bass*, *low mids*, *mids*, *upper mids*, *highs* above 6 kHz),
 a key-free harmony share as the interval above the strongest pitch class (*fifth*, *minor third*…),
 a timbre spread as *changing/steady timbre*.
