@@ -29,6 +29,8 @@ class AppState(QObject):
     deckRequested = Signal(object, bool)   # ([DeckSpec, ...], replace the board): put songs on decks
     decksChanged = Signal(object)          # [(track_id, seconds, sounding), ...]: where the decks are
     soundStarted = Signal(str)             # a sound source started ("player", "board", "walk"): the others pause
+    walkChanged = Signal()                 # the walk drawn in the 3D views (walk, walk_index) changed
+    walkRequested = Signal(int, float)     # (track_id, seconds): start a walk from this moment
     shadowChanged = Signal(object)         # (track_id, seconds) the shadow voice plays now, or None
     newSelectionRequested = Signal()       # make a hand-made selection of the checked songs (asks for a name)
     libraryChanged = Signal()              # a job changed the library (songs, tags, analyses): reload
@@ -46,6 +48,8 @@ class AppState(QObject):
         self.markers: tuple[int, list[int]] | None = None
         self.decks: list[tuple[int, float, bool]] = []
         self.shadow: tuple[int, float] | None = None
+        self.walk: list[tuple[int, float, float]] = []   # the walk's pieces: (track_id, start, end) in song time
+        self.walk_index = -1                              # the piece playing (those before it have played)
         self._colors: dict[int, QColor] = {}
         self._spaces: dict[str, Embedding] = {}
         self._models: dict[str, object] = {}
@@ -167,6 +171,15 @@ class AppState(QObject):
         if shadow != self.shadow:
             self.shadow = shadow
             self.shadowChanged.emit(shadow)
+
+    def set_walk(self, pieces: list[tuple[int, float, float]], index: int) -> None:
+        """The walk to draw: its pieces (a list the Walks panel extends as it plans) and the one
+        playing; the views draw the pieces up to it."""
+        self.walk, self.walk_index = pieces, index
+        self.walkChanged.emit()
+
+    def request_walk(self, track_id: int, seconds: float) -> None:
+        self.walkRequested.emit(int(track_id), float(seconds))
 
     def set_markers(self, markers: tuple[int, list[int]] | None) -> None:
         """Passages to point out in the views: a source row and the rows that sound like it."""

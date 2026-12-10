@@ -117,6 +117,7 @@ class WalksPanel(QWidget):
         self._play_when_planned = False
         self._over = False
         self._paths: dict[int, str] = {}
+        self._moments: list[tuple[int, float, float]] = []   # published for the 3D views (AppState.walk)
         self._space_name = ""
         self._closed = False
         self._loading = False
@@ -281,6 +282,7 @@ class WalksPanel(QWidget):
 
         player.others.append(self)
         state.soundStarted.connect(lambda source: source != "walk" and self.pause())
+        state.walkRequested.connect(lambda tid, t: self.new_walk(start=(tid, t)))
         player.volumeChanged.connect(self.engine.set_volume)
         self.engine.set_volume(player.volume)
         self._on_space()
@@ -421,18 +423,27 @@ class WalksPanel(QWidget):
             tid, t = found
         return emb.segment_at(tid, t), f"{self.state.label(tid)} @ {_clock(t)}"
 
-    def new_walk(self) -> None:
+    def new_walk(self, start: tuple[int, float] | None = None) -> None:
+        """A new walk from the chosen start, or from `start` = (track, seconds) (a Ctrl+click in a
+        3D view)."""
         if self._closed:
             return
         emb = self.chooser.embedding()
         if emb is None:
             self._show_status("No space loaded.")
             return
-        start = self._start_row(emb)
-        if isinstance(start, str):
-            self._show_status(start)
+        if start is not None:
+            tid, t = start
+            if tid not in emb:
+                self._show_status(f"{self.state.label(tid)} is not in the walk's space ({emb.name}).")
+                return
+            begin = emb.segment_at(tid, t), f"{self.state.label(tid)} @ {_clock(t)}"
+        else:
+            begin = self._start_row(emb)
+        if isinstance(begin, str):
+            self._show_status(begin)
             return
-        row, name = start
+        row, name = begin
         self.pause()
         self.walk = None
         self._over = False
@@ -441,6 +452,8 @@ class WalksPanel(QWidget):
         self._row_playing = -1
         self._now_piece = None
         self.now.setText("")
+        self._moments = []
+        self.state.set_walk(self._moments, -1)
         self._planning = True
         self._play_when_planned = True
         tracks = self.state.project.tracks()
@@ -469,6 +482,7 @@ class WalksPanel(QWidget):
             self.stream.set_plan(walk.plan, self._paths)
             self.stream.seek(0.0)
         walk.plan.extend(pieces)
+        self._moments.extend((p.track_id, p.start, p.start + (p.source_length or p.length)) for p in pieces)
         self._add_rows(pieces)
         self.stream.prefetch()
         if not walk.plan.pieces:
@@ -567,6 +581,7 @@ class WalksPanel(QWidget):
                          + ("" if i <= 0 else f" · junction {piece.distance:.2f}") + "</span>")
         if i >= 0 and i != self._row_playing:
             self._row_playing = i
+            self.state.set_walk(self._moments, i)
             self.strip.blockSignals(True)
             self.strip.selectRow(i)
             self.strip.blockSignals(False)

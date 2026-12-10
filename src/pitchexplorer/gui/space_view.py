@@ -26,7 +26,7 @@ from ..embedding.axes import AxisSource, axis_ticks, describe, display_coords, d
 from ..embedding.measures import MEASURES, SCALARS
 from .colorbar import ColorBar
 from .flow_layout import FlowLayout, pair
-from .labels3d import Label, LabelCanvas, image_with_labels
+from .labels3d import Label, LabelCanvas, image_with_labels, project
 from .scene3d import orbit_controller, perspective_camera
 from .state import AppState
 
@@ -34,6 +34,7 @@ CLICK_SLOP = 4.0   # pixels the pointer may move between down and up and still c
 BACKGROUND = "#121216"
 HOME = (6.8, 6.8, 3.8)  # initial camera position; axes are scaled to a spread of about 1
 SIMILAR = 150      # cloud points highlighted as "sounds like now"
+WALK_PIECES = 400  # the walk's last pieces drawn (an endless walk would grow without end)
 FOLLOW = 0.15      # camera easing per frame when following the playhead
 SILENT_RGBA = (0.35, 0.35, 0.38, 0.5)
 
@@ -205,8 +206,13 @@ class SpaceView(QWidget):
         self.similar_check.toggled.connect(lambda _on: self._update_similar(force=True))
         self.follow = QCheckBox("Follow playhead")
         self.follow.setToolTip("Keep the camera centred on the playhead while playing")
+        self.walk_check = QCheckBox("Walk", checked=settings.value("walk", True) in (True, "true"))
+        self.walk_check.setToolTip("Draw the walk (Walks panel) as it plays: each piece in its song's colour, "
+                                   "a dot where it starts, thin links for its jumps. Ctrl+click a beat (or "
+                                   "near one) to start a walk there")
+        self.walk_check.toggled.connect(self._on_walk_check)
         for w in (self.cloud_check, self.cloud_size, self.cloud_from, self.hide_silence, self.similar_check,
-                  self.follow):
+                  self.follow, self.walk_check):
             row2.addWidget(w)
         # Legend and render time: a status line under the canvas.
         self.legend = QLabel()
@@ -287,6 +293,21 @@ class SpaceView(QWidget):
         self._shadow_key = None
         self.scene.add(self.shadow_link, self.shadow_mark)
 
+        # The walk (Walks panel): its pieces in their songs' colours, dots where they start, thin jumps.
+        self.walk_line = gfx.Line(
+            gfx.Geometry(positions=np.zeros((2, 3), np.float32), colors=np.zeros((2, 4), np.float32)),
+            gfx.LineSegmentMaterial(thickness=3.0, color_mode="vertex", aa=True, render_queue=3040))
+        self.walk_links = gfx.Line(
+            gfx.Geometry(positions=np.zeros((2, 3), np.float32)),
+            gfx.LineSegmentMaterial(thickness=1.0, color=(1.0, 1.0, 1.0, 0.5), alpha_mode="blend", aa=True,
+                                    depth_write=False, render_queue=3035))
+        self.walk_dots = gfx.Points(
+            gfx.Geometry(positions=np.zeros((1, 3), np.float32), colors=np.zeros((1, 4), np.float32)),
+            gfx.PointsMarkerMaterial(marker="circle", size=7, color_mode="vertex", edge_width=1,
+                                     edge_color="#000000", aa=True, render_queue=3045))
+        self.walk_line.visible = self.walk_links.visible = self.walk_dots.visible = False
+        self.scene.add(self.walk_links, self.walk_line, self.walk_dots)
+
         # State map: nodes, links and a ring around the playing state.
         self.state_nodes = gfx.Points(
             gfx.Geometry(positions=np.zeros((1, 3), np.float32), colors=np.zeros((1, 4), np.float32),
@@ -330,6 +351,7 @@ class SpaceView(QWidget):
         state.markersChanged.connect(self._on_markers)
         state.decksChanged.connect(self._on_decks)
         state.shadowChanged.connect(self._on_shadow)
+        state.walkChanged.connect(self._on_walk)
 
     # --- rendering --------------------------------------------------------------------
 
@@ -669,7 +691,11 @@ class SpaceView(QWidget):
             self._down = None
             if dx * dx + dy * dy <= CLICK_SLOP ** 2:
                 hit = self._pick(event)
-                if hit is not None and "Shift" in getattr(event, "modifiers", ()):
+                if "Control" in getattr(event, "modifiers", ()):
+                    hit = hit or self._nearest_on_screen(event.x, event.y)
+                    if hit is not None:
+                        self.state.request_walk(hit[0], hit[1])
+                elif hit is not None and "Shift" in getattr(event, "modifiers", ()):
                     from ..audition import DeckSpec
 
                     self.state.send_to_decks([DeckSpec(hit[0], hit[1])])
@@ -687,7 +713,8 @@ class SpaceView(QWidget):
                                    if i < len(self._cols))
                 QToolTip.showText(QCursor.pos(), f"{self.state.label(tid)}\n{_fmt_time(t)} · "
                                   f"{self._describe_row(row)}\n{where}\n"
-                                  "(click to play; Shift+click: to an Audition deck)", self.canvas)
+                                  "(click to play; Shift+click: to an Audition deck; Ctrl+click: "
+                                  "start a walk here)", self.canvas)
 
     # --- scene building ---------------------------------------------------------------
 
@@ -746,6 +773,7 @@ class SpaceView(QWidget):
         self._on_decks(self.state.decks)
         self._shadow_key = None
         self._update_shadow()
+        self._update_walk()
         self._update_state_map()
 
     def _on_shown(self, _ids) -> None:
@@ -1124,6 +1152,68 @@ class SpaceView(QWidget):
             self.deck_marks.geometry = gfx.Geometry(positions=pos, colors=colors, sizes=sizes)
         self.deck_marks.visible = True
         self._redraw()
+
+    def _on_walk(self) -> None:
+        self._update_walk()
+        self._redraw()
+
+    def _on_walk_check(self, on: bool) -> None:
+        self._settings().setValue("walk", on)
+        self._on_walk()
+
+    def _update_walk(self) -> None:
+        """Draw the walk's pieces played so far (moments mapped into this view's space)."""
+        emb, xyz = self.emb, self._xyz
+        pieces = self.state.walk[:self.state.walk_index + 1][-WALK_PIECES:] if self.walk_check.isChecked() else []
+        segs, cols, links, dots, dot_cols = [], [], [], [], []
+        prev = None                                   # the last point drawn of the piece before
+        for tid, t0, t1 in pieces:
+            if emb is None or xyz is None or tid not in emb:
+                prev = None
+                continue
+            a, b = emb.segment_at(tid, t0), emb.segment_at(tid, max(t0, t1 - 1e-3))
+            pts = xyz[a:b + 1].astype(np.float32)
+            good = np.isfinite(pts).all(axis=1)
+            if not good.any():
+                continue
+            color = np.array(_rgba(self.state.color(tid)), np.float32)
+            pair_ok = good[:-1] & good[1:]
+            if pair_ok.any():
+                seg = np.stack([pts[:-1][pair_ok], pts[1:][pair_ok]], axis=1).reshape(-1, 3)
+                segs.append(seg)
+                cols.append(np.tile(color, (len(seg), 1)))
+            first, last = pts[np.argmax(good)], pts[len(good) - 1 - np.argmax(good[::-1])]
+            dots.append(first)
+            dot_cols.append(color)
+            if prev is not None:
+                links.append(np.stack([prev, first]))
+            prev = last
+        if segs:
+            self.walk_line.geometry = gfx.Geometry(positions=np.concatenate(segs), colors=np.concatenate(cols))
+        if links:
+            self.walk_links.geometry = gfx.Geometry(positions=np.concatenate(links).astype(np.float32))
+        if dots:
+            self.walk_dots.geometry = gfx.Geometry(positions=np.array(dots, np.float32),
+                                                   colors=np.array(dot_cols, np.float32))
+        self.walk_line.visible, self.walk_links.visible, self.walk_dots.visible = bool(segs), bool(links), bool(dots)
+
+    def _nearest_on_screen(self, x: float, y: float):
+        """The audible beat drawn nearest to a point of the canvas (logical pixels): (track, time, row)."""
+        emb, xyz = self.emb, self._xyz
+        if emb is None or xyz is None:
+            return None
+        rows = np.flatnonzero(~np.asarray(emb.silent, bool) & np.isfinite(xyz).all(axis=1))
+        if not len(rows):
+            return None
+        w, h = self.canvas.get_logical_size()
+        scr = project(self.camera, xyz[rows], w, h)
+        d = np.hypot(scr[:, 0] - x, scr[:, 1] - y)
+        d[~np.isfinite(d)] = np.inf
+        i = int(np.argmin(d))
+        if not np.isfinite(d[i]):
+            return None
+        row = int(rows[i])
+        return int(emb.segment_owner(np.array([row]))[0]), float(emb.times[row]), row
 
     def _on_shadow(self, _shadow) -> None:
         if self._update_shadow():

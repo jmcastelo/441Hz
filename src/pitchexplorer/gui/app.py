@@ -86,6 +86,7 @@ class MainWindow(QMainWindow):
         self.docking.add("shadow", "Shadow", self.shadow)
         self.walks = WalksPanel(self.state, self.player)
         self.docking.add("walks", "Walks", self.walks)
+        self.state.walkRequested.connect(lambda *_: self.docking.show_beside_views("walks", below=True))
         self.map_panel = MapPanel(self.state, self.jobs)
         self.docking.add("map", "Map", self.map_panel)
         self.maps: dict[str, MapPanel] = {"map": self.map_panel}

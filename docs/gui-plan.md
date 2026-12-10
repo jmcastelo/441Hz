@@ -1036,6 +1036,20 @@ DJ 90 s):
   the focused song, a double-click; the Walks dock in every layout and in an arrangement saved
   before it existed (pinned to the bottom).
 
+**Step 4 as built**:
+- `AppState.walk` (the walk's pieces as moments: song, start, end in song time) and `walk_index`
+  (the piece playing), published by the Walks panel as the walk plays (`walkChanged`). Every 3D
+  view draws the pieces played so far, mapped into its own space: each piece's beats in its song's
+  colour, a dot where it starts, thin white links for the jumps; the last 400 pieces of an endless
+  walk. A **Walk** switch per view (kept in its settings) hides it; the drawing stays after a walk
+  ends, until the next one.
+- **Ctrl+click** in a 3D view starts a walk from the beat clicked (a path or the cloud), or else the
+  audible beat drawn nearest on screen (an empty spot), whatever the panel's start option
+  (`AppState.walkRequested`); the Walks panel comes into view.
+- Off-screen smoke: the first piece, the walk growing (5 pieces, 4 jumps), the switch, a second
+  view in another space drawing the same walk, Ctrl+click on an empty spot starting from the
+  nearest beat there, a plain click on nothing doing nothing.
+
 Momentum, anchor and journeys come last: they steer a walk that must first sound right; each is
 small once steps 1–4 exist. Compatibility from other spaces (key, tempo, loudness) stays under
 "later".
