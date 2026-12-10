@@ -10,6 +10,7 @@ from pitchexplorer.analysis import (PassageIndex, novelty, run_lengths, self_sim
 from pitchexplorer.embedding import SCALARS, STANDARD_SPACES, fit_states, fit_umap, suggest_n_states
 from pitchexplorer.embedding.measures import space_weights
 from pitchexplorer.features import extract_features
+from pitchexplorer.features.batch import CRASHED, extract_library, process_track
 from pitchexplorer.features.extract import segment_boundaries
 from pitchexplorer.progress import Cancelled
 
@@ -203,6 +204,36 @@ def test_extraction_can_be_cancelled(tmp_path):
     remaining = len(p.library.pending(p.cfg.key))
     assert 0 < remaining < n
     assert p.extract(workers=2) == (remaining, 0)  # resumes where it stopped
+
+
+def crashing_task(track_id, path, data_dir, cfg):
+    """The real per-song task, except that files named crash*.wav kill their worker process."""
+    if os.path.basename(path).startswith("crash"):
+        os._exit(1)
+    return process_track(track_id, path, data_dir, cfg)
+
+
+def test_a_song_crashing_its_worker_does_not_stop_the_run(tmp_path):
+    music = tmp_path / "music"
+    music.mkdir()
+    names = ["a.wav", "b.wav", "crash1.wav", "d.wav", "e.wav", "crash2.wav", "g.wav", "h.wav"]
+    for i, name in enumerate(names):
+        sf.write(music / name, tone_song([220 + 55 * i], seconds_each=3, seed=i), SR)
+    p = Project(tmp_path / "data")
+    p.add_source(music)
+    p.scan()
+    pending = sorted(p.library.pending(p.cfg.key), key=lambda t: t.path)   # a.wav first: numba's warm-up
+
+    seen = []
+    ok, err = extract_library(p.library, p.cfg, workers=3, tracks=pending, task=crashing_task,
+                              progress=lambda done, total, *_: seen.append((done, total)))
+    assert (ok, err) == (6, 2)
+    assert seen == [(i, 8) for i in range(1, 9)]
+    errors = dict(p.library.errors(p.cfg.key))
+    assert {os.path.basename(path) for path in errors} == {"crash1.wav", "crash2.wav"}
+    assert set(errors.values()) == {CRASHED}
+    assert all(p.store.exists(t.id) for t in pending if "crash" not in t.path)
+    assert p.library.pending(p.cfg.key) == []
 
 
 def test_removing_a_source_forgets_its_tracks(tmp_path):

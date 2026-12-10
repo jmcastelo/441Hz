@@ -85,7 +85,14 @@ the compiled code is cached, and later fits are much faster.
 
 **"No audio decoded" or decode errors for some files.** These files are listed under the orange
 *N failed…* button in the status bar, with the error. Check that ffmpeg can play them
-(`ffplay file`); *Library → Retry failed files* tries again.
+(`ffplay file`); *Library → Retry failed files* tries again. A file that crashes the analysis
+outright is listed the same way ("the analysis process crashed on this file"), and the other songs
+are analysed as usual.
+
+**The first analysis is slower at the start.** The first songs are analysed one at a time while
+librosa compiles its code (numba) and caches it; then all cores join in. Several processes writing
+that cache at once can corrupt it, which made every later analysis crash; a corrupt cache is now
+detected, cleared and rebuilt.
 
 **Upgrading PySide6.** PySide6-QtAds is built against one exact PySide6 version, so both are
 pinned together in `pyproject.toml`. Upgrade them together, to a pair published by
