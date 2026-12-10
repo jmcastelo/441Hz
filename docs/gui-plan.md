@@ -714,6 +714,19 @@ Left for later, from the milestones above:
   stay per beat, unsmoothed. Smoothing in the full space first would change nothing for PCA and
   measures (linear) and be arbitrary for UMAP. The only per-frame option left: a playhead moving
   within the beat, which would jitter too.
+- A **modulation** measure: how the sound fluctuates within about a second, per mel band: tremolo
+  and vibrato (4–8 Hz), roughness (20–50 Hz), pulses within the beat. The four `*_var` measures are
+  a one-number version of it. Try a modulation spectrum first (a Fourier transform of each band's
+  envelope over about a second, pooled into a few rates and band groups); a wavelet scattering
+  transform (`kymatio`) gives the same kind of information more completely, at the cost of a
+  dependency, more computing and hundreds of coefficients to condense. Needs re-analysis (a new
+  feature group). Wavelets elsewhere would add little: the VQT already is a wavelet-like
+  transform for pitch, and the mel bands already merge the STFT's fine treble bins.
+- A **scalogram** track in Timelines: a wavelet transform of a measure's curve over a whole song
+  (loudness, novelty, a component), one image showing structure at the scales of beats, bars and
+  sections together. A view, no re-analysis. Related: a time scale for the whole space (segments
+  of 1 beat, 2 beats or a bar, refitted, so cloud, states, distances and paths share it); put
+  aside, large (re-analysis and refit per scale).
 
 ## Decided
 - Within-segment standard deviation of the scalar measures: stored (feature version 2).
