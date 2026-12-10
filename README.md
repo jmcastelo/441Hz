@@ -6,7 +6,8 @@ every beat in a sound space shared by the whole library, and lets you:
 - watch songs as **trajectories in 3D** while they play, among a cloud of the whole library;
 - find **passages that sound alike** anywhere in the library and switch between them (A/B);
 - see a song's **structure**: self-similarity, sections, sound states;
-- follow any measure **over time**, per beat or per frame, for one song or several aligned songs;
+- follow any measure **over time**, per beat or per frame, for one song or several aligned songs,
+  down to the notes sounding over seven octaves, from the bass line up;
 - **align two songs** and jump between matching moments;
 - describe the library as a **vocabulary of sound states**, and find songs made of the same sounds;
 - see the whole selection on a **map**, one point per song, grouped by artist, album, genre or decade,

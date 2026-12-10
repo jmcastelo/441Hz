@@ -566,9 +566,7 @@ no extra step is added to the analysis.
   through `_exec_menu` (tests replace it).
 - Tests: summaries, perspectives, groups and outlines, outlines in 3D, the matrix order.
 
-## Planned
-
-### M14 – Pitch across octaves
+### M14 – Pitch across octaves (done)
 Chroma folds every octave into 12 pitch classes, so register is lost: a bass line on A and a
 violin on A count alike. It is also blurred in the bass: the STFT's bins are 10.8 Hz apart, which
 is wider than a semitone below about 180 Hz (F3), so bass notes smear together. M14 adds pitch over
@@ -674,14 +672,25 @@ and meters. Every song is analysed again (feature version 3).
   register E♭3. Register and pitch spread had already joined the Levels meter in step 2, as scalar
   measures.
 
-Order:
-1. Analysis: `features/pitch.py`, the `pitch` and `notes` groups, feature version 3, per-frame
-   groups; tests on synthetic tones (a harmonic A2 gives A2, not A3 or E4); the chroma choice.
-2. Measures Pitch, Bass, Register and Pitch spread; the *Pitch* standard space; summaries and Map
-   words; state names. (Then: re-analyse and refit.)
-3. Timelines and the 3D surface: *Pitch energy* and *Notes*.
-4. Meters: Grid and Spiral, energy or notes, register and bass marks; the new Levels needles.
-5. Docs and smoke tests.
+**As built.**
+- `features/pitch.py`: `vqt` (C1–B7, 3 bins a semitone, tuned per song with
+  `librosa.estimate_tuning`), `semitone_db`, `templates`, `notes` (harmonic–percussive mask per
+  semitone, background removed, template fit, median), `fold`, `pitch_groups`; the measure helpers
+  `has_notes`, `register`, `spread`, `shares`, `bass_classes`; `note_name`, `note_labels`.
+- `features/extract.py`: groups `pitch` and `notes`; `chroma` is the folded notes; feature version 3.
+- `embedding/measures.py`: measures `pitch`, `bass`, `register`, `pitch_spread`; tuples `DYNAMICS`
+  and `PITCH`; six standard spaces (all, harmony, timbre, spectrum, pitch, dynamics).
+- `analysis/profiles.py`: summaries version 2, 179 columns (octave shares, bass amount and pitch
+  classes, register and spread percentiles). `songmap.py`: the *Pitch* preset and its words.
+  `state_names.py`: register, spread and bass words. `timeline.py`: the *Pitch* track group, the
+  *Pitch energy* and *Notes* image tracks.
+- `gui/timelines_panel.py`: the *Pitch* preset, note-name ticks; `gui/spectrogram3d.py`: the two
+  new surfaces; `gui/meters_panel.py`: the octave modes of `HarmonyMeter` and the *Notes*/*Energy*
+  menu (saved as `meters/pitch_source`); `gui/dialogs.py`: the fit dialog's register column.
+- Tests: notes of synthetic harmonic tones across octaves, the pitch measures, summaries, state
+  names in a pitch space, timeline series and meter readings that find the notes played.
+- Libraries analysed before M14 need **Update library** (re-analysis and a refit of the spaces);
+  the old feature and embedding folders can be deleted.
 
 ## Open
 

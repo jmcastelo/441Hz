@@ -513,7 +513,7 @@ bass it has and on which pitch classes.
   43 % of how these 109 songs differ"); when that is low, two songs close on the map can still
   differ in something not shown, so check the nearest songs (below), which use everything.
 - **Axes**: X and Y (and Z in 3D) are measures you choose, in their units: the median, 10th or 90th
-  percentile of any of the eight single measures, tonal clarity, the share of the strongest pitch
+  percentile of any of the ten single measures (register on a note-name axis), tonal clarity, the share of the strongest pitch
   class, tempo, duration or year. **Ranges** draw each song's 10th to 90th percentile (short: the
   song stays put; long: it travels); **Medians** draw the selection's medians. The status line
   gives the correlation of X and Y, and how many songs have no value (missing year…) and are left
@@ -739,3 +739,10 @@ files** tries the files that could not be decoded again.
   in *Timbre*, which in *Dynamics*? Then switch to **Matrix** and look for the albums' blocks.
 - In the Map's **Axes** layout, put **year** on X and **loudness** on Y.
 - Focus a song and play its **nearest** songs in the *Harmony* perspective, then in *Sound states*.
+- In the Map's **Axes** layout, put **register** on X and **pitch spread** on Y: high and narrow
+  (a solo voice or flute) against low and wide (a full band with bass).
+- Play a song with the Meters' Harmony in **Octaves: grid** and *Notes*: follow the bass line in
+  the bottom rows while the chords sit above it. Switch to *Energy* to see the overtones the notes
+  explain away.
+- In Timelines, choose the *Pitch* preset and **Per frame** for a solo piano or harp piece: runs
+  and arpeggios show note by note.
