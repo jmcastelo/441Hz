@@ -1100,7 +1100,7 @@ def test_state_names_from_the_space_measures(project):
 
 
 def test_shadow_plan(project):
-    from pitchexplorer.shadow import ShadowMatcher, ShadowOptions, base_title
+    from pitchexplorer.shadow import PRESETS, ShadowMatcher, ShadowOptions, base_title
 
     emb = project.load_embedding("all")
     ids = ids_by_label(project, emb)
@@ -1119,43 +1119,74 @@ def test_shadow_plan(project):
             starts = {round(float(emb.times[r]), 4) for r in range(rows.start, rows.stop, every)}
             assert all(round(p.at, 4) in starts for p in pieces if not p.fill)
 
-    # Repeats allowed: the exact copy under another title is the closest shadow, nearly throughout.
-    plan = matcher.plan(low, ShadowOptions(every=4, no_repeat=0, stickiness=0))
+    # Repeats allowed, closeness only: the exact copy under another title, at the same moment.
+    plan = matcher.plan(low, ShadowOptions(every=4, no_repeat=0, look_back=0, max_run=0))
     check(plan, every=4)
     from_copy = sum(p.length for p in plan.pieces if p.track_id == copy)
     assert from_copy / sum(p.length for p in plan.pieces) > 0.9
     copy_pieces = [p for p in plan.pieces if p.track_id == copy and not p.fill]
-    assert all(abs(p.start - p.at) < 0.05 and p.distance < 1e-3 for p in copy_pieces)   # the same moment
+    assert all(abs(p.start - p.at) < 0.05 and p.distance < 1e-3 for p in copy_pieces)
 
     # No repeats: a song is not picked again within the last two blocks (continuations excepted).
-    plan = matcher.plan(low, ShadowOptions(every=2, no_repeat=2, stickiness=0, fit="free"))
+    plan = matcher.plan(low, ShadowOptions(every=2, no_repeat=2, look_back=0, fit="free"))
     check(plan, every=2)
     picked = [p.track_id for p in plan.pieces if not p.continued]
     assert all(picked[i] not in picked[max(0, i - 2):i] for i in range(len(picked)))
 
-    # Very sticky: the shadow keeps continuing one passage.
-    plan = matcher.plan(ids["mixed"], ShadowOptions(every=2, stickiness=100.0, fit="free"))
-    check(plan, every=2)
-    assert sum(p.continued for p in plan.pieces) >= len(plan.pieces) - 3
-    assert plan.piece_at(plan.pieces[2].at + 0.01) is plan.pieces[2]
-    assert plan.piece_at(-1.0) is None
+    # Joins: weighting them keeps the shadow on one passage (its continuation joins perfectly).
+    loose = matcher.plan(ids["mixed"], ShadowOptions(every=2, look_back=2, join=0.0, fit="free", no_repeat=0))
+    smooth = matcher.plan(ids["mixed"], ShadowOptions(every=2, look_back=2, join=0.9, fit="free", no_repeat=0))
+    check(smooth, every=2)
+    assert sum(p.continued for p in smooth.pieces) > sum(p.continued for p in loose.pieces)
+    assert sum(p.continued for p in smooth.pieces) >= 0.7 * len(smooth.pieces)
+    assert all(p.join < 1e-6 for p in smooth.pieces if p.continued)
+    capped = matcher.plan(ids["mixed"], ShadowOptions(every=2, look_back=2, join=0.9, fit="free", no_repeat=0,
+                                                      max_run=6))
+    run = 0
+    for p in capped.pieces:                     # a passage is continued for at most 6 beats
+        run = run + 2 if p.continued else 2
+        assert run <= 6
+    assert smooth.piece_at(smooth.pieces[2].at + 0.01) is smooth.pieces[2]
+    assert smooth.piece_at(-1.0) is None
+
+    # Variety: reproducible with a seed, different with another.
+    a, b, c = (matcher.plan(ids["mixed"], ShadowOptions(every=1, variety=4, look_back=0, no_repeat=0, seed=s))
+               for s in (1, 1, 2))
+    assert [(p.track_id, p.start) for p in a.pieces] == [(p.track_id, p.start) for p in b.pieces]
+    assert [(p.track_id, p.start) for p in a.pieces] != [(p.track_id, p.start) for p in c.pieces]
 
     # Blocks follow the sound states; silence is not shadowed.
-    plan = matcher.plan(ids["quiet_intro"], ShadowOptions(every=0))
-    check(plan)
-    for b, n in matcher.blocks(ids["quiet_intro"], ShadowOptions(every=0, min_block=1)):
-        assert len(set(emb.states[b:b + n])) == 1 and not emb.silent[b:b + n].all()
-    blocks = matcher.blocks(ids["quiet_intro"], ShadowOptions(every=0, min_block=4))
-    assert all(emb.states[b] != emb.states[b - 1] for b, _ in blocks[1:] if b > emb.rows(ids["quiet_intro"]).start)
+    song = ids["quiet_intro"]
+    for b0, n in matcher.blocks(song, ShadowOptions(blocks="states", min_block=1)):
+        assert len(set(emb.states[b0:b0 + n])) == 1 and not emb.silent[b0:b0 + n].any()
+    blocks = matcher.blocks(song, ShadowOptions(blocks="states", min_block=4, max_block=32))
+    assert all(emb.states[b0] != emb.states[b0 - 1] for b0, _ in blocks[1:])
     assert all(n >= 4 for _, n in blocks[:-1])     # a change starts a block only after 4 beats
+    plan = matcher.plan(song, ShadowOptions(blocks="states"))
+    check(plan)
     assert min(p.at for p in plan.pieces) >= 3.5
 
-    # Cut and fill: pieces stay within their blocks; fills start where a shorter passage ended.
+    # Adaptive blocks: between min and max beats, covering every audible beat once.
+    opts = ShadowOptions(blocks="adaptive", min_block=3, max_block=8)
+    blocks = matcher.blocks(low, opts)
+    assert all(3 <= n <= 8 for _, n in blocks[:-1]) and len({n for _, n in blocks}) > 1
+    rows = emb.rows(low)
+    covered = sorted(r for b0, n in blocks for r in range(b0, b0 + n))
+    assert covered == [r for r in range(rows.start, rows.stop) if not emb.silent[r]]
+    check(matcher.plan(low, opts))
+
+    # Cut and fill: fills start where a shorter passage ended, from another song.
     plan = matcher.plan(ids["high"], ShadowOptions(every=1, fit="cut_fill"))
     check(plan, every=1)
-    for a, b in zip(plan.pieces, plan.pieces[1:]):
-        if b.fill:
-            assert abs(b.at - (a.at + a.length)) < 1e-4 and b.track_id != a.track_id
+    for p0, p1 in zip(plan.pieces, plan.pieces[1:]):
+        if p1.fill:
+            assert abs(p1.at - (p0.at + p0.length)) < 1e-4 and p1.track_id != p0.track_id
+
+    # Presets all plan; crossfade in beats becomes seconds of the playing song's beat.
+    for name, opts in PRESETS.items():
+        check(matcher.plan(low, opts))
+    dj = matcher.plan(low, PRESETS["DJ"])
+    assert dj.crossfade == pytest.approx(float(np.median(emb.durations[emb.rows(low)])))
 
     # A pool without other songs gives no shadow.
     assert not ShadowMatcher(emb, project.tracks(), pool=[low]).plan(low).pieces
@@ -1170,7 +1201,7 @@ def test_shadow_render(project):
     tracks = project.tracks()
     paths = {t: tracks[t].path for t in tracks}
     plan = ShadowMatcher(emb, tracks).plan(ids["low"], ShadowOptions(every=4))
-    shadow = render_shadow(plan, paths, (4.0, 10.0), crossfade=0.05)
+    shadow = render_shadow(plan, paths, (4.0, 10.0))
     assert shadow.shape == (6 * SR, 2) and np.isfinite(shadow).all() and np.abs(shadow).max() > 0.01
     mix = render(plan, paths, (4.0, 10.0), level_db=8.0, pan=0.7)
     assert mix.shape == (6 * SR, 2) and np.isfinite(mix).all()

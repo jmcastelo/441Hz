@@ -1,28 +1,40 @@
 """The shadow voice: stretches of other songs, close to the playing one in a space, under it.
 
-The playing song is cut into **blocks** (a fixed number of beats, or runs of one sound state), and
-each block is matched to an **aligned passage** of another song: a block of n beats against n
-consecutive beats of the candidate, scored by their mean distance in the space's full
-coordinates. Candidates come from the nearest neighbours of a few beats of the block, shifted back
-to the block's start, and must stay inside one song.
+The playing song is cut into **blocks**, and each block is matched to an **aligned passage** of
+another song (a block of n beats against n consecutive beats; see `matching.py`, which also finds
+the candidates by a search on whole windows of beats).
 
-Choices on the way:
+Blocks:
+
+- *every* N beats;
+- at changes of sound *state* (a change starts a block once the current one has lasted `min_block`
+  beats: states often change from beat to beat; blocks longer than `max_block` are split);
+- *adaptive*: between `min_block` and `max_block` beats, cut where the next block's best match is
+  closest (looked over in advance for the whole window).
+
+Silence always cuts a block and is never shadowed.
+
+Each block's candidates are scored on two things: how close they are to the block, and how well they
+**join** what the shadow has just played (their preceding beats against the last `look_back` beats
+played; see `Corpus.junction`), mixed by `join` (0 = closeness only, 1 = joins only). Continuing
+the previous passage joins perfectly, so it wins whenever it is also close: the smoothness knob.
+Then:
 
 - **pool**: the songs a shadow may come from; never the playing song, nor another version of it
   (same title once "(Live)", "- Remastered" and the like are cut off), optionally not its artist;
-- **stickiness**: if simply continuing the previous shadow passage is nearly as close as the best
-  match (within `1 + stickiness` of its distance), continue it: fewer cuts where the music allows;
 - **no repeats**: a song is not picked again within the last N blocks (continuations excepted);
-- **blocks**: every N beats, or at changes of sound state (a change starts a block once the current
-  one has lasted `min_block` beats: states often change from beat to beat);
+- **longest run**: a passage is continued for at most `max_run` beats, then the shadow moves on
+  (otherwise a strong join weight keeps it on one song for good);
+- **variety**: among the best k scores, with a seed (`matching.pick`);
 - **fit**: *cut and fill* plays only a passage's matched beats, cut at the block's end if they are
   longer; if they are shorter, the gap is filled by the best match for the main beats it covers
   (gaps under `MIN_FILL` let the passage run on instead); *free* plays the block's length from the
   matched moment.
 
 Each piece's gain brings its stored loudness to the main block's (`gain_db`); playback then puts it a
-set number of dB under the main song. The whole song is planned at once (`ShadowMatcher.plan`); the
-plan is rendered offline here (`render`) and played live by the GUI.
+set number of dB under the main song, crossfading pieces over `crossfade` seconds (or beats of the
+playing song). The whole song is planned at once (`ShadowMatcher.plan`); the plan is rendered
+offline here (`render`) and played live by the GUI. `PRESETS` name useful combinations.
 
 No Qt here.
 """
@@ -37,26 +49,43 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 import numpy as np
-from sklearn.neighbors import NearestNeighbors
 
 from .audition import SR, apply_pan, decode_excerpt, soft_clip
+from .matching import Corpus, pick
 
 MIN_FILL = 0.06        # s: shorter gaps are not filled (the passage runs on)
-NEIGHBOURS = 80        # neighbours asked for per probe beat (more if too few are usable)
-MAX_NEIGHBOURS = 1280
+CANDIDATES = 100       # passages scored per block
 GAIN_LIMITS = (-24.0, 12.0)   # dB, a piece's loudness correction
+BLOCKS = ("every", "states", "adaptive")
 FITS = ("cut_fill", "free")
 
 
 @dataclass(frozen=True)
 class ShadowOptions:
-    every: int = 4               # beats per block; 0 = at changes of sound state
-    stickiness: float = 0.2      # continue the previous passage while within (1 + this) × the best distance
+    blocks: str = "every"        # "every", "states" or "adaptive"
+    every: int = 4               # beats per block ("every")
+    min_block: int = 4           # "states", "adaptive": shortest block (beats)
+    max_block: int = 16          # "states", "adaptive": longest block (beats)
+    look_back: int = 2           # beats played that a candidate's preceding beats are compared with
+    join: float = 0.3            # weight of the join against closeness to the block (0–1)
+    variety: int = 1             # pick among the best this many (1 = always the best)
+    seed: int = 0
     no_repeat: int = 4           # a song is not picked again within this many blocks
+    max_run: int = 32            # beats one passage may be continued before the shadow must move on
     fit: str = "cut_fill"        # "cut_fill" or "free"
     exclude_artist: bool = False  # leave out the playing song's artist
-    min_block: int = 4           # with every = 0: a state change starts a block only after this many beats
-    max_block: int = 32          # with every = 0: blocks longer than this are split
+    crossfade: float = 0.02      # s between pieces
+    crossfade_beats: float = 0.0  # if > 0: that many of the playing song's beats instead
+
+
+PRESETS: dict[str, ShadowOptions] = {
+    "Collage": ShadowOptions(blocks="every", every=1, look_back=0, join=0.0, variety=3, crossfade=0.008),
+    "Patchwork": ShadowOptions(blocks="every", every=4, look_back=1, join=0.3, crossfade=0.02),
+    "Drift": ShadowOptions(blocks="adaptive", min_block=4, max_block=16, look_back=4, join=0.4, crossfade=0.04),
+    "Sections": ShadowOptions(blocks="states", min_block=4, max_block=32, look_back=2, join=0.3, crossfade=0.06),
+    "DJ": ShadowOptions(blocks="adaptive", min_block=16, max_block=64, look_back=8, join=0.5, fit="free",
+                        max_run=64, crossfade_beats=1.0),
+}
 
 
 @dataclass
@@ -66,9 +95,10 @@ class Piece:
     track_id: int        # the song it comes from
     start: float         # where it starts in that song (s)
     gain_db: float       # brings its loudness to the main block's
-    distance: float      # of its match (mean over the aligned beats)
+    distance: float      # aligned distance of its match to the block
+    join: float = 0.0    # junction distance to what was played before it
     fill: bool = False   # fills the gap left by a shorter passage
-    continued: bool = False   # continues the previous passage (stickiness)
+    continued: bool = False   # continues the previous passage
 
 
 @dataclass
@@ -76,6 +106,7 @@ class ShadowPlan:
     track_id: int
     options: ShadowOptions
     pieces: list[Piece] = field(default_factory=list)
+    crossfade: float = 0.02      # s, from the options (beats converted with the playing song's beat)
 
     def __post_init__(self):
         self._starts = [p.at for p in self.pieces]
@@ -106,159 +137,185 @@ class ShadowMatcher:
     """Plans shadows of songs within one space (an `Embedding`) and a pool of songs.
 
     `tracks` maps track ids to objects with `artist`, `title` and `path` (as `Project.tracks()`).
-    The neighbour index is built once and reused for every song planned.
+    The search indexes are built on first use and kept for the next songs.
     """
 
     def __init__(self, emb, tracks: Mapping[int, object], pool: Iterable[int] | None = None):
         self.emb = emb
-        self.owner = np.repeat(emb.track_ids, np.diff(emb.offsets))
-        self.meta = {int(t): _meta(tracks[int(t)]) if int(t) in tracks else ("", f"#{t}") for t in emb.track_ids}
-        allowed = np.ones(len(self.owner), bool) if pool is None else np.isin(self.owner, list(pool))
-        self.rows = np.flatnonzero(allowed & ~emb.silent)
-        self.nn = NearestNeighbors().fit(emb.coords[self.rows]) if len(self.rows) else None
+        self.corpus = Corpus(emb, pool)
+        self.meta = [_meta(tracks[int(t)]) if int(t) in tracks else ("", f"#{t}") for t in emb.track_ids]
         self.loud = emb.scalar("loudness")
 
     # --- blocks ---------------------------------------------------------------------------
 
-    def blocks(self, track_id: int, options: ShadowOptions) -> list[tuple[int, int]]:
-        """(first row, number of beats) of each block of a song; silent beats are left out (they cut blocks)."""
+    def _runs(self, track_id: int) -> list[tuple[int, int]]:
+        """(first row, row after) of each run of audible beats of a song."""
+        rows = self.emb.rows(track_id)
+        audible = self.corpus.audible[rows]
+        runs, i = [], 0
+        while i < len(audible):
+            if not audible[i]:
+                i += 1
+                continue
+            j = i
+            while j < len(audible) and audible[j]:
+                j += 1
+            runs.append((rows.start + i, rows.start + j))
+            i = j
+        return runs
+
+    def blocks(self, track_id: int, options: ShadowOptions, song_ok: np.ndarray | None = None
+               ) -> list[tuple[int, int]]:
+        """(first row, number of beats) of each block of a song. Silence cuts blocks and is left out."""
         emb = self.emb
-        rows = emb.rows(track_id)
-        n = rows.stop - rows.start
-        if options.every <= 0 and emb.states is not None:
-            # A block starts where the state changes, once the current block is min_block beats long;
-            # shorter runs of other states join the current block. Long blocks are split.
-            states = emb.states[rows]
-            changes = [i for i in range(1, n) if states[i] != states[i - 1]]
-            cuts = [0]
-            for i in changes:
-                if i - cuts[-1] >= max(1, options.min_block):
-                    cuts.append(i)
-            cuts.append(n)
-            spans = []
-            for a, b in zip(cuts[:-1], cuts[1:]):
-                spans += [(s, min(options.max_block, b - s)) for s in range(a, b, options.max_block)]
-        else:
-            every = max(1, options.every if options.every > 0 else 4)
-            spans = [(s, min(every, n - s)) for s in range(0, n, every)]
-        # Silence always cuts: each block keeps only its runs of audible beats.
-        silent = emb.silent[rows]
+        lo, hi = max(1, options.min_block), max(1, options.max_block, options.min_block)
         out = []
-        for s, k in spans:
-            i = s
-            while i < s + k:
-                if silent[i]:
-                    i += 1
-                    continue
-                j = i
-                while j < s + k and not silent[j]:
-                    j += 1
-                out.append((rows.start + i, j - i))
-                i = j
+        if options.blocks == "every" or (options.blocks == "states" and emb.states is None):
+            rows = emb.rows(track_id)
+            every = max(1, options.every)
+            grid = [(rows.start + s, rows.start + min(s + every, rows.stop - rows.start))
+                    for s in range(0, rows.stop - rows.start, every)]
+            for a, b in self._runs(track_id):          # the grid, cut by silence
+                out += [(max(a, g0), min(b, g1) - max(a, g0)) for g0, g1 in grid if g0 < b and g1 > a]
+            return out
+        if options.blocks == "states":
+            for a, b in self._runs(track_id):
+                states = emb.states[a:b]
+                cuts = [0]
+                for i in range(1, b - a):
+                    if states[i] != states[i - 1] and i - cuts[-1] >= lo:
+                        cuts.append(i)
+                cuts.append(b - a)
+                for c0, c1 in zip(cuts[:-1], cuts[1:]):
+                    out += [(a + s, min(hi, c1 - s)) for s in range(c0, c1, hi)]
+            return out
+        if options.blocks != "adaptive":
+            raise ValueError(f"unknown blocks '{options.blocks}'")
+        # Adaptive: from each block's start, cut where the next block's best match is closest.
+        if song_ok is None:
+            song_ok = self._song_ok(track_id, options)
+        for a, b in self._runs(track_id):
+            starts = np.arange(a, max(a, b - lo + 1))
+            quality = np.full(b - a + 1, np.inf)
+            for s, cands in zip(starts, self.corpus.candidates(starts, lo, song_ok, k=20)):
+                if len(cands):
+                    quality[s - a] = float(self.corpus.aligned(int(s), lo, cands).min())
+            s = a
+            while s < b:
+                if b - s <= hi:
+                    out.append((s, b - s))
+                    break
+                window = np.arange(s + lo, min(s + hi, b - lo) + 1)
+                if not len(window):
+                    out.append((s, b - s))
+                    break
+                c = int(window[np.argmin(quality[window - a])])
+                out.append((s, c - s))
+                s = c
         return out
 
     # --- matching -------------------------------------------------------------------------
 
-    def _usable(self, track_id: int, options: ShadowOptions) -> np.ndarray:
-        """Per track id of the space: may it shadow `track_id`?"""
-        artist, title = self.meta[int(track_id)]
-        ok = []
-        for t in self.emb.track_ids:
-            a, ti = self.meta[int(t)]
-            ok.append(int(t) != int(track_id) and ti != title and not (options.exclude_artist and artist and a == artist))
-        return np.array(ok, bool)
-
-    def _score(self, row: int, n: int, j: int) -> float | None:
-        """Mean distance between n beats from `row` and n beats from `j`; None if j's span leaves its song."""
-        last = j + n - 1
-        if j < 0 or last >= len(self.owner) or self.owner[j] != self.owner[last]:
-            return None
-        c = self.emb.coords
-        return float(np.linalg.norm(c[j:j + n] - c[row:row + n], axis=1).mean())
-
-    def matches(self, row: int, n: int, usable: np.ndarray) -> list[tuple[float, int]]:
-        """Aligned passages for n beats from `row`: (distance, first row), best first."""
-        if self.nn is None:
-            return []
-        index = {int(t): i for i, t in enumerate(self.emb.track_ids)}
-        c = self.emb.coords
-        probes = sorted({0, n // 4, n // 2, (3 * n) // 4})
-        k = NEIGHBOURS
-        while True:
-            seen, out = set(), []
-            for m in probes:
-                _, idx = self.nn.kneighbors(c[row + m:row + m + 1], n_neighbors=min(k, len(self.rows)))
-                for j in self.rows[idx[0]] - m:
-                    j = int(j)
-                    if j in seen or j < 0 or not usable[index[int(self.owner[j])]]:
-                        continue
-                    seen.add(j)
-                    d = self._score(row, n, j)
-                    if d is not None:
-                        out.append((d, j))
-            if out or k >= MAX_NEIGHBOURS or k >= len(self.rows):
-                return sorted(out)
-            k *= 4
+    def _song_ok(self, track_id: int, options: ShadowOptions) -> np.ndarray:
+        """Per song of the space: may it shadow `track_id`?"""
+        me = self.corpus.song_index(track_id)
+        artist, title = self.meta[me]
+        ok = np.array([ti != title and not (options.exclude_artist and artist and a == artist)
+                       for a, ti in self.meta], bool)
+        ok[me] = False
+        return ok
 
     def plan(self, track_id: int, options: ShadowOptions = ShadowOptions(),
              cancelled: Callable[[], bool] | None = None) -> ShadowPlan:
         """The whole song's shadow."""
         if options.fit not in FITS:
             raise ValueError(f"unknown fit '{options.fit}'")
-        emb, owner = self.emb, self.owner
-        usable = self._usable(track_id, options)
-        song_end = emb.rows(track_id).stop
+        if options.blocks not in BLOCKS:
+            raise ValueError(f"unknown blocks '{options.blocks}'")
+        emb, cp = self.emb, self.corpus
+        song_ok = self._song_ok(track_id, options)
+        blocks = self.blocks(track_id, options, song_ok)
+        rng = np.random.default_rng(options.seed)
+        crossfade = options.crossfade
+        if options.crossfade_beats > 0:
+            crossfade = options.crossfade_beats * float(np.median(emb.durations[emb.rows(track_id)]))
+        plan = ShadowPlan(int(track_id), options, crossfade=crossfade)
+
+        # Candidates of every block at once, grouped by block length (one search per length).
+        found: dict[int, np.ndarray] = {}
+        for n in sorted({n for _, n in blocks}):
+            group = [b for b, k in blocks if k == n]
+            for b, cands in zip(group, cp.candidates(group, n, song_ok, k=CANDIDATES)):
+                found[b] = cands
+
         pieces: list[Piece] = []
-        recent: list[int] = []
-        follow: int | None = None     # row after the previous passage's matched beats
-        for b, n in self.blocks(track_id, options):
+        history: list[int] = []       # rows the shadow has played, in order
+        recent: list[int] = []        # songs picked (not continued), for no repeats
+        run = 0                       # beats the current passage has been continued
+        for b, n in blocks:
             if cancelled is not None and cancelled():
                 break
-            found = []
-            if options.no_repeat > 0 and recent:     # other songs first, searching wider if needed
-                fresh = usable & ~np.isin(emb.track_ids, recent[-options.no_repeat:])
-                found = self.matches(b, n, fresh)
-            found = found or self.matches(b, n, usable)
-            if not found:
-                follow = None
+            cands = found[b]
+            follow = history[-1] + 1 if history else -1
+            if options.max_run > 0 and run + n > options.max_run:
+                cands = cands[cands != follow]        # run used up: the continuation is not an option
+                follow = -1
+            elif (0 <= follow < len(cp.end) and follow + n <= cp.end[follow] and cp.audible[follow]
+                    and song_ok[cp.song[follow]] and cp.in_pool[follow]):
+                cands = np.unique(np.append(cands, follow))
+            if options.no_repeat > 0 and recent:
+                blocked = np.isin(cp.owner[cands], recent[-options.no_repeat:]) & (cands != follow)
+                if blocked.all():         # all candidates recent: search wider among the others
+                    fresh = song_ok & ~np.isin(emb.track_ids, recent[-options.no_repeat:])
+                    more = cp.candidates([b], n, fresh, k=CANDIDATES)[0]
+                    cands = np.unique(np.concatenate([cands, more]))
+                    blocked = np.isin(cp.owner[cands], recent[-options.no_repeat:]) & (cands != follow)
+                if not blocked.all():
+                    cands = cands[~blocked]
+            if not len(cands):
                 continue
-            best = found[0]
-            continued = False
-            if follow is not None and options.stickiness > 0:
-                d = self._score(b, n, follow)
-                if d is not None and not emb.silent[follow:follow + n].all() and d <= best[0] * (1 + options.stickiness):
-                    best, continued = (d, follow), True
-            d, j = best
+            close = cp.aligned(b, n, cands)
+            joins = cp.junction(history, cands, options.look_back)
+            w = options.join if options.look_back > 0 and history else 0.0
+            scores = (1 - w) * close + w * joins
+            i = pick(scores, options.variety, rng)
+            j, continued = int(cands[i]), int(cands[i]) == follow
+            run = run + n if continued else n
             if not continued:
-                recent.append(int(owner[j]))
-            follow = j + n
+                recent.append(int(cp.owner[j]))
+            history += list(range(j, j + n))
             at = float(emb.times[b])
             length = float(emb.times[b + n - 1] + emb.durations[b + n - 1]) - at
             matched = float(emb.times[j + n - 1] + emb.durations[j + n - 1] - emb.times[j])
-            gain = self._gain(b, n, j)
+            piece = Piece(at, length, int(cp.owner[j]), float(emb.times[j]), self._gain(b, n, j),
+                          float(close[i]), float(joins[i]), continued=continued)
+            pieces.append(piece)
             if options.fit == "free" or matched >= length - MIN_FILL:
-                pieces.append(Piece(at, length, int(owner[j]), float(emb.times[j]), gain, d, continued=continued))
                 continue
-            pieces.append(Piece(at, matched, int(owner[j]), float(emb.times[j]), gain, d, continued=continued))
+            piece.length = matched
             # Fill the gap with the best match for the main beats it covers.
             gap_at = at + matched
             k = b + int(np.searchsorted(emb.times[b:b + n], gap_at, side="right")) - 1
-            k = min(max(k, b), min(b + n - 1, song_end - 1))
-            fills = self.matches(k, b + n - k, usable)
-            fills = [f for f in fills if int(owner[f[1]]) != int(owner[j])] or fills
-            if not fills:
-                pieces[-1].length = length       # nothing to fill with: let the passage run on
+            k = min(max(k, b), b + n - 1)
+            others = song_ok.copy()
+            others[cp.song[j]] = False
+            fills = cp.candidates([k], b + n - k, others if others.any() else song_ok, k=20)[0]
+            if not len(fills):
+                piece.length = length            # nothing to fill with: let the passage run on
                 continue
-            d2, j2 = fills[0]
+            close2 = cp.aligned(k, b + n - k, fills)
+            j2 = int(fills[int(np.argmin(close2))])
             offset = max(0.0, gap_at - float(emb.times[k]))
-            pieces.append(Piece(gap_at, at + length - gap_at, int(owner[j2]), float(emb.times[j2]) + offset,
-                                self._gain(k, b + n - k, j2), d2, fill=True))
-        return ShadowPlan(int(track_id), options, pieces)
+            pieces.append(Piece(gap_at, at + length - gap_at, int(cp.owner[j2]), float(emb.times[j2]) + offset,
+                                self._gain(k, b + n - k, j2), float(close2.min()), fill=True))
+            history += list(range(j2, j2 + b + n - k))
+        plan.pieces = pieces
+        plan.__post_init__()
+        return plan
 
     def _gain(self, row: int, n: int, j: int) -> float:
-        main = self.loud[row:row + n][~self.emb.silent[row:row + n]]
-        if not len(main):
-            main = self.loud[row:row + n]
+        audible = self.corpus.audible[row:row + n]
+        main = self.loud[row:row + n][audible] if audible.any() else self.loud[row:row + n]
         return float(np.clip(main.mean() - self.loud[j:j + n].mean(), *GAIN_LIMITS))
 
 
@@ -269,11 +326,12 @@ def _ramp(n: int) -> np.ndarray:
 
 
 def render_shadow(plan: ShadowPlan, paths: Mapping[int, str], span: tuple[float, float],
-                  crossfade: float = 0.01, workers: int = 4) -> np.ndarray:
+                  crossfade: float | None = None, workers: int = 4) -> np.ndarray:
     """The shadow alone, stereo (n, 2) at SR, for song times span = (t0, t1); gains applied, not
     lowered under the main song. Each piece is decoded with half a crossfade on each side and
     faded in and out over it (equal power), so consecutive pieces cross-fade around their cut."""
     t0, t1 = span
+    crossfade = plan.crossfade if crossfade is None else crossfade
     xf = max(1, int(crossfade * SR))
     out = np.zeros((int((t1 - t0) * SR) + xf, 2), np.float32)
     pieces = [p for p in plan.pieces if p.at < t1 and p.at + p.length > t0]
@@ -298,10 +356,11 @@ def render_shadow(plan: ShadowPlan, paths: Mapping[int, str], span: tuple[float,
 
 
 def render(plan: ShadowPlan, paths: Mapping[int, str], span: tuple[float, float] | None = None,
-           level_db: float = 8.0, pan: float = 0.7, crossfade: float = 0.01) -> np.ndarray:
+           level_db: float = 8.0, pan: float = 0.7, crossfade: float | None = None) -> np.ndarray:
     """The playing song with its shadow, stereo (n, 2) at SR: the song as it is, centred; the shadow
     `level_db` under it (each piece already matched to the song's loudness), panned by `pan`
-    (−1 left … 1 right). `span` = (t0, t1) in song seconds; the whole plan's reach if None."""
+    (−1 left … 1 right). `span` = (t0, t1) in song seconds; the whole plan's reach if None.
+    `crossfade` (s) overrides the plan's."""
     if span is None:
         end = max((p.at + p.length for p in plan.pieces), default=0.0)
         span = (0.0, end)

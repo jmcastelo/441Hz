@@ -766,6 +766,20 @@ Queen); harmony matches come from many more songs. Rendering a minute takes abou
 - Stickiness 0.2 rarely continues a passage (about 1 % of blocks): the default may need raising
   once heard live.
 
+**Step 1b findings** (`matching.py`, `shadow.py`; the user's library, *Slippery People*, timbre):
+- Window search: a window is described by the means of up to 4 sub-windows (prefix sums), one table
+  per window length (lengths rounded down to 1, 2, 3, 4, 6, 8, 12, 16, 24, 32, 48, 64; 3 tables
+  cached, about 40 MB each), searched by brute force in float32. scikit-learn's brute-force search
+  kept float64 copies and large temporaries (peak 720 MB); the own search, 16 queries at a time
+  with tables built in chunks, peaks at about 410 MB including 190 MB for Python, the libraries and
+  the space. Every preset plans a whole song in under a second.
+- A strong join weight kept the shadow on one passage for good (the DJ preset stayed on one song for
+  90 s: a continuation always joins perfectly). A **longest run** (`max_run`, 32 beats; DJ 64)
+  makes the shadow move on.
+- Presets, 60 s from 0:30 (DJ 90 s): Collage 177 pieces from 77 songs; Patchwork 48 from 28; Drift
+  22 from 14 (5 continued); Sections 41 from 23 (8 continued); DJ 3 pieces of about 22 s from 3
+  songs; Drift without look back 21 from 18 (none continued).
+
 Order:
 1. Matching and offline rendering (`shadow.py`): blocks, aligned passages, pool, stickiness, no
    repeats, cut and fill; tests on synthetic songs.
