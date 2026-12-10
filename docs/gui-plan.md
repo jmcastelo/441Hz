@@ -722,9 +722,23 @@ Queen); harmony matches come from many more songs. Rendering a minute takes abou
     the block's length from its matched moment, as in the spike.
   The whole song's plan is computed in the background (a few seconds) when the shadow is turned on
   or the song, space or options change.
+- **From the walks (M16), added in step 1b**, in a matching engine shared by both (`matching.py`):
+  - **smoothness (look back)**: a candidate is scored on two things, its closeness to the main block
+    and how well it **joins the previous shadow piece** (its preceding beats against what the
+    shadow just played, older beats weighing less, as the walks' junctions), with a weight between
+    them; look back 0–8 beats is the smoothness knob. Replaces stickiness, which barely acted;
+  - **adaptive blocks**: besides every N beats and at state changes, blocks of *min*–*max* beats,
+    cut where the next match (and its join) is best within that window;
+  - **variety**: pick among the best k matches, with a seed (a different shadow each time, still
+    reproducible);
+  - **presets** (Collage, Patchwork, Drift, DJ-like, Custom), as for the walks;
+  - **crossfade in beats** as well as milliseconds, up to a beat;
+  - **window search**: matches found by a nearest-neighbour search on whole windows of beats (the
+    block's beats, and the look-back beats, stacked and weighted as one vector), not on a few probe
+    beats scored afterwards, so long blocks and long look-backs match closely.
 - **Sound**: shadow level (dB below the main song, after loudness matching; each piece follows the
   main song's loudness beat by beat), pan (default right), crossfade (from a cut with a few ms
-  against clicks, up to half a block).
+  against clicks, up to a beat).
 - **Live voice** (`gui/shadow_panel.py`): its own audio output (as the Audition decks), following the
   main player: pauses, seeks and stops with it; pieces decoded a few seconds ahead. The main song
   stays on the current player, which cannot pan, so only the shadow is panned; the two outputs are
@@ -755,6 +769,9 @@ Queen); harmony matches come from many more songs. Rendering a minute takes abou
 Order:
 1. Matching and offline rendering (`shadow.py`): blocks, aligned passages, pool, stickiness, no
    repeats, cut and fill; tests on synthetic songs.
+1b. The shared matching engine (`matching.py`): window search, junction scoring (look back), variety
+   with a seed, the best cut within a window; the shadow uses it (smoothness instead of stickiness,
+   adaptive blocks, crossfade in beats, presets); comparison renders.
 2. Live voice and the Shadow panel; transport toggle.
 3. The 3D mark, the now-playing line, Export.
 4. Docs and smoke tests.
@@ -821,11 +838,11 @@ steered through the space).
 - **Keeping it**: export a WAV; save the **recipe** (the list of pieces: small and exact); reload a
   recipe, re-roll from a chosen piece on, remove a piece; send the pieces to the Audition decks or
   make a playlist of the songs used.
-- **Engine**: shares M15's matching (aligned passages, pool, cut and fill, crossfades, offline
-  rendering). Junctions need a **search on whole windows of beats** (the look-back and look-ahead
-  beats stacked, weighted, as one vector; an index like the Across songs passage index), not the
-  neighbours of one beat scored afterwards: in the spike, long contexts (look back 8) were matched
-  loosely and sounded no smoother than look back 4. Playback is stitched audio, so it runs through
+- **Engine**: M15's shared matching engine (`matching.py`, step 1b): window search, junction
+  scoring with look back and ahead, variety with a seed, the best cut within a window, presets,
+  crossfades, offline rendering. The window search matters most here: in the spike, long contexts
+  (look back 8) were matched loosely (the neighbours of one beat, scored afterwards) and sounded no
+  smoother than look back 4. Playback is stitched audio, so it runs through
   our own mixer (as the Audition decks), which is also the step towards playing the main song
   through our mixer (left for later in M15).
 
