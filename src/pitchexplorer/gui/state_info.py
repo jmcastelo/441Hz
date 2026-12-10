@@ -139,12 +139,15 @@ class StateInfo:
 
     def change_tour(self, a: int, b: int, song: int = -1, n: int = 6, prefer: int = -1,
                     around: float = 4.0) -> list[tuple[int, float, float]]:
-        """Places where state `a` turns into `b`, from a little before the change to a little after
-        (at most `around` s each side, within the two stretches): every one in `song` if given, else
-        the one with the longest `a` stretch in each of up to n songs."""
+        """Places where state `a` turns into `b`, from `around` s before the change to `around` s
+        after it (within the song, whatever the length of the two stretches: the state after a
+        change often lasts only a beat): every one in `song` if given, else the one with the longest
+        `a` stretch in each of up to n songs."""
         def window(tid, x):
-            start, change, end = x
-            return int(tid), max(start, change - around), min(end, change + around)
+            rows = self.emb.rows(tid)
+            song_end = float(self.emb.times[rows][-1] + self.emb.durations[rows][-1])
+            change = x[1]
+            return int(tid), max(0.0, change - around), min(song_end, change + around)
 
         if song >= 0:
             return [window(song, x) for x in changes(self.emb, song, a, b)]

@@ -946,7 +946,11 @@ def test_state_stretches_and_tours(project):
         i = int(np.searchsorted(times, change))
         assert states[i] == b and states[i - 1] == a
     windows = info.change_tour(a, b, song=tid)
-    assert len(windows) == len(found) and all(x[1] < x[2] and x[2] - x[1] <= 8.0 + 1e-6 for x in windows)
+    song_end = float(times[-1] + durations[-1])
+    assert len(windows) == len(found)
+    for (_, start, end), (_, change, _) in zip(windows, found):
+        # the change is heard with time around it, whatever the length of the stretches
+        assert start == pytest.approx(max(0.0, change - 4.0)) and end == pytest.approx(min(song_end, change + 4.0))
     # across songs: at most one excerpt per song, each the song's longest stretch of the state
     s = int(info.order[0])
     tour = info.state_tour(s)

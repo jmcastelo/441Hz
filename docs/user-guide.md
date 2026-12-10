@@ -629,7 +629,7 @@ The line under the maps says what is playing (excerpt *n* of *m*, the song, wher
 |---|---|
 | a usage cell | every stretch of that state in that song, in order (blips under a second left out) |
 | a state's name or colour | its longest stretch in each of the six songs that use it most (the focused song first): does it sound the same everywhere? |
-| a transition cell | places where one state turns into the other, from up to 4 s before the change to 4 s after: every one in the focused song, or one per song for the whole selection |
+| a transition cell | places where one state turns into the other, from 4 s before the change to 4 s after: every one in the focused song, or one per song for the whole selection |
 
 - **Shift+click** sends examples from up to six songs to the [Audition](#audition) decks instead.
 - **Hover** anything for a description of the states involved.
