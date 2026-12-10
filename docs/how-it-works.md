@@ -234,8 +234,10 @@ UMAP axis, or a scalar measure.
   and MAD are used instead of mean and standard deviation so a few outliers cannot squash the
   picture.
 
-**Smoothing** of trajectories is a moving average of the display coordinates over a window of
-segments (default 8). **Speed** colour is the distance moved from one segment to the next in the
+Trajectories are **not smoothed**: an average of several segments is a point no real sound
+occupies, it cuts corners, and it turns a jump between sections into a slide. (Smoothing in the full
+space first would not help: for components and measures the projection is linear, so the result is
+the same; UMAP would only place the averaged points near real ones, arbitrarily.) **Speed** colour is the distance moved from one segment to the next in the
 full space, all its components (not just the three shown); its peaks mark changes of section.
 **Similar sounds** are the 150 cloud points nearest to the playing segment, again in the full
 space (Euclidean distance).

@@ -22,7 +22,6 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QHBoxLayout, QLabel, QMenu,
 from sklearn.neighbors import NearestNeighbors
 
 from ..analysis.meters import format_value
-from ..analysis.similarity import smooth as smooth_traj
 from ..embedding.axes import AxisSource, describe, display_coords, values
 from ..embedding.measures import MEASURES, SCALARS
 from .colorbar import ColorBar
@@ -184,9 +183,6 @@ class SpaceView(QWidget):
         for w in (self.lines, self.others, self.window):
             row2.addWidget(w)
         self._show_line_options()
-        self.smooth = QSpinBox(prefix="Smoothing: ", minimum=1, maximum=64, value=8)
-        self.smooth.setToolTip("Moving average over this many segments")
-        self.smooth.valueChanged.connect(self._rebuild)
         self.cloud_check = QCheckBox("Cloud", checked=True)
         self.cloud_check.toggled.connect(self._rebuild_cloud)
         self.cloud_size = QSpinBox(suffix=" pts", minimum=1000, maximum=5_000_000, singleStep=10_000, value=30_000)
@@ -207,7 +203,7 @@ class SpaceView(QWidget):
         self.similar_check.toggled.connect(lambda _on: self._update_similar(force=True))
         self.follow = QCheckBox("Follow playhead")
         self.follow.setToolTip("Keep the camera centred on the playhead while playing")
-        for w in (self.smooth, self.cloud_check, self.cloud_size, self.cloud_from, self.hide_silence, self.similar_check,
+        for w in (self.cloud_check, self.cloud_size, self.cloud_from, self.hide_silence, self.similar_check,
                   self.follow):
             row2.addWidget(w)
         # Legend and render time: a status line under the canvas.
@@ -533,7 +529,7 @@ class SpaceView(QWidget):
             self._ranges[mode] = (float(lo), float(hi) if hi > lo else float(lo) + 1e-6)
         return self._ranges[mode]
 
-    def _segment_colors(self, rows: slice | np.ndarray, smooth: int = 1) -> np.ndarray | None:
+    def _segment_colors(self, rows: slice | np.ndarray) -> np.ndarray | None:
         """(n, 4) colours of the given rows for the current mode, None for per-track modes."""
         emb, mode = self.emb, self._mode()
         if mode == "state":
@@ -548,8 +544,6 @@ class SpaceView(QWidget):
             return None
         lo, hi = self._range(mode, v)
         x = v[rows].astype(np.float64)
-        if smooth > 1:
-            x = smooth_traj(x[:, None], smooth)[:, 0]
         cmap = self._plasma if mode == "speed" else self._viridis
         out = cmap.map(np.clip((x - lo) / (hi - lo), 0, 1), mode="float").astype(np.float32)
         out[emb.silent[rows]] = SILENT_RGBA
@@ -688,10 +682,11 @@ class SpaceView(QWidget):
         return ids
 
     def _trajectory(self, tid: int) -> np.ndarray:
-        """Smoothed display coordinates (n, 3) of a track; silent segments NaN if hidden."""
+        """Display coordinates (n, 3) of a track, one point per segment as analysed (not smoothed, so
+        the path only passes through real sounds); silent segments NaN if hidden."""
         if tid not in self._traj_cache:
             rows = self.emb.rows(tid)
-            x = smooth_traj(self._xyz[rows], self.smooth.value()).astype(np.float32)
+            x = self._xyz[rows].astype(np.float32)   # a copy: silent rows become NaN below
             if self.hide_silence.isChecked():
                 x[self.emb.silent[rows]] = np.nan  # NaN breaks the line
             self._traj_cache[tid] = x
@@ -905,7 +900,7 @@ class SpaceView(QWidget):
             if mode == "time":
                 colors = self._viridis.map(np.linspace(0, 1, len(x)), mode="float").astype(np.float32)
             else:
-                colors = self._segment_colors(rows, smooth=self.smooth.value() if mode != "state" else 1)
+                colors = self._segment_colors(rows)
                 if colors is None:
                     colors = np.tile(np.float32(_rgba(base)), (len(x), 1))
             finite = np.flatnonzero(np.isfinite(x[:, 0]))

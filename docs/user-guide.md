@@ -195,8 +195,8 @@ for *Sound state*; it also shows how long the view takes to draw.
 
 ### Paths, cloud and highlights
 
-- **Smoothing** averages the paths over this many segments (default 8), so the shape of a song
-  shows through beat-to-beat jitter.
+- Paths go through every segment as analysed, not averaged: each point is a real moment of the
+  song. To read a busy path, use **Lines: around playhead** (below) rather than smoothing.
 - **Cloud** draws a sample of the selection's non-silent segments (default 30,000 points, set
   beside it) as a faint background. **Cloud: all songs / checked songs / Artist: … / Album: …** restricts it.
 - **Hide silence** breaks paths where the song is silent.
