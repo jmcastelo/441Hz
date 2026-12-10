@@ -333,7 +333,11 @@ standardised by the selection: (value − mean) / standard deviation over its no
 shown over ±3. The state lamp shows the stored per-beat state of the segment under the playhead
 (and its probability for Gaussian-mixture and hidden-Markov states). The circle-of-fifths arrow is
 the weighted mean of the twelve unit vectors placed on the circle, weighted by the chroma; its
-length is 0 for a flat chroma and 1 for a single pitch class. Meter motion: values approach a
+length is 0 for a flat chroma and 1 for a single pitch class. The octave modes read the per-frame
+pitch energy, mapped linearly from 36 dB below the song's loudest semitones (its 99.5th
+percentile) to them, or the notes through a square root, divided by the song's 99.5th percentile;
+the register is the per-frame Register measure; the bass is the lowest semitone at least 0.3 of
+the strongest (scaled) note, shown only while there are notes. Meter motion: values approach a
 rising target with a time constant of 10 ms and a falling one with 300 ms (250 ms for harmony;
 components take 50 ms away from zero and 150 ms back); peaks are held for a second (0.6 s for
 harmony; components have none), then fall.

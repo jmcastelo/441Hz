@@ -386,8 +386,8 @@ meters. They read the same per-frame analysis as Timelines, so they appear about
 song starts ("Analysing … frame by frame" meanwhile). When paused they hold the values at the
 playhead, so clicking around in a paused song shows each moment.
 
-- **Levels**: the eight single measures (loudness, brightness, noisiness, rhythmic activity and
-  their variations). Each bar shows a **percentile of the selection**: half-way means a typical
+- **Levels**: the ten single measures (loudness, brightness, noisiness, rhythmic activity and
+  their variations, register as a note name and pitch spread in semitones). Each bar shows a **percentile of the selection**: half-way means a typical
   moment, near the end louder (brighter, …) than nine moments in ten, so measures with different
   units compare at a glance. The real value is on the right; ticks mark 10, 50 and 90 % and, when
   the panel is tall enough, are labelled with the real values there. Bars rise fast and fall in
@@ -398,7 +398,16 @@ playhead, so clicking around in a paused song shows each moment.
   (C to B) or as a **Circle of fifths** (C at the top, then G, D, A… clockwise; neighbouring keys
   are neighbours on the circle and share similar colours). On the circle, the arrow points to the
   tonal centre of what sounds and grows the clearer it is; it shrinks when every pitch class
-  sounds alike (noise, drums).
+  sounds alike (noise, drums). Two more modes show every semitone from C1 to B7, octave by octave,
+  so you see not only which notes but how high: **Octaves: grid** (pitch classes across, octaves
+  up) and **Octaves: spiral** (C at the top, then C♯, D… clockwise, one turn per octave, the low
+  octaves inside). The menu beside the mode picks **Notes** (the notes estimated from the sound,
+  overtones explained away) or **Energy** (the level of each semitone, overtones included: a low
+  note also lights its octave, fifth and so on above it). Both are scaled to the song, so its
+  loudest notes are full. The colours are those of the circle of fifths, stronger the louder the
+  note. The **register** (mean pitch of the notes) is a dashed line across the grid, named on the
+  right, or a diamond on the spiral; the **bass**, the lowest note at least a third as strong as
+  the strongest, is outlined.
 - **Space**: a lamp with the current **sound state** (its colour as in the 3D view, its number
   and description, how sure the state model is, and how common the state is), and centre-zero
   meters for the first components of the current space (choose how many beside the title). Zero

@@ -3,10 +3,13 @@
 All values come from the per-frame analysis of the playing song (`features.frames`), so they are the
 same measures, in the same units, as everywhere else in the program:
 
-- the eight scalar measures, each placed as a *percentile of the selection* (from the per-beat values
+- the ten scalar measures, each placed as a *percentile of the selection* (from the per-beat values
   stored with the space: 50 % = typical), with the real value for the scale;
 - the mel spectrum (64 bands, dB on a fixed absolute scale, so songs compare);
 - the chroma (12 pitch classes, 0–1 per frame);
+- pitch over octaves (84 semitones, C1–B7): energy and notes, each scaled 0–1 for the song (energy
+  over the top `PITCH_RANGE_DB` dB, notes through a square root), with the register and the lowest
+  strong note (the bass);
 - the coordinates in a space (its fitted model applied to the frames), in units of the selection's
   spread along each component (0 = the selection's average sound).
 
@@ -22,10 +25,12 @@ import numpy as np
 from ..embedding.measures import MEASURES, SCALARS, measure_values, space_matrix
 from ..embedding.model import Embedding
 from ..features.frames import FrameFeatures
-from ..features.pitch import note_name
+from ..features.pitch import MIDI_LOW, has_notes, note_name
 
 SPECTRUM_DB = (-60.0, 30.0)     # analyser scale: power in dB, absolute reference (as stored)
 WINDOW = 0.06                   # seconds of frames averaged at each reading
+PITCH_RANGE_DB = 36.0           # energy per semitone: the song's loudest semitones down to this many dB below
+BASS_LEVEL = 0.3                # the bass is the lowest note at least this share of the strongest (scaled) note
 # Circle of fifths, as pitch-class numbers (C = 0).
 FIFTHS = [0, 7, 2, 9, 4, 11, 6, 1, 8, 3, 10, 5]
 
@@ -98,6 +103,10 @@ class Reading:
     spectrum: np.ndarray      # (n_mels,) dB
     chroma: np.ndarray        # (12,) 0..1
     coords: np.ndarray | None  # (k,) raw coordinates in the space, or None
+    energy: np.ndarray | None = None   # (84,) energy per semitone C1–B7, 0..1 for the song
+    notes: np.ndarray | None = None    # (84,) note estimates C1–B7, 0..1 for the song
+    register: float = float("nan")    # mean pitch of the notes (MIDI)
+    bass: int = -1                     # lowest strong note (MIDI), -1 if none
 
 
 class SongMeters:
@@ -108,6 +117,16 @@ class SongMeters:
         self.scalars = np.column_stack([measure_values(frames, s)[:, 0] for s in SCALARS])
         self.spectrum = frames["mel"]
         self.chroma = frames["chroma"]
+        self.energy = self.notes = None
+        self.register = np.full(frames.n_frames, np.nan, np.float32)
+        if "notes" in frames.groups:
+            db = frames["pitch"]
+            top = float(np.percentile(db, 99.5))
+            self.energy = np.clip((db - (top - PITCH_RANGE_DB)) / PITCH_RANGE_DB, 0, 1).astype(np.float32)
+            n = np.sqrt(np.maximum(frames["notes"], 0))
+            self.notes = np.clip(n / max(float(np.percentile(n, 99.5)), 1e-9), 0, 1).astype(np.float32)
+            self.register = measure_values(frames, "register")[:, 0]
+            self._has_notes = has_notes(frames["notes"])
         self.coords = None
         if model is not None:
             x = np.nan_to_num(space_matrix(frames, model.measures))
@@ -124,7 +143,19 @@ class SongMeters:
         return Reading(scalars=self.scalars[sl].mean(axis=0),
                        spectrum=self.spectrum[sl].mean(axis=0),
                        chroma=self.chroma[sl].mean(axis=0),
-                       coords=None if self.coords is None else self.coords[sl].mean(axis=0))
+                       coords=None if self.coords is None else self.coords[sl].mean(axis=0),
+                       **self._pitch_at(sl))
+
+    def _pitch_at(self, sl: slice) -> dict:
+        if self.notes is None:
+            return {}
+        notes = self.notes[sl].mean(axis=0)
+        sounding = self._has_notes[sl].any()
+        bass = -1
+        if sounding and notes.max() > 0:
+            bass = MIDI_LOW + int(np.argmax(notes >= BASS_LEVEL * notes.max()))
+        return {"energy": self.energy[sl].mean(axis=0), "notes": notes, "bass": bass,
+                "register": float(self.register[sl].mean()) if sounding else float("nan")}
 
 
 def spectrum_level(db: np.ndarray) -> np.ndarray:

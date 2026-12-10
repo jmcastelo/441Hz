@@ -661,6 +661,19 @@ and meters. Every song is analysed again (feature version 3).
 - A song's last beat can be long (the final chord ringing out, 4.9 s in *Tiger Rag*): its bass and
   notes are real, not a fade-out artefact.
 
+**Step 4 findings**:
+- The Harmony meter's modes: *Bars*, *Circle of fifths*, *Octaves: grid*, *Octaves: spiral*; a
+  second menu (shown only for the octave modes) picks *Notes* or *Energy*. Ballistics switch
+  between 12 and 84 values on their own (a new shape resets them).
+- Scaling per song: notes through a square root over their 99.5th percentile; energy linear over
+  the top 36 dB (50 dB lit nearly every semitone at once: overtones and reverberation fill the
+  grid). Cells and dots take the circle-of-fifths hue, more saturated and opaque the stronger the
+  note: the pastel colours of the wheel alone were too faint against a light background.
+- Marks: the register (dashed line with its name on the grid, a diamond on the spiral) and the bass,
+  the lowest note at least 0.3 of the strongest (outlined). In *Tiger Rag* at 40 s: bass E2,
+  register E♭3. Register and pitch spread had already joined the Levels meter in step 2, as scalar
+  measures.
+
 Order:
 1. Analysis: `features/pitch.py`, the `pitch` and `notes` groups, feature version 3, per-frame
    groups; tests on synthetic tones (a harmonic A2 gives A2, not A3 or E4); the chroma choice.
@@ -678,6 +691,10 @@ Left for later, from the milestones above:
 - Tempo matching (time-stretching) on the Audition decks, for mixing songs of different tempi.
 - Moving the 3D views onto `Scene3D`, as the Map's 3D layout uses.
 - Melody pitch (`pyin`) as an optional extra measure group.
+- Timelines, *one track, several songs*: offer the image tracks too (spectrogram, harmony,
+  timbre, spectral shape, pitch energy, notes, pitch, bass), not only curves and states; e.g. a
+  small image per song, stacked, on the same time axis (seconds, % or aligned). Today
+  `_draw_rows` stacks one value per song and time, so images need their own layout.
 
 ## Decided
 - Within-segment standard deviation of the scalar measures: stored (feature version 2).

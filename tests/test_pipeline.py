@@ -734,6 +734,13 @@ def test_meter_readings(project):
     assert 0 <= spectrum_level(r.spectrum).min() and spectrum_level(r.spectrum).max() <= 1
     # Readings past either end stay inside the song.
     assert np.isfinite(m.at(-5).scalars).all() and np.isfinite(m.at(ff.duration + 5).scalars).all()
+    # Pitch over octaves: "mixed" plays A3, then A5, then E4 (8 s each).
+    for t, note in ((4.0, 57), (12.0, 81), (20.0, 64)):
+        r = m.at(t)
+        assert r.energy.shape == r.notes.shape == (84,)
+        assert 0 <= r.notes.min() and r.notes.max() <= 1 and 0 <= r.energy.min() and r.energy.max() <= 1
+        assert 24 + int(np.argmax(r.notes)) == note and r.bass == note
+        assert abs(r.register - note) < 1
 
 
 def test_meter_ballistics_and_chroma_wheel():

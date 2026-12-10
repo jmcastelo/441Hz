@@ -1,9 +1,10 @@
 """Meters: the measures of the playing song at the playing instant, like an amplifier's VU meters.
 
-- Levels: the eight scalar measures as percentiles of the selection (50 % = typical), with real
+- Levels: the ten scalar measures as percentiles of the selection (50 % = typical), with real
   values on the scale; fast rise, slow fall, peak-hold marks.
 - Spectrum: 64 mel bands in dB.
-- Harmony: 12 pitch-class bars, or a wheel on the circle of fifths.
+- Harmony: 12 pitch-class bars, a wheel on the circle of fifths, or pitch over octaves (C1–B7) as a
+  grid (pitch class × octave) or a spiral, showing energy or notes, with the register and the bass.
 - Space: centre-zero meters for the first components of the current space (0 = the selection's
   average sound) and a lamp with the current sound state.
 
@@ -25,6 +26,7 @@ from ..analysis.meters import (FIFTHS, SPECTRUM_DB, Ballistics, LibraryScale, So
                                format_value, short_label, spectrum_level)
 from ..analysis.timeline import PITCH_CLASSES
 from ..embedding.measures import SCALARS
+from ..features.pitch import MIDI_LOW, N_NOTES, N_OCTAVES, note_name
 from .space_view import state_palette
 from .state import AppState
 
@@ -178,28 +180,155 @@ class SpectrumMeter(_Meter):
 
 
 class HarmonyMeter(_Meter):
-    """The 12 pitch classes: as bars (C to B), or as a wheel on the circle of fifths whose arrow
-    points at the tonal centre of what sounds (short when every pitch class sounds alike)."""
+    """Pitch, in one of four modes:
+    - "bars": the 12 pitch classes, C to B;
+    - "wheel": the 12 on the circle of fifths, with an arrow at the tonal centre of what sounds
+      (short when every pitch class sounds alike);
+    - "grid": the 84 semitones C1–B7, pitch classes across and octaves up;
+    - "spiral": the 84 on a chromatic spiral, C at the top, clockwise, the low octaves inside.
+    The octave modes show energy or notes (whichever the panel feeds), and mark the register (a line
+    across the grid, a diamond on the spiral) and the bass, the lowest strong note (outlined)."""
+
+    TIPS = {
+        "bars": "Strength of each pitch class (chroma, 1 = the strongest at this moment).",
+        "wheel": "Pitch classes on the circle of fifths (C at the top, clockwise G, D, …); the arrow "
+                 "points at the tonal centre of what sounds and grows the clearer it is.",
+        "grid": "Every semitone from C1 to B7: pitch classes across, octaves up (scaled to the song). "
+                "The dashed line is the register (mean pitch of the notes); the outlined cell is the "
+                "bass (the lowest strong note).",
+        "spiral": "Every semitone from C1 to B7 on a spiral: C at the top, clockwise C♯, D, …, one turn "
+                  "per octave, the low octaves inside (scaled to the song). The diamond is the "
+                  "register (mean pitch of the notes); the ring is the bass (the lowest strong note).",
+    }
+    HEIGHTS = {"bars": 110, "wheel": 190, "grid": 170, "spiral": 230}
 
     def __init__(self, parent=None):
         super().__init__(parent)
         self.ball = Ballistics(12, fall=0.25, hold=0.6)
-        self.wheel = False
-        self.setMinimumHeight(110)
+        self.mode = "bars"
+        self.register = float("nan")      # MIDI, for the octave modes
+        self.bass = -1
+        self.set_mode("bars")
+
+    @property
+    def wheel(self) -> bool:
+        return self.mode == "wheel"
 
     def set_wheel(self, on: bool) -> None:
-        self.wheel = on
-        self.setMinimumHeight(190 if on else 110)
-        self.setToolTip("Pitch classes on the circle of fifths (C at the top, clockwise G, D, …); the arrow "
-                        "points at the tonal centre of what sounds and grows the clearer it is." if on else
-                        "Strength of each pitch class (chroma, 1 = the strongest at this moment).")
+        self.set_mode("wheel" if on else "bars")
+
+    def set_mode(self, mode: str) -> None:
+        self.mode = mode if mode in self.TIPS else "bars"
+        self.setMinimumHeight(self.HEIGHTS[self.mode])
+        self.setToolTip(self.TIPS[self.mode])
         self.update()
+
+    @property
+    def octaves(self) -> bool:
+        return self.mode in ("grid", "spiral")
 
     def paintEvent(self, _event) -> None:  # noqa: N802
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        (self._paint_wheel if self.wheel else self._paint_bars)(p)
+        if self.octaves and len(self.ball.value) != N_NOTES:
+            p.end()             # the first reading has not arrived yet
+            return
+        {"bars": self._paint_bars, "wheel": self._paint_wheel, "grid": self._paint_grid,
+         "spiral": self._paint_spiral}[self.mode](p)
         p.end()
+
+    def _note_color(self, k: int, v: float) -> QColor:
+        """The note's pitch-class colour (as on the circle of fifths), stronger and more saturated the
+        louder it is, so that a few strong notes stand out from many faint ones on any background."""
+        v = float(np.clip(v, 0, 1))
+        hue = (FIFTHS.index((MIDI_LOW + k) % 12) / 12.0) % 1.0
+        c = QColor.fromHsvF(hue, 0.3 + 0.65 * v, 0.95 - 0.15 * v)
+        c.setAlphaF(0.05 + 0.95 * v ** 0.8)
+        return c
+
+    def _paint_grid(self, p: QPainter) -> None:
+        text = self.palette().color(QPalette.ColorRole.WindowText)
+        small = _small_font(self, 0.85)
+        p.setFont(small)
+        left, bottom, right = 26.0, 16.0, 34.0
+        area = QRectF(left, 4, max(10.0, self.width() - left - right), max(10.0, self.height() - bottom - 6))
+        cw, ch = area.width() / 12, area.height() / N_OCTAVES
+        values = np.clip(self.ball.value, 0, 1)
+        for k in range(N_NOTES):
+            o, pc = divmod(k, 12)
+            cell = QRectF(area.left() + pc * cw + 1, area.bottom() - (o + 1) * ch + 1, cw - 2, ch - 2)
+            p.fillRect(cell, _track_bg(self))
+            p.fillRect(cell, self._note_color(k, float(values[k])))
+        p.setPen(text)
+        for pc in range(12):
+            p.drawText(QRectF(area.left() + pc * cw, area.bottom() + 2, cw, bottom), Qt.AlignmentFlag.AlignCenter,
+                       PITCH_CLASSES[pc])
+        for o in range(N_OCTAVES):
+            p.drawText(QRectF(0, area.bottom() - (o + 1) * ch, left - 4, ch),
+                       Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter, f"C{o + 1}")
+        if self.bass >= 0:
+            o, pc = divmod(self.bass - MIDI_LOW, 12)
+            p.setPen(QPen(text, 2))
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            p.drawRect(QRectF(area.left() + pc * cw + 1, area.bottom() - (o + 1) * ch + 1, cw - 2, ch - 2))
+        if np.isfinite(self.register):
+            y = area.bottom() - (self.register - MIDI_LOW + 0.5) / 12 * ch
+            if area.top() <= y <= area.bottom():
+                pen = QPen(text, 1.5, Qt.PenStyle.DashLine)
+                p.setPen(pen)
+                p.drawLine(QPointF(area.left(), y), QPointF(area.right(), y))
+                p.setPen(text)
+                p.drawText(QRectF(area.right() + 3, y - 8, right - 3, 16),
+                           Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, note_name(self.register))
+
+    def _paint_spiral(self, p: QPainter) -> None:
+        text = self.palette().color(QPalette.ColorRole.WindowText)
+        p.setFont(_small_font(self, 0.85))
+        cx, cy = self.width() / 2, self.height() / 2
+        outer = max(20.0, min(self.width(), self.height()) / 2 - 18)
+        inner = outer * 0.16
+
+        def at(k: float, r_shift: float = 0.0) -> QPointF:
+            """Position of semitone k (0 = C1, fractional allowed) on the spiral."""
+            a = math.radians(-90 + 30 * k)
+            r = inner + (outer - inner) * k / (N_NOTES - 1) + r_shift
+            return QPointF(cx + r * math.cos(a), cy + r * math.sin(a))
+
+        path = QPolygonF([at(k / 4) for k in range(4 * (N_NOTES - 1) + 1)])
+        p.setPen(QPen(_track_bg(self), 1))
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.drawPolyline(path)
+        values = np.clip(self.ball.value, 0, 1)
+        gap = (outer - inner) / N_OCTAVES          # distance between turns
+        for k in range(N_NOTES):
+            v = float(values[k])
+            size = gap * (0.12 + 0.36 * v)
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(self._note_color(k, v))
+            p.drawEllipse(at(k), size, size)
+        p.setPen(text)
+        for pc in range(12):
+            a = math.radians(-90 + 30 * pc)
+            c = QPointF(cx + (outer + 11) * math.cos(a), cy + (outer + 11) * math.sin(a))
+            p.drawText(QRectF(c.x() - 14, c.y() - 8, 28, 16), Qt.AlignmentFlag.AlignCenter, PITCH_CLASSES[pc])
+        dim = _dim(self)
+        p.setPen(dim)
+        for o in (1, 3, 5):                       # C2, C4, C6 just inside their dots, on the C ray
+            c = at(12 * o, -gap * 0.5)
+            p.drawText(QRectF(c.x() + 3, c.y() - 8, 26, 16), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
+                       f"C{o + 1}")
+        if self.bass >= 0:
+            p.setPen(QPen(text, 1.8))
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            r = gap * 0.5
+            p.drawEllipse(at(self.bass - MIDI_LOW), r, r)
+        if np.isfinite(self.register):
+            c = at(float(np.clip(self.register - MIDI_LOW, 0, N_NOTES - 1)))
+            d = 5.0
+            p.setPen(QPen(QColor("#121216"), 1))
+            p.setBrush(text)
+            p.drawPolygon(QPolygonF([QPointF(c.x(), c.y() - d), QPointF(c.x() + d, c.y()),
+                                     QPointF(c.x(), c.y() + d), QPointF(c.x() - d, c.y())]))
 
     def _paint_bars(self, p: QPainter) -> None:
         small = _small_font(self, 0.9)
@@ -375,7 +504,17 @@ class MetersPanel(QWidget):
         self.harmony_mode = QComboBox()
         self.harmony_mode.addItem("Bars", "bars")
         self.harmony_mode.addItem("Circle of fifths", "wheel")
-        self.harmony_mode.setToolTip("How the Harmony meter shows the 12 pitch classes")
+        self.harmony_mode.addItem("Octaves: grid", "grid")
+        self.harmony_mode.addItem("Octaves: spiral", "spiral")
+        self.harmony_mode.setToolTip("How the Harmony meter shows pitch: the 12 pitch classes as bars or on the "
+                                     "circle of fifths, or every semitone from C1 to B7 as a grid or a spiral")
+        self.pitch_source = QComboBox()
+        self.pitch_source.addItem("Energy", "energy")
+        self.pitch_source.addItem("Notes", "notes")
+        self.pitch_source.setToolTip("Energy: the level of each semitone, overtones included.\n"
+                                     "Notes: the notes estimated from it (overtones explained away).")
+        self.pitch_source.setCurrentIndex(max(0, self.pitch_source.findData(
+            settings.value("meters/pitch_source", "notes"))))
         self.n_comp = QSpinBox(minimum=1, maximum=8, prefix="PC1–", suffix="")
         self.n_comp.setToolTip("Components of the current space shown")
         self.n_comp.setValue(int(settings.value("meters/components", 4)))
@@ -386,10 +525,11 @@ class MetersPanel(QWidget):
         self.levels = LevelsMeter()
         self.spectrum = SpectrumMeter(cfg.n_mels, cfg.fmin, cfg.fmax)
         self.harmony = HarmonyMeter()
-        self.harmony.set_wheel(mode == "wheel")
+        self.harmony.set_mode(mode)
+        self.pitch_source.setVisible(self.harmony.octaves)
         self.space = SpaceMeter()
         self._sections = [_section("Levels", self.levels), _section("Spectrum", self.spectrum),
-                          _section("Harmony", self.harmony, self.harmony_mode),
+                          _section("Harmony", self.harmony, self.pitch_source, self.harmony_mode),
                           _section("Space", self.space, self.n_comp)]
         self._columns = 0
 
@@ -412,6 +552,7 @@ class MetersPanel(QWidget):
         self.timer.timeout.connect(self._tick)
 
         self.harmony_mode.currentIndexChanged.connect(self._on_harmony_mode)
+        self.pitch_source.currentIndexChanged.connect(self._on_pitch_source)
         self.n_comp.valueChanged.connect(self._on_n_comp)
         state.currentTrackChanged.connect(self._refresh)
         state.embeddingChanged.connect(self._on_embedding)
@@ -452,7 +593,13 @@ class MetersPanel(QWidget):
     def _on_harmony_mode(self) -> None:
         mode = self.harmony_mode.currentData()
         QSettings().setValue("meters/harmony", mode)
-        self.harmony.set_wheel(mode == "wheel")
+        self.harmony.set_mode(mode)
+        self.pitch_source.setVisible(self.harmony.octaves)
+        self._wake()
+
+    def _on_pitch_source(self) -> None:
+        QSettings().setValue("meters/pitch_source", self.pitch_source.currentData())
+        self._wake()
 
     def _on_n_comp(self, n: int) -> None:
         QSettings().setValue("meters/components", n)
@@ -551,8 +698,9 @@ class MetersPanel(QWidget):
         if self._meters is None:
             self.levels.raw[:] = np.nan
             self.space.raw = np.zeros(n_comp)
-            return (np.zeros(len(SCALARS)), np.zeros(len(self.spectrum.ball.value)), np.zeros(12),
-                    np.zeros(n_comp))
+            self.harmony.register, self.harmony.bass = float("nan"), -1
+            return (np.zeros(len(SCALARS)), np.zeros(len(self.spectrum.ball.value)),
+                    np.zeros(N_NOTES if self.harmony.octaves else 12), np.zeros(n_comp))
         r = self._meters.at(t)
         self.levels.raw = r.scalars
         scale = self._scale
@@ -566,7 +714,16 @@ class MetersPanel(QWidget):
         else:
             self.space.raw = np.zeros(n_comp)
         self._update_lamp(t)
-        return np.nan_to_num(levels), spectrum_level(r.spectrum), np.clip(r.chroma, 0, 1), comps
+        pitch = np.clip(r.chroma, 0, 1)
+        self.harmony.register, self.harmony.bass = float("nan"), -1
+        if self.harmony.octaves:
+            octave_values = r.notes if self.pitch_source.currentData() == "notes" else r.energy
+            if octave_values is not None:
+                pitch = octave_values
+                self.harmony.register, self.harmony.bass = r.register, r.bass
+            else:
+                pitch = np.zeros(N_NOTES)
+        return np.nan_to_num(levels), spectrum_level(r.spectrum), pitch, comps
 
     def _update_lamp(self, t: float) -> None:
         tid, emb = self.state.current_track, self.state.embedding
