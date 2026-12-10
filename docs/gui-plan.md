@@ -989,6 +989,27 @@ DJ 90 s):
   Drift 14 / 14 (median 9 beats); Wander 28 / 26; DJ 4 / 6 in 90 s (median 46 / 30 beats).
   Median junction distance of Drift 1.14 / 0.94 (the spike's look back 4: 1.21); in timbre 0.27.
 
+**Step 2 as built** (stretch):
+- Listening spike (scratchpad `walk/m16/stretch/`): a Drift walk and a Collage stretched to the
+  starting song's beat, and a Patchwork shadow stretched to its blocks, by librosa's phase vocoder,
+  ffmpeg's `atempo`, ffmpeg's `rubberband` filter and the Rubber Band program's finer engine (R3).
+  By ear: librosa not too bad; atempo smears (fast volume modulations). The project is to stay
+  portable: ffmpeg's `rubberband` filter is missing from many builds and the Rubber Band program is
+  a separate install, so **librosa**, already a dependency. A Rubber Band binding with wheels for
+  the three systems exists (`pylibrb`), a possible optional extra later; its licence (GPLv2, the
+  project's is GPLv3-or-later) and engine would need checking first.
+- `Piece.source_length`: how long a piece lasts in its own song when stretched to `length`.
+  `piece_audio` decodes it at its own length (margins scaled) and stretches it (`shadow.stretch`;
+  by the intended ratio, so a song ending sooner is not stretched more); the live voice, renders
+  and Export all get it. About 46 ms for a 2.3 s piece: the live voice keeps up easily.
+- Shadow: a third fit, **Stretch**: each block's matched beats stretched to its length, no fills;
+  beyond 2× either way the passage plays free (`MAX_STRETCH`).
+- Walks: `tempo` *free* (default) or *stretch*, to `beat` (set, or the starting song's median
+  beat), the ratio folded by factors of 2 into [1/√2, √2] (`fold`): stretch ratios 0.74–1.35 in a
+  Drift walk from *Here Comes Your Man*. The crossfade in beats follows the common beat.
+- librosa's numba code warns of a cast on numpy 2.5 (the result is finite) and of a repeated
+  compilation when threads call it together the first time; both are filtered in `stretch`.
+
 Momentum, anchor and journeys come last: they steer a walk that must first sound right; each is
 small once steps 1–4 exist. Compatibility from other spaces (key, tempo, loudness) stays under
 "later".

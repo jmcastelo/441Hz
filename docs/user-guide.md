@@ -546,7 +546,10 @@ scored on how close it is and how well it **joins** what the shadow has just pla
 **Fit**: songs have different tempos, so a matched passage rarely lasts exactly as long as its
 block. **Cut and fill** (default) plays only the matched beats, cut at the block's end if longer;
 if shorter, the rest of the block is filled by the best match for those beats. **Free** plays the
-block's length from the matched moment, running over the passage's own beats. **Crossfade**
+block's length from the matched moment, running over the passage's own beats. **Stretch** plays
+the matched beats stretched or squeezed to the block's length, pitch kept, so the shadow keeps the
+song's beat (a passage needing more than twice or half its length plays free). Stretching blurs
+drum hits a little. **Crossfade**
 between pieces, in milliseconds (a few against clicks) or in beats of the playing song.
 
 **Sound**: each piece is brought to the loudness of the moment it shadows. **Balance**: in the

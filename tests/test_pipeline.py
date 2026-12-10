@@ -1364,3 +1364,57 @@ def test_walk(project):
     end = plan.pieces[-1].at + plan.pieces[-1].length
     audio = render_shadow(plan, paths, (0.0, end))
     assert abs(len(audio) / SR - end) < 0.01 and np.isfinite(audio).all() and np.abs(audio).max() > 0.01
+
+
+def test_stretch(project):
+    """Stretching keeps the pitch and gives exact lengths; the shadow's Stretch fit fills every block
+    with one passage; stretched walks keep a common beat."""
+    from pitchexplorer.audition import SR
+    from pitchexplorer.shadow import (MAX_STRETCH, Piece, ShadowMatcher, ShadowOptions, piece_audio,
+                                      render_shadow, stretch)
+    from pitchexplorer.walk import Walker, WalkOptions, fold
+
+    # A 440 Hz tone, 1.5 times longer: same pitch, exact length.
+    t = np.arange(SR) / SR
+    tone = np.stack([np.sin(2 * np.pi * 440 * t)] * 2, axis=1).astype(np.float32)
+    y = stretch(tone, int(1.5 * SR))
+    assert y.shape == (int(1.5 * SR), 2) and np.isfinite(y).all()
+    spec = np.abs(np.fft.rfft(y[SR // 4:SR, 0]))
+    assert abs(np.argmax(spec) * SR / (3 * SR // 4) - 440) < 5
+
+    emb = project.load_embedding("all")
+    ids = ids_by_label(project, emb)
+    tracks = project.tracks()
+    paths = {t: tracks[t].path for t in tracks}
+    path = tracks[ids["low"]].path
+    # A stretched piece plays its length (margins included), where it is placed.
+    p = Piece(at=10.0, length=2.0, track_id=ids["low"], start=4.0, gain_db=0.0, distance=0.0, source_length=1.4)
+    start, x = piece_audio(p, path, 0.04)
+    assert abs(len(x) - round(2.04 * SR)) <= 1 and start == round(9.98 * SR)
+    plain = piece_audio(Piece(10.0, 2.0, ids["low"], 4.0, 0.0, 0.0), path, 0.04)[1]
+    assert abs(len(plain) - len(x)) <= 1
+
+    # Shadow, Stretch: one passage per block (no fills), each stretched within the limits.
+    plan = ShadowMatcher(emb, tracks).plan(ids["mixed"], ShadowOptions(every=4, fit="stretch", look_back=0))
+    assert plan.pieces and not any(q.fill for q in plan.pieces)
+    stretched = [q for q in plan.pieces if q.source_length > 0]
+    assert stretched and all(1 / MAX_STRETCH <= q.source_length / q.length <= MAX_STRETCH for q in stretched)
+    audio = render_shadow(plan, paths, (0.0, 8.0))
+    assert audio.shape == (8 * SR, 2) and np.isfinite(audio).all() and np.abs(audio).max() > 0.01
+
+    # Walks, Stretch: every piece's beats at the common beat (folded by factors of 2).
+    assert fold(1.0) == 1.0 and fold(2.0) == 1.0 and abs(fold(1.6) - 0.8) < 1e-12 and fold(0.3) == 0.3 * 4
+    low = emb.rows(ids["low"])
+    beat = 0.5
+    walk = Walker(emb, tracks).walk(low.start, WalkOptions(tempo="stretch", beat=beat, no_repeat=2), seconds=12.0)
+    for q in walk.pieces:
+        per_beat = q.length / q.beats
+        assert 2 ** -0.5 - 1e-9 <= per_beat / beat <= 2 ** 0.5 + 1e-9
+        assert abs(np.log2(per_beat / beat) - round(np.log2(per_beat / beat))) < 1e-6   # a power of 2 of it
+    t = 0.0
+    for q in walk.pieces:
+        assert abs(q.at - t) < 1e-6
+        t += q.length
+    end = walk.pieces[-1].at + walk.pieces[-1].length
+    audio = render_shadow(walk, paths, (0.0, end))
+    assert abs(len(audio) / SR - end) < 0.01 and np.isfinite(audio).all()

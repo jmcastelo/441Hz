@@ -37,7 +37,7 @@ PREFETCH_MS = 250
 REPLAN_MS = 300                # options settle this long before a new plan
 CUSTOM = "Custom"
 BLOCK_LABELS = {"every": "Every N beats", "states": "At state changes", "adaptive": "Adaptive"}
-FIT_LABELS = {"cut_fill": "Cut and fill", "free": "Free"}
+FIT_LABELS = {"cut_fill": "Cut and fill", "free": "Free", "stretch": "Stretch"}
 PRESET_TIPS = {
     "Collage": "A new song every beat, among the 3 best: a choppy collage, a sound of its own",
     "Patchwork": "A new song every 4 beats, slightly smoothed",
@@ -154,7 +154,8 @@ class ShadowPanel(QWidget):
             self.fit.addItem(label, key)
         self.fit.setToolTip("Cut and fill: a passage plays only its matched beats (cut at the block's end; "
                             "a shorter one is followed by the best match for the rest). Free: it plays "
-                            "the block's length from the matched moment")
+                            "the block's length from the matched moment. Stretch: its matched beats are "
+                            "stretched to the block's length (pitch kept), so the shadow keeps the song's beat")
         self.crossfade = QDoubleSpinBox()
         self.crossfade.setToolTip("Crossfade between pieces")
         self.crossfade_unit = QComboBox()

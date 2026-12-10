@@ -610,7 +610,11 @@ to exp(−(score − best) / 0.1), from a random generator seeded with the *seed
 **Fit.** The matched passage spans its own beats, which may be longer or shorter than the block's.
 *Cut and fill*: if longer, it is cut at the block's end; if shorter by at least 60 ms, the rest of
 the block is matched again (the main beats it covers, against passages of other songs) and filled
-with the best. *Free*: the passage plays for the block's length from its start.
+with the best. *Free*: the passage plays for the block's length from its start. *Stretch*: the matched beats
+are time-stretched to the block's length (librosa's phase vocoder, pitch kept), if that takes no
+more than doubling or halving them; otherwise the passage plays free. A stretched piece is
+decoded at its own length, crossfade margins included, and stretched as a whole (about 50 ms for a
+2-second piece).
 
 **Gain.** Each piece is brought to the loudness of the main block (the mean of the stored per-beat
 loudness over its audible beats, minus the passage's), within −24…+12 dB.

@@ -29,7 +29,8 @@ Then:
 - **fit**: *cut and fill* plays only a passage's matched beats, cut at the block's end if they are
   longer; if they are shorter, the gap is filled by the best match for the main beats it covers
   (gaps under `MIN_FILL` let the passage run on instead); *free* plays the block's length from the
-  matched moment.
+  matched moment; *stretch* time-stretches the matched beats to the block's length, pitch kept, so
+  the shadow keeps the song's beat (beyond `MAX_STRETCH` either way, the passage plays free).
 
 Each piece's gain brings its stored loudness to the main block's (`gain_db`); playback then puts it a
 set number of dB under the main song, crossfading pieces over `crossfade` seconds (or beats of the
@@ -45,6 +46,7 @@ from __future__ import annotations
 import bisect
 import re
 import threading
+import warnings
 from collections.abc import Callable, Iterable, Mapping
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
@@ -63,7 +65,8 @@ BALANCE_DB = 30.0      # dB the balance control turns the quieter voice down at 
 CANDIDATES = 100       # passages scored per block
 GAIN_LIMITS = (-24.0, 12.0)   # dB, a piece's loudness correction
 BLOCKS = ("every", "states", "adaptive")
-FITS = ("cut_fill", "free")
+FITS = ("cut_fill", "free", "stretch")
+MAX_STRETCH = 2.0      # a piece is never sped up or slowed down by more than this (it plays free)
 
 
 @dataclass(frozen=True)
@@ -78,7 +81,7 @@ class ShadowOptions:
     seed: int = 0
     no_repeat: int = 4           # a song is not picked again within this many blocks
     max_run: int = 32            # beats one passage may be continued before the shadow must move on
-    fit: str = "cut_fill"        # "cut_fill" or "free"
+    fit: str = "cut_fill"        # "cut_fill", "free" or "stretch"
     exclude_artist: bool = False  # leave out the playing song's artist
     crossfade: float = 0.02      # s between pieces
     crossfade_beats: float = 0.0  # if > 0: that many of the playing song's beats instead
@@ -105,6 +108,7 @@ class Piece:
     join: float = 0.0    # junction distance to what was played before it
     fill: bool = False   # fills the gap left by a shorter passage
     continued: bool = False   # continues the previous passage
+    source_length: float = 0.0   # s it lasts in its own song, if stretched to `length` (0: not stretched)
 
 
 @dataclass
@@ -303,6 +307,10 @@ class ShadowMatcher:
             piece = Piece(at, length, int(cp.owner[j]), float(emb.times[j]), self._gain(b, n, j),
                           float(close[i]), float(joins[i]), continued=continued)
             pieces.append(piece)
+            if options.fit == "stretch":
+                if 1 / MAX_STRETCH <= matched / length <= MAX_STRETCH and abs(matched - length) > 1e-3:
+                    piece.source_length = matched
+                continue
             if options.fit == "free" or matched >= length - MIN_FILL:
                 continue
             piece.length = matched
@@ -338,14 +346,36 @@ def _ramp(n: int) -> np.ndarray:
     return np.sqrt(np.linspace(0.0, 1.0, n, dtype=np.float32))[:, None]   # equal-power
 
 
+def stretch(x: np.ndarray, n: int) -> np.ndarray:
+    """Stereo audio (m, 2) made n frames long, pitch kept (librosa's phase vocoder)."""
+    import librosa
+
+    if len(x) < 2 or n <= 0:
+        return np.zeros((max(n, 0), 2), np.float32)
+    with warnings.catch_warnings():
+        # librosa's numba phasor warns of a cast on numpy 2.5 (the result is finite), and numba of a
+        # repeated compilation when threads first call it together: both harmless.
+        warnings.filterwarnings("ignore", "invalid value encountered in cast", RuntimeWarning)
+        warnings.filterwarnings("ignore", ".*Compilation requested for previously compiled")
+        y = librosa.effects.time_stretch(np.ascontiguousarray(x.T), rate=len(x) / n).T
+    y = np.nan_to_num(y.astype(np.float32, copy=False))
+    return y[:n] if len(y) >= n else np.concatenate([y, np.zeros((n - len(y), 2), np.float32)])
+
+
 def piece_audio(p: Piece, path: str, crossfade: float) -> tuple[int, np.ndarray]:
     """A piece's sound, float32 stereo at SR, gain applied, decoded with half a crossfade on each
     side and faded in and out over it (equal power); and the sample of the playing song's time at
-    which it starts."""
+    which it starts. A stretched piece (`source_length`) is decoded at its own length, margins
+    included, and stretched to `length`."""
     xf = max(1, int(crossfade * SR))
-    lead = min(crossfade / 2, p.start)
-    x = decode_excerpt(path, p.start - lead, p.length + lead + crossfade / 2)
-    x = x.astype(np.float32) / 32768 * np.float32(10 ** (p.gain_db / 20))
+    k = p.source_length / p.length if p.source_length > 0 and p.length > 0 else 1.0
+    lead = min(crossfade / 2, p.start / k)
+    total = p.length + lead + crossfade / 2              # what it plays, margins included
+    x = decode_excerpt(path, p.start - lead * k, total * k)
+    x = x.astype(np.float32) / 32768
+    if k != 1.0:                                         # (by the ratio: the song may end sooner)
+        x = stretch(x, min(int(round(total * SR)), int(round(len(x) / k))))
+    x *= np.float32(10 ** (p.gain_db / 20))
     m = min(xf, len(x) // 2)
     if m:
         x[:m] *= _ramp(m)

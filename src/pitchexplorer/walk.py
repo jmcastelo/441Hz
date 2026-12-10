@@ -21,6 +21,10 @@ only where it joins well (as long as its song lasts, for at most `CARRY_LIMIT` w
 threshold calibrates itself on the walk: jumps judged after other jumps (the look back then spans
 several songs) score worse than any sample of jumps taken from songs as they are.
 
+**Tempo**: beats at their own lengths (*free*), or every piece *stretched* (pitch kept) so its
+beats last the walk's beat (set, or the starting song's), the ratio folded by factors of 2 into
+[1/√2, √2] (`fold`): a song felt at double or half the tempo keeps its feel.
+
 **Guard rails**: no beat played twice; a song is not jumped to within the last `no_repeat` pieces
 (the song playing counts, so with `no_repeat` the walk never jumps within it: repeats of a chorus
 would join too well); the pool; optionally never within the same song (nor to another version); at a song's end, before silence or before a beat
@@ -45,6 +49,7 @@ from .matching import DECAY, Corpus, pick
 from .shadow import Piece, ShadowPlan, _meta
 
 PIECES = ("fixed", "adaptive")
+TEMPOS = ("free", "stretch")
 GAIN_LIMITS = (-12.0, 12.0)   # dB, a piece's loudness correction towards the start's
 CANDIDATES = 60               # candidates scored per cut
 HISTORY = 64                  # beats played kept for the look back
@@ -68,6 +73,8 @@ class WalkOptions:
     other_songs: bool = False    # never jump within the same song
     crossfade: float = 0.04      # s at each jump
     crossfade_beats: float = 0.0  # if > 0: that many of the starting song's beats instead
+    tempo: str = "free"          # "free": beats at their own lengths; "stretch": to a common beat
+    beat: float = 0.0            # stretch: the common beat (s); 0 = the starting song's
 
 
 PRESETS: dict[str, WalkOptions] = {
@@ -83,6 +90,16 @@ PRESETS: dict[str, WalkOptions] = {
 class WalkPiece(Piece):
     row: int = -1        # its first beat (a row of the space)
     beats: int = 0
+
+
+def fold(ratio: float) -> float:
+    """A tempo ratio folded by factors of 2 into [1/√2, √2]: a song felt at double or half the
+    tempo is not stretched twice as much."""
+    while ratio > 2 ** 0.5:
+        ratio /= 2
+    while ratio < 2 ** -0.5:
+        ratio *= 2
+    return ratio
 
 
 def _weights(n: int) -> np.ndarray:
@@ -103,6 +120,8 @@ class Walker:
         """A walk from the beat at `row` (the next audible one if it is silent)."""
         if options.pieces not in PIECES:
             raise ValueError(f"unknown pieces '{options.pieces}'")
+        if options.tempo not in TEMPOS:
+            raise ValueError(f"unknown tempo '{options.tempo}'")
         return Walk(self, int(row), options)
 
     def walk(self, row: int, options: WalkOptions = WalkOptions(), seconds: float = 60.0) -> ShadowPlan:
@@ -184,9 +203,11 @@ class Walk:
         song = emb.rows(tid)
         audible = [r for r in range(row, song.stop) if cp.audible[r]][:REF_BEATS]
         self.ref_loudness = float(walker.loud[audible].mean()) if audible else 0.0
+        start_beat = float(np.median(emb.durations[song]))
+        self.beat = options.beat if options.beat > 0 else start_beat     # stretch: every beat this long
         crossfade = options.crossfade
         if options.crossfade_beats > 0:
-            crossfade = options.crossfade_beats * float(np.median(emb.durations[song]))
+            crossfade = options.crossfade_beats * (self.beat if options.tempo == "stretch" else start_beat)
         self.plan = ShadowPlan(tid, options, crossfade=crossfade)
         self.recent.append(int(cp.song[row]))   # the song playing counts as recent: no jump within it
         self.time = 0.0
@@ -293,8 +314,13 @@ class Walk:
         length = float(emb.times[q] + emb.durations[q]) - start
         audible = rows[cp.audible[rows]]
         gain = float(np.clip(self.ref_loudness - w.loud[audible].mean(), *GAIN_LIMITS)) if len(audible) else 0.0
+        source = 0.0
+        if o.tempo == "stretch":                      # to the common beat, the ratio folded
+            r = fold(self.beat * len(rows) / length)
+            if abs(r - 1) > 1e-3:
+                source, length = length, length * r
         piece = WalkPiece(at, length, int(cp.owner[s]), start, gain, self.next_score, self.next_score,
-                          row=int(s), beats=len(rows))
+                          source_length=source, row=int(s), beats=len(rows))
         self.time += length
         # Where to next.
         if len(cands):
