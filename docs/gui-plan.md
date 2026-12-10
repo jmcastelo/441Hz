@@ -755,21 +755,47 @@ steered through the space).
   Instead, at each beat the walk either carries on in its song or jumps to a beat of another song
   that is similar to **what would have come next** (the current song's next beat; better, its next
   few beats against the candidate's, as aligned passages), so a jump sounds like a continuation.
-- **Rules** (how the next piece is picked):
-  - *greedy*: always the best junction (deterministic; prone to loops);
-  - *random among the best k*, with a temperature, and a **seed** so a good walk can be replayed;
-  - *carry on, then jump*: stay at least N beats in a song, jump only where a junction is good
-    enough (fewer, better joins: closer to a DJ than to a collage);
-  - a single **wander** setting from "mostly stays in the song" to "jumps every beat".
-- **Guard rails**: no beat played twice; a song not reused within the last N pieces; the pool (the
-  selection, checked songs, an artist or an album; optionally other songs only); no dead ends
-  (silence, noise: Queen's 22-minute "noise2" was a close match in the M15 spike); a junction
-  threshold, below which the walk carries on instead of jumping.
-- **Tempo**: beats from songs at different tempi make an uneven pulse; pieces can be **stretched to
-  a common beat length** (pitch kept), the walk's own tempo, set or taken from the starting song.
-  More important here than for the shadow voice: the collage is the music.
-- **Similarity by space**: junctions judged in one space (e.g. timbre, or all), with optional
-  compatibility from others: key (harmony), tempo, loudness.
+- **Junctions**: a candidate beat is scored on both sides of the cut, as a weighted mean of
+  distances in the space:
+  - **look ahead** (1, 2 or 4 beats): what would have come next against the candidate and its
+    following beats;
+  - **look back** (0, 1, 2, 4 or 8 beats): what was just played against the beats before the
+    candidate in its own song;
+  - each beat further from the cut weighs 0.75 of the previous one. Look back is the **smoothness**
+    knob: longer is smoother but less varied (fewer candidates, more similar songs).
+- **Piece length**:
+  - *fixed*: a jump every 1, 2, 4 or 8 beats, whatever the junction;
+  - *adaptive*: a piece lasts between *min* and *max* beats and is cut at the **best junction within
+    that window** (looked over in advance). Waiting for the first junction that passes a threshold
+    was worse: with strict settings nothing passed and every jump was forced at *max*. A threshold
+    ("only the best X % of junctions") can still limit jumps to good ones.
+- **Variety**: pick among the best k candidates (k = 1 is deterministic), with a **seed** so a good
+  walk can be replayed. Greedy and random among the best few sounded alike in the spike, so they
+  are one setting.
+- **Crossfade** at jumps: from a few milliseconds to a beat (equal-power).
+- **Presets** (and *Custom*):
+
+  | Preset | Piece length | Look back / ahead | Crossfade |
+  |---|---|---|---|
+  | **Collage** | fixed 1 beat | 0 / 1 | 8 ms |
+  | **Patchwork** | fixed 4 beats | 0 / 2 | 20 ms |
+  | **Drift** | adaptive 4–16 | 4 / 2 | 40 ms |
+  | **Wander** | adaptive 2–8 | 1 / 2 | 40 ms |
+  | **DJ** | adaptive 16–64 | 8 / 4 | 1 beat |
+
+  each with a space (the toolbar's by default; e.g. timbre to "stay with the sound").
+- **Momentum** (later option): prefer candidates that keep the walk moving in the direction it has
+  been heading in the space, so it travels rather than jitters.
+- **Anchor** (later option): pull the walk back towards the starting song or a chosen region (a
+  song, a state, a point in the 3D view), with a strength, so it does not drift away for good.
+- **Guard rails**: no beat played twice; a song not reused within the last N pieces (6 in the
+  spike); the pool (the selection, checked songs, an artist or an album; optionally other songs
+  only); no dead ends: candidates need their look-back and look-ahead beats audible in their own
+  song, and at a song's end or before silence the walk jumps.
+- **Tempo**: beats at their own lengths (*free*, the default: preferred by ear), or **stretched to a
+  common beat length** (pitch kept), the walk's tempo set or taken from the starting song.
+- **Similarity by space**: junctions judged in one space, with optional compatibility from others
+  later: key (harmony), tempo, loudness.
 - **Start**: the playing moment, a beat, a sound state, or a click on an empty spot of the 3D view
   (its nearest beat).
 - **Journeys**: walk *from song A to song B*: a shortest-path search over good junctions builds a
@@ -781,11 +807,24 @@ steered through the space).
   recipe, re-roll from a chosen piece on, remove a piece; send the pieces to the Audition decks or
   make a playlist of the songs used.
 - **Engine**: shares M15's matching (aligned passages, pool, cut and fill, crossfades, offline
-  rendering). Playback is stitched audio, so it runs through our own mixer (as the Audition decks),
-  which is also the step towards playing the main song through our mixer (left for later in M15).
+  rendering). Junctions need a **search on whole windows of beats** (the look-back and look-ahead
+  beats stacked, weighted, as one vector; an index like the Across songs passage index), not the
+  neighbours of one beat scored afterwards: in the spike, long contexts (look back 8) were matched
+  loosely and sounded no smoother than look back 4. Playback is stitched audio, so it runs through
+  our own mixer (as the Audition decks), which is also the step towards playing the main song
+  through our mixer (left for later in M15).
 
-Before planning steps: an offline spike, 60 s walks from one starting beat with the three rules,
-each with and without stretching to a common beat length, rendered to WAV with their recipes.
+**Spikes** (scratchpad `walk/`; the user's library, 316 songs, "all" space; 60 s walks, recipes
+beside the WAVs):
+- From *Slippery People*: jumping every beat (greedy, or random among the best 5) makes a collage
+  of about 125 pieces from about 90 songs, interesting in itself; "carry on, then jump" made 4
+  jumps, close to continuations but not seamless. Free beats were preferred to stretched ones
+  (stretching short beats smears them); both are interesting.
+- From *Here Comes Your Man*: fixed 1, 2 and 4 beats go from chopped to phrases; adaptive walks
+  judged on both sides of the cut with a 40 ms crossfade join better. Look back: 2 starts sounding
+  smoother, **4 is smoother and the most fun**, 8 not much smoother than 4 (the loose search
+  above). Cutting at the best junction within the window sounded better than the first good
+  enough one. DJ walks (pieces of about 45–64 beats, a 1-beat crossfade) work like DJ moves.
 
 ## Open
 
