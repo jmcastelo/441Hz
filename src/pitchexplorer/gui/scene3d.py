@@ -8,6 +8,7 @@
   in canvas pixels; `project(points)` gives points' canvas pixels, to test which fall inside.
 - Camera presets: `home(radius)`, `look_along(axis)`; `save_image`; `close()` stops the draw scheduler
   (call it before the widget is deleted).
+- Text: `set_labels([Label, ...])`, painted by Qt over each frame (`labels3d.py`).
 """
 
 from __future__ import annotations
@@ -16,7 +17,9 @@ import numpy as np
 import pygfx as gfx
 from PySide6.QtCore import QRectF, Signal
 from PySide6.QtWidgets import QVBoxLayout, QWidget
-from rendercanvas.qt import QRenderWidget
+
+from .labels3d import Label, LabelCanvas, image_with_labels
+from .labels3d import project as project_points
 
 BACKGROUND = "#121216"
 
@@ -39,7 +42,7 @@ class Scene3D(QWidget):
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.canvas = QRenderWidget(self, update_mode="ondemand", vsync=True)
+        self.canvas = LabelCanvas(self, update_mode="ondemand", vsync=True)
         self.renderer = gfx.WgpuRenderer(self.canvas)
         self.scene = gfx.Scene()
         self.scene.add(gfx.Background.from_color(BACKGROUND))
@@ -47,6 +50,7 @@ class Scene3D(QWidget):
         self.camera.world.reference_up = (0, 0, 1)
         self.camera.local.position = (3.2, -3.6, 2.4)
         self.camera.look_at((0, 0, 0))
+        self.canvas.camera = self.camera
         self.controller = orbit_controller(self.camera, self.renderer, (0, 0, 0))
 
         # Overlay in screen pixels (origin bottom-left) for the picking rectangle.
@@ -97,21 +101,15 @@ class Scene3D(QWidget):
     def project(self, points: np.ndarray) -> np.ndarray:
         """(n, 3) world points → (n, 2) canvas pixels (logical, origin top-left); NaN behind the camera."""
         w, h = self.canvas.get_logical_size()
-        pts = np.asarray(points, dtype=float).reshape(-1, 3)
-        hom = np.hstack([pts, np.ones((len(pts), 1))]) @ np.asarray(self.camera.camera_matrix).T
-        with np.errstate(divide="ignore", invalid="ignore"):
-            ndc = hom[:, :2] / hom[:, 3:4]
-        out = np.column_stack([(ndc[:, 0] + 1) / 2 * w, (1 - ndc[:, 1]) / 2 * h])
-        out[hom[:, 3] <= 0] = np.nan
-        return out
+        return project_points(self.camera, points, w, h)
+
+    def set_labels(self, labels: list[Label]) -> None:
+        """The text shown with the scene (replaces the previous labels)."""
+        self.canvas.set_labels(labels)
 
     def save_image(self, path: str) -> bool:
-        from PySide6.QtGui import QImage
-
         self._draw()
-        rgba = np.ascontiguousarray(self.renderer.snapshot()[:, :, :4])
-        h, w = rgba.shape[:2]
-        return QImage(rgba.data, w, h, 4 * w, QImage.Format.Format_RGBA8888).copy().save(path)
+        return image_with_labels(self.canvas, self.renderer.snapshot()[:, :, :4]).save(path)
 
     def close_canvas(self) -> None:
         """Stop the draw scheduler; call before the widget is deleted."""

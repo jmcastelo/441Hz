@@ -19,7 +19,6 @@ from PySide6.QtCore import QSettings, Signal
 from PySide6.QtGui import QAction, QColor, QCursor, QFont
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QHBoxLayout, QLabel, QMenu, QSpinBox, QToolButton, QToolTip,
                                QVBoxLayout, QWidget)
-from rendercanvas.qt import QRenderWidget
 from sklearn.neighbors import NearestNeighbors
 
 from ..analysis.meters import format_value
@@ -28,6 +27,7 @@ from ..embedding.axes import AxisSource, describe, display_coords, values
 from ..embedding.measures import MEASURES, SCALARS
 from .colorbar import ColorBar
 from .flow_layout import FlowLayout, pair
+from .labels3d import Label, LabelCanvas, image_with_labels
 from .scene3d import orbit_controller
 from .state import AppState
 
@@ -177,7 +177,7 @@ class SpaceView(QWidget):
         status.addWidget(self.fps)
 
         # --- 3D scene ---
-        self.canvas = QRenderWidget(self, update_mode="ondemand", vsync=True)
+        self.canvas = LabelCanvas(self, update_mode="ondemand", vsync=True)
         self.renderer = gfx.WgpuRenderer(self.canvas)
         self.scene = gfx.Scene()
         self.scene.add(gfx.Background.from_color(BACKGROUND))
@@ -185,6 +185,7 @@ class SpaceView(QWidget):
         self.camera.world.reference_up = (0, 0, 1)  # Z points up
         self.camera.local.position = HOME           # before the controller: it needs a non-zero distance
         self.camera.look_at((0, 0, 0))
+        self.canvas.camera = self.camera            # the axis captions are painted by the canvas
         self.controller = orbit_controller(self.camera, self.renderer, (0, 0, 0))
 
         self.axes = gfx.Group()
@@ -693,6 +694,7 @@ class SpaceView(QWidget):
 
     def _rebuild_axes(self) -> None:
         self.axes.clear()
+        captions = []
         length = 4.0
         mixed = len({s.space for s in self._sources if s.kind in ("pc", "umap")}) > 1 or \
             any(s.kind in ("measure", "time") for s in self._sources)
@@ -701,10 +703,8 @@ class SpaceView(QWidget):
             end[i] = length
             self.axes.add(gfx.Line(gfx.Geometry(positions=np.array([-end, end])),
                                    gfx.LineMaterial(thickness=1, color=(0.5, 0.5, 0.55, 0.6))))
-            label = gfx.Text(text=_caption(src, mixed), font_size=14, screen_space=True, anchor="bottom-left",
-                             material=gfx.TextMaterial(color="#aaaab4"))
-            label.local.position = end * 1.05
-            self.axes.add(label)
+            captions.append(Label(tuple(float(v) for v in end * 1.05), _caption(src, mixed), "#aaaab4", 14))
+        self.canvas.set_labels(captions)
         self._redraw()
 
     def _rebuild_cloud(self, *_):
@@ -841,12 +841,8 @@ class SpaceView(QWidget):
 
     def save_image(self, path: str) -> bool:
         """Save what the 3D view shows (at its current size) as an image file."""
-        from PySide6.QtGui import QImage
-
         self.renderer.render(self.scene, self.camera)
-        rgba = np.ascontiguousarray(self.renderer.snapshot()[:, :, :4])
-        h, w = rgba.shape[:2]
-        return QImage(rgba.data, w, h, 4 * w, QImage.Format.Format_RGBA8888).copy().save(path)
+        return image_with_labels(self.canvas, self.renderer.snapshot()[:, :, :4]).save(path)
 
     def _rebuild_tracks(self) -> None:
         self.tracks.clear()

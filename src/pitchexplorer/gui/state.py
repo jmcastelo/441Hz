@@ -27,6 +27,7 @@ class AppState(QObject):
     deckRequested = Signal(object, bool)   # ([DeckSpec, ...], replace the board): put songs on decks
     decksChanged = Signal(object)          # [(track_id, seconds, sounding), ...]: where the decks are
     newSelectionRequested = Signal()       # make a hand-made selection of the checked songs (asks for a name)
+    libraryChanged = Signal()              # a job changed the library (songs, tags, analyses): reload
 
     def __init__(self, project: Project):
         super().__init__()

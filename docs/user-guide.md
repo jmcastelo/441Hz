@@ -529,7 +529,9 @@ An outline follows its most unusual songs: one odd song stretches its group's ou
 or by any **measure**, with a colour bar.
 
 Songs checked in the Songs list are drawn larger and the others dimmed; the focused song has a
-white ring and its name, the playing song a yellow triangle; **Names** shows every song's name.
+white ring and its name, the playing song a yellow triangle; **Names** shows the songs' names,
+as many as fit without overlapping (the checked songs' names first; zoom in or turn the view to
+see more).
 
 ### Using the map
 

@@ -7,7 +7,8 @@
   Opus, M4A/AAC, WMA, AIFF. Without ffmpeg, only the formats libsndfile reads (WAV, FLAC, Ogg,
   AIFF) can be analysed.
 - **A GPU with Vulkan, Metal or Direct3D 12**, for the 3D view (it uses wgpu through pygfx). Any
-  graphics card from the last ten years will do, including integrated ones.
+  graphics card from the last ten years will do, including integrated ones. Without a Vulkan
+  driver, wgpu falls back to OpenGL, which also works.
 - Disk space for the analysis: roughly 0.4 MB per song (see [Where data is kept](#where-data-is-kept)).
 
 It has been developed and tested on Linux (KDE Plasma, Wayland). Nothing in it is Linux-specific,

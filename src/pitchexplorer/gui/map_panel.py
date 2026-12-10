@@ -35,6 +35,7 @@ from ..analysis.states import state_histograms
 from ..embedding.measures import SCALARS
 from .colorbar import ColorBar
 from .flow_layout import FlowLayout, pair
+from .labels3d import Label, _Prepared, paint_labels
 from .layout import str_list
 from .plot_names import label_rows
 from .plot_style import frame, limit
@@ -118,6 +119,41 @@ class _StayOpenMenu(QMenu):
         super().mouseReleaseEvent(event)
 
 
+class _NameLayer(pg.GraphicsObject):
+    """Song names in the 2D map, painted in screen pixels over the plot: those that would overlap a
+    name painted before them (focused, then checked songs first) are left out."""
+
+    def __init__(self):
+        super().__init__()
+        self._prepared = _Prepared([])
+        self.setZValue(20)
+
+    def set_labels(self, labels: list[Label]) -> None:
+        self._prepared = _Prepared(labels)
+        self.update()
+
+    def boundingRect(self):  # noqa: N802 - Qt API
+        r = self.viewRect()
+        return r if r is not None else QRectF()
+
+    def viewRangeChanged(self):  # noqa: N802 - pyqtgraph API
+        self.prepareGeometryChange()
+        self.update()
+
+    def paint(self, painter, *_args):
+        prep = self._prepared
+        if not len(prep.labels):
+            return
+        t = painter.transform()                              # data → device pixels
+        x, y = prep.pos[:, 0], prep.pos[:, 1]
+        screen = np.column_stack([t.m11() * x + t.m21() * y + t.dx(), t.m12() * x + t.m22() * y + t.dy()])
+        device = painter.device()
+        painter.save()
+        painter.resetTransform()
+        paint_labels(painter, prep, screen, device.width(), device.height())
+        painter.restore()
+
+
 class MapPanel(QWidget):
     def __init__(self, state: AppState, jobs, key: str = "map", parent=None):
         super().__init__(parent)
@@ -199,7 +235,10 @@ class MapPanel(QWidget):
         self.ranges = check("Ranges", "ranges", False, "Each song's 10th to 90th percentile of the measures on "
                                                        "the axes: short = steady, long = it travels")
         self.medians = check("Medians", "medians", True, "Lines at the selection's medians")
-        self.names = check("Names", "names", False, "Every song's name (the focused song is always named)")
+        self.names = check("Names", "names", False, "Songs' names, as many as fit without overlapping (the "
+                                                    "focused song is always named, checked songs first)")
+        self.names.toggled.disconnect()
+        self.names.toggled.connect(lambda on: (QSettings().setValue(f"{self.key}/names", on), self._draw_names()))
         self.drops = check("Drop lines", "drops", False, "3D: a line from each song down to the floor, so height "
                                                         "and place on the floor read separately")
         self.view_buttons = []
@@ -253,15 +292,16 @@ class MapPanel(QWidget):
         self.arrow_heads = pg.ScatterPlotItem(size=5, brush=pg.mkBrush("#e0b060"), pen=None)
         self.median_lines = [pg.InfiniteLine(angle=a, pen=pg.mkPen("#666670", style=Qt.PenStyle.DashLine))
                              for a in (90, 0)]
+        self.name_layer = _NameLayer()
         for item in (self.whiskers, *self.median_lines, self.arrow_lines, self.arrow_heads, self.scatter, self.ring,
                      self.playing):
             p.addItem(item)
+        p.addItem(self.name_layer, ignoreBounds=True)
         self.hulls: list = []                  # outline items and their labels
         self.groups: dict[str, list[int]] = {}
         self.group_colors: dict[str, QColor] = {}
         self.outlined: set[str] = set()
         self.arrow_labels: list[pg.TextItem] = []
-        self.name_labels: list[pg.TextItem] = []
         self._small = QFont()
         self._small.setPointSizeF(8)
 
@@ -354,15 +394,17 @@ class MapPanel(QWidget):
 
         state.selectionChanged.connect(self._on_selection)
         state.embeddingChanged.connect(self._on_embedding)
+        state.libraryChanged.connect(self._on_selection)     # tags (groups) and summaries may have changed
         state.shownChanged.connect(self._restyle)
-        state.focusChanged.connect(self._restyle)
-        state.currentTrackChanged.connect(self._restyle)
+        state.focusChanged.connect(self._on_focus)
+        state.currentTrackChanged.connect(self._draw_marks)
         self._update_persp_text()
         self._on_layout(save=False)
 
     # --- data ---------------------------------------------------------------------------
 
-    def _on_selection(self, _sel: int) -> None:
+    def _on_selection(self, *_args) -> None:
+        """Another selection, or a changed library: summaries and groups are taken again."""
         self.profiles = None
         self._invalidate()
 
@@ -552,14 +594,16 @@ class MapPanel(QWidget):
                 self.status.setText(f"This map shows {100 * shown:.0f} % of how these {len(self.ids)} songs differ "
                                     f"({100 * other:.0f} % with {'two' if self._dims() == 3 else 'three'} axes). "
                                     f"Nearby songs sound alike in: {self._items_text()}.")
-        self._restyle()
+        if self._dims() == 3 and self.scene3d is not None:
+            self._compute_xyz()
+            self._build3d()
+        self._restyle()             # colours, outlines, names (2D, 3D or the matrix)
+        self._draw_marks()
+        self._update_nearest()
         self._fit(tips, keep_view)
         self._place_arrow_labels()
         if self._dims() == 3 and self.scene3d is not None and not keep_view:
             self._home3d()
-        if self._dims() == 0:
-            self._draw_matrix()
-        self._update_nearest()
         QTimer.singleShot(0, self._place_arrow_labels)     # again once the view has its final geometry
 
     def _items_text(self) -> str:
@@ -632,7 +676,8 @@ class MapPanel(QWidget):
         texts.clear()
 
     def _restyle(self, *_args) -> None:
-        """Colours, sizes, the focused ring, the playing marker and names."""
+        """Colours and sizes of the songs (colour mode, groups, checked songs) and what depends on them:
+        outlines, names, the matrix strip, the 3D points."""
         if self.profiles is None or len(self.pos) != len(self.ids):
             return
         ok = np.isfinite(self.pos).all(axis=1)
@@ -655,32 +700,69 @@ class MapPanel(QWidget):
                 sizes.append(8)
                 pens.append(None)
         idx = np.flatnonzero(ok)
-        self.scatter.setData(x=self.pos[ok, 0], y=self.pos[ok, 1], data=idx, brush=[brushes[i] for i in idx],
-                             size=[sizes[i] for i in idx], pen=[pens[i] for i in idx])
-        self._draw_hulls()
         self._colors_now = (colors, shown, plain)
-        self._update_nearest()
-        if self._dims() == 0:
+        if self._dims() == 2:
+            self.scatter.setData(x=self.pos[ok, 0], y=self.pos[ok, 1], data=idx, brush=[brushes[i] for i in idx],
+                                 size=[sizes[i] for i in idx], pen=[pens[i] for i in idx])
+            self._draw_hulls()
+        elif self._dims() == 3:
+            self._style3d()
+            self._hulls3d()
+        else:
             self._draw_matrix()
-        if self._dims() == 3 and self.scene3d is not None and self.map is not None:
-            self._compute_xyz()
-            self._build3d()
+        self._draw_names()
+
+    def _on_focus(self, *_args) -> None:
+        """The focused song changed: its ring and name, its groups' outlines, the nearest songs."""
+        if self.profiles is None or len(self.pos) != len(self.ids):
+            return
+        if self._dims() == 2:
+            self._draw_hulls()
+        elif self._dims() == 3:
+            self._hulls3d()
+        self._draw_marks()
+        self._draw_names()
+        self._update_nearest()
+
+    def _draw_marks(self, *_args) -> None:
+        """The ring on the focused song and the triangle on the playing one."""
+        if self.profiles is None or len(self.pos) != len(self.ids):
+            return
+        if self._dims() == 3:
+            self._marks3d()
+            return
+        ok = np.isfinite(self.pos).all(axis=1)
         for item, tid in ((self.ring, self.state.focus), (self.playing, self.state.current_track)):
             i = self._row(tid)
             if i >= 0 and ok[i]:
                 item.setData(x=[self.pos[i, 0]], y=[self.pos[i, 1]])
             else:
                 item.setData(x=[], y=[])
-        self._clear_texts(self.name_labels)
-        named = idx if self.names.isChecked() else [i for i in [self._row(self.state.focus)] if i >= 0 and ok[i]]
-        for i in named:
-            focused = int(self.ids[i]) == self.state.focus
-            label = pg.TextItem(self._short(int(self.ids[i])), color="#ffffff" if focused else "#9a9aa8",
-                                anchor=(0.0, 1.0))
-            label.setFont(self._small)
-            label.setPos(*self.pos[i])
-            self.plot.addItem(label)
-            self.name_labels.append(label)
+
+    def _name_labels(self, pos: np.ndarray, ok: np.ndarray, size: float) -> list[Label]:
+        """Names to show: the focused song's always; with Names ticked, every song's, checked ones first
+        (all optional: only those that fit without overlapping are painted)."""
+        focus = self._row(self.state.focus)
+        rows = np.flatnonzero(ok) if self.names.isChecked() else [r for r in [focus] if r >= 0 and ok[r]]
+        shown = set(self.state.shown)
+        labels = []
+        for r in rows:
+            tid = int(self.ids[r])
+            focused = r == focus
+            p = pos[r]
+            labels.append(Label((float(p[0]), float(p[1]), float(p[2]) if len(p) > 2 else 0.0), self._short(tid),
+                                "#ffffff" if focused else "#c0c0cc" if tid in shown else "#9a9aa8", size,
+                                "bottom-left", 3 if focused else 2 if tid in shown else 0, optional=not focused))
+        return labels
+
+    def _draw_names(self, *_args) -> None:
+        if self.profiles is None or len(self.pos) != len(self.ids):
+            return
+        if self._dims() == 3:
+            self._labels3d()
+        else:
+            ok = np.isfinite(self.pos).all(axis=1) if self._dims() == 2 else np.zeros(len(self.ids), bool)
+            self.name_layer.set_labels(self._name_labels(self.pos, ok, 11.0))
 
     # --- groups and colours ----------------------------------------------------------------
 
@@ -756,10 +838,11 @@ class MapPanel(QWidget):
         self._outlines_changed()
 
     def _outlines_changed(self) -> None:
-        """Redraw the outlines after the ticked groups changed: in 2D, and in 3D (the scene is rebuilt)."""
-        self._draw_hulls()
+        """Redraw the outlines after the ticked groups changed (2D or 3D)."""
         if self._dims() == 3:
-            self._build3d()
+            self._hulls3d()
+        else:
+            self._draw_hulls()
 
     def _show_group(self, name: str) -> None:
         rows = self.groups.get(name, [])
@@ -983,24 +1066,33 @@ class MapPanel(QWidget):
         out[dim, :3] = 0.35 * out[dim, :3] + 0.65 * BG_RGB          # dimmed without transparency
         return out
 
-    def _text3d(self, text: str, pos, color: str, size: int = 12, anchor: str = "bottom-left"):
-        t = gfx.Text(text=text, font_size=size, screen_space=True, anchor=anchor,
-                     material=gfx.TextMaterial(color=color))
-        t.local.position = tuple(float(v) for v in pos)
-        self.group3d.add(t)
+    def _text3d(self, text: str, pos, color: str, size: int = 12, anchor: str = "bottom-left",
+                priority: int = 5, optional: bool = False) -> None:
+        """A label of the frame (axes, ticks, arrows); shown with the names (see `_labels3d`)."""
+        self._frame_labels.append(Label(tuple(float(v) for v in pos), text, color, size, anchor, priority,
+                                        optional))
 
-    def _segments3d(self, pts: np.ndarray, color, thickness: float = 1.0, opacity: float = 1.0):
+    def _segments3d(self, pts: np.ndarray, color, thickness: float = 1.0, opacity: float = 1.0, group=None):
         if len(pts):
-            self.group3d.add(gfx.Line(gfx.Geometry(positions=np.asarray(pts, np.float32).reshape(-1, 3)),
-                                      gfx.LineSegmentMaterial(color=color, thickness=thickness, opacity=opacity,
-                                                              alpha_mode="blend")))
+            (group if group is not None else self.frame3d).add(
+                gfx.Line(gfx.Geometry(positions=np.asarray(pts, np.float32).reshape(-1, 3)),
+                         gfx.LineSegmentMaterial(color=color, thickness=thickness, opacity=opacity,
+                                                 alpha_mode="blend")))
 
-    def _build3d(self, home: bool = False) -> None:
-        """Rebuild the 3D scene's content from the current positions and styles."""
+    def _build3d(self) -> None:
+        """Rebuild the 3D scene from the current positions: the frame (axes, grid, arrows, ranges,
+        medians, drop lines) and the song points, only when positions or the frame change. Colours,
+        markers, outlines and labels are separate parts (`_style3d`, `_marks3d`, `_hulls3d`,
+        `_labels3d`), updated on their own by `_restyle`, `_draw_marks` and `_on_focus`."""
         if self.scene3d is None or self.profiles is None or len(self.xyz) != len(self.ids):
             return
         g = self.group3d
         g.clear()
+        self.frame3d, self.marks_group3d, self.hull_group3d = gfx.Group(), gfx.Group(), gfx.Group()
+        g.add(self.frame3d, self.marks_group3d, self.hull_group3d)
+        self._frame_labels: list[Label] = []
+        self._hull_labels: list[Label] = []
+        self.points3d = None
         xyz = self.xyz
         ok = np.isfinite(xyz).all(axis=1)
         rows = np.flatnonzero(ok)
@@ -1036,7 +1128,33 @@ class MapPanel(QWidget):
         lines = [[[v, -1, floor], [v, 1, floor]] for v in grid] + [[[-1, v, floor], [1, v, floor]] for v in grid]
         self._segments3d(np.array(lines), "#3a3a44")
 
-        # Songs.
+        if len(rows):
+            if self.drops.isChecked():
+                drop = np.stack([xyz[rows], np.column_stack([xyz[rows, :2], np.full(len(rows), floor)])], axis=1)
+                self._segments3d(drop, "#5a5a66", 1.0, 0.7)
+            if axes and self.ranges.isChecked():
+                self._ranges3d(rows)
+            if axes and self.medians.isChecked():
+                self._medians3d()
+            n = len(rows)
+            self.points3d = gfx.Points(
+                gfx.Geometry(positions=xyz[rows].astype(np.float32), colors=np.ones((n, 4), np.float32),
+                             sizes=np.full(n, 8.0, np.float32)),
+                gfx.PointsMarkerMaterial(marker="circle", color_mode="vertex", size_mode="vertex", edge_width=1,
+                                         edge_color="#121216", aa=True, pick_write=True))
+            self.points3d.map_rows = rows        # rows of this object's vertices (picks may lag a rebuild)
+            self.points3d.map_ids = self.ids
+            g.add(self.points3d)
+        if not axes and self.arrows.isChecked() and self._x.shape[1]:
+            self._arrows3d()
+        self._radius3d = 1.9 if axes else max(1.25, float(np.max(np.linalg.norm(xyz[rows], axis=1)))
+                                              if len(rows) else 1.25)
+
+    def _style3d(self) -> None:
+        """Colours and sizes of the 3D points, updated in place (checked songs large, the others dimmed)."""
+        pts = getattr(self, "points3d", None)
+        if self.scene3d is None or pts is None or pts.map_ids is not self.ids:
+            return
         colors, shown_ids, plain = getattr(self, "_colors_now", ([QColor(BASE_COLOR)] * len(self.ids), set(), True))
         shown = np.array([int(t) in shown_ids for t in self.ids])
         dim = ~shown if shown.any() else np.zeros(len(self.ids), bool)
@@ -1046,41 +1164,36 @@ class MapPanel(QWidget):
                 q = self.state.color(int(self.ids[r]))
                 rgba[r] = (q.redF(), q.greenF(), q.blueF(), 1.0)
         sizes = np.where(shown, 12.0, 8.0).astype(np.float32)
-        if len(rows):
-            if self.drops.isChecked():
-                drop = np.stack([xyz[rows], np.column_stack([xyz[rows, :2], np.full(len(rows), floor)])], axis=1)
-                self._segments3d(drop, "#5a5a66", 1.0, 0.7)
-            if axes and self.ranges.isChecked():
-                self._ranges3d(rows)
-            if axes and self.medians.isChecked():
-                self._medians3d()
-            self.points3d = gfx.Points(
-                gfx.Geometry(positions=xyz[rows].astype(np.float32), colors=rgba[rows], sizes=sizes[rows]),
-                gfx.PointsMarkerMaterial(marker="circle", color_mode="vertex", size_mode="vertex", edge_width=1,
-                                         edge_color="#121216", aa=True, pick_write=True))
-            self.points3d.map_rows = rows        # rows of this object's vertices (picks may lag a rebuild)
-            self.points3d.map_ids = self.ids
-            g.add(self.points3d)
+        rows = pts.map_rows
+        pts.geometry.colors.data[:] = rgba[rows]
+        pts.geometry.colors.update_full()
+        pts.geometry.sizes.data[:] = sizes[rows]
+        pts.geometry.sizes.update_full()
+        self.scene3d.request_draw()
+
+    def _marks3d(self) -> None:
+        """The ring on the focused song and the triangle on the playing one (3D)."""
+        group = getattr(self, "marks_group3d", None)
+        if self.scene3d is None or group is None or len(self.xyz) != len(self.ids):
+            return
+        group.clear()
+        ok = np.isfinite(self.xyz).all(axis=1)
         for tid, marker, color, size in ((self.state.focus, "ring", "#ffffff", 22),
                                          (self.state.current_track, "triangle_up", "#ffd75e", 16)):
             r = self._row(tid)
             if r >= 0 and ok[r]:
-                g.add(gfx.Points(gfx.Geometry(positions=xyz[[r]].astype(np.float32)),
-                                 gfx.PointsMarkerMaterial(marker=marker, size=size, color=color, aa=True,
-                                                          render_queue=3100)))
-        named = rows if self.names.isChecked() else [r for r in [self._row(self.state.focus)] if r >= 0 and ok[r]]
-        for r in named:
-            focused = int(self.ids[r]) == self.state.focus
-            self._text3d(self._short(int(self.ids[r])), xyz[r], "#ffffff" if focused else "#9a9aa8", 11)
-
-        if not axes and self.arrows.isChecked() and self._x.shape[1]:
-            self._arrows3d()
-        self._hulls3d(ok)
-        self._radius3d = 1.9 if axes else max(1.25, float(np.max(np.linalg.norm(xyz[rows], axis=1)))
-                                              if len(rows) else 1.25)
-        if home:
-            self.scene3d.home(self._radius3d)
+                group.add(gfx.Points(gfx.Geometry(positions=self.xyz[[r]].astype(np.float32)),
+                                     gfx.PointsMarkerMaterial(marker=marker, size=size, color=color, aa=True,
+                                                              render_queue=3100)))
         self.scene3d.request_draw()
+
+    def _labels3d(self) -> None:
+        """All the 3D labels: frame, outlines, then names (optional ones only where they fit)."""
+        if self.scene3d is None or len(self.xyz) != len(self.ids):
+            return
+        ok = np.isfinite(self.xyz).all(axis=1)
+        names = self._name_labels(self.xyz, ok, 11.0)
+        self.scene3d.set_labels(getattr(self, "_frame_labels", []) + getattr(self, "_hull_labels", []) + names)
 
     def _ranges3d(self, rows: np.ndarray) -> None:
         segs = []
@@ -1124,14 +1237,19 @@ class MapPanel(QWidget):
         tips = np.array([m.corr[j, :3] for j, _ in arrows]).reshape(-1, 3) * 0.85 * reach
         self._segments3d(np.stack([np.zeros_like(tips), tips], axis=1), "#e0b060", 1.5)
         if len(tips):
-            self.group3d.add(gfx.Points(gfx.Geometry(positions=tips.astype(np.float32)),
+            self.frame3d.add(gfx.Points(gfx.Geometry(positions=tips.astype(np.float32)),
                                         gfx.PointsMaterial(size=5, color="#e0b060")))
         for (_j, text), tip in zip(arrows, tips):
-            self._text3d(text, tip, "#e0b060", 11)
+            self._text3d(text, tip, "#e0b060", 11, priority=4, optional=True)
 
-    def _hulls3d(self, ok: np.ndarray) -> None:
-        if not self.groups:
+    def _hulls3d(self) -> None:
+        """Outlines of the ticked groups and of the focused song's groups (3D), then the labels."""
+        group = getattr(self, "hull_group3d", None)
+        if self.scene3d is None or group is None or len(self.xyz) != len(self.ids):
             return
+        group.clear()
+        self._hull_labels = []
+        ok = np.isfinite(self.xyz).all(axis=1)
         focus_row = self._row(self.state.focus)
         merged: dict[frozenset, list[str]] = {}
         for name, rows in self.groups.items():
@@ -1144,12 +1262,16 @@ class MapPanel(QWidget):
                 continue
             color = self.group_colors[same[0]].name()
             if len(tri):
-                self.group3d.add(gfx.Mesh(
+                group.add(gfx.Mesh(
                     gfx.Geometry(positions=verts.astype(np.float32), indices=tri.astype(np.int32)),
                     gfx.MeshBasicMaterial(color=color, opacity=0.16, alpha_mode="blend", depth_write=False,
                                           side="both")))
-            self._segments3d(verts[edges.ravel()], color, 1.2, 0.8)
-            self._text3d(" · ".join(same), verts[int(np.argmax(verts[:, 2]))], color, 11, "bottom-center")
+            self._segments3d(verts[edges.ravel()], color, 1.2, 0.8, group=group)
+            top = verts[int(np.argmax(verts[:, 2]))]
+            self._hull_labels.append(Label(tuple(float(v) for v in top), " · ".join(same), color, 11,
+                                           "bottom-center", 4))
+        self._labels3d()
+        self.scene3d.request_draw()
 
     def _home3d(self) -> None:
         if self.scene3d is not None:

@@ -432,6 +432,7 @@ class MainWindow(QMainWindow):
         if self.project.selection(self.state.sel) is None:      # deleted meanwhile
             self.state.set_selection(ALL_MUSIC)
         self.state.invalidate()
+        self.state.libraryChanged.emit()
         self._list_selections()
         self._list_spaces(select)
         self._refresh_summary()

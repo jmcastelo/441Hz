@@ -11,7 +11,7 @@ the GUI is a layer on top of it.
   (ffmpeg backend, so every format plays).
 - **pygfx** (wgpu → Vulkan): the 3D view. Chosen over `pyqtgraph.opengl` after a side-by-side test
   (2026-12-08) because it has built-in GPU picking (object + vertex index under the pointer, ~0.1 ms),
-  order-independent additive blending for the dense cloud, screen-space lines/markers/text, and
+  order-independent additive blending for the dense cloud, screen-space lines and markers, and
   headroom (1M cloud points ≈ 3 ms/frame, 3M ≈ 9 ms on the dev machine). It also renders
   off-screen, which makes screenshot tests possible. The API is still 0.x, so the version is
   pinned in `pyproject.toml` and upgraded deliberately.
@@ -59,6 +59,9 @@ gui/
   space_view.py    a 3D view (pygfx; one per panel): its space, axes, cloud, trajectories, playhead,
                    state map, picking
   scene3d.py       Scene3D: a pygfx widget with camera, orbit, picking and rectangle selection (Map)
+  labels3d.py      text labels of the 3D views, painted by Qt over each frame (pygfx's screen-space
+                   text draws nothing on wgpu's OpenGL backend); optional labels that would overlap
+                   are left out, so names stay readable
   components_panel.py  composition and scalar correlations of the current space's components
   song_panel.py    inside one song: self-similarity, state strip, novelty, sections
   timelines_panel.py   measures, components and states against time, one song or several
@@ -481,7 +484,7 @@ no extra step is added to the analysis.
 - 2D (pyqtgraph): the usual frame, zoom limits and colour bar.
 - 3D (pygfx, via a small shared `gui/scene3d.py`: canvas, camera, orbit, picking, image saving,
   closing the canvas first): perspective, optional drop lines to a floor grid with ticks,
-  screen-space labels, buttons to look down each axis (looking down z is the 2D view of x and y),
+  labels painted by Qt (`gui/labels3d.py`), buttons to look down each axis (looking down z is the 2D view of x and y),
   Home. The 3D views themselves are left as they are in M13.
 - Points: coloured by a group or any statistic (colour bar); the focused song ringed, the playing
   one marked; songs shown in the Songs list stand out, the others dim; names on hover, for the

@@ -11,9 +11,9 @@ import pygfx as gfx
 import pyqtgraph as pg
 from PySide6.QtCore import QSettings, Signal
 from PySide6.QtWidgets import QComboBox, QHBoxLayout, QLabel, QVBoxLayout, QWidget
-from rendercanvas.qt import QRenderWidget
 
 from .colorbar import ColorBar
+from .labels3d import Label, LabelCanvas
 from .scene3d import orbit_controller
 
 MAX_COLUMNS = 800   # time resolution of the mesh
@@ -38,7 +38,7 @@ class SpectrogramSurface(QWidget):
         self.caption = QLabel("Play a song, or pick one in the song list")
         self.caption.setStyleSheet("color: gray;")
         self.caption.setWordWrap(True)          # the panel is often narrow
-        self.canvas = QRenderWidget(self, update_mode="ondemand", vsync=True)
+        self.canvas = LabelCanvas(self, update_mode="ondemand", vsync=True)
         self.renderer = gfx.WgpuRenderer(self.canvas)
         self.scene = gfx.Scene()
         self.scene.add(gfx.Background.from_color("#121216"))
@@ -46,21 +46,14 @@ class SpectrogramSurface(QWidget):
         self.camera.world.reference_up = (0, 0, 1)
         self.camera.local.position = (LENGTH * 0.5, -WIDTH * 2.2, WIDTH * 2.0)
         self.camera.look_at((LENGTH / 2, WIDTH / 2, 0))
+        self.canvas.camera = self.camera            # the axis captions are painted by the canvas
         self.controller = orbit_controller(self.camera, self.renderer, (LENGTH / 2, WIDTH / 2, 0))
         self.mesh: gfx.Mesh | None = None
         self.playhead = gfx.Line(gfx.Geometry(positions=np.zeros((2, 3), np.float32)),
                                  gfx.LineMaterial(thickness=3, color="#ffffff", render_queue=3000))
         self.playhead.visible = False
         self.scene.add(self.playhead)
-        self.labels = {}
-        for key, text, pos in (("time", "time →", (LENGTH / 2, -0.35, 0)),
-                               ("bands", "frequency →", (-0.2, WIDTH / 2, 0)),
-                               ("level", "level", (-0.3, -0.3, HEIGHT))):
-            label = gfx.Text(text=text, font_size=13, screen_space=True,
-                             material=gfx.TextMaterial(color="#aaaab4"))
-            label.local.position = pos
-            self.scene.add(label)
-            self.labels[key] = label
+        self._set_captions("frequency →")
         self.canvas.request_draw(lambda: self.renderer.render(self.scene, self.camera))
         layout = QVBoxLayout(self)
         layout.setContentsMargins(4, 4, 4, 4)
@@ -75,11 +68,16 @@ class SpectrogramSurface(QWidget):
         self.bar.setVisible(False)
         layout.addWidget(self.bar)
 
+    def _set_captions(self, bands: str) -> None:
+        self.canvas.set_labels([Label((LENGTH / 2, -0.35, 0.0), "time →", "#aaaab4", 13, "middle-center"),
+                                Label((-0.2, WIDTH / 2, 0.0), bands, "#aaaab4", 13, "middle-center"),
+                                Label((-0.3, -0.3, HEIGHT), "level", "#aaaab4", 13, "middle-center")])
+
     def set_data(self, image: np.ndarray, duration: float, title: str, bands: str = "frequency →",
                  colormap: str = "magma", measure: str = "") -> None:
         """image: (time, bands), uniform in time (dB for a spectrogram). `measure`: what the colours
         (and heights) stand for, for the colour bar."""
-        self.labels["bands"].set_text(bands)
+        self._set_captions(bands)
         self.duration = max(duration, 1e-3)
         t = image.shape[0]
         if t > MAX_COLUMNS:  # average columns down to the mesh resolution
