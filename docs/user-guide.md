@@ -507,7 +507,8 @@ The menu beside the layout chooses **2D**, **3D** or **Matrix**:
   and Y). **Drop lines** link each song to the floor, so height and place read separately.
 - **Matrix**: the distance between every two songs in the perspective, ordered so that similar
   songs sit together: bright blocks are groups of songs alike. The strip on the left shows each
-  song's colour (see *Colour* below). Hover a cell for the two songs and their distance; click to
+  song's colour (see *Colour* below); below the matrix, one colour bar for the distances and, when
+  songs are coloured by a measure, another for the strip. Hover a cell for the two songs and their distance; click to
   focus the row's song, double-click to play it, Shift+click to send both to the decks. Names show
   when the rows are tall enough (up to 120 songs); drawn for up to 1 500 songs.
 

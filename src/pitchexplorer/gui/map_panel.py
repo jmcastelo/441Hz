@@ -309,8 +309,10 @@ class MapPanel(QWidget):
         self.status.setWordWrap(True)
         self.status.setStyleSheet("color: gray;")
 
-        self.bar = ColorBar()
+        self.bar = ColorBar()                   # the songs' colours (a measure), also the matrix strip's
         self.bar.hide()
+        self.matrix_bar = ColorBar()            # the matrix's distances
+        self.matrix_bar.hide()
 
         # --- legend: the groups, ticked = outlined ---
         self.legend = QListWidget()
@@ -393,6 +395,7 @@ class MapPanel(QWidget):
         self.xyz = np.zeros((0, 3))
         left_col = QVBoxLayout()
         left_col.addWidget(self.stack, 1)
+        left_col.addWidget(self.matrix_bar)
         left_col.addWidget(self.bar)
         middle.addLayout(left_col, 1)
         middle.addWidget(self.side)
@@ -550,6 +553,8 @@ class MapPanel(QWidget):
         self.arrows.setVisible(not axes and not matrix)
         self.names.setVisible(not matrix)          # the matrix names its rows when they are tall enough
         self.layout_box.parentWidget().setVisible(not matrix)
+        if not matrix:
+            self.matrix_bar.hide()
         if three and self.scene3d is None:
             self._make_scene3d()
         self.stack.setCurrentWidget(self.matrix if matrix else self.scene3d if three else self.plot)
@@ -883,7 +888,8 @@ class MapPanel(QWidget):
         hi = hi if hi > lo else lo + 1e-9
         cmap = pg.colormap.get(STAT_CMAP)
         rgba = cmap.map(np.clip((np.nan_to_num(v, nan=lo) - lo) / (hi - lo), 0, 1), mode="byte")
-        self.bar.set_scale(STAT_CMAP, lo, hi, self._stat_label(mode), self._fmt(mode))
+        where = " (the strip left of the matrix)" if self._dims() == 0 else ""
+        self.bar.set_scale(STAT_CMAP, lo, hi, self._stat_label(mode) + where, self._fmt(mode))
         self.bar.show()
         return [QColor(*map(int, rgba[r][:3])) if ok[r] else QColor(MISSING_COLOR) for r in range(n)]
 
@@ -1385,6 +1391,7 @@ class MapPanel(QWidget):
         if self._x is None or not n:
             return
         if n > MAX_MATRIX:
+            self.matrix_bar.hide()
             self.matrix_image.clear()
             self.matrix_strip.clear()
             self.status.setText(f"The distance matrix is drawn for up to {MAX_MATRIX} songs (this selection has "
@@ -1426,8 +1433,8 @@ class MapPanel(QWidget):
                 self.matrix.setRange(xRange=(x0, n), yRange=(0, n), padding=0)
             fit()
             QTimer.singleShot(0, fit)           # again once the page has its final size
-        self.bar.set_scale(cmap, 0, hi, "distance in the perspective (bright = alike)", lambda v: f"{v:.2f}")
-        self.bar.show()
+        self.matrix_bar.set_scale(cmap, 0, hi, "distance in the perspective (bright = alike)", lambda v: f"{v:.2f}")
+        self.matrix_bar.show()
         self.status.setText(f"{n} songs, ordered so that songs alike in {self._items_text()} sit together: "
                             "bright blocks are groups of similar songs. Hover for a pair; click to focus a song; "
                             "Shift+click to send the pair to the decks.")
