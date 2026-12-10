@@ -9,7 +9,7 @@ across the library, the structure inside a song, songs made of the same sounds.
 |---|---|
 | [Installing](install.md) | requirements, installation, where data is kept, troubleshooting |
 | [User guide](user-guide.md) | first start, the window, every panel, fitting spaces, shortcuts |
-| [How it works](how-it-works.md) | what is computed, step by step: features, spaces, states, similarity, alignment |
+| [How it works](how-it-works.md) | what is computed, step by step: features, spaces, states, similarity, alignment, the shadow voice |
 | [Development notes](gui-plan.md) | architecture, technology choices, the milestones done and those planned |
 
 ## In short
@@ -26,6 +26,7 @@ across the library, the structure inside a song, songs made of the same sounds.
 4. **Views.** A 3D view of the space with song trajectories and the library as a cloud; inside one
    song (self-similarity, sections, timelines of any measure per beat or per frame, meters at the playing
    instant); across songs (similar passages, aligned
-   comparison of two songs, similar songs); listening side by side (decks switched, sequenced or mixed, loudness-matched); the states of the whole library;
+   comparison of two songs, similar songs); listening side by side (decks switched, sequenced or mixed, loudness-matched); a shadow voice
+   playing stretches of other songs that sound like the playing one, along with it; the states of the whole library;
    and a map of the songs, each one point, placed by the measures you choose, in 2D, in 3D or as a
    distance matrix, with groups by artist, album, genre or decade.

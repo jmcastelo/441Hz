@@ -13,6 +13,8 @@ every beat in a sound space shared by the whole library, and lets you:
 - see the whole selection on a **map**, one point per song, grouped by artist, album, genre or decade,
   in 2D or 3D;
 - compare songs **by ear** on up to six audition decks, each with its own cue and loop;
+- play a song with a **shadow voice**: stretches of other songs close to it in a space, switching
+  as it goes, from a choppy collage to long DJ-like passages, live or exported to a WAV file;
 - do all of this within **selections**: some folders, songs matching tags, or songs picked by hand.
 
 A PySide6 desktop program (pygfx for 3D, pyqtgraph for 2D, librosa for analysis), successor of

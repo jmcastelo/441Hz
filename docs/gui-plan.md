@@ -692,10 +692,8 @@ and meters. Every song is analysed again (feature version 3).
 - Libraries analysed before M14 need **Update library** (re-analysis and a refit of the spaces);
   the old feature and embedding folders can be deleted.
 
-## Planned
-
-### M15 – Shadow voice
-While a song plays, a second, quieter voice plays stretches of *other* songs that are close to it in
+### M15 – Shadow voice (done)
+While a song plays, a second voice plays stretches of *other* songs that are close to it in
 a space, switching to a new match on a schedule and crossfading between pieces. You hear what
 "similar" means in each space; at short blocks it becomes a collage, which is a sound of its own.
 
@@ -828,6 +826,27 @@ Order:
 2. Live voice and the Shadow panel; transport toggle.
 3. The 3D mark, the now-playing line, Export.
 4. Docs and smoke tests.
+
+**As built.**
+- `matching.py` (no Qt): `Corpus` (window descriptors, cached float32 tables, `candidates`,
+  `aligned`, `junction`) and `pick`; shared with M16's walks.
+- `shadow.py` (no Qt): `ShadowOptions`, `PRESETS`, `ShadowMatcher` (blocks, plan), `ShadowPlan`
+  and `Piece`; `piece_audio`, `render_shadow`, `render`, `render_alone`, `write_wav`;
+  `balance_gains`; `ShadowStream` (the live voice).
+- `gui/shadow_panel.py`: the panel, its planner thread and export thread, the voice following the
+  player; `Player.duck` and `Player.volumeChanged` (the Audition board now follows the user's volume,
+  not the ducked one); `AppState.shadowChanged`; the 3D views' triangle and link; the transport
+  bar's Shadow button; the Shadow dock in every layout (tabbed with Audition in *Listen*, pinned to
+  the bottom elsewhere; arrangements saved before it pin it to the bottom).
+- Tests: plans on synthetic songs (copy match, no repeats, joins, longest run, variety, state and
+  adaptive blocks, cut and fill, presets, crossfade in beats, empty pool), offline renders and
+  balance gains, and the live stream against the offline render (seeks, a cold start, level, pan).
+  Off-screen smokes on a 16-song library: following the player (play, seek, pause, a new song,
+  another space), presets and Custom, balance, the 3D mark, the now line and its click, both
+  exports, every layout, and an arrangement saved before the panel existed.
+- Not done: the *stretch* fit and the song through our own mixer (both under "Later" above).
+
+## Planned
 
 ### M16 – Walks: songs made of other songs
 From a starting beat, play on and keep **continuing with the most fitting beat of any song** of the

@@ -18,6 +18,7 @@ This guide walks through the window. [How it works](how-it-works.md) explains wh
 - [Timelines](#timelines)
 - [Meters](#meters)
 - [Audition](#audition)
+- [Shadow](#shadow)
 - [Map](#map)
 - [Across songs](#across-songs)
 - [States](#states)
@@ -85,7 +86,7 @@ states and similarity searches, and drawn in grey.
 ## The window
 
 The window is made of panels: one or more **3D views**, Songs, Components, Song, Across songs,
-Timelines, Meters, Audition, Map, States and 3D surface. All of them can be arranged freely:
+Timelines, Meters, Audition, Shadow, Map, States and 3D surface. All of them can be arranged freely:
 
 - drag a panel by its tab to another side of the window or onto another panel; drop targets
   appear while you drag;
@@ -109,7 +110,7 @@ The 3D surface is in none of them (it opens from Timelines), and extra maps stay
 | Across songs | Ctrl+4 | 3D view, Songs, Across songs | the rest |
 | Sound states | Ctrl+5 | 3D view, Songs, States | the rest |
 | Everything | Ctrl+6 | all panels but the 3D surface | none |
-| Listen | Ctrl+7 | 3D view, Songs, Audition, Across songs and Meters (tabs) | the rest |
+| Listen | Ctrl+7 | 3D view, Songs, Audition and Shadow (tabs), Across songs and Meters (tabs) | the rest |
 | Songs map | Ctrl+8 | 3D view, Songs, Map, Audition | the rest |
 
 *Save current layout as…* keeps your own arrangements by name; they appear in the same menu, and
@@ -228,6 +229,8 @@ for *Sound state*; it also shows how long the view takes to draw.
 - The playing moment is a white dot.
 - Diamonds mark the passages found by [Similar passages](#similar-passages): white for the
   source, song colours for the matches.
+- Squares mark the [Audition](#audition) decks; a triangle in its song's colour, tied to the playing
+  moment by a faint line, marks where the [shadow voice](#shadow) is.
 
 ### State map
 
@@ -491,6 +494,76 @@ playhead, Timelines and Meters follow it. Every deck is marked in the 3D views w
 its song colour, larger for the one sounding (in Mix, for every deck that is heard). The board and the player never play together:
 starting one pauses the other. **Space** pauses whichever is playing.
 
+## Shadow
+
+While a song plays, a second voice plays stretches of **other** songs that sound like it at that
+moment, in a space you choose, switching to new matches as the song goes on. You hear what
+"similar" means in each space; with short blocks it becomes a collage, a sound of its own; with
+long ones, something like a DJ moving between records.
+
+Turn it on with the **Shadow** button, here or in the player bar, and play a song. The whole song's
+shadow is planned in the background (about a second); then the voice plays along, pausing, seeking
+and stopping with the player. Any change of song, space, songs or option plans it again; the old
+shadow plays until the new one is ready. The status line says how many pieces from how many songs
+were found.
+
+**Preset** sets every option at once (changing one makes it *Custom*):
+
+| Preset | Sounds like |
+|---|---|
+| Collage | a new song every beat, among the three best matches: choppy, a collage |
+| Patchwork (default) | a new song every 4 beats, slightly smoothed |
+| Drift | blocks of 4–16 beats cut where the matches are best, joined smoothly |
+| Sections | blocks follow the song's sound states (4–32 beats) |
+| DJ | long passages (16–64 beats) running free, joined smoothly, crossfaded over a beat |
+
+**Where the matches come from**:
+
+- **Space**: the toolbar's (default) or another one: timbre finds the same instruments, harmony the
+  same chords, and so on.
+- **Songs**: all songs of the space, the checked ones, one artist or one album. The playing song
+  and other versions of it (same title once "(Live)", "- Remastered" and the like are cut off)
+  are always left out; **Not its artist** leaves out its artist too.
+
+**Blocks**: where the shadow may switch to another passage. **Every N beats**; **at state changes**
+(a change starts a block once the current one has lasted *Min* beats; blocks longer than *Max* are
+split); or **adaptive**, between *Min* and *Max* beats, cut where the next block's match is best.
+Silence in the song is never shadowed.
+
+**Choosing each passage**: a passage of another song is compared beat by beat with the block, and
+scored on how close it is and how well it **joins** what the shadow has just played:
+
+- **Look back**: how many beats just played are compared with what precedes each candidate in
+  its own song (0: closeness alone). **Join** weighs the join against closeness (0–1). The natural
+  continuation of the passage playing joins perfectly, so a high join keeps passages going: the
+  smoothness knob.
+- **Variety**: picks among the best N matches, weighted towards the best (1: always the best).
+  **Seed** (with **New**): another seed, another shadow; the same seed gives the same shadow again.
+- **No repeats**: a song is not picked again within this many blocks.
+- **Longest run**: beats a passage may be continued before the shadow must move on (otherwise a
+  high join can stay on one song for good).
+
+**Fit**: songs have different tempos, so a matched passage rarely lasts exactly as long as its
+block. **Cut and fill** (default) plays only the matched beats, cut at the block's end if longer;
+if shorter, the rest of the block is filled by the best match for those beats. **Free** plays the
+block's length from the matched moment, running over the passage's own beats. **Crossfade**
+between pieces, in milliseconds (a few against clicks) or in beats of the playing song.
+
+**Sound**: each piece is brought to the loudness of the moment it shadows. **Balance**: in the
+middle (default) both voices at full level, the shadow as loud as the song; towards *song* the
+shadow goes down (off at the end), towards *shadow* the song does. **Pan**: where the shadow sounds
+(default fully right; the song stays in the middle). The two voices play through separate outputs
+and may drift apart by a few hundredths of a second; the shadow is put back in place when they
+drift further.
+
+**Now** names the song the shadow plays, where its passage starts, how far it is from the playing
+moment (in the space), and whether it continues the previous passage or fills the rest of a block.
+Click the song to play it in the player from there (it then gets a shadow of its own). The 3D views
+mark the shadow's moment with a triangle in its song's colour.
+
+**Export** writes a WAV file, in the background: *the song with its shadow* or *the shadow alone*,
+as heard (the same plan, balance and pan).
+
 ## Map
 
 Every other view follows songs beat by beat; the Map shows each song of the selection as **one
@@ -678,9 +751,11 @@ The line under the maps says what is playing (excerpt *n* of *m*, the song, wher
 
 ## The player
 
-The bar at the bottom: play/pause (**Space**), position slider, time, volume, and the playing
-song (or, when nothing is loaded, the focused one). Every view that shows time can start playback by clicking. Its volume also sets the
-Audition board's. While the board plays, the bar shows the sounding deck's song and time.
+The bar at the bottom: play/pause (**Space**), position slider, time, the **Shadow** button (turns
+the [shadow voice](#shadow) on and off), volume, and the playing song (or, when nothing is loaded,
+the focused one). Every view that shows time can start playback by clicking. Its volume also sets
+the Audition board's and the shadow's. While the board plays, the bar shows the sounding deck's
+song and time.
 
 ## Spaces: fitting your own
 
@@ -762,5 +837,11 @@ files** tries the files that could not be decoded again.
 - Play a song with the Meters' Harmony in **Octaves: grid** and *Notes*: follow the bass line in
   the bottom rows while the chords sit above it. Switch to *Energy* to see the overtones the notes
   explain away.
+- Turn on the **Shadow** and play a song with the *Collage* preset, then *DJ*. Then switch the
+  shadow's space from *timbre* to *harmony*: the same song finds other company.
+- With the shadow on, raise **Look back** and **Join** step by step: the cuts become harder to
+  hear. Watch the triangle in the 3D view follow the playhead from song to song.
+- Shadow a song with **Songs: Artist: …** set to another artist: "what would this sound like by
+  them?"
 - In Timelines, choose the *Pitch* preset and **Per frame** for a solo piano or harp piece: runs
   and arpeggios show note by note.
