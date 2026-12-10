@@ -28,6 +28,7 @@ class Player(QObject):
         self.audio = QAudioOutput(self)
         self.media.setAudioOutput(self.audio)
         self._pending_seek: float | None = None
+        self._loading_seen = False          # the new source has really started loading (see _on_status)
         self._loaded_track = -1
         self.other = None   # another sound source (the Audition board): Space pauses it if it plays
         self._tour: list[tuple[int, float, float]] | None = None
@@ -60,6 +61,7 @@ class Player(QObject):
                 return
             self._loaded_track = track_id
             self._pending_seek = seconds
+            self._loading_seen = False
             self.state.set_focus(track_id)          # playing a song from anywhere focuses it
             self.state.set_current_track(track_id)
             self.media.setSource(QUrl.fromLocalFile(track.path))
@@ -138,8 +140,13 @@ class Player(QObject):
         if status == QMediaPlayer.MediaStatus.EndOfMedia and self._tour is not None:
             self._excerpt_over()
             return
+        # Qt's FFmpeg backend reports a stale LoadedMedia right after setSource, before the new file
+        # loads: seeking then would act on the old file and be lost (the new song would start at 0).
+        # So the pending seek waits until the new source has gone through LoadingMedia.
+        if status == QMediaPlayer.MediaStatus.LoadingMedia:
+            self._loading_seen = True
         loaded = status in (QMediaPlayer.MediaStatus.LoadedMedia, QMediaPlayer.MediaStatus.BufferedMedia)
-        if loaded and self._pending_seek is not None:
+        if loaded and self._pending_seek is not None and self._loading_seen:
             self.media.setPosition(int(self._pending_seek * 1000))
             self._pending_seek = None
 
