@@ -496,6 +496,7 @@ class MapPanel(QWidget):
         for w in (self.drops, *self.view_buttons):
             w.setVisible(three)
         self.arrows.setVisible(not axes and not matrix)
+        self.names.setVisible(not matrix)          # the matrix names its rows when they are tall enough
         self.layout_box.parentWidget().setVisible(not matrix)
         if three and self.scene3d is None:
             self._make_scene3d()
@@ -746,13 +747,19 @@ class MapPanel(QWidget):
         else:
             self.outlined.discard(name)
         self._save_outlined()
-        self._draw_hulls()
+        self._outlines_changed()
 
     def _outline_all(self, on: bool) -> None:
         self.outlined = set(self.groups) if on else set()
         self._save_outlined()
         self._fill_legend()
+        self._outlines_changed()
+
+    def _outlines_changed(self) -> None:
+        """Redraw the outlines after the ticked groups changed: in 2D, and in 3D (the scene is rebuilt)."""
         self._draw_hulls()
+        if self._dims() == 3:
+            self._build3d()
 
     def _show_group(self, name: str) -> None:
         rows = self.groups.get(name, [])
