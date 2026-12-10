@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QSlider, QStyle, QWidget
+from PySide6.QtGui import QAction
+from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QSlider, QStyle, QToolButton, QWidget
 
 from .player import Player
 from .state import AppState
@@ -41,7 +42,7 @@ class Transport(QWidget):
         self.volume.setToolTip("Volume")
         player.set_volume(0.8)
 
-        layout = QHBoxLayout(self)
+        self.layout_ = layout = QHBoxLayout(self)
         layout.setContentsMargins(6, 2, 6, 2)
         layout.addWidget(self.play)
         layout.addWidget(self.title)
@@ -59,6 +60,14 @@ class Transport(QWidget):
         state.currentTrackChanged.connect(lambda _t: self._on_track())
         state.focusChanged.connect(lambda _t: self._on_track())
 
+    def add_toggle(self, action: QAction) -> QToolButton:
+        """A button for a checkable action (the shadow voice), before the volume."""
+        button = QToolButton()
+        button.setDefaultAction(action)
+        button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextOnly)
+        self.layout_.insertWidget(self.layout_.indexOf(self.volume) - 1, button)
+        return button
+
     def _on_track(self) -> None:
         """The title names what Play acts on: the playing song, else the focused one."""
         playing = self.player.playing
@@ -75,7 +84,7 @@ class Transport(QWidget):
         if not self.slider.isSliderDown():
             self.slider.setValue(int(seconds * 10))
         # The Audition board drives the position of songs the player has not loaded: no duration then.
-        loaded = self.duration > 0 and self.state.current_track == self.player._loaded_track
+        loaded = self.duration > 0 and self.state.current_track == self.player.loaded_track
         self.time.setText(f"{fmt(seconds)} / {fmt(self.duration)}" if loaded else fmt(seconds))
 
     def _on_playing(self, playing: bool) -> None:

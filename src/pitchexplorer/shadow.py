@@ -34,7 +34,8 @@ Then:
 Each piece's gain brings its stored loudness to the main block's (`gain_db`); playback then puts it a
 set number of dB under the main song, crossfading pieces over `crossfade` seconds (or beats of the
 playing song). The whole song is planned at once (`ShadowMatcher.plan`); the plan is rendered
-offline here (`render`) and played live by the GUI. `PRESETS` name useful combinations.
+offline here (`render`), or live by a `ShadowStream` (pieces decoded a few seconds ahead,
+mixed at a clock the GUI keeps with the main player). `PRESETS` name useful combinations.
 
 No Qt here.
 """
@@ -43,6 +44,7 @@ from __future__ import annotations
 
 import bisect
 import re
+import threading
 from collections.abc import Callable, Iterable, Mapping
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
@@ -54,6 +56,10 @@ from .audition import SR, apply_pan, decode_excerpt, soft_clip
 from .matching import Corpus, pick
 
 MIN_FILL = 0.06        # s: shorter gaps are not filled (the passage runs on)
+AHEAD = 6.0            # s of pieces decoded ahead of the live voice
+KEEP_BEHIND = 1.0      # s of decoded pieces kept behind it (a short seek back finds them)
+ENTER_FADE = int(0.005 * SR)   # fade-in of a piece first heard part-way (after a seek or a late decode)
+BALANCE_DB = 30.0      # dB the balance control turns the quieter voice down at its ends (then off)
 CANDIDATES = 100       # passages scored per block
 GAIN_LIMITS = (-24.0, 12.0)   # dB, a piece's loudness correction
 BLOCKS = ("every", "states", "adaptive")
@@ -325,29 +331,34 @@ def _ramp(n: int) -> np.ndarray:
     return np.sqrt(np.linspace(0.0, 1.0, n, dtype=np.float32))[:, None]   # equal-power
 
 
+def piece_audio(p: Piece, path: str, crossfade: float) -> tuple[int, np.ndarray]:
+    """A piece's sound, float32 stereo at SR, gain applied, decoded with half a crossfade on each
+    side and faded in and out over it (equal power); and the sample of the playing song's time at
+    which it starts."""
+    xf = max(1, int(crossfade * SR))
+    lead = min(crossfade / 2, p.start)
+    x = decode_excerpt(path, p.start - lead, p.length + lead + crossfade / 2)
+    x = x.astype(np.float32) / 32768 * np.float32(10 ** (p.gain_db / 20))
+    m = min(xf, len(x) // 2)
+    if m:
+        x[:m] *= _ramp(m)
+        x[-m:] *= _ramp(m)[::-1]
+    return int(round((p.at - lead) * SR)), x
+
+
 def render_shadow(plan: ShadowPlan, paths: Mapping[int, str], span: tuple[float, float],
                   crossfade: float | None = None, workers: int = 4) -> np.ndarray:
     """The shadow alone, stereo (n, 2) at SR, for song times span = (t0, t1); gains applied, not
-    lowered under the main song. Each piece is decoded with half a crossfade on each side and
-    faded in and out over it (equal power), so consecutive pieces cross-fade around their cut."""
+    lowered under the main song. Consecutive pieces cross-fade around their cut (`piece_audio`)."""
     t0, t1 = span
     crossfade = plan.crossfade if crossfade is None else crossfade
     xf = max(1, int(crossfade * SR))
+    s0 = int(round(t0 * SR))
     out = np.zeros((int((t1 - t0) * SR) + xf, 2), np.float32)
     pieces = [p for p in plan.pieces if p.at < t1 and p.at + p.length > t0]
-
-    def decode(p: Piece) -> tuple[int, np.ndarray]:
-        lead = min(crossfade / 2, p.start)
-        x = decode_excerpt(paths[p.track_id], p.start - lead, p.length + lead + crossfade / 2)
-        x = x.astype(np.float32) / 32768 * 10 ** (p.gain_db / 20)
-        m = min(xf, len(x) // 2)
-        if m:
-            x[:m] *= _ramp(m)
-            x[-m:] *= _ramp(m)[::-1]
-        return int(round((p.at - lead - t0) * SR)), x
-
     with ThreadPoolExecutor(workers) as ex:
-        for i, x in ex.map(decode, pieces):
+        for i, x in ex.map(lambda p: piece_audio(p, paths[p.track_id], crossfade), pieces):
+            i -= s0
             if i < 0:
                 x, i = x[-i:], 0
             x = x[:max(0, len(out) - i)]
@@ -376,3 +387,141 @@ def write_wav(path: str | Path, audio: np.ndarray) -> None:
     import soundfile as sf
 
     sf.write(str(path), audio, SR, subtype="PCM_16")
+
+
+# --- live -----------------------------------------------------------------------------------
+
+def balance_gains(balance: float) -> tuple[float, float]:
+    """(song, shadow) linear gains for a balance between −1 (the song alone) and 1 (the shadow
+    alone). In the middle both sound at full level, the shadow as loud as the song (its pieces are
+    matched to the song's loudness); towards one end the other voice goes down, by up to
+    `BALANCE_DB`, and is off at the end."""
+    b = float(np.clip(balance, -1.0, 1.0))
+    def gain(x: float) -> float:
+        return 0.0 if x >= 1.0 else float(10 ** (-BALANCE_DB * x / 20))
+    return (gain(b), 1.0) if b > 0 else (1.0, gain(-b))
+
+
+class ShadowStream:
+    """The shadow voice played live: `render(n)` gives the next n frames (stereo float32) at its own
+    clock in the playing song's time, which `seek` sets (the GUI keeps it with the main player).
+    Pieces are decoded a few seconds ahead (`prefetch`, in a small pool of threads); a piece not
+    ready in time is silent until it is, then fades in. Safe to call `render` from an audio thread
+    while the GUI thread seeks, prefetches and changes the plan, level or pan.
+
+    `decode(piece, path, crossfade) -> (start sample, audio)` defaults to `piece_audio`."""
+
+    def __init__(self, decode: Callable | None = None, workers: int = 3):
+        self._decode = decode or piece_audio
+        self._lock = threading.Lock()
+        self._pool = ThreadPoolExecutor(workers, thread_name_prefix="shadow-decode")
+        self.plan: ShadowPlan | None = None
+        self._paths: Mapping[int, str] = {}
+        self._clock = 0                  # next sample to render, in song time
+        self._audio: dict[int, tuple[int, np.ndarray]] = {}   # piece index -> (start sample, audio)
+        self._pending: set[int] = set()
+        self._entered: set[int] = set()  # pieces already sounding
+        self._gen = 0                    # bumped with each plan: late decodes of an old one are dropped
+        self.level = 1.0                 # linear gain of the whole shadow
+        self.pan = 1.0
+        self._gain_now = 1.0
+        self._closed = False
+
+    # --- control (GUI thread) ------------------------------------------------------------
+
+    def set_plan(self, plan: ShadowPlan | None, paths: Mapping[int, str] | None = None) -> None:
+        with self._lock:
+            self.plan, self._paths = plan, dict(paths or {})
+            self._audio.clear()
+            self._pending.clear()
+            self._entered.clear()
+            self._gen += 1
+
+    def seek(self, seconds: float) -> None:
+        with self._lock:
+            self._clock = int(round(max(0.0, seconds) * SR))
+            self._entered.clear()        # whatever sounds from here on starts part-way: fade it in
+
+    @property
+    def position(self) -> float:
+        """Song time (s) of the next sample to render."""
+        return self._clock / SR
+
+    def piece_at(self, seconds: float) -> Piece | None:
+        plan = self.plan
+        return plan.piece_at(seconds) if plan is not None else None
+
+    def prefetch(self, ahead: float = AHEAD, wait: bool = False) -> None:
+        """Decode the pieces sounding within `ahead` seconds from the clock; forget those left
+        behind. `wait`: until they are decoded (tests)."""
+        futures = []
+        with self._lock:
+            plan = self.plan
+            if plan is None or self._closed:
+                return
+            xf = plan.crossfade
+            t = self._clock / SR
+            for i in list(self._audio):
+                start, x = self._audio[i]
+                if (start + len(x)) / SR < t - KEEP_BEHIND or start / SR > t + 2 * ahead:
+                    del self._audio[i]
+            first = max(0, bisect.bisect_right(plan._starts, t - KEEP_BEHIND) - 1)
+            for i in range(first, len(plan.pieces)):
+                p = plan.pieces[i]
+                if p.at - xf > t + ahead:
+                    break
+                if p.at + p.length + xf < t or i in self._audio or i in self._pending:
+                    continue
+                path = self._paths.get(p.track_id)
+                if path is None:
+                    continue
+                self._pending.add(i)
+                futures.append(self._pool.submit(self._load, self._gen, i, p, path, xf))
+        if wait:
+            for f in futures:
+                f.result()
+
+    def _load(self, gen: int, i: int, piece: Piece, path: str, crossfade: float) -> None:
+        try:
+            got = self._decode(piece, path, crossfade)
+        except Exception:  # noqa: BLE001 - an unreadable file: that piece stays silent
+            got = (0, np.zeros((0, 2), np.float32))
+        with self._lock:
+            if gen == self._gen:
+                self._audio[i] = got
+                self._pending.discard(i)
+
+    def close(self) -> None:
+        with self._lock:
+            self._closed = True
+        self._pool.shutdown(wait=False, cancel_futures=True)
+
+    # --- sound (audio thread) -----------------------------------------------------------
+
+    def render(self, n: int) -> np.ndarray:
+        out = np.zeros((n, 2), np.float32)
+        with self._lock:
+            c0 = self._clock
+            self._clock += n
+            pieces = [(i, s, x) for i, (s, x) in self._audio.items() if s < c0 + n and s + len(x) > c0]
+            entered = self._entered
+            target, pan = float(self.level), float(self.pan)
+            g0 = self._gain_now
+            self._gain_now = target
+        for i, s, x in pieces:
+            a = max(0, c0 - s)                 # first sample of the piece in this block
+            b = min(len(x), c0 + n - s)
+            o = s + a - c0                     # where it goes in the block
+            y = x[a:b]
+            if i not in entered:
+                entered.add(i)
+                if a > 0:                      # heard from part-way: fade in against a click
+                    m = min(ENTER_FADE, len(y))
+                    y = y.copy()
+                    y[:m] *= np.linspace(0.0, 1.0, m, dtype=np.float32)[:, None]
+            out[o:o + len(y)] += y
+        if g0 == target:
+            out *= np.float32(target)
+        else:                                  # a level change: ramp over the block
+            out *= np.linspace(g0, target, n, dtype=np.float32)[:, None]
+        return soft_clip(apply_pan(out, pan))

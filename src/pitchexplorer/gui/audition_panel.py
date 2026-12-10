@@ -118,10 +118,11 @@ class AudioEngine(QObject):
     _volume = Signal(float)
     _stop = Signal()
 
-    def __init__(self, mixer: Mixer, parent=None):
+    def __init__(self, mixer: Mixer, parent=None, name: str = "audition-audio"):
+        """`mixer`: anything with `render(n) -> (n, 2) float32` (also the shadow's stream)."""
         super().__init__(parent)
         self.thread = QThread()
-        self.thread.setObjectName("audition-audio")
+        self.thread.setObjectName(name)
         self.worker = _Worker(mixer)
         self.worker.moveToThread(self.thread)
         self._play.connect(self.worker.play)
@@ -364,8 +365,8 @@ class AuditionPanel(QWidget):
         state.deckRequested.connect(self.add_specs)
         player.other = self
         player.playingChanged.connect(self._on_player)
-        player.audio.volumeChanged.connect(self.engine.set_volume)
-        self.engine.set_volume(player.audio.volume())
+        player.volumeChanged.connect(self.engine.set_volume)
+        self.engine.set_volume(player.volume)
         self._on_mode()
         self._update()
 

@@ -1209,3 +1209,64 @@ def test_shadow_render(project):
     alone = render(plan, paths, (4.0, 10.0), level_db=200.0)
     extra = mix - alone
     assert np.sqrt((extra[:, 1] ** 2).mean()) > 2 * np.sqrt((extra[:, 0] ** 2).mean())
+
+
+def test_shadow_stream(project):
+    """The live stream renders what the offline renderer does, follows seeks, and stays silent
+    (then fades in) for pieces not decoded yet."""
+    from pitchexplorer.audition import SR, soft_clip
+    from pitchexplorer.shadow import (ENTER_FADE, ShadowMatcher, ShadowOptions, ShadowStream, balance_gains,
+                                      render_shadow)
+
+    emb = project.load_embedding("all")
+    ids = ids_by_label(project, emb)
+    tracks = project.tracks()
+    paths = {t: tracks[t].path for t in tracks}
+    plan = ShadowMatcher(emb, tracks).plan(ids["low"], ShadowOptions(every=4))
+    offline = soft_clip(render_shadow(plan, paths, (4.0, 8.0)))      # the live voice soft-clips
+
+    stream = ShadowStream()
+    stream.set_plan(plan, paths)
+    stream.level, stream.pan = 1.0, 0.0
+    stream.seek(4.0)
+    stream.prefetch(wait=True)
+    live = np.concatenate([stream.render(3528) for _ in range(50)])      # 80 ms blocks: 4 s
+    assert live.shape == offline.shape
+    # The first piece starts part-way (seek): faded in; the rest is the same sound.
+    assert np.abs(live[ENTER_FADE:] - offline[ENTER_FADE:]).max() < 1e-3
+    assert abs(stream.position - 8.0) < 1e-6
+
+    # A seek back plays that moment again; pieces left far behind are forgotten.
+    stream.seek(5.0)
+    stream.prefetch(wait=True)
+    again = stream.render(SR)
+    assert np.abs(again[ENTER_FADE:] - offline[SR + ENTER_FADE:2 * SR]).max() < 1e-3
+
+    # Nothing decoded yet: silence, not an error.
+    cold = ShadowStream()
+    cold.set_plan(plan, paths)
+    cold.seek(4.0)
+    assert np.abs(cold.render(1024)).max() == 0.0
+    # Level and pan: off, and all to the right.
+    stream.seek(4.0)
+    stream.prefetch(wait=True)
+    stream.level = 0.0
+    stream.render(4096)                       # (ramps down over this block)
+    assert np.abs(stream.render(4096)).max() == 0.0
+    stream.level, stream.pan = 1.0, 1.0
+    stream.render(4096)
+    right = stream.render(SR)
+    assert np.abs(right[:, 0]).max() == 0.0 and np.abs(right[:, 1]).max() > 0.01
+    # A new plan drops the old pieces.
+    stream.set_plan(None)
+    assert np.abs(stream.render(1024)).max() == 0.0
+    stream.close()
+    cold.close()
+
+    # Balance: both full in the middle, one voice down towards each end, off at the ends.
+    assert balance_gains(0.0) == (1.0, 1.0)
+    assert balance_gains(-1.0) == (1.0, 0.0) and balance_gains(1.0) == (0.0, 1.0)
+    song, shadow = balance_gains(-0.5)
+    assert song == 1.0 and abs(shadow - 10 ** (-15 / 20)) < 1e-9          # halfway: 15 dB down
+    song, shadow = balance_gains(0.5)
+    assert abs(song - 10 ** (-15 / 20)) < 1e-9 and shadow == 1.0

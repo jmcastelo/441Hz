@@ -32,6 +32,7 @@ from .map_panel import MapPanel
 from .player import Player
 from .across_panel import AcrossPanel
 from .audition_panel import AuditionPanel
+from .shadow_panel import ShadowPanel
 from .song_panel import SongPanel
 from .states_panel import StatesPanel
 from .meters_panel import MetersPanel
@@ -80,6 +81,8 @@ class MainWindow(QMainWindow):
         self.docking.add("meters", "Meters", MetersPanel(self.state))
         self.audition = AuditionPanel(self.state, self.player)
         self.docking.add("audition", "Audition", self.audition)
+        self.shadow = ShadowPanel(self.state, self.player)
+        self.docking.add("shadow", "Shadow", self.shadow)
         self.map_panel = MapPanel(self.state, self.jobs)
         self.docking.add("map", "Map", self.map_panel)
         self.maps: dict[str, MapPanel] = {"map": self.map_panel}
@@ -99,7 +102,9 @@ class MainWindow(QMainWindow):
         line.setFrameShadow(QFrame.Shadow.Sunken)
         body_layout.addWidget(self.docking.manager, 1)
         body_layout.addWidget(line)
-        body_layout.addWidget(Transport(self.state, self.player))
+        transport = Transport(self.state, self.player)
+        transport.add_toggle(self.shadow.action)
+        body_layout.addWidget(transport)
         self.setCentralWidget(body)
 
         toolbar = QToolBar("Space")
@@ -546,6 +551,7 @@ class MainWindow(QMainWindow):
                 return
         self.jobs.shutdown()
         self.audition.shutdown()
+        self.shadow.shutdown()
         self.state.frames.shutdown()
         self.docking.save()
         s = QSettings()

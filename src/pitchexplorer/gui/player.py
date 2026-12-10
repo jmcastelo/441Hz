@@ -20,6 +20,7 @@ class Player(QObject):
 
     playingChanged = Signal(bool)
     durationChanged = Signal(float)   # seconds
+    volumeChanged = Signal(float)     # the user's volume (0–1), which other voices follow too
 
     def __init__(self, state: AppState, parent=None):
         super().__init__(parent)
@@ -35,6 +36,8 @@ class Player(QObject):
         self._tour_key = None
         self._tour_i = -1
         self._gap = False                   # between two excerpts
+        self.volume = 1.0                   # set by the transport bar
+        self.duck = 1.0                     # lowers the song under another voice (the shadow's balance)
 
         self.timer = QTimer(self)
         self.timer.setInterval(33)
@@ -52,7 +55,7 @@ class Player(QObject):
 
     def play_at(self, track_id: int, seconds: float) -> None:
         self._end_tour()
-        self._play(track_id, seconds)
+        self._play(int(track_id), float(seconds))     # (numpy ints would leak into comparisons)
 
     def _play(self, track_id: int, seconds: float) -> None:
         if track_id != self._loaded_track:
@@ -96,8 +99,19 @@ class Player(QObject):
             self.media.setPosition(int(seconds * 1000))
             self.state.set_position(seconds)
 
+    @property
+    def loaded_track(self) -> int:
+        """The song in the player (-1 for none); the current track may be a deck's (Audition)."""
+        return self._loaded_track
+
     def set_volume(self, value: float) -> None:
-        self.audio.setVolume(value)
+        self.volume = float(value)
+        self.audio.setVolume(self.volume * self.duck)
+        self.volumeChanged.emit(self.volume)
+
+    def set_duck(self, factor: float) -> None:
+        self.duck = float(factor)
+        self.audio.setVolume(self.volume * self.duck)
 
     # --- tours --------------------------------------------------------------------------
 

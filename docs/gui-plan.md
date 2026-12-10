@@ -783,6 +783,31 @@ Queen); harmony matches come from many more songs. Rendering a minute takes abou
   22 from 14 (5 continued); Sections 41 from 23 (8 continued); DJ 3 pieces of about 22 s from 3
   songs; Drift without look back 21 from 18 (none continued).
 
+**Step 2 as built** (`shadow.py` `ShadowStream`, `gui/shadow_panel.py`):
+- The live voice is a `ShadowStream` (no Qt): its own clock in the playing song's time, pieces
+  decoded 6 s ahead by three threads (the same `piece_audio` as the offline render, which it
+  matches sample for sample), pieces left 1 s behind forgotten. A piece not decoded in time is
+  silent until it is, then fades in over 5 ms (as after a seek). Level changes ramp over a block.
+  It plays through the Audition board's `AudioEngine` (any object with `render(n)`), in its own
+  audio thread.
+- It follows the main player only (the board publishes positions too, and leaves the current track
+  on a deck's song): it sounds while the player plays the planned song and is moved to the player's
+  position when they drift more than 0.15 s apart (seeks, tour excerpts). In the smoke the two kept
+  within a few hundredths of a second.
+- Plans are made in one background thread (cancelled when superseded), the matcher kept while the
+  space and pool stay; a change of option replans after 0.3 s, and the old plan plays until the new
+  one arrives (a new song silences it at once).
+- **Balance** is a crossfader: in the middle both voices at full level (the shadow as loud as the
+  song, the default); towards one end the other voice goes down by up to 30 dB, and is off at the
+  end. The song goes down through the player's volume (`Player.duck`, under the user's volume);
+  the shadow's output follows the user's volume too. Raising the shadow above the song, as first
+  planned, would only push it into the soft clip, as its pieces already match the song's loudness.
+- The panel: on/off (also in the transport bar), preset (Custom once an option differs; seed and
+  "not its artist" kept across presets), space (the toolbar's or one chosen), songs (all, checked,
+  an artist, an album, as the 3D cloud), blocks, every / min / max, fit, crossfade in ms or beats,
+  look back and join, variety and seed (New), no repeats, longest run, balance, pan. All kept in
+  the settings except on/off (off at start). Default preset: Patchwork.
+
 Order:
 1. Matching and offline rendering (`shadow.py`): blocks, aligned passages, pool, stickiness, no
    repeats, cut and fill; tests on synthetic songs.
