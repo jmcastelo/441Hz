@@ -736,9 +736,12 @@ Queen); harmony matches come from many more songs. Rendering a minute takes abou
   - **window search**: matches found by a nearest-neighbour search on whole windows of beats (the
     block's beats, and the look-back beats, stacked and weighted as one vector), not on a few probe
     beats scored afterwards, so long blocks and long look-backs match closely.
-- **Sound**: shadow level (dB below the main song, after loudness matching; each piece follows the
-  main song's loudness beat by beat), pan (default right), crossfade (from a cut with a few ms
-  against clicks, up to a beat).
+- **Sound**: each piece follows the main song's loudness block by block; a **balance** control
+  sets the shadow against the song: from the middle towards the shadow it raises the shadow, and
+  past a point also lowers the main player's volume (which it can do, though it cannot pan), as a
+  song panned aside did in the spike. Pan (default fully right), crossfade (from a cut with a few
+  ms against clicks, up to a beat). Default: the shadow as loud as the song, fully right: at 8 dB
+  under, with the song centred (the live player cannot pan it), the shadow was hard to hear.
 - **Live voice** (`gui/shadow_panel.py`): its own audio output (as the Audition decks), following the
   main player: pauses, seeks and stops with it; pieces decoded a few seconds ahead. The main song
   stays on the current player, which cannot pan, so only the shadow is panned; the two outputs are

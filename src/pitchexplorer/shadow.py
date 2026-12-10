@@ -356,7 +356,7 @@ def render_shadow(plan: ShadowPlan, paths: Mapping[int, str], span: tuple[float,
 
 
 def render(plan: ShadowPlan, paths: Mapping[int, str], span: tuple[float, float] | None = None,
-           level_db: float = 8.0, pan: float = 0.7, crossfade: float | None = None) -> np.ndarray:
+           level_db: float = 0.0, pan: float = 1.0, crossfade: float | None = None) -> np.ndarray:
     """The playing song with its shadow, stereo (n, 2) at SR: the song as it is, centred; the shadow
     `level_db` under it (each piece already matched to the song's loudness), panned by `pan`
     (−1 left … 1 right). `span` = (t0, t1) in song seconds; the whole plan's reach if None.
