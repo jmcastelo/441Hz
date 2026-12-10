@@ -692,6 +692,58 @@ and meters. Every song is analysed again (feature version 3).
 - Libraries analysed before M14 need **Update library** (re-analysis and a refit of the spaces);
   the old feature and embedding folders can be deleted.
 
+## Planned
+
+### M15 – Shadow voice
+While a song plays, a second, quieter voice plays stretches of *other* songs that are close to it in
+a space, switching to a new match on a schedule and crossfading between pieces. You hear what
+"similar" means in each space; at short blocks it becomes a collage, which is a sound of its own.
+
+**Spike** (scratchpad `shadow/shadow.py`; the user's library, 316 songs; 60 s of *Slippery
+People* and *Canto De Ossanha*; timbre and harmony; blocks of 1, 4 and 32 beats; shadow 8 dB
+below the main song, panned right): interesting by ear, the 1-beat collage included. Timbre
+matches are plausible (a harp piece finds other harp pieces; Talking Heads finds Talking Heads and
+Queen); harmony matches come from many more songs. Rendering a minute takes about a second.
+
+- **Matching** (`shadow.py`, no Qt): the playing song cut into **blocks**, each matched to an
+  aligned passage of another song (block of n beats ↔ n consecutive beats, mean distance in the
+  space's full coordinates; candidates from the nearest neighbours of a few beats of the block):
+  - **switch every** 1, 2, 4, 8, 16 or 32 beats, or **at changes of sound state** (blocks follow
+    the main song's states);
+  - **space**: the toolbar's, or one chosen;
+  - **pool**: the selection, the checked songs, an artist or an album (as the 3D cloud); optionally
+    leave out the playing song's artist; other versions of the same title always left out;
+  - **stickiness**: keep continuing the current shadow song while it is nearly as close as the best
+    match (fewer cuts where the music allows);
+  - **no repeats**: a song is not used again within the last N blocks;
+  - **fit**: *cut and fill* (default): a piece plays only its matched beats, cut at the block's
+    end if they are longer; if they are shorter, the gap is filled by the next-best match for the
+    same main beats (gaps under about 60 ms let the piece run on instead); *free*: a piece plays
+    the block's length from its matched moment, as in the spike.
+  The whole song's plan is computed in the background (a few seconds) when the shadow is turned on
+  or the song, space or options change.
+- **Sound**: shadow level (dB below the main song, after loudness matching; each piece follows the
+  main song's loudness beat by beat), pan (default right), crossfade (from a cut with a few ms
+  against clicks, up to half a block).
+- **Live voice** (`gui/shadow_panel.py`): its own audio output (as the Audition decks), following the
+  main player: pauses, seeks and stops with it; pieces decoded a few seconds ahead. The main song
+  stays on the current player, which cannot pan, so only the shadow is panned; the two outputs are
+  not sample-locked (tens of milliseconds of drift).
+- **Shadow panel** (new dock) with the options, an on/off toggle also in the transport bar, and the
+  **now playing** line (*Artist – Title @ 1:23*; click to play that song). The **3D view** marks the
+  shadow's point beside the playhead. **Export** renders the playing song with its shadow to a WAV
+  file, offline.
+- Later: *stretch* fit (each piece time-stretched to the block's length, pitch kept, so the
+  shadow keeps the main song's beat); the main song through our own mixer (panning both,
+  sample-exact sync).
+
+Order:
+1. Matching and offline rendering (`shadow.py`): blocks, aligned passages, pool, stickiness, no
+   repeats, cut and fill; tests on synthetic songs.
+2. Live voice and the Shadow panel; transport toggle.
+3. The 3D mark, the now-playing line, Export.
+4. Docs and smoke tests.
+
 ## Open
 
 Left for later, from the milestones above:
