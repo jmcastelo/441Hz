@@ -23,7 +23,7 @@ import pyqtgraph as pg
 from PySide6.QtCore import QRectF, QSettings, Qt, QTimer, Signal
 from PySide6.QtGui import QBrush, QColor, QCursor, QFont, QIcon, QPen, QPixmap, QPolygonF
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QGraphicsPolygonItem, QHBoxLayout, QHeaderView, QLabel,
-                               QListWidget, QListWidgetItem, QMenu, QPushButton, QSplitter, QStackedWidget,
+                               QListWidget, QListWidgetItem, QMenu, QPushButton, QSpinBox, QSplitter, QStackedWidget,
                                QToolButton, QToolTip, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
 
 from ..analysis.profiles import Profiles
@@ -74,10 +74,10 @@ class _ValueAxis(pg.AxisItem):
 class _Hull(QGraphicsPolygonItem):
     """A group's outline; double-click shows the group's songs."""
 
-    def __init__(self, polygon: QPolygonF, color: QColor, on_double):
+    def __init__(self, polygon: QPolygonF, color: QColor, on_double, opacity: float = 0.15):
         super().__init__(polygon)
         fill = QColor(color)
-        fill.setAlpha(38)
+        fill.setAlphaF(opacity)
         self.setBrush(QBrush(fill))
         pen = QPen(color, 1.5)
         pen.setCosmetic(True)
@@ -325,6 +325,16 @@ class MapPanel(QWidget):
         buttons.addWidget(QLabel("Outline:"))
         buttons.addWidget(all_btn)
         buttons.addWidget(none_btn)
+        self.fill = QSpinBox()
+        self.fill.setRange(0, 100)
+        self.fill.setSingleStep(5)
+        self.fill.setSuffix(" %")
+        self.fill.setPrefix("Fill ")
+        self.fill.setToolTip("Opacity of the outlines' fill (0 %: edges only)")
+        self.fill.setValue(int(QSettings().value(f"{self.key}/fill", 15)))
+        self.fill.valueChanged.connect(lambda v: (QSettings().setValue(f"{self.key}/fill", v),
+                                                  self._outlines_changed()))
+        buttons.addWidget(self.fill)
         self.legend_box = QWidget()
         side = QVBoxLayout(self.legend_box)
         side.setContentsMargins(0, 0, 0, 0)
@@ -837,6 +847,9 @@ class MapPanel(QWidget):
         self._fill_legend()
         self._outlines_changed()
 
+    def _fill(self) -> float:
+        return self.fill.value() / 100
+
     def _outlines_changed(self) -> None:
         """Redraw the outlines after the ticked groups changed (2D or 3D)."""
         if self._dims() == 3:
@@ -900,7 +913,7 @@ class MapPanel(QWidget):
                 from PySide6.QtCore import QPointF
 
                 item = _Hull(QPolygonF([QPointF(x, y) for x, y in pts]), color,
-                             lambda name=same[0]: self._show_group(name))
+                             lambda name=same[0]: self._show_group(name), self._fill())
             item.setZValue(-5)
             item.setToolTip(f"{name}: {len(rows)} song{'s' if len(rows) != 1 else ''}\n"
                             "Double-click to show its songs")
@@ -1264,8 +1277,9 @@ class MapPanel(QWidget):
             if len(tri):
                 group.add(gfx.Mesh(
                     gfx.Geometry(positions=verts.astype(np.float32), indices=tri.astype(np.int32)),
-                    gfx.MeshBasicMaterial(color=color, opacity=0.16, alpha_mode="blend", depth_write=False,
-                                          side="both")))
+                    gfx.MeshPhongMaterial(color=color, opacity=self._fill(), alpha_mode="blend",
+                                          depth_write=False, side="both", flat_shading=True,
+                                          shininess=60, specular="#505050")))
             self._segments3d(verts[edges.ravel()], color, 1.2, 0.8, group=group)
             top = verts[int(np.argmax(verts[:, 2]))]
             self._hull_labels.append(Label(tuple(float(v) for v in top), " · ".join(same), color, 11,

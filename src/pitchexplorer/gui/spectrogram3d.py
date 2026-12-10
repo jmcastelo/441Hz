@@ -14,7 +14,7 @@ from PySide6.QtWidgets import QComboBox, QHBoxLayout, QLabel, QVBoxLayout, QWidg
 
 from .colorbar import ColorBar
 from .labels3d import Label, LabelCanvas
-from .scene3d import orbit_controller, perspective_camera
+from .scene3d import add_lights, orbit_controller, perspective_camera
 
 MAX_COLUMNS = 800   # time resolution of the mesh
 LENGTH, WIDTH, HEIGHT = 8.0, 3.0, 1.2   # world size of the surface: time, bands, level
@@ -45,6 +45,7 @@ class SpectrogramSurface(QWidget):
         self.camera = perspective_camera(40)                # Z up
         self.camera.local.position = (LENGTH * 0.5, -WIDTH * 2.2, WIDTH * 2.0)
         self.camera.look_at((LENGTH / 2, WIDTH / 2, 0))
+        add_lights(self.scene, self.camera)
         self.canvas.camera = self.camera            # the axis captions are painted by the canvas
         self.controller = orbit_controller(self.camera, self.renderer, (LENGTH / 2, WIDTH / 2, 0))
         self.mesh: gfx.Mesh | None = None
@@ -94,10 +95,18 @@ class SpectrogramSurface(QWidget):
         colors = pg.colormap.get(colormap).map(level.reshape(-1), mode="float").astype(np.float32)
         i = np.arange(nt - 1)[:, None] * nb + np.arange(nb - 1)[None, :]   # lower-left corner of each cell
         quads = np.stack([i, i + nb, i + 1, i + 1, i + nb, i + nb + 1], axis=-1).reshape(-1, 3)
-        geometry = gfx.Geometry(positions=positions, indices=quads.astype(np.uint32), colors=colors)
+        # Normals of the height field (smooth shading): (−∂z/∂x, −∂z/∂y, 1), normalised.
+        z = level * HEIGHT
+        dzdx = np.gradient(z, xs, axis=0) if nt > 1 else np.zeros_like(z)
+        dzdy = np.gradient(z, ys, axis=1) if nb > 1 else np.zeros_like(z)
+        normals = np.stack([-dzdx, -dzdy, np.ones_like(z)], axis=-1).reshape(-1, 3)
+        normals /= np.linalg.norm(normals, axis=1, keepdims=True)
+        geometry = gfx.Geometry(positions=positions, indices=quads.astype(np.uint32), colors=colors,
+                                normals=normals.astype(np.float32))
         if self.mesh is not None:
             self.scene.remove(self.mesh)
-        self.mesh = gfx.Mesh(geometry, gfx.MeshBasicMaterial(color_mode="vertex", side="both"))
+        self.mesh = gfx.Mesh(geometry, gfx.MeshPhongMaterial(color_mode="vertex", side="both", shininess=20,
+                                                             specular="#262626"))
         self.scene.add(self.mesh)
         self.caption.setText(f"{title} · drag to orbit, scroll to zoom")
         self.bar.set_scale(colormap, lo, hi, f"Colour and height: {measure}" if measure else "Colour and height")

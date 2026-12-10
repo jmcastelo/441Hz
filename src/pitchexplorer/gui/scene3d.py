@@ -24,6 +24,18 @@ from .labels3d import project as project_points
 BACKGROUND = "#121216"
 
 
+def add_lights(scene: gfx.Scene, camera: gfx.Camera) -> None:
+    """Lights for the shaded surfaces (Phong materials; points and lines are unlit): a soft
+    ambient, a headlight (attached to the camera, it shines along the view, so faces brighten as
+    they turn towards the viewer) and a fixed light from above, so a relief reads from any side."""
+    scene.add(gfx.AmbientLight("#ffffff", 0.55))
+    camera.add(gfx.DirectionalLight("#ffffff", 1.6))
+    scene.add(camera)                       # the headlight moves with it
+    top = gfx.DirectionalLight("#ffffff", 0.9)
+    top.local.position = (0.4, -0.6, 1.0)
+    scene.add(top)
+
+
 def perspective_camera(fov: float) -> gfx.PerspectiveCamera:
     """A Z-up perspective camera for our scenes, which span a few units. pygfx derives the clip
     planes from a default scene size of about 100, which puts the near plane ~2 units from the
@@ -59,6 +71,7 @@ class Scene3D(QWidget):
         self.camera = perspective_camera(40)
         self.camera.local.position = (3.2, -3.6, 2.4)
         self.camera.look_at((0, 0, 0))
+        add_lights(self.scene, self.camera)
         self.canvas.camera = self.camera
         self.controller = orbit_controller(self.camera, self.renderer, (0, 0, 0))
 
