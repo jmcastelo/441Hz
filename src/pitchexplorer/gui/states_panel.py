@@ -16,8 +16,8 @@ from __future__ import annotations
 
 import numpy as np
 import pyqtgraph as pg
-from PySide6.QtCore import QPointF, Qt, Signal
-from PySide6.QtGui import QCursor, QFont, QFontMetrics, QGuiApplication, QPainter
+from PySide6.QtCore import QPointF, Qt
+from PySide6.QtGui import QCursor, QFont, QFontMetrics, QGuiApplication
 from PySide6.QtWidgets import QComboBox, QHBoxLayout, QLabel, QSplitter, QToolTip, QVBoxLayout, QWidget
 
 from ..analysis.states import transition_counts
@@ -25,7 +25,7 @@ from ..audition import DeckSpec
 from .plot_names import label_rows
 from .space_view import state_palette
 from .colorbar import attach, image_bar, set_levels
-from .plot_style import frame
+from .plot_style import bare, frame
 from .state import AppState
 
 BG = "#121216"
@@ -53,82 +53,71 @@ def _shift() -> bool:
     return bool(QGuiApplication.keyboardModifiers() & Qt.KeyboardModifier.ShiftModifier)
 
 
-class ColumnNames(QWidget):
-    """Names written upwards over the columns 0, 1, … of a plot (one per unit of x), following its
-    zoom and size; clicking a name reports its column."""
+class NamesAxis(pg.AxisItem):
+    """The plot's top axis, with the names of columns 0, 1, … (one per unit of x) written upwards
+    over them, inside the plot's frame; it follows zoom and size, and shrinks to a plain line when
+    the columns are too narrow to write in."""
 
-    clicked = Signal(int)
-    hovered = Signal(int)            # column under the pointer, -1 when none
+    FULL = 140      # px of height when the names show
 
-    def __init__(self, plot: pg.PlotWidget, height: int = 140, parent=None):
-        super().__init__(parent)
-        self.plot = plot
+    def __init__(self):
+        super().__init__("top")
         self.names: list[str] = []
-        self.full_height = height
-        self.setFixedHeight(0)
-        self.setMouseTracking(True)
-        vb = plot.getPlotItem().vb
-        vb.sigRangeChanged.connect(self._fit)
-        vb.sigResized.connect(self._fit)
+        bare(self)
+        self.setHeight(0)
 
     def set_names(self, names: list[str]) -> None:
         self.names = names
         self._fit()
 
-    def _font_px(self) -> int:
-        return int(min(11, self._x(1) - self._x(0) - 2)) if self.names else 0
+    def _x(self, v: float) -> float:
+        """x of data coordinate v, in this axis's pixels."""
+        vb = self.linkedView()
+        return self.mapFromScene(vb.mapViewToScene(QPointF(v, 0))).x()
 
-    def _fit(self, *_args) -> None:
-        """Take room only when the columns are wide enough to write in."""
-        want = self.full_height if self._font_px() >= 7 else 0
+    def _font_px(self) -> int:
+        if not self.names or self.linkedView() is None:
+            return 0
+        return int(min(11, self._x(1) - self._x(0) - 2))
+
+    def _fit(self) -> None:
+        want = self.FULL if self._font_px() >= 7 else 0
         if self.height() != want:
-            self.setFixedHeight(want)
+            self.setHeight(want)
         self.update()
 
-    def _x(self, v: float) -> float:
-        """x of the plot's data coordinate v, in this widget's pixels."""
-        scene = self.plot.getPlotItem().vb.mapViewToScene(QPointF(v, 0))
-        pt = self.plot.viewport().mapToGlobal(self.plot.mapFromScene(scene))
-        return float(self.mapFromGlobal(pt).x())
+    def linkedViewChanged(self, view, newRange=None):  # noqa: N802 - pyqtgraph API (also on resize)
+        super().linkedViewChanged(view, newRange)
+        self._fit()
 
-    def _column(self, x: float) -> int:
-        for i in range(len(self.names)):
-            if self._x(i) <= x < self._x(i + 1):
-                return i
-        return -1
+    def column_at(self, scene_pos) -> int:
+        """The column whose name is under a scene position (-1: none)."""
+        if not self.names or self.height() == 0 or not self.sceneBoundingRect().contains(scene_pos):
+            return -1
+        v = self.linkedView().mapSceneToView(scene_pos).x()
+        return int(np.floor(v)) if 0 <= v < len(self.names) else -1
 
-    def paintEvent(self, _event) -> None:  # noqa: N802 - Qt API
+    def paint(self, p, *args):
+        super().paint(p, *args)
         px = self._font_px()
-        if px < 7:                        # columns too narrow to write in (the header is then hidden)
+        if px < 7 or self.height() == 0:
             return
-        p = QPainter(self)
         font = QFont(self.font())
         font.setPixelSize(px)
         p.setFont(font)
         fm = QFontMetrics(font)
-        p.setPen(self.palette().color(self.foregroundRole()))
-        room = self.height() - 4
+        p.setPen(pg.mkPen("#aaaab4"))
+        rect = self.boundingRect()
+        room = rect.height() - 6
         for i, name in enumerate(self.names):
             x = (self._x(i) + self._x(i + 1)) / 2 + (fm.ascent() - fm.descent()) / 2
-            if not (0 <= x <= self.width() + px):
+            if not rect.left() - px <= x <= rect.right() + px:
                 continue
             p.save()
-            p.translate(x, self.height() - 2)
+            p.translate(x, rect.bottom() - 4)
             p.rotate(-90)
-            p.drawText(0, 0, fm.elidedText(name, Qt.TextElideMode.ElideRight, room))
+            p.drawText(0, 0, fm.elidedText(name, Qt.TextElideMode.ElideRight, int(room)))
             p.restore()
-        p.end()
-
-    def mousePressEvent(self, event) -> None:  # noqa: N802
-        i = self._column(event.position().x())
-        if i >= 0 and event.button() == Qt.MouseButton.LeftButton:
-            self.clicked.emit(i)
-
-    def mouseMoveEvent(self, event) -> None:  # noqa: N802
-        self.hovered.emit(self._column(event.position().x()))
-
-    def leaveEvent(self, _event) -> None:  # noqa: N802
-        self.hovered.emit(-1)
 
 
 class StatesPanel(QWidget):
@@ -176,20 +165,16 @@ class StatesPanel(QWidget):
         self.trans.addItem(self.trans_strip_x)
         self.trans.addItem(self.trans_strip_y)
 
-        # State names over the columns of both maps (and beside the transition rows, see _show).
-        self.usage_names, self.trans_names = ColumnNames(self.usage), ColumnNames(self.trans)
+        # State names over the columns of both maps, in their top axes (and beside the transition
+        # rows, see _label_trans_rows).
+        self.usage_names, self.trans_names = NamesAxis(), NamesAxis()
+        self.names_of = {}
         splitter = QSplitter()
         for plot, names in ((self.usage, self.usage_names), (self.trans, self.trans_names)):
-            names.setToolTip("Click a state's name to hear it in the songs that use it most")
-            names.clicked.connect(self._state_click)
-            names.hovered.connect(self._name_hover)
-            box = QWidget()
-            col = QVBoxLayout(box)
-            col.setContentsMargins(0, 0, 0, 0)
-            col.setSpacing(0)
-            col.addWidget(names)
-            col.addWidget(plot, 1)
-            splitter.addWidget(box)
+            plot.getPlotItem().setAxisItems({"top": names})
+            plot.getPlotItem().showAxis("top")
+            self.names_of[id(plot)] = names
+            splitter.addWidget(plot)
         splitter.setStretchFactor(0, 3)
         splitter.setStretchFactor(1, 2)
 
@@ -208,10 +193,8 @@ class StatesPanel(QWidget):
 
         for plot, hover, click in ((self.usage, self._usage_hover, self._usage_click),
                                    (self.trans, self._trans_hover, self._trans_click)):
-            plot.scene().sigMouseMoved.connect(lambda pos, plot=plot, f=hover: f(self._cell(plot, pos)))
-            plot.scene().sigMouseClicked.connect(
-                lambda ev, plot=plot, f=click: ev.button() == Qt.MouseButton.LeftButton
-                and f(self._cell(plot, ev.scenePos())))
+            plot.scene().sigMouseMoved.connect(lambda pos, plot=plot, f=hover: self._moved(plot, pos, f))
+            plot.scene().sigMouseClicked.connect(lambda ev, plot=plot, f=click: self._clicked(plot, ev, f))
         state.embeddingChanged.connect(lambda _e: self._show())
         state.shownChanged.connect(lambda _ids: self._show_usage())
         state.focusChanged.connect(lambda _t: (self._show_usage(), self._show_transitions()))
@@ -352,6 +335,22 @@ class StatesPanel(QWidget):
         if c is None or r is None or (c == -1 and r == -1) or (plot is self.usage and c == -1):
             return None
         return c, r
+
+    def _moved(self, plot: pg.PlotWidget, pos, hover) -> None:
+        column = self.names_of[id(plot)].column_at(pos)
+        if column >= 0:
+            self._name_hover(column)
+        else:
+            hover(self._cell(plot, pos))
+
+    def _clicked(self, plot: pg.PlotWidget, ev, click) -> None:
+        if ev.button() != Qt.MouseButton.LeftButton:
+            return
+        column = self.names_of[id(plot)].column_at(ev.scenePos())
+        if column >= 0:
+            self._state_click(column)
+        else:
+            click(self._cell(plot, ev.scenePos()))
 
     def _state_tip(self, s: int) -> str:
         return self.state.state_info().describe(s, self.state.label) + \
