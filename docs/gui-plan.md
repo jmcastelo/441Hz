@@ -737,6 +737,21 @@ Queen); harmony matches come from many more songs. Rendering a minute takes abou
   shadow keeps the main song's beat); the main song through our own mixer (panning both,
   sample-exact sync).
 
+**Step 1 findings** (`shadow.py`; the user's library, *Slippery People*):
+- A whole song is planned in 1–2 s (1-beat blocks: about 900 pieces); the neighbour index is built in
+  hundredths of a second; a minute renders in about a second.
+- Sound states change almost every beat, so switching *at state changes* was nearly switching every
+  beat (714 pieces against 904). A change now starts a block only once the current block has lasted
+  `min_block` beats (default 4; 233 pieces); shorter runs of other states join it.
+- Silence always cuts a block and is never shadowed (a silent intro is one long segment, which a
+  minimum block would otherwise merge into the music).
+- *Cut and fill* fills 40–50 % of blocks: matched passages are often shorter than the main block (a
+  slow song against faster ones).
+- *No repeats* first searches wider for other songs (up to 1 280 neighbours per probe beat) and
+  lets a recent song repeat only if nothing else matches.
+- Stickiness 0.2 rarely continues a passage (about 1 % of blocks): the default may need raising
+  once heard live.
+
 Order:
 1. Matching and offline rendering (`shadow.py`): blocks, aligned passages, pool, stickiness, no
    repeats, cut and fill; tests on synthetic songs.
