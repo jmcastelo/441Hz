@@ -247,9 +247,11 @@ class Walk:
             r += 1
         return r
 
-    def more(self, seconds: float, cancelled: Callable[[], bool] | None = None) -> list[WalkPiece]:
-        """Plan at least `seconds` more (fewer if the walk ends) and add them to `plan`; returns the
-        new pieces."""
+    def more(self, seconds: float, cancelled: Callable[[], bool] | None = None,
+             extend: bool = True) -> list[WalkPiece]:
+        """Plan at least `seconds` more (fewer if the walk ends) and add them to `plan` (unless not
+        `extend`: a live walk is planned in a worker thread and its plan extended in the GUI thread,
+        which plays it); returns the new pieces."""
         new: list[WalkPiece] = []
         goal = self.time + seconds
         while self.time < goal and not self.ended:
@@ -259,7 +261,8 @@ class Walk:
             if piece is None:
                 break
             new.append(piece)
-        self.plan.extend(new)
+        if extend:
+            self.plan.extend(new)
         return new
 
     def _step(self) -> WalkPiece | None:

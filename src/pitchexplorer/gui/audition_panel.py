@@ -363,7 +363,8 @@ class AuditionPanel(QWidget):
         self.clear_button.clicked.connect(self.clear)
         self.loaded.connect(self._on_loaded)
         state.deckRequested.connect(self.add_specs)
-        player.other = self
+        player.others.append(self)
+        state.soundStarted.connect(lambda source: source != "board" and self.pause())
         player.playingChanged.connect(self._on_player)
         player.volumeChanged.connect(self.engine.set_volume)
         self.engine.set_volume(player.volume)
@@ -522,6 +523,7 @@ class AuditionPanel(QWidget):
         if self.player.playing:
             self.player.media.pause()
         self.playing = True
+        self.state.soundStarted.emit("board")
         self.engine.play()
         self.timer.start()
         for sc in self.shortcuts:

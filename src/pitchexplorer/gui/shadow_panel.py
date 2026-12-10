@@ -29,6 +29,7 @@ from ..shadow import (PRESETS, ShadowMatcher, ShadowOptions, ShadowStream, balan
                       write_wav)
 from .audition_panel import BUFFER_FRAMES, AudioEngine
 from .flow_layout import FlowLayout, pair
+from .space_pool import SpacePool
 from .state import AppState
 
 LATENCY = BUFFER_FRAMES / SR   # s the stream renders ahead of what is heard
@@ -108,7 +109,6 @@ class ShadowPanel(QWidget):
         self._sounding = False
         self._closed = False
         self._loading = False         # widgets being set from code: no "Custom", no replans
-        self._groups: dict[str, list[int]] = {}
         self._now_piece = None        # the piece the now-playing line shows
         self._export_pool = ThreadPoolExecutor(1, thread_name_prefix="shadow-export")
         self._exporting = False
@@ -128,13 +128,10 @@ class ShadowPanel(QWidget):
             self.preset.setItemData(self.preset.count() - 1, PRESET_TIPS.get(name, ""), Qt.ItemDataRole.ToolTipRole)
         self.preset.addItem(CUSTOM, CUSTOM)
         self.preset.setToolTip("Useful combinations of the options; changing an option makes it Custom")
-        self.space = QComboBox()
-        self.space.setToolTip("The space whose closeness picks the passages: the toolbar's, or a chosen one")
-        self.pool = QComboBox()
+        self.chooser = SpacePool(state, "shadow", "the shadow", self)
+        self.space, self.pool = self.chooser.space, self.chooser.pool
         self.pool.setToolTip("The songs the shadow may come from (never the playing song or another "
                              "version of it)")
-        self.pool.setMinimumContentsLength(18)
-        self.pool.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
         self.exclude_artist = QCheckBox("Not its artist")
         self.exclude_artist.setToolTip("Leave out the playing song's artist")
 
@@ -263,7 +260,8 @@ class ShadowPanel(QWidget):
         self._restore()
 
         self.preset.currentIndexChanged.connect(self._on_preset)
-        for w in (self.blocks, self.fit, self.space, self.pool):
+        self.chooser.changed.connect(self._on_option)
+        for w in (self.blocks, self.fit):
             w.currentIndexChanged.connect(self._on_option)
         for w in (self.every, self.min_block, self.max_block, self.look_back, self.join, self.variety,
                   self.seed, self.no_repeat, self.max_run, self.crossfade):
@@ -273,9 +271,6 @@ class ShadowPanel(QWidget):
         self.balance.valueChanged.connect(self._on_sound)
         self.pan.valueChanged.connect(self._on_sound)
 
-        state.embeddingChanged.connect(self._on_spaces)
-        state.selectionChanged.connect(lambda _s: self._on_spaces())
-        state.shownChanged.connect(lambda _ids: self.pool.currentData() == "checked" and self._on_option())
         state.currentTrackChanged.connect(lambda _t: self._follow())
         state.positionChanged.connect(self._on_position)
         player.playingChanged.connect(lambda _p: self._follow())
@@ -283,7 +278,6 @@ class ShadowPanel(QWidget):
         self.engine.set_volume(player.volume)
         self._update_enabled()
         self._on_sound()
-        self._on_spaces()
         self._show_status("Off. Turn the shadow on here or in the transport bar, then play a song.")
 
     # --- options ---------------------------------------------------------------------------
@@ -372,75 +366,6 @@ class ShadowPanel(QWidget):
         self.join_pair.setEnabled(self.look_back.value() > 0)
         self.seed.parentWidget().setEnabled(self.variety.value() > 1)
 
-    # --- spaces and pools ----------------------------------------------------------------------
-
-    def _on_spaces(self, *_) -> None:
-        """The toolbar's space or the selection changed: refill the space and song choices."""
-        self._loading = True
-        current = self.space.currentData() or QSettings().value("shadow/space", "")
-        names = self.state.space_names()
-        self.space.clear()
-        toolbar = self.state.embedding_name
-        self.space.addItem(f"Toolbar's ({toolbar})" if toolbar else "Toolbar's", "")
-        for n in names:
-            self.space.addItem(n, n)
-        i = self.space.findData(current) if current else 0
-        self.space.setCurrentIndex(max(0, i))
-        self._fill_pool()
-        self._loading = False
-        if self.action.isChecked():
-            self._replan_timer.start()
-
-    def _fill_pool(self) -> None:
-        emb = self._embedding()
-        current = self.pool.currentData() or QSettings().value("shadow/pool", "all")
-        self.pool.clear()
-        self.pool.addItem("All songs in the space", "all")
-        self.pool.addItem("Checked songs", "checked")
-        self._groups = {}
-        if emb is None:
-            return
-        tracks = self.state.project.tracks()
-        artists, albums = {}, {}
-        for t in emb.track_ids:
-            tr = tracks.get(int(t))
-            if tr is None:
-                continue
-            if tr.artist:
-                artists.setdefault(tr.artist, []).append(int(t))
-            if tr.album:
-                albums.setdefault((tr.artist or "", tr.album), []).append(int(t))
-        self._groups = {"artist:" + a: ids for a, ids in artists.items()}
-        self._groups.update({f"album:{ar}\x1f{al}": ids for (ar, al), ids in albums.items()})
-        if artists:
-            self.pool.insertSeparator(self.pool.count())
-            for a in sorted(artists, key=str.lower):
-                self.pool.addItem(f"Artist: {a} ({len(artists[a])})", "artist:" + a)
-        if albums:
-            self.pool.insertSeparator(self.pool.count())
-            for ar, al in sorted(albums, key=lambda k: (k[0].lower(), k[1].lower())):
-                self.pool.addItem(f"Album: {al}" + (f" – {ar}" if ar else "") + f" ({len(albums[ar, al])})",
-                                  f"album:{ar}\x1f{al}")
-        i = self.pool.findData(current)
-        self.pool.setCurrentIndex(max(0, i))
-
-    def _embedding(self):
-        name = self.space.currentData()
-        if not name:
-            return self.state.embedding
-        try:
-            return self.state.get_embedding(name)
-        except Exception:  # noqa: BLE001 - deleted or not fitted for this selection
-            return self.state.embedding
-
-    def _pool_ids(self) -> list[int] | None:
-        key = self.pool.currentData()
-        if key == "checked":
-            return list(self.state.shown)
-        if key in self._groups:
-            return self._groups[key]
-        return None
-
     # --- planning ------------------------------------------------------------------------------
 
     def _on_toggled(self, on: bool) -> None:
@@ -464,7 +389,7 @@ class ShadowPanel(QWidget):
         if not self.action.isChecked() or self._closed:
             return
         tid = self._target()
-        emb = self._embedding()
+        emb = self.chooser.embedding()
         if tid < 0:
             self._show_status("On: play a song to hear its shadow.")
             return
@@ -475,7 +400,7 @@ class ShadowPanel(QWidget):
             self._show_status("The playing song is not in this space.")
             self._follow()
             return
-        pool = self._pool_ids()
+        pool = self.chooser.pool_ids()
         want = (tid, emb.name, id(emb), None if pool is None else tuple(pool), self.options())
         if want == self._want:
             return
@@ -659,8 +584,6 @@ class ShadowPanel(QWidget):
         for f in dataclasses.fields(ShadowOptions):
             s.setValue(f.name, getattr(self.options(), f.name))
         s.setValue("preset", self.preset.currentData())
-        s.setValue("space", self.space.currentData() or "")
-        s.setValue("pool", self.pool.currentData() or "all")
         s.setValue("balance", self.balance.value())
         s.setValue("pan", self.pan.value())
         s.endGroup()

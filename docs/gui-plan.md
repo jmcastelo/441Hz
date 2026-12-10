@@ -1010,6 +1010,32 @@ DJ 90 s):
 - librosa's numba code warns of a cast on numpy 2.5 (the result is finite) and of a repeated
   compilation when threads call it together the first time; both are filtered in `stretch`.
 
+**Step 3 as built** (`gui/walks_panel.py`, `gui/space_pool.py`):
+- The **Walks** panel: Play / Pause and New walk; preset (Custom once an option differs; seed,
+  other songs only and the tempo kept across presets); space and songs (`SpacePool`, now shared
+  with the Shadow panel); start (the playing moment, wherever it plays; the focused song's most
+  typical moment; a long stretch of a chosen sound state, `StateInfo.where_to_hear`); length
+  (endless, or 1–30 minutes); tempo (free or stretch, to a BPM or the starting song's); crossfade;
+  pieces (fixed or adaptive, min / max, threshold); look back and ahead; variety and seed; no
+  repeats. All kept in the settings. Options apply to the next walk (the status says so).
+- A walk is planned 30 s at a time in one background thread (`Walk.more(extend=False)`: the GUI
+  thread extends the plan the stream plays), whenever less than 20 s is planned ahead; a walk of a
+  set length stops at its end. Its stream's clock is the master; its sounding piece is published
+  as the current song and position (through a stretched piece's ratio), so the 3D views, Timelines,
+  Meters and Across songs follow it.
+- Sound sources take turns through `AppState.soundStarted` ("player", "board", "walk"): each pauses
+  when another starts; `Player.others` (was `other`) lets Space pause whichever plays.
+- The **strip**: one row per piece (where it starts in the walk, its song in its colour, where in
+  the song, beats, ↔ when stretched, junction), the playing one selected and kept in view;
+  double-click plays the original song from the piece's start (the walk then pauses, as the player
+  starts). A double-click rather than the planned single click: selecting a row should not stop the
+  walk. The **now** line names the piece, its number and its junction.
+- Off-screen smoke on the 16-song library: a walk from the playing moment (the player pauses), its
+  piece published as the current song, Space, resuming, taking turns with the board, a 1-minute
+  walk planned to its end and stopping, an endless walk from a state planned on twice, a walk from
+  the focused song, a double-click; the Walks dock in every layout and in an arrangement saved
+  before it existed (pinned to the bottom).
+
 Momentum, anchor and journeys come last: they steer a walk that must first sound right; each is
 small once steps 1–4 exist. Compatibility from other spaces (key, tempo, loudness) stays under
 "later".

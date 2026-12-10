@@ -31,7 +31,7 @@ class Player(QObject):
         self._pending_seek: float | None = None
         self._loading_seen = False          # the new source has really started loading (see _on_status)
         self._loaded_track = -1
-        self.other = None   # another sound source (the Audition board): Space pauses it if it plays
+        self.others: list = []  # other sound sources (Audition board, walks): Space pauses the one playing
         self._tour: list[tuple[int, float, float]] | None = None
         self._tour_key = None
         self._tour_i = -1
@@ -48,6 +48,7 @@ class Player(QObject):
         self.media.durationChanged.connect(lambda ms: self.durationChanged.emit(ms / 1000.0))
         state.seekRequested.connect(self.play_at)
         state.excerptsRequested.connect(self.play_excerpts)
+        state.soundStarted.connect(lambda source: source != "player" and self.playing and self.media.pause())
 
     @property
     def playing(self) -> bool:
@@ -77,9 +78,10 @@ class Player(QObject):
 
     def toggle(self) -> None:
         """Pause; or play the focused song (from its start if it is not the one loaded)."""
-        if self.other is not None and self.other.playing:
-            self.other.pause()
-            return
+        for other in self.others:
+            if other.playing:
+                other.pause()
+                return
         if self._tour is not None:              # Space stops a tour
             self._end_tour()
             self.media.pause()
@@ -166,6 +168,8 @@ class Player(QObject):
 
     def _on_state(self, _state) -> None:
         playing = self.playing
+        if playing:
+            self.state.soundStarted.emit("player")
         self.timer.start() if playing else self.timer.stop()
         self.playingChanged.emit(playing)
         self._tick()

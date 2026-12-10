@@ -33,6 +33,7 @@ from .player import Player
 from .across_panel import AcrossPanel
 from .audition_panel import AuditionPanel
 from .shadow_panel import ShadowPanel
+from .walks_panel import WalksPanel
 from .song_panel import SongPanel
 from .states_panel import StatesPanel
 from .meters_panel import MetersPanel
@@ -83,6 +84,8 @@ class MainWindow(QMainWindow):
         self.docking.add("audition", "Audition", self.audition)
         self.shadow = ShadowPanel(self.state, self.player)
         self.docking.add("shadow", "Shadow", self.shadow)
+        self.walks = WalksPanel(self.state, self.player)
+        self.docking.add("walks", "Walks", self.walks)
         self.map_panel = MapPanel(self.state, self.jobs)
         self.docking.add("map", "Map", self.map_panel)
         self.maps: dict[str, MapPanel] = {"map": self.map_panel}
@@ -552,6 +555,7 @@ class MainWindow(QMainWindow):
         self.jobs.shutdown()
         self.audition.shutdown()
         self.shadow.shutdown()
+        self.walks.shutdown()
         self.state.frames.shutdown()
         self.docking.save()
         s = QSettings()
