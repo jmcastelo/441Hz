@@ -9,6 +9,9 @@ every beat in a sound space shared by the whole library, and lets you:
 - follow any measure **over time**, per beat or per frame, for one song or several aligned songs;
 - **align two songs** and jump between matching moments;
 - describe the library as a **vocabulary of sound states**, and find songs made of the same sounds;
+- see the whole selection on a **map**, one point per song, grouped by artist, album, genre or decade,
+  in 2D or 3D;
+- compare songs **by ear** on up to six audition decks, each with its own cue and loop;
 - do all of this within **selections**: some folders, songs matching tags, or songs picked by hand.
 
 A PySide6 desktop program (pygfx for 3D, pyqtgraph for 2D, librosa for analysis), successor of
@@ -16,7 +19,8 @@ the C++/Qt5 *PitchExplorer*.
 
 ## Quick start
 
-Requires Python ≥ 3.11, ffmpeg, and a GPU with Vulkan, Metal or Direct3D 12.
+Requires Python ≥ 3.11, ffmpeg, and a GPU with Vulkan, Metal, Direct3D 12 or OpenGL (wgpu falls
+back to OpenGL when no Vulkan driver is installed).
 
 ```bash
 python -m venv .venv
