@@ -40,7 +40,7 @@ SILENT_RGBA = (0.35, 0.35, 0.38, 0.5)
 # Trajectory lines: (thickness px, opacity) of the leading line (the playing song, or the only one
 # shown) and of the others; a hovered line is drawn as HOVER. Lines blend and leave the depth buffer
 # alone, so the cloud, state map and markers stay visible through them.
-LINE_STYLES = [("faint", "Lines: faint"), ("full", "Lines: full"), ("window", "Lines: around playhead"),
+LINE_STYLES = [("window", "Lines: around playhead"), ("faint", "Lines: faint"), ("full", "Lines: full"),
                ("off", "Lines: off")]
 LINE_OTHERS = [("whole", "Others: whole, faint"), ("seconds", "Others: same time (s)"),
                ("percent", "Others: same point (%)")]
@@ -161,11 +161,11 @@ class SpaceView(QWidget):
         self.lines = QComboBox()
         for key, label in LINE_STYLES:
             self.lines.addItem(label, key)
-        self.lines.setToolTip("How song trajectories are drawn. Faint: thin and see-through, the playing song "
-                              "a little stronger. Full: solid. Around playhead: only a stretch of the playing "
-                              "song around the playhead. Off: only start and end dots. Hover a line to "
-                              "bring it forward.")
-        self.lines.setCurrentIndex(max(self.lines.findData(settings.value("lines", "faint")), 0))
+        self.lines.setToolTip("How song trajectories are drawn. Around playhead: only a stretch of the playing "
+                              "song around the playhead. Faint: whole paths, thin and see-through, the playing "
+                              "song a little stronger. Full: solid. Off: only start and end dots. Hover a line "
+                              "to bring it forward.")
+        self.lines.setCurrentIndex(max(self.lines.findData(settings.value("lines", "window")), 0))
         self.lines.currentIndexChanged.connect(self._on_lines_changed)
         self.others = QComboBox()
         for key, label in LINE_OTHERS:
@@ -176,7 +176,7 @@ class SpaceView(QWidget):
         self.others.setCurrentIndex(max(self.others.findData(settings.value("lines_others", "whole")), 0))
         self.others.currentIndexChanged.connect(self._on_lines_changed)
         self.window = QSpinBox(prefix="± ", suffix=" s", minimum=1, maximum=120,
-                               value=int(settings.value("lines_window", 10)))
+                               value=int(settings.value("lines_window", 5)))
         self.window.setToolTip("Around playhead: how far before and after the playhead the line is drawn, "
                                "fading towards both ends")
         self.window.valueChanged.connect(self._on_lines_changed)

@@ -704,6 +704,16 @@ Left for later, from the milestones above:
   timbre, spectral shape, pitch energy, notes, pitch, bass), not only curves and states; e.g. a
   small image per song, stacked, on the same time axis (seconds, % or aligned). Today
   `_draw_rows` stacks one value per song and time, so images need their own layout.
+- 3D view, per-frame paths (looked into, not built): the per-frame analysis projected through a
+  space's model is cheap (about 1 s of analysis, shared with Timelines; projection in milliseconds;
+  PC and measure axes only, UMAP keeps no model) and consistent (a beat's frames average to the
+  beat's point: correlation 1.00 in timbre and harmony, 0.89–0.99 in "all"). But frames jitter
+  far more than beats: about 25 frames a beat, each step about half the song's spread, and a cloud
+  1.2–1.6 times wider than the beats' (attacks, decays, drum hits). The beat is the honest average
+  below which the sound itself jitters, and the unit of the cloud, states and distances, so paths
+  stay per beat, unsmoothed. Smoothing in the full space first would change nothing for PCA and
+  measures (linear) and be arbitrary for UMAP. The only per-frame option left: a playhead moving
+  within the beat, which would jitter too.
 
 ## Decided
 - Within-segment standard deviation of the scalar measures: stored (feature version 2).
