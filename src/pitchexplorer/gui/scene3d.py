@@ -1,6 +1,7 @@
 """A pygfx 3D scene as a Qt widget, with what panels need around it (used by the Map panel).
 
-- On-demand canvas, renderer, perspective camera with Z up, orbit controller.
+- On-demand canvas, renderer, perspective camera with Z up, orbit controller (`orbit_controller`,
+  also used by the 3D views and the 3D surface).
 - Pointer events turned into Qt signals: `hovered(pick_info | None)`, `clicked(pick_info, modifiers)`
   (a press and release without moving), `doubleClicked(pick_info)`.
 - Ctrl+drag draws a rectangle on an overlay (the camera stays still) and emits `rectPicked(QRectF)`
@@ -18,6 +19,15 @@ from PySide6.QtWidgets import QVBoxLayout, QWidget
 from rendercanvas.qt import QRenderWidget
 
 BACKGROUND = "#121216"
+
+
+def orbit_controller(camera: gfx.Camera, renderer: gfx.Renderer, target) -> gfx.OrbitController:
+    """pygfx's orbit controller (left-drag orbit, right-drag pan, wheel zoom, Alt+wheel field of
+    view), with quick zoom towards the pointer on the middle button: pygfx puts it on the back
+    button only, which many mice lack."""
+    controller = gfx.OrbitController(camera, register_events=renderer, target=target)
+    controller.controls["mouse3"] = controller.controls["mouse4"]
+    return controller
 CLICK_SLOP = 4          # pixels a press may move and still count as a click
 
 
@@ -37,7 +47,7 @@ class Scene3D(QWidget):
         self.camera.world.reference_up = (0, 0, 1)
         self.camera.local.position = (3.2, -3.6, 2.4)
         self.camera.look_at((0, 0, 0))
-        self.controller = gfx.OrbitController(self.camera, register_events=self.renderer, target=(0, 0, 0))
+        self.controller = orbit_controller(self.camera, self.renderer, (0, 0, 0))
 
         # Overlay in screen pixels (origin bottom-left) for the picking rectangle.
         self.overlay = gfx.Scene()

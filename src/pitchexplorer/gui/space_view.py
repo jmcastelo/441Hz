@@ -28,6 +28,7 @@ from ..embedding.axes import AxisSource, describe, display_coords, values
 from ..embedding.measures import MEASURES, SCALARS
 from .colorbar import ColorBar
 from .flow_layout import FlowLayout, pair
+from .scene3d import orbit_controller
 from .state import AppState
 
 TAIL = 24          # segments in the playhead's fading tail
@@ -184,7 +185,7 @@ class SpaceView(QWidget):
         self.camera.world.reference_up = (0, 0, 1)  # Z points up
         self.camera.local.position = HOME           # before the controller: it needs a non-zero distance
         self.camera.look_at((0, 0, 0))
-        self.controller = gfx.OrbitController(self.camera, register_events=self.renderer, target=(0, 0, 0))
+        self.controller = orbit_controller(self.camera, self.renderer, (0, 0, 0))
 
         self.axes = gfx.Group()
         self.tracks = gfx.Group()

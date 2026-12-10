@@ -19,6 +19,14 @@ from ..audition import MAX_DECKS, DeckSpec, typical_moment
 from .state import AppState
 
 TRACK_ID = Qt.ItemDataRole.UserRole + 1
+
+
+def _details(label: str, track) -> str:
+    """A song's tooltip, which the search also filters on: artist – title, album (year), file path."""
+    if track is None:
+        return label
+    album = (track.album or "") + (f" ({track.year})" if track.year else "")
+    return "\n".join(x for x in (label, album.strip(), track.path) if x)
 MANY = 300    # checking more songs than this at once asks first (the 3D view slows down)
 
 
@@ -105,7 +113,7 @@ class LibraryPanel(QWidget):
         self.proxy = QSortFilterProxyModel(self)
         self.proxy.setSourceModel(self.model)
         self.proxy.setFilterCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive)
-        self.proxy.setFilterRole(Qt.ItemDataRole.ToolTipRole)  # tooltip holds label + path
+        self.proxy.setFilterRole(Qt.ItemDataRole.ToolTipRole)  # the tooltip: see _details
 
         self.view = SongListView()
         self.view.setModel(self.proxy)
@@ -134,7 +142,7 @@ class LibraryPanel(QWidget):
         hint = QLabel("Check to draw and compare · click a name to focus · double-click to play")
         hint.setStyleSheet("color: gray;")
         hint.setWordWrap(True)
-        hint.setToolTip("Double-click a checkbox: only that song, or (if it already was the only one) all "
+        hint.setToolTip("Double-click a checkbox: only that song, or (if no other song was checked) all "
                         "songs the search leaves visible.\nEnter checks or unchecks the focused song; "
                         "Space plays or pauses it.")
         layout.addWidget(hint)
@@ -166,8 +174,7 @@ class LibraryPanel(QWidget):
             item.setData(tid, TRACK_ID)
             item.setCheckable(True)
             item.setCheckState(Qt.CheckState.Unchecked)
-            path = tracks[tid].path if tid in tracks else ""
-            item.setToolTip(f"{label}\n{path}")
+            item.setToolTip(_details(label, tracks.get(tid)))
             self.model.appendRow(item)
             self._items[tid] = item
         self._updating = False
@@ -195,7 +202,7 @@ class LibraryPanel(QWidget):
         self.state.set_shown([t for t in shown if t != tid] if tid in shown else shown + [tid])
 
     def _solo_or_all(self, index: QModelIndex) -> None:
-        """Only this song; or, if it already was the only checked one, every visible song."""
+        """Only this song; or, if no other song was checked, every visible song."""
         tid = self._tid(index)
         if [t for t in self.state.shown if t != tid]:
             self.state.set_shown([tid])

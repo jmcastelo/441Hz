@@ -145,8 +145,9 @@ their defaults.
 
 ### Moving around
 
-- **Left-drag**: orbit. **Right-drag**: pan. **Scroll**: zoom. **Alt+scroll**: field of view.
-  The mouse's **back** button (hold), on mice that have one: quick zoom towards the pointer.
+- **Left-drag**: orbit. **Right-drag**: pan. **Scroll**: zoom. **Middle button** (hold): quick
+  zoom towards the pointer. **Alt+scroll**: field of view. The same works in the Map's 3D layout
+  and the 3D surface.
 - **View → Reset camera** returns to the starting view.
 - **Hover** a point or a path: song, time, state, colour value. **Click** it (without dragging):
   play from there. **Shift+click**: send that moment to the [Audition](#audition) decks.
@@ -260,8 +261,8 @@ Choosing a selection that has no spaces yet (e.g. after deleting them) fits them
 
 ## Songs
 
-The songs of the current selection (those its space was fitted on), searchable by artist, title or
-file path (so by album too when the album is a folder name).
+The songs of the current selection (those its space was fitted on), searchable by artist, title,
+album, year or file path. Hover a song to see them.
 
 Two different things are chosen here:
 

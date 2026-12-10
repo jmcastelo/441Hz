@@ -30,10 +30,11 @@ python -m venv .venv
 .venv/bin/pip install -e .
 ```
 
-This installs everything else: numpy, scipy, scikit-learn, librosa (audio analysis), soundfile
-and mutagen (audio files and tags), PySide6 (Qt), PySide6-QtAds (docking panels), pyqtgraph (2D
-plots), pygfx and rendercanvas (3D), umap-learn. PySide6 and PySide6-QtAds are pinned to
-exact versions (see [Troubleshooting](#troubleshooting)), pygfx to 0.18.x (its API still changes).
+This installs everything else: numpy, scipy, scikit-learn, threadpoolctl, librosa and numba
+(audio analysis), soundfile and mutagen (audio files and tags), PySide6 (Qt), PySide6-QtAds
+(docking panels), pyqtgraph (2D plots), pygfx and rendercanvas (3D), umap-learn. PySide6 and
+PySide6-QtAds are pinned to exact versions (see [Troubleshooting](#troubleshooting)), pygfx to
+0.18.x (its API still changes).
 
 For running the tests, install the development extra and run pytest:
 

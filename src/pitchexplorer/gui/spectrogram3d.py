@@ -14,6 +14,7 @@ from PySide6.QtWidgets import QComboBox, QHBoxLayout, QLabel, QVBoxLayout, QWidg
 from rendercanvas.qt import QRenderWidget
 
 from .colorbar import ColorBar
+from .scene3d import orbit_controller
 
 MAX_COLUMNS = 800   # time resolution of the mesh
 LENGTH, WIDTH, HEIGHT = 8.0, 3.0, 1.2   # world size of the surface: time, bands, level
@@ -45,8 +46,7 @@ class SpectrogramSurface(QWidget):
         self.camera.world.reference_up = (0, 0, 1)
         self.camera.local.position = (LENGTH * 0.5, -WIDTH * 2.2, WIDTH * 2.0)
         self.camera.look_at((LENGTH / 2, WIDTH / 2, 0))
-        self.controller = gfx.OrbitController(self.camera, register_events=self.renderer,
-                                              target=(LENGTH / 2, WIDTH / 2, 0))
+        self.controller = orbit_controller(self.camera, self.renderer, (LENGTH / 2, WIDTH / 2, 0))
         self.mesh: gfx.Mesh | None = None
         self.playhead = gfx.Line(gfx.Geometry(positions=np.zeros((2, 3), np.float32)),
                                  gfx.LineMaterial(thickness=3, color="#ffffff", render_queue=3000))

@@ -14,6 +14,8 @@ dependencies = [
     "scipy",
     "scikit-learn",
     "librosa",
+    "numba",              # also via librosa; imported directly (HMM decoding, its cache in features/batch.py)
+    "threadpoolctl",      # also via scikit-learn; one BLAS thread per extraction worker
     "soundfile",
     "mutagen",
     "PySide6==6.12.0",    # must match PySide6-QtAds' build exactly
