@@ -930,6 +930,48 @@ beside the WAVs):
   above). Cutting at the best junction within the window sounded better than the first good
   enough one. DJ walks (pieces of about 45–64 beats, a 1-beat crossfade) work like DJ moves.
 
+**Since M15**: the engine is in place (`matching.py`: window search, junctions with look back,
+variety with a seed), and so is the live player of pieces (`shadow.ShadowStream`, decoding ahead
+and crossfading). A walk is a list of pieces on its own timeline, which that stream plays as it
+is, its clock then the master (no main song to follow). Look ahead, the "would have come next"
+side of a junction, is new: an aligned comparison of the next beats of the song being left with
+each candidate and its following beats, through the same window search.
+
+Order:
+1. **Walk planning** (`walk.py`, no Qt): options and presets; look ahead and look back; fixed and
+   adaptive pieces (the best junction within the window, an optional "best X %" threshold);
+   variety with a seed; guard rails (no beat twice, no recent songs, the pool, other songs only, no
+   dead ends at a song's end or before silence); a walk of a given length from a start beat,
+   planned in chunks so it can also go on endlessly. Pieces in the shadow's form, rendered by the
+   same code. Tests on synthetic songs; comparison renders from the user's library (the spike's
+   starting songs, every preset) to check by ear against the spike.
+2. **Stretch** (shared with the shadow, in `piece_audio`): pieces time-stretched with the pitch
+   kept; walks to a common beat (set, or the starting song's), the shadow to each block's length
+   (so it keeps the song's beat). A short listening spike first, librosa's phase vocoder against
+   Rubber Band (better, but a new dependency), on short and long beats; free stays the default.
+3. **Walks panel and live walking**: a new dock with the preset and options, space and pool, the
+   start (the playing moment, the focused song's typical moment, a sound state; a click in the 3D
+   view comes in step 4), play / stop through its own output (the stream), length or endless
+   (planned ahead as it plays). The walk, the player and the Audition board never play together;
+   while a walk plays, its sounding piece is the program's current song and position (as the board
+   does), so the 3D views, Timelines and Meters follow it. A strip of pieces (*song @ time*,
+   length; the one playing highlighted; click to hear the original there), a now line.
+4. **Seeing it**: the walk drawn in the 3D views as a path hopping between songs, each piece in its
+   song's colour, growing as it plays; jumps as thin links. Start a walk from a click on the cloud,
+   a path or an empty spot (its nearest beat).
+5. **Keeping it**: Export to WAV; save and load **recipes** (the pieces and the options, JSON:
+   small and exact, replayable while the songs stay analysed); re-roll from a chosen piece on;
+   remove a piece; send pieces to the Audition decks; a playlist of the songs used.
+6. **Steering**: *momentum* (prefer candidates continuing the walk's direction in the space),
+   *anchor* (pull back towards the starting song, a state or a point, with a strength), and
+   **journeys**: from song A to song B by a shortest path over good junctions, or through
+   waypoints clicked in the 3D view.
+7. Docs and smoke tests.
+
+Momentum, anchor and journeys come last: they steer a walk that must first sound right; each is
+small once steps 1–4 exist. Compatibility from other spaces (key, tempo, loudness) stays under
+"later".
+
 ## Open
 
 Left for later, from the milestones above:
