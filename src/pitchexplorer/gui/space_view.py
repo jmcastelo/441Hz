@@ -31,7 +31,6 @@ from .labels3d import Label, LabelCanvas, image_with_labels
 from .scene3d import orbit_controller, perspective_camera
 from .state import AppState
 
-TAIL = 24          # segments in the playhead's fading tail
 CLICK_SLOP = 4.0   # pixels the pointer may move between down and up and still count as a click
 BACKGROUND = "#121216"
 HOME = (6.8, 6.8, 3.8)  # initial camera position; axes are scaled to a spread of about 1
@@ -251,18 +250,13 @@ class SpaceView(QWidget):
         self.similar.visible = False
         self.scene.add(self.cloud, self.similar)
 
-        # Playhead: preallocated buffers, updated in place ~30x per second.
-        self.tail = gfx.Line(
-            gfx.Geometry(positions=np.full((TAIL + 1, 3), np.nan, np.float32),
-                         colors=np.zeros((TAIL + 1, 4), np.float32)),
-            gfx.LineMaterial(thickness=6, color_mode="vertex", alpha_mode="blend", aa=True,
-                             render_queue=3000))
+        # Playhead: a preallocated point, moved in place ~30x per second.
         self.head = gfx.Points(
             gfx.Geometry(positions=np.zeros((1, 3), np.float32)),
             gfx.PointsMarkerMaterial(size=16, color="#ffffff", marker="circle", edge_width=2,
                                      edge_color="#000000", aa=True, render_queue=3100))
-        self.tail.visible = self.head.visible = False
-        self.scene.add(self.tail, self.head)
+        self.head.visible = False
+        self.scene.add(self.head)
 
         # Similar passages (from the "Across songs" panel): a ring for the source, diamonds for matches.
         self.markers = gfx.Points(
@@ -1110,7 +1104,7 @@ class SpaceView(QWidget):
     def _update_head(self, seconds: float) -> None:
         emb, tid = self.emb, self.state.current_track
         if emb is None or self._xyz is None or tid < 0 or tid not in emb:
-            self.head.visible = self.tail.visible = False
+            self.head.visible = False
             self._update_similar()
             self._update_ring()
             self._redraw()
@@ -1119,7 +1113,6 @@ class SpaceView(QWidget):
             self._style_tracks()
         x = self._trajectory(tid)
         i = emb.segment_at(tid, seconds) - emb.rows(tid).start
-        seg = x[max(0, i - TAIL):i + 1]
         head = x[i]
 
         if np.isfinite(head).all():
@@ -1135,16 +1128,6 @@ class SpaceView(QWidget):
         else:
             self.head.visible = False  # inside a hidden silent passage
 
-        tp, tc = self.tail.geometry.positions, self.tail.geometry.colors
-        tp.data[:] = np.nan                     # NaN vertices are not drawn
-        tp.data[:len(seg)] = seg
-        if len(seg) >= 2:
-            rgb = np.array(_rgba(self.state.color(tid))[:3], np.float32) * 0.4 + 0.6
-            tc.data[:len(seg), :3] = rgb
-            tc.data[:len(seg), 3] = np.linspace(0.05, 1.0, len(seg))
-        tp.update_full()
-        tc.update_full()
-        self.tail.visible = len(seg) >= 2
         self._update_similar()
         self._update_ring()
         self._redraw()

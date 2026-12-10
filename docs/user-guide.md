@@ -218,7 +218,7 @@ for *Sound state*; it also shows how long the view takes to draw.
   Hover a path to bring it forward. Each view keeps its own choice.
 - Each path starts with a dot in its song colour and ends with a white one; the playing song's path
   is drawn even when the song is not checked.
-- The playing moment is a white dot with a fading tail.
+- The playing moment is a white dot.
 - Diamonds mark the passages found by [Similar passages](#similar-passages): white for the
   source, song colours for the matches.
 
