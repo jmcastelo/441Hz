@@ -744,6 +744,49 @@ Order:
 3. The 3D mark, the now-playing line, Export.
 4. Docs and smoke tests.
 
+### M16 – Walks: songs made of other songs
+From a starting beat, play on and keep **continuing with the most fitting beat of any song** of the
+selection, so a new piece of music is stitched together from consecutive pieces of others (in the
+spirit of concatenative synthesis, "musaicing", and of the Infinite Jukebox, here across songs and
+steered through the space).
+
+- **Continuation, not resemblance.** Jumping to the beat most similar to the *current* one circles
+  inside a cluster (A → B → A, or ten near-identical beats) and loses any sense of moving on.
+  Instead, at each beat the walk either carries on in its song or jumps to a beat of another song
+  that is similar to **what would have come next** (the current song's next beat; better, its next
+  few beats against the candidate's, as aligned passages), so a jump sounds like a continuation.
+- **Rules** (how the next piece is picked):
+  - *greedy*: always the best junction (deterministic; prone to loops);
+  - *random among the best k*, with a temperature, and a **seed** so a good walk can be replayed;
+  - *carry on, then jump*: stay at least N beats in a song, jump only where a junction is good
+    enough (fewer, better joins: closer to a DJ than to a collage);
+  - a single **wander** setting from "mostly stays in the song" to "jumps every beat".
+- **Guard rails**: no beat played twice; a song not reused within the last N pieces; the pool (the
+  selection, checked songs, an artist or an album; optionally other songs only); no dead ends
+  (silence, noise: Queen's 22-minute "noise2" was a close match in the M15 spike); a junction
+  threshold, below which the walk carries on instead of jumping.
+- **Tempo**: beats from songs at different tempi make an uneven pulse; pieces can be **stretched to
+  a common beat length** (pitch kept), the walk's own tempo, set or taken from the starting song.
+  More important here than for the shadow voice: the collage is the music.
+- **Similarity by space**: junctions judged in one space (e.g. timbre, or all), with optional
+  compatibility from others: key (harmony), tempo, loudness.
+- **Start**: the playing moment, a beat, a sound state, or a click on an empty spot of the 3D view
+  (its nearest beat).
+- **Journeys**: walk *from song A to song B*: a shortest-path search over good junctions builds a
+  bridge through intermediate songs (a DJ-like transition). Or waypoints clicked in the 3D view, the
+  walk routed through them.
+- **Seeing it**: the walk drawn live in the 3D view as a path hopping between songs (coloured per
+  song), and a strip of its pieces (*song @ time*, length; click to play the original there).
+- **Keeping it**: export a WAV; save the **recipe** (the list of pieces: small and exact); reload a
+  recipe, re-roll from a chosen piece on, remove a piece; send the pieces to the Audition decks or
+  make a playlist of the songs used.
+- **Engine**: shares M15's matching (aligned passages, pool, cut and fill, crossfades, offline
+  rendering). Playback is stitched audio, so it runs through our own mixer (as the Audition decks),
+  which is also the step towards playing the main song through our mixer (left for later in M15).
+
+Before planning steps: an offline spike, 60 s walks from one starting beat with the three rules,
+each with and without stretching to a common beat length, rendered to WAV with their recipes.
+
 ## Open
 
 Left for later, from the milestones above:
