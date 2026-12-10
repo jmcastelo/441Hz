@@ -566,6 +566,69 @@ no extra step is added to the analysis.
   through `_exec_menu` (tests replace it).
 - Tests: summaries, perspectives, groups and outlines, outlines in 3D, the matrix order.
 
+## Planned
+
+### M14 – Pitch across octaves
+Chroma folds every octave into 12 pitch classes, so register is lost: a bass line on A and a
+violin on A count alike. It is also blurred in the bass: the STFT's bins are 10.8 Hz apart, which
+is wider than a semitone below about 180 Hz (F3), so bass notes smear together. M14 adds pitch over
+the whole range, both as **energy** per semitone (what sounds, overtones included) and as **note
+estimates** (the notes that would explain it), and shows it in the measures, spaces, map, timelines
+and meters. Every song is analysed again (feature version 3).
+
+- **Analysis** (`features/pitch.py`, no Qt):
+  - a variable-Q transform (`librosa.vqt`, ERB-like γ) from C1 (32.7 Hz) to B7 (3.95 kHz):
+    7 octaves, 84 semitones, 3 bins a semitone (for tuning), on the frames of the other features
+    (hop 512). Constant-Q windows are about 1.6 s long at C1; the variable-Q shortens the low ones;
+  - **energy**: the power of each semitone (its three bins), in dB;
+  - **notes**: the harmonic part of the VQT (harmonic–percussive separation by median filtering,
+    so drums do not become notes); a log level with the broadband background removed (a running
+    mean over 1½ octaves subtracted); then a non-negative fit to 84 note templates (12 partials,
+    amplitude 0.6^(h−1), placed at 12·log₂h semitones on the fine grid), with a small sparsity
+    term, all frames at once by multiplicative updates; then a 5-frame median in time;
+  - stored per beat (beat means), as the groups `pitch` (energy, 84) and `notes` (84). The
+    `chroma` group stays, unless step 1 shows that chroma folded from the notes finds keys better
+    (its bass would be clean);
+  - the same, per frame, in `frames.py`, for the meters and timelines.
+- **Measures** (`embedding/measures.py`):
+  - **Pitch** (vector, its own block): the note estimates as shares of the beat's notes;
+  - **Bass** (vector, its own block): the pitch classes of the notes below C3 (12), so the bass
+    line's harmony counts on its own (root, inversions);
+  - **Register** (scalar, in the dynamics block, shown as a note name): the weighted mean pitch of
+    the notes. It differs from brightness, which noise and drums also raise;
+  - **Pitch spread** (scalar, semitones): how widely the notes spread around the register;
+  - a standard space *Pitch* (pitch and bass), fitted with the others.
+- **Elsewhere**: summaries and the Map get register and spread (10th, 50th and 90th percentiles),
+  octave shares and bass pitch classes, with words ("low register", "wide range", "bass on E");
+  state names say the register and the bass; Timelines and the 3D surface show *Pitch energy* and
+  *Notes* over time, like a piano roll.
+- **Meters**: the Harmony meter's bars and wheel get two more modes, each showing energy or notes:
+  - **Grid**: 12 pitch classes across, 7 octaves up: chords read as columns, register as rows;
+  - **Spiral**: the chromatic circle with the octaves winding outwards, the low ones inside;
+  - both mark the register and the lowest strong note. Register and pitch spread are new needles
+    on the Levels meter, as scalar measures.
+
+**Spike results** (five songs: bass-led rock, solo piano, harp, rock, orchestra):
+- Per song: decoding 0.05–0.2 s; today's features 0.15–0.5 s; VQT 0.10–0.14 s (the CQT takes
+  0.2–0.45 s, as its low windows are longer); harmonic–percussive separation 0.35–0.55 s; note
+  fit 0.1 s. Analysis takes about twice as long as now.
+- The VQT is sharper in time than the CQT in the lowest octaves, where the CQT smears a band
+  over the whole song.
+- Note estimates from the full spectrum turn drum hits into notes. From the harmonic part they show
+  the bass riff of *Another One Bites The Dust* as a clean line near E1–A1, and Tatum's stride
+  bass, chords and runs up to C7. Sparsity and the median remove most of the rest. In the lowest
+  octave, the rumble of an old recording still leaves a faint smudge.
+- Normalising each frame on its own makes quiet frames look like loud ones; normalise per song.
+
+Order:
+1. Analysis: `features/pitch.py`, the `pitch` and `notes` groups, feature version 3, per-frame
+   groups; tests on synthetic tones (a harmonic A2 gives A2, not A3 or E4); the chroma choice.
+2. Measures Pitch, Bass, Register and Pitch spread; the *Pitch* standard space; summaries and Map
+   words; state names. (Then: re-analyse and refit.)
+3. Timelines and the 3D surface: *Pitch energy* and *Notes*.
+4. Meters: Grid and Spiral, energy or notes, register and bass marks; the new Levels needles.
+5. Docs and smoke tests.
+
 ## Open
 
 Left for later, from the milestones above:
