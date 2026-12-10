@@ -6,6 +6,7 @@ import numpy as np
 
 from ..analysis.states import (changes, longest_run, state_histograms, state_profiles, state_shares, stretches,
                                transition_counts)
+from ..analysis.state_names import state_words
 from ..embedding.measures import MEASURES
 from ..embedding.model import Embedding
 
@@ -16,7 +17,9 @@ PROFILE = [w[0] for w in WORDS]
 
 
 class StateInfo:
-    def __init__(self, emb: Embedding):
+    def __init__(self, emb: Embedding, model=None, cfg=None):
+        """`model`: the space's fitted model, to name states from the space's own measures (see
+        analysis/state_names.py); without it, states are named from five scalar measures."""
         self.emb = emb
         self.n = emb.n_states
         self.shares = state_shares(emb)                       # (K,) share of the selection's time
@@ -31,8 +34,22 @@ class StateInfo:
         self.n_songs = (self.histograms > 0.01).sum(axis=0)    # songs spending >1 % of their time there
         # Order for displays: most used states first.
         self.order = np.argsort(-self.shares)
+        self.named: list[str] | None = None
+        if model is not None and emb.state_centers is not None:
+            try:
+                extra = {} if cfg is None else {"n_mels": cfg.n_mels, "fmin": cfg.fmin, "fmax": cfg.fmax}
+                self.named = state_words(model, emb.state_centers, self.shares, **extra)
+            except Exception:  # noqa: BLE001 - a model that does not fit the space: fall back
+                self.named = None
 
     def words(self, s: int) -> str:
+        """What the state sounds like, from its space's own measures (e.g. 'around A major', 'warm,
+        deep bass'); without the space's model, from five scalar measures (see `scalar_words`)."""
+        if self.named is not None and 0 <= s < len(self.named):
+            return self.named[s]
+        return self.scalar_words(s)
+
+    def scalar_words(self, s: int) -> str:
         """e.g. 'loud, bright, percussive' (the clearly high or low measures), else e.g. 'rather
         loud' (the one that sets the state apart most), else 'middling'."""
         out = []

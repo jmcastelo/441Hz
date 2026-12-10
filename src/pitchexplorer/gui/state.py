@@ -90,7 +90,11 @@ class AppState(QObject):
         if emb.name not in self._state_info or self._state_info[emb.name].emb is not emb:
             from .state_info import StateInfo
 
-            self._state_info[emb.name] = StateInfo(emb)
+            try:
+                model = self.get_model(emb.name)        # names the states from the space's measures
+            except Exception:  # noqa: BLE001 - no model file: the states are named from scalars
+                model = None
+            self._state_info[emb.name] = StateInfo(emb, model, self.project.cfg)
         return self._state_info[emb.name]
 
     # --- embedding --------------------------------------------------------------------

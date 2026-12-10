@@ -359,10 +359,31 @@ nearest to the song's mean coordinates in the current space, within the middle 8
 
 - **Share**: fraction of the library's non-silent time in each state.
 - **Profile**: for each scalar measure, the mean percentile rank (0 = lowest in the library,
-  1 = highest) of the state's segments. Percentiles make measures with different units
-  comparable. The description uses words for clear cases: above 0.7 → "loud", "bright", "noisy",
-  "percussive", "pulsing"; below 0.3 → "quiet", "dark", "tonal", "smooth", "steady"; otherwise
-  "middling".
+  1 = highest) of the state's segments (shown in the tooltips as "Percentile").
+- **Name** (`analysis/state_names.py`): what sets the state apart, in the terms of its own space.
+  A state's centre is mapped back through the space's model (PCA, weights, standardisation) to
+  the measures the space was built from, and each kind of measure is put into words:
+  - *spectral shape*: the mean level, relative to the other states, of five frequency regions
+    (below 150 Hz, 150–500 Hz, 500 Hz–2 kHz, 2–5 kHz, above 5 kHz): "deep bass" / "little bass",
+    "warm" / "lean", "mid-heavy" / "hollow", "forward" / "mellow", "airy" / "muffled";
+  - *timbre*: the same regions, from the spectral envelope the MFCCs describe (they are a cosine
+    transform of the log-mel spectrum; c0, the level, is not part of the measure, so the inverse
+    transform gives the envelope's shape);
+  - *harmony*: the key whose Krumhansl–Kessler profile correlates best with the state's mean
+    chroma, if the correlation is at least 0.6 ("around A major"; a state averages many beats, so
+    its profile looks like a key more than a chord), and "clear harmony" / "blurred harmony" from
+    the ratio of the strongest pitch class to the mean;
+  - *scalar measures*: "quiet" / "loud", "dark" / "bright", "tonal" / "noisy", "smooth" /
+    "percussive", "steady" / "pulsing", and for the variations "even" / "shifting tone", "even" /
+    "shifting texture", "even" / "uneven rhythm".
+
+  Each description is standardised across the states (weighted by their share of the time), so a
+  word means "more than the space's other states". Up to three words at least 0.8 standard
+  deviations from the others, strongest first (the key, if any, leads); failing any, "rather"
+  and the strongest above 0.5; else "middling". Spectral shape and timbre speak of the same
+  regions; in a space with both, their scores are averaged into one word. Without the space's
+  model file, states are named from the scalar profile instead (above 0.7 → "loud"…, below 0.3 →
+  "quiet"…).
 - **Stays**: fraction of a state's beats followed by the same state.
 - **Moves on to**: counts of changes from one state to another, excluding repeats, silence and
   song boundaries, normalised per row: of the times the state changed, how often it went to each

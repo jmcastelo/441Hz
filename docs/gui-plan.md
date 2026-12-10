@@ -213,8 +213,9 @@ The *Across songs* dock (tabbed with Components) has three tabs:
 - **State map** in the 3D view: each sound state a node at the mean position of its segments under
   the current axes (size = share of the library's time), linked to the states it most often moves
   on to ("Links", bright end = destination); a ring marks the playing state. Hover a node for a
-  description (in words, e.g. "loud, bright, percussive", from the percentile of each scalar
-  measure; share; songs; stay probability; songs that use it most; next states); click to hear it
+  description (in words from the space's own measures, e.g. "around A major", "warm, deep bass",
+  "loud, percussive": see `analysis/state_names.py`; share; songs; stay probability; songs that
+  use it most; next states); click to hear it
   (in the playing song if it has it, else where it is used most).
 - **States** dock (tabbed with Song): song × state usage heatmap (selected and playing songs, or
   all), and the state transition matrix (whole library or the playing song), states ordered by

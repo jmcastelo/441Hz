@@ -959,3 +959,29 @@ def test_state_stretches_and_tours(project):
         assert end - start == pytest.approx(max(y - x for x, y in stretches(emb, t, s)))
     assert info.name(s).startswith(f"{s} · ")
     assert durations.min() > 0
+
+
+def test_state_names_from_the_space_measures(project):
+    from scipy.fft import dct, idct
+
+    from pitchexplorer.analysis.state_names import MAJOR, MINOR, nearest_key, state_words
+    from pitchexplorer.analysis.states import state_shares
+
+    # key profiles: a profile is recognised in any transposition
+    assert nearest_key(np.roll(MAJOR, 9))[0] == "A major"
+    assert nearest_key(np.roll(MINOR, 4))[0] == "E minor"
+    # MFCCs are a cosine transform of the log-mel spectrum: dropping c0 and inverting gives back the
+    # envelope's shape (a smooth one, as 19 coefficients keep)
+    bands = np.linspace(0, 1, 64)
+    envelope = 10 * np.exp(-((bands - 0.2) / 0.1) ** 2) - 5 * bands
+    coef = dct(envelope, type=2, norm="ortho")[:20]
+    coef[0] = 0
+    back = idct(coef, type=2, n=64, norm="ortho")
+    assert np.corrcoef(back, envelope - envelope.mean())[0, 1] > 0.99
+
+    emb = project.load_embedding("all")
+    names = state_words(project.load_model("all"), emb.state_centers, state_shares(emb))
+    assert len(names) == emb.n_states and all(isinstance(n, str) and n for n in names)
+    for name in names:
+        words = name.split(", ")
+        assert len(words) == len(set(words)) <= 3          # no word twice (spectrum and timbre merge)

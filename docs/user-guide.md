@@ -609,10 +609,14 @@ list.
 The current space's sound states, across the current selection. The title gives the number of
 states, the state model, and how much of the time the five most used cover.
 
-Each state is named by its number and what it sounds like compared with the rest of the selection
-("3 · loud, bright, percussive"; "rather loud" when nothing stands out clearly; "middling" when
-nothing stands out at all). The names stand over the columns, and beside the transition rows when
-they are tall enough to read (else their numbers).
+Each state is named by its number and what sets it apart from the space's other states, in the
+terms of what the space measures: in a harmony space its tonal centre ("7 · around C♯ minor") and
+how clear the harmony is; in a spectrum or timbre space where its energy lies ("deep bass",
+"warm", "hollow", "forward", "airy" and their opposites); in a dynamics space "loud", "noisy",
+"percussive", "pulsing" and so on; the combined space mixes them. "Rather …" means nothing stands
+out clearly, "middling" nothing at all. (Details in [How it works](how-it-works.md#14-state-statistics).)
+The names stand over the columns, and beside the transition rows when they are tall enough to read
+(else their numbers).
 
 - **Usage** (left): rows are songs (*checked and focused*, or *all*, up to 400, in alphabetical
   order), columns are states, most used first; brighter cells mean more of the song's time in that
