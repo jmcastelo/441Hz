@@ -42,8 +42,9 @@ pitch, harmony and timbre, at half the cost of CD rate.
 ## 2. Frames
 
 `features/extract.py`. The signal is analysed in overlapping windows with a short-time Fourier
-transform: **2048 samples (93 ms) per window, a new window every 512 samples (23 ms)**, so about
-43 frames per second. From the magnitude spectrum of each frame:
+transform (STFT, explained [below](#the-stft-mel-bands-and-the-cepstrum)): **2048 samples (93 ms)
+per window, a new window every 512 samples (23 ms)**, so about 43 frames per second. From the
+magnitude spectrum of each frame:
 
 | Feature | Computation | Size |
 |---|---|---|
@@ -56,6 +57,55 @@ transform: **2048 samples (93 ms) per window, a new window every 512 samples (23
 | spectral centroid | the spectrum's centre of mass, in Hz | 1 |
 | spectral flatness | geometric / arithmetic mean of the spectrum: near 1 for noise, near 0 for tones | 1 |
 | onset strength | rise of energy across mel bands from one frame to the next (how much "starts" here) | 1 |
+
+### The STFT, mel bands and the cepstrum
+
+Three ideas behind the table above, in the order they are applied.
+
+**STFT (short-time Fourier transform).** A Fourier transform says how much of each frequency a
+signal contains, but over the whole signal, so a song would give one spectrum with no notion of
+time. The STFT cuts the signal into short overlapping windows and transforms each one, giving a
+spectrum per moment: a spectrogram. Here:
+- each window is 2048 samples (93 ms), tapered to zero at both ends (a Hann window), because a
+  sharp cut would add frequencies that are not in the sound;
+- each spectrum has 1025 *bins* from 0 to 11 025 Hz, 10.8 Hz apart (22 050 Hz ÷ 2048), each with an
+  amplitude (its magnitude; its square is the power) and a phase, which is not used;
+- windows start every 512 samples (23 ms), so consecutive windows share 75 % of their samples.
+
+The window length is a trade-off. A longer window separates close frequencies better but blurs
+when things happen; a shorter one is sharp in time and coarse in frequency. 93 ms resolves drum
+hits and note changes, and separates semitones from about 180 Hz (F3) up. That is why pitch, which
+needs semitones in the bass, uses its own transform (below).
+
+**Mel bands.** Hearing does not resolve pitch evenly in hertz. From 100 to 200 Hz is a whole
+octave, while from 1 600 to 1 700 Hz is about a semitone. The *mel scale* follows hearing instead:
+roughly even in hertz below 1 kHz and logarithmic (even in musical intervals) above it. The
+spectrum is grouped into **64 bands evenly spaced on that scale**, from 30 Hz to 11 kHz:
+- each band is a triangular filter that sums the power of the bins under it, overlapping its
+  neighbours by half;
+- the bands are narrow in the bass (a few bins each) and wide in the treble (hundreds of hertz);
+- the 64 sums, in dB, are the *log-mel spectrum*.
+
+It describes the spectrum's broad shape the way the ear groups it: how much energy is low, middle
+or high, and where it peaks. It is not fine enough to tell notes apart in the treble, which is
+not its job. The log-mel spectrum gives the *Spectral shape* measure, the onset strength, the
+MFCCs, and the spectrograms in Timelines and the 3D surface.
+
+**Cepstrum and MFCCs.** *Cepstrum* is an anagram of *spectrum*: the "spectrum of a spectrum". Read a
+frame's 64 log-mel levels as a curve running from low to high frequency, and break that curve
+into a sum of cosine waves of increasing ripple (a discrete cosine transform). The weight of each
+wave is one *mel-frequency cepstral coefficient* (MFCC):
+- **c0**: the curve's average height, i.e. the overall level (loudness);
+- **c1**: one half-wave across the range, the tilt: more bass than treble or the reverse (dark or
+  bright);
+- **c2, c3, …**: bends and humps, finer as the number grows.
+
+Keeping the first 20 keeps the smooth outline of the spectrum, its *envelope*: the resonances that
+make a voice, a trumpet or a distorted guitar sound like themselves whatever note they play. The
+fast ripples are dropped, and they are mostly the individual harmonics, i.e. the pitch. MFCCs
+therefore describe **timbre** while largely ignoring the note. They are also compact (20 numbers
+for 64 bands) and nearly uncorrelated with each other. The *Timbre* measure drops c0, so that
+loudness is left to the *Loudness* measure.
 
 **Pitch across octaves** (`features/pitch.py`). The STFT's bins are 10.8 Hz apart, wider than a
 semitone below about 180 Hz (F3), so it cannot tell bass notes apart. Pitch is measured instead
