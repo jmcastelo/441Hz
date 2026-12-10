@@ -22,6 +22,7 @@ import numpy as np
 from ..embedding.measures import MEASURES, SCALARS, measure_values, space_matrix
 from ..embedding.model import Embedding
 from ..features.frames import FrameFeatures
+from ..features.pitch import note_name
 
 SPECTRUM_DB = (-60.0, 30.0)     # analyser scale: power in dB, absolute reference (as stored)
 WINDOW = 0.06                   # seconds of frames averaged at each reading
@@ -43,6 +44,10 @@ def format_value(name: str, v: float) -> str:
         return f"±{v:.1f} dB"
     if name == "brightness_var":
         return f"±{v:.2f} oct"
+    if name == "register":
+        return note_name(v)
+    if name == "pitch_spread":
+        return f"±{v:.0f} st"
     return f"{v:.2f}"
 
 
@@ -89,7 +94,7 @@ class LibraryScale:
 
 @dataclass
 class Reading:
-    scalars: np.ndarray       # (8,) values in their units (SCALARS order)
+    scalars: np.ndarray       # (len(SCALARS),) values in their units (SCALARS order)
     spectrum: np.ndarray      # (n_mels,) dB
     chroma: np.ndarray        # (12,) 0..1
     coords: np.ndarray | None  # (k,) raw coordinates in the space, or None

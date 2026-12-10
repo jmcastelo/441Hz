@@ -82,6 +82,28 @@ def test_notes_across_octaves():
     assert [note_name(m) for m in found] == ["E1", "A♭3", "B4"]
 
 
+def test_pitch_measures():
+    from pitchexplorer.features.pitch import bass_classes, pitch_groups, register, shares, spread
+
+    def frames(midis):
+        n = pitch_groups(harmonic_tone(midis), SR, 512)["notes"].T      # rows = frames
+        return n[len(n) // 4: -len(n) // 4]
+
+    lone = frames([45])
+    assert np.median(register(lone)) == pytest.approx(45, abs=0.5)     # A2
+    assert np.median(spread(lone)) < 3
+    chord = frames([28, 56, 71])                                        # E1, A♭3, B4
+    assert np.median(spread(chord)) > 10
+    bass = bass_classes(chord).mean(axis=0)
+    assert int(np.argmax(bass)) == 4 and 0.2 < bass.sum() < 0.9        # the bass is on E, part of the notes
+    assert np.allclose((shares(chord) ** 2).sum(axis=1), 1, atol=1e-4)
+    # Rows without notes take the song's median register, not a jump to some arbitrary pitch.
+    with_gap = np.vstack([lone, np.zeros((40, lone.shape[1]))])
+    r = register(with_gap)[:, 0]
+    assert np.isfinite(r).all() and r[-1] == pytest.approx(np.median(r[:len(lone)]))
+    assert (shares(with_gap)[-40:] == 0).all() and (bass_classes(with_gap)[-40:] == 0).all()
+
+
 def test_no_pulse_falls_back_to_fixed_grid():
     cfg = FeatureConfig(segment_seconds=0.5)
     starts, grid = segment_boundaries(n_frames=431, frame_rate=SR / 512, cfg=cfg, beat_frames=np.array([10]))
@@ -183,10 +205,12 @@ def test_silence_is_marked_and_excluded(project):
 def test_blocks_share_equal_weight(project):
     feats = project.store.load(next(iter(project.tracks())))
     w = space_weights(feats, STANDARD_SPACES["all"])
-    # 64 spectral + 12 chroma + 19 mfcc + 8 dynamics columns; each block sums to 1 in variance.
-    assert len(w) == 64 + 12 + 19 + len(SCALARS)
-    assert np.allclose(w[-len(SCALARS):] ** 2, 1 / len(SCALARS))
-    assert np.isclose((w[:64] ** 2).sum(), 1.0)
+    # 64 spectral + 12 chroma + 84 notes + 12 bass + 19 mfcc + 8 dynamics + 2 register columns;
+    # each block sums to 1 in variance.
+    assert len(w) == 64 + 12 + 84 + 12 + 19 + len(SCALARS) and len(SCALARS) == 10
+    assert np.allclose(w[-10:-2] ** 2, 1 / 8) and np.allclose(w[-2:] ** 2, 1 / 2)
+    for a, b in ((0, 64), (64, 76), (76, 160), (160, 172), (172, 191)):
+        assert np.isclose((w[a:b] ** 2).sum(), 1.0)
 
 
 def test_components_are_described(project):
@@ -523,11 +547,11 @@ def test_selection_spaces_all_first_and_capped(project):
     lib = project.library
     sid = lib.add_selection("lows", "rules", {"match": "all", "rules": [
         {"field": "path", "op": "contains", "value": "low"}]}, standard="five")
-    assert project.spaces_to_fit(sid)[0] == "all" and len(project.spaces_to_fit(sid)) == 5
+    assert project.spaces_to_fit(sid)[0] == "all" and len(project.spaces_to_fit(sid)) == 6
     done = project.update_spaces(sel=sid, only=["all"])
     assert done == ["lows/all"]
     assert project.embeddings(sid) == ["all"] and project.spaces_to_fit(sid) == [
-        "harmony", "timbre", "spectrum", "dynamics"]
+        "harmony", "timbre", "spectrum", "pitch", "dynamics"]
     emb = project.load_embedding("all", sel=sid)
     assert len(emb.track_ids) == 2
     audible = int((~emb.silent).sum())
@@ -813,6 +837,7 @@ def test_excerpts_and_beat_loops(project):
 
 def test_song_summaries(project):
     from pitchexplorer.analysis.profiles import ProfileStore, weighted_quantiles
+    from pitchexplorer.features.pitch import note_name as note_of
 
     v = np.array([1.0, 2.0, 3.0, 100.0])
     assert weighted_quantiles(v, np.array([1.0, 1.0, 1.0, 0.0]), [0.5])[0] == pytest.approx(2.0)   # weight 0 ignored
@@ -830,6 +855,14 @@ def test_song_summaries(project):
         assert row[j["harmony.0"]] == pytest.approx(row[[j[f"key.{p}"] for p in range(12)]].max())
         assert sum(row[j[f"key.{p}"]] for p in range(12)) == pytest.approx(1.0, abs=1e-4)
         assert 0 <= row[j["harmony.clarity"]] <= 1
+    # Pitch: low (A2, E3, A3) against high (A5, E6, B5); only the low song has a bass, on A.
+    assert high[j["register.median"]] - low[j["register.median"]] > 24
+    assert note_of(low[j["register.p10"]]) == "A2" and note_of(high[j["register.p90"]]) == "E6"
+    for row in (low, high):
+        assert sum(row[j[f"pitch.octave.{o}"]] for o in range(7)) == pytest.approx(1.0, abs=1e-4)
+    assert low[j["bass.amount"]] > 0.15 and high[j["bass.amount"]] < 0.02
+    assert max(range(12), key=lambda p: low[j[f"bass.{p}"]]) == 9
+    assert prof.stat("register.median").fmt(57.0) == "A3"
     assert prof.stat("brightness.median").fmt(np.log2(1000.0)) == "1000 Hz"
     assert prof.stat("duration").fmt(125.0) == "2:05"
     assert len(prof.columns_of("spectrum")) == project.cfg.n_mels
@@ -1023,3 +1056,15 @@ def test_state_names_from_the_space_measures(project):
     for name in names:
         words = name.split(", ")
         assert len(words) == len(set(words)) <= 3          # no word twice (spectrum and timbre merge)
+
+    # A pitch space: states of the low songs (bass on A) and of the high ones (no bass) say so.
+    emb = project.fit("pitch_test", STANDARD_SPACES["pitch"], n_components=6, n_states=4, per_track=100)
+    try:
+        names = state_words(project.load_model("pitch_test"), emb.state_centers, state_shares(emb))
+        reg = emb.scalars[:, SCALARS.index("register")]
+        by_state = [np.median(reg[(emb.states == s) & ~emb.silent]) for s in range(emb.n_states)]
+        lowest, highest = int(np.nanargmin(by_state)), int(np.nanargmax(by_state))
+        assert "low register" in names[lowest] or "bass on A" in names[lowest], names
+        assert "high register" in names[highest] or "light bass" in names[highest], names
+    finally:
+        project.delete_space("pitch_test")

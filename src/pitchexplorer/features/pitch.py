@@ -137,3 +137,84 @@ def pitch_groups(signal: np.ndarray, sr: int, hop: int, power: np.ndarray | None
     C = vqt(signal, sr, hop, tuning)
     n = notes(C)
     return {"pitch": semitone_db(C), "notes": n, "chroma": fold(n)}
+
+
+# --- measures from the notes (rows = beats or frames, columns = the 84 notes) ----------------------
+
+BASS_TOP = 48               # C3: notes below it are the bass (C1–B2)
+DEFINED = 0.02              # a row has notes if their total is at least this share of the song's 90th percentile
+DEFAULT_REGISTER = 60.0     # C4, for a song without any notes
+NOTE_FLOOR = 0.1            # register and spread ignore notes weaker than this share of the row's strongest
+
+
+def _defined(notes: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """(total per row, rows that have notes)."""
+    total = np.asarray(notes, dtype=np.float64).sum(axis=1)
+    if not len(total):
+        return total, np.zeros(0, bool)
+    return total, total > max(DEFINED * np.percentile(total, 90), 1e-12)
+
+
+def has_notes(notes: np.ndarray) -> np.ndarray:
+    """(n,) bool: the rows with notes (their total at least `DEFINED` of the song's 90th percentile)."""
+    return _defined(notes)[1]
+
+
+def _fill(values: np.ndarray, ok: np.ndarray, default: float) -> np.ndarray:
+    """Rows without notes take the median of the others (or `default`)."""
+    out = values.copy()
+    out[~ok] = np.median(values[ok]) if ok.any() else default
+    return out
+
+
+def _clear(n: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """The notes without the faint ones (below NOTE_FLOOR of the row's strongest), and their totals:
+    the fit leaves a few percent here and there, which would pull a lone note's register upwards."""
+    n = np.where(n >= NOTE_FLOOR * n.max(axis=1, keepdims=True, initial=0.0), n, 0.0)
+    return n, n.sum(axis=1)
+
+
+def register(notes: np.ndarray) -> np.ndarray:
+    """(n, 1) mean pitch of the notes (MIDI number, each note weighted by its magnitude); rows without
+    notes take the song's median, so that drum breaks or noise do not jump to an arbitrary pitch."""
+    n = np.asarray(notes, dtype=np.float64)
+    _, ok = _defined(n)
+    n, total = _clear(n)
+    midi = MIDI_LOW + np.arange(n.shape[1])
+    r = (n @ midi) / np.maximum(total, 1e-12)
+    return _fill(r, ok, DEFAULT_REGISTER)[:, None].astype(np.float32)
+
+
+def spread(notes: np.ndarray) -> np.ndarray:
+    """(n, 1) standard deviation of the notes' pitch around the register, in semitones."""
+    n = np.asarray(notes, dtype=np.float64)
+    _, ok = _defined(n)
+    n, total = _clear(n)
+    midi = MIDI_LOW + np.arange(n.shape[1])
+    r = (n @ midi) / np.maximum(total, 1e-12)
+    var = (n @ midi ** 2) / np.maximum(total, 1e-12) - r ** 2
+    return _fill(np.sqrt(np.maximum(var, 0.0)), ok, 0.0)[:, None].astype(np.float32)
+
+
+def shares(notes: np.ndarray) -> np.ndarray:
+    """(n, 84) the square root of each note's share of the row's notes (0 where there are none):
+    on this scale Euclidean distance is the Hellinger distance between two rows' note
+    distributions, and a few strong notes do not swamp the others."""
+    n = np.maximum(np.asarray(notes, dtype=np.float64), 0.0)
+    total, ok = _defined(n)
+    out = np.sqrt(n / np.maximum(total, 1e-12)[:, None])
+    out[~ok] = 0.0
+    return out.astype(np.float32)
+
+
+def bass_classes(notes: np.ndarray) -> np.ndarray:
+    """(n, 12) the bass's pitch classes (C … B): notes below C3 folded into one octave, as shares of
+    all the row's notes, so they say both which pitch classes the bass plays and how much bass
+    there is (0 where there are no notes)."""
+    n = np.maximum(np.asarray(notes, dtype=np.float64), 0.0)
+    total, ok = _defined(n)
+    low = n[:, : BASS_TOP - MIDI_LOW]
+    folded = low.reshape(len(n), -1, 12).sum(axis=1)
+    out = folded / np.maximum(total, 1e-12)[:, None]
+    out[~ok] = 0.0
+    return out.astype(np.float32)

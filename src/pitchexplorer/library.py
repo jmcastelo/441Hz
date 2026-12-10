@@ -204,7 +204,7 @@ class Selection:
     name: str
     kind: str                 # 'all', 'folders', 'rules', 'manual'
     definition: dict
-    standard: str = "five"    # standard spaces fitted automatically: 'five' (all of them) or 'all'
+    standard: str = "five"    # standard spaces fitted automatically: 'five' (all of them: the name is older than the sixth) or 'all'
 
     @property
     def builtin(self) -> bool:

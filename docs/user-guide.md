@@ -52,13 +52,15 @@ the next *Update library* continues from there.
 without a clear beat). A segment is the smallest moment Pitch Explorer knows about.
 
 **Measures.** Each segment is described by measures of how it sounds: its spectral shape, its
-harmony (which notes sound, as pitch classes), its timbre (tone colour), and eight single numbers:
-loudness, brightness, noisiness, rhythmic activity, and how much each of these varies within the
-beat. See [the measures](how-it-works.md#5-measures).
+harmony (which notes sound, as pitch classes), its pitch (which notes sound, octave by octave, from
+C1 to B7), its bass (the pitch classes of the notes below C3), its timbre (tone colour), eight
+single numbers: loudness, brightness, noisiness, rhythmic activity, and how much each of these
+varies within the beat, and two more for the notes: their **register** (mean pitch, as a note
+name) and **pitch spread** (how widely they spread, in semitones). See [the measures](how-it-works.md#5-measures).
 
 **Space.** A choice of measures, condensed into 16 *components* (principal component analysis).
-The **all** space uses every measure; **harmony**, **timbre**, **spectrum** and **dynamics** use
-one aspect each, so "sounds similar" can mean "same chords" or "same instruments". You choose the
+The **all** space uses every measure; **harmony**, **timbre**, **spectrum**, **pitch** (pitch,
+bass, register and spread) and **dynamics** use one aspect each, so "sounds similar" can mean "same chords" or "same instruments". You choose the
 space in the toolbar; every panel works in it. You can fit your own spaces.
 
 **Selection.** A named set of your songs: a few music folders, songs matching rules (artist,
@@ -246,7 +248,7 @@ the kind (folders, rules, by hand) is fixed once the selection exists. Folder an
 added to a folder, or newly matching a rule, join at the next update.
 
 When a selection is created, its **all** space is fitted first and the window switches to it as
-soon as it is ready (usually seconds); the other four standard spaces follow in the background.
+soon as it is ready (usually seconds); the other five standard spaces follow in the background.
 For very large selections, *Fit automatically: only the 'all' space* saves time; you can fit more
 later with **Spaces → Fit a space…**. Small selections get fewer sound states (about one per 50
 non-silent beats, at least 8), so a handful of songs is not split into 64 states.
@@ -338,8 +340,8 @@ Tracks are stacked under each other:
   C to B), **timbre** and **spectral shape**;
 - the **sound states** strip.
 
-**Add track** adds one, from the groups *Sound*, *Dynamics and texture*, *Current space* and one
-per space; drag tracks in the list to reorder them; **Remove** or Delete takes one
+**Add track** adds one, from the groups *Sound*, *Pitch*, *Dynamics and texture*, *Current space*
+and one per space; drag tracks in the list to reorder them; **Remove** or Delete takes one
 away. **Preset** puts in a ready arrangement (*Song*: spectrogram, states, novelty; *Dynamics*;
 *Variation*; *Harmony*; *Timbre*; *Components*); **Save…** keeps the current one under a name.
 Tracks added from *Current space* follow the toolbar's space (the list names the space in use).
@@ -468,8 +470,8 @@ there are many, and is kept for later.
 
 ### Perspective
 
-**Perspective** lists presets (*Everything*, *Dynamics*, *Spectrum*, *Timbre*, *Harmony*, *Key*,
-*Sound states*) and a tick box for every measure, plus:
+**Perspective** lists presets (*Everything*, *Dynamics*, *Pitch*, *Spectrum*, *Timbre*, *Harmony*,
+*Key*, *Sound states*) and a tick box for every measure, plus:
 
 - **Key (pitch classes)**: which pitch classes sound, by key, so songs in the same key gather;
 - **Harmony (key-free)**: the same, shifted so that every song's strongest pitch class comes first,
@@ -480,8 +482,10 @@ there are many, and is kept for later.
   (the comparison of *Similar songs*).
 
 Every block of measures counts equally, however many numbers describe it, as in the spaces: the
-64 bands of the spectrum count as much as timbre, or as the eight single measures and tempo
-together (the dynamics block).
+64 bands of the spectrum count as much as timbre, or as the eight single measures of dynamics and
+texture and tempo together (the dynamics block); register and pitch spread form a block of their
+own. For pitch, a song is summarised by the share of its notes in each octave, for bass by how much
+bass it has and on which pitch classes.
 
 ### Layouts
 
@@ -613,7 +617,8 @@ Each state is named by its number and what sets it apart from the space's other 
 terms of what the space measures: in a harmony space its tonal centre ("7 · around C♯ minor") and
 how clear the harmony is; in a spectrum or timbre space where its energy lies ("deep bass",
 "warm", "hollow", "forward", "airy" and their opposites); in a dynamics space "loud", "noisy",
-"percussive", "pulsing" and so on; the combined space mixes them. "Rather …" means nothing stands
+"percussive", "pulsing" and so on; in a pitch space the register and range of its notes ("low
+register", "wide range") and its bass ("heavy bass", "bass on E"); the combined space mixes them. "Rather …" means nothing stands
 out clearly, "middling" nothing at all. (Details in [How it works](how-it-works.md#14-state-statistics).)
 The names stand over the columns, and beside the transition rows when they are tall enough to read
 (else their numbers).
@@ -652,7 +657,7 @@ Audition board's. While the board plays, the bar shows the sounding deck's song 
 | Option | What it does |
 |---|---|
 | Space | Its name; an existing name refits that space. |
-| Measures | Which aspects of the sound count. Vector measures: spectral shape, harmony, timbre. Dynamics and texture: the eight single measures. |
+| Measures | Which aspects of the sound count. Vector measures: spectral shape, harmony, pitch, bass, timbre. Dynamics and texture: the eight single measures (one shared weight). Register of the notes: register and pitch spread (one shared weight). |
 | Components | How many components to keep (default 16). More keeps finer detail; the 3D view shows three at a time anyway. |
 | State model | **k-means**: fast. **Gaussian mixture**: softer, and gives each moment a confidence. **Hidden Markov model**: like the Gaussian mixture, but a moment tends to stay in the same state as the previous one, so state timelines are smoother and less flickery. |
 | Number of states | Size of the sound vocabulary (default 64; not reduced for small selections, unlike automatic fits). **Suggest…** (for a space that exists already) compares several sizes with Gaussian mixtures and proposes one. |

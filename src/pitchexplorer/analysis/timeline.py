@@ -22,9 +22,10 @@ from dataclasses import dataclass, field
 import numpy as np
 from scipy.ndimage import uniform_filter1d
 
-from ..embedding.measures import MEASURES, SCALARS, measure_values, space_matrix
+from ..embedding.measures import DYNAMICS, MEASURES, PITCH, measure_values, space_matrix
 from ..embedding.model import Embedding, EmbeddingModel
 from ..features.frames import FrameFeatures
+from ..features.pitch import note_labels
 from ..features.store import FeatureStore
 from .similarity import novelty, pool, self_similarity
 
@@ -111,7 +112,8 @@ def track_keys(spaces: list[str], n_components: int = 4) -> list[tuple[str, list
     groups = [
         ("Sound", [("Spectrogram", "spectrogram")] +
          [(MEASURES[m].label, f"measure:{m}") for m in ("spectrum", "harmony", "timbre")]),
-        ("Dynamics and texture", [(MEASURES[s].label, f"measure:{s}") for s in SCALARS]),
+        ("Pitch", [(MEASURES[m].label, f"measure:{m}") for m in PITCH]),
+        ("Dynamics and texture", [(MEASURES[s].label, f"measure:{s}") for s in DYNAMICS]),
         ("Current space", [(f"PC{k + 1}", f"pc:@:{k}") for k in range(n_components)] +
          [("Sound states", "states"), ("Novelty", "novelty"), ("Speed", "speed")]),
     ]
@@ -142,7 +144,8 @@ def song_series(key: str, ctx: SongContext, per_frame: bool = False) -> Series:
         values = measure_values(src, name)
         if MEASURES[name].scalar:
             return Series("curve", times, values[:, 0], ctx.duration, label, per_frame=per_frame)
-        rows = PITCH_CLASSES if name == "harmony" else [f"{name} {i + 1}" for i in range(values.shape[1])]
+        rows = (PITCH_CLASSES if name in ("harmony", "bass") else note_labels() if name == "pitch"
+                else [f"{name} {i + 1}" for i in range(values.shape[1])])
         return Series("image", times, values, ctx.duration, label, rows=rows, per_frame=per_frame)
     if kind == "pc":
         space, _, k = rest.rpartition(":")

@@ -131,15 +131,22 @@ built from:
 |---|---|---|---|
 | Spectral shape | log-mel | each segment's mean level subtracted, so it describes the shape of the spectrum, not its loudness | 64 |
 | Harmony (chroma) | chroma | — | 12 |
+| Pitch (notes over octaves) | notes | each note's share of the segment's notes, square-rooted (so distances are Hellinger distances between note distributions, and a few strong notes do not swamp the rest); 0 without notes | 84 |
+| Bass (pitch classes) | notes | the notes below C3 folded into one octave, as shares of all the segment's notes: which pitch classes the bass plays, and how much bass there is | 12 |
 | Timbre (MFCC) | MFCC | first coefficient dropped (it is essentially loudness) | 19 |
 | Loudness | RMS | 20 log₁₀(rms), in dB | 1 |
 | Brightness | centroid | log₂(Hz): one unit per octave | 1 |
 | Noisiness | flatness | log₁₀ | 1 |
 | Rhythmic activity | onset strength | — | 1 |
 | Loudness / Brightness / Noisiness / Rhythmic variation | within-segment standard deviations (section 4) | — | 1 each |
+| Register | notes | the mean pitch of the notes (MIDI number, shown as a note name), each weighted by its magnitude, notes weaker than a tenth of the strongest left out | 1 |
+| Pitch spread | notes | the standard deviation of the notes' pitch around the register, in semitones | 1 |
 
-Spectral shape, harmony and timbre are **vector measures**; the eight others are **scalar
-measures**, which can also be used directly as display axes.
+Spectral shape, harmony, pitch, bass and timbre are **vector measures**; the ten others are
+**scalar measures**, which can also be used directly as display axes. A segment "has notes" when
+their total reaches 2 % of the song's 90th percentile; register and spread of a segment without
+notes (a drum break, noise, silence) take the song's median, so they do not jump to some arbitrary
+pitch.
 
 ## 6. Silence
 
@@ -156,10 +163,12 @@ summaries always use the default.
 `embedding/model.py`. A **space** is a principal component analysis (PCA) over a chosen set of
 measures:
 
-1. The columns of all chosen measures are concatenated (e.g. 64 + 12 + 19 + 8 = 103 for *all*).
+1. The columns of all chosen measures are concatenated (e.g. 64 + 12 + 84 + 12 + 19 + 8 + 2 = 201
+   for *all*).
 2. Each column is **standardised** (mean 0, standard deviation 1 over the library).
 3. Columns are **weighted so that every block gets the same total variance**. Each vector measure
-   is a block; the eight scalar measures together form one "dynamics" block. A block of n columns
+   is a block; the eight scalar measures of dynamics and texture together form one "dynamics"
+   block, register and pitch spread a "register" block. A block of n columns
    gets weight 1/√n per column. Without this, the 64-column spectrum would dominate the space just
    by its size, and with one block per scalar, four 1-number measures would dominate the first
    components.
@@ -184,7 +193,8 @@ your music" and a direction is a way of departing from it.
 | harmony | harmony |
 | timbre | timbre |
 | spectrum | spectral shape |
-| dynamics | the eight scalar measures |
+| pitch | pitch, bass, register and pitch spread |
+| dynamics | the eight scalar measures of dynamics and texture |
 
 All spaces of a selection describe the same segments in the same order, so their components can
 be mixed on the display axes.
@@ -406,13 +416,18 @@ nearest to the song's mean coordinates in the current space, within the middle 8
     chroma, if the correlation is at least 0.6 ("around A major"; a state averages many beats, so
     its profile looks like a key more than a chord), and "clear harmony" / "blurred harmony" from
     the ratio of the strongest pitch class to the mean;
+  - *pitch*: the state's note distribution (its centre squared back into shares) gives a register
+    and a spread: "low register" / "high register", "narrow range" / "wide range";
+  - *bass*: how much bass, "light bass" / "heavy bass"; and "bass on E" when the state has at
+    least the space's typical amount of bass and one pitch class holds 40 % of it;
   - *scalar measures*: "quiet" / "loud", "dark" / "bright", "tonal" / "noisy", "smooth" /
     "percussive", "steady" / "pulsing", and for the variations "even" / "shifting tone", "even" /
-    "shifting texture", "even" / "uneven rhythm".
+    "shifting texture", "even" / "uneven rhythm", and "low register" / "high register", "narrow
+    range" / "wide range" (the same words as from pitch, so the two merge).
 
   Each description is standardised across the states (weighted by their share of the time), so a
   word means "more than the space's other states". Up to three words at least 0.8 standard
-  deviations from the others, strongest first (the key, if any, leads); failing any, "rather"
+  deviations from the others, strongest first (the key and the bass note, if any, lead); failing any, "rather"
   and the strongest above 0.5; else "middling". Spectral shape and timbre speak of the same
   regions; in a space with both, their scores are averaged into one word. Without the space's
   model file, states are named from the scalar profile instead (above 0.7 → "loud"…, below 0.3 →
@@ -436,8 +451,9 @@ chosen by the perspective into one vector per song, and place the vectors.
 weighted by its duration and silent beats left out (the rule of [Silence](#6-silence); a song that
 is all silence keeps every beat):
 
-- the eight single-number measures: 10th percentile, median and 90th percentile, in the measure's
-  units (the median is the song's typical value, the percentiles its range);
+- the ten single-number measures (the eight of dynamics and texture, register and pitch spread):
+  10th percentile, median and 90th percentile, in the measure's units (the median is the song's
+  typical value, the percentiles its range);
 - spectral shape: the mean of the 64 mel bands, each beat's average level removed (as in the
   spaces);
 - timbre: mean and spread of MFCC 1–19;
@@ -445,9 +461,12 @@ is all silence keeps every beat):
 - harmony: the same shares rotated so the strongest comes first (key-free), and **tonal clarity**,
   the length of the chroma's mean direction on the circle of fifths (0 for all twelve equally, 1
   for a single pitch class or a few close fifths apart; as the Meters key wheel);
+- pitch: the share of the notes in each octave (C1–B1 … C7–B7), over the beats with notes;
+- bass: the share of the notes below C3 (how much bass), and how the bass shares out among the
+  12 pitch classes;
 - tempo (BPM) and duration.
 
-That is 153 numbers a song, about 2 ms to compute; they are computed when first needed and kept
+That is 179 numbers a song, about 2 ms to compute; they are computed when first needed and kept
 (see [Storage](#16-storage-and-caching)).
 
 **Perspective** (`analysis/songmap.py`). The ticked items select columns: a measure brings its
@@ -458,9 +477,10 @@ each state of the current space. Then:
 2. every column is standardised across the selection's songs (mean 0, spread 1) and capped at ±4
    spreads, so one odd song cannot take an axis alone;
 3. columns are weighted by **block**, as in the spaces: every block present gets the same total
-   variance. The eight single measures and tempo form one block, *dynamics*; every other item is a
-   block of its own. So the 64 spectrum bands weigh as much as loudness, brightness, noisiness,
-   rhythmic activity, their variations and tempo together;
+   variance. The eight single measures of dynamics and texture and tempo form one block,
+   *dynamics*; register and pitch spread form *register*; every other item is a block of its own.
+   So the 64 spectrum bands weigh as much as loudness, brightness, noisiness, rhythmic activity,
+   their variations and tempo together;
 4. sound states: the square root of each share (so that Euclidean distance becomes the Hellinger
    distance between the two songs' state distributions, close to the Jensen–Shannon comparison of
    *Similar songs*), centred but not standardised, then weighted as a block.

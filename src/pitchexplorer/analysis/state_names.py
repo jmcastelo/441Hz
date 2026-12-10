@@ -9,7 +9,11 @@ projection, the weighting and the standardisation. Each kind of measure is then 
   envelope the coefficients describe;
 - harmony (chroma): the key whose profile it resembles (a state is an average over many beats, so
   its pitch profile looks like a key rather than a chord), and how clear or blurred the harmony is;
-- the scalar measures: "loud", "noisy", "percussive", "pulsing"…
+- pitch over octaves (note shares): the register and range of the notes ("low register", "wide
+  range");
+- bass (pitch classes of the notes below C3): "bass on E" when one pitch class leads the bass
+  line, and how much bass there is ("light bass", "heavy bass");
+- the scalar measures: "loud", "noisy", "percussive", "pulsing", "low register"…
 
 Every description is scored against the other states (weighted by how much time each takes), so
 the words say what sets a state apart in this space: "loud" means louder than the space's other
@@ -27,7 +31,8 @@ REGIONS = [(0, 150, "little bass", "deep bass"), (150, 500, "lean", "warm"), (50
 SCALAR_WORDS = {"loudness": ("quiet", "loud"), "brightness": ("dark", "bright"), "noisiness": ("tonal", "noisy"),
                 "onset": ("smooth", "percussive"), "loudness_var": ("steady", "pulsing"),
                 "brightness_var": ("even tone", "shifting tone"), "noisiness_var": ("even texture", "shifting texture"),
-                "onset_var": ("even rhythm", "uneven rhythm")}
+                "onset_var": ("even rhythm", "uneven rhythm"),
+                "register": ("low register", "high register"), "pitch_spread": ("narrow range", "wide range")}
 
 PITCHES = ["C", "C♯", "D", "E♭", "E", "F", "F♯", "G", "A♭", "A", "B♭", "B"]
 
@@ -38,6 +43,7 @@ MINOR = np.array([6.33, 2.68, 3.52, 5.38, 2.60, 3.53, 2.54, 4.75, 3.98, 2.69, 3.
 STRONG = 0.8     # a word is used when the state is this many standard deviations from the others
 WEAK = 0.5       # … or, failing any, "rather <word>" for its most distinctive one above this
 KEY = 0.6        # correlation with a key profile needed to name the key
+BASS_NOTE = 0.4  # share of the bass needed by one pitch class to name it ("bass on E")
 MAX_WORDS = 3
 
 
@@ -100,6 +106,7 @@ def state_words(model, centers: np.ndarray, shares: np.ndarray, n_mels: int = 64
     z, raw = measure_profiles(model, centers)
     descriptors: list[tuple[str, str, np.ndarray]] = []
     key_names: list[str | None] = [None] * n
+    bass_names: list[str | None] = [None] * n
     for i, name in enumerate(model.measures):
         cols = np.flatnonzero(model.columns == i)
         if name == "spectrum":
@@ -121,6 +128,25 @@ def state_words(model, centers: np.ndarray, shares: np.ndarray, n_mels: int = 64
                 key, corr = nearest_key(chroma[s])
                 if corr >= KEY:
                     key_names[s] = f"around {key}"
+        elif name == "pitch":
+            from ..features.pitch import MIDI_LOW
+
+            notes = np.maximum(raw[:, cols], 0) ** 2              # the measure is the root of the shares
+            notes /= np.maximum(notes.sum(axis=1, keepdims=True), 1e-12)
+            midi = MIDI_LOW + np.arange(len(cols))
+            reg = notes @ midi
+            descriptors.append((*SCALAR_WORDS["register"], reg))
+            descriptors.append((*SCALAR_WORDS["pitch_spread"],
+                                np.sqrt(np.maximum(notes @ midi ** 2 - reg ** 2, 0))))
+        elif name == "bass":
+            bass = np.maximum(raw[:, cols], 0)
+            amount = bass.sum(axis=1)
+            descriptors.append(("light bass", "heavy bass", amount))
+            typical = float(np.average(amount, weights=np.maximum(shares, 1e-12)))
+            for s in range(n):
+                top = int(np.argmax(bass[s]))
+                if amount[s] >= typical and bass[s, top] >= BASS_NOTE * max(amount[s], 1e-12):
+                    bass_names[s] = f"bass on {PITCHES[top]}"
         elif name in SCALAR_WORDS:
             low, high = SCALAR_WORDS[name]
             descriptors.append((low, high, z[:, cols[0]]))
@@ -138,7 +164,7 @@ def state_words(model, centers: np.ndarray, shares: np.ndarray, n_mels: int = 64
     out = []
     for s in range(n):
         ranked = sorted(((abs(sc[s]), high if sc[s] > 0 else low) for low, high, sc in scored), reverse=True)
-        words = [key_names[s]] if key_names[s] else []
+        words = [w for w in (key_names[s], bass_names[s]) if w]
         words += [word for strength, word in ranked if strength >= STRONG][:MAX_WORDS - len(words)]
         if not words and ranked and ranked[0][0] >= WEAK:
             words = [f"rather {ranked[0][1]}"]

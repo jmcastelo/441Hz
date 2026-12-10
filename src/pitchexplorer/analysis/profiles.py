@@ -3,12 +3,16 @@
 A summary is computed from the song's stored per-beat features, each beat weighted by its duration,
 silent beats left out (the spaces' silence rule; a song that is all silence keeps every beat):
 
-- the eight scalar measures: 10th percentile, median and 90th percentile, in the measure's units;
+- the scalar measures (the eight of dynamics and texture, register and pitch spread): 10th
+  percentile, median and 90th percentile, in the measure's units;
 - spectral shape: mean mel spectrum with each beat's average level removed (as in the spaces);
 - timbre: mean and spread of the MFCCs (c0, the loudness, left out as in the spaces);
 - harmony: the mean chroma (normalised to sum 1); the same rotated so its strongest pitch class
   comes first (key-free); tonal clarity, the strength of the chroma average on the circle of
   fifths (as the Meters wheel);
+- pitch: the share of the notes in each octave (C1–B1 … C7–B7);
+- bass: how much of the notes are bass notes (below C3), and the share of the bass on each pitch
+  class;
 - tempo (BPM) and duration (s).
 
 Every column is a `Stat` with a label and a formatter. Summaries for the whole catalog are kept in
@@ -30,6 +34,7 @@ from ..config import FeatureConfig
 from ..embedding.measures import MEASURES, SCALARS, loudness_db, measure_values
 from ..embedding.model import DEFAULT_SILENCE_DB
 from ..features.extract import TrackFeatures
+from ..features.pitch import N_OCTAVES, bass_classes, has_notes
 from ..features.store import FeatureStore
 from ..progress import Progress, report
 from .meters import FIFTHS, format_value
@@ -40,7 +45,7 @@ Q_LABELS = ("10th percentile", "median", "90th percentile")
 PITCHES = ("C", "C♯", "D", "E♭", "E", "F", "F♯", "G", "A♭", "A", "B♭", "B")
 INTERVALS = ("unison", "minor second", "major second", "minor third", "major third", "fourth", "tritone", "fifth",
              "minor sixth", "major sixth", "minor seventh", "major seventh")
-VERSION = 1      # bump when the summary changes: stored summaries are then recomputed
+VERSION = 2      # bump when the summary changes: stored summaries are then recomputed
 
 
 def _fmt_num(v: float) -> str:
@@ -87,6 +92,11 @@ def stat_columns(cfg: FeatureConfig) -> list[Stat]:
     for p in range(1, 12):
         stats.append(Stat(f"harmony.{p}", f"Harmony, {INTERVALS[p]} above the strongest", "harmony", _fmt_share))
     stats.append(Stat("harmony.clarity", "Tonal clarity", "harmony", lambda v: f"{v:.2f}" if np.isfinite(v) else "–"))
+    for o in range(N_OCTAVES):
+        stats.append(Stat(f"pitch.octave.{o}", f"Pitch, notes in C{o + 1}–B{o + 1}", "pitch", _fmt_share))
+    stats.append(Stat("bass.amount", "Bass, share of the notes", "bass", _fmt_share))
+    for p in range(12):
+        stats.append(Stat(f"bass.{p}", f"Bass on {PITCHES[p]}", "bass", _fmt_share))
     stats.append(Stat("tempo", "Tempo", "tempo", _fmt_bpm))
     stats.append(Stat("duration", "Duration", "duration", _fmt_duration))
     return stats
@@ -122,7 +132,8 @@ def summarise(feats: TrackFeatures, silence_db: float = DEFAULT_SILENCE_DB) -> n
     keep = loudness_db(feats) >= silence_db
     if not keep.any():
         keep = np.ones(feats.n_segments, bool)
-    w = np.maximum(feats.durations[keep].astype(np.float64), 1e-6)
+    w_all = np.maximum(feats.durations.astype(np.float64), 1e-6)
+    w = w_all[keep]
     W = w.sum()
 
     def mean(a: np.ndarray) -> np.ndarray:
@@ -137,6 +148,18 @@ def summarise(feats: TrackFeatures, silence_db: float = DEFAULT_SILENCE_DB) -> n
     c = mean(feats["chroma"])
     c = c / max(c.sum(), 1e-12)
     parts += [c, np.roll(c, -int(np.argmax(c))), [tonal_clarity(c)]]
+    notes = feats["notes"]
+    rows = keep & has_notes(notes)
+    if rows.any():
+        nw = w_all[rows]
+        share = notes[rows].astype(np.float64)
+        share = share / share.sum(axis=1, keepdims=True)
+        octaves = (share.reshape(len(share), N_OCTAVES, 12).sum(axis=2) * nw[:, None]).sum(0) / nw.sum()
+        bass = (bass_classes(notes[rows]).astype(np.float64) * nw[:, None]).sum(0) / nw.sum()
+        amount = bass.sum()
+        parts += [octaves, [amount], bass / amount if amount > 0 else np.full(12, np.nan)]
+    else:
+        parts += [np.full(N_OCTAVES, np.nan), [np.nan], np.full(12, np.nan)]
     parts.append([feats.tempo if feats.tempo > 0 else np.nan, feats.duration])
     return np.concatenate([np.asarray(p, dtype=np.float64) for p in parts]).astype(np.float32)
 

@@ -12,14 +12,15 @@ from ..embedding.model import Embedding
 
 # Measures used to put a state into words: (scalar, word when low, word when high).
 WORDS = [("loudness", "quiet", "loud"), ("brightness", "dark", "bright"), ("noisiness", "tonal", "noisy"),
-         ("onset", "smooth", "percussive"), ("loudness_var", "steady", "pulsing")]
+         ("onset", "smooth", "percussive"), ("loudness_var", "steady", "pulsing"),
+         ("register", "low register", "high register")]
 PROFILE = [w[0] for w in WORDS]
 
 
 class StateInfo:
     def __init__(self, emb: Embedding, model=None, cfg=None):
         """`model`: the space's fitted model, to name states from the space's own measures (see
-        analysis/state_names.py); without it, states are named from five scalar measures."""
+        analysis/state_names.py); without it, states are named from six scalar measures."""
         self.emb = emb
         self.n = emb.n_states
         self.shares = state_shares(emb)                       # (K,) share of the selection's time
@@ -44,7 +45,7 @@ class StateInfo:
 
     def words(self, s: int) -> str:
         """What the state sounds like, from its space's own measures (e.g. 'around A major', 'warm,
-        deep bass'); without the space's model, from five scalar measures (see `scalar_words`)."""
+        deep bass'); without the space's model, from six scalar measures (see `scalar_words`)."""
         if self.named is not None and 0 <= s < len(self.named):
             return self.named[s]
         return self.scalar_words(s)

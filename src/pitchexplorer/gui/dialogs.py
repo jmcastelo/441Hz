@@ -10,7 +10,7 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, 
                                QListWidgetItem, QMessageBox, QPushButton, QSpinBox, QStackedWidget,
                                QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
-from ..embedding.measures import MEASURES, SCALARS, STANDARD_SPACES, VECTORS
+from ..embedding.measures import DYNAMICS, MEASURES, SCALARS, STANDARD_SPACES, VECTORS
 from ..embedding.model import DEFAULT_SILENCE_DB, suggest_n_states
 from ..library import ALL_MUSIC, RULE_FIELDS, RULE_OPS, Selection
 from ..project import Project
@@ -105,8 +105,10 @@ class FitDialog(QDialog):
         measures_box = QWidget()
         grid = QGridLayout(measures_box)
         grid.setContentsMargins(0, 0, 0, 0)
+        register = tuple(m for m in SCALARS if m not in DYNAMICS)
         for col, (title, names_) in enumerate((("Vector measures", VECTORS),
-                                               ("Dynamics and texture (one shared weight)", SCALARS))):
+                                               ("Dynamics and texture (one shared weight)", DYNAMICS),
+                                               ("Register of the notes (one shared weight)", register))):
             group = QGroupBox(title)
             v = QVBoxLayout(group)
             for m in names_:
@@ -302,7 +304,7 @@ class SelectionDialog(QDialog):
         self.pages.addWidget(self.manual_note)
 
         self.standard = QComboBox()
-        self.standard.addItem("All five standard spaces", "five")
+        self.standard.addItem("All six standard spaces", "five")
         self.standard.addItem("Only the 'all' space (faster for large selections)", "all")
         self.standard.setToolTip("Spaces fitted automatically for this selection. 'all' comes first, so the "
                                  "selection opens as soon as it is ready; the others follow in the background.")

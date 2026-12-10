@@ -1,12 +1,13 @@
 """Measures and spaces: which aspects of the sound define "sounding similar".
 
-Every segment is described by a set of *measures* (spectral shape, harmony, timbre and eight
-scalar dynamics/texture values). A *space* is a PCA over any subset of measures; the columns of
+Every segment is described by a set of *measures* (spectral shape, harmony, pitch over octaves,
+bass, timbre, eight scalar dynamics/texture values, and the register and spread of the notes). A *space* is a PCA over any subset of measures; the columns of
 all chosen measures are simply concatenated, standardised and weighted, then projected.
 
 Weighting: measures belong to *blocks*, and every block present in a space gets the same total
-variance. The vector measures are a block each; the eight scalar measures share one "dynamics"
-block. (Giving each scalar its own share let four 1-number measures dominate PC1–PC3.)
+variance. The vector measures are a block each; the eight dynamics/texture scalars share one
+"dynamics" block, register and pitch spread a "register" block. (Giving each scalar its own share
+let four 1-number measures dominate PC1–PC3.)
 """
 
 from __future__ import annotations
@@ -16,6 +17,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from ..features import pitch
 from ..features.extract import TrackFeatures
 
 
@@ -40,6 +42,8 @@ def _same(v: np.ndarray) -> np.ndarray:
 _MEASURES = [
     Measure("spectrum", "Spectral shape", "mel", lambda v: v - v.mean(axis=1, keepdims=True), "spectrum"),
     Measure("harmony", "Harmony (chroma)", "chroma", _same, "harmony"),
+    Measure("pitch", "Pitch (notes over octaves)", "notes", pitch.shares, "pitch"),
+    Measure("bass", "Bass (pitch classes)", "notes", pitch.bass_classes, "bass"),
     Measure("timbre", "Timbre (MFCC)", "mfcc", lambda v: v[:, 1:], "timbre"),  # c0 ≈ loudness
     Measure("loudness", "Loudness (dB)", "rms", _db, "dynamics", True),
     Measure("brightness", "Brightness", "centroid", lambda v: np.log2(np.maximum(v, 20.0)), "dynamics", True),
@@ -49,18 +53,24 @@ _MEASURES = [
     Measure("brightness_var", "Brightness variation", "centroid_std", _same, "dynamics", True),
     Measure("noisiness_var", "Noisiness variation", "flatness_std", _same, "dynamics", True),
     Measure("onset_var", "Rhythmic variation", "onset_std", _same, "dynamics", True),
+    Measure("register", "Register (note)", "notes", pitch.register, "register", True),
+    Measure("pitch_spread", "Pitch spread (semitones)", "notes", pitch.spread, "register", True),
 ]
 MEASURES: dict[str, Measure] = {m.name: m for m in _MEASURES}
 SCALARS: tuple[str, ...] = tuple(m.name for m in _MEASURES if m.scalar)
 VECTORS: tuple[str, ...] = tuple(m.name for m in _MEASURES if not m.scalar)
+DYNAMICS: tuple[str, ...] = tuple(m.name for m in _MEASURES if m.block == "dynamics")
+PITCH: tuple[str, ...] = ("pitch", "bass", "register", "pitch_spread")
 
-# Built automatically by "fit": the combined space, one per vector measure, and the dynamics block.
+# Built automatically by "fit": the combined space, harmony, timbre, spectrum, pitch (notes, bass,
+# register and spread) and the dynamics block.
 STANDARD_SPACES: dict[str, tuple[str, ...]] = {
     "all": tuple(MEASURES),
     "harmony": ("harmony",),
     "timbre": ("timbre",),
     "spectrum": ("spectrum",),
-    "dynamics": SCALARS,
+    "pitch": PITCH,
+    "dynamics": DYNAMICS,
 }
 
 

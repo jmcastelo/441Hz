@@ -8,7 +8,8 @@ by key), "tempo" and "states" (time per sound state in a space). Each song becom
 2. standardised across the songs (mean 0, spread 1) and capped at ±`CAP` spreads, so one odd song
    cannot take an axis; constant columns are zero;
 3. weighted by block, as the spaces are: every block present has the same total variance (the
-   scalar measures and tempo share the "dynamics" block; every other item is a block of its own),
+   dynamics and texture scalars and tempo share the "dynamics" block, register and pitch spread the
+   "register" block; every other item is a block of its own),
    so 64 spectrum bands do not outvote three loudness values;
 4. sound states: the square root of each song's state shares (Hellinger distance, close to the
    Jensen–Shannon distance of the Songs tab), centred, not standardised, then weighted as a block.
@@ -26,7 +27,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from ..embedding.measures import MEASURES, SCALARS
+from ..embedding.measures import DYNAMICS, MEASURES, PITCH, SCALARS
 from .profiles import Profiles
 
 CAP = 4.0
@@ -37,7 +38,8 @@ ITEM_LABELS = {**{m: MEASURES[m].label.split(" (")[0] for m in MEASURES},
 DEFAULT_ITEMS: tuple[str, ...] = tuple(MEASURES) + ("tempo",)
 PRESETS: dict[str, tuple[str, ...]] = {
     "Everything": DEFAULT_ITEMS,
-    "Dynamics": SCALARS + ("tempo",),
+    "Dynamics": DYNAMICS + ("tempo",),
+    "Pitch": PITCH,
     "Spectrum": ("spectrum",),
     "Timbre": ("timbre",),
     "Harmony": ("harmony",),
@@ -55,6 +57,8 @@ WORDS = {
     "noisiness_var": ("changing noisiness", "steady noisiness"),
     "onset_var": ("uneven rhythm", "even rhythm"),
     "tempo": ("faster", "slower"),
+    "register": ("higher", "lower"),
+    "pitch_spread": ("wider range", "narrower range"),
 }
 ORDINALS = ("1st", "2nd", "3rd")
 # Spectrum regions (upper edge in Hz, name), so neighbouring bands share one word.
@@ -67,7 +71,9 @@ def region(hz: float) -> str:
 
 
 def block_of(item: str) -> str:
-    return "dynamics" if item in SCALARS or item == "tempo" else item
+    if item == "tempo":
+        return "dynamics"
+    return MEASURES[item].block if item in MEASURES else item
 
 
 @dataclass(frozen=True)
@@ -101,6 +107,14 @@ def _words(stat_key: str, item: str, label: str) -> tuple[str, str]:
     if item == "harmony":
         what = label.split(", ", 1)[-1].replace(" above the strongest", "")
         return f"more {what}", f"less {what}"
+    if item == "pitch":
+        octave = label.rsplit(" ", 1)[-1]
+        return f"more notes in {octave}", f"fewer notes in {octave}"
+    if stat_key == "bass.amount":
+        return "heavier bass", "lighter bass"
+    if item == "bass":
+        p = label.rsplit(" ", 1)[-1]
+        return f"more bass on {p}", f"less bass on {p}"
     return f"more {label.lower()}", f"less {label.lower()}"
 
 

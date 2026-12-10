@@ -593,8 +593,8 @@ and meters. Every song is analysed again (feature version 3).
   - **Pitch** (vector, its own block): the note estimates as shares of the beat's notes;
   - **Bass** (vector, its own block): the pitch classes of the notes below C3 (12), so the bass
     line's harmony counts on its own (root, inversions);
-  - **Register** (scalar, in the dynamics block, shown as a note name): the weighted mean pitch of
-    the notes. It differs from brightness, which noise and drums also raise;
+  - **Register** (scalar, shown as a note name): the weighted mean pitch of the notes. It differs
+    from brightness, which noise and drums also raise;
   - **Pitch spread** (scalar, semitones): how widely the notes spread around the register;
   - a standard space *Pitch* (pitch and bass), fitted with the others.
 - **Elsewhere**: summaries and the Map get register and spread (10th, 50th and 90th percentiles),
@@ -633,6 +633,22 @@ and meters. Every song is analysed again (feature version 3).
   the same keys less clearly. So `chroma` is now the folded notes.
 - Cost: about 1 s of processor time per 4-minute song (0.6 s before); the pitch analysis about
   0.4 s of it, plus a one-off second for the first song in each process.
+
+**Step 2 findings**:
+- Register and pitch spread form a block of their own ("register"), not part of "dynamics": the
+  *Dynamics* space and preset stay the eight measures of dynamics and texture.
+- Pitch is the square root of each note's share (Hellinger, as the Map's sound states), so a few
+  strong notes do not swamp the rest; bass is the notes below C3 folded, as shares of all the notes,
+  so it carries both the bass's pitch classes and how much bass there is.
+- The note fit leaves a few percent here and there; weighted by magnitude they pulled a lone A2's
+  register to 45.9 (B♭2). Register and spread leave out notes below a tenth of the strongest.
+- Segments without notes (drum breaks, noise) take the song's median register and spread.
+- Chords give a small phantom root an octave below (3–7 % of their weight in synthetic tests), so a
+  B♭3 chord adds a little B♭2 to the bass. "Bass on X" in state names needs the state's bass to be
+  at least typical and one pitch class to hold 40 % of it.
+- On 16 songs: registers from F♯2 (Noism, distorted) to D4 (Tatum's solo piano); the *Pitch* space's
+  first components are register, pitch spread and bass; the Map's *Pitch* perspective shows 49 % of
+  the differences in 2D.
 
 Order:
 1. Analysis: `features/pitch.py`, the `pitch` and `notes` groups, feature version 3, per-frame
