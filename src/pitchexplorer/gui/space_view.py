@@ -274,6 +274,19 @@ class SpaceView(QWidget):
         self.deck_marks.visible = False
         self.scene.add(self.deck_marks)
 
+        # Shadow voice: a triangle where it plays now, in its song's colour, tied to the playhead.
+        self.shadow_mark = gfx.Points(
+            gfx.Geometry(positions=np.zeros((1, 3), np.float32)),
+            gfx.PointsMarkerMaterial(marker="triangle_up", size=17, color="#ffffff", edge_width=2,
+                                     edge_color="#000000", aa=True, render_queue=3070))
+        self.shadow_link = gfx.Line(
+            gfx.Geometry(positions=np.zeros((2, 3), np.float32)),
+            gfx.LineMaterial(thickness=1.5, color=(1.0, 1.0, 1.0, 0.45), alpha_mode="blend", aa=True,
+                             depth_write=False, render_queue=3065))
+        self.shadow_mark.visible = self.shadow_link.visible = False
+        self._shadow_key = None
+        self.scene.add(self.shadow_link, self.shadow_mark)
+
         # State map: nodes, links and a ring around the playing state.
         self.state_nodes = gfx.Points(
             gfx.Geometry(positions=np.zeros((1, 3), np.float32), colors=np.zeros((1, 4), np.float32),
@@ -316,6 +329,7 @@ class SpaceView(QWidget):
         state.positionChanged.connect(self._update_head)
         state.markersChanged.connect(self._on_markers)
         state.decksChanged.connect(self._on_decks)
+        state.shadowChanged.connect(self._on_shadow)
 
     # --- rendering --------------------------------------------------------------------
 
@@ -730,6 +744,8 @@ class SpaceView(QWidget):
         self._rebuild_tracks()
         self._update_markers()
         self._on_decks(self.state.decks)
+        self._shadow_key = None
+        self._update_shadow()
         self._update_state_map()
 
     def _on_shown(self, _ids) -> None:
@@ -1109,6 +1125,38 @@ class SpaceView(QWidget):
         self.deck_marks.visible = True
         self._redraw()
 
+    def _on_shadow(self, _shadow) -> None:
+        if self._update_shadow():
+            self._redraw()
+
+    def _update_shadow(self) -> bool:
+        """Place the shadow's mark (and its link to the playhead); true if anything changed."""
+        emb, shadow = self.emb, self.state.shadow
+        row = -1
+        if shadow is not None and emb is not None and self._xyz is not None and shadow[0] in emb:
+            row = emb.segment_at(shadow[0], shadow[1])
+        head = self.head.geometry.positions.data[0].copy() if self.head.visible else None
+        key = (row, None if head is None else tuple(head))
+        if key == self._shadow_key:
+            return False
+        self._shadow_key = key
+        if row < 0 or not np.isfinite(self._xyz[row]).all():
+            changed = self.shadow_mark.visible or self.shadow_link.visible
+            self.shadow_mark.visible = self.shadow_link.visible = False
+            return changed
+        at = self._xyz[row].astype(np.float32)
+        geo = self.shadow_mark.geometry.positions
+        geo.data[0] = at
+        geo.update_full()
+        self.shadow_mark.material.color = _rgba(self.state.color(int(shadow[0])))
+        self.shadow_mark.visible = True
+        if head is not None:
+            link = self.shadow_link.geometry.positions
+            link.data[0], link.data[1] = head, at
+            link.update_full()
+        self.shadow_link.visible = head is not None
+        return True
+
     # --- playback ---------------------------------------------------------------------
 
     def _current_row(self) -> int:
@@ -1145,6 +1193,7 @@ class SpaceView(QWidget):
             self.head.visible = False
             self._update_similar()
             self._update_ring()
+            self._update_shadow()
             self._redraw()
             return
         if self.lines.currentData() == "window":
@@ -1168,4 +1217,5 @@ class SpaceView(QWidget):
 
         self._update_similar()
         self._update_ring()
+        self._update_shadow()
         self._redraw()

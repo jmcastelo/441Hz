@@ -367,20 +367,27 @@ def render_shadow(plan: ShadowPlan, paths: Mapping[int, str], span: tuple[float,
 
 
 def render(plan: ShadowPlan, paths: Mapping[int, str], span: tuple[float, float] | None = None,
-           level_db: float = 0.0, pan: float = 1.0, crossfade: float | None = None) -> np.ndarray:
+           level_db: float = 0.0, pan: float = 1.0, crossfade: float | None = None,
+           gains: tuple[float, float] | None = None) -> np.ndarray:
     """The playing song with its shadow, stereo (n, 2) at SR: the song as it is, centred; the shadow
     `level_db` under it (each piece already matched to the song's loudness), panned by `pan`
-    (−1 left … 1 right). `span` = (t0, t1) in song seconds; the whole plan's reach if None.
-    `crossfade` (s) overrides the plan's."""
+    (−1 left … 1 right). `gains` = (song, shadow), linear, replaces the level (`balance_gains`).
+    `span` = (t0, t1) in song seconds; the whole song if None. `crossfade` (s) overrides the plan's."""
     if span is None:
-        end = max((p.at + p.length for p in plan.pieces), default=0.0)
-        span = (0.0, end)
+        span = (0.0, 24 * 3600.0)                  # decoding stops at the song's end
     t0, t1 = span
+    song_gain, shadow_gain = gains if gains is not None else (1.0, 10 ** (-level_db / 20))
     main = decode_excerpt(paths[plan.track_id], t0, t1 - t0).astype(np.float32) / 32768
     shadow = render_shadow(plan, paths, (t0, t0 + len(main) / SR), crossfade)
     n = min(len(main), len(shadow))
-    mix = main[:n] + apply_pan(shadow[:n], pan) * 10 ** (-level_db / 20)
+    mix = main[:n] * np.float32(song_gain) + apply_pan(shadow[:n], pan) * np.float32(shadow_gain)
     return soft_clip(mix)
+
+
+def render_alone(plan: ShadowPlan, paths: Mapping[int, str], pan: float = 0.0, gain: float = 1.0) -> np.ndarray:
+    """The whole shadow without the song (silent where it is), stereo (n, 2) at SR."""
+    end = max((p.at + p.length for p in plan.pieces), default=0.0)
+    return soft_clip(apply_pan(render_shadow(plan, paths, (0.0, end)), pan) * np.float32(gain))
 
 
 def write_wav(path: str | Path, audio: np.ndarray) -> None:

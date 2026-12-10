@@ -28,6 +28,7 @@ class AppState(QObject):
     markersChanged = Signal(object)        # (source row, [match rows]) in the current space, or None
     deckRequested = Signal(object, bool)   # ([DeckSpec, ...], replace the board): put songs on decks
     decksChanged = Signal(object)          # [(track_id, seconds, sounding), ...]: where the decks are
+    shadowChanged = Signal(object)         # (track_id, seconds) the shadow voice plays now, or None
     newSelectionRequested = Signal()       # make a hand-made selection of the checked songs (asks for a name)
     libraryChanged = Signal()              # a job changed the library (songs, tags, analyses): reload
 
@@ -43,6 +44,7 @@ class AppState(QObject):
         self.position: float = 0.0
         self.markers: tuple[int, list[int]] | None = None
         self.decks: list[tuple[int, float, bool]] = []
+        self.shadow: tuple[int, float] | None = None
         self._colors: dict[int, QColor] = {}
         self._spaces: dict[str, Embedding] = {}
         self._models: dict[str, object] = {}
@@ -158,6 +160,12 @@ class AppState(QObject):
     def set_decks(self, decks: list[tuple[int, float, bool]]) -> None:
         self.decks = decks
         self.decksChanged.emit(decks)
+
+    def set_shadow(self, shadow: tuple[int, float] | None) -> None:
+        """Where the shadow voice is (song, seconds), or None when it is silent."""
+        if shadow != self.shadow:
+            self.shadow = shadow
+            self.shadowChanged.emit(shadow)
 
     def set_markers(self, markers: tuple[int, list[int]] | None) -> None:
         """Passages to point out in the views: a source row and the rows that sound like it."""

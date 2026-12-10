@@ -808,6 +808,17 @@ Queen); harmony matches come from many more songs. Rendering a minute takes abou
   look back and join, variety and seed (New), no repeats, longest run, balance, pan. All kept in
   the settings except on/off (off at start). Default preset: Patchwork.
 
+**Step 3 as built**:
+- `AppState.shadowChanged` publishes the shadow's song and moment (the piece at the player's
+  position) while it sounds, None otherwise. Every 3D view marks it with a triangle in that
+  song's colour, at its moment in the view's own space, tied to the playhead by a faint line.
+- The **now playing** line: *Artist – Title* (in its colour) from where the passage starts, its
+  distance, and whether it continues the previous passage or fills a block; clicking the song plays
+  it in the player from the shadow's moment (it then gets a shadow of its own).
+- **Export** (a menu: the song with its shadow, or the shadow alone) renders the plan heard, with
+  the balance and pan as set, to a WAV file in the background (the folder is remembered; at quit
+  an export is finished first). In the smoke, 2¼ minutes of Drift were saved within 5 s.
+
 Order:
 1. Matching and offline rendering (`shadow.py`): blocks, aligned passages, pool, stickiness, no
    repeats, cut and fill; tests on synthetic songs.

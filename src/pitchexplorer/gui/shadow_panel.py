@@ -15,15 +15,18 @@ through the player's volume).
 from __future__ import annotations
 
 import dataclasses
+import html
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 
 from PySide6.QtCore import QObject, QSettings, Qt, QTimer, Signal
 from PySide6.QtGui import QAction
-from PySide6.QtWidgets import (QCheckBox, QComboBox, QDoubleSpinBox, QHBoxLayout, QLabel, QPushButton,
-                               QSizePolicy, QSlider, QSpinBox, QToolButton, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QDoubleSpinBox, QFileDialog, QHBoxLayout, QLabel, QMenu,
+                               QPushButton, QSizePolicy, QSlider, QSpinBox, QToolButton, QVBoxLayout, QWidget)
 
 from ..audition import SR
-from ..shadow import PRESETS, ShadowMatcher, ShadowOptions, ShadowStream, balance_gains
+from ..shadow import (PRESETS, ShadowMatcher, ShadowOptions, ShadowStream, balance_gains, render, render_alone,
+                      write_wav)
 from .audition_panel import BUFFER_FRAMES, AudioEngine
 from .flow_layout import FlowLayout, pair
 from .state import AppState
@@ -86,7 +89,14 @@ class _Planner(QObject):
         self._pool.shutdown(wait=False, cancel_futures=True)
 
 
+def _clock(seconds: float) -> str:
+    m, s = divmod(int(max(0.0, seconds)), 60)
+    return f"{m}:{s:02d}"
+
+
 class ShadowPanel(QWidget):
+    _exported = Signal(str, str)      # path, error ("" when saved)
+
     def __init__(self, state: AppState, player, parent=None):
         super().__init__(parent)
         self.state, self.player = state, player
@@ -99,6 +109,10 @@ class ShadowPanel(QWidget):
         self._closed = False
         self._loading = False         # widgets being set from code: no "Custom", no replans
         self._groups: dict[str, list[int]] = {}
+        self._now_piece = None        # the piece the now-playing line shows
+        self._export_pool = ThreadPoolExecutor(1, thread_name_prefix="shadow-export")
+        self._exporting = False
+        self._exported.connect(self._on_exported)
 
         self.action = QAction("Shadow", self, checkable=True)
         self.action.setToolTip("Shadow voice: while a song plays, other songs close to it in a space "
@@ -170,6 +184,18 @@ class ShadowPanel(QWidget):
         self.pan = QSlider(Qt.Orientation.Horizontal, minimum=-100, maximum=100)
         self.pan.setFixedWidth(100)
         self.pan.setToolTip("Where the shadow sounds (the song stays in the middle)")
+        self.now = QLabel()
+        self.now.setTextFormat(Qt.TextFormat.RichText)
+        self.now.setToolTip("What the shadow plays now; click the song to play it from there")
+        self.now.linkActivated.connect(self._play_shadow_song)
+        self.export = QPushButton("Export")
+        self.export.setToolTip("Render the playing song's shadow to a WAV file (with the balance, pan "
+                               "and options as they are now)")
+        menu = QMenu(self.export)
+        menu.addAction("The song with its shadow…", lambda: self._ask_export(alone=False))
+        menu.addAction("The shadow alone…", lambda: self._ask_export(alone=True))
+        self.export.setMenu(menu)
+        self.export.setEnabled(False)
         self.status = QLabel()
         self.status.setStyleSheet("color: gray;")
         self.status.setWordWrap(True)
@@ -212,7 +238,7 @@ class ShadowPanel(QWidget):
              crossfade],
             [pair("Look back:", self.look_back), self.join_pair, pair("Variety:", self.variety), seed,
              pair("No repeats:", self.no_repeat), pair("Longest run:", self.max_run)],
-            [balance, pan],
+            [balance, pan, self.export],
         ]
         layout = QVBoxLayout(self)
         for row in rows:
@@ -224,6 +250,7 @@ class ShadowPanel(QWidget):
             policy.setHeightForWidth(True)
             holder.setSizePolicy(policy)
             layout.addWidget(holder)
+        layout.addWidget(self.now)
         layout.addWidget(self.status)
         layout.addStretch(1)
 
@@ -501,6 +528,11 @@ class ShadowPanel(QWidget):
             self.engine.pause()
             self.prefetch_timer.stop()
             self._sounding = False
+            self.state.set_shadow(None)
+            self._now_piece = None
+            self.now.setText("")
+        plan = self.stream.plan
+        self.export.setEnabled(plan is not None and bool(plan.pieces) and not self._exporting)
 
     def _on_position(self, seconds: float) -> None:
         if not self._sounding or not self.player.playing:     # (the board publishes positions too)
@@ -509,6 +541,30 @@ class ShadowPanel(QWidget):
         if abs(heard - seconds) > RESYNC:
             self.stream.seek(seconds + LATENCY)
             self.stream.prefetch()
+        piece = self.stream.piece_at(seconds)
+        self.state.set_shadow(None if piece is None else (piece.track_id, piece.start + seconds - piece.at))
+        self._show_now(piece)
+
+    def _show_now(self, piece) -> None:
+        """The now-playing line: the shadow's song and where its passage starts."""
+        if piece is self._now_piece:
+            return
+        self._now_piece = piece
+        if piece is None:
+            self.now.setText("Now: —" if self._sounding else "")
+            return
+        name = html.escape(self.state.label(piece.track_id))
+        color = self.state.color(piece.track_id).name()
+        how = " · fills the rest of the block" if piece.fill else " · continues" if piece.continued else ""
+        self.now.setText(f'Now: <a href="play" style="color:{color}; text-decoration:none"><b>{name}</b></a> '
+                         f'from {_clock(piece.start)}<span style="color:gray"> · distance {piece.distance:.2f}'
+                         f'{how}</span>')
+
+    def _play_shadow_song(self, _link: str) -> None:
+        """Play the shadow's song in the player, from the moment the shadow is at."""
+        shadow = self.state.shadow
+        if shadow is not None:
+            self.state.request_seek(shadow[0], shadow[1])
 
     # --- sound -------------------------------------------------------------------------------
 
@@ -519,6 +575,56 @@ class ShadowPanel(QWidget):
         self.player.set_duck(song if self.action.isChecked() else 1.0)
         if not self._loading:
             self._save()
+
+    # --- export ------------------------------------------------------------------------------
+
+    def _ask_export(self, alone: bool) -> None:
+        plan = self.stream.plan
+        if plan is None or self._exporting:
+            return
+        song = self.state.label(plan.track_id).replace("/", "-")
+        preset = self.preset.currentData()
+        space = self._want[1] if self._want else ""
+        name = f"{song} – {'shadow' if alone else 'with shadow'} ({preset}, {space}).wav"
+        folder = QSettings().value("shadow/export_dir", str(Path.home()))
+        path, _ = QFileDialog.getSaveFileName(self, "Export the shadow", str(Path(folder) / name),
+                                              "WAV audio (*.wav)")
+        if path:
+            QSettings().setValue("shadow/export_dir", str(Path(path).parent))
+            self.export_to(path, alone)
+
+    def export_to(self, path: str, alone: bool = False) -> None:
+        """Render the current plan to `path` in the background (the song with its shadow, or alone)."""
+        plan = self.stream.plan
+        if plan is None or self._exporting:
+            return
+        if not path.lower().endswith(".wav"):
+            path += ".wav"
+        tracks = self.state.project.tracks()
+        paths = {t: tracks[t].path for t in plan.songs() | {plan.track_id} if t in tracks}
+        song, shadow = balance_gains(self.balance.value() / 100.0)
+        pan = self.pan.value() / 100.0
+
+        def job() -> None:
+            try:
+                audio = (render_alone(plan, paths, pan, shadow) if alone
+                         else render(plan, paths, pan=pan, gains=(song, shadow)))
+                write_wav(path, audio)
+            except Exception as exc:  # noqa: BLE001 - shown in the panel
+                self._exported.emit(path, f"{type(exc).__name__}: {exc}")
+                return
+            self._exported.emit(path, "")
+
+        self._exporting = True
+        self.export.setEnabled(False)
+        self._show_status(f"Exporting to {Path(path).name}…")
+        self._export_pool.submit(job)
+
+    def _on_exported(self, path: str, error: str) -> None:
+        self._exporting = False
+        plan = self.stream.plan
+        self.export.setEnabled(plan is not None and bool(plan.pieces))
+        self._show_status(f"Could not export: {error}" if error else f"Saved {path}")
 
     # --- settings ------------------------------------------------------------------------------
 
@@ -569,5 +675,6 @@ class ShadowPanel(QWidget):
         self.planner.shutdown()
         self.engine.shutdown()
         self.stream.close()
+        self._export_pool.shutdown(wait=True)       # a file half written would be worse than a wait
         self.player.set_duck(1.0)
         self.blockSignals(True)

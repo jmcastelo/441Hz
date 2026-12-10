@@ -1193,7 +1193,7 @@ def test_shadow_plan(project):
 
 
 def test_shadow_render(project):
-    from pitchexplorer.audition import SR
+    from pitchexplorer.audition import SR, soft_clip
     from pitchexplorer.shadow import ShadowMatcher, ShadowOptions, render, render_shadow
 
     emb = project.load_embedding("all")
@@ -1209,6 +1209,17 @@ def test_shadow_render(project):
     alone = render(plan, paths, (4.0, 10.0), level_db=200.0)
     extra = mix - alone
     assert np.sqrt((extra[:, 1] ** 2).mean()) > 2 * np.sqrt((extra[:, 0] ** 2).mean())
+    # Balance gains (as exported): the song off leaves the shadow alone; the whole song by default.
+    from pitchexplorer.shadow import render_alone
+
+    from pitchexplorer.audition import apply_pan
+
+    only = render(plan, paths, (4.0, 10.0), pan=0.7, gains=(0.0, 1.0))
+    assert np.abs(only - soft_clip(apply_pan(shadow, 0.7))).max() < 1e-5
+    whole = render(plan, paths)
+    assert abs(len(whole) / SR - tracks[ids["low"]].duration) < 0.1
+    alone = render_alone(plan, paths)
+    assert len(alone) <= len(whole) + SR and np.abs(alone).max() > 0.01
 
 
 def test_shadow_stream(project):
