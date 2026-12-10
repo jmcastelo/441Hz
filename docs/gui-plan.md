@@ -968,6 +968,27 @@ Order:
    waypoints clicked in the 3D view.
 7. Docs and smoke tests.
 
+**Step 1 as built** (`walk.py`; the user's library, 316 songs, "all" space unless noted; 60 s,
+DJ 90 s):
+- `Walker` (one space and pool; search tables kept) starts `Walk`s; a walk keeps its state (beats
+  played, recent songs, its random generator, where it stands), so `more(seconds)` plans on from
+  where it stopped: an endless walk is the same walk as one planned at once (tested). Pieces are
+  `shadow.Piece`s with their first row and beat count, on the walk's own timeline, in a
+  `ShadowPlan` that can grow (`extend`); the shadow's renderer plays them unchanged.
+- The window searched around a cut is the look-back beats and the next beats of the song being
+  left, as one window: one search covers both sides of the junction; candidates are then scored
+  exactly (decay 0.75 per beat from the cut, both sides).
+- The song playing counts as recent: with *no repeats* a walk never jumps within its own song. In
+  a first try it did, to a repeat of the same chorus, which joins better than anything else.
+- The **threshold** calibrates itself on the walk: a window passes if its best jump is within the
+  best X % of the windows this walk has seen (after 8). A threshold sampled once from songs as
+  they are was too strict: within a walk, the look back spans several songs, so real jumps score
+  worse than the sample, and pieces carried on for 65–115 beats.
+- Planning a minute takes 0.1–0.3 s (every preset). Pieces and songs per minute, from *Here Comes
+  Your Man* / *Slippery People*: Collage 125 / 127 pieces from 90 / 89 songs; Patchwork 32 / 33;
+  Drift 14 / 14 (median 9 beats); Wander 28 / 26; DJ 4 / 6 in 90 s (median 46 / 30 beats).
+  Median junction distance of Drift 1.14 / 0.94 (the spike's look back 4: 1.21); in timbre 0.27.
+
 Momentum, anchor and journeys come last: they steer a walk that must first sound right; each is
 small once steps 1–4 exist. Compatibility from other spaces (key, tempo, loudness) stays under
 "later".

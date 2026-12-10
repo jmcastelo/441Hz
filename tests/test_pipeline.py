@@ -1281,3 +1281,86 @@ def test_shadow_stream(project):
     assert song == 1.0 and abs(shadow - 10 ** (-15 / 20)) < 1e-9          # halfway: 15 dB down
     song, shadow = balance_gains(0.5)
     assert abs(song - 10 ** (-15 / 20)) < 1e-9 and shadow == 1.0
+
+
+def test_walk(project):
+    import dataclasses
+
+    from pitchexplorer.audition import SR
+    from pitchexplorer.shadow import render_shadow
+    from pitchexplorer.walk import PRESETS, Walker, WalkOptions, describe
+
+    emb = project.load_embedding("all")
+    ids = ids_by_label(project, emb)
+    tracks = project.tracks()
+    walker = Walker(emb, tracks)
+    low = emb.rows(ids["low"])
+
+    def check(plan, options):
+        pieces = plan.pieces
+        assert pieces
+        t = 0.0
+        rows = []
+        for p in pieces:
+            assert abs(p.at - t) < 1e-6 and p.length > 0 and p.beats >= 1     # one after another
+            r = range(p.row, p.row + p.beats)
+            song = emb.rows(p.track_id)
+            assert song.start <= p.row and p.row + p.beats <= song.stop         # within one song
+            assert not emb.silent[list(r)].any()                                 # never silence
+            rows += list(r)
+            t += p.length
+        assert len(rows) == len(set(rows))                                       # no beat twice
+        return pieces
+
+    # Look ahead: leaving "low", the best continuation is its copy at the next beat (distance 0).
+    o = WalkOptions(pieces="fixed", every=4, look_back=0, look_ahead=2, variety=1, no_repeat=0, other_songs=True)
+    plan = walker.walk(low.start + 2, o, seconds=6.0)
+    pieces = check(plan, o)
+    a, b = pieces[0], pieces[1]
+    assert b.track_id == ids["low_copy"] and abs(b.start - (a.start + a.length)) < 0.05 and b.distance < 1e-3
+    assert all(x.track_id != y.track_id for x, y in zip(pieces, pieces[1:]))     # other songs only
+
+    # Fixed pieces: every N beats, shorter only where the song (or its sound) ends.
+    o = WalkOptions(pieces="fixed", every=2, look_back=1, no_repeat=2)
+    pieces = check(walker.walk(low.start, o, seconds=20.0), o)
+    assert sum(p.beats == 2 for p in pieces) >= 0.6 * len(pieces)      # (few songs: runs meet played beats)
+    # No repeats: a song is not jumped to within the last two pieces.
+    songs = [p.track_id for p in pieces]
+    assert all(songs[i] not in songs[max(1, i - 2):i] for i in range(1, len(songs)))
+
+    # Adaptive pieces: between min and max beats (shorter only at a run's end).
+    o = WalkOptions(pieces="adaptive", min_piece=3, max_piece=6, no_repeat=2)
+    pieces = check(walker.walk(low.start, o, seconds=20.0), o)
+    assert all(p.beats <= 6 for p in pieces) and sum(p.beats >= 3 for p in pieces) >= 0.8 * len(pieces)
+    # A threshold lets pieces carry on past a bad window.
+    o = WalkOptions(pieces="adaptive", min_piece=2, max_piece=3, threshold=0.05, no_repeat=2)
+    pieces = check(walker.walk(low.start, o, seconds=20.0), o)
+    assert max(p.beats for p in pieces) > 3
+
+    # Endless: planned in stretches, it is the same walk as planned at once.
+    o = WalkOptions(pieces="adaptive", min_piece=2, max_piece=6, variety=3, seed=5, no_repeat=2)
+    once = walker.walk(low.start, o, seconds=24.0).pieces
+    w = walker.start(low.start, o)
+    for _ in range(4):
+        w.more(6.0)
+    n = min(len(once), len(w.plan.pieces))
+    assert n > 3 and [(p.row, p.beats) for p in once[:n]] == [(p.row, p.beats) for p in w.plan.pieces[:n]]
+    assert w.plan.pieces[-1].at + w.plan.pieces[-1].length >= 24.0 or w.ended
+    # Seeds: the same seed walks the same way, another one (with variety) differently.
+    other = walker.walk(low.start, dataclasses.replace(o, seed=6), seconds=24.0).pieces
+    assert [(p.row, p.beats) for p in other] != [(p.row, p.beats) for p in once]
+
+    # A silent start begins at the first sound; every preset walks.
+    quiet = emb.rows(ids["quiet_intro"])
+    plan = walker.walk(quiet.start, PRESETS["Drift"], seconds=10.0)
+    assert not emb.silent[plan.pieces[0].row] and plan.pieces[0].start >= 3.5
+    for name, preset in PRESETS.items():
+        check(walker.walk(low.start, preset, seconds=10.0), preset)
+    text = describe(plan, emb, project.label)
+    assert "pieces from" in text and "(start)" in text
+
+    # Rendered by the shadow's code.
+    paths = {t: tracks[t].path for t in tracks}
+    end = plan.pieces[-1].at + plan.pieces[-1].length
+    audio = render_shadow(plan, paths, (0.0, end))
+    assert abs(len(audio) / SR - end) < 0.01 and np.isfinite(audio).all() and np.abs(audio).max() > 0.01

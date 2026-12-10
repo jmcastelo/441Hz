@@ -127,6 +127,13 @@ class ShadowPlan:
     def songs(self) -> set[int]:
         return {p.track_id for p in self.pieces}
 
+    def extend(self, pieces: Iterable[Piece]) -> None:
+        """Append pieces (later in time): an endless walk grows while it plays. Indexes of the
+        pieces already there do not change."""
+        for p in pieces:
+            self.pieces.append(p)
+            self._starts.append(p.at)
+
 
 def base_title(title: str) -> str:
     """A title without what tells versions apart: '(Live)', ' - 2011 Remaster', '[Demo]'."""
