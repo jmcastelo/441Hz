@@ -28,7 +28,7 @@ from ..embedding.measures import MEASURES, SCALARS
 from .colorbar import ColorBar
 from .flow_layout import FlowLayout, pair
 from .labels3d import Label, LabelCanvas, image_with_labels
-from .scene3d import orbit_controller
+from .scene3d import orbit_controller, perspective_camera
 from .state import AppState
 
 TAIL = 24          # segments in the playhead's fading tail
@@ -181,8 +181,7 @@ class SpaceView(QWidget):
         self.renderer = gfx.WgpuRenderer(self.canvas)
         self.scene = gfx.Scene()
         self.scene.add(gfx.Background.from_color(BACKGROUND))
-        self.camera = gfx.PerspectiveCamera(45, 16 / 9)
-        self.camera.world.reference_up = (0, 0, 1)  # Z points up
+        self.camera = perspective_camera(45)                # Z up
         self.camera.local.position = HOME           # before the controller: it needs a non-zero distance
         self.camera.look_at((0, 0, 0))
         self.canvas.camera = self.camera            # the axis captions are painted by the canvas

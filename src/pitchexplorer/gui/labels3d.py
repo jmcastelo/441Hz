@@ -61,13 +61,14 @@ class _Prepared:
 
 
 def project(camera, points: np.ndarray, w: float, h: float) -> np.ndarray:
-    """World points (n, 3) → logical pixels (n, 2), origin top-left; NaN behind the camera."""
+    """World points (n, 3) → logical pixels (n, 2), origin top-left; NaN where the point is clipped
+    by the near plane (or behind the camera), so a label disappears with what it labels."""
     pts = np.asarray(points, float).reshape(-1, 3)
     hom = np.hstack([pts, np.ones((len(pts), 1))]) @ np.asarray(camera.camera_matrix).T
     with np.errstate(divide="ignore", invalid="ignore"):
         ndc = hom[:, :2] / hom[:, 3:4]
     out = np.column_stack([(ndc[:, 0] + 1) / 2 * w, (1 - ndc[:, 1]) / 2 * h])
-    out[hom[:, 3] <= 0] = np.nan
+    out[hom[:, 3] < max(getattr(camera, "near", 0.0), 1e-9)] = np.nan     # w: distance along the view
     return out
 
 

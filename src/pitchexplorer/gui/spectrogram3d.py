@@ -14,7 +14,7 @@ from PySide6.QtWidgets import QComboBox, QHBoxLayout, QLabel, QVBoxLayout, QWidg
 
 from .colorbar import ColorBar
 from .labels3d import Label, LabelCanvas
-from .scene3d import orbit_controller
+from .scene3d import orbit_controller, perspective_camera
 
 MAX_COLUMNS = 800   # time resolution of the mesh
 LENGTH, WIDTH, HEIGHT = 8.0, 3.0, 1.2   # world size of the surface: time, bands, level
@@ -42,8 +42,7 @@ class SpectrogramSurface(QWidget):
         self.renderer = gfx.WgpuRenderer(self.canvas)
         self.scene = gfx.Scene()
         self.scene.add(gfx.Background.from_color("#121216"))
-        self.camera = gfx.PerspectiveCamera(40, 16 / 9)
-        self.camera.world.reference_up = (0, 0, 1)
+        self.camera = perspective_camera(40)                # Z up
         self.camera.local.position = (LENGTH * 0.5, -WIDTH * 2.2, WIDTH * 2.0)
         self.camera.look_at((LENGTH / 2, WIDTH / 2, 0))
         self.canvas.camera = self.camera            # the axis captions are painted by the canvas

@@ -24,6 +24,16 @@ from .labels3d import project as project_points
 BACKGROUND = "#121216"
 
 
+def perspective_camera(fov: float) -> gfx.PerspectiveCamera:
+    """A Z-up perspective camera for our scenes, which span a few units. pygfx derives the clip
+    planes from a default scene size of about 100, which puts the near plane ~2 units from the
+    camera and cuts the scene when orbiting or zooming close; these planes suit scenes of 1-10 (the
+    32-bit depth buffer keeps ample precision with them)."""
+    camera = gfx.PerspectiveCamera(fov, 16 / 9, depth_range=(0.02, 1000.0))
+    camera.world.reference_up = (0, 0, 1)
+    return camera
+
+
 def orbit_controller(camera: gfx.Camera, renderer: gfx.Renderer, target) -> gfx.OrbitController:
     """pygfx's orbit controller (left-drag orbit, right-drag pan, wheel zoom, Alt+wheel field of
     view), with quick zoom towards the pointer on the middle button: pygfx puts it on the back
@@ -46,8 +56,7 @@ class Scene3D(QWidget):
         self.renderer = gfx.WgpuRenderer(self.canvas)
         self.scene = gfx.Scene()
         self.scene.add(gfx.Background.from_color(BACKGROUND))
-        self.camera = gfx.PerspectiveCamera(40, 16 / 9)
-        self.camera.world.reference_up = (0, 0, 1)
+        self.camera = perspective_camera(40)
         self.camera.local.position = (3.2, -3.6, 2.4)
         self.camera.look_at((0, 0, 0))
         self.canvas.camera = self.camera
