@@ -89,7 +89,9 @@ Timelines, Meters, Audition, Map, States and 3D surface. All of them can be arra
   appear while you drag;
 - panels dropped on each other become tabs;
 - the pin button ("auto-hide") moves a panel to a window edge, where it shows as a tab and slides
-  out when you click it; the float button gives it its own window; the cross closes it;
+  out over the other panels when you click it (drag its inner border to resize it; it slides back
+  when you click elsewhere). To give it a place of its own, pushing the others aside, click the
+  pin button again in its title bar; the float button gives it its own window; the cross closes it;
 - **View → Panels** shows or hides each panel.
 
 **View → Layouts** arranges the panels for one task at a time:

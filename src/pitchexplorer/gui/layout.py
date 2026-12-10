@@ -20,6 +20,10 @@ from PySide6.QtWidgets import QInputDialog, QMenu, QMessageBox, QSplitter, QWidg
 A = ads.DockWidgetArea
 F = ads.CDockWidget.DockWidgetFeature
 EDGE = {"left": ads.SideBarLeft, "right": ads.SideBarRight, "bottom": ads.SideBarBottom}
+# How much of the window a pinned panel takes when it slides out: of the width (left, right edges)
+# or of the height (bottom edge). QtAds would otherwise keep the size of the dock area the panel
+# was in when pinned, which after re-arranging can be a sliver.
+PIN_SHARE = {ads.SideBarLeft: 0.22, ads.SideBarRight: 0.36, ads.SideBarBottom: 0.42}
 
 # name -> (description, {panel: placement}); placement: ("left"|"right"|"bottom", share) docked with
 # that share of the window, or ("pin-left"|"pin-right"|"pin-bottom",) pinned to that edge.
@@ -221,7 +225,7 @@ class Docking:
                 continue
             first = next(k for k in spec if spec[k][0] == side)   # as listed in the layout
             self.docks[first].setAsCurrentTab()
-        QTimer.singleShot(0, lambda: (self._size(areas, shares), self._even_views()))
+        QTimer.singleShot(0, lambda: (self._size(areas, shares), self._even_views(), self._size_pinned()))
 
     def _size(self, areas: dict, shares: dict) -> None:
         """Give each docked side its share of the window (QtAds builds the splitters itself)."""
@@ -242,6 +246,17 @@ class Docking:
             sizes = [want if j == i else max(1, int(s * (total - want) / max(rest, 1)))
                      for j, s in enumerate(sizes)]
             splitter.setSizes(sizes)
+
+    def _size_pinned(self, keys: list[str] | None = None) -> None:
+        """Pinned panels slide out at their share of the window (PIN_SHARE)."""
+        w, h = self.manager.width(), self.manager.height()
+        for key in keys or self.order:
+            d = self.docks[key]
+            container = d.autoHideDockContainer() if d.isAutoHide() else None
+            share = PIN_SHARE.get(d.autoHideLocation())
+            if container is None or share is None:
+                continue
+            container.setSize(int(share * (h if d.autoHideLocation() == ads.SideBarBottom else w)))
 
     def _even_views(self) -> None:
         """Side-by-side 3D views share their space equally."""
@@ -333,6 +348,7 @@ class Docking:
                 d = self.docks[key]
                 self.manager.addDockWidget(A.BottomDockWidgetArea, d)
                 d.setAutoHide(True, ads.SideBarBottom)
+                QTimer.singleShot(0, lambda key=key: self._size_pinned([key]))
 
     def save(self) -> None:
         s = QSettings()
