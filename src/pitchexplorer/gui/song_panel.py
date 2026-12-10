@@ -24,6 +24,28 @@ GRID_BINS = 1200      # time resolution of the images
 PLAYHEAD = pg.mkPen("#ffffff", width=1.5)
 BOUNDARY = pg.mkPen("#f5a623", width=1, style=Qt.PenStyle.DashLine)
 BG = "#121216"
+TITLE = {"color": "#aaaab4", "size": "9pt"}
+MARGINS = (2, 2, 14, 2)    # room around the time plots, so the last tick number is not cut
+
+
+def _title(plot: pg.PlotItem, title: str, tip: str) -> None:
+    """A short title over the plot; the tooltip explains how to read it."""
+    plot.setTitle(title, **TITLE)
+    # pyqtgraph sizes the title row to the whole text, which would push a narrow plot (and its colour
+    # bar) out of its pane; let the title shrink instead (a narrow pane then clips it).
+    label = plot.titleLabel
+    update_min = label.updateMin            # recomputed on every resize and text change
+
+    def height_only():
+        update_min()
+        label.setMinimumWidth(0)
+        for hint in (Qt.SizeHint.MinimumSize, Qt.SizeHint.PreferredSize):
+            label._sizeHint[hint] = (0, label._sizeHint[hint][1])
+        label.updateGeometry()
+
+    label.updateMin = height_only
+    height_only()
+    plot.setToolTip(tip)
 
 
 def _fmt_time(seconds: float) -> str:
@@ -72,6 +94,11 @@ class SongPanel(QWidget):
         self.ssm_plot.invertY(True)
         self.ssm_plot.setLabel("bottom", "time (s)")
         frame(self.ssm_plot)
+        self.ssm_plot.getPlotItem().layout.setContentsMargins(2, 2, 2, 2)   # its colour bar has room
+        _title(self.ssm_plot.getPlotItem(), "Self-similarity: bright = alike",
+               "Each point compares two moments of the song (time across and down): bright where they "
+               "sound alike.\nRepeated sections show as bright squares and diagonal stripes; the "
+               "diagonal is each moment with itself.\nClick to play from that moment.")
         self.ssm_img = pg.ImageItem()
         self.ssm_plot.addItem(self.ssm_img)
         self.ssm_bar = image_bar("inferno", "similarity (cosine)")
@@ -84,13 +111,21 @@ class SongPanel(QWidget):
         # --- time-aligned strips ---
         self.strips = pg.GraphicsLayoutWidget()
         self.strips.setBackground(BG)
+        self.strips.ci.setContentsMargins(*MARGINS)
         self.state_plot = _plot(self.strips, 0, "state")
         self.state_img = pg.ImageItem()
         self.state_plot.addItem(self.state_img)
         self.state_plot.getAxis("left").setTicks([[]])
+        _title(self.state_plot, "Sound states over time",
+               "The sound state of every moment, in the state colours of the current space (grey: "
+               "silence).\nDashed lines: section boundaries. Click to play from that moment.")
         self.nov_plot = _plot(self.strips, 1, "novelty")
         self.nov_plot.setLabel("bottom", "time (s)")
         self.nov_curve = self.nov_plot.plot(pen=pg.mkPen("#3dd6d0", width=1.5))
+        _title(self.nov_plot, "Novelty: how much the sound changes",
+               "High where the song turns into something different (measured on the self-similarity "
+               "at the section scale).\nThe strongest peaks become section boundaries (dashed lines). "
+               "Click to play from that moment.")
         self.strips.ci.layout.setRowStretchFactor(0, 1)
         self.strips.ci.layout.setRowStretchFactor(1, 3)
         self.playheads = []
