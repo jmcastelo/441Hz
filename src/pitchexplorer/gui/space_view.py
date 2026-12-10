@@ -39,6 +39,27 @@ SIMILAR = 150      # cloud points highlighted as "sounds like now"
 FOLLOW = 0.15      # camera easing per frame when following the playhead
 SILENT_RGBA = (0.35, 0.35, 0.38, 0.5)
 
+# Trajectory lines: (thickness px, opacity) of the leading line (the playing song, or the only one
+# shown) and of the others; a hovered line is drawn as HOVER. Lines blend and leave the depth buffer
+# alone, so the cloud, state map and markers stay visible through them.
+LINE_STYLES = [("faint", "Lines: faint"), ("full", "Lines: full"), ("window", "Lines: around playhead"),
+               ("off", "Lines: off")]
+LINE_OTHERS = [("whole", "Others: whole, faint"), ("seconds", "Others: same time (s)"),
+               ("percent", "Others: same point (%)")]
+LINE_LOOK = {"full": ((2.5, 0.9), (2.0, 0.4)), "faint": ((1.8, 0.5), (1.2, 0.12)),
+             "window": ((3.0, 0.95), (2.0, 0.75))}
+HOVER = (3.0, 0.95)
+WINDOW_FADE = 0.8  # opacity in a window falls as (1 - distance / half-width) ** WINDOW_FADE
+
+
+class _Trajectory:
+    """A drawn trajectory: its line and end dots, full positions, colours, times and current look."""
+
+    def __init__(self, line, ends, x: np.ndarray, rgba: np.ndarray, times: np.ndarray, duration: float):
+        self.line, self.ends, self.x, self.rgba, self.times, self.duration = line, ends, x, rgba, times, duration
+        self.key: tuple | None = None   # what it was last styled with
+
+
 COLOR_MODES = [("track", "Track"), ("time", "Time in song"), ("state", "Sound state"),
                ("confidence", "State confidence (GMM)"), ("speed", "Speed (section changes)")] + \
               [(f"m:{s}", MEASURES[s].label) for s in SCALARS]
@@ -84,7 +105,8 @@ class SpaceView(QWidget):
         self._xyz: np.ndarray | None = None          # (N, 3) display coordinates of every segment
         self._sources: list[AxisSource] = []
         self._traj_cache: dict[int, np.ndarray] = {}
-        self._track_objs: dict[int, list[gfx.WorldObject]] = {}
+        self._track_objs: dict[int, _Trajectory] = {}
+        self._hover_tid: int | None = None             # trajectory under the pointer
         self._cloud_rows = np.zeros(0, dtype=np.int64)  # embedding row of every cloud point
         self._nn: NearestNeighbors | None = None        # over the cloud rows, in the base space
         self._similar_row = -1
@@ -137,6 +159,32 @@ class SpaceView(QWidget):
             self.color_mode.addItem(label, key)
         self.color_mode.currentIndexChanged.connect(self._on_colors_changed)
         row2.addWidget(pair("Colour:", self.color_mode))
+        settings = self._settings()
+        self.lines = QComboBox()
+        for key, label in LINE_STYLES:
+            self.lines.addItem(label, key)
+        self.lines.setToolTip("How song trajectories are drawn. Faint: thin and see-through, the playing song "
+                              "a little stronger. Full: solid. Around playhead: only a stretch of the playing "
+                              "song around the playhead. Off: only start and end dots. Hover a line to "
+                              "bring it forward.")
+        self.lines.setCurrentIndex(max(self.lines.findData(settings.value("lines", "faint")), 0))
+        self.lines.currentIndexChanged.connect(self._on_lines_changed)
+        self.others = QComboBox()
+        for key, label in LINE_OTHERS:
+            self.others.addItem(label, key)
+        self.others.setToolTip("Around playhead: how the other shown songs are drawn. Whole, faint: their whole "
+                               "trajectory, faint. Same time: a stretch at the playhead's time in seconds. "
+                               "Same point: a stretch at the same fraction of each song (half way = half way).")
+        self.others.setCurrentIndex(max(self.others.findData(settings.value("lines_others", "whole")), 0))
+        self.others.currentIndexChanged.connect(self._on_lines_changed)
+        self.window = QSpinBox(prefix="± ", suffix=" s", minimum=1, maximum=120,
+                               value=int(settings.value("lines_window", 10)))
+        self.window.setToolTip("Around playhead: how far before and after the playhead the line is drawn, "
+                               "fading towards both ends")
+        self.window.valueChanged.connect(self._on_lines_changed)
+        for w in (self.lines, self.others, self.window):
+            row2.addWidget(w)
+        self._show_line_options()
         self.smooth = QSpinBox(prefix="Smoothing: ", minimum=1, maximum=64, value=8)
         self.smooth.setToolTip("Moving average over this many segments")
         self.smooth.valueChanged.connect(self._rebuild)
@@ -559,7 +607,8 @@ class SpaceView(QWidget):
             if tid is None:
                 return None
             sl = emb.rows(tid)
-            row = min(sl.start + int(vi), sl.stop - 1)
+            local = obj.end_rows[min(int(vi), 1)] if hasattr(obj, "end_rows") else int(vi)
+            row = min(sl.start + local, sl.stop - 1)
         return tid, float(emb.times[row]), row
 
     def _describe_row(self, row: int) -> str:
@@ -623,6 +672,8 @@ class SpaceView(QWidget):
                     self.state.request_seek(hit[0], hit[1])
         elif event.type == "pointer_move" and not event.buttons:
             hit = self._pick(event)
+            obj = (getattr(event, "pick_info", None) or {}).get("world_object")
+            self._set_hover(getattr(obj, "track_id", None) if hit is not None else None)
             if hit is None:
                 QToolTip.hideText()
             else:
@@ -850,6 +901,7 @@ class SpaceView(QWidget):
         if emb is None or self._xyz is None:
             return
         mode = self._mode()
+        style = self.lines.currentData()
         for tid in self._shown_tracks():
             x = self._trajectory(tid)
             if len(x) < 2:
@@ -862,20 +914,111 @@ class SpaceView(QWidget):
                 colors = self._segment_colors(rows, smooth=self.smooth.value() if mode != "state" else 1)
                 if colors is None:
                     colors = np.tile(np.float32(_rgba(base)), (len(x), 1))
-            colors[:, 3] = 0.9
-            current = tid == self.state.current_track
-            line = gfx.Line(gfx.Geometry(positions=x, colors=colors),
-                            gfx.LineMaterial(thickness=3.5 if current else 2.5, color_mode="vertex",
-                                             aa=True, pick_write=True))
             finite = np.flatnonzero(np.isfinite(x[:, 0]))
             ends = gfx.Points(gfx.Geometry(positions=x[finite[[0, -1]]] if len(finite) else x[[0, -1]],
                                            colors=np.array([_rgba(base), (1, 1, 1, 0.9)], np.float32)),
-                              gfx.PointsMarkerMaterial(size=11, color_mode="vertex", marker="circle",
-                                                       edge_width=1, edge_color="#000", aa=True))
-            line.track_id = tid
-            self.tracks.add(line, ends)
-            self._track_objs[tid] = [line, ends]
+                              gfx.PointsMarkerMaterial(size=11 if style == "full" else 8, color_mode="vertex",
+                                                       marker="circle", edge_width=1, edge_color="#000", aa=True,
+                                                       pick_write=style == "off"))
+            ends.track_id = tid
+            ends.end_rows = (int(finite[0]), int(finite[-1])) if len(finite) else (0, len(x) - 1)
+            line = None
+            if style != "off":
+                line = gfx.Line(gfx.Geometry(positions=x.copy(), colors=colors.copy()),
+                                gfx.LineMaterial(thickness=2.0, color_mode="vertex", alpha_mode="blend",
+                                                 depth_write=False, aa=True, pick_write=True))
+                line.track_id = tid
+                self.tracks.add(line)
+            self.tracks.add(ends)
+            times = emb.times[rows]
+            duration = float(times[-1] + emb.durations[rows.stop - 1])
+            self._track_objs[tid] = _Trajectory(line, ends, x, colors, times, duration)
+        self._style_tracks()
         self._update_head(self.state.position)
+
+    def _show_line_options(self) -> None:
+        window = self.lines.currentData() == "window"
+        self.others.setVisible(window)
+        self.window.setVisible(window)
+
+    def _on_lines_changed(self, *_):
+        s = self._settings()
+        s.setValue("lines", self.lines.currentData())
+        s.setValue("lines_others", self.others.currentData())
+        s.setValue("lines_window", self.window.value())
+        self._show_line_options()
+        self._rebuild_tracks()
+
+    def _set_hover(self, tid: int | None) -> None:
+        if tid not in self._track_objs:
+            tid = None
+        if tid != self._hover_tid:
+            self._hover_tid = tid
+            self._style_tracks()
+            self._redraw()
+
+    def _lead(self) -> int | None:
+        """The trajectory drawn strongest: the playing song's, or the only one shown."""
+        cur = self.state.current_track
+        if cur in self._track_objs:
+            return cur
+        return next(iter(self._track_objs)) if len(self._track_objs) == 1 else None
+
+    def _window_centre(self, tid: int) -> float | None:
+        """Around playhead: the song time at the centre of a track's stretch; None = whole line."""
+        cur = self.state.current_track
+        if self.lines.currentData() != "window" or cur not in self._track_objs:
+            return None
+        pos = self.state.position
+        if tid == cur:
+            return pos
+        how = self.others.currentData()
+        if how == "seconds":
+            return pos
+        if how == "percent":
+            return pos / max(self._track_objs[cur].duration, 1e-6) * self._track_objs[tid].duration
+        return None
+
+    def _style_tracks(self) -> None:
+        """Give each line its thickness and opacity (and, around the playhead, its stretch)."""
+        style = self.lines.currentData()
+        if style == "off":
+            return
+        lead = self._lead()
+        half = float(self.window.value())
+        for tid, tr in self._track_objs.items():
+            centre = self._window_centre(tid)
+            if style == "window" and centre is None:
+                look = LINE_LOOK["faint"][1]
+            else:
+                look = LINE_LOOK[style][0 if tid == lead else 1]
+            if tid == self._hover_tid:
+                look = HOVER
+            n = len(tr.x)
+            if centre is None:
+                lo, hi = 0, n
+            else:   # rows whose start lies within the stretch, plus the one sounding at its start
+                lo = max(int(np.searchsorted(tr.times, centre - half, side="right")) - 1, 0)
+                hi = int(np.searchsorted(tr.times, centre + half, side="right"))
+                if centre < 0 or centre > tr.duration:
+                    lo = hi = 0
+            key = (look, lo, hi)
+            if key == tr.key:
+                continue
+            tr.key = key
+            geo = tr.line.geometry
+            geo.colors.data[:] = tr.rgba
+            if centre is None:
+                geo.colors.data[:, 3] = look[1]
+                geo.positions.data[:] = tr.x
+            else:
+                fade = np.clip(1.0 - np.abs(tr.times - centre) / half, 0.0, 1.0) ** WINDOW_FADE
+                geo.colors.data[:, 3] = look[1] * np.maximum(fade, 0.08)
+                geo.positions.data[:] = np.nan     # NaN vertices are not drawn (nor picked)
+                geo.positions.data[lo:hi] = tr.x[lo:hi]
+            geo.colors.update_full()
+            geo.positions.update_full()
+            tr.line.material.thickness = look[0]
 
     def _on_current_track(self, _tid: int) -> None:
         self._rebuild_tracks()
@@ -972,6 +1115,8 @@ class SpaceView(QWidget):
             self._update_ring()
             self._redraw()
             return
+        if self.lines.currentData() == "window":
+            self._style_tracks()
         x = self._trajectory(tid)
         i = emb.segment_at(tid, seconds) - emb.rows(tid).start
         seg = x[max(0, i - TAIL):i + 1]
