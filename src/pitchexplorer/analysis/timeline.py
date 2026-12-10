@@ -88,6 +88,8 @@ class SongContext:
 
 
 BEAT_ONLY = ("states", "novelty")
+# Image tracks of pitch over octaves (C1–B7, one row per semitone): key → stored feature group.
+PITCH_IMAGES = {"pitch_energy": "pitch", "notes": "notes"}
 
 
 def needs_frames(key: str) -> bool:
@@ -103,14 +105,14 @@ def track_label(key: str, emb: Embedding | None = None) -> str:
         space, _, k = rest.rpartition(":")
         space = emb.name if space == "@" and emb is not None else space
         return f"{space} PC{int(k) + 1}"
-    return {"spectrogram": "Spectrogram", "states": "Sound states", "novelty": "Novelty",
-            "speed": "Speed"}.get(key, key)
+    return {"spectrogram": "Spectrogram", "pitch_energy": "Pitch energy", "notes": "Notes",
+            "states": "Sound states", "novelty": "Novelty", "speed": "Speed"}.get(key, key)
 
 
 def track_keys(spaces: list[str], n_components: int = 4) -> list[tuple[str, list[tuple[str, str]]]]:
     """Every track that can be added, grouped: [(group, [(label, key), ...]), ...]."""
     groups = [
-        ("Sound", [("Spectrogram", "spectrogram")] +
+        ("Sound", [("Spectrogram", "spectrogram"), ("Pitch energy", "pitch_energy"), ("Notes", "notes")] +
          [(MEASURES[m].label, f"measure:{m}") for m in ("spectrum", "harmony", "timbre")]),
         ("Pitch", [(MEASURES[m].label, f"measure:{m}") for m in PITCH]),
         ("Dynamics and texture", [(MEASURES[s].label, f"measure:{s}") for s in DYNAMICS]),
@@ -127,6 +129,17 @@ def song_series(key: str, ctx: SongContext, per_frame: bool = False) -> Series:
     per_frame = per_frame and ctx.frames is not None
     kind, _, rest = key.partition(":")
     label = track_label(key, ctx.emb)
+    if key in PITCH_IMAGES:
+        group = PITCH_IMAGES[key]
+        if per_frame:
+            src, times = ctx.frames, ctx.frames.times
+        else:
+            src, times = ctx.store.load(ctx.track_id, (group,)), ctx.beat_times
+        values = src[group].astype(np.float32)
+        if key == "notes":
+            values = np.sqrt(np.maximum(values, 0.0))   # magnitudes: the root shows quieter notes too
+        return Series("image", times, values, ctx.duration, label, rows=note_labels(),
+                      unit="dB" if key == "pitch_energy" else "", per_frame=per_frame)
     if kind == "measure" or key == "spectrogram":
         name = rest if kind == "measure" else "mel"
         if per_frame:

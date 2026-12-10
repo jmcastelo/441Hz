@@ -656,6 +656,16 @@ def test_timeline_series(project):
     fine = song_series("pc:@:0", ctx, per_frame=True)
     assert fine.per_frame and len(fine.values) == ctx.frames.n_frames > 5 * n
     assert song_series("spectrogram", ctx, per_frame=True).values.shape[1] == 128
+    # Pitch over octaves, per beat and per frame: "mixed" plays A3, then A5, then E4.
+    for per_frame in (False, True):
+        notes = song_series("notes", ctx, per_frame=per_frame)
+        energy = song_series("pitch_energy", ctx, per_frame=per_frame)
+        assert notes.kind == energy.kind == "image" and notes.rows[0] == "C1" and energy.unit == "dB"
+        assert notes.values.shape[1] == energy.values.shape[1] == 84 and (notes.values >= 0).all()
+        third = len(notes.values) // 3
+        found = [notes.rows[int(np.argmax(notes.values[i * third + third // 4: (i + 1) * third - third // 4].mean(0)))]
+                 for i in range(3)]
+        assert found == ["A3", "A5", "E4"], (per_frame, found)
 
     loud = song_series("measure:loudness", ctx)
     smoothed = smooth(loud, 4.0)

@@ -19,7 +19,7 @@ from .scene3d import add_lights, orbit_controller, perspective_camera
 MAX_COLUMNS = 800   # time resolution of the mesh
 LENGTH, WIDTH, HEIGHT = 8.0, 3.0, 1.2   # world size of the surface: time, bands, level
 SURFACES = [("Spectrogram", "spectrogram"), ("Harmony", "measure:harmony"), ("Timbre", "measure:timbre"),
-            ("Spectral shape", "measure:spectrum")]
+            ("Spectral shape", "measure:spectrum"), ("Pitch energy", "pitch_energy"), ("Notes", "notes")]
 
 
 class SpectrogramSurface(QWidget):
@@ -31,8 +31,9 @@ class SpectrogramSurface(QWidget):
         self.what = QComboBox()
         for label, key in SURFACES:
             self.what.addItem(label, key)
-        self.what.setToolTip("Level per frequency band, per pitch class, per timbre coefficient, or spectral "
-                             "shape (level relative to the beat's average)")
+        self.what.setToolTip("Level per frequency band, per pitch class, per timbre coefficient, spectral "
+                             "shape (level relative to the beat's average), energy per semitone from C1 "
+                             "to B7, or the notes estimated from it")
         self.what.setCurrentIndex(max(self.what.findData(QSettings().value("surface/what", "spectrogram")), 0))
         self.what.currentIndexChanged.connect(self._what_changed)
         self.caption = QLabel("Play a song, or pick one in the song list")
@@ -68,16 +69,22 @@ class SpectrogramSurface(QWidget):
         self.bar.setVisible(False)
         layout.addWidget(self.bar)
 
-    def _set_captions(self, bands: str) -> None:
-        self.canvas.set_labels([Label((LENGTH / 2, -0.35, 0.0), "time →", "#aaaab4", 13, "middle-center"),
-                                Label((-0.2, WIDTH / 2, 0.0), bands, "#aaaab4", 13, "middle-center"),
-                                Label((-0.3, -0.3, HEIGHT), "level", "#aaaab4", 13, "middle-center")])
+    def _set_captions(self, bands: str, ticks: list[tuple[float, str]] | None = None) -> None:
+        """Axis captions; `ticks`: (y in world units, text) along the bands' edge (e.g. C1 … C7)."""
+        labels = [Label((LENGTH / 2, -0.35, 0.0), "time →", "#aaaab4", 13, "middle-center"),
+                  Label((-0.2 if not ticks else -0.75, WIDTH / 2, 0.0), bands, "#aaaab4", 13, "middle-center"),
+                  Label((-0.3, -0.3, HEIGHT), "level", "#aaaab4", 13, "middle-center")]
+        labels += [Label((-0.08, y, 0.0), text, "#8c8c96", 10, "middle-right") for y, text in ticks or []]
+        self.canvas.set_labels(labels)
 
     def set_data(self, image: np.ndarray, duration: float, title: str, bands: str = "frequency →",
-                 colormap: str = "magma", measure: str = "") -> None:
+                 colormap: str = "magma", measure: str = "", ticks: list[tuple[int, str]] | None = None
+                 ) -> None:
         """image: (time, bands), uniform in time (dB for a spectrogram). `measure`: what the colours
-        (and heights) stand for, for the colour bar."""
-        self._set_captions(bands)
+        (and heights) stand for, for the colour bar. `ticks`: (band index, text) to name along the
+        bands' edge."""
+        nb_all = max(image.shape[1], 2)
+        self._set_captions(bands, [(i * WIDTH / (nb_all - 1), t) for i, t in ticks or []])
         self.duration = max(duration, 1e-3)
         t = image.shape[0]
         if t > MAX_COLUMNS:  # average columns down to the mesh resolution

@@ -30,6 +30,7 @@ from ..analysis.similarity import time_grid
 from ..analysis.timeline import (Series, SongContext, needs_frames, resample, smooth, song_series,
                                  track_keys, track_label)
 from ..embedding.measures import MEASURES, SCALARS
+from ..features.pitch import N_NOTES, note_name
 from .colorbar import image_bar, set_levels
 from .flow_layout import FlowLayout, pair
 from .plot_names import label_rows
@@ -49,14 +50,35 @@ PRESETS: dict[str, list[str]] = {
     "Song": ["spectrogram", "states", "novelty"],
     "Dynamics": [f"measure:{s}" for s in ("loudness", "brightness", "noisiness", "onset")],
     "Variation": [f"measure:{s}" for s in ("loudness_var", "brightness_var", "noisiness_var", "onset_var")],
+    "Pitch": ["pitch_energy", "notes", "measure:bass", "measure:register"],
     "Harmony": ["measure:harmony", "pc:harmony:0", "pc:harmony:1"],
     "Timbre": ["measure:timbre", "pc:timbre:0", "pc:timbre:1"],
     "Components": ["pc:@:0", "pc:@:1", "pc:@:2", "pc:@:3", "states"],
 }
-COLORMAPS = {"spectrogram": "magma", "measure:spectrum": "magma"}
+COLORMAPS = {"spectrogram": "magma", "measure:spectrum": "magma", "pitch_energy": "magma", "notes": "inferno"}
 # What the colours of an image track measure (others: the track's name and unit).
 BAR_LABELS = {"spectrogram": "level (dB)", "measure:spectrum": "dB vs. the average band",
-              "measure:harmony": "pitch-class strength (0–1)", "measure:timbre": "MFCC value"}
+              "measure:harmony": "pitch-class strength (0–1)", "measure:timbre": "MFCC value",
+              "pitch_energy": "dB", "notes": "strength (√)", "measure:pitch": "√ share",
+              "measure:bass": "share of notes"}
+# The 3D surface's caption across the bands, per track (others: frequency).
+BAND_CAPTIONS = {"measure:harmony": "pitch class →", "measure:timbre": "timbre coefficient →",
+                 "measure:bass": "pitch class →", "measure:pitch": "note →", "pitch_energy": "note →",
+                 "notes": "note →"}
+
+
+def note_ticks(lo: float, hi: float) -> list[list[tuple[float, str]]]:
+    """Axis ticks naming notes (MIDI numbers) between lo and hi: every other C over a wide range,
+    every C over a middling one, C and F♯ over a narrow one (tracks are often short)."""
+    if not (np.isfinite(lo) and np.isfinite(hi)):
+        return [[]]
+    step = 24 if hi - lo > 36 else 12 if hi - lo > 15 else 6
+    first = int(np.ceil(lo / step) * step)
+    return [[(float(m), note_name(m)) for m in range(first, int(hi) + 1, step)]]
+
+
+def is_note_rows(rows: list[str] | None) -> bool:
+    return bool(rows) and len(rows) == N_NOTES and rows[0] == "C1"
 
 
 def bar_label(key: str, s: Series) -> str:
@@ -473,6 +495,10 @@ class TimelinesPanel(QWidget):
     def _draw_series(self, p: pg.PlotItem, s: Series, key: str, row: int) -> None:
         if s.kind == "curve":
             p.plot(s.times, s.values, pen=pg.mkPen("#3dd6d0", width=1.2), connect="finite")
+            if key == "measure:register":
+                finite = s.values[np.isfinite(s.values)]
+                if finite.size:
+                    p.getAxis("left").setTicks(note_ticks(float(finite.min()) - 2, float(finite.max()) + 2))
             return
         if s.kind == "strip":
             colors = state_palette(max(int(s.values.max()) + 1, 1))[np.maximum(s.values, 0)]
@@ -490,6 +516,10 @@ class TimelinesPanel(QWidget):
         lo, hi = (np.percentile(finite, [2, 99.5]) if finite.size else (0.0, 1.0))
         if key == "spectrogram":
             lo = hi - 70   # 70 dB of range, as the Song panel showed it
+        elif key == "pitch_energy":
+            lo = hi - 60
+        elif key == "notes":
+            lo = 0.0
         # The colour bar sits in a column of its own, so every track keeps the same width.
         bar = image_bar(COLORMAPS.get(key, "viridis"), bar_label(key, s))
         self.glw.addItem(bar, row=row, col=2)
@@ -498,7 +528,9 @@ class TimelinesPanel(QWidget):
         img.setRect(0, 0, s.duration, values.shape[1])
         p.addItem(img)
         p.setYRange(0, values.shape[1], padding=0)
-        if s.rows:
+        if is_note_rows(s.rows):        # pitch over octaves: C2, C4, C6 (every C would crowd a short track)
+            p.getAxis("left").setTicks([[(i + 0.5, s.rows[i]) for i in range(12, len(s.rows), 24)]])
+        elif s.rows:
             step = max(1, int(np.ceil(len(s.rows) / 4)))
             p.getAxis("left").setTicks([[(i + 0.5, s.rows[i]) for i in range(0, len(s.rows), step)]])
 
@@ -566,6 +598,10 @@ class TimelinesPanel(QWidget):
                 x = self._x_of[tid][0](s.times)
                 pen = pg.mkPen(self.state.color(tid), width=2.0 if tid == ref else 1.2)
                 p.plot(x, s.values, pen=pen, connect="finite", name=self.state.label(tid))
+            if key == "measure:register":
+                finite = np.concatenate([series[t].values[np.isfinite(series[t].values)] for t in self._x_of])
+                if finite.size:
+                    p.getAxis("left").setTicks(note_ticks(float(finite.min()) - 2, float(finite.max()) + 2))
         notes = []
         if waiting:
             notes.append(f"analysing {waiting} songs for per-frame values…")
@@ -785,11 +821,12 @@ class TimelinesPanel(QWidget):
         key = self._surface.what_key()
         per_frame = self.resolution.currentData() == "frame"
         s = song_series(key, self._context(tid, per_frame), per_frame)
-        bands = {"measure:harmony": "pitch class →", "measure:timbre": "timbre coefficient →"}.get(
-            key, "frequency →")
+        bands = BAND_CAPTIONS.get(key, "frequency →")
+        ticks = [(i, s.rows[i]) for i in range(0, len(s.rows), 12)] if is_note_rows(s.rows) else None
         self._surface_track = tid
         self._surface.set_data(self._uniform(s), s.duration, f"{self.state.label(tid)} · {s.label}",
-                               bands=bands, colormap=COLORMAPS.get(key, "viridis"), measure=bar_label(key, s))
+                               bands=bands, colormap=COLORMAPS.get(key, "viridis"), measure=bar_label(key, s),
+                               ticks=ticks)
         if tid == self.state.current_track:
             self._surface.set_playhead(self.state.position)
         else:

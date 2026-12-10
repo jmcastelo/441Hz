@@ -333,22 +333,26 @@ drag to move (within the song: zooming out stops when all of it shows).
 **One song, several tracks** (the focused song, or the first checked one).
 Tracks are stacked under each other:
 
-- curves: the eight single measures, the first four components of any space, **novelty** (as in
+- curves: the ten single measures (register with its axis in note names), the first four
+  components of any space, **novelty** (as in
   the Song panel, with a fixed 10 s scale) and **speed** (how fast the song moves through the
   current space);
 - images: the **spectrogram** (level per frequency band), **harmony** (one row per pitch class,
-  C to B), **timbre** and **spectral shape**;
+  C to B), **timbre** and **spectral shape**; and pitch over octaves, one row per semitone from C1
+  to B7 (like a piano roll): **pitch energy** (the level of each semitone, overtones included) and
+  **notes** (the notes estimated from it; see [How it works](how-it-works.md#2-frames)), plus the
+  **pitch** measure (each note's share of the beat's notes) and **bass** (one row per pitch class);
 - the **sound states** strip.
 
 **Add track** adds one, from the groups *Sound*, *Pitch*, *Dynamics and texture*, *Current space*
 and one per space; drag tracks in the list to reorder them; **Remove** or Delete takes one
 away. **Preset** puts in a ready arrangement (*Song*: spectrogram, states, novelty; *Dynamics*;
-*Variation*; *Harmony*; *Timbre*; *Components*); **Save…** keeps the current one under a name.
+*Variation*; *Pitch*: pitch energy, notes, bass, register; *Harmony*; *Timbre*; *Components*); **Save…** keeps the current one under a name.
 Tracks added from *Current space* follow the toolbar's space (the list names the space in use).
 The tracks and every setting of the panel are kept between sessions.
 
 **One track, several songs** compares the songs checked in the Songs panel (up to 12; the focused
-one, if checked, comes first and is the *reference*). The track is one of the eight single measures,
+one, if checked, comes first and is the *reference*). The track is one of the ten single measures,
 PC1–4 of the current space, the sound states or speed:
 
 - **Display**: *Overlay* draws one curve per song, in the song colours (the reference thicker, with
@@ -362,7 +366,8 @@ PC1–4 of the current space, the sound states or speed:
 
 **Resolution**: *Per beat* uses the stored values (one per beat, instant). *Per frame* gives about
 43 values a second: the song's audio is analysed again in the background (about a second per
-song; "analysing the audio for per-frame values…" shows meanwhile). Spectrograms then show 128 bands instead of 64.
+song; "analysing the audio for per-frame values…" shows meanwhile). Spectrograms then show 128 bands instead of 64,
+and pitch energy and notes show every note, however short.
 States and novelty stay per beat.
 
 **Smoothing** averages over the given number of seconds (not the states). **Follow playhead** keeps
@@ -370,7 +375,8 @@ a window of the chosen width (default 30 s) centred on the playhead.
 
 **3D surface** opens the *3D surface* panel: the song as a landscape you can orbit, with the
 playhead running across it. **Show** at the top of that panel picks what it is: *Spectrogram*,
-*Harmony*, *Timbre* or *Spectral shape*. It follows the song and the resolution of the timelines;
+*Harmony*, *Timbre*, *Spectral shape*, *Pitch energy* or *Notes* (these two with the octaves'
+Cs named along their edge). It follows the song and the resolution of the timelines;
 in *several songs* mode it shows the reference song.
 
 ## Meters

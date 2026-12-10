@@ -650,6 +650,17 @@ and meters. Every song is analysed again (feature version 3).
   first components are register, pitch spread and bass; the Map's *Pitch* perspective shows 49 % of
   the differences in 2D.
 
+**Step 3 findings**:
+- Timelines: *Pitch energy* and *Notes* are image tracks of the stored groups (per beat) or of the
+  per-frame analysis, one row per semitone with every other C named (all seven crowd a short
+  track); notes are shown through a square root, with zero at the bottom of the scale; a *Pitch*
+  preset (pitch energy, notes, bass, register). Register curves, alone or across songs, have note
+  names on their axis. Several-songs mode compares curves only, so register and spread joined it
+  as scalar measures, without changes.
+- The 3D surface shows *Pitch energy* and *Notes*, with C1 … C7 along the band edge.
+- A song's last beat can be long (the final chord ringing out, 4.9 s in *Tiger Rag*): its bass and
+  notes are real, not a fade-out artefact.
+
 Order:
 1. Analysis: `features/pitch.py`, the `pitch` and `notes` groups, feature version 3, per-frame
    groups; tests on synthetic tones (a harmonic A2 gives A2, not A3 or E4); the chroma choice.
