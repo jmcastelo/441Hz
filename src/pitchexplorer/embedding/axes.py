@@ -115,18 +115,82 @@ def _robust(v: np.ndarray) -> tuple[float, float]:
     return centre, max(spread, 1e-9)
 
 
-def display_coords(sources: list[AxisSource], columns: list[np.ndarray], silent: np.ndarray) -> np.ndarray:
-    """Scale the three columns for display (see module docstring). Returns (N, 3) float32."""
+def display_scales(sources: list[AxisSource], columns: list[np.ndarray], silent: np.ndarray
+                   ) -> list[tuple[float, float]]:
+    """(centre, spread) of each axis: shown position = (value − centre) / spread."""
     audible = ~silent if (~silent).any() else np.ones_like(silent)
-    out = np.empty((len(columns[0]), 3), dtype=np.float32)
     one_space_pcs = all(s.kind == "pc" for s in sources) and len({s.space for s in sources}) == 1
     if one_space_pcs:
         # PCs are centred already; one common unit: the spread of the most varied chosen component.
-        spread = max(float(c[audible].std()) for c in columns)
-        for i, c in enumerate(columns):
-            out[:, i] = c / max(spread, 1e-9)
-    else:
-        for i, c in enumerate(columns):
-            centre, spread = _robust(c[audible])
-            out[:, i] = (c - centre) / spread
+        spread = max(max(float(c[audible].std()) for c in columns), 1e-9)
+        return [(0.0, spread)] * len(columns)
+    return [_robust(c[audible]) for c in columns]
+
+
+def display_coords(sources: list[AxisSource], columns: list[np.ndarray], silent: np.ndarray) -> np.ndarray:
+    """Scale the three columns for display (see module docstring). Returns (N, 3) float32."""
+    out = np.empty((len(columns[0]), 3), dtype=np.float32)
+    for i, (c, (centre, spread)) in enumerate(zip(columns, display_scales(sources, columns, silent))):
+        out[:, i] = (c - centre) / spread
     return out
+
+
+# --- ticks in units -----------------------------------------------------------------------
+
+def _nice_step(span: float, target: int = 5) -> float:
+    """A step of 1, 2 or 5 × 10^k giving about `target` ticks over `span`."""
+    raw = max(span, 1e-12) / target
+    mag = 10 ** np.floor(np.log10(raw))
+    return float(next((m * mag for m in (1, 2, 5) if m * mag >= raw), 10 * mag))
+
+
+def _linear(lo: float, hi: float, fmt) -> list[tuple[float, str]]:
+    step = _nice_step(hi - lo)
+    first = np.ceil(lo / step) * step
+    return [(float(v), fmt(float(v), step)) for v in np.arange(first, hi + step * 1e-6, step)]
+
+
+def _plain(v: float, step: float, unit: str = "", sign: str = "") -> str:
+    decimals = max(0, int(np.ceil(-np.log10(step) - 1e-9)))
+    text = f"{abs(v) if sign else v:.{decimals}f}".replace("-", "−")   # a real minus: a hyphen is lost on a line
+    return f"{sign}{text}{unit}"
+
+
+def _hz(v: float) -> str:
+    return f"{v / 1000:g} kHz" if v >= 1000 else f"{v:g} Hz"
+
+
+def _clock(seconds: float) -> str:
+    m, s = divmod(int(round(seconds)), 60)
+    return f"{m}:{s:02d}"
+
+
+def axis_ticks(source: AxisSource, lo: float, hi: float) -> list[tuple[float, str]]:
+    """Ticks (stored value, label in units) between stored values `lo` and `hi`, for axes that have
+    units (measures and time); none for components and UMAP axes, which have no unit."""
+    from ..features.pitch import note_name
+
+    if hi <= lo or source.kind in ("pc", "umap"):
+        return []
+    if source.kind == "time":
+        if source.index:   # fraction of the song
+            return [(f, f"{f:.0%}") for f in (0.0, 0.25, 0.5, 0.75, 1.0) if lo <= f <= hi]
+        step = next((s for s in (5, 10, 15, 30, 60, 120, 300, 600, 1200, 1800, 3600) if (hi - lo) / s <= 6), 7200)
+        first = np.ceil(lo / step) * step
+        return [(float(v), _clock(v)) for v in np.arange(first, hi + 1e-6, step)]
+    name = source.measure
+    if name == "brightness":                                   # stored as log2 Hz
+        hz = [m * 10 ** k for k in range(1, 5) for m in (1, 2, 5)]
+        ticks = [(float(np.log2(f)), _hz(f)) for f in hz if lo <= np.log2(f) <= hi]
+        return ticks if len(ticks) >= 2 else _linear(lo, hi, lambda v, _s: _hz(round(2 ** v, -1)))
+    if name == "noisiness":                                    # stored as log10 flatness
+        ticks = [(float(k), f"{10.0 ** k:g}") for k in range(-8, 1) if lo <= k <= hi]
+        return ticks if len(ticks) >= 2 else _linear(lo, hi, lambda v, _s: f"{10 ** v:.2g}")
+    if name == "register":                                     # MIDI numbers, named by note
+        step = 12 if hi - lo > 24 else 6 if hi - lo > 9 else 2 if hi - lo > 4 else 1
+        first = np.ceil(lo / step) * step
+        return [(float(v), note_name(v)) for v in np.arange(first, hi + 1e-6, step)]
+    units = {"loudness": (" dB", ""), "loudness_var": (" dB", "±"), "brightness_var": (" oct", "±"),
+             "pitch_spread": (" st", "±")}
+    unit, sign = units.get(name, ("", ""))
+    return _linear(lo, hi, lambda v, step: _plain(v, step, unit, sign))

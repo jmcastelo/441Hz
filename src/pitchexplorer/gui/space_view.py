@@ -22,7 +22,7 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QHBoxLayout, QLabel, QMenu,
 from sklearn.neighbors import NearestNeighbors
 
 from ..analysis.meters import format_value
-from ..embedding.axes import AxisSource, describe, display_coords, values
+from ..embedding.axes import AxisSource, axis_ticks, describe, display_coords, display_scales, values
 from ..embedding.measures import MEASURES, SCALARS
 from .colorbar import ColorBar
 from .flow_layout import FlowLayout, pair
@@ -102,6 +102,8 @@ class SpaceView(QWidget):
         self._emb_cache: tuple | None = None
         self._xyz: np.ndarray | None = None          # (N, 3) display coordinates of every segment
         self._sources: list[AxisSource] = []
+        self._cols: list[np.ndarray] = []                # each axis's values per segment, in its units
+        self._scales: list[tuple[float, float]] = []     # each axis's (centre, spread) on screen
         self._traj_cache: dict[int, np.ndarray] = {}
         self._track_objs: dict[int, _Trajectory] = {}
         self._hover_tid: int | None = None             # trajectory under the pointer
@@ -495,7 +497,8 @@ class SpaceView(QWidget):
             self.legend.setText(str(exc))
             sources = [AxisSource.pc(base.name, k) for k in range(3)]
             cols = [base.coords[:, k] for k in range(3)]
-        self._sources = sources
+        self._sources, self._cols = sources, cols
+        self._scales = display_scales(sources, cols, base.silent)
         self._xyz = display_coords(sources, cols, base.silent)
 
     # --- colours ----------------------------------------------------------------------
@@ -666,8 +669,11 @@ class SpaceView(QWidget):
                 QToolTip.hideText()
             else:
                 tid, t, row = hit
+                where = " · ".join(f"{a} {self._axis_value(i, row)}" for i, a in enumerate("XYZ")
+                                   if i < len(self._cols))
                 QToolTip.showText(QCursor.pos(), f"{self.state.label(tid)}\n{_fmt_time(t)} · "
-                                  f"{self._describe_row(row)}\n(click to play; Shift+click: to an Audition deck)", self.canvas)
+                                  f"{self._describe_row(row)}\n{where}\n"
+                                  "(click to play; Shift+click: to an Audition deck)", self.canvas)
 
     # --- scene building ---------------------------------------------------------------
 
@@ -742,9 +748,46 @@ class SpaceView(QWidget):
             end[i] = length
             self.axes.add(gfx.Line(gfx.Geometry(positions=np.array([-end, end])),
                                    gfx.LineMaterial(thickness=1, color=(0.5, 0.5, 0.55, 0.6))))
-            captions.append(Label(tuple(float(v) for v in end * 1.05), _caption(src, mixed), "#aaaab4", 14))
+            captions.append(Label(tuple(float(v) for v in end * 1.05), _caption(src, mixed), "#aaaab4", 14,
+                                  priority=10))
+            ticks = self._ticks(i, length)
+            if ticks:
+                pos = np.zeros((len(ticks), 3), np.float32)
+                pos[:, i] = [p for p, _ in ticks]
+                self.axes.add(gfx.Points(gfx.Geometry(positions=pos),
+                                         gfx.PointsMarkerMaterial(size=5, color=(0.6, 0.6, 0.66, 0.9),
+                                                                  marker="circle", edge_width=0, aa=True)))
+                # Beside the upright axis; under the others, a little to the right so the slanted line
+                # does not run through the text.
+                anchor = "middle-left" if i == 2 else "top-left"
+                pad = "  " if i == 2 else " "
+                captions += [Label(tuple(float(v) for v in q), pad + text, "#8c8c96", 11, anchor=anchor,
+                                   optional=True) for q, (_, text) in zip(pos, ticks)]
         self.canvas.set_labels(captions)
         self._redraw()
+
+    def _ticks(self, axis: int, length: float) -> list[tuple[float, str]]:
+        """Ticks of an axis with units: (position on screen, label), within the data and the drawn axis."""
+        if axis >= len(self._sources) or axis >= len(self._scales):
+            return []
+        src, col = self._sources[axis], self._cols[axis]
+        centre, spread = self._scales[axis]
+        audible = col[~self.emb.silent] if (~self.emb.silent).any() else col
+        audible = audible[np.isfinite(audible)]
+        if not len(audible):
+            return []
+        lo, hi = np.percentile(audible, [0, 100] if src.kind == "time" else [0.5, 99.5])   # a song's ends count
+        lo, hi = max(lo, centre - length * spread), min(hi, centre + length * spread)
+        return [((v - centre) / spread, text) for v, text in axis_ticks(src, float(lo), float(hi))]
+
+    def _axis_value(self, axis: int, row: int) -> str:
+        """An axis's value at a segment, in its units ('−14 dB', 'E3', '1:05', 'PC2 +0.83')."""
+        src, v = self._sources[axis], float(self._cols[axis][row])
+        if src.kind == "measure":
+            return format_value(src.measure, v)
+        if src.kind == "time":
+            return f"{v:.0%}" if src.index else _fmt_time(v)
+        return f"{src.short()} {v:+.2f}"
 
     def _rebuild_cloud(self, *_):
         emb = self.emb

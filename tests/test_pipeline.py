@@ -338,7 +338,7 @@ def test_state_statistics(project):
 
 
 def test_axes_mix_sources(project):
-    from pitchexplorer.embedding.axes import AxisSource, display_coords, values
+    from pitchexplorer.embedding.axes import AxisSource, axis_ticks, display_coords, display_scales, values
 
     base = project.fit("all", STANDARD_SPACES["all"], n_components=8, n_states=6, per_track=100)
     harmony = project.fit("harmony", ["harmony"], n_states=4)
@@ -360,6 +360,18 @@ def test_axes_mix_sources(project):
 
     for s in srcs + [AxisSource.umap("all", 1)]:
         assert AxisSource.from_key(s.key()) == s
+
+    # The scales place values on screen: ticks in units land where their values are drawn.
+    xyz = display_coords(srcs, cols, base.silent)
+    for i, (centre, spread) in enumerate(display_scales(srcs, cols, base.silent)):
+        assert np.allclose((cols[i] - centre) / spread, xyz[:, i], atol=1e-4)
+    assert axis_ticks(AxisSource.pc("all", 0), -3, 3) == []
+    assert [t for _, t in axis_ticks(AxisSource.of_measure("loudness"), -38, -6)] == ["−30 dB", "−20 dB", "−10 dB"]
+    assert [t for _, t in axis_ticks(AxisSource.of_measure("brightness"), np.log2(300), np.log2(4000))] == \
+        ["500 Hz", "1 kHz", "2 kHz"]
+    assert [t for _, t in axis_ticks(AxisSource.of_measure("register"), 40, 72)] == ["C3", "C4", "C5"]
+    assert [t for _, t in axis_ticks(AxisSource.time(True), 0, 1)] == ["0%", "25%", "50%", "75%", "100%"]
+    assert [t for _, t in axis_ticks(AxisSource.time(), 0, 250)] == ["0:00", "1:00", "2:00", "3:00", "4:00"]
     project.delete_space("harmony")
 
 

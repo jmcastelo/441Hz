@@ -153,7 +153,8 @@ their defaults.
   zoom towards the pointer. **Alt+scroll**: field of view. The same works in the Map's 3D layout
   and the 3D surface.
 - **View → Reset camera** returns to the starting view.
-- **Hover** a point or a path: song, time, state, colour value. **Click** it (without dragging):
+- **Hover** a point or a path: song, time, state, colour value, and its X, Y and Z values in their
+  units (e.g. `X −14 dB · Y 1.8 kHz · Z E3`; components as plain numbers). **Click** it (without dragging):
   play from there. **Shift+click**: send that moment to the [Audition](#audition) decks.
 
 ### Axes
@@ -163,9 +164,15 @@ X, Y and Z can each show anything that describes every segment:
 - a **component** of any space (`all · PC1 · noisiness (17%)`: space, component, what it mostly
   follows, share of the variation it explains);
 - a **UMAP axis** of a space fitted with UMAP (see [UMAP](#umap-views));
-- a single **measure**: loudness, brightness, noisiness, rhythmic activity, and their variations;
+- a single **measure**: loudness, brightness, noisiness, rhythmic activity, their variations,
+  register and pitch spread;
 - **time**: seconds, or the fraction of the song (0 at its start, 1 at its end, so songs of
   different lengths line up).
+
+Axes with units have **ticks** in them: dB, Hz, note names (C2, C3, …), semitones, minutes or %.
+Ticks that would overlap another label are left out, so turning the view can show others.
+Components and UMAP axes have no unit and no ticks. Each axis is centred and scaled on the
+selection's values, so the same tick sits elsewhere in another selection; its value is still right.
 
 So you can look at the harmony space's first component against loudness and brightness, for
 example. With time on one axis a song becomes a ribbon running along it: *Time · PC1 · PC2* shows
