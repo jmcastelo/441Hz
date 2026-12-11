@@ -1879,6 +1879,18 @@ def test_new_walk_button_and_passage_markers_switch(project, monkeypatch):
     assert not view.markers.visible
     view.passages_check.setChecked(True)
     assert view.markers.visible
+
+    w.state.set_shown(list(project.tracks())[:2])                # path end dots: off by default
+    app.processEvents()
+    trajs = list(view._track_objs.values())
+    assert trajs and not view.ends_check.isChecked() and not any(tr.ends.visible for tr in trajs)
+    view.ends_check.setChecked(True)
+    assert all(tr.ends.visible for tr in trajs)
+    view.ends_check.setChecked(False)
+    view.lines.setCurrentIndex(view.lines.findData("off"))       # then the songs' only marks: always drawn
+    app.processEvents()
+    assert not view.ends_check.isEnabled() and all(tr.ends.visible for tr in view._track_objs.values())
+    assert not errors, errors
     w.close()
 
 

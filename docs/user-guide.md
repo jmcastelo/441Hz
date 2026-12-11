@@ -239,8 +239,9 @@ for *Sound state*; it also shows how long the view takes to draw.
   - **Off**: only the start and end dots (hover or click them as a path).
 
   Hover a path to bring it forward. Each view keeps its own choice.
-- Each path starts with a dot in its song colour and ends with a white one; the playing song's path
-  is drawn even when the song is not checked.
+- The playing song's path is drawn even when the song is not checked.
+- **Path ends** marks where each path starts (a dot in its song colour) and ends (a white dot); off
+  by default, and always on with *Lines* off, where the dots are the songs' only marks.
 - The playing moment is a white dot.
 - Diamonds mark the passages found by [Similar passages](#similar-passages): white for the
   source, song colours for the matches.

@@ -216,9 +216,15 @@ class SpaceView(QWidget):
                                    "(diamonds). Ctrl+click a beat (or near one) to start a walk there; "
                                    "Ctrl+Shift+click to add a waypoint for journeys")
         self.walk_check.toggled.connect(self._on_walk_check)
+        self.ends_check = QCheckBox("Path ends", checked=settings.value("ends", False) in (True, "true"))
+        self.ends_check.setToolTip("A dot where each shown song's path starts (in its colour) and a white one "
+                                   "where it ends. With Lines off they are always drawn: they are the songs' "
+                                   "only marks")
+        self.ends_check.toggled.connect(self._on_ends_check)
         for w in (self.cloud_check, self.cloud_size, self.cloud_from, self.hide_silence, self.similar_check,
-                  self.passages_check, self.follow, self.walk_check):
+                  self.passages_check, self.follow, self.walk_check, self.ends_check):
             row2.addWidget(w)
+        self._show_line_options()
         # Legend and render time: a status line under the canvas.
         self.legend = QLabel()
         self.legend.setStyleSheet("color: #888;")
@@ -994,6 +1000,7 @@ class SpaceView(QWidget):
                                                        marker="circle", edge_width=1, edge_color="#000", aa=True,
                                                        pick_write=style == "off"))
             ends.track_id = tid
+            ends.visible = style == "off" or self.ends_check.isChecked()
             ends.end_rows = (int(finite[0]), int(finite[-1])) if len(finite) else (0, len(x) - 1)
             line = None
             if style != "off":
@@ -1013,6 +1020,8 @@ class SpaceView(QWidget):
         window = self.lines.currentData() == "window"
         self.others.setVisible(window)
         self.window.setVisible(window)
+        if hasattr(self, "ends_check"):
+            self.ends_check.setEnabled(self.lines.currentData() != "off")   # (then always drawn)
 
     def _on_lines_changed(self, *_):
         s = self._settings()
@@ -1179,6 +1188,13 @@ class SpaceView(QWidget):
     def _on_passages_check(self, on: bool) -> None:
         self._settings().setValue("passages", on)
         self._update_markers()
+
+    def _on_ends_check(self, on: bool) -> None:
+        self._settings().setValue("ends", on)
+        off = self.lines.currentData() == "off"
+        for traj in self._track_objs.values():
+            traj.ends.visible = off or on
+        self._redraw()
 
     def _on_walk_check(self, on: bool) -> None:
         self._settings().setValue("walk", on)
