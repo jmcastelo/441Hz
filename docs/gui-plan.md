@@ -1050,6 +1050,34 @@ DJ 90 s):
   view in another space drawing the same walk, Ctrl+click on an empty spot starting from the
   nearest beat there, a plain click on nothing doing nothing.
 
+**Step 5 as built**:
+- `Walker.resume(pieces, options, avoid, attempt)` rebuilds a walk from kept pieces (re-timed from
+  0; played beats, history and recent songs restored), then picks the jump after the last one
+  anew (seeded by the seed, the pieces kept and the attempt; never to a row in `avoid` unless
+  nothing else is left). `remove(pieces, i)` drops a piece; the one that followed it now has an
+  unknown junction (NaN, shown as "—").
+- **Strip** (now multi-selection; the playing piece is in bold on a tint and is not selected).
+  Right-click offers: *Hear the original*; *Re-roll from here* (another jump into that piece,
+  never one already tried after the same piece, and the walk planned on from there; the pieces
+  before it are kept); *Remove* (the selected pieces; the walk moves up); *Send to the decks* (up to
+  6, cued at the pieces' starts). The rebuilt walk replaces the one playing. The sound stays on its
+  piece if that piece is kept, and otherwise goes to the start of whatever replaces it. Edits use
+  the options the walk was made with.
+- **Keep** menu:
+  - *Export as WAV* (the walk as planned so far, rendered in the background);
+  - *Save the recipe* (`*.walk.json`: options, space, pool, and pieces with track id, path and
+    label, start, length, source length, gain, junction and beats);
+  - *Load a recipe*: songs are found by id, or by path when the id no longer matches; rows are
+    found again in the space; missing songs are left out and named; its space is chosen if this
+    selection has it; its options become the panel's. A loaded walk plays as it was and is not
+    planned on, until re-rolled;
+  - *Save a playlist of its songs* (M3U, in walk order).
+- Fixed: the walk played panned right (the stream kept the shadow's default pan); it is now centred.
+- Off-screen smoke: two re-rolls (the pieces before kept, a third destination), removing one piece
+  and then two (re-timed; the sound stays on its piece), three pieces sent to the decks, export,
+  recipe and playlist saved, the recipe loaded back (same pieces, the panel's options restored,
+  ends at its end), and a re-roll of the loaded walk planning on.
+
 Momentum, anchor and journeys come last: they steer a walk that must first sound right; each is
 small once steps 1–4 exist. Compatibility from other spaces (key, tempo, loudness) stays under
 "later".

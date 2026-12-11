@@ -8,6 +8,10 @@ walks go on for as long as they play; walks of a set length stop at its end.
 While a walk plays, its sounding piece is the program's current song and position (as the Audition
 board's sounding deck), so the 3D views, Timelines and Meters follow it. The walk, the player and
 the board never play together (`AppState.soundStarted`); Space pauses whichever plays.
+
+Keeping a walk: the strip's pieces can be re-rolled from one on (another jump into it, planned on
+from there) or removed, and sent to the decks; the walk is exported to WAV, saved as a recipe (JSON,
+loaded back as it was: a loaded walk is not planned on, unless re-rolled) or as a playlist of its songs.
 """
 
 from __future__ import annotations
@@ -15,16 +19,20 @@ from __future__ import annotations
 import bisect
 import dataclasses
 import html
+import json
+import math
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 
 from PySide6.QtCore import QObject, QSettings, Qt, QTimer, Signal
-from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDoubleSpinBox, QHBoxLayout,
-                               QHeaderView, QLabel, QPushButton, QSizePolicy, QSpinBox, QStyle,
-                               QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDoubleSpinBox, QFileDialog,
+                               QHBoxLayout, QHeaderView, QLabel, QMenu, QPushButton, QSizePolicy,
+                               QSpinBox, QStyle, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
-from ..audition import SR, typical_moment
-from ..shadow import ShadowStream
-from ..walk import PRESETS, Walker, WalkOptions
+from ..audition import MAX_DECKS, SR, DeckSpec, typical_moment
+from ..shadow import ShadowStream, render_alone, write_wav
+from ..walk import PRESETS, Walker, WalkOptions, from_recipe, recipe_options, remove, to_recipe
+from .across_panel import _save_playlist
 from .audition_panel import BUFFER_FRAMES, AudioEngine
 from .flow_layout import FlowLayout, pair
 from .space_pool import SpacePool
@@ -52,7 +60,7 @@ def _clock(seconds: float) -> str:
 
 
 class _Planner(QObject):
-    """Starts walks and plans them on, in one background thread."""
+    """Starts walks, plans them on and rebuilds them (`resume`), in one background thread."""
 
     planned = Signal(int, object, object, str)   # generation, walk, new pieces, error
 
@@ -63,17 +71,35 @@ class _Planner(QObject):
         self._key = None
         self.gen = 0
 
+    def _walker_for(self, emb, tracks, pool) -> Walker:
+        key = (id(emb), None if pool is None else frozenset(pool))
+        if self._walker is None or self._key != key or self._walker.emb is not emb:
+            self._walker, self._key = None, None
+            self._walker, self._key = Walker(emb, tracks, pool), key
+        return self._walker
+
     def start(self, emb, tracks, pool, row: int, options: WalkOptions, seconds: float) -> int:
         self.gen += 1
         gen = self.gen
 
         def job():
-            key = (id(emb), None if pool is None else frozenset(pool))
-            if self._walker is None or self._key != key or self._walker.emb is not emb:
-                self._walker, self._key = None, None
-                self._walker, self._key = Walker(emb, tracks, pool), key
-            walk = self._walker.start(row, options)
+            walk = self._walker_for(emb, tracks, pool).start(row, options)
             return walk, walk.more(seconds, cancelled=lambda: gen != self.gen, extend=False)
+
+        self._pool.submit(self._run, gen, job)
+        return gen
+
+    def resume(self, emb, tracks, pool, pieces, options: WalkOptions, seconds: float,
+               avoid=(), attempt: int = 0) -> int:
+        """A walk rebuilt from kept pieces (`Walker.resume`), planned `seconds` on: the planned
+        signal brings it with the new pieces (the kept ones are in its plan already)."""
+        self.gen += 1
+        gen = self.gen
+
+        def job():
+            walk = self._walker_for(emb, tracks, pool).resume(pieces, options, avoid, attempt)
+            new = walk.more(seconds, cancelled=lambda: gen != self.gen, extend=False) if seconds > 0 else []
+            return walk, new
 
         self._pool.submit(self._run, gen, job)
         return gen
@@ -104,10 +130,13 @@ class _Planner(QObject):
 
 
 class WalksPanel(QWidget):
+    _exported = Signal(str, str)      # path, error ("" when saved)
+
     def __init__(self, state: AppState, player, parent=None):
         super().__init__(parent)
         self.state, self.player = state, player
         self.stream = ShadowStream()
+        self.stream.pan = 0.0         # (the shadow's default is to the right)
         self.engine = AudioEngine(self.stream, self, name="walk-audio")
         self.planner = _Planner(self)
         self.planner.planned.connect(self._on_planned)
@@ -123,6 +152,14 @@ class WalksPanel(QWidget):
         self._loading = False
         self._row_playing = -1
         self._now_piece = None
+        self._made = None             # (space, pool ids, pool key, options) the walk is made with
+        self._frozen = False          # a loaded recipe: played as it is, not planned on
+        self._replace: float | None = None   # a rebuilt walk is coming: where to play it from
+        self._tried: dict[tuple[int, int], set[int]] = {}   # re-rolls: jumps tried after a piece
+        self._note = ""               # said once after the next plan (what a loaded recipe left out)
+        self._export_pool = ThreadPoolExecutor(1, thread_name_prefix="walk-export")
+        self._exporting = False
+        self._exported.connect(self._on_exported)
 
         # --- widgets ---
         self.play_button = QPushButton()
@@ -131,6 +168,21 @@ class WalksPanel(QWidget):
         self.new_button = QPushButton("New walk")
         self.new_button.setToolTip("Start a new walk from the chosen start, with the options as they are")
         self.new_button.clicked.connect(self.new_walk)
+        self.keep_button = QPushButton("Keep")
+        self.keep_button.setToolTip("Export the walk as audio, save or load it as a recipe, or save a "
+                                    "playlist of its songs")
+        self.keep_menu = QMenu(self)
+        self.export_action = self.keep_menu.addAction("Export as WAV…", self._ask_export)
+        self.export_action.setToolTip("The walk as planned so far, as a WAV file")
+        self.keep_menu.addSeparator()
+        self.save_action = self.keep_menu.addAction("Save the recipe…", self._ask_save_recipe)
+        self.save_action.setToolTip("The walk's pieces and options as a file, to load it back as it is")
+        self.keep_menu.addAction("Load a recipe…", self._ask_load_recipe)
+        self.keep_menu.addSeparator()
+        self.playlist_action = self.keep_menu.addAction("Save a playlist of its songs…", self._ask_playlist)
+        self.keep_menu.setToolTipsVisible(True)
+        self.keep_menu.aboutToShow.connect(self._update_keep)
+        self.keep_button.setMenu(self.keep_menu)
         self.preset = QComboBox()
         for name in PRESETS:
             self.preset.addItem(name, name)
@@ -204,13 +256,16 @@ class WalksPanel(QWidget):
         self.strip.verticalHeader().setVisible(False)
         self.strip.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.strip.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
-        self.strip.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
+        self.strip.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
+        self.strip.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.strip.customContextMenuRequested.connect(self._strip_menu)
         header = self.strip.horizontalHeader()
         header.setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
         header.setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
         self.strip.setToolTip("The walk's pieces: where each starts in the walk, its song and where in it, "
-                              "its length and how well it joins the one before (lower is closer). "
-                              "Double-click a piece to hear the original song from there")
+                              "its length and how well it joins the one before (lower is closer; — after a "
+                              "removed piece). Double-click a piece to hear the original song from there; "
+                              "right-click to re-roll the walk from it, remove it or send it to the decks")
         self.strip.cellDoubleClicked.connect(self._play_original)
         self.status = QLabel()
         self.status.setStyleSheet("color: gray;")
@@ -239,8 +294,8 @@ class WalksPanel(QWidget):
         self.bpm_pair = pair("Beat:", self.bpm)
         self.state_pair = pair("State:", self.state_box)
         rows = [
-            [self.play_button, self.new_button, pair("Preset:", self.preset), pair("Space:", self.space),
-             pair("Songs:", self.pool), self.other_songs],
+            [self.play_button, self.new_button, self.keep_button, pair("Preset:", self.preset),
+             pair("Space:", self.space), pair("Songs:", self.pool), self.other_songs],
             [pair("Start:", self.start_from), self.state_pair, pair("Length:", self.length),
              pair("Tempo:", self.tempo), self.bpm_pair, crossfade],
             [pair("Pieces:", self.pieces), self.every_pair, self.min_pair, self.max_pair, self.threshold_pair,
@@ -444,9 +499,25 @@ class WalksPanel(QWidget):
             self._show_status(begin)
             return
         row, name = begin
+        self._clear()
+        self._planning = True
+        self._play_when_planned = True
+        tracks = self.state.project.tracks()
+        self._paths = {t: tr.path for t, tr in tracks.items()}
+        self._made = (emb, self.chooser.pool_ids(), self.pool.currentData(), self.options())
+        self._space_name = emb.name
+        self.planner.start(emb, tracks, self._made[1], row, self._made[3], self._chunk())
+        self._show_status(f"Planning a walk from {name} in {emb.name}…")
+        self._update_play()
+
+    def _clear(self) -> None:
+        """No walk (a new one is coming)."""
         self.pause()
         self.walk = None
         self._over = False
+        self._frozen = False
+        self._replace = None
+        self._tried = {}
         self.stream.set_plan(None)
         self.strip.setRowCount(0)
         self._row_playing = -1
@@ -454,15 +525,6 @@ class WalksPanel(QWidget):
         self.now.setText("")
         self._moments = []
         self.state.set_walk(self._moments, -1)
-        self._planning = True
-        self._play_when_planned = True
-        tracks = self.state.project.tracks()
-        self._paths = {t: tr.path for t, tr in tracks.items()}
-        options = self.options()
-        self._space_name = emb.name
-        self.planner.start(emb, tracks, self.chooser.pool_ids(), row, options, self._chunk())
-        self._show_status(f"Planning a walk from {name} in {emb.name}…")
-        self._update_play()
 
     def _chunk(self, planned: float = 0.0) -> float:
         limit = self.length.currentData()
@@ -476,14 +538,21 @@ class WalksPanel(QWidget):
             self._show_status(f"Could not plan the walk: {error}")
             self._update_play()
             return
-        first = self.walk is None
+        replace, self._replace = self._replace, None
+        first = self.walk is None or replace is not None
         self.walk = walk
-        if first:
+        if first:                  # a new walk, or one rebuilt (its kept pieces in its plan already)
             self.stream.set_plan(walk.plan, self._paths)
-            self.stream.seek(0.0)
+            self.stream.seek(replace or 0.0)
+            self.strip.setRowCount(0)
+            self._row_playing = -1
+            self._now_piece = None
+            self._moments = []
+            self._extend_shown(walk.plan.pieces)
         walk.plan.extend(pieces)
-        self._moments.extend((p.track_id, p.start, p.start + (p.source_length or p.length)) for p in pieces)
-        self._add_rows(pieces)
+        self._extend_shown(pieces)
+        if replace is not None and self.playing:
+            self._tick_now(replace)
         self.stream.prefetch()
         if not walk.plan.pieces:
             self._show_status("Nowhere to go from there (no other songs in the pool?).")
@@ -493,11 +562,16 @@ class WalksPanel(QWidget):
         self._status_line()
         self._update_play()
 
+    def _extend_shown(self, pieces) -> None:
+        """Pieces added to the walk: in the strip and the moments the 3D views draw."""
+        self._moments.extend((p.track_id, p.start, p.start + (p.source_length or p.length)) for p in pieces)
+        self._add_rows(pieces)
+
     def _add_rows(self, pieces) -> None:
         for p in pieces:
             r = self.strip.rowCount()
             self.strip.insertRow(r)
-            junction = "start" if r == 0 else f"{p.distance:.2f}"
+            junction = "start" if r == 0 else "—" if math.isnan(p.distance) else f"{p.distance:.2f}"
             beats = f"{p.beats}" + (" ↔" if p.source_length else "")
             for c, text in enumerate([_clock(p.at), self.state.label(p.track_id), _clock(p.start), beats, junction]):
                 item = QTableWidgetItem(text)
@@ -551,16 +625,23 @@ class WalksPanel(QWidget):
         t = max(0.0, self.stream.position - LATENCY)
         planned = plan.pieces[-1].at + plan.pieces[-1].length if plan.pieces else 0.0
         limit = self.length.currentData()
-        if t >= planned and (walk.ended or (limit and planned >= limit - 1e-6)):
+        if t >= planned and (walk.ended or self._frozen or (limit and planned >= limit - 1e-6)):
             self.pause()
             self._over = True
             self._show_status(f"The walk is over: {len(plan.pieces)} pieces from {len(plan.songs())} songs, "
                               f"{_clock(planned)}. Play starts a new one.")
             return
-        if (not self._planning and not walk.ended and planned - t < PLAN_AHEAD
+        if (not self._planning and not self._frozen and not walk.ended and planned - t < PLAN_AHEAD
                 and (not limit or planned < limit - 1e-6)):
             self._planning = True
             self.planner.more(walk, self._chunk(planned))
+        self._tick_now(t)
+
+    def _tick_now(self, t: float | None = None) -> None:
+        """Publish the piece sounding at walk time `t` (the stream's, by default)."""
+        plan = self.walk.plan
+        if t is None:
+            t = max(0.0, self.stream.position - LATENCY)
         piece = plan.piece_at(t)
         if piece is None:
             return
@@ -576,16 +657,129 @@ class WalksPanel(QWidget):
         i = bisect.bisect_right(plan._starts, piece.at) - 1
         name = html.escape(self.state.label(piece.track_id))
         color = self.state.color(piece.track_id).name()
+        junction = "" if i <= 0 or math.isnan(piece.distance) else f" · junction {piece.distance:.2f}"
         self.now.setText(f'Now: <b style="color:{color}">{name}</b> from {_clock(piece.start)}'
-                         f'<span style="color:gray"> · piece {i + 1} of {len(plan.pieces)}'
-                         + ("" if i <= 0 else f" · junction {piece.distance:.2f}") + "</span>")
+                         f'<span style="color:gray"> · piece {i + 1} of {len(plan.pieces)}{junction}</span>')
         if i >= 0 and i != self._row_playing:
+            self._mark_row(self._row_playing, False)
             self._row_playing = i
+            self._mark_row(i, True)
             self.state.set_walk(self._moments, i)
-            self.strip.blockSignals(True)
-            self.strip.selectRow(i)
-            self.strip.blockSignals(False)
             self.strip.scrollToItem(self.strip.item(i, 0), QAbstractItemView.ScrollHint.PositionAtCenter)
+
+    def _mark_row(self, row: int, on: bool) -> None:
+        """The playing piece's row in bold on a tint (the selection is the user's: for the menu)."""
+        if not 0 <= row < self.strip.rowCount():
+            return
+        tint = self.palette().highlight().color()
+        tint.setAlpha(60)
+        for c in range(self.strip.columnCount()):
+            item = self.strip.item(row, c)
+            if item is None:
+                continue
+            font = item.font()
+            font.setBold(on)
+            item.setFont(font)
+            item.setBackground(tint if on else Qt.GlobalColor.transparent)
+
+    # --- editing -------------------------------------------------------------------------------
+
+    def _editable(self) -> bool:
+        return self.walk is not None and self._made is not None and not self._planning_new()
+
+    def _planning_new(self) -> bool:
+        """A new walk (or a rebuilt one) is being planned: its strip is not the one shown."""
+        return self._planning and (self.walk is None or self._replace is not None)
+
+    def _selected_rows(self) -> list[int]:
+        n = len(self.walk.plan.pieces) if self.walk is not None else 0
+        return sorted({i.row() for i in self.strip.selectionModel().selectedRows() if i.row() < n})
+
+    def _strip_menu(self, pos) -> None:
+        if self.walk is None:
+            return
+        row = self.strip.rowAt(pos.y())
+        if row >= 0 and row not in self._selected_rows():
+            self.strip.selectRow(row)
+        rows = self._selected_rows()
+        if not rows:
+            return
+        n = len(rows)
+        menu = QMenu(self)
+        menu.setToolTipsVisible(True)
+        first = rows[0]
+        a = menu.addAction("Hear the original", lambda: self._play_original(first, 0))
+        a.setToolTip("The piece's song from where the piece starts, in the player (the walk pauses)")
+        a = menu.addAction("Re-roll from here", lambda: self.reroll_from(first))
+        a.setToolTip("Another jump into this piece, and the walk planned on from there (the pieces "
+                     "before it are kept)")
+        a.setEnabled(self._editable() and first > 0)
+        a = menu.addAction("Remove this piece" if n == 1 else f"Remove these {n} pieces",
+                           lambda: self.remove_pieces(rows))
+        a.setToolTip("The pieces after it move up (its junction is unknown then)")
+        a.setEnabled(self._editable() and n < len(self.walk.plan.pieces))
+        menu.addSeparator()
+        a = menu.addAction("Send to the decks" if n > 1 else "Send to a deck",
+                           lambda: self.send_to_decks(rows))
+        a.setToolTip(f"Each piece on a deck of the Audition panel (up to {MAX_DECKS}), cued at its start")
+        menu.exec(self.strip.viewport().mapToGlobal(pos))
+
+    def _where_after(self, old: list, keep: list[int], cut: int | None = None) -> float:
+        """Where to play from in a rebuilt walk keeping the pieces at indexes `keep` (in order) of
+        `old`, the pieces from `cut` on planned anew: the same moment if its piece is kept, else
+        the start of what replaces it."""
+        t = max(0.0, self.stream.position - LATENCY)
+        now = max(0, bisect.bisect_right([p.at for p in old], t) - 1)
+        at, new_at = 0.0, {}
+        for i in keep:
+            new_at[i] = at
+            at += old[i].length
+        if cut is not None and now >= cut:
+            return at
+        if now in new_at:
+            return new_at[now] + (t - old[now].at)
+        later = [new_at[i] for i in keep if i > now]
+        return later[0] if later else at
+
+    def _rebuild(self, pieces: list, where: float, seconds: float, avoid=(), attempt: int = 0) -> None:
+        emb, pool, _key, options = self._made
+        self._replace = where
+        self._over = False
+        self._planning = True
+        self.planner.resume(emb, self.state.project.tracks(), pool, pieces, options, seconds, avoid, attempt)
+
+    def reroll_from(self, i: int) -> None:
+        """Another jump into piece i (never one tried there before), then the walk planned on."""
+        if not self._editable() or not 0 < i < len(self.walk.plan.pieces):
+            return
+        old = self.walk.plan.pieces
+        tried = self._tried.setdefault((i, old[i - 1].row), set())
+        tried.add(old[i].row)
+        where = self._where_after(old, list(range(i)), cut=i)
+        self._frozen = False
+        self._rebuild(old[:i], where, self._chunk(old[i].at), avoid=tried, attempt=len(tried))
+        self._show_status(f"Re-rolling the walk from piece {i + 1}…")
+
+    def remove_pieces(self, rows: list[int]) -> None:
+        if not self._editable():
+            return
+        old = self.walk.plan.pieces
+        rows = sorted(set(r for r in rows if 0 <= r < len(old)))
+        if not rows or len(rows) >= len(old):
+            return
+        pieces = list(old)
+        for r in reversed(rows):
+            pieces = remove(pieces, r)
+        keep = [i for i in range(len(old)) if i not in set(rows)]
+        self._rebuild(pieces, self._where_after(old, keep), 0.0)
+        self._show_status(f"Removing {len(rows)} piece{'s' * (len(rows) > 1)}…")
+
+    def send_to_decks(self, rows: list[int]) -> None:
+        if self.walk is None:
+            return
+        pieces = self.walk.plan.pieces
+        specs = [DeckSpec(pieces[r].track_id, pieces[r].start) for r in rows[:MAX_DECKS] if r < len(pieces)]
+        self.state.send_to_decks(specs, replace=True)
 
     def _play_original(self, row: int, _col: int) -> None:
         """Hear the piece's song from where the piece starts (in the player: the walk pauses)."""
@@ -600,10 +794,147 @@ class WalksPanel(QWidget):
         plan = walk.plan
         planned = plan.pieces[-1].at + plan.pieces[-1].length if plan.pieces else 0.0
         limit = self.length.currentData()
-        how = "endless, planned" if not limit else f"of {_clock(limit)}, planned"
+        how = "endless, planned to" if not limit else f"of {_clock(limit)}, planned to"
         end = " (it ends there: nowhere left to go)" if walk.ended else ""
-        self._show_status(f"Walk in {self._space_name}, {how} to {_clock(planned)}{end}: "
-                          f"{len(plan.pieces)} pieces from {len(plan.songs())} songs.")
+        if self._frozen:
+            how, end = "from a recipe, lasting", ""
+        self._show_status(f"Walk in {self._space_name}, {how} {_clock(planned)}{end}: "
+                          f"{len(plan.pieces)} pieces from {len(plan.songs())} songs{self._note}.")
+        self._note = ""
+
+    # --- keeping -------------------------------------------------------------------------------
+
+    def _update_keep(self) -> None:
+        has = self.walk is not None and bool(self.walk.plan.pieces) and not self._planning_new()
+        self.export_action.setEnabled(has and not self._exporting)
+        self.save_action.setEnabled(has)
+        self.playlist_action.setEnabled(has)
+
+    def _suggested(self, kind: str, ext: str) -> str:
+        """A file name for the walk: its first song, preset and space."""
+        first = self.state.label(self.walk.plan.pieces[0].track_id).replace("/", "-")
+        preset = self._made[3] if self._made else None
+        name = next((n for n, o in PRESETS.items() if preset is not None and dataclasses.replace(
+            preset, seed=0, other_songs=False, tempo="free", beat=0.0) == o), CUSTOM)
+        folder = QSettings().value(f"walks/{kind}_dir", str(Path.home()))
+        return str(Path(folder) / f"Walk from {first} ({name}, {self._space_name}){ext}")
+
+    def _ask_export(self) -> None:
+        if self.walk is None or self._exporting:
+            return
+        path, _ = QFileDialog.getSaveFileName(self, "Export the walk", self._suggested("export", ".wav"),
+                                              "WAV audio (*.wav)")
+        if path:
+            QSettings().setValue("walks/export_dir", str(Path(path).parent))
+            self.export_to(path)
+
+    def export_to(self, path: str) -> None:
+        """Render the walk as planned so far to `path` (WAV), in the background."""
+        if self.walk is None or not self.walk.plan.pieces or self._exporting:
+            return
+        if not path.lower().endswith(".wav"):
+            path += ".wav"
+        plan = dataclasses.replace(self.walk.plan, pieces=list(self.walk.plan.pieces))   # as it is now
+        paths = dict(self._paths)
+
+        def job() -> None:
+            try:
+                write_wav(path, render_alone(plan, paths))
+            except Exception as exc:  # noqa: BLE001 - shown in the panel
+                self._exported.emit(path, f"{type(exc).__name__}: {exc}")
+                return
+            self._exported.emit(path, "")
+
+        self._exporting = True
+        end = plan.pieces[-1].at + plan.pieces[-1].length
+        self._show_status(f"Exporting {_clock(end)} of the walk to {Path(path).name}…")
+        self._export_pool.submit(job)
+
+    def _on_exported(self, path: str, error: str) -> None:
+        self._exporting = False
+        self._show_status(f"Could not export: {error}" if error else f"Saved {path}")
+
+    def _ask_save_recipe(self) -> None:
+        if self.walk is None:
+            return
+        path, _ = QFileDialog.getSaveFileName(self, "Save the walk's recipe",
+                                              self._suggested("recipe", ".walk.json"),
+                                              "Walk recipes (*.walk.json *.json)")
+        if path:
+            QSettings().setValue("walks/recipe_dir", str(Path(path).parent))
+            self.save_recipe(path)
+
+    def save_recipe(self, path: str) -> None:
+        """The walk's pieces and options (and its space and songs) as JSON."""
+        if self.walk is None or not self.walk.plan.pieces or self._made is None:
+            return
+        if not path.lower().endswith(".json"):
+            path += ".walk.json"
+        data = to_recipe(self.walk.plan, self._made[3], self.state.project.tracks(), space=self._space_name,
+                         pool=self._made[2] or "all")
+        try:
+            Path(path).write_text(json.dumps(data, indent=1, ensure_ascii=False), encoding="utf-8")
+        except OSError as exc:
+            self._show_status(f"Could not save: {exc}")
+            return
+        self._show_status(f"Saved the recipe ({len(data['pieces'])} pieces) to {path}")
+
+    def _ask_load_recipe(self) -> None:
+        folder = QSettings().value("walks/recipe_dir", str(Path.home()))
+        path, _ = QFileDialog.getOpenFileName(self, "Load a walk's recipe", folder,
+                                              "Walk recipes (*.walk.json *.json);;All files (*)")
+        if path:
+            QSettings().setValue("walks/recipe_dir", str(Path(path).parent))
+            self.load_recipe(path)
+
+    def load_recipe(self, path: str) -> None:
+        """A saved walk, in its space if there is one of that name (else the walk's space): its
+        options become the panel's, and it plays from its start as it was (not planned on)."""
+        if self._closed:
+            return
+        try:
+            data = json.loads(Path(path).read_text(encoding="utf-8"))
+            options = recipe_options(data)
+        except (OSError, ValueError, TypeError) as exc:
+            self._show_status(f"Not a walk recipe: {exc}")
+            return
+        note = ""
+        space = data.get("space", "")
+        if space and space in self.state.space_names():
+            self.space.setCurrentIndex(max(0, self.space.findData(space)))
+        elif space:
+            note = f" (its space {space} is not in this selection: in the walk's space instead)"
+        i = self.pool.findData(data.get("pool", "all"))
+        if i >= 0:
+            self.pool.setCurrentIndex(i)
+        emb = self.chooser.embedding()
+        if emb is None:
+            self._show_status("No space loaded.")
+            return
+        tracks = self.state.project.tracks()
+        pieces, missing = from_recipe(data, emb, tracks)
+        if missing:
+            note += f"; left out, not found: {', '.join(missing[:3])}{' …' if len(missing) > 3 else ''}"
+        if not pieces:
+            self._show_status(f"Nothing of this walk is in {emb.name}{note}.")
+            return
+        self.set_options(options)
+        self._on_option()
+        self._clear()
+        self._paths = {t: tr.path for t, tr in tracks.items()}
+        self._made = (emb, self.chooser.pool_ids(), self.pool.currentData(), options)
+        self._space_name = emb.name
+        self._frozen = True
+        self._play_when_planned = True
+        self._rebuild(pieces, 0.0, 0.0)
+        self._note = note
+        self._show_status(f"Loading the walk {Path(path).name}{note}…")
+
+    def _ask_playlist(self) -> None:
+        if self.walk is None:
+            return
+        songs = list(dict.fromkeys(p.track_id for p in self.walk.plan.pieces))
+        _save_playlist(self, self.state, self._suggested("playlist", ".m3u8"), [(t, None) for t in songs])
 
     # --- settings ------------------------------------------------------------------------------
 
@@ -651,6 +982,7 @@ class WalksPanel(QWidget):
         self.timer.stop()
         self.prefetch_timer.stop()
         self.planner.shutdown()
+        self._export_pool.shutdown(wait=True)       # a file half written would be worse than a wait
         self.engine.shutdown()
         self.stream.close()
         self.blockSignals(True)

@@ -35,13 +35,19 @@ A `Walk` keeps its state, so it can be planned on and on (`more`): endless walks
 stretch ahead while they play. Pieces are `shadow.Piece`s on the walk's own timeline (`at` from
 0), gathered in a `ShadowPlan`, so the shadow's stream and renderer play them as they are.
 
+**Keeping a walk**: `Walker.resume` rebuilds a walk from pieces kept (after removing one, or to
+*re-roll* the jump after them: another destination, then planned on from there), and a walk is
+saved as a *recipe* (`to_recipe`, `from_recipe`: its options and pieces as JSON-ready data).
+
 No Qt here.
 """
 
 from __future__ import annotations
 
+import dataclasses
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
+from pathlib import Path
 
 import numpy as np
 
@@ -56,6 +62,7 @@ HISTORY = 64                  # beats played kept for the look back
 THRESHOLD_WARMUP = 8          # windows a walk sees before its threshold applies
 CARRY_LIMIT = 8               # a piece carries on for at most this many windows past a bad one
 REF_BEATS = 8                 # the start's loudness: over its first beats
+RECIPE_VERSION = 1
 
 
 @dataclass(frozen=True)
@@ -129,6 +136,47 @@ class Walker:
         w = self.start(row, options)
         w.more(seconds)
         return w.plan
+
+    def resume(self, pieces: list[WalkPiece], options: WalkOptions, avoid: Iterable[int] = (),
+               attempt: int = 0) -> Walk:
+        """A walk made of `pieces` (copies, re-timed one after the other from 0), going on from
+        the end of the last with a jump picked anew: never to the rows in `avoid` (unless there is
+        nowhere else), picked with a seed of its own (`options.seed`, the pieces kept, `attempt`)."""
+        if not pieces:
+            raise ValueError("no pieces to resume from")
+        cp = self.corpus
+        w = self.start(pieces[0].row, options)
+        w.rng = np.random.default_rng([options.seed, len(pieces), attempt])
+        kept: list[WalkPiece] = []
+        for i, p in enumerate(pieces):
+            rows = np.arange(p.row, p.row + max(1, p.beats))
+            w.played[rows] = True
+            w.history = (w.history + rows.tolist())[-HISTORY:]
+            if i:
+                w.recent.append(int(cp.song[p.row]))
+            kept.append(dataclasses.replace(p, at=w.time))
+            w.time += p.length
+        w.plan.extend(kept)
+        w.window_bests = [p.distance for p in kept[1:] if np.isfinite(p.distance)]
+        last = kept[-1]
+        q = last.row + max(1, last.beats) - 1
+        avoid = set(int(r) for r in avoid)
+        c, sc = self.jumps([(q, w.history)], options, w._song_ok(int(cp.song[q])), w.played)[0]
+        if not len(c):                                   # recent songs allowed again
+            relaxed = np.ones(cp.n_songs, bool)
+            if options.other_songs:
+                relaxed[int(cp.song[q])] = False
+            c, sc = self.jumps([(q, w.history)], options, relaxed, w.played)[0]
+        ok = np.array([int(r) not in avoid for r in c], bool)
+        if ok.any():
+            c, sc = c[ok], sc[ok]
+        if len(c):
+            i = pick(sc, options.variety, w.rng)
+            w.next_row, w.next_score = int(c[i]), float(sc[i])
+            w.recent.append(int(cp.song[w.next_row]))
+        else:
+            w.next_row = -1
+        return w
 
     # --- jumps ------------------------------------------------------------------------------
 
@@ -333,6 +381,72 @@ class Walk:
         else:
             self.next_row = -1
         return piece
+
+
+def remove(pieces: list[WalkPiece], i: int) -> list[WalkPiece]:
+    """The pieces without the i-th (for `Walker.resume`); the one that followed it joins another
+    piece now, its junction unknown (NaN), and the first piece has none."""
+    out = list(pieces[:i]) + list(pieces[i + 1:])
+    if i < len(out):
+        out[i] = dataclasses.replace(out[i], distance=0.0 if i == 0 else float("nan"),
+                                     join=0.0 if i == 0 else float("nan"))
+    return out
+
+
+# --- recipes --------------------------------------------------------------------------------
+
+def to_recipe(plan: ShadowPlan, options: WalkOptions, tracks: Mapping[int, object], space: str = "",
+              pool: str = "") -> dict:
+    """A walk as JSON-ready data: its options, its space and pool, and its pieces (each with its
+    song's id and path, so it is found again after the library changes)."""
+    def song(tid):
+        t = tracks.get(tid)
+        return {"track_id": tid, "path": getattr(t, "path", ""), "label": getattr(t, "label", f"#{tid}")}
+    return {
+        "pitchexplorer": "walk", "version": RECIPE_VERSION, "space": space, "pool": pool,
+        "options": dataclasses.asdict(options),
+        "pieces": [{**song(p.track_id), "start": p.start, "length": p.length,
+                    "source_length": p.source_length, "gain_db": p.gain_db, "junction": p.distance,
+                    "beats": getattr(p, "beats", 0)}
+                   for p in plan.pieces],
+    }
+
+
+def recipe_options(data: dict) -> WalkOptions:
+    """A recipe's options (unknown ones ignored, missing ones the defaults)."""
+    if data.get("pitchexplorer") != "walk":
+        raise ValueError("not a walk recipe")
+    names = {f.name for f in dataclasses.fields(WalkOptions)}
+    return WalkOptions(**{k: v for k, v in (data.get("options") or {}).items() if k in names})
+
+
+def from_recipe(data: dict, emb, tracks: Mapping[int, object]) -> tuple[list[WalkPiece], list[str]]:
+    """A recipe's pieces in a space: songs found by id (if the path agrees) or by path, rows
+    found again in the space; and the labels of the pieces' songs that are missing (not in the
+    library or not in the space: those pieces are left out)."""
+    recipe_options(data)
+    by_path = {str(Path(getattr(t, "path", ""))): tid for tid, t in tracks.items()}
+    pieces: list[WalkPiece] = []
+    missing: list[str] = []
+    at = 0.0
+    for d in data.get("pieces", []):
+        tid = int(d.get("track_id", -1))
+        path = str(Path(d.get("path", "")))
+        t = tracks.get(tid)
+        if t is None or (path and str(Path(getattr(t, "path", ""))) != path):
+            tid = by_path.get(path, -1)
+        if tid < 0 or tid not in emb:
+            label = d.get("label", path)
+            if label not in missing:
+                missing.append(label)
+            continue
+        start, length = float(d["start"]), float(d["length"])
+        junction = float(d.get("junction", 0.0))
+        pieces.append(WalkPiece(at, length, tid, start, float(d.get("gain_db", 0.0)), junction, junction,
+                                source_length=float(d.get("source_length", 0.0)),
+                                row=emb.segment_at(tid, start + 1e-6), beats=int(d.get("beats", 1)) or 1))
+        at += length
+    return pieces, missing
 
 
 def describe(plan: ShadowPlan, emb, label: Callable[[int], str]) -> str:

@@ -1366,6 +1366,67 @@ def test_walk(project):
     assert abs(len(audio) / SR - end) < 0.01 and np.isfinite(audio).all() and np.abs(audio).max() > 0.01
 
 
+def test_walk_keeping(project):
+    """A walk resumed from its pieces goes on as it did; a re-roll jumps elsewhere; a removed piece
+    leaves the others one after another; a recipe gives the same pieces back."""
+    import dataclasses
+    import json
+
+    from pitchexplorer.walk import Walker, WalkOptions, from_recipe, recipe_options, remove, to_recipe
+
+    emb = project.load_embedding("all")
+    ids = ids_by_label(project, emb)
+    tracks = project.tracks()
+    walker = Walker(emb, tracks)
+    low = emb.rows(ids["low"])
+    o = WalkOptions(pieces="adaptive", min_piece=2, max_piece=6, variety=1, no_repeat=2)
+    walk = walker.start(low.start, o)
+    walk.more(30.0)
+    pieces = walk.plan.pieces
+    assert len(pieces) > 4
+    key = [(p.row, p.beats) for p in pieces]
+
+    # Resumed from the first three: the jump after them (variety 1: the best) is the same one.
+    w = walker.resume(pieces[:3], o)
+    assert [(p.row, p.beats) for p in w.plan.pieces] == key[:3] and abs(w.time - pieces[3].at) < 1e-6
+    assert w.next_row == pieces[3].row
+    w.more(6.0)
+    assert w.plan.pieces[3].row == pieces[3].row
+    # Re-rolled: another destination, never a beat already played.
+    w = walker.resume(pieces[:3], o, avoid=[pieces[3].row], attempt=1)
+    assert w.next_row not in (-1, pieces[3].row)
+    w.more(10.0)
+    rows = [r for p in w.plan.pieces for r in range(p.row, p.row + p.beats)]
+    assert len(rows) == len(set(rows))
+
+    # Removed: re-timed one after the other, the next junction unknown.
+    kept = remove(pieces, 2)
+    w = walker.resume(kept, o)
+    t = 0.0
+    for p in w.plan.pieces:
+        assert abs(p.at - t) < 1e-6
+        t += p.length
+    assert len(w.plan.pieces) == len(pieces) - 1 and np.isnan(w.plan.pieces[2].distance)
+    assert remove(pieces, 0)[0].distance == 0.0
+
+    # A recipe: JSON and back, the same pieces and options; missing songs reported.
+    data = json.loads(json.dumps(to_recipe(walk.plan, o, tracks, space="all", pool="all")))
+    assert recipe_options(data) == o and data["space"] == "all"
+    back, missing = from_recipe(data, emb, tracks)
+    assert not missing and [(p.row, p.beats, p.track_id) for p in back] == [
+        (p.row, p.beats, p.track_id) for p in pieces]
+    assert all(abs(a.at - b.at) < 1e-6 and abs(a.length - b.length) < 1e-9 for a, b in zip(back, pieces))
+    data["pieces"][1] = dict(data["pieces"][1], track_id=99999, path="/nowhere.mp3", label="Gone")
+    back, missing = from_recipe(data, emb, tracks)
+    assert missing == ["Gone"] and len(back) == len(pieces) - 1
+    moved = dict(data, pieces=[dict(d, track_id=-5) for d in data["pieces"][2:3]])     # found by path
+    assert from_recipe(moved, emb, tracks)[0][0].track_id == pieces[2].track_id
+    with pytest.raises(ValueError):
+        recipe_options({"pitchexplorer": "shadow"})
+    assert recipe_options(dict(data, options=dict(data["options"], future=1))) == o
+    assert dataclasses.asdict(o) == data["options"]
+
+
 def test_stretch(project):
     """Stretching keeps the pitch and gives exact lengths; the shadow's Stretch fit fills every block
     with one passage; stretched walks keep a common beat."""
