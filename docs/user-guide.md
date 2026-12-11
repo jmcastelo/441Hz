@@ -236,12 +236,12 @@ for *Sound state*; it also shows how long the view takes to draw.
     songs are at the same moment. With no song playing, whole paths are drawn faint;
   - **Faint**: whole paths, thin and see-through, the playing song's path a little stronger;
   - **Full**: solid, the other songs' paths lighter than the playing one's;
-  - **Off**: only the start and end dots (hover or click them as a path).
+  - **Off**: no paths; with **Path ends** on, their start and end dots (hover or click them as a path).
 
   Hover a path to bring it forward. Each view keeps its own choice.
 - The playing song's path is drawn even when the song is not checked.
 - **Path ends** marks where each path starts (a dot in its song colour) and ends (a white dot); off
-  by default, and always on with *Lines* off, where the dots are the songs' only marks.
+  by default.
 - The playing moment is a white dot.
 - Diamonds mark the passages found by [Similar passages](#similar-passages): white for the
   source, song colours for the matches.
