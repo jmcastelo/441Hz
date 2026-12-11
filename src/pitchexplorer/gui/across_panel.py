@@ -28,6 +28,7 @@ from ..analysis.states import similar_songs, state_histograms
 from ..playlist import Entry, write_m3u
 from ..audition import MAX_DECKS, DeckSpec, typical_moment
 from .colorbar import attach, image_bar, set_levels
+from .flow_layout import wrap_row
 from .library_panel import song_tree
 from .picker import PickerCombo
 from .plot_style import frame, limit
@@ -159,10 +160,7 @@ class PassagesTab(QWidget):
         self.same_song.setToolTip("Also list passages from the source song (at least 8 s away)")
         for w in (self.k, self.per_track, self.same_song):
             (w.valueChanged if isinstance(w, QSpinBox) else w.toggled).connect(lambda *_: self.search())
-        top = QHBoxLayout()
-        for w in (self.follow, self.here, self.k, self.per_track, self.same_song):
-            top.addWidget(w)
-        top.addStretch(1)
+        top = wrap_row(self.follow, self.here, self.k, self.per_track, self.same_song)
 
         self.caption = QLabel("Play a song to find passages that sound like it")
         self.caption.setWordWrap(True)
@@ -186,17 +184,14 @@ class PassagesTab(QWidget):
         self.decks.setToolTip(f"The source and the first {MAX_DECKS - 1} matches on the Audition decks, "
                               "to switch between them by ear")
         self.decks.clicked.connect(self._to_decks)
-        bottom = QHBoxLayout()
-        for w in (self.ab, self.back, self.compare, self.decks, self.save):
-            bottom.addWidget(w)
-        bottom.addStretch(1)
+        bottom = wrap_row(self.ab, self.back, self.compare, self.decks, self.save)
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(4, 4, 4, 4)
-        layout.addLayout(top)
+        layout.addWidget(top)
         layout.addWidget(self.caption)
         layout.addWidget(self.list, 1)
-        layout.addLayout(bottom)
+        layout.addWidget(bottom)
         layout.addWidget(_hint("Passages of about 4 beats are compared in the current space's first "
                                "12 components. Click a match to hear it."))
 
@@ -342,15 +337,8 @@ class CompareTab(QWidget):
         self.use_current = QPushButton("A = playing")
         self.use_current.setToolTip("Set song A to the song playing now")
         self.use_current.clicked.connect(self._use_current)
-        top = QHBoxLayout()
-        top.addWidget(QLabel("A:"))
-        top.addWidget(self.box_a, 1)
-        top.addWidget(focus_a)
-        top.addWidget(swap)
-        top.addWidget(QLabel("B:"))
-        top.addWidget(self.box_b, 1)
-        top.addWidget(focus_b)
-        top.addWidget(self.use_current)
+        top = wrap_row([QLabel("A:"), self.box_a, focus_a], swap, [QLabel("B:"), self.box_b, focus_b],
+                       self.use_current)
 
         self.plot = pg.PlotWidget(background=BG)
         self.plot.setMenuEnabled(False)
@@ -382,23 +370,19 @@ class CompareTab(QWidget):
         self.show_path.toggled.connect(self.path.setVisible)
         self.info = QLabel()
         self.info.setStyleSheet("color: gray;")
+        self.info.setWordWrap(True)          # long verdicts wrap rather than widen the panel
         self.decks = QPushButton("Send to decks")
         self.decks.setToolTip("A and B on the Audition decks, aligned: switching between them jumps to the "
                               "matching moment (A from where it plays, or from the start of the path)")
         self.decks.clicked.connect(self._to_decks)
         self.decks.setEnabled(False)
-        bottom = QHBoxLayout()
-        bottom.addWidget(self.jump)
-        bottom.addWidget(self.decks)
-        bottom.addWidget(self.show_path)
-        bottom.addStretch(1)
-        bottom.addWidget(self.info)
+        bottom = wrap_row(self.jump, self.decks, self.show_path, self.info)
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(4, 4, 4, 4)
-        layout.addLayout(top)
+        layout.addWidget(top)
         layout.addWidget(self.plot, 1)
-        layout.addLayout(bottom)
+        layout.addWidget(bottom)
         layout.addWidget(_hint("Bright = the two moments sound alike in the current space. Diagonal streaks "
                                "are passages repeated in both songs. Click plays A there, Ctrl+click plays B."))
 
@@ -631,16 +615,13 @@ class SongsTab(QWidget):
         self.decks.setToolTip(f"This song and the first {MAX_DECKS - 1} similar ones on the Audition decks, "
                               "each cued at the moment that sounds most like the whole song")
         self.decks.clicked.connect(self._to_decks)
-        bottom = QHBoxLayout()
-        for w in (self.play, self.select, self.compare, self.decks, self.save):
-            bottom.addWidget(w)
-        bottom.addStretch(1)
+        bottom = wrap_row(self.play, self.select, self.compare, self.decks, self.save)
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(4, 4, 4, 4)
         layout.addLayout(top)
         layout.addWidget(self.list, 1)
-        layout.addLayout(bottom)
+        layout.addWidget(bottom)
         layout.addWidget(_hint("Songs that spend their time in the same sound states (how much of each "
                                "song falls in each state, compared with the Jensen-Shannon distance). "
                                "Order and tempo do not matter. Double-click to play."))

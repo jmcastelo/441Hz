@@ -5,8 +5,10 @@
   in the closed list only; the list that opens shows them whole.
 - Buttons are as wide as their text (Fusion makes every text button at least 80 px wide), and
   buttons with a menu leave room for its arrow.
-- Push buttons do not stretch to fill a row: they keep their size, and the row's spare room goes
-  elsewhere.
+- Push buttons, spin boxes and drop-down lists do not stretch to fill a row (drop-down lists may
+  still shrink when room is short); text fields and editable drop-downs (where a name is typed) do.
+- Form layouts (dialogs) give each field its own width instead of the whole row's, except fields
+  that stretch (text fields).
 - Tooltips longer than `TIP_CHARS` characters a line are wrapped, wherever they come from (widgets,
   list items, menus, plots).
 """
@@ -15,8 +17,8 @@ from __future__ import annotations
 
 from PySide6.QtCore import QEvent, QObject, QPoint, QSize
 from PySide6.QtGui import QCursor, QGuiApplication
-from PySide6.QtWidgets import (QApplication, QComboBox, QLabel, QProxyStyle, QPushButton, QSizePolicy, QStyle,
-                               QStyleOptionToolButton)
+from PySide6.QtWidgets import (QAbstractSpinBox, QApplication, QComboBox, QFormLayout, QLabel, QProxyStyle,
+                               QPushButton, QSizePolicy, QStyle, QStyleOptionToolButton)
 
 MAX_CHARS = 60     # a drop-down list is at most this many average characters wide (longer entries are elided)
 BUTTON_PAD = 8     # px of extra room around a button's text
@@ -50,16 +52,30 @@ class FitStyle(QProxyStyle):
     def polish(self, arg):
         """Each widget as it gets the style: drop-down lists measure their longest entry (whatever
         a panel set: some asked for a fixed number of characters, which cut longer entries); push
-        buttons keep their width."""
+        buttons, spin boxes and drop-down lists do not grow past their contents."""
         if isinstance(arg, QComboBox):
             arg.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
-        elif isinstance(arg, QPushButton) and not arg.property("_fit"):
-            arg.setProperty("_fit", True)
-            policy = arg.sizePolicy()
-            if policy.horizontalPolicy() == QSizePolicy.Policy.Minimum:     # the default: may grow
-                policy.setHorizontalPolicy(QSizePolicy.Policy.Fixed)
-                arg.setSizePolicy(policy)
+            if arg.isEditable():
+                _horizontal(arg, QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Expanding)
+            else:
+                _horizontal(arg, QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
+        elif isinstance(arg, (QPushButton, QAbstractSpinBox)):
+            _horizontal(arg, QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Fixed)
         return super().polish(arg)
+
+    def styleHint(self, hint, opt=None, widget=None, data=None):  # noqa: N802 - Qt API
+        if hint == QStyle.StyleHint.SH_FormLayoutFieldGrowthPolicy:
+            return QFormLayout.FieldGrowthPolicy.ExpandingFieldsGrow.value   # only stretching fields fill the row
+        return super().styleHint(hint, opt, widget, data)
+
+
+def _horizontal(widget, default: QSizePolicy.Policy, fitted: QSizePolicy.Policy) -> None:
+    """The widget's horizontal size policy, if still Qt's default for its kind, made `fitted` (a
+    policy a panel set on purpose is left alone)."""
+    policy = widget.sizePolicy()
+    if policy.horizontalPolicy() == default:
+        policy.setHorizontalPolicy(fitted)
+        widget.setSizePolicy(policy)
 
 
 class TipWrap(QObject):

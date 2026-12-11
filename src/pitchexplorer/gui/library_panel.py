@@ -222,6 +222,7 @@ class LibraryPanel(QWidget):
                                   "groups with matches")
         saved = QSettings().value("songs/group", "artist")
         self.group_box.setCurrentIndex(max(0, self.group_box.findData(saved)))
+        self.group_box.setMinimumWidth(self.group_box.sizeHint().width())   # the search gives way first
 
         self.model = QStandardItemModel(self)
         self.proxy = QSortFilterProxyModel(self)

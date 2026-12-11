@@ -5,7 +5,7 @@ groups of related controls kept together."""
 from __future__ import annotations
 
 from PySide6.QtCore import QPoint, QRect, QSize, Qt
-from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QLayout, QWidget
+from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QLayout, QSizePolicy, QWidget
 
 
 GROUP_GAP = 17     # px between two groups on a line (a thin separator in the middle)
@@ -30,11 +30,13 @@ class FlowLayout(QLayout):
         self._items.append(item)
         self._group.append(self._collect if self._collect is not None else self._new_group())
 
-    def add_group(self, widgets) -> None:
-        """Widgets kept together on one line when they fit, set apart from the other groups."""
+    def add_group(self, widgets, apart: bool = True) -> None:
+        """Widgets kept together on one line when they fit; `apart`: set apart from the other groups
+        by a thin line."""
         self._collect = self._new_group()
-        self._separated.add(self._collect)
-        if self.parentWidget() is not None:          # the line that sets it apart (placed in _arrange)
+        if apart:
+            self._separated.add(self._collect)
+        if apart and self.parentWidget() is not None:   # the line that sets it apart (placed in _arrange)
             line = QFrame(self.parentWidget())
             line.setFrameShape(QFrame.Shape.VLine)
             line.setFrameShadow(QFrame.Shadow.Sunken)
@@ -101,6 +103,20 @@ class FlowLayout(QLayout):
                 out.append((g, [item]))
         return out
 
+    @staticmethod
+    def _fit(item, full: int) -> QSize:
+        """An item's size, narrowed to a line's width if wider (then as tall as a wrapping label needs)."""
+        hint = item.sizeHint()
+        label = item.widget()
+        if isinstance(label, QLabel) and label.wordWrap():       # on one line when there is room
+            m = label.contentsMargins()
+            one = label.fontMetrics().horizontalAdvance(label.text()) + m.left() + m.right() + 2
+            hint = QSize(one, label.heightForWidth(min(one, full)))
+        if hint.width() <= full:
+            return hint
+        height = item.heightForWidth(full) if item.hasHeightForWidth() else hint.height()
+        return QSize(full, max(height, hint.height()))
+
     def _arrange(self, rect: QRect, apply: bool) -> int:
         m = self.contentsMargins()
         area = rect.adjusted(m.left(), m.top(), -m.right(), -m.bottom())
@@ -109,7 +125,8 @@ class FlowLayout(QLayout):
         used: set[int] = set()
         after_break = False
         for g, items in self._groups():
-            hints = [item.sizeHint() for item in items]
+            full = area.width()                          # an item wider than a line is narrowed to it
+            hints = [self._fit(item, full) for item in items]
             width = sum(h.width() for h in hints) + space * (len(hints) - 1)
             apart = g in self._separated and x > area.x()            # a separator before it, if on this line
             start = x - space + GROUP_GAP if apart else x
@@ -135,6 +152,22 @@ class FlowLayout(QLayout):
                 if g not in used:
                     sep.setGeometry(QRect())                           # at a line's start: not drawn
         return y + line - rect.y() + m.bottom()
+
+
+def wrap_row(*items, spacing: int = 6) -> QWidget:
+    """A row of widgets that wraps onto more lines when narrow, as one widget (it takes the height its
+    lines need). An item may be a list of widgets, kept together on a line when they fit."""
+    holder = QWidget()
+    flow = FlowLayout(holder, spacing)
+    for item in items:
+        if isinstance(item, (list, tuple)):
+            flow.add_group(item, apart=False)
+        else:
+            flow.addWidget(item)
+    policy = QSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Preferred)
+    policy.setHeightForWidth(True)
+    holder.setSizePolicy(policy)
+    return holder
 
 
 def pair(label: str, widget: QWidget) -> QWidget:

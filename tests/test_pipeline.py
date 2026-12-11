@@ -1688,6 +1688,58 @@ def test_style_fits_controls_and_wraps_tooltips():
     w.close()
 
 
+
+def test_forms_and_rows_fit_their_contents():
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtWidgets import (QApplication, QComboBox, QFormLayout, QLabel, QLineEdit, QPushButton,
+                                   QSpinBox, QVBoxLayout, QWidget)
+
+    from pitchexplorer.gui.flow_layout import wrap_row
+    from pitchexplorer.gui.picker import PickerCombo
+    from pitchexplorer.gui.style import install
+
+    app = QApplication.instance() or QApplication([])
+    install(app)
+    dialog = QWidget()
+    form = QFormLayout(dialog)
+    spin, box, name = QSpinBox(), QComboBox(), QLineEdit()
+    box.addItems(["k-means (fast)", "HMM"])
+    form.addRow("Components", spin)
+    form.addRow("Model", box)
+    form.addRow("Name", name)
+    dialog.resize(800, 200)
+    dialog.show()
+    app.processEvents()
+    assert spin.width() <= spin.sizeHint().width() + 2         # fields at their natural width
+    assert box.width() <= box.sizeHint().width() + 2
+    assert name.width() > 600                                  # text fields still take the room
+    dialog.close()
+
+    picker = PickerCombo()
+    picker.add("A song whose title is long enough to need a wide drop-down, really", 1)
+    assert picker.minimumSizeHint().width() < picker.sizeHint().width() / 2   # it may give way
+    short = PickerCombo()
+    short.add("Off", 0)
+    assert short.minimumSizeHint().width() == short.sizeHint().width()
+
+    panel = QWidget()
+    column = QVBoxLayout(panel)
+    info = QLabel("whole songs aligned · alignment cost 0.42 · tempo ratio 1.03 · most passages match")
+    info.setWordWrap(True)
+    row = wrap_row(QPushButton("Jump"), [QLabel("A:"), picker], info)
+    column.addWidget(row)
+    column.addStretch(1)
+    assert panel.minimumSizeHint().width() < 250               # a long label or picker doesn't widen it
+    panel.resize(1400, 300)
+    panel.show()
+    app.processEvents()
+    assert info.height() < 2 * info.fontMetrics().height()   # one line when there is room
+    panel.resize(160, 300)
+    app.processEvents()
+    assert info.width() <= 160 and info.height() >= info.heightForWidth(info.width())   # wrapped, not cut
+    panel.close()
+
+
 def test_flow_layout_keeps_groups_together():
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     from PySide6.QtCore import QRect

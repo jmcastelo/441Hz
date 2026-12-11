@@ -17,7 +17,7 @@ from __future__ import annotations
 import re
 from collections.abc import Callable, Sequence
 
-from PySide6.QtCore import QEvent, QModelIndex, QPoint, QRegularExpression, QSortFilterProxyModel, Qt
+from PySide6.QtCore import QEvent, QModelIndex, QPoint, QRegularExpression, QSize, QSortFilterProxyModel, Qt
 from PySide6.QtGui import QFont, QGuiApplication, QStandardItem, QStandardItemModel
 from PySide6.QtWidgets import QAbstractItemView, QComboBox, QFrame, QLineEdit, QTreeView, QVBoxLayout
 
@@ -35,6 +35,13 @@ class PickerCombo(QComboBox):
         super().__init__(parent)
         self._shortcuts: Callable[[], list[tuple[str, list]]] | None = None
         self._popup: _Popup | None = None
+
+    def minimumSizeHint(self) -> QSize:  # noqa: N802 - Qt API
+        # As wide as its longest entry when there is room, but it may shrink (cutting the entry
+        # shown; the list that opens shows them whole) rather than widen a panel past its room.
+        hint = super().minimumSizeHint()
+        least = 14 * self.fontMetrics().averageCharWidth() + 30
+        return QSize(min(hint.width(), least), hint.height())
 
     def add(self, text: str, data=None, path: Sequence[str] = (), label: str | None = None,
             enabled: bool = True) -> None:

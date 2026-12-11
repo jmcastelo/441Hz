@@ -23,6 +23,7 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QDoubleSpinBox, QFrame, QHB
                                QScrollArea, QSlider, QSpinBox, QStyle, QToolButton, QVBoxLayout, QWidget)
 
 from ..audition import MAX_DECKS, SR, Deck, DeckSpec, Mixer, beat_loop, decode_excerpt
+from .flow_layout import wrap_row
 from .state import AppState
 
 FRAME_BYTES = 8                    # stereo float32
@@ -319,12 +320,8 @@ class AuditionPanel(QWidget):
         self.add_now.setToolTip("Put the song the player is playing on a deck, cued where it is")
         self.clear_button = QPushButton("Clear")
         self.clear_button.setToolTip("Take every deck off the board")
-        top = QHBoxLayout()
-        for w in (self.mode, self.play_button, self.restart, self.seq, self.match):
-            top.addWidget(w)
-        top.addStretch(1)
-        top.addWidget(self.add_now)
-        top.addWidget(self.clear_button)
+        top = wrap_row(self.mode, self.play_button, self.restart, self.seq, self.match, self.add_now,
+                       self.clear_button)
 
         self.status = QLabel()
         self.status.setWordWrap(True)
@@ -339,7 +336,7 @@ class AuditionPanel(QWidget):
         scroll.setFrameShape(QFrame.Shape.NoFrame)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(4, 4, 4, 4)
-        layout.addLayout(top)
+        layout.addWidget(top)
         layout.addWidget(self.status)
         layout.addWidget(scroll, 1)
 

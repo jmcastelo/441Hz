@@ -72,8 +72,10 @@ gui/
   states_panel.py  selection-wide states: usage per song, transition matrix
   map_panel.py     Map: every song as one point (Map/Axes layouts, 2D, 3D, distance matrix)
   colorbar.py, plot_style.py, plot_names.py, flow_layout.py   shared widgets and plot helpers
-  style.py         FitStyle on Fusion: drop-downs as wide as their longest entry, buttons as their text; long tooltips wrapped
-  picker.py        PickerCombo: a drop-down for long lists, opening a search field over its entries in a tree
+  style.py         FitStyle on Fusion: drop-downs as wide as their longest entry, buttons and spin boxes as their text,
+                   form fields at their natural width (text fields still stretch); long tooltips wrapped
+  picker.py        PickerCombo: a drop-down for long lists, opening a search field over its entries in a tree;
+                   it may narrow to about 14 characters rather than widen its panel
 ```
 
 Panels never talk to each other directly. They read from and write to `AppState`, which emits:
@@ -267,6 +269,9 @@ view of whole songs.
 - The 3D view's controls sit in a wrapping flow layout (`flow_layout.py`), so narrow views stay
   usable; the legend and render time moved to a status line under the canvas. Panels are no longer
   wrapped in scroll areas.
+- Rows of controls in Across songs (all three tabs) and Audition are `wrap_row(...)` flows too, so a
+  pinned panel's minimum width is that of its widest control, not of a whole row; a wrapping label
+  in a flow stays on one line when there is room.
 - Views connect to `AppState` with bound methods only: Qt drops those connections when a view is
   deleted, but not lambdas.
 
