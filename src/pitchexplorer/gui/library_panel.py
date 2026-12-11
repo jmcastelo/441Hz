@@ -22,11 +22,15 @@ TRACK_ID = Qt.ItemDataRole.UserRole + 1
 
 
 def _details(label: str, track) -> str:
-    """A song's tooltip, which the search also filters on: artist – title, album (year), file path."""
+    """A song's tooltip, which the search also filters on: artist – title, album (year), file path,
+    and which of these were guessed from the path."""
     if track is None:
         return label
     album = (track.album or "") + (f" ({track.year})" if track.year else "")
-    return "\n".join(x for x in (label, album.strip(), track.path) if x)
+    guessed = track.guessed_fields
+    note = ("From the file's folders and name (no tag): " + ", ".join(
+        {"tracknumber": "track number"}.get(f, f) for f in guessed)) if guessed else ""
+    return "\n".join(x for x in (label, album.strip(), track.path, note) if x)
 MANY = 300    # checking more songs than this at once asks first (the 3D view slows down)
 
 

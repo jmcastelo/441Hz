@@ -49,7 +49,7 @@ def _update_library(project: Project, progress) -> dict:
     scan = project.scan(progress=progress)
     ok, err = project.extract(progress=progress)
     fitted = project.update_spaces(progress=progress)
-    return {"added": scan.added, "updated": scan.updated, "removed": scan.removed,
+    return {"added": scan.added, "updated": scan.updated, "removed": scan.removed, "guessed": scan.guessed,
             "analysed": ok, "failed": err, "fitted": fitted}
 
 
@@ -210,6 +210,8 @@ class MainWindow(QMainWindow):
 
     def _library_updated(self, r: dict) -> None:
         parts = [f"{r[k]} {k}" for k in ("added", "updated", "removed", "analysed", "failed") if r[k]]
+        if r.get("guessed"):
+            parts.append(f"{r['guessed']} tagged from file names")
         if r["fitted"]:
             parts.append("fitted " + ", ".join(r["fitted"]))
         self.statusBar().showMessage("Library updated: " + (", ".join(parts) or "nothing changed"), 10000)

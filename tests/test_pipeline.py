@@ -1,4 +1,5 @@
 import os
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -606,6 +607,63 @@ def test_tags_and_one_time_refresh(tmp_path):
     assert result.unchanged == 1 and not result.changed and not result.changed_ids
     assert lib.tracks()[0].year == 1988
 
+
+
+def test_tags_guessed_from_the_path(tmp_path):
+    import sqlite3
+
+    import mutagen
+    from pitchexplorer.library import Library, fill_from_path, path_tags
+
+    root = Path("/m")
+    assert path_tags(root / "The Who/The Who - 1994 - 30 Years of Maximum R&B/CD 2/12 - Jaguar.mp3", root) == \
+        {"artist": "The Who", "year": 1994, "album": "30 Years of Maximum R&B", "tracknumber": 12, "title": "Jaguar"}
+    assert path_tags(root / "Pixies/Doolittle/05 Hey.flac", root) == \
+        {"artist": "Pixies", "album": "Doolittle", "tracknumber": 5, "title": "Hey"}
+    assert path_tags(root / "Pixies/1989 - Doolittle/1-05. Hey.flac", root) == \
+        {"artist": "Pixies", "year": 1989, "album": "Doolittle", "tracknumber": 5, "title": "Hey"}
+    assert path_tags(root / "Melody Gardot/Live In Europe (2018)/06. Thrill.flac", root) == \
+        {"artist": "Melody Gardot", "album": "Live In Europe", "year": 2018, "tracknumber": 6, "title": "Thrill"}
+    assert path_tags(root / "Carl Orff - Carmina Burana/Carl Orff - Carmina Burana - 02.mp3", root) == \
+        {"artist": "Carl Orff", "album": "Carmina Burana", "tracknumber": 2, "title": "Carmina Burana - 02"}
+    assert path_tags(root / "Pixies - Debaser.mp3", root) == {"artist": "Pixies", "title": "Debaser"}
+    assert path_tags(root / "Pixies/Doolittle/07.mp3", root) == {"artist": "Pixies", "album": "Doolittle", "tracknumber": 7}
+    # Real tags win; placeholders count as missing; numbers are not placeholders ("1999").
+    tags = {"title": "Pista 05", "artist": "Unknown artist", "album": "Real", "year": None, "tracknumber": 9}
+    out = fill_from_path(tags, root / "Pixies/1989 - Doolittle/05 Hey.flac", root)
+    assert (out["title"], out["artist"], out["album"], out["year"], out["tracknumber"]) == ("Hey", "Pixies", "Real", 1989, 9)
+    assert out["guessed"] == "title,artist,year"
+    assert fill_from_path({"title": "1999"}, root / "Prince/1999/01 1999.mp3", root)["title"] == "1999"
+
+    # Scanning: untagged files get guessed tags, a catalogue from before guessing gets them once.
+    music = tmp_path / "music"
+    folder = music / "Band" / "Band - 2001 - Record"
+    folder.mkdir(parents=True)
+    sf.write(folder / "04 - Some Song.flac", tone_song([220, 330], seconds_each=1.0), SR)
+    sf.write(folder / "05 Tagged.flac", tone_song([220, 330], seconds_each=1.0), SR)
+    tagged = mutagen.File(str(folder / "05 Tagged.flac"), easy=True)
+    tagged.update({"title": "Its Own Title", "artist": "Band", "album": "Record", "date": "20010304"})
+    tagged.save()
+    lib = Library(tmp_path / "data")
+    lib.add_source(music)
+    result = lib.scan_sources()
+    assert result.guessed == 2
+    a, b = sorted(lib.tracks(), key=lambda t: t.path)
+    assert (a.artist, a.album, a.year, a.tracknumber, a.title, a.label) == \
+        ("Band", "Record", 2001, 4, "Some Song", "Band – Some Song")
+    assert a.guessed_fields == ["title", "artist", "album", "year", "tracknumber"]
+    assert (b.title, b.year, b.tracknumber, b.guessed_fields) == ("Its Own Title", 2001, 5, ["tracknumber"])
+    lib.close()
+    db = sqlite3.connect(tmp_path / "data" / "library.sqlite")
+    db.execute("UPDATE tracks SET title=NULL, artist=NULL, album=NULL, year=NULL, tracknumber=NULL, guessed=NULL")
+    db.commit()
+    db.close()
+    lib = Library(tmp_path / "data")
+    result = lib.scan_sources()
+    assert result.unchanged == 2 and not result.changed and result.guessed == 2
+    assert sorted(t.title for t in lib.tracks()) == ["Its Own Title", "Some Song"]
+    assert lib.scan_sources().guessed == 0        # once only
+    lib.close()
 
 def test_old_spaces_move_to_all_music(tmp_path):
     from pitchexplorer.embedding.model import embedding_dir

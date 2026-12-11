@@ -743,6 +743,11 @@ predicted but waited minutes in some songs, whatever the walk's pieces.
   and errors, and the selections (definition as JSON, members of hand-made ones). A file counts as
   changed when its size or modification time changes; changed files are analysed again. Tags
   added in a newer version are read once on the next scan, without analysing the audio again.
+  Title, artist, album, year and track number missing from a file (or placeholders such as "Track
+  05", "Pista 05", "Unknown artist") are guessed from the folders below the music folder and the
+  file name (`path_tags`: `Artist/Artist - Year - Album/[CD n/]NN - Title`, `Artist/Album`,
+  `Year - Album`, `Album (Year)`, `Artist - Title`, `Artist - Album - NN`), stored with the tags
+  and listed in the track's `guessed` column; the files are never written to.
 - **Features** (`features/store.py`): one compressed NumPy file per song, under a folder named
   after a hash of all extraction parameters (`config.py`). Changing a parameter therefore starts a
   separate cache instead of mixing incompatible features.

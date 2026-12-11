@@ -37,7 +37,11 @@ This guide walks through the window. [How it works](how-it-works.md) explains wh
 2. Pitch Explorer then works in the background, with progress, an estimated time and a *Cancel*
    button in the status bar:
    - **Scanning**: finds the audio files and reads their tags (title, artist, album, genre,
-     year, track number, duration);
+     year, track number, duration). A tag a file lacks, or one that only stands in for it ("Track
+     05", "Unknown artist"), is taken from its folders and name when they follow a common pattern,
+     such as `Artist/Artist - 1979 - Album/CD 2/05 - Title.mp3`, `Artist/Album/05 Title.flac` or
+     `Artist - Title.mp3`. These are kept in the library only, never written into your files, and
+     the song's tooltip in **Songs** says which were guessed. Real tags always win;
    - **Extracting features**: listens to every song, using all processor cores but one (the very
      first songs one at a time, while the analysis code is compiled). Expect about 30 songs per
      second on a 20-core machine, so a 10,000-song library takes a few minutes;
