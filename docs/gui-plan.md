@@ -846,9 +846,7 @@ Order:
   exports, every layout, and an arrangement saved before the panel existed.
 - Not done: the *stretch* fit and the song through our own mixer (both under "Later" above).
 
-## Planned
-
-### M16 – Walks: songs made of other songs
+### M16 – Walks: songs made of other songs (done)
 From a starting beat, play on and keep **continuing with the most fitting beat of any song** of the
 selection, so a new piece of music is stitched together from consecutive pieces of others (in the
 spirit of concatenative synthesis, "musaicing", and of the Infinite Jukebox, here across songs and
@@ -1163,12 +1161,45 @@ of any song, so distance to a goal song barely guides a journey):
 
 Compatibility from other spaces (key, tempo, loudness) stays under "later".
 
+**Step 7 as built**: the user guide's *Walks* section (and the walk in *The 3D view*, *Audition*,
+*The player*, the shortcuts, playlists and things to try); *How it works* §17 *Walks* (Storage and
+Cost renumbered, with walks added to both); a line each in the README and the docs index.
+
+**As built.**
+- `walk.py` (no Qt): `WalkOptions`, `PRESETS` (Collage, Patchwork, Drift, Wander, DJ), `Walker`
+  (`start`, `walk`, `resume`, `jumps`, `jumps_into`, `jumps_into_many`, `journey_map`), `Walk`
+  (`more`; pieces, steering, journeys), `WalkPiece`, `fold`, `remove`, `song_rows`, `rows_near`,
+  recipes (`to_recipe`, `recipe_options`, `from_recipe`), `describe`.
+- `walk_map.py` (no Qt): `WalkMap` (regions, edges, `reach`), built once per space, pool and look
+  back / ahead.
+- `shadow.py`: stretched pieces (`Piece.source_length`, `stretch`, librosa's phase vocoder), the
+  shadow's *Stretch* fit, `ShadowPlan.extend`.
+- `gui/walks_panel.py`: the panel, its planner thread (start, plan on, resume; "Preparing the
+  map…"), the walk playing through its own output (`ShadowStream`, centred), the strip and its menu,
+  Keep (export, recipes, playlist), steering and journeys; `gui/space_pool.py` (space and songs,
+  shared with the Shadow panel); `AppState` `walk`, `walk_index`, `walkRequested`, `waypoints`,
+  `soundStarted` (the player, the board and a walk take turns), `Player.others`; the 3D views'
+  walk drawing, waypoints, Ctrl+click and Ctrl+Shift+click; the Walks dock in every layout.
+- Tests: walks on synthetic songs (look ahead, fixed and adaptive pieces, threshold, no repeats,
+  endless planning, seeds, silent starts, presets, rendering), stretch, keeping (resume, re-roll,
+  remove, recipes), steering (journeys to a song and through a waypoint, routes against going
+  straight, preset pieces in journeys, batched scoring against one cut at a time, re-rolled
+  journeys, anchor, momentum). Off-screen smokes on a 16-song library: playing and pausing, sources
+  taking turns, set lengths and endless walks, the strip, the 3D drawing in two spaces, Ctrl+click,
+  re-roll, removal, decks, export, recipes, playlists, journeys (focused song, waypoints, Collage),
+  anchor and momentum, every layout.
+- Left for later: compatibility from other spaces (key, tempo, loudness); journeys in recipes (a
+  loaded journey plays as saved but is re-rolled as a plain walk).
+
 ## Open
 
 Left for later, from the milestones above:
 - Placing songs of another selection in a selection's space (M9b): `EmbeddingModel.transform`
   already places any analysed song's segments; giving them states and showing them is not built.
-- Tempo matching (time-stretching) on the Audition decks, for mixing songs of different tempi.
+- Tempo matching (time-stretching) on the Audition decks, for mixing songs of different tempi
+  (the walks' `stretch` could serve).
+- Walks: compatibility from other spaces (a jump judged in one space, checked for key, tempo or
+  loudness in others); journeys saved in recipes.
 - Moving the 3D views onto `Scene3D`, as the Map's 3D layout uses.
 - Melody pitch (`pyin`) as an optional extra measure group.
 - Timelines, *one track, several songs*: offer the image tracks too (spectrogram, harmony,

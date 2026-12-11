@@ -30,8 +30,9 @@ audio file ─► decode ─► frames ─► beats ─► segments ─► measu
 14. [State statistics](#14-state-statistics)
 15. [Songs as points](#15-songs-as-points)
 16. [The shadow voice](#16-the-shadow-voice)
-17. [Storage and caching](#17-storage-and-caching)
-18. [Cost](#18-cost)
+17. [Walks](#17-walks)
+18. [Storage and caching](#18-storage-and-caching)
+19. [Cost](#19-cost)
 
 ## 1. Decoding
 
@@ -524,7 +525,7 @@ is all silence keeps every beat):
 - tempo (BPM) and duration.
 
 That is 179 numbers a song, about 2 ms to compute; they are computed when first needed and kept
-(see [Storage](#17-storage-and-caching)).
+(see [Storage](#18-storage-and-caching)).
 
 **Perspective** (`analysis/songmap.py`). The ticked items select columns: a measure brings its
 statistics, *key* the 12 shares, *tempo* one column, *sound states* the share of the song's time in
@@ -633,7 +634,109 @@ at 10^(−30·|b|/20) for b < 0, the song (through the player's volume) the same
 off at the end. **Export** renders the same plan offline, the song decoded whole and the shadow
 summed as above.
 
-## 17. Storage and caching
+## 17. Walks
+
+A walk (`walk.py`) is a list of **pieces**, each a run of consecutive beats of one song, played one
+after another on the walk's own timeline; between two pieces the walk **jumps**. Pieces are the
+shadow's pieces (§16), so the same code decodes, stretches, crossfades and mixes them, live or
+offline; the walk's own clock is the master (there is no song to follow).
+
+**Judging a jump.** After a cut at beat q, a candidate beat c (of another song, or elsewhere in the
+same one) is scored as a weighted mean of distances in the space's full coordinates:
+
+- **look ahead** (a beats): the beats that would have come next in the song being left (q+1 …
+  q+a) against c and its next beats, beat by beat;
+- **look back** (b beats): the last beats played (across pieces and songs) against the beats
+  preceding c in its own song, as the shadow's junction.
+
+Each beat further from the cut weighs 0.75 times less. Candidates are found by the window search of
+§16 on the whole context around the cut (the b beats before it and the a after it, as one window),
+60 per cut, then scored exactly. The score is the **junction** the strip shows.
+
+**Pieces.** *Fixed*: a cut every N beats. *Adaptive*: every cut between *min* and *max* beats from
+the piece's start is judged, and the walk cuts where the best jump is best. With a **threshold**
+(a share s), a window whose best jump is not within the best s of the windows this walk has seen so
+far (a quantile of its own history, after its first 8 windows) lets the piece carry on into the
+next window, for at most 8 windows. The threshold calibrates itself on the walk because jumps
+judged after other jumps (the look back spanning several songs) score worse than jumps sampled from
+songs as they are. **Variety** picks among the best k jumps as in §16, seeded.
+
+**Guard rails.** No beat is played twice; a piece ends at its song's end, before silence or before
+a beat already played; a song is not jumped to within the last *no repeats* pieces (the song
+playing counts, so repeats of a chorus, which would join too well, are not used); *other songs
+only* also excludes other versions (titles compared without "(Live)", "- Remastered" and the like).
+With nowhere new to go, recent songs are allowed again.
+
+**Sound.** Each piece is brought to the loudness of the walk's first 8 audible beats, within ±12 dB.
+*Stretch*: a piece of n beats lasting L seconds is stretched by r = beat × n / L, folded by
+factors of two into [1/√2, √2] (a song felt at double tempo keeps its feel), unless |r − 1| < 0.001.
+
+**Endless walks.** A walk keeps its state (beats played, the last 64 beats, recent songs, its random
+generator, where the next piece starts), so it is planned in 30-second chunks in a background
+thread, more whenever less than 20 s is planned ahead of where it plays; a walk planned in chunks
+is the same walk as one planned at once. Planning a minute takes 0.1–0.3 s.
+
+**Keeping.** A re-roll or a removal rebuilds the walk from the pieces kept (re-timed from 0, their
+beats marked played, their songs recent), then picks the jump after the last one again, with a
+seed of its own and never to a beat already tried there. A **recipe** is JSON: the options, the
+space and pool, and per piece its song (id, file path and label), start, length, stretched length,
+gain, junction and beats; loading finds each song by id, or by path when the id no longer matches,
+and its beats again in the space.
+
+**Steering.** Each costs, for every candidate, between 0 and its strength (0–1) times the cut's
+median candidate score, added before the cut and the jump are chosen (the junction shown stays
+the plain one):
+
+- **momentum**: (1 − cos θ) / 2, with θ the angle between the walk's heading (the previous piece's
+  mean place → the playing piece's) and the step to the mean of the candidate's next four beats;
+- **anchor**: the distance from those beats to the nearest anchor beat (up to 256 kept), over a
+  typical beat's distance (the median over 512 beats of the space), clipped to 0–2 and halved;
+  plus the **tether**: how much worse than usual the way back to the anchor is from where the
+  candidate lands (the map's `reach`, below), (back − median) / 0.5, clipped to 0–1.
+
+Drift from *Here Comes Your Man*, 90–120 s, three seeds: anchor 100 % brings the median distance to
+the starting song from 1.14 to 0.84, and the share of pieces in hard-to-return places from 12 % to
+0 %, with no worse junctions; momentum 100 % takes the net travel from 1.40 to 1.74.
+
+**The map of joins** (`walk_map.py`). Songs are cut into regions of 16 beats. From cuts every 8
+beats, the 60 best jumps each (scored as the walk scores them, with the cut's own song as its
+history) give edges between regions; the best per pair of regions is kept (about 700 000 for 316
+songs). Nodes come in two layers, *landed* and *may leave*: a walk plays on from a region into the
+next ones of its song and leaves only after it has landed. **reach(goal)**: for 60 caps (quantiles
+of the edges' scores up to their median), one breadth-first search backwards from the goal over
+the edges within the cap; each region gets the lowest cap from which the goal is reachable after
+landing there: the best possible worst junction on the way. It is optimistic (a route may wait in
+a song for as long as it likes), so it guides and never decides. In this library every region is
+2–4 good jumps from any song, and most return to a song with the same worst junction (the entry
+into that song): the map says little about direction, which is why momentum does not use it, but it
+does flag the 10–25 % of places from which getting back is much worse.
+
+**Journeys.** The goals are sets of beats: a song's audible beats, or a waypoint's ±16 beats in
+its song. The route to the next goal is searched with the walk's own pieces (a Collage journey
+jumps every beat):
+
+- at each jump, the 16 most promising routes go on, ordered by max(their worst junction so far,
+  the map's value where they land) + 0.004 per second they take; each tries the 4 best songs to
+  jump to (from up to 8 cuts of its piece's window);
+- the jump into the goal is scored exactly from every cut of every route at once (all goal beats,
+  distances by `cdist`, the same scores as one cut at a time), and may wait up to 3 windows of a
+  piece for its best moment;
+- a route costs its worst junction + 0.004 per second (about 0.03 per 16 beats); the search stops
+  when routes 30 s longer than when it last improved find nothing better; variety picks among the
+  best routes found.
+
+The walk then plays the route's cuts and ends 32 beats into the last goal; a goal with no route is
+given up. Worst junction from *Here Comes Your Man* to *Tiger Rag* (a solo piano piece), Drift: straight
+there 2.7; with a first search that tried only a few songs between, 2.08 (Collage) to 2.45 (DJ);
+with the map, 1.53 (Collage, 46 one-beat pieces) to 1.76 (DJ). Planning a journey takes
+0.2–2.6 s.
+
+Two other routings were tried and left: an exact shortest path over a graph of *songs* (the best
+junction between each pair) promised much better routes than could be walked, because it did not
+know where in a song the walk lands and can leave; exact routes over the *regions* were walked as
+predicted but waited minutes in some songs, whatever the walk's pieces.
+
+## 18. Storage and caching
 
 - **Catalog** (`library.py`, SQLite): music folders, files with size, modification time and tags
   (title, artist, album, genre, year, track number, duration; read with mutagen), analysis status
@@ -652,8 +755,10 @@ summed as above.
   song's row stamped with its feature file's modification time; a missing or changed song is
   summarised again when the Map next needs it, and a change of the summary rules (a version
   number, the silence threshold, the list of columns) recomputes them all.
+- **Walks**: nothing is stored unless asked (recipes, WAVs and playlists are files you save); the
+  map of joins is kept in memory per space, pool and look back / ahead until the program quits.
 
-## 18. Cost
+## 19. Cost
 
 Measured on the development machine (20 cores):
 
@@ -666,5 +771,8 @@ Measured on the development machine (20 cores):
 - the shadow voice: planning a whole song takes under a second on a library of 316 songs (about
   150 000 beats), the search tables up to about 220 MB; rendering a minute of the song with its
   shadow about a second;
+- walks: planning a minute takes 0.1–0.3 s; the map of joins about 10 s for 316 songs (once per
+  space and look back / ahead; under 10 MB), a journey then 0.2–2.6 s; stretching a 2-second piece
+  about 50 ms;
 - song summaries: about 2 ms a song (a few seconds for a library of thousands, once); a map of
   thousands of songs then takes milliseconds; the distance matrix of 1 500 songs under half a second.

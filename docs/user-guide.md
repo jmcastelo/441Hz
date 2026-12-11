@@ -19,6 +19,7 @@ This guide walks through the window. [How it works](how-it-works.md) explains wh
 - [Meters](#meters)
 - [Audition](#audition)
 - [Shadow](#shadow)
+- [Walks](#walks)
 - [Map](#map)
 - [Across songs](#across-songs)
 - [States](#states)
@@ -86,7 +87,7 @@ states and similarity searches, and drawn in grey.
 ## The window
 
 The window is made of panels: one or more **3D views**, Songs, Components, Song, Across songs,
-Timelines, Meters, Audition, Shadow, Map, States and 3D surface. All of them can be arranged freely:
+Timelines, Meters, Audition, Shadow, Walks, Map, States and 3D surface. All of them can be arranged freely:
 
 - drag a panel by its tab to another side of the window or onto another panel; drop targets
   appear while you drag;
@@ -110,7 +111,7 @@ The 3D surface is in none of them (it opens from Timelines), and extra maps stay
 | Across songs | Ctrl+4 | 3D view, Songs, Across songs | the rest |
 | Sound states | Ctrl+5 | 3D view, Songs, States | the rest |
 | Everything | Ctrl+6 | all panels but the 3D surface | none |
-| Listen | Ctrl+7 | 3D view, Songs, Audition and Shadow (tabs), Across songs and Meters (tabs) | the rest |
+| Listen | Ctrl+7 | 3D view, Songs, Audition, Shadow and Walks (tabs), Across songs and Meters (tabs) | the rest |
 | Songs map | Ctrl+8 | 3D view, Songs, Map, Audition | the rest |
 
 *Save current layout as…* keeps your own arrangements by name; they appear in the same menu, and
@@ -231,6 +232,10 @@ for *Sound state*; it also shows how long the view takes to draw.
   source, song colours for the matches.
 - Squares mark the [Audition](#audition) decks; a triangle in its song's colour, tied to the playing
   moment by a faint line, marks where the [shadow voice](#shadow) is.
+- A [walk](#walks) is drawn as it plays: its pieces in their songs' colours, a dot where each
+  starts, thin white links for the jumps; yellow diamonds are its waypoints. The **Walk** switch
+  hides them. **Ctrl+click** starts a walk at the moment clicked (or the nearest one drawn);
+  **Ctrl+Shift+click** adds a waypoint.
 
 ### State map
 
@@ -458,6 +463,7 @@ Comparing songs by ear at chosen moments. Up to six **decks**, each holding a so
 | Map | **Shift+click** a song | that song, at its most typical moment |
 | Map | Ctrl+drag, *Send to the decks*; matrix Shift+click; Nearest, *Send to decks* | the six most central picked songs; the two songs of the cell; the focused song and its five nearest |
 | Audition | *Add playing moment* | the player's song, where it is |
+| Walks | select pieces, right-click: *Send to the decks* | the pieces, cued at their starts |
 
 Sending one song (Shift+click, *Send to a deck*, *Add playing moment*) adds a deck (the oldest
 makes room when all six are taken); the other ways replace the decks. Sending anything brings the
@@ -566,6 +572,103 @@ mark the shadow's moment with a triangle in its song's colour.
 
 **Export** writes a WAV file, in the background: *the song with its shadow* or *the shadow alone*,
 as heard (the same plan, balance and pan).
+
+## Walks
+
+A walk is new music stitched from the library: it plays on from a moment of one song, then
+**jumps** to a moment of another song that carries on what was playing, plays on there, jumps
+again, and so on, for as long as you like. With short pieces it is a collage; with long ones,
+something like a DJ moving between records. A **journey** walks to a chosen song, or through
+points you click in the 3D view.
+
+Press **Play** for a walk from the chosen start (or **New walk** for another one). It is planned in
+the background, half a minute ahead of where it plays; pausing, playing on and Space work as in the
+player. The walk, the player and the Audition board never play together: starting one pauses the
+others. While a walk plays, its piece is the program's playing song, so the 3D views, Timelines and
+Meters follow it.
+
+**Start**: *the playing moment* (in the player, on the decks or in a walk), *the focused song* (its
+most typical moment), or *a sound state* (a long stretch of it). **Ctrl+click** in a 3D view starts
+a walk at the moment clicked, or at the moment drawn nearest to the click. **Length**: endless (it
+goes on while it plays) or 1 to 30 minutes.
+
+**Preset** sets the piece options at once (changing one makes it *Custom*):
+
+| Preset | Sounds like |
+|---|---|
+| Collage | a jump every beat: a collage of many songs |
+| Patchwork | a jump every 4 beats, each a continuation of what would have come next |
+| Drift (default) | pieces of 4–16 beats, cut where the jump joins best |
+| Wander | shorter pieces (2–8 beats), lightly smoothed: it moves around more |
+| DJ | long pieces (16–64 beats) joined at the best place, crossfaded over a beat |
+
+**Where it goes**: **Space** (the toolbar's or another: in *timbre* a walk stays with the
+instruments, in *harmony* with the chords) and **Songs** (all songs, the checked ones, an artist or
+an album). **Other songs only** never jumps within the song playing nor to another version of it.
+
+**Pieces and jumps**:
+
+- **Pieces**: *Fixed*, a jump every N beats; or *Adaptive*, pieces between *Min* and *Max* beats,
+  cut where the jump joins best. **Threshold** (adaptive): jump only where the join is among the
+  best share of this walk's own jumps so far; otherwise the piece carries on (as long as its song
+  lasts).
+- A jump is judged on both sides of the cut: **Look ahead**, what would have come next in the song
+  being left against the candidate and its next beats; **Look back**, the beats just played
+  against what precedes the candidate in its own song. More beats, smoother jumps.
+- **Variety** picks among the best N jumps, weighted towards the best; **Seed** (with **New**)
+  gives another walk, the same seed the same walk. **No repeats**: a song is not jumped to again
+  within this many pieces (the song playing counts). A beat is never played twice, and a piece ends
+  at its song's end or before silence.
+- **Tempo**: *Free*, every beat at its own length; or *Stretch*, every piece stretched (pitch kept)
+  so its beats last the walk's **Beat** (by default the starting song's), folded by factors of two
+  so a song felt at double tempo is not stretched twice as much. **Crossfade** at each jump, in
+  milliseconds or in beats.
+
+**Steering**:
+
+- **Momentum** prefers jumps that carry on in the direction the walk has been heading in the
+  space, so it travels rather than circles.
+- **Anchor** prefers jumps near *the starting song*, *the focused song*, *a sound state* or *the
+  waypoints*, so the walk does not drift away for good; it also keeps away from places it could not
+  come back from smoothly.
+- **Journey**: *To the focused song*, *Through the waypoints* (in order) or *Waypoints, then the
+  focused song*. The walk is routed there with its own pieces (a Collage journey jumps every beat,
+  a DJ one every 16–64 beats), through other songs where that joins better than going straight
+  there, and ends a little after it arrives, whatever the length. It is planned whole, so the strip
+  shows the route at once; the status line counts the goals reached (and any given up: no way
+  there).
+- **Waypoints**: **Ctrl+Shift+click** in a 3D view adds one (the moment clicked, or the one drawn
+  nearest); the views mark them with yellow diamonds joined in order. **Clear** forgets them. A
+  journey passes within a few beats of each.
+
+Journeys and the anchor use a map of how the space's songs join. It is prepared the first time it
+is needed, for each space and look back / ahead (about 10 s for 300 songs; the status line says
+so), and kept until you quit.
+
+**The strip** lists the pieces: where each starts in the walk, its song, where in the song, its
+beats (↔ when stretched) and its **junction** (how well it joins the piece before; lower is
+closer). The playing piece is in bold; **Now** names it. Double-click a piece to hear its song
+from there in the player. Select pieces and right-click:
+
+- **Re-roll from here**: another jump into this piece (never one tried there already), and the
+  walk planned on from there; the pieces before it stay.
+- **Remove**: the selected pieces go, the rest moves up (the junction after a removed piece shows
+  "—", as that join was never judged).
+- **Send to the decks**: the pieces on the Audition decks (up to six), cued at their starts.
+- **Hear the original**: as double-click.
+
+The sound stays on the playing piece if it is kept, else moves to what replaces it.
+
+**Keep**:
+
+- **Export as WAV…**: the walk as planned so far.
+- **Save the recipe…** / **Load a recipe…**: a small file with the walk's pieces and options. A
+  loaded walk plays exactly as it was (it is not planned on, unless you re-roll it). Songs are found
+  again by their file even if the library was rebuilt; missing ones are left out and named.
+- **Save a playlist of its songs…**: an M3U playlist of the songs used, in order.
+
+The 3D views draw the walk as it plays: each piece along its song's path in that song's colour, a
+dot where it starts, thin white links for its jumps (each view's **Walk** switch hides it).
 
 ## Map
 
@@ -758,7 +861,8 @@ The bar at the bottom: play/pause (**Space**), position slider, time, the **Shad
 the [shadow voice](#shadow) on and off), volume, and the playing song (or, when nothing is loaded,
 the focused one). Every view that shows time can start playback by clicking. Its volume also sets
 the Audition board's and the shadow's. While the board plays, the bar shows the sounding deck's
-song and time.
+song and time. While a [walk](#walks) plays, the bar shows its piece's song; the player, the
+board and a walk never play together, and Space pauses whichever plays.
 
 ## Spaces: fitting your own
 
@@ -800,19 +904,22 @@ files** tries the files that could not be decoded again.
   Each entry carries start and stop times (20 s from just before the passage), which VLC honours,
   so VLC plays only the passages; other players play the whole songs.
 - **Save playlist…** in *Similar songs* writes the song and the similar ones.
+- **Keep → Save a playlist of its songs…** in *Walks* writes the songs a walk uses, in order;
+  **Export as WAV…** and **Save the recipe…** keep the walk itself.
 
 ## Keyboard shortcuts
 
 | Key | Action |
 |---|---|
-| Space | play / pause (plays the focused song; pauses the Audition board if it plays) |
+| Space | play / pause (plays the focused song; pauses the Audition board or the walk if it plays) |
 | B | A/B between source and match (Similar passages) |
 | J | jump to the aligned moment of the other song (Compare two songs) |
 | 1 … 6 | switch Audition decks (while the board plays) |
 | ↑ / ↓, Enter | Songs: move the focus, check or uncheck |
 | Delete | Timelines: remove the chosen track |
-| Ctrl+click | Compare two songs: play B |
+| Ctrl+click | Compare two songs: play B; in a 3D view: start a walk there |
 | Shift+click | in a 3D view, the Map or the States panel: send to the Audition decks |
+| Ctrl+Shift+click | in a 3D view: add a waypoint for journeys |
 | Ctrl+drag | in the Map: pick songs inside a rectangle |
 | Ctrl+1 … Ctrl+8 | layouts |
 | Ctrl+N | new 3D view |
@@ -846,5 +953,11 @@ files** tries the files that could not be decoded again.
   hear. Watch the triangle in the 3D view follow the playhead from song to song.
 - Shadow a song with **Songs: Artist: …** set to another artist: "what would this sound like by
   them?"
+- Start a **walk** with *Drift* from a song you know, then the same with *Collage*: the same
+  library, two kinds of new music. Watch the walk hop between songs in the 3D view.
+- Focus a song far from the one playing and set **Journey: To the focused song**: try it with
+  *Collage*, then *DJ*. Re-roll a jump you do not like from the strip, and save the recipe of the
+  one you keep.
+- A long *DJ* walk with **Anchor** at 50 % on the starting song wanders off and comes home.
 - In Timelines, choose the *Pitch* preset and **Per frame** for a solo piano or harp piece: runs
   and arpeggios show note by note.
