@@ -1669,10 +1669,15 @@ def test_style_fits_controls_and_wraps_tooltips():
     w.resize(900, 40)
     w.show()
     app.processEvents()
-    short = box.width()
+    first = box.width()
+    longest = box.fontMetrics().horizontalAdvance("Waypoints, then the focused song")
+    assert longest < first < longest + 60                # as wide as its longest entry, whichever shows
     box.setCurrentIndex(1)
     app.processEvents()
-    assert box.width() > short + 50                      # the drop-down follows the entry shown
+    assert box.width() == first
+    box.addItem("A much longer entry added afterwards, which the list must make room for")
+    app.processEvents()
+    assert box.width() > first + 100
     assert button.width() < 70                           # not Fusion's 80 px minimum, nor stretched
 
     QToolTip.showText(QPoint(100, 100), "word " * 60)

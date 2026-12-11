@@ -1,7 +1,8 @@
 """The application's look on top of Fusion: controls sized to what they show, tooltips wrapped.
 
-- Drop-down lists are as wide as the entry they show (not their longest entry), up to `MAX_CHARS`
-  characters, and resize when it changes; the list that opens is still as wide as its entries.
+- Drop-down lists are as wide as their longest entry (Qt's measure, icons included, updated when
+  the entries change), up to `MAX_CHARS` characters: longer entries (song or album names) are cut
+  in the closed list only; the list that opens shows them whole.
 - Buttons are as wide as their text (Fusion makes every text button at least 80 px wide), and
   buttons with a menu leave room for its arrow.
 - Push buttons do not stretch to fill a row: they keep their size, and the row's spare room goes
@@ -17,8 +18,7 @@ from PySide6.QtGui import QCursor, QGuiApplication
 from PySide6.QtWidgets import (QApplication, QComboBox, QLabel, QProxyStyle, QPushButton, QSizePolicy, QStyle,
                                QStyleOptionToolButton)
 
-MAX_CHARS = 40     # a drop-down list is at most this many average characters wide (longer entries are elided)
-MIN_CHARS = 3      # … and at least this many
+MAX_CHARS = 60     # a drop-down list is at most this many average characters wide (longer entries are elided)
 BUTTON_PAD = 8     # px of extra room around a button's text
 MENU_ARROW = 16    # px for the arrow of a tool button whose menu opens on a click
 TIP_CHARS = 70     # tooltips wrap at about this many average characters
@@ -29,13 +29,12 @@ Feature = QStyleOptionToolButton.ToolButtonFeature
 
 class FitStyle(QProxyStyle):
     def sizeFromContents(self, ct, opt, size: QSize, widget=None) -> QSize:  # noqa: N802 - Qt API
-        if ct == CT.CT_ComboBox and not getattr(opt, "editable", False) and widget is not None:
-            fm = widget.fontMetrics()
-            w = fm.horizontalAdvance(opt.currentText)
-            if not opt.currentIcon.isNull():
-                w += opt.iconSize.width() + 4
-            avg = fm.averageCharWidth()
-            size = QSize(max(MIN_CHARS * avg, min(w, MAX_CHARS * avg)), size.height())
+        if ct == CT.CT_ComboBox and widget is not None:
+            icon = widget.iconSize().width() + 4 if any(not widget.itemIcon(i).isNull()
+                                                        for i in range(widget.count())) else 0
+            cap = MAX_CHARS * widget.fontMetrics().averageCharWidth() + icon
+            if size.width() > cap:
+                size = QSize(cap, size.height())
             return super().sizeFromContents(ct, opt, size, widget)
         base = super().sizeFromContents(ct, opt, size, widget)
         if ct == CT.CT_PushButton and getattr(opt, "text", ""):
@@ -49,11 +48,11 @@ class FitStyle(QProxyStyle):
         return base
 
     def polish(self, arg):
-        """Each widget as it gets the style: drop-down lists refit when their entry changes; push
+        """Each widget as it gets the style: drop-down lists measure their longest entry (whatever
+        a panel set: some asked for a fixed number of characters, which cut longer entries); push
         buttons keep their width."""
-        if isinstance(arg, QComboBox) and not arg.property("_fit"):
-            arg.setProperty("_fit", True)
-            arg.currentTextChanged.connect(lambda _text, box=arg: refit(box))
+        if isinstance(arg, QComboBox):
+            arg.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
         elif isinstance(arg, QPushButton) and not arg.property("_fit"):
             arg.setProperty("_fit", True)
             policy = arg.sizePolicy()
@@ -61,11 +60,6 @@ class FitStyle(QProxyStyle):
                 policy.setHorizontalPolicy(QSizePolicy.Policy.Fixed)
                 arg.setSizePolicy(policy)
         return super().polish(arg)
-
-
-def refit(box: QComboBox) -> None:
-    """Make a drop-down list measure itself again (Qt caches its size until its style changes)."""
-    QApplication.sendEvent(box, QEvent(QEvent.Type.StyleChange))
 
 
 class TipWrap(QObject):
