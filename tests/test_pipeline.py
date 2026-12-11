@@ -1999,21 +1999,15 @@ def test_an_excerpt_reads_as_the_whole_song(tmp_path):
         assert ra.bass == rb.bass
 
 
-def test_renamed_data_folder_and_old_recipes(tmp_path, monkeypatch):
-    from hz441.config import default_data_dir, move_old_data_dir
+def test_data_folder_and_recipe_marker(tmp_path, monkeypatch):
+    from hz441.config import default_data_dir
     from hz441.walk import recipe_options
 
     monkeypatch.delenv("HZ441_DATA", raising=False)
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path))
-    old = tmp_path / "pitchexplorer"
-    (old / "features").mkdir(parents=True)
-    (old / "library.sqlite").write_text("catalog")
     assert default_data_dir() == tmp_path / "441hz"
-    assert move_old_data_dir() == tmp_path / "441hz"            # moved once, contents kept
-    assert (tmp_path / "441hz" / "library.sqlite").read_text() == "catalog" and not old.exists()
-    old.mkdir()
-    assert move_old_data_dir() is None                           # never over an existing folder
     monkeypatch.setenv("HZ441_DATA", str(tmp_path / "elsewhere"))
-    assert default_data_dir() == tmp_path / "elsewhere" and move_old_data_dir() is None
-    assert recipe_options({"pitchexplorer": "walk", "options": {}}) is not None   # saved before the rename
+    assert default_data_dir() == tmp_path / "elsewhere"
+    with pytest.raises(ValueError):
+        recipe_options({"pitchexplorer": "walk", "options": {}})
     assert recipe_options({"441hz": "walk", "options": {}}) is not None

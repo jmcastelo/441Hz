@@ -11,7 +11,7 @@ from PySide6.QtWidgets import (QApplication, QComboBox, QFileDialog, QFrame, QLa
                                QPushButton, QToolBar, QVBoxLayout, QWidget)
 
 from .. import NAME, SLUG, SUBTITLE
-from ..config import FeatureConfig, move_old_data_dir
+from ..config import FeatureConfig
 
 # pygfx canvases schedule their draws through rendercanvas's Qt loop. By default it times delayed
 # calls in a helper thread, which can fire into Qt objects already deleted when the app quits
@@ -588,25 +588,10 @@ def main() -> None:
     run()
 
 
-def _move_old_settings() -> None:
-    """The preferences saved before the rename (as "pitchexplorer"/"Pitch Explorer") copied over,
-    once, when there are none under the new name."""
-    new = QSettings()
-    if new.allKeys():
-        return
-    old = QSettings("pitchexplorer", "Pitch Explorer")
-    for key in old.allKeys():
-        new.setValue(key, old.value(key))
-    new.sync()
-
-
 def run(data_dir=None, segmentation: str = "beats") -> None:
     app = QApplication.instance() or QApplication(sys.argv)
     app.setOrganizationName(SLUG)
     app.setApplicationName(NAME)
-    _move_old_settings()
-    if data_dir is None:
-        move_old_data_dir()       # ~/.local/share/pitchexplorer, from before the rename
     install_style(app)
     window = MainWindow(Project(data_dir, FeatureConfig(segmentation=segmentation)))
     window.show()

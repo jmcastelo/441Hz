@@ -807,7 +807,7 @@ def to_recipe(plan: ShadowPlan, options: WalkOptions, tracks: Mapping[int, objec
 
 def recipe_options(data: dict) -> WalkOptions:
     """A recipe's options (unknown ones ignored, missing ones the defaults)."""
-    if data.get("441hz", data.get("pitchexplorer")) != "walk":      # (recipes saved before the rename)
+    if data.get("441hz") != "walk":
         raise ValueError("not a walk recipe")
     names = {f.name for f in dataclasses.fields(WalkOptions)}
     return WalkOptions(**{k: v for k, v in (data.get("options") or {}).items() if k in names})

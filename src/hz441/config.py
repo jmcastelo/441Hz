@@ -12,7 +12,6 @@ AUDIO_EXTENSIONS = {".mp3", ".flac", ".wav", ".ogg", ".opus", ".m4a", ".aac", ".
 
 
 DATA_ENV = "HZ441_DATA"
-OLD_DATA_FOLDER = "pitchexplorer"      # the program's folder before it was renamed 441Hz
 
 
 def _xdg_data() -> Path:
@@ -30,18 +29,6 @@ def default_data_dir() -> Path:
     from . import SLUG
 
     return _xdg_data() / SLUG
-
-
-def move_old_data_dir() -> Path | None:
-    """The data folder from before the rename (~/.local/share/pitchexplorer) moved to the new one,
-    once, when only the old one exists; returns the new folder if it moved."""
-    if os.environ.get(DATA_ENV):
-        return None
-    old, new = _xdg_data() / OLD_DATA_FOLDER, default_data_dir()
-    if old.is_dir() and not new.exists():
-        old.rename(new)
-        return new
-    return None
 
 
 @dataclass(frozen=True)
