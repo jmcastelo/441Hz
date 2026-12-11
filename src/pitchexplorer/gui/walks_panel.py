@@ -204,7 +204,7 @@ class WalksPanel(QWidget):
         self.play_button.clicked.connect(self.toggle)
         self.new_button = QPushButton("New walk")
         self.new_button.setToolTip("Start a new walk from the chosen start, with the options as they are")
-        self.new_button.clicked.connect(self.new_walk)
+        self.new_button.clicked.connect(lambda: self.new_walk())   # (not Qt's 'checked' as the start)
         self.keep_button = QPushButton("Keep")
         self.keep_button.setToolTip("Export the walk as audio, save or load it as a recipe, or save a "
                                     "playlist of its songs")

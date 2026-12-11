@@ -203,6 +203,11 @@ class SpaceView(QWidget):
                                       "like the current moment (nearest in the full space, wherever they "
                                       "appear in this projection)")
         self.similar_check.toggled.connect(lambda _on: self._update_similar(force=True))
+        self.passages_check = QCheckBox("Similar passages",
+                                        checked=settings.value("passages", True) in (True, "true"))
+        self.passages_check.setToolTip("Mark the passage searched for in Across songs → Similar passages (a "
+                                       "white diamond) and its matches (diamonds in their songs' colours)")
+        self.passages_check.toggled.connect(self._on_passages_check)
         self.follow = QCheckBox("Follow playhead")
         self.follow.setToolTip("Keep the camera centred on the playhead while playing")
         self.walk_check = QCheckBox("Walk", checked=settings.value("walk", True) in (True, "true"))
@@ -212,7 +217,7 @@ class SpaceView(QWidget):
                                    "Ctrl+Shift+click to add a waypoint for journeys")
         self.walk_check.toggled.connect(self._on_walk_check)
         for w in (self.cloud_check, self.cloud_size, self.cloud_from, self.hide_silence, self.similar_check,
-                  self.follow, self.walk_check):
+                  self.passages_check, self.follow, self.walk_check):
             row2.addWidget(w)
         # Legend and render time: a status line under the canvas.
         self.legend = QLabel()
@@ -1097,7 +1102,7 @@ class SpaceView(QWidget):
     def _update_markers(self) -> None:
         """Mark the source passage and its matches (rows of the current space)."""
         markers, emb = self.state.markers, self.emb
-        if not markers or emb is None or self._xyz is None:
+        if not markers or emb is None or self._xyz is None or not self.passages_check.isChecked():
             self.markers.visible = False
             self._redraw()
             return
@@ -1170,6 +1175,10 @@ class SpaceView(QWidget):
                 self.waypoint_line.geometry = gfx.Geometry(positions=pts)
         self.waypoint_marks.visible = bool(len(pts))
         self.waypoint_line.visible = len(pts) > 1
+
+    def _on_passages_check(self, on: bool) -> None:
+        self._settings().setValue("passages", on)
+        self._update_markers()
 
     def _on_walk_check(self, on: bool) -> None:
         self._settings().setValue("walk", on)

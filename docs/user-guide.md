@@ -224,6 +224,9 @@ for *Sound state*; it also shows how long the view takes to draw.
   like the current moment light up. They are the nearest in the whole space, so they may appear anywhere in the
   three axes you chose. With a cloud restricted to one artist, this shows "which moments of this
   artist sound like this".
+- **Similar passages**: the passage searched for in *Across songs → Similar passages* is a white
+  diamond, its matches diamonds in their songs' colours. The switch hides them (each view keeps its
+  own choice).
 - **Follow playhead** keeps the camera centred on the playing moment.
 - **Lines** sets how paths are drawn, so they do not hide the cloud and the marks or tangle together:
   - **Around playhead** (default): only a stretch of the playing song, ± the seconds set beside it

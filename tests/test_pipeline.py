@@ -1792,3 +1792,39 @@ def test_picker_searches_grouped_entries():
     key(box._popup.search, Qt.Key.Key_Escape)
     assert box._popup is None and box.currentData() == 3
     box.close()
+
+
+def test_new_walk_button_and_passage_markers_switch(project, monkeypatch):
+    import sys
+
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtCore import QSettings
+    from PySide6.QtWidgets import QApplication
+
+    from pitchexplorer.gui.app import MainWindow
+
+    app = QApplication.instance() or QApplication([])
+    app.setOrganizationName("pitchexplorer-tests")
+    QSettings().clear()
+    errors = []
+    monkeypatch.setattr(sys, "excepthook", lambda *exc: errors.append(exc))   # Qt slots report here
+    w = MainWindow(project)
+    w.show()
+    for _ in range(20):
+        app.processEvents()
+    walks = w.docking.docks["walks"].widget()
+    walks.new_button.click()                       # used to pass Qt's 'checked' flag as the start
+    for _ in range(20):
+        app.processEvents()
+    assert not errors, errors
+    walks.pause()
+
+    view = w.docking.docks["view1"].widget()
+    w.state.set_markers((0, [5, 9]))
+    app.processEvents()
+    assert view.markers.visible
+    view.passages_check.setChecked(False)
+    assert not view.markers.visible
+    view.passages_check.setChecked(True)
+    assert view.markers.visible
+    w.close()
