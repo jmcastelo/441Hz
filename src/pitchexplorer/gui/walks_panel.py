@@ -29,7 +29,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import numpy as np
-from PySide6.QtCore import QObject, QSettings, Qt, QTimer, Signal
+from PySide6.QtCore import QEvent, QObject, QSettings, Qt, QTimer, Signal
 from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDoubleSpinBox, QFileDialog,
                                QHBoxLayout, QHeaderView, QLabel, QMenu, QPushButton, QSizePolicy,
                                QSpinBox, QStyle, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
@@ -163,6 +163,34 @@ class _Planner(QObject):
         self.gen += 1
         self.blockSignals(True)
         self._pool.shutdown(wait=False, cancel_futures=True)
+
+
+class _FitColumn(QObject):
+    """A table column as wide as its longest entry, but no wider than the room the other columns leave
+    (then it elides), so a wide panel keeps the columns side by side and a narrow one needs no scrolling."""
+
+    def __init__(self, table: QTableWidget, column: int):
+        super().__init__(table)
+        self.table, self.column = table, column
+        table.viewport().installEventFilter(self)
+        table.horizontalHeader().sectionResized.connect(self._other_resized)
+
+    def eventFilter(self, obj, event) -> bool:  # noqa: N802 - Qt API
+        if event.type() == QEvent.Type.Resize:
+            self.update()
+        return False
+
+    def _other_resized(self, index: int, _old: int, _new: int) -> None:
+        if index != self.column:
+            self.update()
+
+    def update(self) -> None:
+        table, header = self.table, self.table.horizontalHeader()
+        others = sum(header.sectionSize(c) for c in range(table.columnCount())
+                     if c != self.column and not header.isSectionHidden(c))
+        room = table.viewport().width() - others
+        need = max(table.sizeHintForColumn(self.column), header.sectionSizeHint(self.column))
+        header.resizeSection(self.column, max(min(need, room), header.minimumSectionSize(), 60))
 
 
 class WalksPanel(QWidget):
@@ -323,7 +351,9 @@ class WalksPanel(QWidget):
         self.strip.customContextMenuRequested.connect(self._strip_menu)
         header = self.strip.horizontalHeader()
         header.setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
-        header.setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
+        header.setSectionResizeMode(1, QHeaderView.ResizeMode.Interactive)
+        header.setStretchLastSection(False)     # spare room stays after the last column, not inside Song
+        self._song_fit = _FitColumn(self.strip, 1)
         self.strip.setToolTip("The walk's pieces: where each starts in the walk, its song and where in it, "
                               "its length and how well it joins the one before (lower is closer; — after a "
                               "removed piece). Double-click a piece to hear the original song from there; "
@@ -670,6 +700,7 @@ class WalksPanel(QWidget):
         self._tried = {}
         self.stream.set_plan(None)
         self.strip.setRowCount(0)
+        self._song_fit.update()
         self._row_playing = -1
         self._now_piece = None
         self.now.setText("")
@@ -737,6 +768,7 @@ class WalksPanel(QWidget):
                 if c in (0, 2, 3, 4):
                     item.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
                 self.strip.setItem(r, c, item)
+        self._song_fit.update()
 
     # --- transport -------------------------------------------------------------------------------
 
@@ -821,6 +853,7 @@ class WalksPanel(QWidget):
             self._mark_row(self._row_playing, False)
             self._row_playing = i
             self._mark_row(i, True)
+            self._song_fit.update()                            # its name in bold may be wider
             self.state.set_walk(self._moments, i)
             self.strip.scrollToItem(self.strip.item(i, 0), QAbstractItemView.ScrollHint.PositionAtCenter)
 

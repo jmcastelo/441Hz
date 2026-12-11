@@ -1880,3 +1880,38 @@ def test_new_walk_button_and_passage_markers_switch(project, monkeypatch):
     view.passages_check.setChecked(True)
     assert view.markers.visible
     w.close()
+
+
+def test_walk_strip_song_column_fits_its_names():
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtWidgets import QApplication, QHeaderView, QTableWidget, QTableWidgetItem
+
+    from pitchexplorer.gui.walks_panel import _FitColumn
+
+    app = QApplication.instance() or QApplication([])
+    table = QTableWidget(0, 5)
+    table.setHorizontalHeaderLabels(["At", "Song", "From", "Beats", "Junction"])
+    header = table.horizontalHeader()
+    header.setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
+    header.setSectionResizeMode(1, QHeaderView.ResizeMode.Interactive)
+    header.setStretchLastSection(False)
+    fit = _FitColumn(table, 1)
+    for name in ["Pixies — Debaser", "Nina Simone — Sinnerman (a long live version from somewhere)"]:
+        r = table.rowCount()
+        table.insertRow(r)
+        for c, text in enumerate(["0:00", name, "1:23", "16", "0.42"]):
+            table.setItem(r, c, QTableWidgetItem(text))
+    fit.update()
+    need = table.sizeHintForColumn(1)
+
+    table.resize(1600, 300)
+    table.show()
+    app.processEvents()
+    assert header.sectionSize(1) == need                      # wide: the names whole, the rest beside them
+    assert header.sectionPosition(4) + header.sectionSize(4) < table.viewport().width() - 400
+
+    table.resize(300, 300)
+    app.processEvents()
+    assert header.sectionSize(1) < need                       # narrow: names elided, every column shown
+    assert header.sectionPosition(4) + header.sectionSize(4) <= table.viewport().width()
+    table.close()
