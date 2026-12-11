@@ -74,10 +74,6 @@ Your music files are only read, never modified. Deleting the data folder resets 
 completely; everything is recomputed on the next *Update library*. Window layout and other
 preferences are kept separately by Qt (on Linux in `~/.config/441hz/441Hz.conf`).
 
-The program was called 441Hz before: on its first start under the new name, the old data
-folder (`~/.local/share/pitchexplorer`) is moved to the new one and the old preferences are copied,
-unless the new ones exist already.
-
 ## Troubleshooting
 
 **Floating panels or drag-and-drop docking misbehave on Wayland.** The docking library has only
