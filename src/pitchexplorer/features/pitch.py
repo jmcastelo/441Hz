@@ -126,14 +126,20 @@ def fold(note_values: np.ndarray) -> np.ndarray:
     return (c / np.maximum(c.max(axis=0, keepdims=True), 1e-9)).astype(np.float32)
 
 
-def pitch_groups(signal: np.ndarray, sr: int, hop: int, power: np.ndarray | None = None
-                 ) -> dict[str, np.ndarray]:
-    """Frame-level groups {"pitch": (84, n) dB, "notes": (84, n), "chroma": (12, n)}.
-    `power`: the STFT power, if already computed, for the tuning estimate."""
+def estimate_tuning(signal: np.ndarray, sr: int, power: np.ndarray | None = None) -> float:
+    """The song's tuning, in fractions of a semitone (`power`: the STFT power, if computed already)."""
     if power is not None:
-        tuning = float(librosa.estimate_tuning(S=power, sr=sr, bins_per_octave=12))
-    else:
-        tuning = float(librosa.estimate_tuning(y=signal, sr=sr, bins_per_octave=12))
+        return float(librosa.estimate_tuning(S=power, sr=sr, bins_per_octave=12))
+    return float(librosa.estimate_tuning(y=signal, sr=sr, bins_per_octave=12))
+
+
+def pitch_groups(signal: np.ndarray, sr: int, hop: int, power: np.ndarray | None = None,
+                 tuning: float | None = None) -> dict[str, np.ndarray]:
+    """Frame-level groups {"pitch": (84, n) dB, "notes": (84, n), "chroma": (12, n)}.
+    `tuning`: the song's (an excerpt passes it: estimated on a few seconds it could differ);
+    otherwise estimated, from `power` if given."""
+    if tuning is None:
+        tuning = estimate_tuning(signal, sr, power)
     C = vqt(signal, sr, hop, tuning)
     n = notes(C)
     return {"pitch": semitone_db(C), "notes": n, "chroma": fold(n)}
@@ -147,23 +153,36 @@ DEFAULT_REGISTER = 60.0     # C4, for a song without any notes
 NOTE_FLOOR = 0.1            # register and spread ignore notes weaker than this share of the row's strongest
 
 
-def _defined(notes: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    """(total per row, rows that have notes)."""
+def notes_level(notes: np.ndarray) -> float:
+    """The song's level of notes: the 90th percentile of the rows' totals (see `DEFINED`)."""
+    total = np.asarray(notes, dtype=np.float64).sum(axis=1)
+    return float(np.percentile(total, 90)) if len(total) else 0.0
+
+
+def _defined(notes: np.ndarray, level: float | None = None) -> tuple[np.ndarray, np.ndarray]:
+    """(total per row, rows that have notes). `level`: the song's (`notes_level`), when the rows are
+    only part of it (an excerpt); otherwise taken from the rows."""
     total = np.asarray(notes, dtype=np.float64).sum(axis=1)
     if not len(total):
         return total, np.zeros(0, bool)
-    return total, total > max(DEFINED * np.percentile(total, 90), 1e-12)
+    if level is None or not np.isfinite(level):
+        level = float(np.percentile(total, 90))
+    return total, total > max(DEFINED * level, 1e-12)
 
 
-def has_notes(notes: np.ndarray) -> np.ndarray:
+def has_notes(notes: np.ndarray, level: float | None = None) -> np.ndarray:
     """(n,) bool: the rows with notes (their total at least `DEFINED` of the song's 90th percentile)."""
-    return _defined(notes)[1]
+    return _defined(notes, level)[1]
 
 
-def _fill(values: np.ndarray, ok: np.ndarray, default: float) -> np.ndarray:
-    """Rows without notes take the median of the others (or `default`)."""
+def _fill(values: np.ndarray, ok: np.ndarray, default: float, fill: float | None = None) -> np.ndarray:
+    """Rows without notes take `fill` (the song's median, for an excerpt), else the median of the
+    others (or `default`)."""
     out = values.copy()
-    out[~ok] = np.median(values[ok]) if ok.any() else default
+    if fill is not None and np.isfinite(fill):
+        out[~ok] = fill
+    else:
+        out[~ok] = np.median(values[ok]) if ok.any() else default
     return out
 
 
@@ -174,45 +193,64 @@ def _clear(n: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     return n, n.sum(axis=1)
 
 
-def register(notes: np.ndarray) -> np.ndarray:
-    """(n, 1) mean pitch of the notes (MIDI number, each note weighted by its magnitude); rows without
-    notes take the song's median, so that drum breaks or noise do not jump to an arbitrary pitch."""
+def _register_spread(notes: np.ndarray, level: float | None = None
+                     ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """(register, spread, rows with notes), unfilled."""
     n = np.asarray(notes, dtype=np.float64)
-    _, ok = _defined(n)
-    n, total = _clear(n)
-    midi = MIDI_LOW + np.arange(n.shape[1])
-    r = (n @ midi) / np.maximum(total, 1e-12)
-    return _fill(r, ok, DEFAULT_REGISTER)[:, None].astype(np.float32)
-
-
-def spread(notes: np.ndarray) -> np.ndarray:
-    """(n, 1) standard deviation of the notes' pitch around the register, in semitones."""
-    n = np.asarray(notes, dtype=np.float64)
-    _, ok = _defined(n)
+    _, ok = _defined(n, level)
     n, total = _clear(n)
     midi = MIDI_LOW + np.arange(n.shape[1])
     r = (n @ midi) / np.maximum(total, 1e-12)
     var = (n @ midi ** 2) / np.maximum(total, 1e-12) - r ** 2
-    return _fill(np.sqrt(np.maximum(var, 0.0)), ok, 0.0)[:, None].astype(np.float32)
+    return r, np.sqrt(np.maximum(var, 0.0)), ok
 
 
-def shares(notes: np.ndarray) -> np.ndarray:
+def register(notes: np.ndarray, level: float | None = None, fill: float | None = None) -> np.ndarray:
+    """(n, 1) mean pitch of the notes (MIDI number, each note weighted by its magnitude); rows without
+    notes take the song's median, so that drum breaks or noise do not jump to an arbitrary pitch."""
+    r, _, ok = _register_spread(notes, level)
+    return _fill(r, ok, DEFAULT_REGISTER, fill)[:, None].astype(np.float32)
+
+
+def spread(notes: np.ndarray, level: float | None = None, fill: float | None = None) -> np.ndarray:
+    """(n, 1) standard deviation of the notes' pitch around the register, in semitones."""
+    _, sd, ok = _register_spread(notes, level)
+    return _fill(sd, ok, 0.0, fill)[:, None].astype(np.float32)
+
+
+def song_stats(notes: np.ndarray, pitch_db: np.ndarray, tuning: float) -> dict[str, float]:
+    """What an excerpt of a song needs from the whole song to be analysed exactly as the whole song
+    would be, frame by frame (rows = frames): its tuning, its level of notes, the register and spread
+    that rows without notes take, and the tops the meters scale energy and notes to."""
+    level = notes_level(notes)
+    r, sd, ok = _register_spread(notes, level)
+    return {
+        "tuning": float(tuning),
+        "notes_level": level,
+        "register_fill": float(np.median(r[ok])) if ok.any() else DEFAULT_REGISTER,
+        "spread_fill": float(np.median(sd[ok])) if ok.any() else 0.0,
+        "pitch_top": float(np.percentile(pitch_db, 99.5)) if pitch_db.size else 0.0,
+        "notes_top": float(np.percentile(np.sqrt(np.maximum(notes, 0)), 99.5)) if notes.size else 0.0,
+    }
+
+
+def shares(notes: np.ndarray, level: float | None = None) -> np.ndarray:
     """(n, 84) the square root of each note's share of the row's notes (0 where there are none):
     on this scale Euclidean distance is the Hellinger distance between two rows' note
     distributions, and a few strong notes do not swamp the others."""
     n = np.maximum(np.asarray(notes, dtype=np.float64), 0.0)
-    total, ok = _defined(n)
+    total, ok = _defined(n, level)
     out = np.sqrt(n / np.maximum(total, 1e-12)[:, None])
     out[~ok] = 0.0
     return out.astype(np.float32)
 
 
-def bass_classes(notes: np.ndarray) -> np.ndarray:
+def bass_classes(notes: np.ndarray, level: float | None = None) -> np.ndarray:
     """(n, 12) the bass's pitch classes (C … B): notes below C3 folded into one octave, as shares of
     all the row's notes, so they say both which pitch classes the bass plays and how much bass
     there is (0 where there are no notes)."""
     n = np.maximum(np.asarray(notes, dtype=np.float64), 0.0)
-    total, ok = _defined(n)
+    total, ok = _defined(n, level)
     low = n[:, : BASS_TOP - MIDI_LOW]
     folded = low.reshape(len(n), -1, 12).sum(axis=1)
     out = folded / np.maximum(total, 1e-12)[:, None]

@@ -1,9 +1,13 @@
 """Per-frame analyses of songs, made in the background when a panel asks and kept for a while.
 
-Shared by the panels that look closely at a song (Timelines now, Meters later): the first one to
-ask starts the analysis (about a second), all of them get `ready(track_id)`. Panels declare the
-songs they show (`want`); those are never dropped, so a panel showing more songs than KEEP does
-not evict its own analyses and ask for them again forever.
+Shared by the panels that look closely at a song (Timelines, Meters): the first one to ask starts
+the analysis (a second or more), all of them get `ready(track_id)`. Panels declare the songs they
+show (`want`); those are never dropped, so a panel showing more songs than KEEP does not evict its own
+analyses and ask for them again forever.
+
+A walk plays pieces of songs: it asks for *excerpts* (`prefetch`), just the pieces' spans, a fraction
+of a second each, while a panel follows the playing song (`follow`: the Meters). `at(track, t)` gives
+whatever analysis covers a moment, the whole song's or an excerpt's.
 """
 
 from __future__ import annotations
@@ -15,9 +19,10 @@ from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 from PySide6.QtCore import QObject, Signal
 
-from ..features.frames import FrameFeatures, analyse_file
+from ..features.frames import MARGIN, FrameFeatures, analyse_file
 
 KEEP = 6   # songs kept in memory besides those shown (a 4-minute song takes about 10 MB)
+KEEP_EXCERPTS = 32   # excerpts kept (a 16-beat piece with its margins takes about 0.5 MB)
 
 
 def beat_seconds(emb, track_id: int) -> float:
@@ -38,6 +43,10 @@ class FrameCache(QObject):
         self._pending: set[int] = set()
         self._wanted: dict[str, set[int]] = {}   # panel -> songs it shows (never dropped)
         self._failed: dict[int, str] = {}          # track id -> error (not retried this session)
+        self._parts: OrderedDict[tuple, FrameFeatures] = OrderedDict()   # (track, start, end) -> excerpt
+        self._parts_pending: set[tuple] = set()
+        self._parts_failed: set[tuple] = set()
+        self._following: set[str] = set()          # panels following the playing song per frame
         self._lock = threading.Lock()
         self._pool = ThreadPoolExecutor(max_workers=2, thread_name_prefix="frames")
         self._closed = False
@@ -70,15 +79,72 @@ class FrameCache(QObject):
         for t in spare[:max(0, len(spare) - KEEP)]:
             del self._done[t]
 
-    def prefetch(self, owner: str, track_ids, emb=None) -> None:
-        """Songs about to be shown (the next pieces of a walk): analysed now, so the panels showing
-        per-frame analyses have them when the song comes in. Only while such a panel shows a song."""
+    def follow(self, owner: str, on: bool) -> None:
+        """A panel shows the playing song's per-frame analysis (the Meters, while visible)."""
         with self._lock:
-            used = any(ids for who, ids in self._wanted.items() if who != owner)
-        ids = [int(t) for t in track_ids] if used else []
-        self.want(owner, ids)
-        for t in ids:
-            self.get(t, beat_seconds(emb, t))
+            (self._following.add if on else self._following.discard)(owner)
+
+    def at(self, track_id: int, t: float) -> FrameFeatures | None:
+        """A finished analysis covering song time `t`: the whole song's, else an excerpt's."""
+        with self._lock:
+            if track_id in self._done:
+                self._done.move_to_end(track_id)
+                return self._done[track_id]
+            for key, ff in reversed(self._parts.items()):
+                if key[0] == track_id and ff.covers(t):
+                    self._parts.move_to_end(key)
+                    return ff
+        return None
+
+    def pending_at(self, track_id: int, t: float) -> bool:
+        """An analysis that will cover song time `t` is under way."""
+        with self._lock:
+            return track_id in self._pending or any(
+                k[0] == track_id and k[1] - MARGIN / 2 <= t <= k[2] + MARGIN / 2 for k in self._parts_pending)
+
+    def prefetch(self, spans, emb=None) -> None:
+        """Pieces about to play ((track, start, end) in song seconds; a walk's current and next ones):
+        their excerpts analysed now, so a panel following the playing song has them when they come
+        in. Only while such a panel shows (nothing is done otherwise)."""
+        with self._lock:
+            if not self._following or self._closed:
+                return
+            todo = []
+            for tid, a, b in spans:
+                key = (int(tid), float(a), float(b))
+                covered = int(tid) in self._done or int(tid) in self._pending or any(
+                    k[0] == key[0] and k[1] <= key[1] and key[2] <= k[2]
+                    for k in (*self._parts, *self._parts_pending))
+                if not covered and key not in self._parts_failed:
+                    self._parts_pending.add(key)
+                    todo.append(key)
+        tracks = self.project.tracks() if todo else {}
+        for key in todo:
+            track = tracks.get(key[0])
+            if track is None:
+                with self._lock:
+                    self._parts_pending.discard(key)
+                continue
+            self._pool.submit(self._work_part, key, track.path, self.project.cfg,
+                              beat_seconds(emb, key[0]), self.project.store.frame_song(key[0]))
+
+    def _work_part(self, key: tuple, path: str, cfg, beat: float, song: dict) -> None:
+        try:
+            ff = analyse_file(path, cfg, float(np.clip(beat, 0.2, 2.0)), span=(key[1], key[2]), song=song)
+        except Exception as exc:  # noqa: BLE001 - the whole song is then asked for
+            with self._lock:
+                self._parts_pending.discard(key)
+                self._parts_failed.add(key)
+            if not self._closed:
+                self.failed.emit(key[0], f"{type(exc).__name__}: {exc}")
+            return
+        with self._lock:
+            self._parts_pending.discard(key)
+            self._parts[key] = ff
+            while len(self._parts) > KEEP_EXCERPTS:
+                self._parts.popitem(last=False)
+        if not self._closed:
+            self.ready.emit(key[0])
 
     def pending(self, track_id: int) -> bool:
         return track_id in self._pending

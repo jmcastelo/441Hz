@@ -435,8 +435,8 @@ in *several songs* mode it shows the reference song.
 The measures of the playing song at the playing instant, in the spirit of an amplifier's VU
 meters. They read the same per-frame analysis as Timelines, so they appear about a second after a
 song starts ("Analysing … frame by frame" meanwhile; a long song takes a few seconds). During a
-walk the songs of the next pieces are analysed while the current one plays, so the meters follow
-the walk without a pause. When paused they hold the values at the
+walk only the pieces are analysed (a fraction of a second each), the next ones while the current one
+plays, so the meters follow the walk without a pause. When paused they hold the values at the
 playhead, so clicking around in a paused song shows each moment.
 
 - **Levels**: the ten single measures (loudness, brightness, noisiness, rhythmic activity and

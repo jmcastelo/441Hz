@@ -120,13 +120,15 @@ class SongMeters:
         self.energy = self.notes = None
         self.register = np.full(frames.n_frames, np.nan, np.float32)
         if "notes" in frames.groups:
+            song = frames.song                      # the whole song's tops and level (an excerpt's too)
             db = frames["pitch"]
-            top = float(np.percentile(db, 99.5))
+            top = song.get("pitch_top", float(np.percentile(db, 99.5)))
             self.energy = np.clip((db - (top - PITCH_RANGE_DB)) / PITCH_RANGE_DB, 0, 1).astype(np.float32)
             n = np.sqrt(np.maximum(frames["notes"], 0))
-            self.notes = np.clip(n / max(float(np.percentile(n, 99.5)), 1e-9), 0, 1).astype(np.float32)
+            n_top = song.get("notes_top", float(np.percentile(n, 99.5)))
+            self.notes = np.clip(n / max(n_top, 1e-9), 0, 1).astype(np.float32)
             self.register = measure_values(frames, "register")[:, 0]
-            self._has_notes = has_notes(frames["notes"])
+            self._has_notes = has_notes(frames["notes"], song.get("notes_level"))
         self.coords = None
         if model is not None:
             x = np.nan_to_num(space_matrix(frames, model.measures))
@@ -134,7 +136,7 @@ class SongMeters:
 
     def _span(self, t: float, window: float) -> slice:
         rate, n = self.frames.frame_rate, self.frames.n_frames
-        end = int(np.clip(np.floor(t * rate) + 1, 1, n))
+        end = int(np.clip(np.floor((t - self.frames.start) * rate) + 1, 1, n))
         start = max(0, min(end - 1, end - int(round(window * rate))))
         return slice(start, end)
 

@@ -46,7 +46,7 @@ from .space_pool import SpacePool
 from .state import AppState
 
 LATENCY = BUFFER_FRAMES / SR
-PREFETCH = 2           # songs of the next pieces analysed ahead for the Meters and Timelines
+PREFETCH = 4           # pieces (the current one and the next) analysed ahead for the Meters
 PLAN_AHEAD = 20.0      # s: plan more when less than this is planned ahead of the walk
 PLAN_CHUNK = 30.0      # s planned at a time
 PREFETCH_MS = 250
@@ -838,28 +838,26 @@ class WalksPanel(QWidget):
         if piece is None:
             return
         k = piece.source_length / piece.length if piece.source_length else 1.0
+        position = piece.start + (t - piece.at) * k
+        if piece is not self._now_piece:
+            self._prefetch(piece)                  # before the Meters hear of it (asked already, usually)
         if self.state.current_track != piece.track_id:
-            self.state.set_current_track(piece.track_id)
-        self.state.set_position(piece.start + (t - piece.at) * k)
+            self.state.set_current_track(piece.track_id, position)
+        self.state.set_position(position)
         if piece is not self._now_piece:
             self._show_now(piece, plan)
 
-    def _prefetch(self) -> None:
-        """The songs of the next pieces analysed frame by frame while this one plays, so the Meters
-        and Timelines have them when they come in (an analysis takes a second or more)."""
+    def _prefetch(self, piece=None) -> None:
+        """The current and next pieces analysed frame by frame (just their spans: a fraction of a
+        second each), so the Meters have them when they come in. `piece`: the one starting now."""
         if self.walk is None:
-            self.state.frames.want("walk", [])
             return
         pieces = self.walk.plan.pieces
-        now = self._now_piece.track_id if self._now_piece is not None else -1
-        i = max(0, self._row_playing)
-        upcoming: list[int] = []
-        for p in pieces[i + 1:]:
-            if p.track_id != now and p.track_id not in upcoming:
-                upcoming.append(p.track_id)
-                if len(upcoming) == PREFETCH:
-                    break
-        self.state.frames.prefetch("walk", upcoming, self.state.embedding)
+        piece = piece or self._now_piece
+        i = bisect.bisect_right(self.walk.plan._starts, piece.at) - 1 if piece is not None else self._row_playing
+        i = max(0, i)
+        spans = [(p.track_id, p.start, p.start + (p.source_length or p.length)) for p in pieces[i:i + PREFETCH]]
+        self.state.frames.prefetch(spans, self.state.embedding)
 
     def _show_now(self, piece, plan) -> None:
         self._now_piece = piece
@@ -873,7 +871,6 @@ class WalksPanel(QWidget):
             self._mark_row(self._row_playing, False)
             self._row_playing = i
             self._mark_row(i, True)
-            self._prefetch()
             self._song_fit.update()                            # its name in bold may be wider
             self.state.set_walk(self._moments, i)
             self.strip.scrollToItem(self.strip.item(i, 0), QAbstractItemView.ScrollHint.PositionAtCenter)

@@ -90,8 +90,19 @@ def required_groups(measures: Iterable[str]) -> tuple[str, ...]:
     return tuple(sorted({MEASURES[m].source for m in measures} | {"rms"}))
 
 
+# What the measures from the notes take from the whole song when reading frames (`FrameFeatures.song`):
+# the level of notes (which rows have notes) and the value rows without notes take.
+_SONG_FILL = {"register": "register_fill", "pitch_spread": "spread_fill"}
+
+
 def measure_values(feats: TrackFeatures, name: str) -> np.ndarray:
     m = MEASURES[name]
+    song = getattr(feats, "song", None)            # per-frame analyses carry the song's values
+    if song and m.source == "notes":
+        kw = {"level": song.get("notes_level")}
+        if name in _SONG_FILL:
+            kw["fill"] = song.get(_SONG_FILL[name])
+        return m.transform(feats[m.source], **kw).astype(np.float32)
     return m.transform(feats[m.source]).astype(np.float32)
 
 

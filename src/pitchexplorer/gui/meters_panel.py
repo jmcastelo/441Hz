@@ -587,11 +587,13 @@ class MetersPanel(QWidget):
 
     def showEvent(self, event) -> None:  # noqa: N802
         super().showEvent(event)
+        self.state.frames.follow("meters", True)
         self._refresh()
 
     def hideEvent(self, event) -> None:  # noqa: N802
         super().hideEvent(event)
-        self.state.frames.want("meters", [])        # nothing shown: no song kept or prefetched for us
+        self.state.frames.follow("meters", False)   # nothing shown: no song kept or prefetched for us
+        self.state.frames.want("meters", [])
 
     # --- controls ---------------------------------------------------------------------
 
@@ -640,10 +642,14 @@ class MetersPanel(QWidget):
             self._set_lamp_note("")
             self._wake()
             return
-        key = (tid, emb.name if emb is not None else None)
+        # The whole song's analysis, or the excerpt a walk asked for that covers the playing moment.
+        pos = self.state.position
+        ff = frames.at(tid, pos)
+        if ff is None and not frames.pending_at(tid, pos):
+            ff = frames.get(tid, beat_seconds(emb, tid))
+        key = (tid, id(ff), emb.name if emb is not None else None)
         if self._meters is None or self._meters_key != key:
             self._meters = None
-            ff = frames.get(tid, beat_seconds(emb, tid))
             if ff is None:
                 err = frames.error(tid)
                 self.title.setText(f"Could not analyse {self.state.label(tid)}: {err}" if err else
@@ -686,6 +692,8 @@ class MetersPanel(QWidget):
             return
         dt = min(0.1, max(0.001, self._clock.restart() / 1000.0))
         pos = self.state.position
+        if self._meters is not None and not self._meters.frames.covers(pos):
+            self._refresh()                        # past an excerpt (a walk's next piece of the song)
         targets = self._targets(pos)
         meters = [(self.levels, targets[0]), (self.spectrum, targets[1]), (self.harmony, targets[2]),
                   (self.space, targets[3])]

@@ -17,17 +17,22 @@ class DecodeError(RuntimeError):
     pass
 
 
-def load_audio(path: str | Path, sample_rate: int) -> np.ndarray:
-    """Decode a file to a mono float32 signal at `sample_rate`."""
+def load_audio(path: str | Path, sample_rate: int, offset: float = 0.0,
+               duration: float | None = None) -> np.ndarray:
+    """Decode a file to a mono float32 signal at `sample_rate`; with `offset` and `duration` (seconds),
+    only that part (seeking, so a few seconds of a long song decode quickly)."""
     path = Path(path)
     if shutil.which("ffmpeg"):
-        return _load_ffmpeg(path, sample_rate)
-    return _load_soundfile(path, sample_rate)
+        return _load_ffmpeg(path, sample_rate, offset, duration)
+    return _load_soundfile(path, sample_rate, offset, duration)
 
 
-def _load_ffmpeg(path: Path, sample_rate: int) -> np.ndarray:
+def _load_ffmpeg(path: Path, sample_rate: int, offset: float = 0.0, duration: float | None = None
+                 ) -> np.ndarray:
+    part = (["-ss", f"{offset:.6f}"] if offset > 0 else []) + (["-t", f"{duration:.6f}"] if duration else [])
     cmd = [
         "ffmpeg", "-nostdin", "-v", "error",
+        *part,
         "-i", str(path),
         "-map", "0:a:0",          # first audio stream only (ignore cover art)
         "-ac", "1", "-ar", str(sample_rate),
@@ -43,12 +48,16 @@ def _load_ffmpeg(path: Path, sample_rate: int) -> np.ndarray:
     return signal.copy()
 
 
-def _load_soundfile(path: Path, sample_rate: int) -> np.ndarray:
+def _load_soundfile(path: Path, sample_rate: int, offset: float = 0.0, duration: float | None = None
+                    ) -> np.ndarray:
     import librosa
     import soundfile as sf
 
     try:
-        data, sr = sf.read(str(path), dtype="float32", always_2d=True)
+        rate = sf.info(str(path)).samplerate
+        start = int(round(offset * rate))
+        stop = start + int(round(duration * rate)) if duration else None
+        data, sr = sf.read(str(path), dtype="float32", always_2d=True, start=start, stop=stop)
     except Exception as exc:  # libsndfile raises various types
         raise DecodeError(str(exc)) from exc
     signal = data.mean(axis=1)

@@ -1917,33 +1917,83 @@ def test_walk_strip_song_column_fits_its_names():
     table.close()
 
 
-def test_frames_prefetched_for_a_walks_next_songs(monkeypatch):
+def test_frames_prefetched_for_a_walks_next_pieces(monkeypatch):
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     import time
     from types import SimpleNamespace
 
     from PySide6.QtWidgets import QApplication
 
+    from pitchexplorer.features.frames import FrameFeatures
     from pitchexplorer.gui import frames as frames_mod
 
     QApplication.instance() or QApplication([])
-    analysed = []
-    monkeypatch.setattr(frames_mod, "analyse_file", lambda path, cfg, beat: analysed.append(path) or path)
-    project = SimpleNamespace(cfg=None, tracks=lambda: {t: SimpleNamespace(path=f"song{t}") for t in range(5)})
+    asked = []
+
+    def fake(path, cfg, beat, span=None, song=None):
+        asked.append((path, span, song))
+        return FrameFeatures(frame_rate=10.0, start=span[0] - 2 if span else 0.0, span=span)
+
+    monkeypatch.setattr(frames_mod, "analyse_file", fake)
+    store = SimpleNamespace(frame_song=lambda t: {"tuning": 0.1 * t})
+    project = SimpleNamespace(cfg=None, store=store,
+                              tracks=lambda: {t: SimpleNamespace(path=f"song{t}") for t in range(5)})
     cache = frames_mod.FrameCache(project)
-    cache.prefetch("walk", [1, 2])                               # nobody shows a song: nothing analysed
-    time.sleep(0.2)
-    assert analysed == []
-    cache.want("meters", [0])                                    # the Meters show the playing song
-    cache.prefetch("walk", [1, 2])
-    for _ in range(50):
-        if {"song1", "song2"} <= set(analysed):
-            break
-        time.sleep(0.02)
-    assert {"song1", "song2"} <= set(analysed)
-    assert cache.get(2) == "song2"                                # ready when the walk gets there
-    cache.want("meters", [])
-    cache.prefetch("walk", [3])
-    time.sleep(0.2)
-    assert "song3" not in analysed
+
+    def wait(n):
+        for _ in range(100):
+            if len(asked) >= n:
+                break
+            time.sleep(0.01)
+        time.sleep(0.05)
+
+    cache.prefetch([(1, 10.0, 18.0)])                            # nobody follows the playing song
+    time.sleep(0.1)
+    assert asked == []
+    cache.follow("meters", True)
+    cache.prefetch([(1, 10.0, 18.0), (2, 30.0, 34.0)])
+    assert cache.pending_at(1, 12.0) or cache.at(1, 12.0) is not None
+    wait(2)
+    assert sorted((p, s) for p, s, _ in asked) == [("song1", (10.0, 18.0)), ("song2", (30.0, 34.0))]
+    assert dict((p, song) for p, _, song in asked)["song2"] == {"tuning": 0.2}   # the stored song values
+    assert cache.at(1, 12.0).span == (10.0, 18.0)                  # the excerpt covering the moment
+    assert cache.at(1, 40.0) is None and not cache.pending_at(1, 40.0)   # elsewhere: the whole song
+    cache.prefetch([(1, 11.0, 17.0)])                              # within one already there: not again
+    time.sleep(0.1)
+    assert len(asked) == 2
+    cache.follow("meters", False)
     cache.shutdown()
+
+
+def test_an_excerpt_reads_as_the_whole_song(tmp_path):
+    from pitchexplorer.analysis.meters import SongMeters
+    from pitchexplorer.audio import load_audio
+    from pitchexplorer.config import FeatureConfig
+    from pitchexplorer.embedding.measures import measure_values
+    from pitchexplorer.features.extract import extract_features
+    from pitchexplorer.features.frames import analyse_file
+    from pitchexplorer.features.store import FeatureStore
+
+    cfg = FeatureConfig()
+    path = tmp_path / "song.wav"
+    sf.write(path, tone_song([110, 247, 330, 165, 440], seconds_each=6, seed=3), SR)
+    feats = extract_features(load_audio(path, cfg.sample_rate), cfg)
+    store = FeatureStore(tmp_path / "data", cfg)
+    store.save(7, feats)
+    song = store.frame_song(7)
+    assert set(song) >= {"tuning", "notes_level", "register_fill", "pitch_top"}
+
+    whole = analyse_file(str(path), cfg, 0.5)
+    part = analyse_file(str(path), cfg, 0.5, span=(12.0, 18.0), song=song)
+    assert part.duration < 11 and part.covers(15.0) and not part.covers(25.0) and whole.covers(25.0)
+    k0 = int(round(part.start * whole.frame_rate))
+    rows = np.arange(int((12.0 - part.start) * whole.frame_rate), int((18.0 - part.start) * whole.frame_rate))
+    for name in ("mel", "rms", "notes", "centroid_std"):
+        assert np.allclose(part[name][rows], whole[name][k0 + rows], atol=1e-3), name
+    for name in ("register", "pitch_spread", "pitch", "bass"):
+        assert np.allclose(measure_values(part, name)[rows], measure_values(whole, name)[k0 + rows], atol=1e-3), name
+    a, b = SongMeters(whole), SongMeters(part)
+    for t in (12.5, 15.0, 17.5):
+        ra, rb = a.at(t), b.at(t)
+        assert np.allclose(ra.scalars, rb.scalars, atol=1e-3) and np.allclose(ra.notes, rb.notes, atol=1e-3)
+        assert ra.bass == rb.bass

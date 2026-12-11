@@ -140,10 +140,12 @@ class AppState(QObject):
             return self.focus
         return next((t for t in self.shown if t in emb), -1)
 
-    def set_current_track(self, track_id: int) -> None:
+    def set_current_track(self, track_id: int, position: float = 0.0) -> None:
+        """`position`: where in the song it plays from, already set when `currentTrackChanged` comes
+        (a walk's piece starts mid-song)."""
         if track_id != self.current_track:
             self.current_track = track_id
-            self.position = 0.0
+            self.position = position
             self.currentTrackChanged.emit(track_id)
 
     def set_position(self, seconds: float) -> None:

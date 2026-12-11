@@ -47,7 +47,8 @@ class FeatureConfig:
     # Bump when the extracted feature set changes, so old caches are never mixed in.
     # 2: within-segment standard deviation of the scalar measures.
     # 3: pitch over octaves (pitch, notes) and chroma folded from the notes (features/pitch.py).
-    version: int = 3
+    # 4: the song-wide values of the per-frame analysis stored (`frame_song`: tuning, level of notes…).
+    version: int = 4
 
     @property
     def key(self) -> str:

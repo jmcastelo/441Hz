@@ -30,7 +30,7 @@ import librosa
 import numpy as np
 
 from ..config import FeatureConfig
-from .pitch import pitch_groups
+from .pitch import estimate_tuning, pitch_groups, song_stats
 
 FEATURE_GROUPS = ("mel", "pitch", "notes", "chroma", "mfcc", "rms", "centroid", "flatness", "onset",
                   "rms_std", "centroid_std", "flatness_std", "onset_std")
@@ -44,6 +44,9 @@ class TrackFeatures:
     duration: float = 0.0        # track duration in seconds
     tempo: float = 0.0           # estimated tempo in BPM (0 if none)
     segmentation: str = "fixed"  # grid actually used
+    # The song-wide values its per-frame analysis depends on (`pitch.song_stats`), so an excerpt
+    # can be analysed frame by frame exactly as the whole song would be.
+    frame_song: dict = field(default_factory=dict)
 
     @property
     def n_segments(self) -> int:
@@ -104,9 +107,10 @@ _STD_SCALES = {
 }
 
 
-def frame_groups(signal: np.ndarray, cfg: FeatureConfig, fine_mels: int = 0
-                 ) -> tuple[dict[str, np.ndarray], np.ndarray]:
-    """Frame-level feature groups {name: (d, n_frames)} and the onset envelope.
+def frame_groups(signal: np.ndarray, cfg: FeatureConfig, fine_mels: int = 0, tuning: float | None = None
+                 ) -> tuple[dict[str, np.ndarray], np.ndarray, float]:
+    """Frame-level feature groups {name: (d, n_frames)}, the onset envelope and the tuning used
+    (`tuning`: the song's, for an excerpt; estimated otherwise).
 
     With `fine_mels`, also "mel_fine": a log-mel spectrum with that many bands, for display.
     """
@@ -129,7 +133,9 @@ def frame_groups(signal: np.ndarray, cfg: FeatureConfig, fine_mels: int = 0
         "centroid": librosa.feature.spectral_centroid(S=magnitude, sr=sr),
         "flatness": librosa.feature.spectral_flatness(S=magnitude),
     }
-    frames.update(pitch_groups(signal, sr, hop, power))
+    if tuning is None:
+        tuning = estimate_tuning(signal, sr, power)
+    frames.update(pitch_groups(signal, sr, hop, tuning=tuning))
     onset_env = librosa.onset.onset_strength(S=log_mel, sr=sr)
     frames["onset"] = onset_env[np.newaxis, :]
 
@@ -142,14 +148,14 @@ def frame_groups(signal: np.ndarray, cfg: FeatureConfig, fine_mels: int = 0
         if value.shape[1] < n_frames:
             value = np.pad(value, ((0, 0), (0, n_frames - value.shape[1])), mode="edge")
         frames[name] = value[:, :n_frames]
-    return frames, onset_env[:n_frames]
+    return frames, onset_env[:n_frames], tuning
 
 
 def extract_features(signal: np.ndarray, cfg: FeatureConfig) -> TrackFeatures:
     sr, hop = cfg.sample_rate, cfg.hop_length
     frame_rate = sr / hop
     duration = len(signal) / sr
-    frames, onset_env = frame_groups(signal, cfg)
+    frames, onset_env, tuning = frame_groups(signal, cfg)
     n_frames = frames["mel"].shape[1]
 
     tempo, beat_frames = 0.0, None
@@ -172,4 +178,5 @@ def extract_features(signal: np.ndarray, cfg: FeatureConfig) -> TrackFeatures:
         duration=duration,
         tempo=tempo if grid == "beats" else 0.0,
         segmentation=grid,
+        frame_song=song_stats(frames["notes"].T, frames["pitch"].T, tuning),
     )

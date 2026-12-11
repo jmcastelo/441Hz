@@ -375,8 +375,19 @@ so every measure has the same units. The variation measures (`*_var`, a spread *
 become a rolling standard deviation over a window of the song's median beat length. A space's
 fitted model (scaler, weights, PCA) then places every frame in the space, so components are
 available per frame too: averaged back over each beat, they match the stored per-beat coordinates
-(correlation above 0.97 on test songs). States and novelty stay per beat. About a second per song;
-the last six songs are kept in memory, nothing is stored.
+(correlation above 0.97 on test songs). States and novelty stay per beat. One to three seconds per
+song; the last six songs are kept in memory, nothing is stored.
+
+**Excerpts.** A walk plays pieces of songs, so the Meters need only those pieces: each is decoded
+on its own (ffmpeg seeks to it) and analysed with 2 s of audio on each side, so the transforms'
+windows (the VQT's longest filters reach about 0.8 s) do not see the cut. A few things are song-wide,
+though: the tuning, the level of notes that decides which frames have notes (2 % of the song's 90th
+percentile), the register and spread that frames without notes take (the song's medians) and the
+tops the pitch meter is scaled to. The beat analysis computes them on the song's frames and stores
+them with its features (`frame_song`, feature version 4), and an excerpt uses them, so its frames read
+exactly as the whole song's would: identical spectra and loudness, the same notes, register and bass.
+A 16-beat piece of a 9-minute song takes 0.2 s instead of 2.7 s. The Walks panel asks for the
+current piece and the next three while the Meters show; the last 32 excerpts are kept.
 
 **Timelines of several songs** (`analysis/timeline.py`). Each song's values are drawn against a
 common axis: seconds, the percentage of the song, or the reference song's time. For the last, the
@@ -762,7 +773,8 @@ predicted but waited minutes in some songs, whatever the walk's pieces.
   and listed in the track's `guessed` column; the files are never written to.
 - **Features** (`features/store.py`): one compressed NumPy file per song, under a folder named
   after a hash of all extraction parameters (`config.py`). Changing a parameter therefore starts a
-  separate cache instead of mixing incompatible features.
+  separate cache instead of mixing incompatible features. Each file also keeps the song-wide values
+  its per-frame analysis depends on (`frame_song`, see Excerpts in §12), for walks.
 - **Spaces** (`embeddings/<config>/s<selection id>/`): for each space the coordinates, times, silence, states and UMAP of
   every segment (`.npz`), the fitted model (`.model.pkl`) and a description with the settings and
   a signature of the songs it was fitted on (`.json`). When the selection's analysed songs

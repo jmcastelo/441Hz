@@ -39,10 +39,19 @@ class FeatureStore:
             times=feats.times,
             durations=feats.durations,
             meta=np.array(json.dumps({"duration": feats.duration, "tempo": feats.tempo,
-                                      "segmentation": feats.segmentation})),
+                                      "segmentation": feats.segmentation,
+                                      "frame_song": feats.frame_song})),
             **{f"g_{name}": value for name, value in feats.groups.items()},
         )
         tmp.replace(path)  # atomic: a crash never leaves a half-written file
+
+    def frame_song(self, track_id: int) -> dict:
+        """The song-wide values its per-frame analysis depends on ({} if not stored)."""
+        try:
+            with np.load(self.path(track_id)) as data:
+                return dict(json.loads(str(data["meta"])).get("frame_song", {}))
+        except (OSError, KeyError, ValueError):
+            return {}
 
     def load(self, track_id: int, groups: tuple[str, ...] | None = None) -> TrackFeatures:
         with np.load(self.path(track_id)) as data:
