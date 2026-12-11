@@ -1427,6 +1427,73 @@ def test_walk_keeping(project):
     assert dataclasses.asdict(o) == data["options"]
 
 
+def test_walk_steering(project, monkeypatch):
+    """Journeys reach their goals in order and end there; routes are never worse at their worst
+    junction than going straight; the anchor keeps a walk nearer; steered walks keep the rules."""
+    import dataclasses
+
+    from pitchexplorer import walk as W
+    from pitchexplorer.walk import ARRIVAL_BEATS, Walker, WalkOptions, rows_near, song_rows
+
+    emb = project.load_embedding("all")
+    ids = ids_by_label(project, emb)
+    walker = Walker(emb, project.tracks())
+    low = emb.rows(ids["low"])
+    o = WalkOptions(pieces="adaptive", min_piece=2, max_piece=4, variety=1, no_repeat=1)
+
+    def rows_of(plan):
+        rows = [r for p in plan.pieces for r in range(p.row, p.row + p.beats)]
+        assert len(rows) == len(set(rows))
+        return rows
+
+    # To a song: it arrives there, plays a little of it and ends.
+    w = walker.start(low.start + 2, o, goals=[song_rows(emb, ids["high"])])
+    w.more(600.0)
+    ps = w.plan.pieces
+    assert w.journey and w.reached == 1 and w.ended and not w.goals
+    assert ps[-1].track_id == ids["high"] and ps[-1].beats <= ARRIVAL_BEATS
+    assert all(p.track_id != ids["high"] for p in ps[:-1])
+    rows_of(w.plan)
+    # The route is never worse at its worst junction than the straight jump.
+    worst = max(p.distance for p in ps[1:])
+    monkeypatch.setattr(W, "MAX_HOPS", 0)
+    straight = walker.start(low.start + 2, o, goals=[song_rows(emb, ids["high"])])
+    straight.more(600.0)
+    monkeypatch.undo()
+    assert len(straight.plan.pieces) == 2 and worst <= max(p.distance for p in straight.plan.pieces[1:]) + W.HOP_COST
+    # Through a waypoint, then a song: within a few beats of the waypoint, then there.
+    mixed = emb.rows(ids["mixed"])
+    way = (mixed.start + mixed.stop) // 2
+    w = walker.start(low.start + 2, o, goals=[rows_near(emb, way), song_rows(emb, ids["high"])])
+    w.more(600.0)
+    ps = w.plan.pieces
+    assert w.reached == 2 and ps[-1].track_id == ids["high"]
+    near = set(rows_near(emb, way).tolist())
+    assert any(p.row in near for p in ps) and abs(min(abs(p.row - way) for p in ps if p.row in near)) <= W.WAYPOINT_BEATS
+    # A re-roll keeps the journey going to the goals not reached yet.
+    i = next(k for k, p in enumerate(ps) if p.row in near)
+    r = walker.resume(ps[:i], o, avoid=[ps[i].row], goals=[rows_near(emb, way), song_rows(emb, ids["high"])])
+    r.more(600.0)
+    assert r.ended and r.plan.pieces[-1].track_id == ids["high"] and r.reached + r.missed == 2
+    # Resumed after its arrival, a journey stays ended.
+    assert walker.resume(ps, o, goals=[rows_near(emb, way), song_rows(emb, ids["high"])]).ended
+
+    # The anchor (to "low"): more of the walk in "low" and its copy than without.
+    o = WalkOptions(pieces="fixed", every=2, look_back=1, variety=3, seed=3, no_repeat=1)
+    def share_low(options):
+        w = walker.start(low.start, options, anchor=song_rows(emb, ids["low"]))
+        w.more(40.0)
+        rows_of(w.plan)
+        beats = [(p.track_id in (ids["low"], ids["low_copy"])) * p.beats for p in w.plan.pieces]
+        return sum(beats) / sum(p.beats for p in w.plan.pieces)
+    assert share_low(dataclasses.replace(o, anchor=1.0)) >= share_low(o)
+    # Momentum: the walk keeps the rules.
+    w = walker.start(low.start, dataclasses.replace(o, momentum=1.0))
+    w.more(30.0)
+    assert len(w.plan.pieces) > 5
+    rows_of(w.plan)
+
+
 def test_stretch(project):
     """Stretching keeps the pitch and gives exact lengths; the shadow's Stretch fit fills every block
     with one passage; stretched walks keep a common beat."""

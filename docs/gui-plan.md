@@ -1078,9 +1078,55 @@ DJ 90 s):
   recipe and playlist saved, the recipe loaded back (same pieces, the panel's options restored,
   ends at its end), and a re-roll of the loaded walk planning on.
 
-Momentum, anchor and journeys come last: they steer a walk that must first sound right; each is
-small once steps 1–4 exist. Compatibility from other spaces (key, tempo, loudness) stays under
-"later".
+**Step 6 as built** (a spike on the user's library first, "all" space, 16 dimensions: best
+junction ≈ 0.94, a cut's typical candidate ≈ 1.5; a random beat is about 1.55 from the nearest beat
+of any song, so distance to a goal song barely guides a journey):
+- **Momentum** and **Anchor** (`WalkOptions.momentum`, `anchor`, 0–1). Each adds a cost between 0
+  and its strength, times the cut's median candidate score, to every candidate before the cut and
+  the jump are chosen. The junction shown stays the plain one.
+  - Momentum: the angle between the walk's heading (the previous piece's mean place → the playing
+    piece's) and the candidate's next four beats.
+  - Anchor: the distance from those beats to the anchor's beats (up to 256 kept), over a typical
+    beat's distance.
+  - Drift from *Here Comes Your Man*, 90 s, 3 seeds: anchor 100 % brings the median distance to the
+    start song from 1.14 to 0.86 (junctions 1.09 → 1.08). Momentum 100 % takes net travel from 1.40
+    to 1.74 (junctions 1.09 → 1.23).
+- **Journeys** (`goals`: sets of beats, `song_rows` or `rows_near` a waypoint, ±16 beats):
+  - a beam search (8 routes, 4 songs each, up to 4 songs between two goals) tries at each step a
+    jump straight into the goal, scored exactly over all its beats (`Walker.jumps_into`), and also
+    jumps to other songs;
+  - the jump into a goal may wait in the song for its best moment (up to the carry-on windows), as
+    a DJ would;
+  - a route costs its worst junction plus 0.05 per jump; variety picks among the best routes;
+  - with no route, the goal is given up and counted;
+  - after the last goal, 32 beats of it, then the end;
+  - re-roll and remove keep the goals not yet reached.
+
+  From *Here Comes Your Man*:
+
+  | To | Straight | Routed |
+  |---|---|---|
+  | *Bohemian Rhapsody* | 1.71 | 1.42 (one bridge) |
+  | *Tiger Rag* | 2.69 | 2.31 |
+  | *Slippery People* | 1.58 | — (straight is best) |
+
+  Routing takes 0.2–0.8 s.
+- **Panel**: a steering row with Momentum, Anchor (to the starting song, the focused song, a sound
+  state or the waypoints), Journey (Off, To the focused song, Through the waypoints, Waypoints then
+  the focused song), the waypoint count and Clear. A journey ignores the walk's length and is
+  planned whole, so the strip shows its route. The status line counts the goals reached and given
+  up. Presets leave momentum and anchor as they are.
+- **Waypoints**: Ctrl+Shift+click in a 3D view (the beat clicked or the nearest one drawn) adds one
+  (`AppState.waypoints`, `waypointsChanged`). Every view marks them as yellow diamonds, joined in
+  order by a faint line, under its Walk switch.
+- Off-screen smoke:
+  - a journey to the focused song arrives, ends and is over at its end;
+  - a re-rolled journey still arrives;
+  - three waypoints (one by Ctrl+Shift+click, which starts no walk) are drawn; a journey through
+    them reaches all three; Clear clears them, and a journey with none says so;
+  - anchor to a sound state and momentum: options set, the preset kept, an anchored walk plays.
+
+Compatibility from other spaces (key, tempo, loudness) stays under "later".
 
 ## Open
 

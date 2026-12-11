@@ -208,8 +208,9 @@ class SpaceView(QWidget):
         self.follow.setToolTip("Keep the camera centred on the playhead while playing")
         self.walk_check = QCheckBox("Walk", checked=settings.value("walk", True) in (True, "true"))
         self.walk_check.setToolTip("Draw the walk (Walks panel) as it plays: each piece in its song's colour, "
-                                   "a dot where it starts, thin links for its jumps. Ctrl+click a beat (or "
-                                   "near one) to start a walk there")
+                                   "a dot where it starts, thin links for its jumps; and the waypoints "
+                                   "(diamonds). Ctrl+click a beat (or near one) to start a walk there; "
+                                   "Ctrl+Shift+click to add a waypoint for journeys")
         self.walk_check.toggled.connect(self._on_walk_check)
         for w in (self.cloud_check, self.cloud_size, self.cloud_from, self.hide_silence, self.similar_check,
                   self.follow, self.walk_check):
@@ -307,6 +308,17 @@ class SpaceView(QWidget):
                                      edge_color="#000000", aa=True, render_queue=3045))
         self.walk_line.visible = self.walk_links.visible = self.walk_dots.visible = False
         self.scene.add(self.walk_links, self.walk_line, self.walk_dots)
+        # Waypoints (Ctrl+Shift+click): diamonds, joined in order by a faint line.
+        self.waypoint_marks = gfx.Points(
+            gfx.Geometry(positions=np.zeros((1, 3), np.float32)),
+            gfx.PointsMarkerMaterial(marker="diamond", size=15, color="#ffd400", edge_width=2,
+                                     edge_color="#000000", aa=True, render_queue=3068))
+        self.waypoint_line = gfx.Line(
+            gfx.Geometry(positions=np.zeros((2, 3), np.float32)),
+            gfx.LineMaterial(thickness=1.5, color=(1.0, 0.83, 0.0, 0.5), alpha_mode="blend", aa=True,
+                             depth_write=False, render_queue=3066))
+        self.waypoint_marks.visible = self.waypoint_line.visible = False
+        self.scene.add(self.waypoint_line, self.waypoint_marks)
 
         # State map: nodes, links and a ring around the playing state.
         self.state_nodes = gfx.Points(
@@ -352,6 +364,7 @@ class SpaceView(QWidget):
         state.decksChanged.connect(self._on_decks)
         state.shadowChanged.connect(self._on_shadow)
         state.walkChanged.connect(self._on_walk)
+        state.waypointsChanged.connect(self._on_waypoints)
 
     # --- rendering --------------------------------------------------------------------
 
@@ -691,9 +704,12 @@ class SpaceView(QWidget):
             self._down = None
             if dx * dx + dy * dy <= CLICK_SLOP ** 2:
                 hit = self._pick(event)
-                if "Control" in getattr(event, "modifiers", ()):
+                mods = getattr(event, "modifiers", ())
+                if "Control" in mods:
                     hit = hit or self._nearest_on_screen(event.x, event.y)
-                    if hit is not None:
+                    if hit is not None and "Shift" in mods:
+                        self.state.add_waypoint(hit[0], hit[1])
+                    elif hit is not None:
                         self.state.request_walk(hit[0], hit[1])
                 elif hit is not None and "Shift" in getattr(event, "modifiers", ()):
                     from ..audition import DeckSpec
@@ -714,7 +730,7 @@ class SpaceView(QWidget):
                 QToolTip.showText(QCursor.pos(), f"{self.state.label(tid)}\n{_fmt_time(t)} · "
                                   f"{self._describe_row(row)}\n{where}\n"
                                   "(click to play; Shift+click: to an Audition deck; Ctrl+click: "
-                                  "start a walk here)", self.canvas)
+                                  "start a walk here; Ctrl+Shift+click: a waypoint)", self.canvas)
 
     # --- scene building ---------------------------------------------------------------
 
@@ -774,6 +790,7 @@ class SpaceView(QWidget):
         self._shadow_key = None
         self._update_shadow()
         self._update_walk()
+        self._update_waypoints()
         self._update_state_map()
 
     def _on_shown(self, _ids) -> None:
@@ -1157,8 +1174,31 @@ class SpaceView(QWidget):
         self._update_walk()
         self._redraw()
 
+    def _on_waypoints(self) -> None:
+        self._update_waypoints()
+        self._redraw()
+
+    def _update_waypoints(self) -> None:
+        """Mark the waypoints of this view's space (with the walk drawn)."""
+        emb, xyz = self.emb, self._xyz
+        pts = []
+        if emb is not None and xyz is not None and self.walk_check.isChecked():
+            for tid, t in self.state.waypoints:
+                if tid in emb:
+                    p = xyz[emb.segment_at(tid, t)]
+                    if np.isfinite(p).all():
+                        pts.append(p)
+        if pts:
+            pts = np.array(pts, np.float32)
+            self.waypoint_marks.geometry = gfx.Geometry(positions=pts)
+            if len(pts) > 1:
+                self.waypoint_line.geometry = gfx.Geometry(positions=pts)
+        self.waypoint_marks.visible = bool(len(pts))
+        self.waypoint_line.visible = len(pts) > 1
+
     def _on_walk_check(self, on: bool) -> None:
         self._settings().setValue("walk", on)
+        self._update_waypoints()
         self._on_walk()
 
     def _update_walk(self) -> None:

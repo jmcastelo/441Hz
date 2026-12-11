@@ -31,6 +31,7 @@ class AppState(QObject):
     soundStarted = Signal(str)             # a sound source started ("player", "board", "walk"): the others pause
     walkChanged = Signal()                 # the walk drawn in the 3D views (walk, walk_index) changed
     walkRequested = Signal(int, float)     # (track_id, seconds): start a walk from this moment
+    waypointsChanged = Signal()            # the walk's waypoints (Ctrl+Shift+click in a 3D view) changed
     shadowChanged = Signal(object)         # (track_id, seconds) the shadow voice plays now, or None
     newSelectionRequested = Signal()       # make a hand-made selection of the checked songs (asks for a name)
     libraryChanged = Signal()              # a job changed the library (songs, tags, analyses): reload
@@ -50,6 +51,7 @@ class AppState(QObject):
         self.shadow: tuple[int, float] | None = None
         self.walk: list[tuple[int, float, float]] = []   # the walk's pieces: (track_id, start, end) in song time
         self.walk_index = -1                              # the piece playing (those before it have played)
+        self.waypoints: list[tuple[int, float]] = []      # (track_id, seconds): journeys go through them
         self._colors: dict[int, QColor] = {}
         self._spaces: dict[str, Embedding] = {}
         self._models: dict[str, object] = {}
@@ -180,6 +182,15 @@ class AppState(QObject):
 
     def request_walk(self, track_id: int, seconds: float) -> None:
         self.walkRequested.emit(int(track_id), float(seconds))
+
+    def add_waypoint(self, track_id: int, seconds: float) -> None:
+        self.waypoints = self.waypoints + [(int(track_id), float(seconds))]
+        self.waypointsChanged.emit()
+
+    def clear_waypoints(self) -> None:
+        if self.waypoints:
+            self.waypoints = []
+            self.waypointsChanged.emit()
 
     def set_markers(self, markers: tuple[int, list[int]] | None) -> None:
         """Passages to point out in the views: a source row and the rows that sound like it."""
