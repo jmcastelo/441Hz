@@ -1,6 +1,6 @@
 # 441Hz
 
-*Music explorer* — one hertz above concert pitch.
+*A slightly sharp music explorer* — one hertz above concert pitch.
 
 Explore how the songs of your music library sound. 441Hz analyses every song, places
 every beat in a sound space shared by the whole library, and lets you:

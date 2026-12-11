@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "441hz"
 version = "0.1.0"
-description = "441Hz, a music explorer: how the songs of a library sound, in shared spaces to look at, listen to and walk through."
+description = "441Hz, a slightly sharp music explorer: how the songs of a library sound, in shared spaces to look at, listen to and walk through."
 readme = "README.md"
 license = "GPL-3.0-or-later"
 requires-python = ">=3.11"
