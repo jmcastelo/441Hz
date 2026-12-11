@@ -1707,3 +1707,36 @@ def test_flow_layout_keeps_groups_together():
     sep = flow._separators[1]
     assert a[-1].geometry().right() < sep.geometry().center().x() < b[0].x()    # a line between them
     assert flow.heightForWidth(2000) < flow.heightForWidth(widest + 20)
+
+
+def test_suggest_states_for_a_space_not_fitted_yet(project):
+    import time
+
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtWidgets import QApplication
+
+    from pitchexplorer.gui.dialogs import FitDialog
+    from pitchexplorer.gui.jobs import JobRunner
+
+    # The preview is the space a fit makes, without saving it.
+    saved = project.load_embedding("all")
+    _, emb = project.preview_space(STANDARD_SPACES["all"], n_components=8, per_track=100)
+    assert np.allclose(emb.coords, saved.coords, atol=1e-4) and emb.states is None
+
+    app = QApplication.instance() or QApplication([])
+    runner = JobRunner(project)
+    dialog = FitDialog(project, runner, name="all")
+    dialog.components.setValue(8)
+    assert dialog._saved_matches(dialog.spec())                 # the saved space is used as it is
+    dialog.name.setCurrentText("all renamed")                    # a new name: no file yet
+    assert not dialog._saved_matches(dialog.spec())
+    dialog.suggest.click()
+    assert not dialog.suggest.isEnabled()
+    t0 = time.time()
+    while (runner.busy or not dialog.suggest.isEnabled()) and time.time() - t0 < 120:
+        app.processEvents()
+        time.sleep(0.01)
+    assert dialog.suggest.isEnabled()
+    assert dialog.suggestion.text().startswith(("lowest BIC", "not enough")), dialog.suggestion.text()
+    assert "all renamed" not in project.embeddings()             # nothing saved
+    runner.shutdown()

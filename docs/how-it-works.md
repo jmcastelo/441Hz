@@ -320,7 +320,9 @@ but beat-to-beat noise makes timelines flicker between neighbouring states.
 shape and orientation), fitted by expectation–maximisation on a sample of up to 200 000 segments.
 Each segment gets the most probable state and that probability, the **confidence**.
 **Suggest…** fits mixtures of 8 to 128 states on 30 000 segments and proposes the size with the
-lowest BIC (Bayesian information criterion: fit quality penalised by the number of parameters).
+lowest BIC (Bayesian information criterion: fit quality penalised by the number of parameters),
+on the space as the dialog sets it: the saved one if it matches, else one built for the purpose
+(`Project.preview_space`: the fit's model and coordinates, nothing saved).
 
 **Sticky hidden Markov model.** Music stays in a sound for a while, so the state of a beat depends
 on its neighbours. The model:

@@ -890,7 +890,7 @@ board and a walk never play together, and Space pauses whichever plays.
 | Measures | Which aspects of the sound count. Vector measures: spectral shape, harmony, pitch, bass, timbre. Dynamics and texture: the eight single measures (one shared weight). Register of the notes: register and pitch spread (one shared weight). |
 | Components | How many components to keep (default 16). More keeps finer detail; the 3D view shows three at a time anyway. |
 | State model | **k-means**: fast. **Gaussian mixture**: softer, and gives each moment a confidence. **Hidden Markov model**: like the Gaussian mixture, but a moment tends to stay in the same state as the previous one, so state timelines are smoother and less flickery. |
-| Number of states | Size of the sound vocabulary (default 64; not reduced for small selections, unlike automatic fits). **Suggest…** (for a space that exists already) compares several sizes with Gaussian mixtures and proposes one. |
+| Number of states | Size of the sound vocabulary (default 64; not reduced for small selections, unlike automatic fits). **Suggest…** compares several sizes with Gaussian mixtures and proposes one, for the space as set in the dialog: the saved space if its measures, components and silence match, otherwise the space is built first in the background (a new name, or changed settings), without saving it. |
 | Stay probability | Hidden Markov model only (default 0.9): how strongly states persist from beat to beat. Higher = longer, steadier states. |
 | UMAP | Also compute a 3D UMAP view (slower; for display only). |
 | Silence below | Loudness below which a segment counts as silence (default −50 dB). |

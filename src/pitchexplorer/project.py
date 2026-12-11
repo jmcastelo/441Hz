@@ -170,12 +170,8 @@ class Project:
         """
         measures = check(measures)
         progress = _prefixed(progress, f"[{name}] ")
-        ids = self.selection_ids(sel)
-        if not ids:
-            raise ValueError("this selection has no analysed songs")
-        model = fit_model(self.store, ids, measures, n_components=n_components, per_track=per_track,
-                          silence_db=silence_db, progress=progress)
-        emb = embed_tracks(model, self.store, ids, name, silence_db=silence_db, progress=progress)
+        model, emb = self.preview_space(measures, n_components=n_components, silence_db=silence_db,
+                                        per_track=per_track, sel=sel, name=name, progress=progress)
         used_states = n_states
         if cap_states and n_states > 0:
             audible = int((~emb.silent).sum())
@@ -205,6 +201,18 @@ class Project:
                          "cap_states": cap_states},
         })
         return emb
+
+    def preview_space(self, measures: Sequence[str], n_components: int = 16,
+                      silence_db: float = DEFAULT_SILENCE_DB, per_track: int = 300, sel: int = ALL_MUSIC,
+                      name: str = "preview", progress: Progress | None = None) -> tuple:
+        """A space as `fit` would make it, without states, UMAP or saving: (model, embedding). For
+        looking at a space before fitting it (e.g. how many states suit it)."""
+        ids = self.selection_ids(sel)
+        if not ids:
+            raise ValueError("this selection has no analysed songs")
+        model = fit_model(self.store, ids, check(measures), n_components=n_components, per_track=per_track,
+                          silence_db=silence_db, progress=progress)
+        return model, embed_tracks(model, self.store, ids, name, silence_db=silence_db, progress=progress)
 
     def standard_spaces(self, sel: int = ALL_MUSIC) -> list[str]:
         """The standard spaces a selection gets automatically ('all' only, or all six)."""

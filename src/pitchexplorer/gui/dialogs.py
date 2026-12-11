@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from PySide6.QtCore import Qt
+from shiboken6 import isValid
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QDoubleSpinBox, QFileDialog,
                                QFormLayout, QGridLayout, QGroupBox, QHBoxLayout, QLabel, QLineEdit, QListWidget,
                                QListWidgetItem, QMessageBox, QPushButton, QSpinBox, QStackedWidget,
@@ -125,8 +126,9 @@ class FitDialog(QDialog):
         self.state_model.addItem("Hidden Markov model (smooth timelines)", "hmm")
         self.n_states = QSpinBox(minimum=2, maximum=512, value=64)
         self.suggest = QPushButton("Suggest…")
-        self.suggest.setToolTip("Compare Gaussian mixtures of several sizes on this space (BIC); "
-                                "the space must already exist")
+        self.suggest.setToolTip("Compare Gaussian mixtures of several sizes on this space (BIC), as "
+                                "set above: the saved space if it matches, else the space is built "
+                                "first (without saving it)")
         self.suggest.clicked.connect(self._suggest)
         self.suggestion = QLabel()
         self.suggestion.setStyleSheet("color: gray;")
@@ -172,6 +174,8 @@ class FitDialog(QDialog):
 
     def _load(self, name: str) -> None:
         """Fill the form from a saved space, or from the standard definition."""
+        self.suggestion.clear()
+        self.suggestion.setToolTip("")
         info = self.project.space_info(name, self.sel)
         measures = info.get("measures") or STANDARD_SPACES.get(name)
         if measures is None:
@@ -186,30 +190,69 @@ class FitDialog(QDialog):
         self.p_stay.setEnabled(self.state_model.currentData() == "hmm")
         self.umap.setChecked(settings.get("umap", False))
         self.silence.setValue(settings.get("silence_db", DEFAULT_SILENCE_DB))
-        self.suggest.setEnabled(name in self.project.embeddings(self.sel))
-        self.suggestion.clear()
+
+    def _saved_matches(self, spec: dict) -> bool:
+        """Whether the saved space of this name is the one the form describes (same measures,
+        components and silence), so its coordinates can be used as they are."""
+        if spec["name"] not in self.project.embeddings(self.sel):
+            return False
+        info = self.project.space_info(spec["name"], self.sel)
+        settings = info.get("settings", {})
+        return (sorted(info.get("measures") or []) == sorted(spec["measures"])
+                and settings.get("n_components", 16) == spec["n_components"]
+                and settings.get("silence_db", DEFAULT_SILENCE_DB) == spec["silence_db"])
 
     def _suggest(self) -> None:
-        name = self.name.currentText()
+        spec = self.spec()
+        if not spec["measures"]:
+            QMessageBox.warning(self, "Fit a space", "Tick at least one measure.")
+            return
+        name, sel = spec["name"] or "new space", self.sel
+        saved = self._saved_matches(spec)
         self.suggest.setEnabled(False)
-        self.suggestion.setText("computing…")
-
-        sel = self.sel
+        self.suggestion.setText("computing…" if saved else "building the space, then computing…")
 
         def job(project, progress):
-            return suggest_n_states(project.load_embedding(name, sel), progress=progress)
+            if saved:
+                emb = project.load_embedding(name, sel)
+            else:
+                _, emb = project.preview_space(spec["measures"], n_components=spec["n_components"],
+                                               silence_db=spec["silence_db"], sel=sel, name=name,
+                                               progress=progress)
+            return suggest_n_states(emb, progress=progress)
+
+        title = f"Suggesting states for '{name}'"
+
+        def ended(text: str) -> bool:
+            """The button back and the outcome shown; False if the dialog has gone meanwhile."""
+            self.runner.failed.disconnect(failed)
+            self.runner.cancelled.disconnect(cancelled)
+            if not isValid(self.suggestion):
+                return False
+            self.suggest.setEnabled(True)
+            self.suggestion.setText(text)
+            return True
+
+        def failed(t: str, error: str) -> None:
+            if t == title and ended("failed"):
+                self.suggestion.setToolTip(error)
+
+        def cancelled(t: str) -> None:
+            if t == title:
+                ended("cancelled")
 
         def done(scores):
-            self.suggest.setEnabled(True)
             if not scores:
-                self.suggestion.setText("not enough segments")
+                ended("not enough segments")
                 return
             best = min(scores, key=lambda s: s[1])[0]
-            self.suggestion.setText(f"lowest BIC at {best} states")
-            self.suggestion.setToolTip("\n".join(f"{n:>4} states: BIC {b:,.0f}" for n, b in scores))
-            self.n_states.setValue(best)
+            if ended(f"lowest BIC at {best} states"):
+                self.suggestion.setToolTip("\n".join(f"{n:>4} states: BIC {b:,.0f}" for n, b in scores))
+                self.n_states.setValue(best)
 
-        self.runner.submit(f"Suggesting states for '{name}'", job, done)
+        self.runner.failed.connect(failed)
+        self.runner.cancelled.connect(cancelled)
+        self.runner.submit(title, job, done)
 
     def _accept(self) -> None:
         if not self.spec()["measures"]:
