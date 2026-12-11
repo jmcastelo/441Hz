@@ -1681,3 +1681,29 @@ def test_style_fits_controls_and_wraps_tooltips():
     assert label.wordWrap() and label.width() <= TIP_CHARS * label.fontMetrics().averageCharWidth() + 30
     QToolTip.hideText()
     w.close()
+
+
+def test_flow_layout_keeps_groups_together():
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtCore import QRect
+    from PySide6.QtWidgets import QApplication, QPushButton, QWidget
+
+    from pitchexplorer.gui.flow_layout import FlowLayout
+
+    app = QApplication.instance() or QApplication([])
+    holder = QWidget()
+    flow = FlowLayout(holder)
+    a = [QPushButton(f"First {i}") for i in range(3)]
+    b = [QPushButton(f"Second {i}") for i in range(3)]
+    flow.add_group(a)
+    flow.add_group(b)
+    widest = max(sum(w.sizeHint().width() for w in g) + 2 * flow.spacing() for g in (a, b))
+    for width, together in ((2000, True), (widest + 20, False)):
+        flow.setGeometry(QRect(0, 0, width, 200))
+        app.processEvents()
+        assert len({w.y() for w in a}) == 1 and len({w.y() for w in b}) == 1     # each group on one line
+        assert (a[0].y() == b[0].y()) == together                               # side by side when they fit
+    flow.setGeometry(QRect(0, 0, 2000, 200))
+    sep = flow._separators[1]
+    assert a[-1].geometry().right() < sep.geometry().center().x() < b[0].x()    # a line between them
+    assert flow.heightForWidth(2000) < flow.heightForWidth(widest + 20)

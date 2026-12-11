@@ -229,25 +229,24 @@ class ShadowPanel(QWidget):
         self.every_pair = pair("Every:", self.every)
         self.min_pair, self.max_pair = pair("Min:", self.min_block), pair("Max:", self.max_block)
         self.join_pair = pair("Join:", self.join)
-        rows = [
-            [self.on_button, pair("Preset:", self.preset), pair("Space:", self.space), pair("Songs:", self.pool),
-             self.exclude_artist],
-            [pair("Blocks:", self.blocks), self.every_pair, self.min_pair, self.max_pair, pair("Fit:", self.fit),
-             crossfade],
-            [pair("Look back:", self.look_back), self.join_pair, pair("Variety:", self.variety), seed,
-             pair("No repeats:", self.no_repeat), pair("Longest run:", self.max_run)],
+        groups = [                          # each kept together on a line when it fits
+            [self.on_button, pair("Preset:", self.preset)],
+            [pair("Space:", self.space), pair("Songs:", self.pool), self.exclude_artist],
+            [pair("Blocks:", self.blocks), self.every_pair, self.min_pair, self.max_pair],
+            [pair("Fit:", self.fit), crossfade],
+            [pair("Look back:", self.look_back), self.join_pair, pair("Variety:", self.variety), seed],
+            [pair("No repeats:", self.no_repeat), pair("Longest run:", self.max_run)],
             [balance, pan, self.export],
         ]
         layout = QVBoxLayout(self)
-        for row in rows:
-            holder = QWidget()
-            flow = FlowLayout(holder)
-            for w in row:
-                flow.addWidget(w)
-            policy = QSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Preferred)
-            policy.setHeightForWidth(True)
-            holder.setSizePolicy(policy)
-            layout.addWidget(holder)
+        holder = QWidget()                  # one flow: the groups side by side, wrapping when narrow
+        flow = FlowLayout(holder)
+        for group in groups:
+            flow.add_group(group)
+        policy = QSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Preferred)
+        policy.setHeightForWidth(True)
+        holder.setSizePolicy(policy)
+        layout.addWidget(holder)
         layout.addWidget(self.now)
         layout.addWidget(self.status)
         layout.addStretch(1)

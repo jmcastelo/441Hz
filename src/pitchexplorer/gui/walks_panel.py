@@ -367,26 +367,26 @@ class WalksPanel(QWidget):
         wl.setContentsMargins(0, 0, 0, 0)
         wl.addWidget(self.waypoints_label)
         wl.addWidget(self.clear_waypoints)
-        rows = [
-            [self.play_button, self.new_button, self.keep_button, pair("Preset:", self.preset),
-             pair("Space:", self.space), pair("Songs:", self.pool), self.other_songs],
-            [pair("Start:", self.start_from), self.state_pair, pair("Length:", self.length),
-             pair("Tempo:", self.tempo), self.bpm_pair, crossfade],
-            [pair("Pieces:", self.pieces), self.every_pair, self.min_pair, self.max_pair, self.threshold_pair,
-             pair("Look back:", self.look_back), pair("Look ahead:", self.look_ahead)],
+        groups = [                          # each kept together on a line when it fits
+            [self.play_button, self.new_button, self.keep_button, pair("Preset:", self.preset)],
+            [pair("Space:", self.space), pair("Songs:", self.pool), self.other_songs],
+            [pair("Start:", self.start_from), self.state_pair, pair("Length:", self.length)],
+            [pair("Tempo:", self.tempo), self.bpm_pair, crossfade],
+            [pair("Pieces:", self.pieces), self.every_pair, self.min_pair, self.max_pair, self.threshold_pair],
+            [pair("Look back:", self.look_back), pair("Look ahead:", self.look_ahead)],
             [pair("Variety:", self.variety), seed, pair("No repeats:", self.no_repeat)],
-            [pair("Momentum:", self.momentum), anchor, pair("Journey:", self.journey), waypoints],
+            [pair("Momentum:", self.momentum), anchor],
+            [pair("Journey:", self.journey), waypoints],
         ]
         layout = QVBoxLayout(self)
-        for row in rows:
-            holder = QWidget()
-            flow = FlowLayout(holder)
-            for w in row:
-                flow.addWidget(w)
-            policy = QSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Preferred)
-            policy.setHeightForWidth(True)
-            holder.setSizePolicy(policy)
-            layout.addWidget(holder)
+        holder = QWidget()                  # one flow: the groups side by side, wrapping when narrow
+        flow = FlowLayout(holder)
+        for group in groups:
+            flow.add_group(group)
+        policy = QSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Preferred)
+        policy.setHeightForWidth(True)
+        holder.setSizePolicy(policy)
+        layout.addWidget(holder)
         layout.addWidget(self.now)
         layout.addWidget(self.strip, 1)
         layout.addWidget(self.status)
