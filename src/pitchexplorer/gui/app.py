@@ -41,6 +41,7 @@ from .timelines_panel import TimelinesPanel
 from .space_view import SpaceView
 from .spectrogram3d import SpectrogramSurface
 from .state import AppState
+from .style import install as install_style
 from .transport import Transport
 
 
@@ -591,7 +592,7 @@ def run(data_dir=None, segmentation: str = "beats") -> None:
     app = QApplication.instance() or QApplication(sys.argv)
     app.setOrganizationName("pitchexplorer")
     app.setApplicationName("Pitch Explorer")
-    app.setStyle("Fusion")
+    install_style(app)
     window = MainWindow(Project(data_dir, FeatureConfig(segmentation=segmentation)))
     window.show()
     code = app.exec()

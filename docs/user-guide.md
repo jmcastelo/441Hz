@@ -298,6 +298,15 @@ Choosing a selection that has no spaces yet (e.g. after deleting them) fits them
 The songs of the current selection (those its space was fitted on), searchable by artist, title,
 album, year or file path. Hover a song to see them.
 
+**Group** arranges them in a tree, to browse without knowing what to search for: by **Artist**
+(the default), **Artist › Album** (albums by year, songs by track number), **Album**, **Genre** (a
+song with several genres is in each), **Decade**, or **Sound state** (each song under the state it
+spends most time in, in the current space, named as in [States](#states)), or **Nothing** for a
+plain list. Songs without the tag are in a last group ("Unknown artist", "No year"…). Artists sort
+without a leading "The". Searching opens every group with a match (a group whose name matches shows
+all its songs) and closes them again as they were when the search is cleared. The group holding the
+focused song opens when the focus moves; the playing song's group is in bold.
+
 Two different things are chosen here:
 
 - **Checked** songs (the checkboxes) are drawn and compared: their paths in the 3D views, the rows
@@ -310,12 +319,14 @@ Two different things are chosen here:
 
 | Action | Effect |
 |---|---|
-| click a checkbox | check or uncheck that song |
-| double-click a checkbox | only that song checked; if no other song was checked: all songs the search leaves visible (type "pixies" first to check every Pixies song) |
+| click a checkbox | check or uncheck that song; a group's: check all its songs (the search leaves visible), or uncheck them if all were checked |
+| double-click a checkbox | only that song (or group) checked; if nothing else was checked: all songs the search leaves visible (type "pixies" first to check every Pixies song) |
 | click a name | focus that song |
 | double-click a name | play it |
-| ↑ / ↓ | move the focus |
-| Enter | check or uncheck the focused song |
+| double-click a group | open or close it |
+| ↑ / ↓, ← / → | move the focus; close or open a group |
+| Enter | check or uncheck the focused song or group |
+| right-click a group | check only its songs, add them to the checked ones, or send them to the decks; open or close all groups |
 | **All** | check every song the search leaves visible (asks first above 300) |
 | **None** | uncheck every song |
 

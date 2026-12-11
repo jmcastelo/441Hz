@@ -55,7 +55,7 @@ gui/
   dialogs.py       music folders, selections, fit a space, failed files
   frames.py        FrameCache: per-frame analyses of songs in background threads, shared by panels
   state_info.py    StateInfo: per-state shares, profiles, transitions, descriptions (cached in AppState)
-  library_panel.py Songs: the selection's songs; checkboxes = shown songs, click = focus
+  library_panel.py Songs: the selection's songs, a list or grouped in a tree; checkboxes = shown songs, click = focus
   space_view.py    a 3D view (pygfx; one per panel): its space, axes, cloud, trajectories, playhead,
                    state map, picking
   scene3d.py       Scene3D: a pygfx widget with camera, orbit, picking and rectangle selection (Map)
@@ -72,6 +72,7 @@ gui/
   states_panel.py  selection-wide states: usage per song, transition matrix
   map_panel.py     Map: every song as one point (Map/Axes layouts, 2D, 3D, distance matrix)
   colorbar.py, plot_style.py, plot_names.py, flow_layout.py   shared widgets and plot helpers
+  style.py         FitStyle on Fusion: drop-downs and buttons sized to their contents; long tooltips wrapped
 ```
 
 Panels never talk to each other directly. They read from and write to `AppState`, which emits:

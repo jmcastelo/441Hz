@@ -1623,3 +1623,61 @@ def test_stretch(project):
     end = walk.pieces[-1].at + walk.pieces[-1].length
     audio = render_shadow(walk, paths, (0.0, end))
     assert abs(len(audio) / SR - end) < 0.01 and np.isfinite(audio).all()
+
+
+def test_song_tree_groups():
+    from pitchexplorer.gui.library_panel import song_tree
+    from pitchexplorer.library import Track
+
+    tracks = {1: Track(1, "/m/a", "Debaser", "Pixies", "Doolittle", "Rock; Alternative", 1989, 1),
+              2: Track(2, "/m/b", "Hey", "Pixies", "Doolittle", "Rock", 1989, 5),
+              3: Track(3, "/m/c", "Gigantic", "Pixies", "Surfer Rosa", "Rock", 1988, 7),
+              4: Track(4, "/m/d", "Cut Your Hair", "Pavement", "Crooked Rain", None, 1994, 2),
+              5: Track(5, "/m/Zed.mp3", None, None, None, None, None, None),
+              6: Track(6, "/m/f", "Elephant", "The Pixies Tribute", None, None, None, None)}
+    ids = [1, 2, 3, 4, 5, 6]
+    assert song_tree("list", tracks, ids) == [(None, [4, 1, 3, 2, 6, 5])]
+    assert song_tree("artist", tracks, ids) == [("Pavement", [4]), ("Pixies", [1, 3, 2]),
+                                                ("The Pixies Tribute", [6]), ("Unknown artist", [5])]
+    tree = dict(song_tree("artist_album", tracks, ids))
+    assert tree["Pixies"] == [("Surfer Rosa", [3]), ("Doolittle", [1, 2])]     # by year, then track
+    assert tree["The Pixies Tribute"] == [("Unknown album", [6])]
+    assert dict(song_tree("genre", tracks, ids)) == {"Alternative": [1], "Rock": [1, 3, 2], "No genre": [4, 6, 5]}
+    assert [g for g, _ in song_tree("decade", tracks, ids)] == ["1980s", "1990s", "No year"]
+    states = {1: (2, "2 · loud"), 2: (0, "0 · quiet"), 3: (2, "2 · loud")}
+    assert song_tree("state", tracks, ids, states.get) == [("0 · quiet", [2]), ("2 · loud", [1, 3]),
+                                                           ("No sound state", [4, 6, 5])]
+
+
+def test_style_fits_controls_and_wraps_tooltips():
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtCore import QPoint
+    from PySide6.QtWidgets import QApplication, QComboBox, QHBoxLayout, QPushButton, QToolTip, QWidget
+
+    from pitchexplorer.gui.style import TIP_CHARS, install
+
+    app = QApplication.instance() or QApplication([])
+    install(app)
+    w = QWidget()
+    row = QHBoxLayout(w)
+    box = QComboBox()
+    box.addItems(["Off", "Waypoints, then the focused song"])
+    button = QPushButton("New")
+    row.addWidget(box)
+    row.addWidget(button)
+    row.addStretch(1)
+    w.resize(900, 40)
+    w.show()
+    app.processEvents()
+    short = box.width()
+    box.setCurrentIndex(1)
+    app.processEvents()
+    assert box.width() > short + 50                      # the drop-down follows the entry shown
+    assert button.width() < 70                           # not Fusion's 80 px minimum, nor stretched
+
+    QToolTip.showText(QPoint(100, 100), "word " * 60)
+    app.processEvents()
+    label = next(x for x in app.topLevelWidgets() if x.objectName() == "qtooltip_label")
+    assert label.wordWrap() and label.width() <= TIP_CHARS * label.fontMetrics().averageCharWidth() + 30
+    QToolTip.hideText()
+    w.close()
