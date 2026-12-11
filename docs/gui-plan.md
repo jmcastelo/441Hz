@@ -1091,26 +1091,60 @@ of any song, so distance to a goal song barely guides a journey):
   - Drift from *Here Comes Your Man*, 90 s, 3 seeds: anchor 100 % brings the median distance to the
     start song from 1.14 to 0.86 (junctions 1.09 → 1.08). Momentum 100 % takes net travel from 1.40
     to 1.74 (junctions 1.09 → 1.23).
-- **Journeys** (`goals`: sets of beats, `song_rows` or `rows_near` a waypoint, ±16 beats):
-  - a beam search (8 routes, 4 songs each, up to 4 songs between two goals) tries at each step a
-    jump straight into the goal, scored exactly over all its beats (`Walker.jumps_into`), and also
-    jumps to other songs;
-  - the jump into a goal may wait in the song for its best moment (up to the carry-on windows), as
-    a DJ would;
-  - a route costs its worst junction plus 0.05 per jump; variety picks among the best routes;
-  - with no route, the goal is given up and counted;
-  - after the last goal, 32 beats of it, then the end;
-  - re-roll and remove keep the goals not yet reached.
+- **Journeys** (`goals`: sets of beats, `song_rows` or `rows_near` a waypoint, ±16 beats) follow
+  the walk's own preset and options: a Collage journey jumps every beat, a DJ one every 16–64
+  beats. The route search is guided by a **map** (`walk_map.WalkMap`).
+  - The map: songs cut into 16-beat regions (about 9,500 here). Edges are the best jump between
+    each pair of regions, scored as the walk scores them (its look back and ahead; the cut's
+    history is its own song's preceding beats), sampled from cuts every 8 beats. Within a song a
+    walk plays on into later regions and leaves only after it has landed. Built once per space,
+    pool and look back / ahead, in the planner thread (9–13 s here; the panel says "Preparing the
+    map…"), then kept by the `Walker`.
+  - `reach(goal)`: per region, the best worst junction with which the goal can be reached after
+    landing there (one backward search per cap, 60 caps up to the edges' median). It is optimistic
+    (it may wait in a song for as long as it likes), so it only guides.
+  - The search: at each jump the 16 most promising routes go on (by their worst junction so far
+    and the map's value where they land, plus time), each to its 4 best songs. The jump into the
+    goal is scored exactly from every cut of every route at once (`Walker.jumps_into_many`, the
+    same scores as `jumps` within float32 rounding), and may wait up to 3 windows of a piece. A
+    route costs its worst junction plus 0.004 per second (≈ 0.03 per 16 beats). The search stops
+    when routes 30 s longer find nothing better. Variety picks among the best routes.
+  - With no route, the goal is given up and counted; after the last goal, 32 beats of it, then
+    the end; re-roll and remove keep the goals not yet reached.
 
-  From *Here Comes Your Man*:
+  Worst junction, from *Here Comes Your Man* unless noted (the first beam → the map-guided search):
 
-  | To | Straight | Routed |
-  |---|---|---|
-  | *Bohemian Rhapsody* | 1.71 | 1.42 (one bridge) |
-  | *Tiger Rag* | 2.69 | 2.31 |
-  | *Slippery People* | 1.58 | — (straight is best) |
+  | To | Collage | Patchwork | Drift | DJ |
+  |---|---|---|---|---|
+  | *Bohemian Rhapsody* | 0.98 → 0.91 | 1.20 → 1.25 | 1.42 → 1.34 | 1.41 → 1.52 |
+  | *Tiger Rag* | 2.08 → 1.53 | 2.38 → 2.01 | 2.31 → 1.72 | 2.45 → 1.76 |
+  | *Slippery People* | 0.92 → 0.91 | 1.23 → 1.23 | 1.58 → 1.45 | 1.56 → 1.64 |
+  | *Tiger Rag* → *Here Comes Your Man* | 1.98 → 0.99 | 2.05 → 1.15 | 2.01 → 1.26 | 2.46 → 1.66 |
 
-  Routing takes 0.2–0.8 s.
+  The first beam's DJ journeys waited minutes in a song (pieces of 186–328 beats); now their
+  pieces stay within 16–64 beats. Planning takes 0.2–2.6 s.
+  - Spikes on the way (scratchpad `walk/m16/steer/`): an exact shortest path over a *song* graph
+    (best junction between songs) predicted much better routes than it could walk, because it did
+    not know where in a song the walk lands and can leave; a *gradual* term (song distances from
+    state histograms, squared) did not make journeys gradual, since those distances are all
+    0.5–0.95, so it was dropped. The *region* graph's routes were walked exactly as predicted, but
+    waited long in songs; used as a map for a search with the preset's pieces, it keeps most of
+    the gain.
+- **The map and steering**: every region is 2–4 good jumps from any song (a small world), so the
+  map gives momentum nothing to steer by. For the anchor it adds a **tether**: a cost (times the
+  anchor's strength) for landing where the way back to the anchor (`reach`) is much worse than
+  usual (by up to 0.5). Drift, 120 s, 3 seeds, anchor 100 %:
+
+  | From | Anchor | To the start song | In hard-to-return places | Junction |
+  |---|---|---|---|---|
+  | *Here Comes Your Man* | off | 1.14 | 12 % | 1.09 |
+  | | distance | 0.86 | 5 % | 1.04 |
+  | | distance + tether | 0.84 | 0 % | 1.02 |
+  | *Slippery People* | off | 1.65 | 3 % | 1.03 |
+  | | distance | 1.28 | 3 % | 1.04 |
+  | | distance + tether | 1.31 | 0 % | 1.03 |
+
+  An anchored walk therefore needs the map too (prepared on its first use).
 - **Panel**: a steering row with Momentum, Anchor (to the starting song, the focused song, a sound
   state or the waypoints), Journey (Off, To the focused song, Through the waypoints, Waypoints then
   the focused song), the waypoint count and Clear. A journey ignores the walk's length and is
@@ -1124,7 +1158,8 @@ of any song, so distance to a goal song barely guides a journey):
   - a re-rolled journey still arrives;
   - three waypoints (one by Ctrl+Shift+click, which starts no walk) are drawn; a journey through
     them reaches all three; Clear clears them, and a journey with none says so;
-  - anchor to a sound state and momentum: options set, the preset kept, an anchored walk plays.
+  - anchor to a sound state and momentum: options set, the preset kept, an anchored walk plays;
+  - a Collage journey keeps its one-beat pieces until it arrives, the map prepared first.
 
 Compatibility from other spaces (key, tempo, loudness) stays under "later".
 

@@ -36,13 +36,20 @@ stretch ahead while they play. Pieces are `shadow.Piece`s on the walk's own time
 0), gathered in a `ShadowPlan`, so the shadow's stream and renderer play them as they are.
 
 **Steering**: *momentum* (a cost for jumps going against the walk's heading in the space, from
-the piece before to the one playing) and an *anchor* (a cost for landing far from a set of beats:
-the starting song by default), each between 0 and its strength, in units of the cut's typical
-candidate score. **Journeys** (`goals`: sets of beats, a song or the beats around a waypoint) route
-the walk through them in order: a beam search (`BEAM`, `BRANCH`, up to `MAX_HOPS` songs between two
-goals) tries at each step the jump straight into the goal, waiting in the song for its best moment
-(up to the windows a piece may carry on into), and jumps to other songs; a route costs its worst
-junction plus `HOP_COST` per jump. The walk ends `ARRIVAL_BEATS` after the last goal.
+the piece before to the one playing) and an *anchor* (a cost for landing far from a set of beats,
+the starting song by default, plus a *tether*: a cost for landing where the way back to them is
+much worse than usual, from the map below), each between 0 and its strength, in units of the
+cut's typical candidate score.
+
+**Journeys** (`goals`: sets of beats, a song or the beats around a waypoint) route the walk through
+them in order, with the walk's own pieces (a Collage journey jumps every beat, a DJ one every 16–64
+beats). The route search is guided by a map of the space (`walk_map.WalkMap`, built once per look
+back and ahead): from where a route lands, the best worst junction with which the goal can still
+be reached. At each jump the `BEAM` most promising routes go on, each to its `BRANCH` best songs;
+the jump into the goal is tried from every cut of every route at once (`jumps_into_many`), waiting
+in the song for its best moment. A route costs its worst junction plus `TIME_COST` per second; the
+search stops when routes `STALL_SECONDS` longer find nothing better. The walk ends
+`ARRIVAL_BEATS` after the last goal.
 
 **Keeping a walk**: `Walker.resume` rebuilds a walk from pieces kept (after removing one, or to
 *re-roll* the jump after them: another destination, then planned on from there), and a walk is
@@ -73,11 +80,15 @@ CARRY_LIMIT = 8               # a piece carries on for at most this many windows
 REF_BEATS = 8                 # the start's loudness: over its first beats
 WAYPOINT_BEATS = 16           # a waypoint is reached by landing this close to it (beats, its song)
 ARRIVAL_BEATS = 32            # a journey ends with this much of its last goal
-BEAM = 8                      # journeys: routes kept at each hop
-BRANCH = 4                    # journeys: songs tried from each route at each hop
-MAX_HOPS = 4                  # journeys: songs at most between two goals
-HOP_COST = 0.05               # journeys: a route's cost is its worst junction plus this per jump
+BEAM = 16                     # journeys: routes kept at each jump
+BRANCH = 4                    # journeys: songs tried from each route at each jump
+MAX_JUMPS = 96                # journeys: jumps at most between two goals
+TIME_COST = 0.004             # journeys: a route's cost is its worst junction plus this per second
+INTO_WINDOWS = 3              # journeys: a jump into the goal may wait this many windows of a piece
+BRIDGE_CUTS = 8               # journeys: cuts of a piece's window tried for jumps to other songs
+STALL_SECONDS = 30.0          # journeys: the search stops after routes this much longer find nothing better
 STEER_SAMPLE = 256            # anchor: beats of the anchor kept for distances
+TETHER_SPAN = 0.5             # anchor: a way back this much worse than usual costs the most
 RECIPE_VERSION = 1
 
 
@@ -140,6 +151,28 @@ class Walker:
         self.corpus = Corpus(emb, pool)
         self.meta = [_meta(tracks[int(t)]) if int(t) in tracks else ("", f"#{t}") for t in emb.track_ids]
         self.loud = emb.scalar("loudness")
+        self._maps: dict[tuple[int, int], object] = {}
+
+    def has_map(self, options: WalkOptions) -> bool:
+        return (options.look_back, options.look_ahead) in self._maps
+
+    @staticmethod
+    def needs_map(options: WalkOptions, goals=()) -> bool:
+        """Journeys and anchored walks use the map."""
+        return bool(len(goals)) or options.anchor > 0
+
+    def journey_map(self, options: WalkOptions, cancelled: Callable[[], bool] | None = None):
+        """The map journeys are routed by (`walk_map.WalkMap`), for these options' look back and
+        ahead: built on first use (about 10 s for 300 songs), then kept."""
+        from .walk_map import WalkMap
+
+        key = (options.look_back, options.look_ahead)
+        if key not in self._maps:
+            m = WalkMap(self, options, cancelled)
+            if not m.complete:
+                raise RuntimeError("cancelled")
+            self._maps[key] = m
+        return self._maps[key]
 
     def start(self, row: int, options: WalkOptions = WalkOptions(), goals: Iterable[np.ndarray] = (),
               anchor: np.ndarray | None = None) -> Walk:
@@ -280,6 +313,57 @@ class Walker:
         c = c[(c != q + 1) & cp.audible[c] & ~played[c] & (c + after <= cp.end[c])]
         return c, self._score(q, history, c, options, after)
 
+    def jumps_into_many(self, cuts: list[tuple[int, list[int]]], rows: np.ndarray, options: WalkOptions,
+                        exclude: list[np.ndarray | None] | None = None) -> tuple[np.ndarray, np.ndarray]:
+        """For each cut (q, history), the best of `rows` (audible, not played: filtered by the
+        caller) to jump to and its score, exactly as `jumps` scores (-1 and inf where none fits);
+        `exclude`: per cut, a mask over `rows` it may not jump to (or None). All cuts at once (a
+        journey's routes)."""
+        from scipy.spatial.distance import cdist
+
+        cp, X = self.corpus, self.corpus.X
+        G = np.asarray(rows, int)
+        Q = len(cuts)
+        if not Q or not len(G):
+            return np.full(Q, -1), np.full(Q, np.inf)
+        qs = np.array([q for q, _ in cuts])
+        after = np.array([self._context(int(q), options.look_back, options.look_ahead)[2] for q in qs])
+        total = np.zeros((Q, len(G)))
+        weight = np.zeros(Q)
+        wa = _weights(int(after.max()))
+        for k in range(int(after.max())):                       # what would have come next
+            on = after > k
+            total[on] += wa[k] * cdist(X[qs[on] + 1 + k], X[np.minimum(G + k, len(X) - 1)])
+            weight[on] += wa[k]
+        back = np.where(after > 0, options.look_back, max(1, options.look_back))
+        used = np.minimum(back, [len(h) for _, h in cuts])       # beats of history compared
+        if used.max() > 0:                                       # what was just played (`Corpus.junction`)
+            jt = np.zeros((Q, len(G)))
+            jw = np.zeros((Q, len(G)))
+            for i in range(1, int(used.max()) + 1):
+                on = used >= i
+                prev = G - i
+                ok = prev >= cp.start[G]
+                d = cdist(X[[h[-i] for (_, h), o in zip(cuts, on) if o]], X[np.where(ok, prev, G)])
+                jt[on] += DECAY ** (i - 1) * d * ok
+                jw[on] += DECAY ** (i - 1) * ok
+            has = used > 0
+            first = cdist(X[[h[-1] if h else 0 for _, h in cuts]], X[G])
+            junction = np.where(jw > 0, jt / np.maximum(jw, 1e-12), first)
+            wb = np.array([_weights(int(n)).sum() for n in used])
+            total += np.where(has[:, None], junction * wb[:, None], 0.0)
+            weight += wb
+        score = total / np.maximum(weight, 1e-12)[:, None]
+        bad = (G[None] == qs[:, None] + 1) | (G[None] + after[:, None] > cp.end[G][None])
+        if exclude is not None:
+            for i, ex in enumerate(exclude):
+                if ex is not None:
+                    bad[i] |= ex
+        score[bad] = np.inf
+        best = score.argmin(axis=1)
+        val = score[np.arange(Q), best]
+        return np.where(np.isfinite(val), G[best], -1), val
+
     # --- goals --------------------------------------------------------------------------------
 
     def goal_song(self, track_id: int) -> np.ndarray:
@@ -290,12 +374,13 @@ class Walker:
 
 
 class _Route:
-    """A route being searched for (a journey): its worst junction, its jumps (cut, landing, score)
-    and what playing them would change."""
-    __slots__ = ("worst", "hops", "s", "extra", "recent", "history")
+    """A route being searched for (a journey): its worst junction, its jumps (cut, landing, score),
+    what playing them would change and how long it takes (s)."""
+    __slots__ = ("worst", "hops", "s", "extra", "recent", "history", "time")
 
-    def __init__(self, worst, hops, s, extra, recent, history):
+    def __init__(self, worst, hops, s, extra, recent, history, time):
         self.worst, self.hops, self.s, self.extra, self.recent, self.history = worst, hops, s, extra, recent, history
+        self.time = time
 
 
 class Walk:
@@ -349,6 +434,7 @@ class Walk:
             anchor = anchor[np.linspace(0, len(anchor) - 1, STEER_SAMPLE).astype(int)]
         self.anchor_rows = anchor
         self._anchor_scale = 0.0
+        self._tether_cost: np.ndarray | None = None
 
     @property
     def ended(self) -> bool:
@@ -547,7 +633,17 @@ class Walk:
         if o.anchor > 0:
             d = self._anchor_distance(where)
             cost += o.anchor * np.clip(d / self._anchor_scale, 0.0, 2.0) / 2
+            cost += o.anchor * self._tether()[self.walker.journey_map(o).region[c]]
         return sc + float(np.median(sc)) * cost
+
+    def _tether(self) -> np.ndarray:
+        """Per region of the map, 0–1: how much harder than usual it is to get back to the anchor
+        from there (its best worst junction back, `WalkMap.reach`); the anchor keeps the walk away
+        from places it could not come back from smoothly."""
+        if self._tether_cost is None:
+            back = self.walker.journey_map(self.options).reach(self.anchor_rows)
+            self._tether_cost = np.clip((back - np.median(back)) / TETHER_SPAN, 0.0, 1.0)
+        return self._tether_cost
 
     def _anchor_distance(self, points: np.ndarray) -> np.ndarray:
         X = self.walker.corpus.X
@@ -566,73 +662,104 @@ class Walk:
 
     def _find_route(self, first_cut: int | None = None, avoid: Iterable[int] = ()) -> list[tuple[int, int, float]]:
         """Jumps from `next_row` (or after the cut `first_cut` of the piece just played) to the
-        next goal: straight into it, or through other songs where that joins better. A route's
-        cost is its worst junction (plus `HOP_COST` per jump); among the best `variety` routes
-        one is picked. Empty if there is no way."""
-        w, cp, o = self.walker, self.walker.corpus, self.options
+        next goal, with the walk's own pieces, guided by the space's map (`WalkMap.reach`): at each
+        step the routes most promising by their worst junction so far and the map's best from where
+        they land go on, `BEAM` of them, each to its `BRANCH` best songs; the jump into the goal is
+        tried where the map knows a good one, waiting for its moment (up to the windows a piece may
+        carry on into). A route costs its worst junction plus `TIME_COST` per second it takes;
+        among the best `variety` one is picked. Empty if there is no way."""
+        w, cp, emb, o = self.walker, self.walker.corpus, self.walker.emb, self.options
         goal = self.goals[0]
-        goal_songs = set(np.unique(cp.song[goal]).tolist())
-        avoid = set(int(r) for r in avoid)
-        if first_cut is not None:
-            s0 = self.plan.pieces[-1].row if self.plan.pieces else self.next_row
-            beam = [_Route(0.0, [], s0, [], list(self.recent), list(self.history))]
-        else:
-            beam = [_Route(0.0, [], self.next_row, [], list(self.recent), list(self.history))]
-        done: list[tuple[float, list]] = []
-        for depth in range(MAX_HOPS + 1):
-            grown: list[_Route] = []
-            for r in beam:
+        m = w.journey_map(o)
+        h = m.reach(goal)
+        region = m.region
+        goal_songs = np.unique(cp.song[goal])
+        targets = goal[cp.audible[goal] & ~self.played[goal]]
+        avoid_rows = np.array(sorted(int(r) for r in avoid), int)
+
+        def took(s, q):
+            return float(emb.times[q] + emb.durations[q] - emb.times[s])
+
+        def key(r):
+            return max(r.worst, float(h[region[r.s]])) + TIME_COST * r.time
+
+        fixed = first_cut is not None
+        s0 = self.plan.pieces[-1].row if fixed and self.plan.pieces else self.next_row
+        routes = [_Route(0.0, [], s0, [], list(self.recent), list(self.history), 0.0)]
+        done: list[tuple[float, float, list]] = []      # (cost, worst, jumps)
+        last_best, since = np.inf, 0.0
+        for depth in range(MAX_JUMPS):
+            first = depth == 0
+            plans = []                                   # per route: (cuts out, cuts into the goal)
+            into, owner, exclude = [], [], []
+            for k, r in enumerate(routes):
                 played = self.played.copy()
                 if r.extra:
                     played[r.extra] = True
-                if depth == 0 and first_cut is not None:
-                    window, base = [first_cut], r.history[-HISTORY:]
-                    cuts = [(first_cut, base)]
+                base = r.history[-HISTORY:]
+                if first and fixed:
+                    out = [(first_cut, base)]
+                    wait = out
                 else:
-                    window = self._windows(r.s, self._run_end(r.s, played), carry=False)[0]
-                    base = r.history[-HISTORY:]
-                    cuts = [(q, base + list(range(r.s, q + 1))) for q in window]
-                # Straight into the goal: waiting for the best moment (up to the windows a piece
-                # may carry on into), as a DJ would.
-                into = cuts
-                if not (depth == 0 and first_cut is not None):
-                    far = [q for win in self._windows(r.s, self._run_end(r.s, played))[1:] for q in win]
-                    into = cuts + [(q, base + list(range(r.s, q + 1))) for q in far]
-                for q, hist in into:
-                    c, sc = w.jumps_into(q, hist, goal, o, played)
-                    keep = np.array([int(x) not in avoid for x in c], bool) if depth == 0 and avoid else None
-                    if keep is not None:
-                        c, sc = c[keep], sc[keep]
-                    if len(sc):
-                        i = int(np.argmin(sc))
-                        hops = r.hops + [(q, int(c[i]), float(sc[i]))]
-                        done.append((max(r.worst, float(sc[i])) + HOP_COST * len(hops), hops))
-                if depth == MAX_HOPS:
+                    windows = self._windows(r.s, self._run_end(r.s, played))
+                    out = [(q, base + list(range(r.s, q + 1))) for q in windows[0]]
+                    wait = out + [(q, base + list(range(r.s, q + 1)))
+                                  for win in windows[1:INTO_WINDOWS] for q in win]
+                    if len(out) > BRIDGE_CUTS:           # bridges from a few cuts of the window
+                        out = [out[i] for i in np.linspace(0, len(out) - 1, BRIDGE_CUTS).astype(int)]
+                ex = np.concatenate([np.asarray(r.extra, int), avoid_rows]) if first else np.asarray(r.extra, int)
+                ex = np.isin(targets, ex) if len(ex) else None
+                for c in wait:
+                    into.append(c)
+                    owner.append(k)
+                    exclude.append(ex)
+                plans.append((played, out))
+            # Into the goal: every cut of every route at once, exactly.
+            best_c, best_s = w.jumps_into_many(into, targets, o, exclude)
+            for k, r in enumerate(routes):
+                mine = [i for i, own in enumerate(owner) if own == k and best_c[i] >= 0]
+                if not mine:
                     continue
-                # Through another song.
-                song_ok = self._song_ok(int(cp.song[r.s]), r.recent)
-                song_ok[list(goal_songs)] = False
-                best: dict[int, tuple[float, int, int]] = {}
-                for (q, hist), (c, sc) in zip(cuts, w.jumps(cuts, o, song_ok, played)):
-                    for x, v in zip(c.tolist(), sc.tolist()):
-                        if depth == 0 and x in avoid:
-                            continue
-                        song = int(cp.song[x])
-                        if song not in best or v < best[song][0]:
-                            best[song] = (v, q, x)
-                for v, q, x in sorted(best.values())[:BRANCH]:
-                    rows = list(range(r.s, q + 1)) if not (depth == 0 and first_cut is not None) else []
-                    grown.append(_Route(max(r.worst, v), r.hops + [(q, x, v)], x, r.extra + rows,
-                                        r.recent + [int(cp.song[x])], (r.history + rows)[-HISTORY:]))
+                i = min(mine, key=lambda j: best_s[j] + TIME_COST * took(r.s, into[j][0]))
+                q = into[i][0]
+                worst = max(r.worst, float(best_s[i]))
+                time = r.time + (0.0 if first and fixed else took(r.s, q))
+                done.append((worst + TIME_COST * time, worst, r.hops + [(q, int(best_c[i]), float(best_s[i]))]))
             best_done = min((d[0] for d in done), default=np.inf)
-            grown.sort(key=lambda g: g.worst)
-            beam = [g for g in grown if g.worst + HOP_COST * (len(g.hops) + 1) < best_done][:BEAM]
-            if not beam:
+            now = min(r.time for r in routes)
+            if best_done < last_best - 1e-9:
+                last_best, since = best_done, now
+            elif now - since > STALL_SECONDS:            # no better route for a while: enough
+                break
+            # Through other songs.
+            grown: list[_Route] = []
+            for r, (played, out) in zip(routes, plans):
+                song_ok = self._song_ok(int(cp.song[r.s]), r.recent)
+                song_ok[goal_songs] = False
+                best: dict[int, tuple[float, float, int, int]] = {}
+                for (q, _hist), (c, sc) in zip(out, w.jumps(out, o, song_ok, played)):
+                    for x, v in zip(c.tolist(), sc.tolist()):
+                        if first and x in avoid:
+                            continue
+                        f = max(r.worst, v, float(h[region[x]]))
+                        song = int(cp.song[x])
+                        if song not in best or f < best[song][0]:
+                            best[song] = (f, v, q, x)
+                for _f, v, q, x in sorted(best.values())[:BRANCH]:
+                    rows = [] if first and fixed else list(range(r.s, q + 1))
+                    g = _Route(max(r.worst, v), r.hops + [(q, x, v)], x, r.extra + rows,
+                               r.recent + [int(cp.song[x])], (r.history + rows)[-HISTORY:],
+                               r.time + (took(r.s, q) if rows else 0.0))
+                    if key(g) < best_done:
+                        grown.append(g)
+            grown.sort(key=key)
+            routes = grown[:BEAM]
+            if not routes:
                 break
         if not done:
             return []
         costs = np.array([d[0] for d in done])
-        return done[pick(costs, o.variety, self.rng)][1]
+        return done[pick(costs, o.variety, self.rng)][2]
 
 
 def song_rows(emb, track_id: int) -> np.ndarray:

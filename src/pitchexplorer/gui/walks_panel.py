@@ -91,6 +91,7 @@ class _Planner(QObject):
     """Starts walks, plans them on and rebuilds them (`resume`), in one background thread."""
 
     planned = Signal(int, object, object, str)   # generation, walk, new pieces, error
+    preparing = Signal(int)                      # generation: the map of joins is being built (journeys, anchor)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -99,12 +100,16 @@ class _Planner(QObject):
         self._key = None
         self.gen = 0
 
-    def _walker_for(self, emb, tracks, pool) -> Walker:
+    def _walker_for(self, emb, tracks, pool, gen: int, options: WalkOptions, goals=()) -> Walker:
         key = (id(emb), None if pool is None else frozenset(pool))
         if self._walker is None or self._key != key or self._walker.emb is not emb:
             self._walker, self._key = None, None
             self._walker, self._key = Walker(emb, tracks, pool), key
-        return self._walker
+        walker = self._walker
+        if walker.needs_map(options, goals) and not walker.has_map(options):
+            self.preparing.emit(gen)
+            walker.journey_map(options, cancelled=lambda: gen != self.gen)
+        return walker
 
     def start(self, emb, tracks, pool, row: int, options: WalkOptions, seconds: float, goals=(),
               anchor=None) -> int:
@@ -112,7 +117,7 @@ class _Planner(QObject):
         gen = self.gen
 
         def job():
-            walk = self._walker_for(emb, tracks, pool).start(row, options, goals, anchor)
+            walk = self._walker_for(emb, tracks, pool, gen, options, goals).start(row, options, goals, anchor)
             return walk, walk.more(seconds, cancelled=lambda: gen != self.gen, extend=False)
 
         self._pool.submit(self._run, gen, job)
@@ -126,7 +131,8 @@ class _Planner(QObject):
         gen = self.gen
 
         def job():
-            walk = self._walker_for(emb, tracks, pool).resume(pieces, options, avoid, attempt, goals, anchor)
+            walk = self._walker_for(emb, tracks, pool, gen, options, goals).resume(pieces, options, avoid, attempt,
+                                                                                   goals, anchor)
             new = walk.more(seconds, cancelled=lambda: gen != self.gen, extend=False) if seconds > 0 else []
             return walk, new
 
@@ -169,6 +175,7 @@ class WalksPanel(QWidget):
         self.engine = AudioEngine(self.stream, self, name="walk-audio")
         self.planner = _Planner(self)
         self.planner.planned.connect(self._on_planned)
+        self.planner.preparing.connect(self._on_preparing)
         self.walk = None              # the walk playing (walk.Walk), planned on in the background
         self.playing = False
         self._planning = False
@@ -667,6 +674,11 @@ class WalksPanel(QWidget):
         self.now.setText("")
         self._moments = []
         self.state.set_walk(self._moments, -1)
+
+    def _on_preparing(self, gen: int) -> None:
+        if gen == self.planner.gen and not self._closed:
+            self._show_status("Preparing the map of how this space's songs join (journeys and the anchor use it; "
+                              "once per space and look back / ahead, about 10 s for 300 songs)…")
 
     def _chunk(self, planned: float = 0.0) -> float:
         if self._made is not None and self._made.goals:

@@ -1454,13 +1454,32 @@ def test_walk_steering(project, monkeypatch):
     assert ps[-1].track_id == ids["high"] and ps[-1].beats <= ARRIVAL_BEATS
     assert all(p.track_id != ids["high"] for p in ps[:-1])
     rows_of(w.plan)
-    # The route is never worse at its worst junction than the straight jump.
-    worst = max(p.distance for p in ps[1:])
-    monkeypatch.setattr(W, "MAX_HOPS", 0)
+    # The route costs no more than going straight there (worst junction plus time).
+    def cost(w):
+        return max(p.distance for p in w.plan.pieces[1:]) + W.TIME_COST * w.plan.pieces[-1].at
+    monkeypatch.setattr(W, "MAX_JUMPS", 1)
     straight = walker.start(low.start + 2, o, goals=[song_rows(emb, ids["high"])])
     straight.more(600.0)
     monkeypatch.undo()
-    assert len(straight.plan.pieces) == 2 and worst <= max(p.distance for p in straight.plan.pieces[1:]) + W.HOP_COST
+    assert len(straight.plan.pieces) == 2 and cost(w) <= cost(straight) + 1e-9
+    assert walker.has_map(o)
+    # All cuts at once: the same best jump and score as one cut at a time.
+    goal = song_rows(emb, ids["high"])
+    rng = np.random.default_rng(1)
+    played = np.zeros(len(emb.times), bool)
+    for opts in (o, dataclasses.replace(o, look_back=0, look_ahead=1), dataclasses.replace(o, look_back=8, look_ahead=4)):
+        cuts = []
+        for q in rng.choice(np.arange(low.start + 2, low.stop - 2), 12, replace=False).tolist():
+            cuts.append((q, list(range(max(low.start, q - int(rng.integers(0, 10))), q + 1))))
+        bc, bs = walker.jumps_into_many(cuts, goal, opts)
+        for (q, hist), c, v in zip(cuts, bc, bs):
+            cc, sc = walker.jumps_into(q, hist, goal, opts, played)
+            assert c == cc[np.argmin(sc)] and abs(v - sc.min()) < 1e-5     # (float32 coordinates)
+    # The journey keeps the preset's pieces (fixed, 2 beats) until it arrives.
+    f = dataclasses.replace(o, pieces="fixed", every=2)
+    wf = walker.start(low.start + 2, f, goals=[song_rows(emb, ids["high"])])
+    wf.more(600.0)
+    assert wf.reached == 1 and all(p.beats <= 2 for p in wf.plan.pieces[:-1])
     # Through a waypoint, then a song: within a few beats of the waypoint, then there.
     mixed = emb.rows(ids["mixed"])
     way = (mixed.start + mixed.stop) // 2
