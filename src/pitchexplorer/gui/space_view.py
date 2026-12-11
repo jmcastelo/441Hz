@@ -16,7 +16,7 @@ import numpy as np
 import pygfx as gfx
 import pyqtgraph as pg
 from PySide6.QtCore import QSettings, Signal
-from PySide6.QtGui import QAction, QColor, QCursor, QFont
+from PySide6.QtGui import QAction, QColor, QCursor
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QHBoxLayout, QLabel, QMenu, QSpinBox, QToolButton, QToolTip,
                                QVBoxLayout, QWidget)
 from sklearn.neighbors import NearestNeighbors
@@ -27,6 +27,7 @@ from ..embedding.measures import MEASURES, SCALARS
 from .colorbar import ColorBar
 from .flow_layout import FlowLayout, pair
 from .labels3d import Label, LabelCanvas, image_with_labels, project
+from .picker import PickerCombo, add_song_groups
 from .scene3d import orbit_controller, perspective_camera
 from .state import AppState
 
@@ -121,7 +122,7 @@ class SpaceView(QWidget):
         self._frame_times: list[float] = []
 
         # --- controls: base space and axes ---
-        self.axis_boxes: list[QComboBox] = []
+        self.axis_boxes: list[PickerCombo] = []
         row1 = FlowLayout()   # wraps onto more lines when the view is narrow
         self.space_box = QComboBox()
         self.space_box.setToolTip("Base space of this view: its cloud, states, colours, similar sounds and "
@@ -130,9 +131,8 @@ class SpaceView(QWidget):
         self.space_box.currentIndexChanged.connect(self._on_space_chosen)
         row1.addWidget(pair("Space:", self.space_box))
         for name in "XYZ":
-            box = QComboBox()
-            box.setMinimumContentsLength(20)
-            box.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+            box = PickerCombo()
+            box.setToolTip(f"{name} axis: a measure, time, or a component of a space (type to search)")
             box.currentIndexChanged.connect(self._on_axes_changed)
             row1.addWidget(pair(f"{name}:", box))
             self.axis_boxes.append(box)
@@ -191,10 +191,9 @@ class SpaceView(QWidget):
         self.cloud_size = QSpinBox(suffix=" pts", minimum=1000, maximum=5_000_000, singleStep=10_000, value=30_000)
         self.cloud_size.setKeyboardTracking(False)
         self.cloud_size.valueChanged.connect(self._rebuild_cloud)
-        self.cloud_from = QComboBox()
-        self.cloud_from.setToolTip("Which songs make up the cloud (and the similar-sound highlights)")
-        self.cloud_from.setMinimumContentsLength(12)
-        self.cloud_from.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        self.cloud_from = PickerCombo()
+        self.cloud_from.setToolTip("Which songs make up the cloud (and the similar-sound highlights): all, "
+                                   "the checked ones, an artist or an album (type to search)")
         self.cloud_from.currentIndexChanged.connect(self._rebuild_cloud)
         self.hide_silence = QCheckBox("Hide silence", checked=True)
         self.hide_silence.setToolTip("Leave silent segments out of the trajectories")
@@ -449,38 +448,34 @@ class SpaceView(QWidget):
     def _populate_axes(self) -> None:
         """Fill the X/Y/Z choosers with every source aligned with the base space."""
         base = self.emb
-        bold = QFont()
-        bold.setBold(True)
-        entries: list[tuple[str, str | None]] = [("Measures", None)]
-        entries += [(MEASURES[s].label, AxisSource.of_measure(s).key()) for s in SCALARS]
-        entries += [("Time", None), ("Time (s)", AxisSource.time().key()),
-                    ("Time (fraction of song)", AxisSource.time(fraction=True).key())]
+        # (text, key, group, label in the list): grouped by measures, time and space
+        entries: list[tuple[str, str | None, str, str]] = [
+            (MEASURES[s].label, AxisSource.of_measure(s).key(), "Measures", MEASURES[s].label) for s in SCALARS]
+        entries += [("Time (s)", AxisSource.time().key(), "Time", "Time (s)"),
+                    ("Time (fraction of song)", AxisSource.time(fraction=True).key(), "Time", "Fraction of song")]
         for name in self.state.space_names():
             try:
                 emb = self.state.get_embedding(name)
             except Exception:
                 continue
+            group = f"Space '{name}'"
             if not emb.aligned_with(base):
-                entries.append((f"Space '{name}' (out of date: update the library)", None))
+                entries.append((f"{group}: out of date", None, group, "Out of date: update the library"))
                 continue
-            entries.append((f"Space '{name}'", None))
             for k in range(emb.coords.shape[1]):
                 src = AxisSource.pc(name, k)
-                entries.append((f"{name} · {describe(src, emb)}", src.key()))
+                entries.append((f"{name} · {describe(src, emb)}", src.key(), group, describe(src, emb)))
             if emb.umap is not None:
-                entries += [(f"{name} · UMAP {k + 1}", AxisSource.umap(name, k).key()) for k in range(3)]
+                entries += [(f"{name} · UMAP {k + 1}", AxisSource.umap(name, k).key(), group, f"UMAP {k + 1}")
+                            for k in range(3)]
         for box in self.axis_boxes:
             current = box.currentData()
             box.blockSignals(True)
             box.clear()
-            for text, key in entries:
-                box.addItem(text, key)
-                if key is None:
-                    item = box.model().item(box.count() - 1)
-                    item.setEnabled(False)
-                    item.setFont(bold)
-            if current is not None and box.findData(current) >= 0:
-                box.setCurrentIndex(box.findData(current))
+            for text, key, group, label in entries:
+                box.add(text, key, (group,), label, enabled=key is not None)
+            i = box.findData(current) if current is not None else -1
+            box.setCurrentIndex(i if i >= 0 else 0)
             box.blockSignals(False)
 
     def _select(self, keys: list[str]) -> bool:
@@ -888,33 +883,13 @@ class SpaceView(QWidget):
 
     def _populate_cloud_from(self, emb) -> None:
         current = self.cloud_from.currentData()
-        tracks = self.state.project.tracks()
-        artists, albums = {}, {}
-        for t in emb.track_ids:
-            tr = tracks.get(int(t))
-            if tr is None:
-                continue
-            if tr.artist:
-                artists.setdefault(tr.artist, []).append(int(t))
-            if tr.album:
-                albums.setdefault((tr.artist or "", tr.album), []).append(int(t))
-        self._cloud_groups = {"artist:" + a: ids for a, ids in artists.items()}
-        self._cloud_groups.update({f"album:{ar}\x1f{al}": ids for (ar, al), ids in albums.items()})
         box = self.cloud_from
         box.blockSignals(True)
         box.clear()
-        box.addItem("Cloud: all songs", "all")
-        box.addItem("Cloud: checked songs", "selected")
-        if artists:
-            box.insertSeparator(box.count())
-            for a in sorted(artists, key=str.lower):
-                box.addItem(f"Artist: {a} ({len(artists[a])})", "artist:" + a)
-        if albums:
-            box.insertSeparator(box.count())
-            for ar, al in sorted(albums, key=lambda k: (k[0].lower(), k[1].lower())):
-                box.addItem(f"Album: {al}" + (f" – {ar}" if ar else "") + f" ({len(albums[ar, al])})",
-                            f"album:{ar}\x1f{al}")
-        i = box.findData(current) if current else -1   # (None would match a separator)
+        box.add("Cloud: all songs", "all")
+        box.add("Cloud: checked songs", "selected")
+        self._cloud_groups = add_song_groups(box, self.state.project.tracks(), emb.track_ids)
+        i = box.findData(current) if current else -1
         box.setCurrentIndex(max(i, 0))
         box.blockSignals(False)
 

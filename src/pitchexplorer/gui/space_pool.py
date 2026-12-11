@@ -12,6 +12,7 @@ from PySide6.QtCore import QObject, QSettings, Signal
 from PySide6.QtWidgets import QComboBox
 
 from .state import AppState
+from .picker import PickerCombo, add_song_groups
 
 
 class SpacePool(QObject):
@@ -25,10 +26,9 @@ class SpacePool(QObject):
         self.space = QComboBox()
         self.space.setToolTip(f"The space whose closeness picks the passages of {what}: the toolbar's, "
                               "or a chosen one")
-        self.pool = QComboBox()
-        self.pool.setToolTip(f"The songs {what} may come from")
-        self.pool.setMinimumContentsLength(18)
-        self.pool.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        self.pool = PickerCombo()
+        self.pool.setToolTip(f"The songs {what} may come from: all, the checked ones, an artist or an "
+                             "album (type to search)")
         self.refill(emit=False)
         self.space.currentIndexChanged.connect(self._on_space)
         self.pool.currentIndexChanged.connect(self._on_pool)
@@ -79,31 +79,11 @@ class SpacePool(QObject):
     def _fill_pool(self, current: str) -> None:
         emb = self.embedding()
         self.pool.clear()
-        self.pool.addItem("All songs in the space", "all")
-        self.pool.addItem("Checked songs", "checked")
+        self.pool.add("All songs in the space", "all")
+        self.pool.add("Checked songs", "checked")
         self._groups = {}
         if emb is not None:
-            tracks = self.state.project.tracks()
-            artists, albums = {}, {}
-            for t in emb.track_ids:
-                tr = tracks.get(int(t))
-                if tr is None:
-                    continue
-                if tr.artist:
-                    artists.setdefault(tr.artist, []).append(int(t))
-                if tr.album:
-                    albums.setdefault((tr.artist or "", tr.album), []).append(int(t))
-            self._groups = {"artist:" + a: ids for a, ids in artists.items()}
-            self._groups.update({f"album:{ar}\x1f{al}": ids for (ar, al), ids in albums.items()})
-            if artists:
-                self.pool.insertSeparator(self.pool.count())
-                for a in sorted(artists, key=str.lower):
-                    self.pool.addItem(f"Artist: {a} ({len(artists[a])})", "artist:" + a)
-            if albums:
-                self.pool.insertSeparator(self.pool.count())
-                for ar, al in sorted(albums, key=lambda k: (k[0].lower(), k[1].lower())):
-                    self.pool.addItem(f"Album: {al}" + (f" – {ar}" if ar else "") + f" ({len(albums[ar, al])})",
-                                      f"album:{ar}\x1f{al}")
+            self._groups = add_song_groups(self.pool, self.state.project.tracks(), emb.track_ids)
         self.pool.setCurrentIndex(max(0, self.pool.findData(current)))
 
     def _on_space(self) -> None:

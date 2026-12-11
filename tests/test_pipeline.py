@@ -1745,3 +1745,50 @@ def test_suggest_states_for_a_space_not_fitted_yet(project):
     assert dialog.suggestion.text().startswith(("lowest BIC", "not enough")), dialog.suggestion.text()
     assert "all renamed" not in project.embeddings()             # nothing saved
     runner.shutdown()
+
+
+def test_picker_searches_grouped_entries():
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtCore import QEvent, Qt
+    from PySide6.QtGui import QKeyEvent
+    from PySide6.QtWidgets import QApplication
+
+    from pitchexplorer.gui.picker import PickerCombo
+
+    app = QApplication.instance() or QApplication([])
+    box = PickerCombo()
+    songs = [(1, "The Who", "Who's Next", "Baba O'Riley"), (2, "The Who", "Who's Next", "Bargain"),
+             (3, "Pixies", "Doolittle", "Debaser"), (4, "Pixies", "Doolittle", "Hey")]
+    for tid, artist, album, title in songs:
+        box.add(f"{artist} – {title}", tid, (artist, album), title)
+    box.set_shortcuts(lambda: [("Checked songs", [4])])
+    box.setCurrentIndex(box.findData(3))
+    picked = []
+    box.activated.connect(picked.append)
+    box.show()
+
+    def key(widget, k):
+        app.sendEvent(widget, QKeyEvent(QEvent.Type.KeyPress, k, Qt.KeyboardModifier.NoModifier))
+
+    box.showPopup()
+    pop = box._popup
+    top = [pop.proxy.index(r, 0).data() for r in range(pop.proxy.rowCount())]
+    assert top == ["Checked songs", "The Who  (2)", "Pixies  (2)"]
+    shortcut = pop.proxy.index(0, 0, pop.proxy.index(0, 0))
+    assert shortcut.data() == "Pixies – Hey"                       # shortcuts show their whole text
+    assert pop.view.currentIndex().data() == "Debaser"             # the current entry, its group open
+    assert not pop.view.isExpanded(pop.proxy.index(1, 0))          # other groups closed
+    pop.search.setText("who bab")                                  # every word, any order
+    assert pop.view.currentIndex().data() == "Baba O'Riley"
+    key(pop.search, Qt.Key.Key_Down)                               # the only match: it stays chosen
+    key(pop.search, Qt.Key.Key_Return)
+    assert box.currentData() == 1 and picked == [0] and box._popup is None
+    box.showPopup()
+    box._popup.search.setText("doolittle")                         # a group's name finds its entries:
+    key(box._popup.search, Qt.Key.Key_Down)                        # Hey (checked, first), then Debaser
+    key(box._popup.search, Qt.Key.Key_Return)
+    assert box.currentData() == 3
+    box.showPopup()
+    key(box._popup.search, Qt.Key.Key_Escape)
+    assert box._popup is None and box.currentData() == 3
+    box.close()

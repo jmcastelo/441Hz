@@ -130,6 +130,13 @@ units: beside each image (Timelines, Song, Compare two songs, States), under a 3
 value, under the 3D surface, in Components and in the Map. Values beyond either end take that end's colour.
 Zoomable plots (Timelines, Song, Compare two songs, Map) stay within their data: zooming out stops
 when all of it shows.
+**Long lists** (the songs of *Compare two songs*, the *Songs* of Shadow and Walks, the 3D view's
+**Cloud** and **X/Y/Z** axes, the Walks' sound states) open as a **search field over a tree**: type
+any words, in any order ("who baba"), to keep the entries holding them all, including in their groups'
+names ("doolittle" finds the album's songs); ↑/↓ move, Enter picks, Esc closes; click a group to open
+or close it. Songs are grouped by artist and album, with the playing, focused and checked ones
+first; artists and albums under *Artists* and *Albums*; axes by measures, time and space. The
+group of the current entry opens with it.
 The **status bar** shows the library summary (with "Ctrl+U to update" when something is due),
 running jobs, and an orange **N failed…** button when files could not be analysed: it lists them
 with their errors. Quitting while a job runs asks first. **Help → About** shows where the data is
@@ -808,7 +815,9 @@ playing now, with their song, time and distance (smaller = closer).
 
 ### Compare two songs
 
-Choose songs **A** and **B** (**A = playing** puts the playing song in A, **⇄** swaps them). The
+Choose songs **A** and **B**: type part of a name in either list (see [long lists](#the-window)),
+or press **Focused** beside it to take the focused song (click one in Songs, a 3D view or the Map
+first). **A = playing** puts the playing song in A, **⇄** swaps them. The
 image shows how alike every moment of A (horizontal) is to every moment of B (vertical): bright
 diagonal streaks are passages the two songs share.
 

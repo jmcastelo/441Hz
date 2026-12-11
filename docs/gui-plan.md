@@ -73,6 +73,7 @@ gui/
   map_panel.py     Map: every song as one point (Map/Axes layouts, 2D, 3D, distance matrix)
   colorbar.py, plot_style.py, plot_names.py, flow_layout.py   shared widgets and plot helpers
   style.py         FitStyle on Fusion: drop-downs as wide as their longest entry, buttons as their text; long tooltips wrapped
+  picker.py        PickerCombo: a drop-down for long lists, opening a search field over its entries in a tree
 ```
 
 Panels never talk to each other directly. They read from and write to `AppState`, which emits:

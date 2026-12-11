@@ -41,6 +41,7 @@ from ..walk import (PRESETS, Walker, WalkOptions, from_recipe, recipe_options, r
 from .across_panel import _save_playlist
 from .audition_panel import BUFFER_FRAMES, AudioEngine
 from .flow_layout import FlowLayout, pair
+from .picker import PickerCombo
 from .space_pool import SpacePool
 from .state import AppState
 
@@ -236,8 +237,8 @@ class WalksPanel(QWidget):
         self.start_from.setToolTip("Where a new walk starts: the moment playing now (in the player, on the "
                                    "decks or in a walk), the focused song's most typical moment, or a long "
                                    "stretch of a sound state")
-        self.state_box = QComboBox()
-        self.state_box.setToolTip("The sound state a new walk starts in")
+        self.state_box = PickerCombo()
+        self.state_box.setToolTip("The sound state a new walk starts in (type to search its name)")
         self.length = QComboBox()
         for seconds, label in LENGTHS:
             self.length.addItem(label, seconds)
@@ -294,8 +295,8 @@ class WalksPanel(QWidget):
             self.anchor_to.addItem(label, key)
         self.anchor_to.setToolTip("What the anchor pulls towards: the song the walk starts in, the focused "
                                   "song, a sound state, or the waypoints (Ctrl+Shift+click in a 3D view)")
-        self.anchor_state = QComboBox()
-        self.anchor_state.setToolTip("The sound state the anchor pulls towards")
+        self.anchor_state = PickerCombo()
+        self.anchor_state.setToolTip("The sound state the anchor pulls towards (type to search its name)")
         self.journey = QComboBox()
         for key, label in JOURNEYS.items():
             self.journey.addItem(label, key)
@@ -533,7 +534,7 @@ class WalksPanel(QWidget):
             box.clear()
             if info is not None:
                 for s in info.order:
-                    box.addItem(f"{int(s)}: {info.name(int(s))}", int(s))
+                    box.add(info.name(int(s)), int(s))
             if keep is not None:
                 box.setCurrentIndex(max(0, box.findData(int(keep))))
             box.blockSignals(False)

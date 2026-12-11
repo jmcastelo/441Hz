@@ -28,6 +28,8 @@ from ..analysis.states import similar_songs, state_histograms
 from ..playlist import Entry, write_m3u
 from ..audition import MAX_DECKS, DeckSpec, typical_moment
 from .colorbar import attach, image_bar, set_levels
+from .library_panel import song_tree
+from .picker import PickerCombo
 from .plot_style import frame, limit
 from .state import AppState
 
@@ -322,11 +324,17 @@ class CompareTab(QWidget):
         self._bg = _Background(self)
         self._bg.done.connect(self._aligned)
 
-        self.box_a, self.box_b = QComboBox(), QComboBox()
+        self.box_a, self.box_b = PickerCombo(), PickerCombo()
         for box in (self.box_a, self.box_b):
-            box.setMinimumContentsLength(18)
-            box.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+            box.setToolTip("Type to search; songs grouped by artist and album, the checked and playing "
+                           "ones first")
+            box.set_shortcuts(self._shortcuts)
             box.currentIndexChanged.connect(lambda _i: self._compute())
+        focus_a, focus_b = QPushButton("Focused"), QPushButton("Focused")
+        focus_a.setToolTip("Set song A to the focused song (click one in Songs, a 3D view or the Map)")
+        focus_b.setToolTip("Set song B to the focused song (click one in Songs, a 3D view or the Map)")
+        focus_a.clicked.connect(lambda: self._use_focused(0))
+        focus_b.clicked.connect(lambda: self._use_focused(1))
         swap = QPushButton("⇄")
         swap.setToolTip("Swap A and B")
         swap.setFixedWidth(32)
@@ -337,9 +345,11 @@ class CompareTab(QWidget):
         top = QHBoxLayout()
         top.addWidget(QLabel("A:"))
         top.addWidget(self.box_a, 1)
+        top.addWidget(focus_a)
         top.addWidget(swap)
         top.addWidget(QLabel("B:"))
         top.addWidget(self.box_b, 1)
+        top.addWidget(focus_b)
         top.addWidget(self.use_current)
 
         self.plot = pg.PlotWidget(background=BG)
@@ -401,12 +411,21 @@ class CompareTab(QWidget):
     def _on_embedding(self, emb) -> None:
         self._cache.clear()
         a, b = self.box_a.currentData(), self.box_b.currentData()
-        ids = sorted((int(t) for t in emb.track_ids), key=lambda t: self.state.label(t).lower())
+        tracks = self.state.project.tracks()
+        entries = []                                # (song, path, label) by artist, album and track
+        for artist, albums in song_tree("artist_album", tracks, [int(t) for t in emb.track_ids]):
+            for album, songs in albums:
+                for t in songs:
+                    tr = tracks.get(t)
+                    title = (tr.title or self.state.label(t)) if tr is not None else self.state.label(t)
+                    number = f"{tr.tracknumber:02d}  " if tr is not None and tr.tracknumber else ""
+                    entries.append((t, (artist, album), number + title))
+        ids = [t for t, _, _ in entries]
         for box in (self.box_a, self.box_b):
             box.blockSignals(True)
             box.clear()
-            for t in ids:
-                box.addItem(self.state.label(t), t)
+            for t, path, label in entries:
+                box.add(self.state.label(t), t, path, label)
             box.blockSignals(False)
         if a is None or a not in emb or b is None or b not in emb:
             a = ids[0] if ids else None
@@ -421,6 +440,26 @@ class CompareTab(QWidget):
                 box.setCurrentIndex(i)
             box.blockSignals(False)
         self._compute()
+
+    def _shortcuts(self) -> list[tuple[str, list]]:
+        """Shown first when a song list opens: the playing, focused and checked songs."""
+        out = []
+        now = [t for t in (self.state.current_track, self.state.focus) if t is not None and t >= 0]
+        if now:
+            out.append(("Playing and focused", list(dict.fromkeys(now))))
+        if self.state.shown:
+            out.append(("Checked songs", list(self.state.shown)))
+        return out
+
+    def _use_focused(self, side: int) -> None:
+        tid = self.state.focus
+        if tid is None or tid < 0:
+            return
+        a, b = self.box_a.currentData(), self.box_b.currentData()
+        if side == 0:
+            self.set_tracks(tid, a if b == tid else b)
+        else:
+            self.set_tracks(b if a == tid else a, tid)
 
     def _use_current(self) -> None:
         cur = self.state.current_track
