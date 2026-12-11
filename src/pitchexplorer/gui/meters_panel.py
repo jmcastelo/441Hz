@@ -27,6 +27,7 @@ from ..analysis.meters import (FIFTHS, SPECTRUM_DB, Ballistics, LibraryScale, So
 from ..analysis.timeline import PITCH_CLASSES
 from ..embedding.measures import SCALARS
 from ..features.pitch import MIDI_LOW, N_NOTES, N_OCTAVES, note_name
+from .frames import beat_seconds
 from .space_view import state_palette
 from .state import AppState
 
@@ -588,6 +589,10 @@ class MetersPanel(QWidget):
         super().showEvent(event)
         self._refresh()
 
+    def hideEvent(self, event) -> None:  # noqa: N802
+        super().hideEvent(event)
+        self.state.frames.want("meters", [])        # nothing shown: no song kept or prefetched for us
+
     # --- controls ---------------------------------------------------------------------
 
     def _on_harmony_mode(self) -> None:
@@ -638,8 +643,7 @@ class MetersPanel(QWidget):
         key = (tid, emb.name if emb is not None else None)
         if self._meters is None or self._meters_key != key:
             self._meters = None
-            beat = float(np.median(emb.durations[emb.rows(tid)])) if emb is not None and tid in emb else 0.5
-            ff = frames.get(tid, beat)
+            ff = frames.get(tid, beat_seconds(emb, tid))
             if ff is None:
                 err = frames.error(tid)
                 self.title.setText(f"Could not analyse {self.state.label(tid)}: {err}" if err else

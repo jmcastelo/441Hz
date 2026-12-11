@@ -1915,3 +1915,35 @@ def test_walk_strip_song_column_fits_its_names():
     assert header.sectionSize(1) < need                       # narrow: names elided, every column shown
     assert header.sectionPosition(4) + header.sectionSize(4) <= table.viewport().width()
     table.close()
+
+
+def test_frames_prefetched_for_a_walks_next_songs(monkeypatch):
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    import time
+    from types import SimpleNamespace
+
+    from PySide6.QtWidgets import QApplication
+
+    from pitchexplorer.gui import frames as frames_mod
+
+    QApplication.instance() or QApplication([])
+    analysed = []
+    monkeypatch.setattr(frames_mod, "analyse_file", lambda path, cfg, beat: analysed.append(path) or path)
+    project = SimpleNamespace(cfg=None, tracks=lambda: {t: SimpleNamespace(path=f"song{t}") for t in range(5)})
+    cache = frames_mod.FrameCache(project)
+    cache.prefetch("walk", [1, 2])                               # nobody shows a song: nothing analysed
+    time.sleep(0.2)
+    assert analysed == []
+    cache.want("meters", [0])                                    # the Meters show the playing song
+    cache.prefetch("walk", [1, 2])
+    for _ in range(50):
+        if {"song1", "song2"} <= set(analysed):
+            break
+        time.sleep(0.02)
+    assert {"song1", "song2"} <= set(analysed)
+    assert cache.get(2) == "song2"                                # ready when the walk gets there
+    cache.want("meters", [])
+    cache.prefetch("walk", [3])
+    time.sleep(0.2)
+    assert "song3" not in analysed
+    cache.shutdown()

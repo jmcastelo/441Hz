@@ -46,6 +46,7 @@ from .space_pool import SpacePool
 from .state import AppState
 
 LATENCY = BUFFER_FRAMES / SR
+PREFETCH = 2           # songs of the next pieces analysed ahead for the Meters and Timelines
 PLAN_AHEAD = 20.0      # s: plan more when less than this is planned ahead of the walk
 PLAN_CHUNK = 30.0      # s planned at a time
 PREFETCH_MS = 250
@@ -701,6 +702,7 @@ class WalksPanel(QWidget):
         self.stream.set_plan(None)
         self.strip.setRowCount(0)
         self._song_fit.update()
+        self._prefetch()
         self._row_playing = -1
         self._now_piece = None
         self.now.setText("")
@@ -754,6 +756,7 @@ class WalksPanel(QWidget):
         """Pieces added to the walk: in the strip and the moments the 3D views draw."""
         self._moments.extend((p.track_id, p.start, p.start + (p.source_length or p.length)) for p in pieces)
         self._add_rows(pieces)
+        self._prefetch()
 
     def _add_rows(self, pieces) -> None:
         for p in pieces:
@@ -841,6 +844,23 @@ class WalksPanel(QWidget):
         if piece is not self._now_piece:
             self._show_now(piece, plan)
 
+    def _prefetch(self) -> None:
+        """The songs of the next pieces analysed frame by frame while this one plays, so the Meters
+        and Timelines have them when they come in (an analysis takes a second or more)."""
+        if self.walk is None:
+            self.state.frames.want("walk", [])
+            return
+        pieces = self.walk.plan.pieces
+        now = self._now_piece.track_id if self._now_piece is not None else -1
+        i = max(0, self._row_playing)
+        upcoming: list[int] = []
+        for p in pieces[i + 1:]:
+            if p.track_id != now and p.track_id not in upcoming:
+                upcoming.append(p.track_id)
+                if len(upcoming) == PREFETCH:
+                    break
+        self.state.frames.prefetch("walk", upcoming, self.state.embedding)
+
     def _show_now(self, piece, plan) -> None:
         self._now_piece = piece
         i = bisect.bisect_right(plan._starts, piece.at) - 1
@@ -853,6 +873,7 @@ class WalksPanel(QWidget):
             self._mark_row(self._row_playing, False)
             self._row_playing = i
             self._mark_row(i, True)
+            self._prefetch()
             self._song_fit.update()                            # its name in bold may be wider
             self.state.set_walk(self._moments, i)
             self.strip.scrollToItem(self.strip.item(i, 0), QAbstractItemView.ScrollHint.PositionAtCenter)

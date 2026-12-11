@@ -347,7 +347,9 @@ Time is so far only an implicit order along trajectories. Plots against time mak
   one beat). Frame coordinates averaged per beat correlate 0.97–0.99 with the stored ones, so
   components per frame are sound; M11's meters get them for free.
 - `gui/frames.py`: `FrameCache` on `AppState.frames` (two worker threads, last six songs kept,
-  `ready(track_id)`), plus `AppState.get_model`. Shut down in `closeEvent`.
+  `ready(track_id)`), plus `AppState.get_model`. Shut down in `closeEvent`. `prefetch(owner, ids)`
+  analyses songs about to be shown (the Walks panel: the next two pieces' songs), only while another
+  panel shows a song; the Meters declare none while hidden.
 - `analysis/timeline.py`: track keys (`measure:…`, `spectrogram`, `pc:<space|@>:k`, `states`,
   `novelty`, `speed`), `song_series` → `Series` (curve / image / strip), `smooth`, `resample`.
 - `gui/timelines_panel.py`: the two modes; presets built in and saved (`timelines/presets/…`);

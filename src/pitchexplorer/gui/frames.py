@@ -20,6 +20,13 @@ from ..features.frames import FrameFeatures, analyse_file
 KEEP = 6   # songs kept in memory besides those shown (a 4-minute song takes about 10 MB)
 
 
+def beat_seconds(emb, track_id: int) -> float:
+    """A song's typical beat length in a space (the per-frame variations use it), 0.5 s if unknown."""
+    if emb is None or track_id not in emb:
+        return 0.5
+    return float(np.median(emb.durations[emb.rows(track_id)]))
+
+
 class FrameCache(QObject):
     ready = Signal(int)          # track id whose analysis is now available
     failed = Signal(int, str)    # track id, error message
@@ -62,6 +69,16 @@ class FrameCache(QObject):
         spare = [t for t in self._done if t not in wanted]      # oldest first
         for t in spare[:max(0, len(spare) - KEEP)]:
             del self._done[t]
+
+    def prefetch(self, owner: str, track_ids, emb=None) -> None:
+        """Songs about to be shown (the next pieces of a walk): analysed now, so the panels showing
+        per-frame analyses have them when the song comes in. Only while such a panel shows a song."""
+        with self._lock:
+            used = any(ids for who, ids in self._wanted.items() if who != owner)
+        ids = [int(t) for t in track_ids] if used else []
+        self.want(owner, ids)
+        for t in ids:
+            self.get(t, beat_seconds(emb, t))
 
     def pending(self, track_id: int) -> bool:
         return track_id in self._pending
