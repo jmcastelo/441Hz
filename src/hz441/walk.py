@@ -796,7 +796,7 @@ def to_recipe(plan: ShadowPlan, options: WalkOptions, tracks: Mapping[int, objec
         t = tracks.get(tid)
         return {"track_id": tid, "path": getattr(t, "path", ""), "label": getattr(t, "label", f"#{tid}")}
     return {
-        "pitchexplorer": "walk", "version": RECIPE_VERSION, "space": space, "pool": pool,
+        "441hz": "walk", "version": RECIPE_VERSION, "space": space, "pool": pool,
         "options": dataclasses.asdict(options),
         "pieces": [{**song(p.track_id), "start": p.start, "length": p.length,
                     "source_length": p.source_length, "gain_db": p.gain_db, "junction": p.distance,
@@ -807,7 +807,7 @@ def to_recipe(plan: ShadowPlan, options: WalkOptions, tracks: Mapping[int, objec
 
 def recipe_options(data: dict) -> WalkOptions:
     """A recipe's options (unknown ones ignored, missing ones the defaults)."""
-    if data.get("pitchexplorer") != "walk":
+    if data.get("441hz", data.get("pitchexplorer")) != "walk":      # (recipes saved before the rename)
         raise ValueError("not a walk recipe")
     names = {f.name for f in dataclasses.fields(WalkOptions)}
     return WalkOptions(**{k: v for k, v in (data.get("options") or {}).items() if k in names})

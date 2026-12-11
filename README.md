@@ -1,6 +1,8 @@
-# Pitch Explorer
+# 441Hz
 
-Explore how the songs of your music library sound. Pitch Explorer analyses every song, places
+*Music explorer* — one hertz above concert pitch.
+
+Explore how the songs of your music library sound. 441Hz analyses every song, places
 every beat in a sound space shared by the whole library, and lets you:
 
 - watch songs as **trajectories in 3D** while they play, among a cloud of the whole library;
@@ -30,7 +32,7 @@ back to OpenGL when no Vulkan driver is installed).
 ```bash
 python -m venv .venv
 .venv/bin/pip install -e .
-.venv/bin/pitchexplorer
+.venv/bin/441hz
 ```
 
 Add your music folders when asked; analysis runs in the background (about 30 songs per second

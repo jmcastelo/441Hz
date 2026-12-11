@@ -11,6 +11,7 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, 
                                QListWidgetItem, QMessageBox, QPushButton, QSpinBox, QStackedWidget,
                                QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
+from .. import NAME
 from ..embedding.measures import DYNAMICS, MEASURES, SCALARS, STANDARD_SPACES, VECTORS
 from ..embedding.model import DEFAULT_SILENCE_DB, suggest_n_states
 from ..library import ALL_MUSIC, RULE_FIELDS, RULE_OPS, Selection
@@ -28,7 +29,7 @@ class SourcesDialog(QDialog):
         self.changed = False
 
         intro = QLabel(
-            "<b>Welcome to Pitch Explorer.</b><br>Add the folders that hold your music. They are "
+            f"<b>Welcome to {NAME}.</b><br>Add the folders that hold your music. They are "
             "scanned for audio files, every song is analysed (using all CPU cores), and the shared "
             "sound spaces are fitted. This runs in the background; you can cancel at any time and "
             "continue later." if first_run else

@@ -1,6 +1,6 @@
 """One entry point tying together the catalog, feature cache and spaces (used by the GUI).
 
-    p = Project()                       # ~/.local/share/pitchexplorer by default
+    p = Project()                       # ~/.local/share/441hz by default
     p.add_source("~/Music")
     p.scan(); p.extract(); p.update_spaces()
     emb = p.load_embedding("all")              # a space of the built-in selection 'All music'

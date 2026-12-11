@@ -5,15 +5,15 @@ import numpy as np
 import pytest
 import soundfile as sf
 
-from pitchexplorer import FeatureConfig, Project
-from pitchexplorer.analysis import (PassageIndex, novelty, run_lengths, self_similarity, similar_songs,
+from hz441 import FeatureConfig, Project
+from hz441.analysis import (PassageIndex, novelty, run_lengths, self_similarity, similar_songs,
                                     state_histogram, transition_matrix)
-from pitchexplorer.embedding import SCALARS, STANDARD_SPACES, fit_states, fit_umap, suggest_n_states
-from pitchexplorer.embedding.measures import space_weights
-from pitchexplorer.features import extract_features
-from pitchexplorer.features.batch import CRASHED, extract_library, process_track
-from pitchexplorer.features.extract import segment_boundaries
-from pitchexplorer.progress import Cancelled
+from hz441.embedding import SCALARS, STANDARD_SPACES, fit_states, fit_umap, suggest_n_states
+from hz441.embedding.measures import space_weights
+from hz441.features import extract_features
+from hz441.features.batch import CRASHED, extract_library, process_track
+from hz441.features.extract import segment_boundaries
+from hz441.progress import Cancelled
 
 SR = 22050
 
@@ -60,7 +60,7 @@ def harmonic_tone(midis, seconds=4.0, partials=10, decay=0.7, seed=0):
 
 
 def test_notes_across_octaves():
-    from pitchexplorer.features.pitch import MIDI_LOW, N_NOTES, note_name, pitch_groups
+    from hz441.features.pitch import MIDI_LOW, N_NOTES, note_name, pitch_groups
 
     def strongest(midis, k):
         g = pitch_groups(harmonic_tone(midis), SR, 512)
@@ -84,7 +84,7 @@ def test_notes_across_octaves():
 
 
 def test_pitch_measures():
-    from pitchexplorer.features.pitch import bass_classes, pitch_groups, register, shares, spread
+    from hz441.features.pitch import bass_classes, pitch_groups, register, shares, spread
 
     def frames(midis):
         n = pitch_groups(harmonic_tone(midis), SR, 512)["notes"].T      # rows = frames
@@ -339,7 +339,7 @@ def test_state_statistics(project):
 
 
 def test_axes_mix_sources(project):
-    from pitchexplorer.embedding.axes import AxisSource, axis_ticks, display_coords, display_scales, values
+    from hz441.embedding.axes import AxisSource, axis_ticks, display_coords, display_scales, values
 
     base = project.fit("all", STANDARD_SPACES["all"], n_components=8, n_states=6, per_track=100)
     harmony = project.fit("harmony", ["harmony"], n_states=4)
@@ -401,7 +401,7 @@ def test_hmm_states_are_smoother(project):
 
 
 def test_section_boundaries_and_time_grid():
-    from pitchexplorer.analysis import section_boundaries, time_grid
+    from hz441.analysis import section_boundaries, time_grid
 
     times = np.arange(80) * 0.5
     a = np.tile([1.0, 0.0, 0.0], (40, 1))
@@ -414,7 +414,7 @@ def test_section_boundaries_and_time_grid():
 
 
 def test_sticky_decoder_matches_plain_viterbi():
-    from pitchexplorer.embedding._sticky import decode
+    from hz441.embedding._sticky import decode
 
     rng = np.random.default_rng(1)
     for _ in range(20):
@@ -446,7 +446,7 @@ def test_sticky_decoder_matches_plain_viterbi():
 
 
 def test_state_histograms_match_single_track(project):
-    from pitchexplorer.analysis import state_histograms
+    from hz441.analysis import state_histograms
     from scipy.spatial.distance import jensenshannon
 
     emb = project.load_embedding("all")
@@ -461,7 +461,7 @@ def test_state_histograms_match_single_track(project):
 
 
 def test_alignment_recovers_a_time_stretch():
-    from pitchexplorer.analysis import align
+    from hz441.analysis import align
 
     rng = np.random.default_rng(0)
     # Song A: 6 distinct sections of 20 segments; B: the same sections, each 1.5x longer.
@@ -483,7 +483,7 @@ def test_alignment_recovers_a_time_stretch():
 
 
 def test_state_tables(project):
-    from pitchexplorer.analysis import (longest_run, run_lengths, state_profiles, state_shares,
+    from hz441.analysis import (longest_run, run_lengths, state_profiles, state_shares,
                                         transition_counts, transition_matrix)
 
     emb = project.load_embedding("all")
@@ -508,7 +508,7 @@ def test_state_tables(project):
 
 
 def test_playlist(tmp_path):
-    from pitchexplorer.playlist import Entry, write_m3u
+    from hz441.playlist import Entry, write_m3u
 
     write_m3u(tmp_path / "p.m3u8", [Entry("/m/a.flac", "A – Song", 200.0),
                                     Entry("/m/b.mp3", "B – Other", 180.0, start=30.5, stop=45.5)])
@@ -518,7 +518,7 @@ def test_playlist(tmp_path):
 
 
 def test_selections_resolve(project):
-    from pitchexplorer.library import ALL_MUSIC
+    from hz441.library import ALL_MUSIC
 
     lib = project.library
     every = project.selection_ids(ALL_MUSIC)
@@ -544,7 +544,7 @@ def test_selections_resolve(project):
 
 
 def test_rules_on_tags():
-    from pitchexplorer.library import Track, rule_matches, rules_match
+    from hz441.library import Track, rule_matches, rules_match
 
     t = Track(1, "/m/Pixies/Doolittle/01.flac", "Debaser", "Pixies", "Doolittle", "Rock", 1989, 1, 172.0)
     assert rule_matches(t, {"field": "year", "op": "between", "value": [1985, 1990]})
@@ -581,7 +581,7 @@ def test_tags_and_one_time_refresh(tmp_path):
     import sqlite3
 
     import mutagen
-    from pitchexplorer.library import Library
+    from hz441.library import Library
 
     music = tmp_path / "music"
     music.mkdir()
@@ -613,7 +613,7 @@ def test_tags_guessed_from_the_path(tmp_path):
     import sqlite3
 
     import mutagen
-    from pitchexplorer.library import Library, fill_from_path, path_tags
+    from hz441.library import Library, fill_from_path, path_tags
 
     root = Path("/m")
     assert path_tags(root / "The Who/The Who - 1994 - 30 Years of Maximum R&B/CD 2/12 - Jaguar.mp3", root) == \
@@ -666,7 +666,7 @@ def test_tags_guessed_from_the_path(tmp_path):
     lib.close()
 
 def test_old_spaces_move_to_all_music(tmp_path):
-    from pitchexplorer.embedding.model import embedding_dir
+    from hz441.embedding.model import embedding_dir
 
     data = tmp_path / "data"
     p = Project(data)
@@ -683,8 +683,8 @@ def test_old_spaces_move_to_all_music(tmp_path):
 def test_frame_features_match_beats(project):
     """Per-frame analysis uses the stored feature code: frames averaged per beat give the beat values,
     and a space's model places frames close to where their beats are."""
-    from pitchexplorer.embedding.measures import space_matrix
-    from pitchexplorer.features.frames import analyse_file
+    from hz441.embedding.measures import space_matrix
+    from hz441.features.frames import analyse_file
 
     emb = project.load_embedding("all")
     tid = ids_by_label(project, emb)["low"]
@@ -703,8 +703,8 @@ def test_frame_features_match_beats(project):
 
 
 def test_timeline_series(project):
-    from pitchexplorer.analysis.timeline import SongContext, resample, smooth, song_series, track_keys
-    from pitchexplorer.features.frames import analyse_file
+    from hz441.analysis.timeline import SongContext, resample, smooth, song_series, track_keys
+    from hz441.features.frames import analyse_file
 
     emb = project.load_embedding("all")
     tid = ids_by_label(project, emb)["mixed"]
@@ -749,7 +749,7 @@ def test_timeline_series(project):
 
 
 def test_time_axis(project):
-    from pitchexplorer.embedding.axes import AxisSource, values
+    from hz441.embedding.axes import AxisSource, values
 
     emb = project.load_embedding("all")
     secs = values(AxisSource.time(), lambda n: emb, emb)
@@ -765,7 +765,7 @@ def test_time_axis(project):
 def test_frame_cache_keeps_shown_songs():
     """Songs a panel shows are never dropped, so showing more songs than KEEP cannot make the
     cache evict and re-analyse them in a loop."""
-    from pitchexplorer.gui.frames import KEEP, FrameCache
+    from hz441.gui.frames import KEEP, FrameCache
 
     cache = FrameCache(project=None)
     shown = list(range(KEEP + 6))
@@ -782,8 +782,8 @@ def test_frame_cache_keeps_shown_songs():
 def test_meter_readings(project):
     """Meters read the per-frame values at an instant, place scalars as percentiles of the selection
     and components in units of its spread."""
-    from pitchexplorer.analysis.meters import LibraryScale, SongMeters, spectrum_level
-    from pitchexplorer.features.frames import analyse_file
+    from hz441.analysis.meters import LibraryScale, SongMeters, spectrum_level
+    from hz441.features.frames import analyse_file
 
     emb = project.load_embedding("all")
     scale = LibraryScale(emb)
@@ -814,7 +814,7 @@ def test_meter_readings(project):
 
 
 def test_meter_ballistics_and_chroma_wheel():
-    from pitchexplorer.analysis.meters import FIFTHS, Ballistics, chroma_vector
+    from hz441.analysis.meters import FIFTHS, Ballistics, chroma_vector
 
     b = Ballistics(2, rise=0.01, fall=0.3, hold=0.5, drop=1.0)
     b.update(np.array([1.0, 0.5]), 0.05)                  # fast rise
@@ -834,7 +834,7 @@ def test_meter_ballistics_and_chroma_wheel():
 
 
 def _tone_deck(freq, level_db, cue=10.0, seconds=60.0, **kw):
-    from pitchexplorer.audition import SR, Deck
+    from hz441.audition import SR, Deck
 
     t = np.arange(int(seconds * SR)) / SR
     x = (10 ** (level_db / 20) * np.sqrt(2) * np.sin(2 * np.pi * freq * t) * 32767).astype(np.int16)
@@ -845,7 +845,7 @@ def _tone_deck(freq, level_db, cue=10.0, seconds=60.0, **kw):
 
 
 def test_mixer_switch_keeps_offset_and_follows_alignment():
-    from pitchexplorer.audition import SR, Mixer
+    from hz441.audition import SR, Mixer
 
     m = Mixer()
     a, b, c = _tone_deck(220, -20), _tone_deck(330, -20, cue=20.0), _tone_deck(440, -20, cue=5.0)
@@ -866,7 +866,7 @@ def test_mixer_switch_keeps_offset_and_follows_alignment():
 
 
 def test_mixer_crossfade_and_loops_do_not_click():
-    from pitchexplorer.audition import SR, Mixer
+    from hz441.audition import SR, Mixer
 
     m = Mixer()
     a, b = _tone_deck(220, -12), _tone_deck(331, -12, loop=0.5)
@@ -882,7 +882,7 @@ def test_mixer_crossfade_and_loops_do_not_click():
 
 
 def test_mixer_sequence_mix_and_loudness_matching():
-    from pitchexplorer.audition import SR, Mixer, TARGET_DB, apply_pan, soft_clip
+    from hz441.audition import SR, Mixer, TARGET_DB, apply_pan, soft_clip
 
     quiet, loud = _tone_deck(220, -30), _tone_deck(330, -14)
     assert quiet.loudness == pytest.approx(-30, abs=0.3) and loud.loudness == pytest.approx(-14, abs=0.3)
@@ -911,7 +911,7 @@ def test_mixer_sequence_mix_and_loudness_matching():
 
 
 def test_excerpts_and_beat_loops(project):
-    from pitchexplorer.audition import SR, beat_loop, decode_excerpt
+    from hz441.audition import SR, beat_loop, decode_excerpt
 
     emb = project.load_embedding("all")
     tid = ids_by_label(project, emb)["mixed"]
@@ -923,8 +923,8 @@ def test_excerpts_and_beat_loops(project):
 
 
 def test_song_summaries(project):
-    from pitchexplorer.analysis.profiles import ProfileStore, weighted_quantiles
-    from pitchexplorer.features.pitch import note_name as note_of
+    from hz441.analysis.profiles import ProfileStore, weighted_quantiles
+    from hz441.features.pitch import note_name as note_of
 
     v = np.array([1.0, 2.0, 3.0, 100.0])
     assert weighted_quantiles(v, np.array([1.0, 1.0, 1.0, 0.0]), [0.5])[0] == pytest.approx(2.0)   # weight 0 ignored
@@ -969,7 +969,7 @@ def test_song_summaries(project):
 
 
 def test_song_map_perspectives(project):
-    from pitchexplorer.analysis.songmap import (CAP, PRESETS, _standardise, histograms_for, nearest,
+    from hz441.analysis.songmap import (CAP, PRESETS, _standardise, histograms_for, nearest,
                                                 perspective_matrix, song_map)
 
     prof = project.song_profiles()
@@ -1017,14 +1017,14 @@ def test_song_map_perspectives(project):
 
 
 def state_histograms_all(emb):
-    from pitchexplorer.analysis import state_histograms
+    from hz441.analysis import state_histograms
     return state_histograms(emb)
 
 
 def test_song_groups_and_outlines():
     from types import SimpleNamespace as T
 
-    from pitchexplorer.analysis.songmap import group_songs, outline, split_genres
+    from hz441.analysis.songmap import group_songs, outline, split_genres
 
     assert split_genres("Soft Rock; Pop") == ["Soft Rock", "Pop"]
     assert split_genres("Rock/Pop, Jazz") == ["Rock", "Pop", "Jazz"] and split_genres(None) == []
@@ -1048,7 +1048,7 @@ def test_song_groups_and_outlines():
 
 
 def test_outlines_in_3d():
-    from pitchexplorer.analysis.songmap import outline3d
+    from hz441.analysis.songmap import outline3d
 
     cube = np.array([[x, y, z] for x in (0, 1) for y in (0, 1) for z in (0, 1)], float)
     verts, tri, edges = outline3d(np.vstack([cube, [[0.5, 0.5, 0.5]]]))
@@ -1063,7 +1063,7 @@ def test_outlines_in_3d():
 
 
 def test_distance_matrix_orders_groups_together():
-    from pitchexplorer.analysis.songmap import distance_matrix
+    from hz441.analysis.songmap import distance_matrix
 
     rng = np.random.default_rng(3)
     centres = np.array([[0, 0], [10, 0], [0, 10]], float)
@@ -1078,8 +1078,8 @@ def test_distance_matrix_orders_groups_together():
 
 
 def test_state_stretches_and_tours(project):
-    from pitchexplorer.analysis.states import changes, stretches
-    from pitchexplorer.gui.state_info import StateInfo
+    from hz441.analysis.states import changes, stretches
+    from hz441.gui.state_info import StateInfo
 
     emb = project.load_embedding("all")
     info = StateInfo(emb)
@@ -1122,8 +1122,8 @@ def test_state_stretches_and_tours(project):
 def test_state_names_from_the_space_measures(project):
     from scipy.fft import dct, idct
 
-    from pitchexplorer.analysis.state_names import MAJOR, MINOR, nearest_key, state_words
-    from pitchexplorer.analysis.states import state_shares
+    from hz441.analysis.state_names import MAJOR, MINOR, nearest_key, state_words
+    from hz441.analysis.states import state_shares
 
     # key profiles: a profile is recognised in any transposition
     assert nearest_key(np.roll(MAJOR, 9))[0] == "A major"
@@ -1158,7 +1158,7 @@ def test_state_names_from_the_space_measures(project):
 
 
 def test_shadow_plan(project):
-    from pitchexplorer.shadow import PRESETS, ShadowMatcher, ShadowOptions, base_title
+    from hz441.shadow import PRESETS, ShadowMatcher, ShadowOptions, base_title
 
     emb = project.load_embedding("all")
     ids = ids_by_label(project, emb)
@@ -1251,8 +1251,8 @@ def test_shadow_plan(project):
 
 
 def test_shadow_render(project):
-    from pitchexplorer.audition import SR, soft_clip
-    from pitchexplorer.shadow import ShadowMatcher, ShadowOptions, render, render_shadow
+    from hz441.audition import SR, soft_clip
+    from hz441.shadow import ShadowMatcher, ShadowOptions, render, render_shadow
 
     emb = project.load_embedding("all")
     ids = ids_by_label(project, emb)
@@ -1268,9 +1268,9 @@ def test_shadow_render(project):
     extra = mix - alone
     assert np.sqrt((extra[:, 1] ** 2).mean()) > 2 * np.sqrt((extra[:, 0] ** 2).mean())
     # Balance gains (as exported): the song off leaves the shadow alone; the whole song by default.
-    from pitchexplorer.shadow import render_alone
+    from hz441.shadow import render_alone
 
-    from pitchexplorer.audition import apply_pan
+    from hz441.audition import apply_pan
 
     only = render(plan, paths, (4.0, 10.0), pan=0.7, gains=(0.0, 1.0))
     assert np.abs(only - soft_clip(apply_pan(shadow, 0.7))).max() < 1e-5
@@ -1283,8 +1283,8 @@ def test_shadow_render(project):
 def test_shadow_stream(project):
     """The live stream renders what the offline renderer does, follows seeks, and stays silent
     (then fades in) for pieces not decoded yet."""
-    from pitchexplorer.audition import SR, soft_clip
-    from pitchexplorer.shadow import (ENTER_FADE, ShadowMatcher, ShadowOptions, ShadowStream, balance_gains,
+    from hz441.audition import SR, soft_clip
+    from hz441.shadow import (ENTER_FADE, ShadowMatcher, ShadowOptions, ShadowStream, balance_gains,
                                       render_shadow)
 
     emb = project.load_embedding("all")
@@ -1344,9 +1344,9 @@ def test_shadow_stream(project):
 def test_walk(project):
     import dataclasses
 
-    from pitchexplorer.audition import SR
-    from pitchexplorer.shadow import render_shadow
-    from pitchexplorer.walk import PRESETS, Walker, WalkOptions, describe
+    from hz441.audition import SR
+    from hz441.shadow import render_shadow
+    from hz441.walk import PRESETS, Walker, WalkOptions, describe
 
     emb = project.load_embedding("all")
     ids = ids_by_label(project, emb)
@@ -1430,7 +1430,7 @@ def test_walk_keeping(project):
     import dataclasses
     import json
 
-    from pitchexplorer.walk import Walker, WalkOptions, from_recipe, recipe_options, remove, to_recipe
+    from hz441.walk import Walker, WalkOptions, from_recipe, recipe_options, remove, to_recipe
 
     emb = project.load_embedding("all")
     ids = ids_by_label(project, emb)
@@ -1480,7 +1480,7 @@ def test_walk_keeping(project):
     moved = dict(data, pieces=[dict(d, track_id=-5) for d in data["pieces"][2:3]])     # found by path
     assert from_recipe(moved, emb, tracks)[0][0].track_id == pieces[2].track_id
     with pytest.raises(ValueError):
-        recipe_options({"pitchexplorer": "shadow"})
+        recipe_options({"441hz": "shadow"})
     assert recipe_options(dict(data, options=dict(data["options"], future=1))) == o
     assert dataclasses.asdict(o) == data["options"]
 
@@ -1490,8 +1490,8 @@ def test_walk_steering(project, monkeypatch):
     junction than going straight; the anchor keeps a walk nearer; steered walks keep the rules."""
     import dataclasses
 
-    from pitchexplorer import walk as W
-    from pitchexplorer.walk import ARRIVAL_BEATS, Walker, WalkOptions, rows_near, song_rows
+    from hz441 import walk as W
+    from hz441.walk import ARRIVAL_BEATS, Walker, WalkOptions, rows_near, song_rows
 
     emb = project.load_embedding("all")
     ids = ids_by_label(project, emb)
@@ -1574,10 +1574,10 @@ def test_walk_steering(project, monkeypatch):
 def test_stretch(project):
     """Stretching keeps the pitch and gives exact lengths; the shadow's Stretch fit fills every block
     with one passage; stretched walks keep a common beat."""
-    from pitchexplorer.audition import SR
-    from pitchexplorer.shadow import (MAX_STRETCH, Piece, ShadowMatcher, ShadowOptions, piece_audio,
+    from hz441.audition import SR
+    from hz441.shadow import (MAX_STRETCH, Piece, ShadowMatcher, ShadowOptions, piece_audio,
                                       render_shadow, stretch)
-    from pitchexplorer.walk import Walker, WalkOptions, fold
+    from hz441.walk import Walker, WalkOptions, fold
 
     # A 440 Hz tone, 1.5 times longer: same pitch, exact length.
     t = np.arange(SR) / SR
@@ -1626,8 +1626,8 @@ def test_stretch(project):
 
 
 def test_song_tree_groups():
-    from pitchexplorer.gui.library_panel import song_tree
-    from pitchexplorer.library import Track
+    from hz441.gui.library_panel import song_tree
+    from hz441.library import Track
 
     tracks = {1: Track(1, "/m/a", "Debaser", "Pixies", "Doolittle", "Rock; Alternative", 1989, 1),
               2: Track(2, "/m/b", "Hey", "Pixies", "Doolittle", "Rock", 1989, 5),
@@ -1654,7 +1654,7 @@ def test_style_fits_controls_and_wraps_tooltips():
     from PySide6.QtCore import QPoint
     from PySide6.QtWidgets import QApplication, QComboBox, QHBoxLayout, QPushButton, QToolTip, QWidget
 
-    from pitchexplorer.gui.style import TIP_CHARS, install
+    from hz441.gui.style import TIP_CHARS, install
 
     app = QApplication.instance() or QApplication([])
     install(app)
@@ -1694,9 +1694,9 @@ def test_forms_and_rows_fit_their_contents():
     from PySide6.QtWidgets import (QApplication, QComboBox, QFormLayout, QLabel, QLineEdit, QPushButton,
                                    QSpinBox, QVBoxLayout, QWidget)
 
-    from pitchexplorer.gui.flow_layout import wrap_row
-    from pitchexplorer.gui.picker import PickerCombo
-    from pitchexplorer.gui.style import install
+    from hz441.gui.flow_layout import wrap_row
+    from hz441.gui.picker import PickerCombo
+    from hz441.gui.style import install
 
     app = QApplication.instance() or QApplication([])
     install(app)
@@ -1745,7 +1745,7 @@ def test_flow_layout_keeps_groups_together():
     from PySide6.QtCore import QRect
     from PySide6.QtWidgets import QApplication, QPushButton, QWidget
 
-    from pitchexplorer.gui.flow_layout import FlowLayout
+    from hz441.gui.flow_layout import FlowLayout
 
     app = QApplication.instance() or QApplication([])
     holder = QWidget()
@@ -1772,8 +1772,8 @@ def test_suggest_states_for_a_space_not_fitted_yet(project):
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     from PySide6.QtWidgets import QApplication
 
-    from pitchexplorer.gui.dialogs import FitDialog
-    from pitchexplorer.gui.jobs import JobRunner
+    from hz441.gui.dialogs import FitDialog
+    from hz441.gui.jobs import JobRunner
 
     # The preview is the space a fit makes, without saving it.
     saved = project.load_embedding("all")
@@ -1805,7 +1805,7 @@ def test_picker_searches_grouped_entries():
     from PySide6.QtGui import QKeyEvent
     from PySide6.QtWidgets import QApplication
 
-    from pitchexplorer.gui.picker import PickerCombo
+    from hz441.gui.picker import PickerCombo
 
     app = QApplication.instance() or QApplication([])
     box = PickerCombo()
@@ -1853,10 +1853,10 @@ def test_new_walk_button_and_passage_markers_switch(project, monkeypatch):
     from PySide6.QtCore import QSettings
     from PySide6.QtWidgets import QApplication
 
-    from pitchexplorer.gui.app import MainWindow
+    from hz441.gui.app import MainWindow
 
     app = QApplication.instance() or QApplication([])
-    app.setOrganizationName("pitchexplorer-tests")
+    app.setOrganizationName("441hz-tests")
     QSettings().clear()
     errors = []
     monkeypatch.setattr(sys, "excepthook", lambda *exc: errors.append(exc))   # Qt slots report here
@@ -1886,7 +1886,7 @@ def test_walk_strip_song_column_fits_its_names():
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     from PySide6.QtWidgets import QApplication, QHeaderView, QTableWidget, QTableWidgetItem
 
-    from pitchexplorer.gui.walks_panel import _FitColumn
+    from hz441.gui.walks_panel import _FitColumn
 
     app = QApplication.instance() or QApplication([])
     table = QTableWidget(0, 5)
@@ -1924,8 +1924,8 @@ def test_frames_prefetched_for_a_walks_next_pieces(monkeypatch):
 
     from PySide6.QtWidgets import QApplication
 
-    from pitchexplorer.features.frames import FrameFeatures
-    from pitchexplorer.gui import frames as frames_mod
+    from hz441.features.frames import FrameFeatures
+    from hz441.gui import frames as frames_mod
 
     QApplication.instance() or QApplication([])
     asked = []
@@ -1966,13 +1966,13 @@ def test_frames_prefetched_for_a_walks_next_pieces(monkeypatch):
 
 
 def test_an_excerpt_reads_as_the_whole_song(tmp_path):
-    from pitchexplorer.analysis.meters import SongMeters
-    from pitchexplorer.audio import load_audio
-    from pitchexplorer.config import FeatureConfig
-    from pitchexplorer.embedding.measures import measure_values
-    from pitchexplorer.features.extract import extract_features
-    from pitchexplorer.features.frames import analyse_file
-    from pitchexplorer.features.store import FeatureStore
+    from hz441.analysis.meters import SongMeters
+    from hz441.audio import load_audio
+    from hz441.config import FeatureConfig
+    from hz441.embedding.measures import measure_values
+    from hz441.features.extract import extract_features
+    from hz441.features.frames import analyse_file
+    from hz441.features.store import FeatureStore
 
     cfg = FeatureConfig()
     path = tmp_path / "song.wav"
@@ -1997,3 +1997,23 @@ def test_an_excerpt_reads_as_the_whole_song(tmp_path):
         ra, rb = a.at(t), b.at(t)
         assert np.allclose(ra.scalars, rb.scalars, atol=1e-3) and np.allclose(ra.notes, rb.notes, atol=1e-3)
         assert ra.bass == rb.bass
+
+
+def test_renamed_data_folder_and_old_recipes(tmp_path, monkeypatch):
+    from hz441.config import default_data_dir, move_old_data_dir
+    from hz441.walk import recipe_options
+
+    monkeypatch.delenv("HZ441_DATA", raising=False)
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path))
+    old = tmp_path / "pitchexplorer"
+    (old / "features").mkdir(parents=True)
+    (old / "library.sqlite").write_text("catalog")
+    assert default_data_dir() == tmp_path / "441hz"
+    assert move_old_data_dir() == tmp_path / "441hz"            # moved once, contents kept
+    assert (tmp_path / "441hz" / "library.sqlite").read_text() == "catalog" and not old.exists()
+    old.mkdir()
+    assert move_old_data_dir() is None                           # never over an existing folder
+    monkeypatch.setenv("HZ441_DATA", str(tmp_path / "elsewhere"))
+    assert default_data_dir() == tmp_path / "elsewhere" and move_old_data_dir() is None
+    assert recipe_options({"pitchexplorer": "walk", "options": {}}) is not None   # saved before the rename
+    assert recipe_options({"441hz": "walk", "options": {}}) is not None

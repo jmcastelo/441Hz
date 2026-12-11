@@ -11,16 +11,37 @@ from pathlib import Path
 AUDIO_EXTENSIONS = {".mp3", ".flac", ".wav", ".ogg", ".opus", ".m4a", ".aac", ".wma", ".aiff", ".aif"}
 
 
+DATA_ENV = "HZ441_DATA"
+OLD_DATA_FOLDER = "pitchexplorer"      # the program's folder before it was renamed 441Hz
+
+
+def _xdg_data() -> Path:
+    return Path(os.environ.get("XDG_DATA_HOME", str(Path.home() / ".local" / "share")))
+
+
 def default_data_dir() -> Path:
     """Directory holding the catalog, cached features and fitted models.
 
-    Override with the PITCHEXPLORER_DATA environment variable.
+    Override with the HZ441_DATA environment variable.
     """
-    env = os.environ.get("PITCHEXPLORER_DATA")
+    env = os.environ.get(DATA_ENV)
     if env:
         return Path(env).expanduser()
-    xdg = os.environ.get("XDG_DATA_HOME", str(Path.home() / ".local" / "share"))
-    return Path(xdg) / "pitchexplorer"
+    from . import SLUG
+
+    return _xdg_data() / SLUG
+
+
+def move_old_data_dir() -> Path | None:
+    """The data folder from before the rename (~/.local/share/pitchexplorer) moved to the new one,
+    once, when only the old one exists; returns the new folder if it moved."""
+    if os.environ.get(DATA_ENV):
+        return None
+    old, new = _xdg_data() / OLD_DATA_FOLDER, default_data_dir()
+    if old.is_dir() and not new.exists():
+        old.rename(new)
+        return new
+    return None
 
 
 @dataclass(frozen=True)

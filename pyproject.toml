@@ -3,9 +3,9 @@ requires = ["setuptools>=69"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "pitchexplorer"
+name = "441hz"
 version = "0.1.0"
-description = "Explore how songs sound: shared feature spaces, trajectories and similar passages across a music library."
+description = "441Hz, a music explorer: how the songs of a library sound, in shared spaces to look at, listen to and walk through."
 readme = "README.md"
 license = "GPL-3.0-or-later"
 requires-python = ">=3.11"
@@ -30,7 +30,7 @@ dependencies = [
 dev = ["pytest"]
 
 [project.scripts]
-pitchexplorer = "pitchexplorer.gui.app:main"
+441hz = "hz441.gui.app:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

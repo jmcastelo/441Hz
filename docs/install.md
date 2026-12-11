@@ -1,4 +1,4 @@
-# Installing Pitch Explorer
+# Installing 441Hz
 
 ## Requirements
 
@@ -47,20 +47,19 @@ For running the tests, install the development extra and run pytest:
 ## Run
 
 ```bash
-.venv/bin/pitchexplorer
+.venv/bin/441hz
 ```
 
-(or `.venv/bin/python -m pitchexplorer`). On the first start you are asked for your music
+(or `.venv/bin/python -m hz441`). On the first start you are asked for your music
 folders; then continue with the [user guide](user-guide.md#first-start).
 
 ## Where data is kept
 
-Everything Pitch Explorer computes is stored in one folder, by default
-`~/.local/share/pitchexplorer` (or `$XDG_DATA_HOME/pitchexplorer`). To use another folder, set
-`PITCHEXPLORER_DATA`:
+Everything 441Hz computes is stored in one folder, by default
+`~/.local/share/441hz` (or `$XDG_DATA_HOME/441hz`). To use another folder, set `HZ441_DATA`:
 
 ```bash
-PITCHEXPLORER_DATA=/big/disk/pitchexplorer .venv/bin/pitchexplorer
+HZ441_DATA=/big/disk/441hz .venv/bin/441hz
 ```
 
 The folder holds:
@@ -71,9 +70,13 @@ The folder holds:
 | `features/<config>/` | one file of features per song (about 0.15 MB for a 4-minute song), in sub-folders of a thousand; `profiles.npz`, the song summaries of the Map |
 | `embeddings/<config>/s<id>/` | the fitted spaces of each selection: coordinates of every segment, states, model (about 0.05 MB per song and space) |
 
-Your music files are only read, never modified. Deleting the data folder resets Pitch Explorer
+Your music files are only read, never modified. Deleting the data folder resets 441Hz
 completely; everything is recomputed on the next *Update library*. Window layout and other
-preferences are kept separately by Qt (on Linux in `~/.config/pitchexplorer/Pitch Explorer.conf`).
+preferences are kept separately by Qt (on Linux in `~/.config/441hz/441Hz.conf`).
+
+The program was called 441Hz before: on its first start under the new name, the old data
+folder (`~/.local/share/pitchexplorer`) is moved to the new one and the old preferences are copied,
+unless the new ones exist already.
 
 ## Troubleshooting
 
@@ -81,7 +84,7 @@ preferences are kept separately by Qt (on Linux in `~/.config/pitchexplorer/Pitc
 partial Wayland support. Run through XWayland instead:
 
 ```bash
-QT_QPA_PLATFORM=xcb .venv/bin/pitchexplorer
+QT_QPA_PLATFORM=xcb .venv/bin/441hz
 ```
 
 **The first fit with UMAP takes a minute or more.** UMAP compiles its code on first use (numba);

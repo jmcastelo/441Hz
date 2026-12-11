@@ -1,6 +1,6 @@
 # User guide
 
-Pitch Explorer listens to your whole music library and places every moment of every song in a
+441Hz listens to your whole music library and places every moment of every song in a
 shared "sound space", where moments that sound alike are close together. You then look at songs
 as paths through that space, play them, and find what sounds alike, within a song or anywhere in
 the library.
@@ -34,7 +34,7 @@ This guide walks through the window. [How it works](how-it-works.md) explains wh
 
 1. Start the program (see [Installing](install.md)). It asks for your **music folders**: add one
    or more and press **Update library**. Sub-folders are included.
-2. Pitch Explorer then works in the background, with progress, an estimated time and a *Cancel*
+2. 441Hz then works in the background, with progress, an estimated time and a *Cancel*
    button in the status bar:
    - **Scanning**: finds the audio files and reads their tags (title, artist, album, genre,
      year, track number, duration). A tag a file lacks, or one that only stands in for it ("Track
@@ -55,7 +55,7 @@ the next *Update library* continues from there.
 ## Ideas you will meet
 
 **Segment.** Songs are cut into short pieces, one per beat (or every half second for music
-without a clear beat). A segment is the smallest moment Pitch Explorer knows about.
+without a clear beat). A segment is the smallest moment 441Hz knows about.
 
 **Measures.** Each segment is described by measures of how it sounds: its spectral shape, its
 harmony (which notes sound, as pitch classes), its pitch (which notes sound, octave by octave, from

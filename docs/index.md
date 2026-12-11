@@ -1,6 +1,6 @@
-# Pitch Explorer documentation
+# 441Hz documentation
 
-Pitch Explorer is a desktop program for exploring how the songs of a music library sound. It
+441Hz (*music explorer*) is a desktop program for exploring how the songs of a music library sound. It
 analyses every song, places every beat of every song in a shared "sound space", and lets you
 look at songs as paths through that space, listen to them, and find what sounds alike: passages
 across the library, the structure inside a song, songs made of the same sounds.

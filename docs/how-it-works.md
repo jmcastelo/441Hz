@@ -1,8 +1,8 @@
 # How it works
 
-What Pitch Explorer computes, step by step, with the parameters it uses. The
+What 441Hz computes, step by step, with the parameters it uses. The
 [user guide](user-guide.md) explains how to use the results; this page explains where they come
-from. File names point to the code (under `src/pitchexplorer/`).
+from. File names point to the code (under `src/hz441/`).
 
 ```mermaid
 flowchart TB

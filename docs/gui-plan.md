@@ -1,6 +1,6 @@
 # GUI plan
 
-Pitch Explorer is a desktop application only: no command line, no notebooks. Everything — adding
+441Hz is a desktop application only: no command line, no notebooks. Everything — adding
 music, extracting features, fitting spaces, exploring — happens in the GUI. The library code
 (`library`, `features`, `embedding`, `analysis`) stays free of Qt so it can be tested on its own;
 the GUI is a layer on top of it.

@@ -10,7 +10,8 @@ from PySide6.QtGui import QKeySequence
 from PySide6.QtWidgets import (QApplication, QComboBox, QFileDialog, QFrame, QLabel, QMainWindow, QMessageBox,
                                QPushButton, QToolBar, QVBoxLayout, QWidget)
 
-from ..config import FeatureConfig
+from .. import NAME, SLUG, SUBTITLE
+from ..config import FeatureConfig, move_old_data_dir
 
 # pygfx canvases schedule their draws through rendercanvas's Qt loop. By default it times delayed
 # calls in a helper thread, which can fire into Qt objects already deleted when the app quits
@@ -57,7 +58,7 @@ def _update_library(project: Project, progress) -> dict:
 class MainWindow(QMainWindow):
     def __init__(self, project: Project):
         super().__init__()
-        self.setWindowTitle("Pitch Explorer")
+        self.setWindowTitle(f"{NAME} — {SUBTITLE}")
         self.project = project
         self.state = AppState(project)
         self.player = Player(self.state, self)
@@ -528,15 +529,16 @@ class MainWindow(QMainWindow):
             self._set_active(now.widget())
 
     def _save_image(self) -> None:
-        name = f"pitchexplorer {self.state.embedding_name or ''}.png".replace("  ", " ")
+        name = f"{SLUG} {self.state.embedding_name or ''}.png".replace("  ", " ")
         path, _ = QFileDialog.getSaveFileName(self, "Save 3D view", name, "Images (*.png *.jpg)")
         if path and self.active_view is not None and not self.active_view.save_image(path):
             QMessageBox.warning(self, "Save 3D view", f"Could not write {path}")
 
     def _about(self) -> None:
-        QMessageBox.about(self, "About Pitch Explorer",
-                          "<b>Pitch Explorer</b><br>Explore how songs sound in a shared feature space."
-                          "<br><br>Data: " + str(self.project.data_dir))
+        QMessageBox.about(self, f"About {NAME}",
+                          f"<b>{NAME}</b> · {SUBTITLE}<br>Explore how the songs of a music library sound: "
+                          "every moment placed in shared spaces of sound, to look at, listen to and walk "
+                          "through.<br><br>Data: " + str(self.project.data_dir))
 
     def _restore(self) -> None:
         s = QSettings()
@@ -579,17 +581,32 @@ class MainWindow(QMainWindow):
 
 
 def main() -> None:
-    """Entry point. Data directory: $PITCHEXPLORER_DATA or ~/.local/share/pitchexplorer."""
+    """Entry point. Data directory: $HZ441_DATA or ~/.local/share/441hz."""
     import faulthandler
 
     faulthandler.enable()   # a crash in Qt code then still prints the Python traceback
     run()
 
 
+def _move_old_settings() -> None:
+    """The preferences saved before the rename (as "pitchexplorer"/"Pitch Explorer") copied over,
+    once, when there are none under the new name."""
+    new = QSettings()
+    if new.allKeys():
+        return
+    old = QSettings("pitchexplorer", "Pitch Explorer")
+    for key in old.allKeys():
+        new.setValue(key, old.value(key))
+    new.sync()
+
+
 def run(data_dir=None, segmentation: str = "beats") -> None:
     app = QApplication.instance() or QApplication(sys.argv)
-    app.setOrganizationName("pitchexplorer")
-    app.setApplicationName("Pitch Explorer")
+    app.setOrganizationName(SLUG)
+    app.setApplicationName(NAME)
+    _move_old_settings()
+    if data_dir is None:
+        move_old_data_dir()       # ~/.local/share/pitchexplorer, from before the rename
     install_style(app)
     window = MainWindow(Project(data_dir, FeatureConfig(segmentation=segmentation)))
     window.show()
