@@ -4,14 +4,24 @@ What Pitch Explorer computes, step by step, with the parameters it uses. The
 [user guide](user-guide.md) explains how to use the results; this page explains where they come
 from. File names point to the code (under `src/pitchexplorer/`).
 
-```
-audio file ─► decode ─► frames ─► beats ─► segments ─► measures ─┬─► space (PCA) ─► coordinates
- (ffmpeg)     22 050 Hz  ~23 ms    librosa   one per beat          │    per space        of every segment
-              mono                                                  │                       │
-                                                                    └─ silence              ├─► sound states
-                                                                                            ├─► UMAP view
-                                                                                            └─► similarity, novelty,
-                                                                                                passages, alignment
+```mermaid
+flowchart TB
+    file(["Audio file"])
+    file -->|"ffmpeg: mono, 22 050 Hz"| frames["Frames every 23 ms<br/>spectrum, mel bands, MFCC, onsets"]
+    file --> pitch["Pitch<br/>notes C1–B7 (variable-Q)"]
+    frames --> segments["Segments<br/>one per beat (librosa)"]
+    pitch --> segments
+    segments --> measures["Measures<br/>spectrum, harmony, pitch, bass,<br/>timbre, dynamics, register"]
+    measures -.->|"below −50 dB"| silence["Silence<br/>left out of fits and searches"]
+    measures --> space["Space<br/>weighted PCA of chosen measures"]
+    measures --> summaries["Song summaries"]
+    space --> coords(["Coordinates of every segment"])
+    summaries --> map["Songs as points (Map)"]
+    coords --> states["Sound states"]
+    coords --> umap["UMAP view"]
+    coords --> compare["Similarity, novelty,<br/>passages, alignment"]
+    coords --> shadow["Shadow voice"]
+    coords --> walks["Walks"]
 ```
 
 1. [Decoding](#1-decoding)
