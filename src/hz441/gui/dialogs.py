@@ -143,9 +143,15 @@ class FitDialog(QDialog):
         self.state_model.currentIndexChanged.connect(
             lambda _i: self.p_stay.setEnabled(self.state_model.currentData() == "hmm"))
         self.umap = QCheckBox("Also compute a 3D UMAP projection (display only; slower)")
-        self.umap.setToolTip("Groups similar passages into clearer clumps, but its axes have no meaning "
-                             "and only nearby distances are reliable.\nThe very first UMAP run compiles "
-                             "code and takes about a minute longer.")
+        self.umap.setToolTip("Groups similar passages into clearer clumps, but its axes have no meaning, and "
+                             "distances hold only as far as its measures say (shown under the 3D view).\n"
+                             "The very first UMAP run compiles code and takes about a minute longer.")
+        self.umap_density = QCheckBox("Keep density (densMAP)")
+        self.umap_density.setChecked(True)
+        self.umap_density.setToolTip("A tight clump stays small and a diffuse one spread: distances hold far "
+                                     "better (on a library of 2 000 songs, nearly as well as PCA's) for a few "
+                                     "lost neighbours. Off: plain UMAP, clumps of even size.")
+        self.umap.toggled.connect(self.umap_density.setEnabled)
         self.silence = QDoubleSpinBox(minimum=-100, maximum=-10, value=DEFAULT_SILENCE_DB, suffix=" dB",
                                       decimals=0, singleStep=5)
         self.silence.setToolTip("Segments quieter than this are treated as silence: left out of the "
@@ -159,6 +165,7 @@ class FitDialog(QDialog):
         form.addRow("Number of states", states_row)
         form.addRow("Stay probability", self.p_stay)
         form.addRow("", self.umap)
+        form.addRow("", self.umap_density)
         form.addRow("Silence below", self.silence)
 
         box = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
@@ -190,6 +197,8 @@ class FitDialog(QDialog):
         self.p_stay.setValue(settings.get("p_stay", 0.9))
         self.p_stay.setEnabled(self.state_model.currentData() == "hmm")
         self.umap.setChecked(settings.get("umap", False))
+        self.umap_density.setChecked(settings.get("umap_density", True))
+        self.umap_density.setEnabled(self.umap.isChecked())
         self.silence.setValue(settings.get("silence_db", DEFAULT_SILENCE_DB))
 
     def _saved_matches(self, spec: dict) -> bool:
@@ -273,6 +282,7 @@ class FitDialog(QDialog):
             "state_model": self.state_model.currentData(),
             "p_stay": self.p_stay.value(),
             "umap": self.umap.isChecked(),
+            "umap_density": self.umap_density.isChecked(),
             "silence_db": self.silence.value(),
         }
 

@@ -1,3 +1,4 @@
+import json
 import os
 from pathlib import Path
 
@@ -246,8 +247,93 @@ def test_gmm_states_and_bic(project):
 
 def test_umap_projection(project):
     emb = project.load_embedding("all")
-    fit_umap(emb, sample=500, n_neighbors=10)
-    assert emb.umap.shape == (emb.n_segments, 3) and np.isfinite(emb.umap).all()
+    audible = int((~emb.silent).sum())
+    for density in (True, False):
+        fit_umap(emb, sample=audible // 2, n_neighbors=10, density=density)   # half placed from neighbours
+        assert emb.umap.shape == (emb.n_segments, 3) and np.isfinite(emb.umap).all()
+        settings = emb.settings["umap"]
+        assert settings["init"] == "pca" and settings["density"] is density and settings["sample"] == audible // 2
+    assert abs(float(np.median(emb.umap[~emb.silent], axis=0).max())) < 1e-4      # centred on the audible beats
+
+
+def test_layout_quality():
+    from hz441.embedding.layout_quality import describe, layout_quality
+
+    rng = np.random.default_rng(0)
+    centres = np.array([[0, 0, 0], [10, 0, 0], [20, 0, 0]], float)
+    full = np.vstack([c + rng.normal(0, 1, (200, 3)) for c in centres])
+    q = layout_quality(full, full)
+    assert q["neighbours"] == 1.0 and q["rho"] > 0.999 and q["rho_far"] > 0.999 and q["beats"] == 600
+    noise = layout_quality(full, rng.normal(size=full.shape))
+    assert noise["neighbours"] < 0.1 and abs(noise["rho"]) < 0.1
+    moved = full.copy()
+    moved[400:] -= [30, 0, 0]          # the third clump moved to the other end: clumps kept, distances not
+    m = layout_quality(full, moved)
+    assert m["neighbours"] > 0.95 and m["rho_far"] < 0.5
+    silent = np.zeros(600, bool)
+    silent[::3] = True
+    garbled = full.copy()
+    garbled[silent] = rng.normal(size=(200, 3)) * 50        # silent beats are left out
+    s = layout_quality(full, garbled, silent)
+    assert s["neighbours"] == 1.0 and s["beats"] == 400
+    assert describe(q).startswith("neighbours kept 100 % · distances ρ 1.00") and describe(None) == ""
+
+
+def test_layouts_measured_and_umap_computed_alone(project):
+    info = project.space_info("all")
+    assert set(info["layouts"]) == {"pca"} and 0 < info["layouts"]["pca"]["neighbours"] <= 1
+    emb = project.fit("umap_test", ["timbre", "loudness"], n_components=4, n_states=4, per_track=100,
+                      umap=True, umap_density=False)
+    info = project.space_info("umap_test")
+    assert set(info["layouts"]) == {"pca", "umap"} and info["settings"]["umap_density"] is False
+    assert emb.settings["umap"]["density"] is False
+    # Computing the UMAP alone keeps the space's components and states, and its setting.
+    again = project.compute_umap("umap_test")
+    assert np.array_equal(again.coords, emb.coords) and np.array_equal(again.states, emb.states)
+    assert again.settings["umap"]["density"] is False
+    # A space described before the setting existed gets densMAP; its description is updated.
+    path = project.space_dir() / "umap_test.json"
+    old = json.loads(path.read_text())
+    del old["settings"]["umap_density"], old["layouts"]
+    path.write_text(json.dumps(old))
+    again = project.compute_umap("umap_test")
+    info = project.space_info("umap_test")
+    assert again.settings["umap"]["density"] is True and project.load_embedding("umap_test").umap is not None
+    assert info["settings"]["umap_density"] is True and info["settings"]["umap"] is True
+    assert set(info["layouts"]) == {"pca", "umap"}
+    project.delete_space("umap_test")
+
+
+def test_layout_measures_shown_in_the_3d_view(project):
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtCore import QSettings
+    from PySide6.QtWidgets import QApplication
+
+    from hz441.embedding.axes import AxisSource
+    from hz441.gui.app import MainWindow
+    from hz441.gui.dialogs import FitDialog
+
+    app = QApplication.instance() or QApplication([])
+    app.setOrganizationName("441hz-tests")
+    QSettings().clear()
+    w = MainWindow(project)
+    for _ in range(10):
+        app.processEvents()
+    view = w.docking.docks["view1"].widget()
+    view._select([AxisSource.pc("all", k).key() for k in (2, 0, 1)])          # PC1–3 in any order
+    assert view.quality.text().startswith("layout: neighbours kept ")
+    view.set_axis(2, AxisSource.of_measure("loudness").key())                 # other axes: no measures
+    assert view.quality.text() == ""
+    view._fill_presets()
+    titles = [a.text() for a in view.presets.menu().actions()]
+    assert titles[0].startswith("PC1–3 of 'all'\tneighbours kept ") and "\t" not in titles[-1]
+    dialog = FitDialog(project, w.jobs, name="all", sel=1, parent=w)
+    assert dialog.umap_density.isChecked() and not dialog.umap_density.isEnabled()   # densMAP unless unticked
+    dialog.umap.setChecked(True)
+    assert dialog.umap_density.isEnabled() and dialog.spec()["umap_density"] is True
+    dialog.umap_density.setChecked(False)
+    assert dialog.spec()["umap_density"] is False
+    w.close()
 
 
 def test_extraction_can_be_cancelled(tmp_path):

@@ -19,6 +19,7 @@ import numpy as np
 from sklearn.cluster import MiniBatchKMeans
 from sklearn.decomposition import IncrementalPCA
 from sklearn.mixture import GaussianMixture
+from sklearn.neighbors import NearestNeighbors
 from sklearn.preprocessing import StandardScaler
 
 from ..features.store import FeatureStore
@@ -429,29 +430,65 @@ def suggest_n_states(emb: Embedding, candidates: Sequence[int] = (8, 16, 24, 32,
 
 # --- display projection -----------------------------------------------------------------
 
+UMAP_PLACE_NEIGHBOURS = 8   # beats not fitted: placed from this many nearest fitted beats
+
+
+def _pca_start(x: np.ndarray, seed: int) -> np.ndarray:
+    """UMAP's starting layout: the first three components, scaled to ±10 (UMAP's usual range).
+    A space of two components gets a third axis of small noise."""
+    start = np.zeros((len(x), 3))
+    d = min(3, x.shape[1])
+    start[:, :d] = x[:, :d]
+    peak = np.abs(start[:, :d]).max()
+    start *= 10.0 / peak if peak > 0 else 1.0
+    if d < 3:
+        start[:, d:] = np.random.default_rng(seed).normal(0.0, 0.01, (len(x), 3 - d))
+    return start
+
+
 def fit_umap(emb: Embedding, n_dims: int = 16, sample: int = 50_000, n_neighbors: int = 30,
-             min_dist: float = 0.1, seed: int = 0, progress: Progress | None = None) -> Embedding:
+             min_dist: float = 0.1, density: bool = True, seed: int = 0,
+             progress: Progress | None = None) -> Embedding:
     """3D UMAP of the top `n_dims` components, fitted on a sample of non-silent segments (in place).
 
-    For display only: distances are meaningful locally, not globally, and the axes have no meaning.
+    It starts from the first three components (faster than UMAP's own starts, and as good or
+    better). With `density` it is a densMAP, which keeps each region's local density and with it
+    distances far better, laid out by umap-learn's 0.5 pipeline (`compatibility_layout`), which kept
+    distances best with densMAP; plain UMAP uses the 0.6 pipeline, better for it (How it works §10).
+    Every segment outside the sample is placed at the inverse-distance-weighted mean of its nearest
+    sampled segments in the full coordinates (densMAP cannot `transform`; for plain UMAP this keeps
+    more neighbours than `transform`, and is faster).
+
+    For display: its axes have no meaning, and distances hold only as far as its measures say
+    (`layout_quality`).
     """
     import umap  # imported lazily: pulls in numba and compiles on first use
 
-    x = emb.coords[:, :min(n_dims, emb.coords.shape[1])]
+    x = np.ascontiguousarray(emb.coords[:, :min(n_dims, emb.coords.shape[1])], dtype=np.float32)
     active = np.flatnonzero(~emb.silent)
     rows = active[_sample_rows(len(active), sample, np.random.default_rng(seed))]
     report(progress, "UMAP: fitting", 0, 0)
     # No random_state: fixing it forces UMAP single-threaded, and layouts needn't be reproducible.
     reducer = umap.UMAP(n_components=3, n_neighbors=min(n_neighbors, len(rows) - 1), min_dist=min_dist,
-                        n_jobs=-1, compatibility_layout=False)
-    reducer.fit(x[rows])
+                        init=_pca_start(x[rows], seed), densmap=density, compatibility_layout=bool(density),
+                        n_jobs=-1)
+    fitted = reducer.fit(x[rows]).embedding_.astype(np.float32)
     out = np.empty((len(x), 3), dtype=np.float32)
-    step = 50_000
-    for start in range(0, len(x), step):
-        out[start:start + step] = reducer.transform(x[start:start + step])
-        report(progress, "UMAP: projecting", min(start + step, len(x)), len(x))
+    out[rows] = fitted
+    rest = np.setdiff1d(np.arange(len(x)), rows)
+    if len(rest):
+        nn = NearestNeighbors(n_neighbors=min(UMAP_PLACE_NEIGHBOURS, len(rows)), n_jobs=-1).fit(x[rows])
+        step = 50_000
+        for start in range(0, len(rest), step):
+            chunk = rest[start:start + step]
+            dist, idx = nn.kneighbors(x[chunk])
+            w = 1.0 / np.maximum(dist, 1e-6)
+            out[chunk] = (fitted[idx] * w[..., None]).sum(axis=1) / w.sum(axis=1, keepdims=True)
+            report(progress, "UMAP: placing", min(start + step, len(rest)), len(rest))
     emb.umap = out - np.median(out[active], axis=0)
-    emb.settings.update(umap={"n_dims": int(x.shape[1]), "n_neighbors": n_neighbors, "min_dist": min_dist})
+    emb.settings.update(umap={"n_dims": int(x.shape[1]), "n_neighbors": n_neighbors, "min_dist": min_dist,
+                              "init": "pca", "density": bool(density), "layout": "0.5" if density else "0.6",
+                              "sample": int(len(rows))})
     return emb
 
 

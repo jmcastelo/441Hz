@@ -24,6 +24,7 @@ from sklearn.neighbors import NearestNeighbors
 from ..analysis.meters import format_value
 from ..embedding.axes import AxisSource, axis_ticks, describe, display_coords, display_scales, values
 from ..embedding.measures import MEASURES, SCALARS
+from ..embedding.layout_quality import describe as quality_text
 from .colorbar import ColorBar
 from .flow_layout import FlowLayout, pair
 from .labels3d import Label, LabelCanvas, image_with_labels, project
@@ -229,11 +230,21 @@ class SpaceView(QWidget):
         self.legend.setMinimumWidth(10)
         self.fps = QLabel()
         self.fps.setStyleSheet("color: #888;")
+        self.quality = QLabel()             # how faithful the layout shown is (PC1–3 or UMAP of a space)
+        self.quality.setStyleSheet("color: #888;")
+        self.quality.setToolTip(
+            "How faithfully this layout shows the space, against all its components (measured when it was "
+            "fitted, on 20 000 audible beats):\n"
+            "• neighbours kept: of each beat's 10 nearest beats in the space, the share also among its 10 "
+            "nearest here (clumps you can trust);\n"
+            "• distances ρ: how well distances here follow distances in the space (1 = same order); "
+            "far: the same over far pairs only (is the large-scale arrangement right?).")
         self.colorbar = ColorBar()          # for colours that stand for values
         self.colorbar.setVisible(False)
         status = QHBoxLayout()
         status.addWidget(self.colorbar, 1)
         status.addWidget(self.legend, 1)
+        status.addWidget(self.quality)
         status.addWidget(self.fps)
 
         # --- 3D scene ---
@@ -529,7 +540,9 @@ class SpaceView(QWidget):
         if self.emb is None:
             return
         for title, keys in self._preset_keys().items():
-            action = QAction(title, menu)
+            sources = [AxisSource.from_key(k) for k in keys]
+            measured = quality_text(self._layout_quality(sources))
+            action = QAction(f"{title}\t{measured}" if measured else title, menu)
             action.setEnabled(all(self.axis_boxes[0].findData(k) >= 0 for k in keys))
             action.triggered.connect(lambda _=False, keys=keys: self._select(keys))
             menu.addAction(action)
@@ -553,6 +566,18 @@ class SpaceView(QWidget):
         self._sources, self._cols = sources, cols
         self._scales = display_scales(sources, cols, base.silent)
         self._xyz = display_coords(sources, cols, base.silent)
+        measured = quality_text(self._layout_quality(sources))
+        self.quality.setText(f"layout: {measured}" if measured else "")
+
+    def _layout_quality(self, sources: list) -> dict | None:
+        """The stored measures of the layout these axes show (PC1–3 or UMAP 1–3 of one space, in any
+        order), or None for any other axes or a space measured before measures existed."""
+        if len(sources) != 3 or None in sources or len({(s.kind, s.space) for s in sources}) != 1:
+            return None
+        kind = {"pc": "pca", "umap": "umap"}.get(sources[0].kind)
+        if kind is None or sorted(s.index for s in sources) != [0, 1, 2]:
+            return None
+        return self.state.project.space_info(sources[0].space, self.state.sel).get("layouts", {}).get(kind)
 
     # --- colours ----------------------------------------------------------------------
 

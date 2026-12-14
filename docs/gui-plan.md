@@ -1203,7 +1203,7 @@ Cost renumbered, with walks added to both); a line each in the README and the do
 - Left for later: compatibility from other spaces (key, tempo, loudness); journeys in recipes (a
   loaded journey plays as saved but is re-rolled as a plain walk).
 
-### M17 – Layouts that can be trusted (planned)
+### M17 – Layouts that can be trusted (done)
 In use, the UMAP view separates clumps of similar sound clearly but its distances mean little; the
 PCA view keeps distances but its clumps overlap. Two steps (new-ideas.md §9.3 and §9.2): **measure**
 how much a layout distorts the space, then make a **UMAP that keeps distances better**, and choose
@@ -1299,6 +1299,48 @@ between layouts by the measures rather than by eye.
 
 **Afterwards**: with the measures in place, §9.4 (the two-level layout from the state centres) and
 §10 (context and transition spaces) can be judged by the same numbers.
+
+**Spike, corrected while building.** The spike ran umap-learn's legacy 0.5 pipeline (its default
+when `compatibility_layout` is not set), while `fit_umap` used the 0.6 one (`compatibility_layout=
+False`: "recursive" start, Adam optimiser). Again on *Lemon Twigs*, 20 000 fitted, the rest placed:
+
+| 0.6 pipeline unless said | Neighbours kept | ρ | ρ far | Time |
+|---|---|---|---|---|
+| UMAP as it was (recursive start, `transform`) | 12.9 % | 0.41 | 0.24 | 18 s |
+| UMAP, recursive start, from neighbours | 16.2 % | 0.46 | 0.26 | 3 s |
+| UMAP, PCA start, from neighbours | 16.1 % | 0.55 | 0.37 | 3 s |
+| densMAP, recursive start | 15.9 % | 0.59 | 0.40 | 11 s |
+| densMAP, PCA start | 16.4 % | 0.57 | 0.37 | 6 s |
+| densMAP, PCA start, 0.5 pipeline | 15.0 % | 0.68 | 0.51 | 10 s |
+
+On *All music* (50 000 fitted): UMAP as it was 1.2 % / 0.48 / 0.28 (48 s); 0.6 densMAP 3.2 % / 0.73 /
+0.50 (44 s); 0.5 densMAP from PCA 2.8 % / 0.74 / 0.53 (47 s). So densMAP uses the 0.5 pipeline, and
+plain UMAP the 0.6 one, with the PCA start for both. (The spike's neighbours, over the whole
+library as reference, read low on *All music*; the built measure's fixed 20 000-segment reference
+gives the old UMAP 9 %, not 1.2 %: placing by `transform` did not lose neighbours, as the spike
+suggested.)
+
+**As built.**
+- `embedding/layout_quality.py` (no Qt): `layout_quality` (neighbours kept, ρ, ρ far; reference
+  20 000, 10 neighbours over 2 000 queries, pairs of 2 000), `measure_layouts` (PC1–3 and UMAP of a
+  space, in display coordinates), `describe` (the line the view shows).
+- `embedding/model.py: fit_umap`: PCA start (`_pca_start`; a 2-component space gets a third axis of
+  small noise), `density` (densMAP, 0.5 pipeline; plain UMAP on 0.6), the rest placed from 8
+  neighbours (`UMAP_PLACE_NEIGHBOURS`); settings `init`, `density`, `layout`, `sample`.
+- `project.py`: `fit(umap_density=True)`, `FIT_SETTINGS` with `umap_density`, the description's
+  `layouts`; `compute_umap(name, sel, density=None)` (keeps components and states; a space without
+  the setting gets densMAP).
+- GUI: *Spaces → Compute UMAP of current space* (a job; off while busy); the Fit dialog's *Keep
+  density (densMAP)* under the UMAP checkbox; the 3D view's `quality` label in the status line
+  (PC1–3 or UMAP 1–3 of one space, in any order) and the measures beside those two presets
+  (after a tab, so they line up on the right of the menu).
+- Measured with the built code (How it works §10): on *All music*, PCA 4 % / 0.77 / 0.66, UMAP as it
+  was 9 % / 0.48 / 0.26, UMAP 10 % / 0.57 / 0.36, densMAP 10 % / 0.74 / 0.54, 45 s.
+- Tests: the measures on known layouts (identity, noise, a moved clump, silence left out, the text),
+  UMAP with and without density (half the segments placed from neighbours, settings, centring),
+  layouts stored at fit, `compute_umap` keeping coordinates and states and its density setting,
+  an old description getting densMAP; the view's status line and presets, the Fit dialog's option.
+- Left for later: the per-beat distortion colour; measures for other axis choices.
 
 ## Open
 

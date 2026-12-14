@@ -306,12 +306,58 @@ space (Euclidean distance).
 
 ## 10. UMAP
 
-Optional per space. UMAP (uniform manifold approximation and projection) builds a 3D layout in
-which each segment keeps its nearest neighbours close. It is fitted on a sample of up to 50 000
-non-silent segments, using their first 16 components (or all, if fewer), with 30 neighbours and minimum distance 0.1;
-then every segment is placed in the layout. It shows clumps of similar sound clearly, but
-distances between clumps and the directions are not meaningful, so it is for viewing only:
-all searches use the space's components.
+`embedding/model.py: fit_umap`. Optional per space (in the fit, or later on its own: *Compute UMAP*,
+which leaves the components and states as they are). UMAP (uniform manifold approximation and
+projection) builds a 3D layout in which each segment keeps its nearest neighbours close:
+
+1. It is fitted on a sample of up to **50 000 non-silent segments**, using their first 16
+   components (or all, if fewer), with 30 neighbours and minimum distance 0.1.
+2. The layout **starts from the space's first three components**, scaled to ±10, rather than from
+   UMAP's own starts (a spectral layout of its neighbour graph, or the 0.6 "recursive" start). It
+   is as good or better, and faster: the spectral start took most of a minute on 20 000 segments.
+3. By default it is a **densMAP**: UMAP evens out density (a tight clump and a diffuse one come
+   out the same size, and the space between them means little); densMAP adds a term that keeps
+   each segment's local radius as in the space, and with it distances hold far better. It is laid
+   out by umap-learn's 0.5 pipeline (`compatibility_layout`), which kept distances best with
+   densMAP; a plain UMAP uses the 0.6 pipeline, better for it.
+4. Every other segment (the rest of the library, and silent segments) is placed at the mean of the
+   layout positions of its **8 nearest sampled segments** in the space's coordinates, weighted by
+   inverse distance. densMAP cannot place new points (umap-learn's `transform` refuses); for a
+   plain UMAP this keeps as many neighbours as `transform` did, or a few more.
+5. The layout is centred on the median of the non-silent segments.
+
+Its axes have no meaning, so it is for viewing only: all searches use the space's components.
+
+**How faithful a layout is** (`embedding/layout_quality.py`). When a space is fitted (or given a
+UMAP), its two stored layouts, the first three components and the UMAP, are compared with the
+space's full coordinates, as the 3D view shows them (display axes, §9), on a reference sample of
+**20 000 non-silent segments** (the same for both, so that "nearest" means the same at any library
+size):
+
+- **neighbours kept**: for 2 000 segments of the sample, the share of their **10 nearest** in the
+  full space (within the sample) that are also among their 10 nearest in the layout;
+- **ρ**: the Spearman rank correlation between full-space and layout distances over all pairs of
+  2 000 segments (about 2 million pairs); **ρ far**: the same over the far half of those pairs, i.e.
+  whether the large-scale arrangement holds.
+
+They are stored in the space's description and shown by the 3D view. On the development library
+("all" spaces; the first three components carry 41–44 % of the variance of 16):
+
+| Selection | Layout | Neighbours kept | ρ | ρ far | Time |
+|---|---|---|---|---|---|
+| 96 songs, 40 099 segments | PCA, PC1–3 | 5 % | 0.78 | 0.71 | — |
+| | UMAP as before (0.6 start, `transform`) | 20 % | 0.49 | 0.30 | 12 s |
+| | UMAP | 25 % | 0.59 | 0.44 | 5 s |
+| | densMAP | 20 % | 0.68 | 0.48 | 20 s |
+| 1 991 songs, 1.1 million segments | PCA, PC1–3 | 4 % | 0.77 | 0.66 | — |
+| | UMAP as before (0.6 start, `transform`) | 9 % | 0.48 | 0.26 | 45 s |
+| | UMAP | 10 % | 0.57 | 0.36 | 36 s |
+| | densMAP | 10 % | 0.74 | 0.54 | 45 s |
+
+(8 cores; the first UMAP run also compiles code, about a minute.) The PCA view keeps distances
+but few neighbours: its three components are under half the space. densMAP keeps UMAP's
+neighbours with distances nearly as faithful as PCA's: on the whole library, ρ far 0.54 against
+0.26 for the UMAP as it was.
 
 ## 11. Sound states
 

@@ -22,6 +22,7 @@ from pathlib import Path
 import numpy as np
 
 from .config import FeatureConfig, default_data_dir
+from .embedding.layout_quality import measure_layouts
 from .embedding.measures import MEASURES, SCALARS, STANDARD_SPACES, check, measure_values
 from .embedding.model import (DEFAULT_SILENCE_DB, Embedding, embed_tracks, embedding_dir, fit_model, fit_states,
                               fit_umap, load_model, save_model, write_info)
@@ -29,7 +30,7 @@ from .analysis.profiles import Profiles, ProfileStore
 from .features.batch import extract_library
 from .features.store import FeatureStore
 from .library import ALL_MUSIC, Library, ScanResult, Selection, Track
-from .progress import Progress
+from .progress import Progress, report
 
 
 def _signature(track_ids) -> str:
@@ -39,8 +40,8 @@ def _signature(track_ids) -> str:
 
 MIN_STATES = 8
 SEGMENTS_PER_STATE = 50     # automatic fits: at most one state per this many non-silent segments
-FIT_SETTINGS = ("n_components", "n_states", "state_model", "umap", "silence_db", "per_track", "p_stay",
-                "cap_states")
+FIT_SETTINGS = ("n_components", "n_states", "state_model", "umap", "umap_density", "silence_db", "per_track",
+                "p_stay", "cap_states")
 
 
 def _prefixed(progress: Progress | None, prefix: str) -> Progress | None:
@@ -160,13 +161,14 @@ class Project:
         return [t.id for t in self.library.analysed(self.cfg.key)]
 
     def fit(self, name: str, measures: Sequence[str], n_components: int = 16, n_states: int = 64,
-            state_model: str = "kmeans", umap: bool = False, silence_db: float = DEFAULT_SILENCE_DB,
-            per_track: int = 300, p_stay: float = 0.9, cap_states: bool = False, sel: int = ALL_MUSIC,
-            progress: Progress | None = None) -> Embedding:
+            state_model: str = "kmeans", umap: bool = False, umap_density: bool = True,
+            silence_db: float = DEFAULT_SILENCE_DB, per_track: int = 300, p_stay: float = 0.9,
+            cap_states: bool = False, sel: int = ALL_MUSIC, progress: Progress | None = None) -> Embedding:
         """Fit a space on the analysed songs of a selection, embed them, find states (and UMAP), save.
 
         With `cap_states`, small selections get fewer states: at most one per 50 non-silent segments
-        (at least 8), so three songs do not get 64 states.
+        (at least 8), so three songs do not get 64 states. `umap_density`: the UMAP is a densMAP
+        (see `fit_umap`). The description records how faithful the 3D layouts are (`layouts`).
         """
         measures = check(measures)
         progress = _prefixed(progress, f"[{name}] ")
@@ -179,7 +181,9 @@ class Project:
         if used_states > 0:
             fit_states(emb, n_states=used_states, method=state_model, p_stay=p_stay, progress=progress)
         if umap:
-            fit_umap(emb, progress=progress)
+            fit_umap(emb, density=umap_density, progress=progress)
+        report(progress, "Measuring the layouts", 0, 0)
+        layouts = measure_layouts(emb)
         out = self.space_dir(sel)
         emb.save(out / f"{name}.npz")
         save_model(model, out / f"{name}.model.pkl")
@@ -196,10 +200,30 @@ class Project:
             "n_states_used": int(emb.n_states),
             "explained_variance_ratio": [round(float(v), 4) for v in emb.explained_variance_ratio],
             "components": [emb.component_label(k) for k in range(emb.coords.shape[1])],
+            "layouts": layouts,
             "settings": {"n_components": n_components, "n_states": n_states, "state_model": state_model,
-                         "umap": umap, "silence_db": silence_db, "per_track": per_track, "p_stay": p_stay,
-                         "cap_states": cap_states},
+                         "umap": umap, "umap_density": umap_density, "silence_db": silence_db,
+                         "per_track": per_track, "p_stay": p_stay, "cap_states": cap_states},
         })
+        return emb
+
+    def compute_umap(self, name: str, sel: int = ALL_MUSIC, density: bool | None = None,
+                     progress: Progress | None = None) -> Embedding:
+        """Fit (or fit again) the UMAP of a saved space, leaving its components and states as they
+        are, and measure its layouts. `density`: None keeps the space's setting (densMAP by default)."""
+        info = self.space_info(name, sel)
+        settings = info.get("settings", {})
+        density = settings.get("umap_density", True) if density is None else bool(density)
+        emb = self.load_embedding(name, sel)
+        progress = _prefixed(progress, f"[{name}] ")
+        fit_umap(emb, density=density, progress=progress)
+        report(progress, "Measuring the layouts", 0, 0)
+        out = self.space_dir(sel)
+        emb.save(out / f"{name}.npz")
+        if info:
+            info["layouts"] = measure_layouts(emb)
+            info["settings"] = {**settings, "umap": True, "umap_density": density}
+            write_info(out / f"{name}.json", info)
         return emb
 
     def preview_space(self, measures: Sequence[str], n_components: int = 16,

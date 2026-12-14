@@ -161,6 +161,9 @@ class MainWindow(QMainWindow):
         space_menu = self.menuBar().addMenu("&Spaces")
         self.fit_action = space_menu.addAction("&Fit a space…", self._fit_dialog)
         self.refit_action = space_menu.addAction("&Refit all spaces", self._refit_all)
+        self.umap_action = space_menu.addAction("Compute &UMAP of current space", self._compute_umap)
+        self.umap_action.setToolTip("Fit the current space's UMAP (again) without refitting the space: its "
+                                    "components and states stay as they are")
         self.delete_action = space_menu.addAction("&Delete current space", self._delete_space)
 
         view_menu = self.menuBar().addMenu("&View")
@@ -398,6 +401,21 @@ class MainWindow(QMainWindow):
                          lambda p, progress: p.update_spaces(progress, force=True, sel=sel),
                          lambda names: self._after_change())
 
+    def _compute_umap(self) -> None:
+        name, sel = self.spaces.currentText(), self.state.sel
+        if not name:
+            return
+
+        def job(project, progress):
+            project.compute_umap(name, sel=sel, progress=progress)
+            return name
+
+        def done(fitted):
+            self.statusBar().showMessage(f"UMAP of '{fitted}' computed", 8000)
+            self._after_change(select=fitted if self.state.sel == sel else None)
+
+        self.jobs.submit(f"UMAP of '{name}'", job, done)
+
     def _delete_space(self) -> None:
         name = self.spaces.currentText()
         if not name:
@@ -464,8 +482,8 @@ class MainWindow(QMainWindow):
         self.retry_action.setEnabled(s["error"] > 0 and not self.jobs.busy)
 
     def _on_busy(self, busy: bool) -> None:
-        for action in (self.update_action, self.fit_action, self.refit_action, self.delete_action,
-                       self.delete_sel_action):
+        for action in (self.update_action, self.fit_action, self.refit_action, self.umap_action,
+                       self.delete_action, self.delete_sel_action):
             action.setEnabled(not busy)
         self._refresh_summary()
 

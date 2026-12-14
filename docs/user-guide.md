@@ -264,10 +264,29 @@ the decks.
 
 ### UMAP views
 
-A space fitted with **UMAP** (see [fitting](#spaces-fitting-your-own)) offers three UMAP axes.
-UMAP rearranges the space so that similar moments form clear clumps; it is good for seeing groups,
-but distances between clumps and the axes themselves have no meaning. Use components to read
-directions ("louder", "brighter"), UMAP to see groups.
+A space with a **UMAP** (fitted with one, see [fitting](#spaces-fitting-your-own), or given one
+later with **Spaces → Compute UMAP of current space**) offers three UMAP axes. UMAP rearranges the
+space so that similar moments form clear clumps; it is good for seeing groups, and its axes have no
+meaning. Use components to read directions ("louder", "brighter"), UMAP to see groups.
+
+By default the UMAP **keeps density** (a *densMAP*): a tight clump stays small and a diffuse one
+spread out, and distances between clumps then hold far better than in a plain UMAP, nearly as well
+as in the PCA view.
+
+**How far a layout can be trusted.** When the axes are PC1–3 or UMAP 1–3 of one space (in any
+order), the status line under the view gives the layout's measures, e.g. *layout: neighbours kept
+10 % · distances ρ 0.74, far 0.54*; the Presets menu shows them beside those two presets too:
+
+- **neighbours kept**: of each moment's 10 nearest moments in the space (all its components), the
+  share that are also among its 10 nearest in the view. High: the clumps you see are real.
+- **distances ρ**: how well distances in the view follow distances in the space (1 = in the same
+  order); **far**: the same for far pairs only, i.e. whether the large-scale arrangement is right.
+
+On a library of 2 000 songs the PCA view kept 4 % of neighbours (distances ρ 0.77, far 0.66), the
+UMAP 10 % (0.74, far 0.54). The PCA view shows three of the space's components, often under half of
+its variance, so moments that look close may be far apart in the others; the searches (similar
+sounds, passages, the shadow, walks) always use all of them. Spaces fitted before the measures
+existed show none until they are refitted or given a UMAP.
 
 ## Selections
 
@@ -907,7 +926,7 @@ board and a walk never play together, and Space pauses whichever plays.
 | State model | **k-means**: fast. **Gaussian mixture**: softer, and gives each moment a confidence. **Hidden Markov model**: like the Gaussian mixture, but a moment tends to stay in the same state as the previous one, so state timelines are smoother and less flickery. |
 | Number of states | Size of the sound vocabulary (default 64; not reduced for small selections, unlike automatic fits). **Suggest…** compares several sizes with Gaussian mixtures and proposes one, for the space as set in the dialog: the saved space if its measures, components and silence match, otherwise the space is built first in the background (a new name, or changed settings), without saving it. |
 | Stay probability | Hidden Markov model only (default 0.9): how strongly states persist from beat to beat. Higher = longer, steadier states. |
-| UMAP | Also compute a 3D UMAP view (slower; for display only). |
+| UMAP | Also compute a 3D UMAP view (for display only; about 45 s for a million beats). **Keep density** (on by default) makes it a densMAP, which keeps distances far better (see [UMAP views](#umap-views)). |
 | Silence below | Loudness below which a segment counts as silence (default −50 dB). |
 
 Ideas: *harmony + timbre* ("same chords on the same instruments"), *timbre + dynamics* (sound
@@ -915,7 +934,8 @@ texture without harmony), *harmony* alone with a hidden Markov model (smooth cho
 timelines).
 
 **Spaces → Refit all spaces** refits every space of the current selection with its own settings;
-**Delete current space** removes one (the selection's automatic spaces come back on the next
+**Compute UMAP of current space** gives the current space a UMAP (or a new one) without refitting
+it, so its components and states stay as they are; **Delete current space** removes one (the selection's automatic spaces come back on the next
 update).
 
 ## Keeping the library up to date
