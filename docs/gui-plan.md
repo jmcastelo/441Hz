@@ -1342,6 +1342,94 @@ suggested.)
   an old description getting densMAP; the view's status line and presets, the Fit dialog's option.
 - Left for later: the per-beat distortion colour; measures for other axis choices.
 
+### M18 – Several layouts per space (planned)
+M17 gave each space one UMAP, a densMAP by default. Looking at the layouts side by side
+(new-ideas.md §9.5, two spikes on the user's library), each shows the library differently and none
+is less faithful than plain UMAP, so a space gets **any of four named layouts**, beside PCA:
+
+| Layout | What it shows | Placing the rest | *All music*: neighbours · ρ · ρ far | Fit + place, *All music* |
+|---|---|---|---|---|
+| **UMAP** | the clearest clumps, evenly sized and spaced | mean of 8 | 10 % · 0.59 · 0.39 | ~40 s |
+| **densMAP** | clumps with faithful sizes and distances | mean of 8 | 9 % · 0.74 · 0.54 | ~45 s |
+| **PaCMAP** | a rounder body with arms | mean of 8 | 10 % · 0.59 · 0.34 | ~45 s |
+| **t-SNE** | fine-grained local structure; with dof 0.5, many sharp islands | nearest + jitter | 16 % · 0.52 · 0.28 | ~220 s (dof 0.5: ~380 s) |
+
+(PCA: 4 % · 0.77 · 0.67. Measured with the M17 measures, independent reference; 8 cores.)
+
+**Decisions** (from the spikes and the user):
+- **Dependencies**: `pacmap` (which brings `faiss-cpu`, 72 MB with its own OpenBLAS; `annoy` is only
+  an extra of it, not needed) and `openTSNE` (12 MB) join the project's dependencies, not an
+  optional extra. Imported lazily, when a layout is fitted. Licences: Apache-2.0, MIT, BSD-3-Clause.
+  TriMap is left out (it needs PyTorch with CUDA).
+- **One sample, placed once**: every layout of a space is fitted on the same sample (up to 50 000
+  audible beats, seed 0, as `fit_umap` now), so the 8 nearest sampled beats of every other beat
+  (27 s for 1.06 million) are found **once** per fitting job and used by every layout, instead of once
+  per layout. Fitting all four on *All music* then takes about 4½ minutes instead of 6 (t-SNE most of it).
+- **Placement per layout**: the weighted mean of the 8 (as now) keeps distances best; the nearest
+  sampled beat plus a jitter (a quarter of the median gap between sampled beats in the layout)
+  keeps more neighbours and keeps t-SNE's islands clean (the mean leaves stray beats between them
+  when few beats are fitted). Mean for UMAP, densMAP and PaCMAP; nearest for t-SNE.
+- **t-SNE settings**: exaggeration 1 by default (1–30: more exaggeration, denser clusters, a little
+  more global structure; about 4 looks like UMAP, 12 like spokes), dof 1 by default (0.5: finer
+  clusters, about 1.7 times slower). openTSNE's Barnes–Hut method (its FFT method works in one or
+  two dimensions only), perplexity 30, PCA start scaled to openTSNE's convention (sd 10⁻⁴).
+- **PaCMAP settings**: its defaults (10 neighbours, mid-near ratio 0.5, far ratio 2), PCA start,
+  `apply_pca=False` (the input is already the space's components).
+
+**Step 1 – Named layouts in a space** (no Qt).
+- `Embedding.layouts: dict[str, np.ndarray]` ((N, 3) float32 each), saved in the `.npz` as
+  `layout_<name>`; replaces `Embedding.umap`.
+- `embedding/layouts.py`: the registry `LAYOUTS` (name, label, placement, fit function) for `umap`,
+  `densmap`, `pacmap`, `tsne`; `Placement` (the sample, each other beat's 8 nearest sampled beats and
+  their weights; `mean(fitted)`, `nearest(fitted, rng)`); `fit_layouts(emb, names, options,
+  progress)`: the sample, the placement once, then each layout fitted, placed and centred on the
+  median of the audible beats. `fit_umap` goes (its body becomes the `umap` and `densmap` fits).
+- **Existing spaces**: a stored `umap` array becomes `layouts["densmap"]` if its settings say
+  `density: true` (M17), else `layouts["umap"]` (before M17); likewise its measures in the
+  description (`layouts.umap` → `layouts.densmap`).
+- **Axes**: a new axis kind `layout` (`layout:<space>:<name>:<i>`, caption "densMAP 1");
+  `display_scales` treats it as UMAP axes are treated now (each axis centred and scaled on its
+  own). A saved axis key `umap:<space>:<i>` (last session's axes) resolves to that space's `umap`
+  layout, else its `densmap`.
+- `measure_layouts`: every stored layout, under its name.
+- Tests: a space with all four layouts (finite, centred, settings), the placement shared (computed
+  once: counted), mean against nearest (nearest lands on a sampled beat's place within the jitter),
+  t-SNE's exaggeration and dof passed through, a space saved by M17 (densMAP) and one saved before
+  (plain UMAP) loading into the right names, old axis keys resolving.
+
+**Step 2 – Fitting them** (`project.py`).
+- `fit(..., layouts=(), tsne_exaggeration=1.0, tsne_dof=1.0)`; `FIT_SETTINGS` gains `layouts`,
+  `tsne_exaggeration`, `tsne_dof`; old settings `umap` / `umap_density` read as
+  `layouts=["densmap"]` or `["umap"]`.
+- `compute_layouts(name, sel, names, tsne_exaggeration=None, tsne_dof=None, progress)`: fits the
+  given layouts of a saved space, keeps its other layouts, components and states, updates the
+  description (settings and measures). Replaces `compute_umap`.
+- Each layout's own settings recorded (`emb.settings["layouts"][name]`: sample, placement, start,
+  pipeline, exaggeration, dof…).
+
+**Step 3 – GUI.**
+- Fit dialog: *3D layouts*: four checkboxes with their typical time for the selection's size
+  (from its audible beats, the table above scaled), and for t-SNE an exaggeration spin box (1–30)
+  and a dof choice (1, 0.5); none ticked by default for a new space, a saved space's own when
+  refitting.
+- *Spaces → Compute layouts of current space…*: a small dialog with the same choices, the layouts
+  already fitted marked (and their measures in the tooltip); fits the ticked ones in one job (the
+  placement found once). It replaces *Compute UMAP of current space*.
+- 3D view: the axis pickers list each layout of a space ("all · densMAP 1"), the Presets menu
+  one entry per layout ("densMAP of 'all'") with its measures beside it, the status line as in M17
+  for any layout shown. When the base space changes, layout axes follow to the same layout of the
+  new space if it has it, else its components.
+- Tests: the dialogs' settings round-trip, the presets and status line for each layout, axes
+  following the base space.
+
+**Docs**: How it works §10 (four layouts, the shared sample and placement, the two placements,
+t-SNE's and PaCMAP's settings, the table with the measured numbers), user guide (UMAP views
+becomes *Layouts*: what each shows, when to use which, the Fit dialog and Compute layouts),
+new-ideas.md §9.5 marked built, README's dependency line.
+
+**Costs**: 13 MB per layout per million beats on disk (four layouts on *All music*: about 53 MB
+beside the space's 144 MB); memory the same when loaded.
+
 ## Open
 
 Left for later, from the milestones above:
