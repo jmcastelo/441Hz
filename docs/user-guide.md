@@ -656,6 +656,11 @@ player. The walk, the player and the Audition board never play together: startin
 others. While a walk plays, its piece is the program's playing song, so the 3D views, Timelines and
 Meters follow it.
 
+The panel's main bar holds what you choose for each walk: Play, New walk, Keep, Preset, Space,
+Songs, Start and Length. The other options are in three sections shown below it on demand, with
+the **Pieces**, **Sound** and **Steering** buttons at the bar's end: open several at once, or none;
+the panel remembers which.
+
 **Start**: *the playing moment* (in the player, on the decks or in a walk), *the focused song* (its
 most typical moment), or *a sound state* (a long stretch of it). **Ctrl+click** in a 3D view starts
 a walk at the moment clicked, or at the moment drawn nearest to the click. **Length**: endless (it
@@ -673,9 +678,9 @@ goes on while it plays) or 1 to 30 minutes.
 
 **Where it goes**: **Space** (the toolbar's or another: in *timbre* a walk stays with the
 instruments, in *harmony* with the chords) and **Songs** (all songs, the checked ones, an artist or
-an album). **Other songs only** never jumps within the song playing nor to another version of it.
+an album).
 
-**Pieces and jumps**:
+**Pieces** (section):
 
 - **Pieces**: *Fixed*, a jump every N beats; or *Adaptive*, pieces between *Min* and *Max* beats,
   cut where the jump joins best. **Threshold** (adaptive): jump only where the join is among the
@@ -687,13 +692,17 @@ an album). **Other songs only** never jumps within the song playing nor to anoth
 - **Variety** picks among the best N jumps, weighted towards the best; **Seed** (with **New**)
   gives another walk, the same seed the same walk. **No repeats**: a song is not jumped to again
   within this many pieces (the song playing counts). A beat is never played twice, and a piece ends
-  at its song's end or before silence.
+  at its song's end or before silence. **Other songs only** never jumps within the song playing nor
+  to another version of it.
+
+**Sound** (section):
+
 - **Tempo**: *Free*, every beat at its own length; or *Stretch*, every piece stretched (pitch kept)
   so its beats last the walk's **Beat** (by default the starting song's), folded by factors of two
   so a song felt at double tempo is not stretched twice as much. **Crossfade** at each jump, in
   milliseconds or in beats.
 
-**Steering**:
+**Steering** (section):
 
 - **Momentum** prefers jumps that carry on in the direction the walk has been heading in the
   space, so it travels rather than circles.

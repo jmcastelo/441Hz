@@ -1821,7 +1821,9 @@ closeness), was spiked and dropped: it sounded like a medley of excerpts.
 1. **Palette** (`walk.py`, Walks panel): the option, the history for it, recipes; tests. Useful on
    its own for free walks.
 2. **Natural start and end** (`walk.py`, Walks panel): *Beginning of the focused song* as a start,
-   *End of a song* as an ending goal played to the song's end, recipes; tests. Also for free walks.
+   *End of a song* as an ending goal played to the song's end, *At the focused song* taken over from
+   the journeys (which keep the waypoints; see *End and journeys* below), recipes; tests. Also for
+   free walks.
 3. **Percussive analysis** (feature version 5): a cheaper separation measured against the spike's,
    the new groups in `extract.py` and `frames.py` (Meters, Timelines), the measures, the walks' and
    shadow's percussive block; tests. The user analyses the library again.
@@ -1854,6 +1856,24 @@ closeness), was spiked and dropped: it sounded like a medley of excerpts.
   for a candidate going into unused states), fewer states with the palette on, counts equal to
   audible beats played, `resume` rebuilding them; the panel options kept across presets. On the
   test fixture (6 states, size 3) a walk of 81 beats uses 5 states free and 4 with palette 100 %.
+
+**The panel's arrangement** (before step 2; the panel had about 30 options in one wrapping flow,
+with End, Form and the groove share to come): a **main bar** with what is chosen for each walk
+(Play, New walk, Keep, Preset; Space, Songs; Start, Length; End and Form when they come) and
+**sections** shown below it on demand, toggled by buttons at the bar's end, several open at once,
+remembered (`walks/sections`): **Pieces** (pieces, min/max/every, threshold, look back and ahead,
+variety, seed, no repeats, other songs only: what presets set), **Sound** (tempo, beat, crossfade;
+the groove share in step 3), **Steering** (momentum, palette and size, anchor, journey, waypoints);
+song walks add **Form** (step 6). Tabs (one open, always taking their height) and an options
+window (a click away from the walk) were set aside. Built: `SECTIONS`, `_flow`; a test (hidden
+until toggled, several open, remembered); off-screen screenshots at 900 and 520 px.
+
+**End and journeys** (decided for step 2): the journey *To the focused song* already ends near that
+song, so the song goes to the main bar's **End**: *Anywhere* (the length decides), *At the focused
+song* (as the journey now: it ends a little after arriving), *End of a song* (played to its real
+end). The Steering section's **Journey** keeps only the waypoints: *None* or *Through the
+waypoints*; with an end song, the waypoints come first. Old settings and recipes map over (*To the
+focused song* → End *At the focused song*; *Waypoints, then the focused song* → both).
 
 **Open**
 - Returns are the weakest joins (worst in a song about 1.6, the walk's own about 1.1). If they show,

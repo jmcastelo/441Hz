@@ -2274,6 +2274,14 @@ def test_new_walk_button_and_passage_markers_switch(project, monkeypatch):
     assert walks.options().palette == 0.5 and walks.preset.currentData() == "Drift"
     walks.preset.setCurrentIndex(walks.preset.findData("DJ"))
     assert walks.options().palette == 0.5 and walks.preset.currentData() == "DJ"
+    # Sections beside the main bar: hidden until toggled, several open at once, remembered.
+    assert not walks.sections["Steering"].isVisibleTo(walks)
+    walks.section_buttons["Steering"].setChecked(True)
+    walks.section_buttons["Sound"].setChecked(True)
+    assert walks.sections["Steering"].isVisibleTo(walks) and walks.sections["Sound"].isVisibleTo(walks)
+    assert walks.palette_box.isVisibleTo(walks) and not walks.pieces.isVisibleTo(walks)
+    walks.section_buttons["Sound"].setChecked(False)
+    assert sorted(QSettings().value("walks/sections")) == ["Steering"]
     walks.palette_size.setValue(9)
     walks.preset.setCurrentIndex(walks.preset.findData("Drift"))
     assert walks.options().palette_size == 9 and walks.preset.currentData() == "Drift"

@@ -9,6 +9,9 @@ While a walk plays, its sounding piece is the program's current song and positio
 board's sounding deck), so the 3D views, Timelines and Meters follow it. The walk, the player and
 the board never play together (`AppState.soundStarted`); Space pauses whichever plays.
 
+The main bar holds what is chosen for each walk (preset, space, songs, start, length); the other
+options are in sections (Pieces, Sound, Steering) shown below it on demand.
+
 Steering: *momentum*, a *palette* (a song's few sounds) and an *anchor* (the starting or focused
 song, a sound state or the waypoints)
 weigh each jump; a *journey* routes the walk to the focused song or through the waypoints
@@ -31,9 +34,10 @@ from pathlib import Path
 
 import numpy as np
 from PySide6.QtCore import QEvent, QObject, QSettings, Qt, QTimer, Signal
-from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDoubleSpinBox, QFileDialog,
+from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDoubleSpinBox, QFileDialog, QFrame,
                                QHBoxLayout, QHeaderView, QLabel, QMenu, QPushButton, QSizePolicy,
-                               QSpinBox, QStyle, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
+                               QSpinBox, QStyle, QTableWidget, QTableWidgetItem, QToolButton, QVBoxLayout,
+                               QWidget)
 
 from ..audition import MAX_DECKS, SR, DeckSpec, typical_moment
 from ..shadow import ShadowStream, render_alone, write_wav
@@ -53,6 +57,11 @@ PLAN_CHUNK = 30.0      # s planned at a time
 PREFETCH_MS = 250
 JOURNEY_MAX = 1800.0   # s: a journey is planned at once, up to this long
 CUSTOM = "Custom"
+SECTIONS = {                         # the panel's sections beside its main bar, each shown on demand
+    "Pieces": "How the walk is cut and joined: pieces, look back and ahead, variety, repeats (what presets set)",
+    "Sound": "Tempo, beat and crossfade",
+    "Steering": "Momentum, palette, anchor, journey and waypoints",
+}
 LENGTHS = [(0, "Endless"), (60, "1 min"), (120, "2 min"), (300, "5 min"), (600, "10 min"), (1800, "30 min")]
 STARTS = {"now": "The playing moment", "focus": "The focused song", "state": "A sound state"}
 ANCHORS = {"start": "the starting song", "focus": "the focused song", "state": "a sound state",
@@ -82,6 +91,18 @@ class _Made:
 def _clock(seconds: float) -> str:
     m, s = divmod(int(max(0.0, seconds)), 60)
     return f"{m}:{s:02d}"
+
+
+def _flow(groups) -> QWidget:
+    """The groups of controls side by side, each kept together on a line, wrapping when narrow."""
+    holder = QWidget()
+    flow = FlowLayout(holder)
+    for group in groups:
+        flow.add_group(group)
+    policy = QSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Preferred)
+    policy.setHeightForWidth(True)
+    holder.setSizePolicy(policy)
+    return holder
 
 
 def _preset_of(o: WalkOptions) -> str:
@@ -408,26 +429,48 @@ class WalksPanel(QWidget):
         wl.setContentsMargins(0, 0, 0, 0)
         wl.addWidget(self.waypoints_label)
         wl.addWidget(self.clear_waypoints)
-        groups = [                          # each kept together on a line when it fits
+        # The main bar: what is chosen for each walk; the rest in sections shown on demand (toggles at
+        # the bar's end, several open at once, remembered).
+        self.section_buttons: dict[str, QToolButton] = {}
+        for name, tip in SECTIONS.items():
+            b = QToolButton(text=name, checkable=True)
+            b.setToolTip(tip)
+            self.section_buttons[name] = b
+        main = [                            # each group kept together on a line when it fits
             [self.play_button, self.new_button, self.keep_button, pair("Preset:", self.preset)],
-            [pair("Space:", self.space), pair("Songs:", self.pool), self.other_songs],
+            [pair("Space:", self.space), pair("Songs:", self.pool)],
             [pair("Start:", self.start_from), self.state_pair, pair("Length:", self.length)],
-            [pair("Tempo:", self.tempo), self.bpm_pair, crossfade],
-            [pair("Pieces:", self.pieces), self.every_pair, self.min_pair, self.max_pair, self.threshold_pair],
-            [pair("Look back:", self.look_back), pair("Look ahead:", self.look_ahead)],
-            [pair("Variety:", self.variety), seed, pair("No repeats:", self.no_repeat)],
-            [pair("Momentum:", self.momentum), pair("Palette:", self.palette_box), pair("Size:", self.palette_size), anchor],
-            [pair("Journey:", self.journey), waypoints],
+            list(self.section_buttons.values()),
         ]
+        sections = {
+            "Pieces": [
+                [pair("Pieces:", self.pieces), self.every_pair, self.min_pair, self.max_pair, self.threshold_pair],
+                [pair("Look back:", self.look_back), pair("Look ahead:", self.look_ahead)],
+                [pair("Variety:", self.variety), seed, pair("No repeats:", self.no_repeat)],
+                [self.other_songs],
+            ],
+            "Sound": [
+                [pair("Tempo:", self.tempo), self.bpm_pair, crossfade],
+            ],
+            "Steering": [
+                [pair("Momentum:", self.momentum)],
+                [pair("Palette:", self.palette_box), pair("Size:", self.palette_size)],
+                [anchor],
+                [pair("Journey:", self.journey), waypoints],
+            ],
+        }
         layout = QVBoxLayout(self)
-        holder = QWidget()                  # one flow: the groups side by side, wrapping when narrow
-        flow = FlowLayout(holder)
-        for group in groups:
-            flow.add_group(group)
-        policy = QSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Preferred)
-        policy.setHeightForWidth(True)
-        holder.setSizePolicy(policy)
-        layout.addWidget(holder)
+        layout.addWidget(_flow(main))
+        self.sections: dict[str, QWidget] = {}
+        for name, groups in sections.items():
+            box = QFrame(frameShape=QFrame.Shape.StyledPanel)
+            bl = QVBoxLayout(box)
+            bl.setContentsMargins(6, 4, 6, 4)
+            bl.addWidget(_flow(groups))
+            box.setVisible(False)
+            self.sections[name] = box
+            layout.addWidget(box)
+            self.section_buttons[name].toggled.connect(lambda on, n=name: self._on_section(n, on))
         layout.addWidget(self.now)
         layout.addWidget(self.strip, 1)
         layout.addWidget(self.status)
@@ -1186,6 +1229,13 @@ class WalksPanel(QWidget):
         self.length.setCurrentIndex(max(0, self.length.findData(int(s.value("length", 0)))))
         self.anchor_to.setCurrentIndex(max(0, self.anchor_to.findData(s.value("anchor_to", "start"))))
         self.journey.setCurrentIndex(max(0, self.journey.findData(s.value("journey", "off"))))
+        shown = s.value("sections", [])
+        shown = [shown] if isinstance(shown, str) else list(shown or [])
+        for name, b in self.section_buttons.items():
+            b.blockSignals(True)
+            b.setChecked(name in shown)
+            b.blockSignals(False)
+            self.sections[name].setVisible(name in shown)
         s.endGroup()
         self._loading = True
         self.preset.setCurrentIndex(self.preset.findData(self._matching_preset()))
@@ -1206,7 +1256,13 @@ class WalksPanel(QWidget):
             s.setValue("anchor_state", self.anchor_state.currentData())
         s.setValue("anchor_to", self.anchor_to.currentData())
         s.setValue("journey", self.journey.currentData())
+        s.setValue("sections", [n for n, b in self.section_buttons.items() if b.isChecked()])
         s.endGroup()
+
+    def _on_section(self, name: str, on: bool) -> None:
+        self.sections[name].setVisible(on)
+        if not self._loading:
+            self._save()
 
     def _show_status(self, text: str) -> None:
         self.status.setText(text)
