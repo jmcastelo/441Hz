@@ -1,8 +1,9 @@
 """3D view (pygfx on wgpu/Vulkan): library cloud, song trajectories, playhead.
 
 Axes: X, Y and Z each come from any source (a scalar measure, a component of any aligned space,
-or an axis of a 3D layout: UMAP, densMAP, PaCMAP or t-SNE), see `embedding.axes`. The *base* space
-(toolbar) provides the segment layout, states, silence and the similarity used for highlighting.
+an axis of a 3D layout: UMAP, densMAP, PaCMAP or t-SNE, or of the Tonnetz: the circle of
+fifths), see `embedding.axes`. The *base* space (toolbar) provides the segment layout, states,
+silence and the similarity used for highlighting.
 
 GPU picking: hover a trajectory or the cloud for (track, time, state, colour value); click
 (without dragging) to play from there. 2D panels use pyqtgraph; this is the only pygfx widget.
@@ -22,8 +23,8 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QHBoxLayout, QLabel, QMenu,
 from sklearn.neighbors import NearestNeighbors
 
 from ..analysis.meters import format_value
-from ..embedding.axes import (AxisSource, axis_ticks, describe, display_coords, display_scales, saved_key_candidates,
-                              values)
+from ..embedding.axes import (TONNETZ_AXES, AxisSource, axis_ticks, describe, display_coords, display_scales,
+                              saved_key_candidates, values)
 from ..embedding.measures import MEASURES, SCALARS
 from ..embedding.layout_quality import describe as quality_text
 from ..embedding.layouts import label as layout_label
@@ -89,7 +90,7 @@ def state_palette(n: int) -> np.ndarray:
 
 def _caption(src: AxisSource, mixed_spaces: bool) -> str:
     """3D axis label: 'PC2', or 'harmony PC1' when axes come from several spaces."""
-    if src.kind in ("measure", "time") or not mixed_spaces:
+    if src.kind in ("measure", "time", "tonnetz") or not mixed_spaces:
         return src.short()
     return f"{src.space} {src.short()}"
 
@@ -476,6 +477,9 @@ class SpaceView(QWidget):
             (MEASURES[s].label, AxisSource.of_measure(s).key(), "Measures", MEASURES[s].label) for s in SCALARS]
         entries += [("Time (s)", AxisSource.time().key(), "Time", "Time (s)"),
                     ("Time (fraction of song)", AxisSource.time(fraction=True).key(), "Time", "Fraction of song")]
+        if base is not None and base.tonnetz is not None:
+            entries += [(f"Tonnetz · {name}", AxisSource.of_tonnetz(i).key(), "Tonnetz (circle of fifths)", name)
+                        for i, name in enumerate(TONNETZ_AXES)]
         for name in self.state.space_names():
             try:
                 emb = self.state.get_embedding(name)
@@ -525,6 +529,10 @@ class SpaceView(QWidget):
         for layout in ordered_layouts(base.layouts):
             presets[f"{layout_label(layout)} of '{base.name}'"] = [
                 AxisSource.of_layout(base.name, layout, k).key() for k in range(3)]
+        if base.tonnetz is not None:
+            presets["Circle of fifths"] = [AxisSource.of_tonnetz(i).key() for i in (0, 1, 2)]
+            presets["Circle of fifths over time"] = [
+                AxisSource.time(fraction=True).key(), AxisSource.of_tonnetz(0).key(), AxisSource.of_tonnetz(1).key()]
         presets["Loudness · brightness · rhythmic activity"] = [
             AxisSource.of_measure(m).key() for m in ("loudness", "brightness", "onset")]
         presets["Harmony · timbre · loudness"] = [
@@ -841,7 +849,7 @@ class SpaceView(QWidget):
         captions = []
         length = 4.0
         mixed = len({s.space for s in self._sources if s.kind in ("pc", "layout")}) > 1 or \
-            any(s.kind in ("measure", "time") for s in self._sources)
+            any(s.kind in ("measure", "time", "tonnetz") for s in self._sources)
         for i, src in enumerate(self._sources):
             end = np.zeros(3, np.float32)
             end[i] = length

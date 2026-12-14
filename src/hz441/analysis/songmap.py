@@ -1,7 +1,8 @@
 """The song map: songs as points, placed by a perspective (M13).
 
 A *perspective* is a set of items: any of the measures (as for spaces), plus "key" (pitch classes
-by key), "tempo" and "states" (time per sound state in a space). Each song becomes one vector:
+by key), "fifths" (the song's mean place on the circle of fifths), "tempo" and "states" (time per
+sound state in a space). Each song becomes one vector:
 
 1. the summary statistics of the chosen items (`profiles.py`); a missing value takes the column's
    median;
@@ -31,9 +32,9 @@ from ..embedding.measures import DYNAMICS, MEASURES, PITCH, SCALARS
 from .profiles import Profiles
 
 CAP = 4.0
-ITEMS: tuple[str, ...] = tuple(MEASURES) + ("key", "tempo", "states")
+ITEMS: tuple[str, ...] = tuple(MEASURES) + ("key", "fifths", "tempo", "states")
 ITEM_LABELS = {**{m: MEASURES[m].label.split(" (")[0] for m in MEASURES},
-               "harmony": "Harmony (key-free)", "key": "Key (pitch classes)", "tempo": "Tempo",
+               "harmony": "Harmony (key-free)", "key": "Key (pitch classes)", "fifths": "Circle of fifths (key)", "tempo": "Tempo",
                "states": "Sound states (current space)"}
 DEFAULT_ITEMS: tuple[str, ...] = tuple(MEASURES) + ("tempo",)
 PRESETS: dict[str, tuple[str, ...]] = {
@@ -44,6 +45,7 @@ PRESETS: dict[str, tuple[str, ...]] = {
     "Timbre": ("timbre",),
     "Harmony": ("harmony",),
     "Key": ("key",),
+    "Circle of fifths": ("fifths",),
     "Sound states": ("states",),
 }
 # What a high / low value of a scalar measure sounds like (for axis names).
@@ -59,6 +61,7 @@ WORDS = {
     "tempo": ("faster", "slower"),
     "register": ("higher", "lower"),
     "pitch_spread": ("wider range", "narrower range"),
+    "harmonic_change": ("harmonically busier", "harmonically steadier"),
 }
 ORDINALS = ("1st", "2nd", "3rd")
 # Spectrum regions (upper edge in Hz, name), so neighbouring bands share one word.
@@ -100,6 +103,10 @@ def _words(stat_key: str, item: str, label: str) -> tuple[str, str]:
     if item == "key":
         p = label.rsplit(" ", 1)[-1]
         return f"more {p}", f"less {p}"
+    if stat_key == "fifths.x":
+        return "towards C", "towards F♯"
+    if stat_key == "fifths.y":
+        return "towards A", "towards E♭"
     if stat_key == "harmony.clarity":
         return "tonally clearer", "tonally vaguer"
     if stat_key == "harmony.0":
@@ -118,7 +125,9 @@ def _words(stat_key: str, item: str, label: str) -> tuple[str, str]:
     return f"more {label.lower()}", f"less {label.lower()}"
 
 
-def _standardise(x: np.ndarray) -> np.ndarray:
+def _standardise(x: np.ndarray, together: bool = False) -> np.ndarray:
+    """Columns centred and scaled to spread 1 (missing values: the median), capped at ±CAP.
+    `together`: one spread for all the columns (a circle stays round)."""
     x = x.astype(np.float64, copy=True)
     for j in range(x.shape[1]):
         bad = ~np.isfinite(x[:, j])
@@ -126,6 +135,8 @@ def _standardise(x: np.ndarray) -> np.ndarray:
             ok = x[~bad, j]
             x[bad, j] = np.median(ok) if len(ok) else 0.0
     sd = x.std(axis=0)
+    if together:
+        sd = np.full_like(sd, float(np.sqrt((sd ** 2).mean())))
     x = (x - x.mean(axis=0)) / np.where(sd > 1e-12, sd, 1.0)
     x[:, sd <= 1e-12] = 0.0
     return np.clip(x, -CAP, CAP)
@@ -147,7 +158,7 @@ def perspective_matrix(profiles: Profiles, items: Sequence[str],
                     for s in range(h.shape[1])]
         else:
             idx = profiles.columns_of(item)
-            part = _standardise(profiles.values[:, idx])
+            part = _standardise(profiles.values[:, idx], together=item == "fifths")
             cols = [Column(profiles.stats[j].key, profiles.stats[j].label, item,
                            *_words(profiles.stats[j].key, item, profiles.stats[j].label)) for j in idx]
         parts, columns = blocks.setdefault(block_of(item), ([], []))

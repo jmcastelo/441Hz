@@ -25,7 +25,7 @@ Each proposal below was checked against the code as of 2026-12-14. Each section 
 
 | § | Proposal | Verdict | Why |
 |---|---|---|---|
-| 5 | Tonnetz and harmonic change | **Do** (planned, M20; reframed) | Spike: no new information for the spaces (the harmony space holds it, R² 0.93), but axes no space shows (its PC1–3: R² ≤ 0.19); harmonic change ≈ Speed in the harmony space (ρ 0.84), new as a measure |
+| 5 | Tonnetz and harmonic change | **Built** (M20; reframed) | Spike: no new information for the spaces (the harmony space holds it, R² 0.93), but axes no space shows (its PC1–3: R² ≤ 0.19); harmonic change ≈ Speed in the harmony space (ρ 0.84), new as a measure |
 | 7 | Structural complexity of a song | **Do** (reformulated) | Small; per-song state counts exist; a per-song 64×64 matrix is too sparse, so simpler measures |
 | 2 | Section space | **Do** (larger) | The most new idea; boundaries, state histograms and Jensen–Shannon distance already exist; the UI is the open question |
 | 8.1 | A/B from the self-similarity matrix | Later | Click-to-decks is useful and fits the 2D matrix of the Song panel; a 3D terrain adds little |
@@ -175,6 +175,8 @@ Standard 12D chromagrams measure pitch class energy but fail to capture tonal ce
 > - **Keys on the circle.** A song's mean position on the circle of fifths sits one fifth (sometimes two) above its key from the chroma template (G major → D, C → G, A → E: the scale's centre of mass lies between tonic and dominant): songs are ordered by key around the circle, as the Meters' wheel does for one song.
 > - **Harmonic change ≈ Speed in the harmony space** (Spearman ρ 0.84, as with the change of chroma; with Speed in *all* 0.61). As a colour it adds little; as a **measure** it is new: an axis, a Meters reading, a Timelines curve, and in a song summary *how harmonically busy a song is* (its median and spread). Median ΔT 0.45 a beat, 90th percentile 0.94 (a Tonnetz vector's length: median 0.66).
 > - Computing the Tonnetz of every beat of *All music* reads only the notes: about 2 s.
+>
+> **Built (M20, gui-plan.md; How it works §5, §9, §15)**: six Tonnetz display axes and two presets (*Circle of fifths*, *Circle of fifths over time*); harmonic change as a scalar measure in no standard space (per frame from one beat to the next); the song summaries' fifths position and the Map's *Circle of fifths* item.
 
 ---
 

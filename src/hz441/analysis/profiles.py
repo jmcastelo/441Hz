@@ -3,13 +3,14 @@
 A summary is computed from the song's stored per-beat features, each beat weighted by its duration,
 silent beats left out (the spaces' silence rule; a song that is all silence keeps every beat):
 
-- the scalar measures (the eight of dynamics and texture, register and pitch spread): 10th
-  percentile, median and 90th percentile, in the measure's units;
+- the scalar measures (the eight of dynamics and texture, register, pitch spread and harmonic
+  change): 10th percentile, median and 90th percentile, in the measure's units;
 - spectral shape: mean mel spectrum with each beat's average level removed (as in the spaces);
 - timbre: mean and spread of the MFCCs (c0, the loudness, left out as in the spaces);
 - harmony: the mean chroma (normalised to sum 1); the same rotated so its strongest pitch class
   comes first (key-free); tonal clarity, the strength of the chroma average on the circle of
-  fifths (as the Meters wheel);
+  fifths (as the Meters wheel); the song's mean position on the circle of fifths (the Tonnetz's
+  first two dimensions, over the beats with notes), which orders songs by key around the circle;
 - pitch: the share of the notes in each octave (C1–B1 … C7–B7);
 - bass: how much of the notes are bass notes (below C3), and the share of the bass on each pitch
   class;
@@ -34,7 +35,7 @@ from ..config import FeatureConfig
 from ..embedding.measures import MEASURES, SCALARS, loudness_db, measure_values
 from ..embedding.model import DEFAULT_SILENCE_DB
 from ..features.extract import TrackFeatures
-from ..features.pitch import N_OCTAVES, bass_classes, has_notes
+from ..features.pitch import N_OCTAVES, bass_classes, has_notes, tonnetz
 from ..features.store import FeatureStore
 from ..progress import Progress, report
 from .meters import FIFTHS, format_value
@@ -45,7 +46,7 @@ Q_LABELS = ("10th percentile", "median", "90th percentile")
 PITCHES = ("C", "C♯", "D", "E♭", "E", "F", "F♯", "G", "A♭", "A", "B♭", "B")
 INTERVALS = ("unison", "minor second", "major second", "minor third", "major third", "fourth", "tritone", "fifth",
              "minor sixth", "major sixth", "minor seventh", "major seventh")
-VERSION = 2      # bump when the summary changes: stored summaries are then recomputed
+VERSION = 3      # bump when the summary changes: stored summaries are then recomputed
 
 
 def _fmt_num(v: float) -> str:
@@ -92,6 +93,8 @@ def stat_columns(cfg: FeatureConfig) -> list[Stat]:
     for p in range(1, 12):
         stats.append(Stat(f"harmony.{p}", f"Harmony, {INTERVALS[p]} above the strongest", "harmony", _fmt_share))
     stats.append(Stat("harmony.clarity", "Tonal clarity", "harmony", lambda v: f"{v:.2f}" if np.isfinite(v) else "–"))
+    stats.append(Stat("fifths.x", "Circle of fifths, towards C (against F♯)", "fifths", _fmt_num))
+    stats.append(Stat("fifths.y", "Circle of fifths, towards A (against E♭)", "fifths", _fmt_num))
     for o in range(N_OCTAVES):
         stats.append(Stat(f"pitch.octave.{o}", f"Pitch, notes in C{o + 1}–B{o + 1}", "pitch", _fmt_share))
     stats.append(Stat("bass.amount", "Bass, share of the notes", "bass", _fmt_share))
@@ -150,6 +153,11 @@ def summarise(feats: TrackFeatures, silence_db: float = DEFAULT_SILENCE_DB) -> n
     parts += [c, np.roll(c, -int(np.argmax(c))), [tonal_clarity(c)]]
     notes = feats["notes"]
     rows = keep & has_notes(notes)
+    if rows.any():
+        nw = w_all[rows]
+        parts.append((tonnetz(notes)[rows, :2].astype(np.float64) * nw[:, None]).sum(0) / nw.sum())
+    else:
+        parts.append([np.nan, np.nan])
     if rows.any():
         nw = w_all[rows]
         share = notes[rows].astype(np.float64)

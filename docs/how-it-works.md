@@ -203,12 +203,35 @@ built from:
 | Loudness / Brightness / Noisiness / Rhythmic variation | within-segment standard deviations (section 4) | — | 1 each |
 | Register | notes | the mean pitch of the notes (MIDI number, shown as a note name), each weighted by its magnitude, notes weaker than a tenth of the strongest left out | 1 |
 | Pitch spread | notes | the standard deviation of the notes' pitch around the register, in semitones | 1 |
+| Harmonic change | notes | how far the segment's Tonnetz (below) moved from the previous segment's (Euclidean distance); 0 at a song's start and next to a segment without notes; in no standard space | 1 |
 
-Spectral shape, harmony, pitch, bass and timbre are **vector measures**; the ten others are
+Spectral shape, harmony, pitch, bass and timbre are **vector measures**; the eleven others are
 **scalar measures**, which can also be used directly as display axes. A segment "has notes" when
 their total reaches 2 % of the song's 90th percentile; register and spread of a segment without
 notes (a drum break, noise, silence) take the song's median, so they do not jump to some arbitrary
 pitch.
+
+**The Tonnetz** (`features/pitch.py: tonnetz`; Harte, Sandler & Gasser 2006). Each segment's notes
+folded into one octave, as shares of its notes, are placed on three circles: of **fifths** (pitch
+class *l* at angle 7π*l*/6: C, G, D… one step apart), **minor thirds** (3π*l*/2) and **major thirds**
+(2π*l*/3, radius ½ as in librosa): six numbers, 0 without notes. A single pitch class lies on the
+rims; a chord or a scale inside, towards what its notes share, so a song's mean position on the
+circle of fifths orders songs by key (on 96 songs it lay one fifth, sometimes two, above the key
+the chroma suggested: a scale's centre of mass lies between tonic and dominant).
+
+It is **not a measure of the spaces**: it is a linear function of the pitch-class shares, so a
+space with harmony holds it already (on 96 songs the harmony space's 16 components predicted each
+of its six numbers with R² 0.92–0.94). But not in its first components (R² 0.19 at most from
+PC1–3), so the circle of fifths is nowhere in the 3D view: the Tonnetz is offered as six **display
+axes** (§9) instead.
+
+**Harmonic change** follows the change of the harmony: on the same songs its rank correlation
+with the *Speed* colour in the harmony space was 0.84 (0.61 in *all*). As a measure it can be an
+axis, a Meters reading, a Timelines curve and a song statistic. It is kept out of the standard
+spaces, so adding it refitted none. Per frame (Meters, Timelines) it compares the mean Tonnetz of
+the beat ending at each frame with the beat before it (the song's typical beat), so per-frame
+values have the per-beat scale. Spaces fitted before it existed get its values, and the Tonnetz,
+from the stored notes when first loaded (about 4 s for a million segments), saved with the space.
 
 ## 6. Silence
 
@@ -287,10 +310,14 @@ space's variance it explains.
 ## 9. Display axes
 
 `embedding/axes.py`. X, Y and Z each take any per-segment value: a component of any space, an
-axis of a 3D layout (§10), or a scalar measure.
+axis of a 3D layout (§10), an axis of the Tonnetz (§5), or a scalar measure.
 
 - If all three are components of the same space, they are divided by **one common scale** (the
   standard deviation of the most varied of the three), keeping the true proportions between them.
+- **Tonnetz axes** are centred on 0 (no tonal direction) and share one scale (the root mean square
+  of the most varied of them), so its circles stay round; their ticks name the pitch classes at
+  each place ("G F" on *Fifths 1*). Presets: *Circle of fifths* (fifths 1, 2 and minor thirds 1)
+  and *Circle of fifths over time*.
 - Otherwise each axis is **centred on its median and divided by its median absolute deviation**
   (scaled by 1.4826 to match a standard deviation; over non-silent segments), because dB and a dimensionless component share no unit. Median
   and MAD are used instead of mean and standard deviation so a few outliers cannot squash the
@@ -645,7 +672,8 @@ chosen by the perspective into one vector per song, and place the vectors.
 weighted by its duration and silent beats left out (the rule of [Silence](#6-silence); a song that
 is all silence keeps every beat):
 
-- the ten single-number measures (the eight of dynamics and texture, register and pitch spread):
+- the eleven single-number measures (the eight of dynamics and texture, register, pitch spread and
+  harmonic change: how harmonically busy the song is):
   10th percentile, median and 90th percentile, in the measure's units (the median is the song's
   typical value, the percentiles its range);
 - spectral shape: the mean of the 64 mel bands, each beat's average level removed (as in the
@@ -655,16 +683,19 @@ is all silence keeps every beat):
 - harmony: the same shares rotated so the strongest comes first (key-free), and **tonal clarity**,
   the length of the chroma's mean direction on the circle of fifths (0 for all twelve equally, 1
   for a single pitch class or a few close fifths apart; as the Meters key wheel);
+- fifths: the song's mean position on the circle of fifths (the Tonnetz's first two numbers, over
+  the beats with notes);
 - pitch: the share of the notes in each octave (C1–B1 … C7–B7), over the beats with notes;
 - bass: the share of the notes below C3 (how much bass), and how the bass shares out among the
   12 pitch classes;
 - tempo (BPM) and duration.
 
-That is 179 numbers a song, about 2 ms to compute; they are computed when first needed and kept
+That is 184 numbers a song, about 2 ms to compute; they are computed when first needed and kept
 (see [Storage](#18-storage-and-caching)).
 
 **Perspective** (`analysis/songmap.py`). The ticked items select columns: a measure brings its
-statistics, *key* the 12 shares, *tempo* one column, *sound states* the share of the song's time in
+statistics, *key* the 12 shares, *circle of fifths* its two columns (standardised with one
+spread for both, so the circle stays round), *tempo* one column, *sound states* the share of the song's time in
 each state of the current space. Then:
 
 1. a missing value (a song without a year, a failed tempo) takes the column's median;

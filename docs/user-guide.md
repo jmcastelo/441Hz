@@ -62,7 +62,8 @@ harmony (which notes sound, as pitch classes), its pitch (which notes sound, oct
 C1 to B7), its bass (the pitch classes of the notes below C3), its timbre (tone colour), eight
 single numbers: loudness, brightness, noisiness, rhythmic activity, and how much each of these
 varies within the beat, and two more for the notes: their **register** (mean pitch, as a note
-name) and **pitch spread** (how widely they spread, in semitones). See [the measures](how-it-works.md#5-measures).
+name) and **pitch spread** (how widely they spread, in semitones), and **harmonic change** (how
+far the harmony moved since the previous beat). See [the measures](how-it-works.md#5-measures).
 
 **Space.** A choice of measures, condensed into 16 *components* (principal component analysis).
 The **all** space uses every measure; **harmony**, **timbre**, **spectrum**, **pitch** (pitch,
@@ -184,13 +185,17 @@ X, Y and Z can each show anything that describes every segment:
 - an axis of a space's **3D layout**: UMAP, densMAP, PaCMAP or t-SNE (`all · densMAP 1`; see
   [Layouts](#layouts));
 - a single **measure**: loudness, brightness, noisiness, rhythmic activity, their variations,
-  register and pitch spread;
+  register, pitch spread and harmonic change;
+- an axis of the **Tonnetz**: where the moment's pitch classes lie on the circle of fifths
+  (*Fifths 1* and *2*), of minor thirds and of major thirds. A single note lies on the circle's rim,
+  a chord inside, towards what its notes share; the ticks name the pitch classes (C, G F, D B♭…);
 - **time**: seconds, or the fraction of the song (0 at its start, 1 at its end, so songs of
   different lengths line up).
 
 Axes with units have **ticks** in them: dB, Hz, note names (C2, C3, …), semitones, minutes or %.
 Ticks that would overlap another label are left out, so turning the view can show others.
-Components and layout axes have no unit and no ticks. Each axis is centred and scaled on the
+Components and layout axes have no unit and no ticks; Tonnetz axes all share one scale, so the
+circles stay round. Each axis is centred and scaled on the
 selection's values, so the same tick sits elsewhere in another selection; its value is still right.
 
 So you can look at the harmony space's first component against loudness and brightness, for
@@ -198,8 +203,9 @@ example. With time on one axis a song becomes a ribbon running along it: *Time �
 how a song moves through the space from start to end, *Time · loudness · brightness* its dynamics.
 **Presets** offers these and other common choices: PC1–3 of the view's space, each of its layouts
 (*densMAP of 'all'*), *Time · PC1 · PC2* and *Time · loudness · brightness* (time as the fraction of the song),
-*Loudness · brightness · rhythmic activity*, *Harmony · timbre · loudness*, *Harmony PC1–3* and
-*Timbre PC1–3*. When all three axes are components of one space they
+*Loudness · brightness · rhythmic activity*, *Harmony · timbre · loudness*, *Harmony PC1–3*,
+*Timbre PC1–3*, **Circle of fifths** (the library arranged by key around the circle) and **Circle of
+fifths over time** (time · fifths 1 · fifths 2: a song that modulates turns as it goes). When all three axes are components of one space they
 share one scale, so the picture keeps their true proportions; otherwise each axis is scaled on its
 own. When all three axes are components of the view's space and you choose another space, they
 move to the same components of the new one. Spaces fitted on other songs than the selection's
@@ -417,7 +423,7 @@ drag to move (within the song: zooming out stops when all of it shows).
 **One song, several tracks** (the focused song, or the first checked one).
 Tracks are stacked under each other:
 
-- curves: the ten single measures (register with its axis in note names), the first four
+- curves: the eleven single measures (register with its axis in note names), the first four
   components of any space, **novelty** (as in
   the Song panel, with a fixed 10 s scale) and **speed** (how fast the song moves through the
   current space);
@@ -436,7 +442,7 @@ Tracks added from *Current space* follow the toolbar's space (the list names the
 The tracks and every setting of the panel are kept between sessions.
 
 **One track, several songs** compares the songs checked in the Songs panel (up to 12; the focused
-one, if checked, comes first and is the *reference*). The track is one of the ten single measures,
+one, if checked, comes first and is the *reference*). The track is one of the eleven single measures,
 PC1–4 of the current space, the sound states or speed:
 
 - **Display**: *Overlay* draws one curve per song, in the song colours (the reference thicker, with
@@ -472,8 +478,9 @@ walk only the pieces are analysed (a fraction of a second each), the next ones w
 plays, so the meters follow the walk without a pause. When paused they hold the values at the
 playhead, so clicking around in a paused song shows each moment.
 
-- **Levels**: the ten single measures (loudness, brightness, noisiness, rhythmic activity and
-  their variations, register as a note name and pitch spread in semitones). Each bar shows a **percentile of the selection**: half-way means a typical
+- **Levels**: the eleven single measures (loudness, brightness, noisiness, rhythmic activity and
+  their variations, register as a note name, pitch spread in semitones, and harmonic change, from
+  the last beat to the one before). Each bar shows a **percentile of the selection**: half-way means a typical
   moment, near the end louder (brighter, …) than nine moments in ten, so measures with different
   units compare at a glance. The real value is on the right; ticks mark 10, 50 and 90 % and, when
   the panel is tall enough, are labelled with the real values there. Bars rise fast and fall in
@@ -743,12 +750,14 @@ there are many, and is kept for later.
 ### Perspective
 
 **Perspective** lists presets (*Everything*, *Dynamics*, *Pitch*, *Spectrum*, *Timbre*, *Harmony*,
-*Key*, *Sound states*) and a tick box for every measure, plus:
+*Key*, *Circle of fifths*, *Sound states*) and a tick box for every measure, plus:
 
 - **Key (pitch classes)**: which pitch classes sound, by key, so songs in the same key gather;
 - **Harmony (key-free)**: the same, shifted so that every song's strongest pitch class comes first,
   so songs with the same kind of harmony gather whatever their key; plus **tonal clarity** (how
   clearly one tonal centre stands out);
+- **Circle of fifths (key)**: each song's mean place on the circle of fifths, so songs gather by
+  key around a circle, related keys (a fifth apart) side by side;
 - **Tempo**;
 - **Sound states (current space)**: how each song shares its time among the space's sound states
   (the comparison of *Similar songs*).
@@ -770,7 +779,7 @@ bass it has and on which pitch classes.
   43 % of how these 109 songs differ"); when that is low, two songs close on the map can still
   differ in something not shown, so check the nearest songs (below), which use everything.
 - **Axes**: X and Y (and Z in 3D) are measures you choose, in their units: the median, 10th or 90th
-  percentile of any of the ten single measures (register on a note-name axis), tonal clarity, the share of the strongest pitch
+  percentile of any of the eleven single measures (register on a note-name axis), tonal clarity, the share of the strongest pitch
   class, tempo, duration or year. **Ranges** draw each song's 10th to 90th percentile (short: the
   song stays put; long: it travels); **Medians** draw the selection's medians. The status line
   gives the correlation of X and Y, and how many songs have no value (missing year…) and are left
@@ -935,7 +944,7 @@ board and a walk never play together, and Space pauses whichever plays.
 |---|---|
 | Space | Its name; an existing name refits that space. |
 | Kind | **Sound**: a space of the measures you tick (below). **Context**: a [context space](#context-spaces) of another space; then *States of* and *Window* replace *Measures* and *Silence below*. |
-| Measures | Which aspects of the sound count. Vector measures: spectral shape, harmony, pitch, bass, timbre. Dynamics and texture: the eight single measures (one shared weight). Register of the notes: register and pitch spread (one shared weight). |
+| Measures | Which aspects of the sound count. Vector measures: spectral shape, harmony, pitch, bass, timbre, and harmonic change (a single number sharing harmony's weight; in no automatic space). Dynamics and texture: the eight single measures (one shared weight). Register of the notes: register and pitch spread (one shared weight). |
 | Components | How many components to keep (default 16). More keeps finer detail; the 3D view shows three at a time anyway. |
 | State model | **k-means**: fast. **Gaussian mixture**: softer, and gives each moment a confidence. **Hidden Markov model**: like the Gaussian mixture, but a moment tends to stay in the same state as the previous one, so state timelines are smoother and less flickery. |
 | Number of states | Size of the sound vocabulary (default 64; not reduced for small selections, unlike automatic fits). **Suggest…** compares several sizes with Gaussian mixtures and proposes one, for the space as set in the dialog: the saved space if its measures, components and silence match, otherwise the space is built first in the background (a new name, or changed settings), without saving it. |
@@ -1019,6 +1028,8 @@ files** tries the files that could not be decoded again.
 
 - Fit a **context space** of *all* (Spaces → Fit a space…, kind *Context*) with a densMAP layout,
   and play a song with a clear verse–chorus form: watch it jump between its sections' places.
+- Choose the preset **Circle of fifths over time** and play a song that changes key: its path turns
+  around the axis. Then colour by **Harmonic change** and find the busy passages.
 - Check every song of one album and colour by **Track**: do the songs share a region, or does
   each have its own?
 - Play a song with **Similar sounds** on, and the cloud restricted to one artist.

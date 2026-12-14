@@ -210,7 +210,8 @@ def test_blocks_share_equal_weight(project):
     w = space_weights(feats, STANDARD_SPACES["all"])
     # 64 spectral + 12 chroma + 84 notes + 12 bass + 19 mfcc + 8 dynamics + 2 register columns;
     # each block sums to 1 in variance.
-    assert len(w) == 64 + 12 + 84 + 12 + 19 + len(SCALARS) and len(SCALARS) == 10
+    # Harmonic change is a scalar of no standard space.
+    assert len(w) == 64 + 12 + 84 + 12 + 19 + 10 and len(SCALARS) == 11 and "harmonic_change" not in STANDARD_SPACES["all"]
     assert np.allclose(w[-10:-2] ** 2, 1 / 8) and np.allclose(w[-2:] ** 2, 1 / 2)
     for a, b in ((0, 64), (64, 76), (76, 160), (160, 172), (172, 191)):
         assert np.isclose((w[a:b] ** 2).sum(), 1.0)
@@ -482,6 +483,79 @@ def test_context_space_in_the_gui(project):
     project.delete_space("all context ±8")
 
 
+def test_tonnetz_and_harmonic_change():
+    from hz441.embedding.measures import measure_values
+    from hz441.features.frames import FrameFeatures
+    from hz441.features.pitch import MIDI_LOW, harmonic_change, tonnetz
+
+    def chord(*classes, octave=3):
+        row = np.zeros(84)
+        for c in classes:
+            row[12 * (octave - 1) + c] = 1.0         # column 0 is C1 (MIDI_LOW)
+        return row
+
+    assert MIDI_LOW % 12 == 0
+    rows = np.array([chord(0), chord(7), chord(0, 4, 7), chord(0, 4, 7), np.zeros(84), chord(2, 6, 9)])
+    t = tonnetz(rows)
+    assert np.allclose(t[0], [1, 0, 1, 0, 0.5, 0])                  # C on every rim, at angle 0
+    assert np.allclose(t[1, :2], [np.cos(np.pi / 6), np.sin(np.pi / 6)])  # G: one step round the fifths
+    assert 0.4 < np.linalg.norm(t[2, :2]) < 0.8                       # a triad lies inside the circle
+    assert np.allclose(t[4], 0)                                       # no notes
+    assert np.allclose(tonnetz(np.vstack([chord(0, octave=2), chord(0, octave=6)])), t[0])  # octaves alike
+    d = harmonic_change(rows)[:, 0]
+    assert d[0] == 0 and d[1] > 1 and d[3] == 0                       # start; C → G; a held chord
+    assert d[4] == 0 and d[5] == 0                                    # next to a beat without notes
+    # Per frame: from one beat (here 4 frames) to the next, as per beat.
+    frames = np.repeat(rows[[0, 0, 1, 1]], 4, axis=0)
+    ff = FrameFeatures(frame_rate=8.0, groups={"notes": frames}, beat_seconds=0.5,
+                       song={"notes_level": float(np.percentile(frames.sum(1), 90))})
+    v = measure_values(ff, "harmonic_change")[:, 0]
+    assert v[:8].max() == 0 and v[8:12].max() > 0.5 and np.isclose(v[11], d[1], atol=1e-5)
+
+
+def test_tonnetz_axes_summaries_and_old_spaces(project, tmp_path):
+    from hz441.analysis.profiles import stat_columns
+    from hz441.analysis.songmap import _standardise, perspective_matrix
+    from hz441.embedding.axes import TONNETZ_AXES, AxisSource, axis_ticks, display_scales, tonnetz_ticks, values
+
+    emb = project.load_embedding("all")
+    assert emb.tonnetz.shape == (emb.n_segments, 6) and emb.scalars.shape[1] == len(SCALARS)
+    srcs = [AxisSource.of_tonnetz(0), AxisSource.of_tonnetz(1), AxisSource.time(True)]
+    assert all(AxisSource.from_key(s.key()) == s for s in srcs) and srcs[0].short() == TONNETZ_AXES[0]
+    cols = [values(s, None, emb) for s in srcs]
+    scales = display_scales(srcs, cols, emb.silent)
+    assert scales[0] == scales[1] and scales[0][0] == 0.0             # one scale, centred: circles stay round
+    assert dict(tonnetz_ticks(0))[1.0] == "C" and dict(tonnetz_ticks(0))[-1.0] == "F♯"
+    assert [t for _, t in axis_ticks(srcs[0], 0.4, 1.0)] == ["D B♭", "G F", "C"]
+    # A space fitted before M20 (no Tonnetz, one scalar fewer) loads with both read from the cache.
+    path = project.space_dir() / "all.npz"
+    with np.load(path, allow_pickle=False) as z:
+        arrays = dict(z)
+    old = {k: v for k, v in arrays.items() if k != "tonnetz"}
+    old["scalars"] = arrays["scalars"][:, :-1]
+    old["scalar_corr"] = arrays["scalar_corr"][:, :-1]
+    np.savez(tmp_path / "old.npz", **old)
+    keep = path.read_bytes()
+    try:
+        path.write_bytes((tmp_path / "old.npz").read_bytes())
+        back = project.load_embedding("all")
+        with np.load(path) as saved:                                  # saved back: read once only
+            assert "tonnetz" in saved.files and saved["scalars"].shape[1] == len(SCALARS)
+    finally:
+        path.write_bytes(keep)
+    assert np.allclose(back.tonnetz, emb.tonnetz) and np.allclose(back.scalars, emb.scalars)
+    assert back.scalar_corr.shape == emb.scalar_corr.shape
+    assert np.allclose(back.scalar_corr[:, -1], emb.scalar_corr[:, -1], atol=1e-3)
+    # Song summaries: harmonic change and the place on the circle of fifths; the Map's item keeps it round.
+    keys = [c.key for c in stat_columns(project.cfg)]
+    assert "harmonic_change.median" in keys and "fifths.x" in keys and "fifths.y" in keys
+    profiles = project.song_profiles()
+    x, columns = perspective_matrix(profiles, ["fifths"])
+    assert [c.key for c in columns] == ["fifths.x", "fifths.y"] and x.shape == (len(profiles), 2)
+    z = _standardise(np.array([[0.0, 0.0], [2.0, 0.2], [-2.0, -0.2]]), together=True)
+    assert np.isclose(z[1, 0] / z[1, 1], 10)                          # one scale for both columns
+
+
 def test_layout_measures_shown_in_the_3d_view(project):
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     from PySide6.QtCore import QSettings
@@ -527,6 +601,12 @@ def test_layout_measures_shown_in_the_3d_view(project):
     spec = dialog.spec()
     assert spec["layouts"] == ["umap", "tsne"] and spec["tsne_dof"] == 0.5 and spec["tsne_exaggeration"] == 1.0
     assert dialog.layouts.dof.isEnabled() and "about" in dialog.layouts.estimate.text()
+    # The circle of fifths: its axes in the pickers, two presets, harmonic change as a measure.
+    tonnetz_keys = [AxisSource.of_tonnetz(i).key() for i in range(6)]
+    assert all(view.axis_boxes[0].findData(k) >= 0 for k in tonnetz_keys)
+    assert {"Circle of fifths", "Circle of fifths over time"} <= set(view._preset_keys())
+    assert view._select(view._preset_keys()["Circle of fifths over time"])
+    assert view.axis_boxes[0].findData(AxisSource.of_measure("harmonic_change").key()) >= 0
     layouts = LayoutsDialog(project, "all", sel=1, parent=w)
     assert not layouts.ok.isEnabled() and layouts.choice.checks["umap"].text() == "UMAP"
     layouts.choice.checks["pacmap"].setChecked(True)
@@ -1020,6 +1100,11 @@ def test_timeline_series(project):
         found = [notes.rows[int(np.argmax(notes.values[i * third + third // 4: (i + 1) * third - third // 4].mean(0)))]
                  for i in range(3)]
         assert found == ["A3", "A5", "E4"], (per_frame, found)
+        # Harmonic change: none from A3 to A5 (one pitch class), a step from A to E; same scale per frame.
+        change = song_series("measure:harmonic_change", ctx, per_frame=per_frame)
+        part = [change.values[i * third + third // 4: (i + 1) * third - third // 4] for i in range(3)]
+        jump_ae = change.values[2 * third - third // 4: 2 * third + third // 4].max()
+        assert part[1].max() < 0.2 and jump_ae > 0.5, (per_frame, part[1].max(), jump_ae)
 
     loud = song_series("measure:loudness", ctx)
     smoothed = smooth(loud, 4.0)

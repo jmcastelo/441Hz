@@ -245,6 +245,48 @@ def shares(notes: np.ndarray, level: float | None = None) -> np.ndarray:
     return out.astype(np.float32)
 
 
+# The Tonnetz (Harte, Sandler & Gasser 2006; librosa's radii): each pitch class l on three circles,
+# fifths (angle 7πl/6, radius 1), minor thirds (3πl/2, radius 1) and major thirds (2πl/3, radius 0.5).
+_L = np.arange(12)
+TONNETZ_BASIS = np.vstack([np.cos(_L * 7 * np.pi / 6), np.sin(_L * 7 * np.pi / 6),
+                           np.cos(_L * 3 * np.pi / 2), np.sin(_L * 3 * np.pi / 2),
+                           0.5 * np.cos(_L * 2 * np.pi / 3), 0.5 * np.sin(_L * 2 * np.pi / 3)]).T   # (12, 6)
+
+
+def tonnetz(notes: np.ndarray, level: float | None = None) -> np.ndarray:
+    """(n, 6) each row's pitch classes (its notes folded into one octave, as shares) on the circles of
+    fifths, minor thirds and major thirds (x, y each); 0 where there are no notes. A single pitch
+    class lies on each circle's rim; a chord or a scale lies inside, towards what its notes share."""
+    n = np.maximum(np.asarray(notes, dtype=np.float64), 0.0)
+    total, ok = _defined(n, level)
+    classes = n.reshape(len(n), -1, 12).sum(axis=1) if len(n) else np.zeros((0, 12))
+    classes = np.roll(classes, MIDI_LOW % 12, axis=1)        # column 0 = C
+    out = (classes / np.maximum(total, 1e-12)[:, None]) @ TONNETZ_BASIS
+    out[~ok] = 0.0
+    return out.astype(np.float32)
+
+
+def harmonic_change(notes: np.ndarray, level: float | None = None, lag: int = 1) -> np.ndarray:
+    """(n, 1) how far the Tonnetz moved from the previous row (per beat), or, per frame (`lag`: a beat
+    in frames), between the beat ending at each frame and the beat before it (each the mean of its
+    frames), so values per frame match the per-beat ones in scale. 0 at the start and next to rows
+    without notes."""
+    t = tonnetz(notes, level).astype(np.float64)
+    ok = has_notes(notes, level)
+    lag = max(int(lag), 1)
+    if lag > 1:
+        from scipy.ndimage import uniform_filter1d
+
+        shift = (lag - 1) // 2          # a trailing mean: the beat ending at each frame
+        t = uniform_filter1d(t, lag, axis=0, mode="nearest", origin=shift)
+        ok = uniform_filter1d(ok.astype(np.float64), lag, mode="nearest", origin=shift) > 0.5
+    out = np.zeros(len(t))
+    if len(t) > lag:
+        out[lag:] = np.linalg.norm(t[lag:] - t[:-lag], axis=1)
+        out[lag:][~(ok[lag:] & ok[:-lag])] = 0.0
+    return out[:, None].astype(np.float32)
+
+
 def bass_classes(notes: np.ndarray, level: float | None = None) -> np.ndarray:
     """(n, 12) the bass's pitch classes (C … B): notes below C3 folded into one octave, as shares of
     all the row's notes, so they say both which pitch classes the bass plays and how much bass

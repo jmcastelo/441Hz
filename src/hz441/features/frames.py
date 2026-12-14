@@ -35,6 +35,7 @@ class FrameFeatures:
     start: float = 0.0           # song time of the first frame (an excerpt's; 0 for a whole song)
     song: dict = field(default_factory=dict)   # the song-wide values the measures use (`pitch.song_stats`)
     span: tuple[float, float] | None = None   # an excerpt's span (song seconds); None: the whole song
+    beat_seconds: float = 0.5    # the song's typical segment: the `*_std` windows, harmonic change's step
 
     def covers(self, t: float) -> bool:
         """Song time `t` reads as in the whole song's analysis (an excerpt: its span, and up to half
@@ -77,7 +78,7 @@ def frame_features(signal: np.ndarray, cfg: FeatureConfig, beat_seconds: float =
     for name, scale in _STD_SCALES.items():
         groups[f"{name}_std"] = _rolling_std(scale(frames[name]).T, size)
     return FrameFeatures(frame_rate=frame_rate, groups=groups, duration=len(signal) / cfg.sample_rate,
-                         start=start or 0.0, song=song)
+                         start=start or 0.0, song=song, beat_seconds=float(beat_seconds))
 
 
 def analyse_file(path: str, cfg: FeatureConfig, beat_seconds: float = 0.5,

@@ -31,6 +31,7 @@ from .embedding.model import (DEFAULT_SILENCE_DB, Embedding, embed_tracks, embed
                               load_model, save_model, write_info)
 from .analysis.profiles import Profiles, ProfileStore
 from .features.batch import extract_library
+from .features.pitch import tonnetz as pitch_tonnetz
 from .features.store import FeatureStore
 from .library import ALL_MUSIC, Library, ScanResult, Selection, Track
 from .progress import Progress, report
@@ -68,6 +69,15 @@ def _upgrade_info(info: dict) -> dict:
     if isinstance(measures, dict) and "umap" in measures and name != "umap":
         measures[name] = measures.pop("umap")
     return info
+
+
+def _correlations(coords: np.ndarray, values: np.ndarray, silent: np.ndarray) -> np.ndarray:
+    """(k, m) Pearson correlation of each component with each column of `values`, audible rows."""
+    a = coords[~silent].astype(np.float64)
+    y = values[~silent].astype(np.float64)
+    a, y = a - a.mean(0), y - y.mean(0)
+    sd = np.outer(np.sqrt((a ** 2).sum(0)), np.sqrt((y ** 2).sum(0)))
+    return np.clip((a.T @ y) / np.maximum(sd, 1e-12), -1, 1).astype(np.float32)
 
 
 def _prefixed(progress: Progress | None, prefix: str) -> Progress | None:
@@ -424,12 +434,26 @@ class Project:
             (d / f"{name}{suffix}").unlink(missing_ok=True)
 
     def load_embedding(self, name: str = "all", sel: int = ALL_MUSIC) -> Embedding:
+        """A saved space. Values it was fitted without (scalar measures added since, as harmonic change
+        in M20, or the Tonnetz) are read from the feature cache and saved with the space, once."""
         emb = Embedding.load(self.space_dir(sel) / f"{name}.npz")
-        if emb.scalars is None:  # fitted before scalar values were stored: read them from the cache
-            groups = tuple({MEASURES[s].source for s in SCALARS})
-            emb.scalars = np.vstack([
-                np.column_stack([measure_values(self.store.load(int(t), groups), s)[:, 0] for s in SCALARS])
-                for t in emb.track_ids]).astype(np.float32)
+        have = 0 if emb.scalars is None else emb.scalars.shape[1]
+        if have < len(SCALARS) or emb.tonnetz is None:
+            missing = SCALARS[have:]
+            groups = tuple({MEASURES[s].source for s in missing} | {"notes"})
+            new, tonnetz = [], []
+            for t in emb.track_ids:
+                feats = self.store.load(int(t), groups)
+                if missing:
+                    new.append(np.column_stack([measure_values(feats, s)[:, 0] for s in missing]))
+                tonnetz.append(pitch_tonnetz(feats["notes"]))
+            if missing:
+                new = np.vstack(new).astype(np.float32)
+                emb.scalars = new if emb.scalars is None else np.hstack([emb.scalars, new])
+                emb.scalar_corr = np.hstack([emb.scalar_corr[:, :have], _correlations(emb.coords, new, emb.silent)])
+            if emb.tonnetz is None:
+                emb.tonnetz = np.vstack(tonnetz).astype(np.float32)
+            emb.save(self.space_dir(sel) / f"{name}.npz")   # once: the next load reads them from the space
         return emb
 
     def load_model(self, name: str = "all", sel: int = ALL_MUSIC):

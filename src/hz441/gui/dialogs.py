@@ -15,7 +15,7 @@ from .. import NAME
 from ..embedding.context import WINDOW, WINDOW_RANGE, context_name, fit_context, is_context
 from ..embedding.layout_quality import describe as quality_text
 from ..embedding.layouts import LAYOUTS, TSNE_DOF, TSNE_EXAGGERATION, estimate_seconds
-from ..embedding.measures import DYNAMICS, MEASURES, SCALARS, STANDARD_SPACES, VECTORS
+from ..embedding.measures import DYNAMICS, MEASURES, STANDARD_SPACES, VECTORS
 from ..embedding.model import DEFAULT_SILENCE_DB, suggest_n_states
 from ..library import ALL_MUSIC, RULE_FIELDS, RULE_OPS, Selection
 from ..project import Project
@@ -249,14 +249,14 @@ class FitDialog(QDialog):
         measures_box = QWidget()
         grid = QGridLayout(measures_box)
         grid.setContentsMargins(0, 0, 0, 0)
-        register = tuple(m for m in SCALARS if m not in DYNAMICS)
-        for col, (title, names_) in enumerate((("Vector measures", VECTORS),
+        register = ("register", "pitch_spread")
+        for col, (title, names_) in enumerate((("Vector measures", VECTORS + ("harmonic_change",)),
                                                ("Dynamics and texture (one shared weight)", DYNAMICS),
                                                ("Register of the notes (one shared weight)", register))):
             group = QGroupBox(title)
             v = QVBoxLayout(group)
             for m in names_:
-                cb = QCheckBox(MEASURES[m].label)
+                cb = QCheckBox(MEASURES[m].label + (" (with harmony's weight)" if m == "harmonic_change" else ""))
                 self.checks[m] = cb
                 v.addWidget(cb)
             v.addStretch(1)

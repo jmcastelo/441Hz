@@ -1581,7 +1581,7 @@ the coordinates (64 MB per million beats at 16 components) plus layouts.
   name kept; a context space in the main window with a layout and its measures; Timelines per
   beat.
 
-### M20 – The circle of fifths and harmonic change (planned)
+### M20 – The circle of fifths and harmonic change (done)
 new-ideas.md §5, reframed by its spike: the **Tonnetz** (each beat's pitch classes on the circles of
 fifths, minor thirds and major thirds) adds nothing to the spaces (the harmony space holds it: R²
 0.93), but its axes are ones no space shows (from the harmony space's first three components R²
@@ -1651,6 +1651,33 @@ presets, Meters, Timelines, Map); new-ideas.md §5 marked built.
 **Costs**: computing both for *All music*: about 2 s (notes only); disk 24 MB per space per million
 beats for the Tonnetz (float32; the same in every space of a selection) and 4 MB for the new scalar
 column.
+
+**As built.**
+- `features/pitch.py`: `TONNETZ_BASIS`, `tonnetz`, `harmonic_change(notes, level, lag)`.
+  `embedding/measures.py`: `harmonic_change` (scalar, block harmony, last in `SCALARS`, so older
+  arrays are a prefix), *all* listed without it; per frame `measure_values` passes a lag of one beat
+  (`FrameFeatures.beat_seconds`, new). **Changed from the plan**: per frame it is not left out but
+  compares the mean Tonnetz of the beat ending at each frame with the beat before, so Meters and
+  Timelines read it per frame on the per-beat scale.
+- `Embedding.tonnetz` (saved; filled by `embed_tracks`; copied into context spaces).
+  `Project.load_embedding` reads missing scalar columns (with their correlations to the components)
+  and the Tonnetz from the stored notes, and **saves them with the space at once** (changed from
+  "at its next fit": on *All music* that read takes 4.5 s, and the 3D view loads every space of
+  the selection).
+- `embedding/axes.py`: kind `tonnetz` (`TONNETZ_AXES`, `of_tonnetz`, `tonnetz_ticks`: places shared by
+  more than four pitch classes get no tick), one scale centred on 0 for Tonnetz axes in
+  `display_scales`. 3D view: a *Tonnetz (circle of fifths)* group in the pickers, the two presets.
+- Song summaries version 3 (184 numbers): harmonic change's quantiles, `fifths.x`, `fifths.y`.
+  Map: the *Circle of fifths (key)* item and preset, standardised with one spread for both columns;
+  words for its axes and for harmonic change.
+- Fit dialog: *Harmonic change (with harmony's weight)* among the vector measures.
+- Measured with the built code: harmonic change on *Lemon Twigs* median 0.44 (90 %: 0.94), on *All
+  music* 0.45 (0.95); loading *All music* the first time 4.5 s.
+- Tests: the Tonnetz of notes and a triad, octaves alike, no notes; harmonic change at the start, a
+  held chord, next to no notes, and per frame on the beat scale; Tonnetz axes keys, scale and
+  ticks; an older space loaded with both filled and saved back; the summaries' and Map's columns;
+  Timelines per beat and per frame (none from A3 to A5, a step from A to E); the presets and
+  pickers.
 
 ## Open
 

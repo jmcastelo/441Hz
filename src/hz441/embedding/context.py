@@ -112,6 +112,7 @@ def fit_context(source: Embedding, window: int = WINDOW, n_components: int = 16,
                               "states_signature": states_signature(source),
                               "components": _component_labels(pca)}},
         scalars=None if source.scalars is None else source.scalars.copy(),
+        tonnetz=None if source.tonnetz is None else source.tonnetz.copy(),
     )
 
 

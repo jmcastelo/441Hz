@@ -1,7 +1,8 @@
 """Measures and spaces: which aspects of the sound define "sounding similar".
 
 Every segment is described by a set of *measures* (spectral shape, harmony, pitch over octaves,
-bass, timbre, eight scalar dynamics/texture values, and the register and spread of the notes). A *space* is a PCA over any subset of measures; the columns of
+bass, timbre, eight scalar dynamics/texture values, the register and spread of the notes, and
+harmonic change). A *space* is a PCA over any subset of measures; the columns of
 all chosen measures are simply concatenated, standardised and weighted, then projected.
 
 Weighting: measures belong to *blocks*, and every block present in a space gets the same total
@@ -55,6 +56,8 @@ _MEASURES = [
     Measure("onset_var", "Rhythmic variation", "onset_std", _same, "dynamics", True),
     Measure("register", "Register (note)", "notes", pitch.register, "register", True),
     Measure("pitch_spread", "Pitch spread (semitones)", "notes", pitch.spread, "register", True),
+    # In no standard space: the harmony space already holds it (How it works §5).
+    Measure("harmonic_change", "Harmonic change", "notes", pitch.harmonic_change, "harmony", True),
 ]
 MEASURES: dict[str, Measure] = {m.name: m for m in _MEASURES}
 SCALARS: tuple[str, ...] = tuple(m.name for m in _MEASURES if m.scalar)
@@ -63,9 +66,9 @@ DYNAMICS: tuple[str, ...] = tuple(m.name for m in _MEASURES if m.block == "dynam
 PITCH: tuple[str, ...] = ("pitch", "bass", "register", "pitch_spread")
 
 # Built automatically by "fit": the combined space, harmony, timbre, spectrum, pitch (notes, bass,
-# register and spread) and the dynamics block.
+# register and spread) and the dynamics block. Harmonic change joins none of them.
 STANDARD_SPACES: dict[str, tuple[str, ...]] = {
-    "all": tuple(MEASURES),
+    "all": tuple(m for m in MEASURES if m != "harmonic_change"),
     "harmony": ("harmony",),
     "timbre": ("timbre",),
     "spectrum": ("spectrum",),
@@ -102,6 +105,8 @@ def measure_values(feats: TrackFeatures, name: str) -> np.ndarray:
         kw = {"level": song.get("notes_level")}
         if name in _SONG_FILL:
             kw["fill"] = song.get(_SONG_FILL[name])
+        if name == "harmonic_change":     # per frame: from one beat to the next, as per beat
+            kw["lag"] = max(1, int(round(getattr(feats, "beat_seconds", 0.5) * feats.frame_rate)))
         return m.transform(feats[m.source], **kw).astype(np.float32)
     return m.transform(feats[m.source]).astype(np.float32)
 

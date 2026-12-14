@@ -1,12 +1,16 @@
 """Display axes: each of X, Y, Z can come from any source describing the same segments.
 
 Sources: a scalar measure (loudness, brightness, ...), a principal component of any space, an
-axis of any space's 3D layout (UMAP, densMAP, PaCMAP, t-SNE: `layouts.py`), or time (seconds, or the fraction of the song: 0 at its start, 1 at its end). All spaces fitted on the same tracks have the same rows, so mixing
-sources keeps every trajectory consistent ("aligned" embeddings, see Embedding.aligned_with).
+axis of any space's 3D layout (UMAP, densMAP, PaCMAP, t-SNE: `layouts.py`), an axis of the Tonnetz
+(the beat's pitch classes on the circles of fifths, minor thirds and major thirds), or time
+(seconds, or the fraction of the song: 0 at its start, 1 at its end). All spaces fitted on the same
+tracks have the same rows, so mixing sources keeps every trajectory consistent ("aligned"
+embeddings, see Embedding.aligned_with).
 
 Scaling: when all three axes are components of one space, they share one scale, so the picture
-keeps the true proportions between components. Otherwise every axis is centred and scaled
-on its own (robustly: median and MAD over non-silent segments), because loudness in dB and a
+keeps the true proportions between components. Tonnetz axes are centred on 0 (no tonal direction)
+and share one scale, so its circles stay round. Otherwise every axis is centred and scaled on its
+own (robustly: median and MAD over non-silent segments), because loudness in dB and a
 dimensionless component cannot share a unit.
 """
 
@@ -18,15 +22,20 @@ from dataclasses import dataclass
 import numpy as np
 
 from .layouts import label as layout_label
+
+# The six axes of the Tonnetz (`features.pitch.tonnetz`): two for each circle.
+TONNETZ_AXES = ("Fifths 1", "Fifths 2", "Minor thirds 1", "Minor thirds 2", "Major thirds 1", "Major thirds 2")
+PITCH_CLASSES = ("C", "C♯", "D", "E♭", "E", "F", "F♯", "G", "A♭", "A", "B♭", "B")
+FIFTHS_ORDER = tuple((7 * k) % 12 for k in range(12))     # C G D A E B F♯ C♯ A♭ E♭ B♭ F
 from .measures import MEASURES
 from .model import Embedding
 
 
 @dataclass(frozen=True)
 class AxisSource:
-    kind: str           # "measure", "pc", "layout" or "time"
+    kind: str           # "measure", "pc", "layout", "tonnetz" or "time"
     space: str = ""     # for "pc" and "layout"
-    index: int = 0      # component (0-based), layout axis, or time unit (0 = seconds, 1 = fraction)
+    index: int = 0      # component (0-based), layout axis, Tonnetz axis, or time unit (0 = s, 1 = fraction)
     measure: str = ""   # for "measure"
     layout: str = ""    # for "layout": its name ("umap", "densmap", "pacmap", "tsne")
 
@@ -37,6 +46,10 @@ class AxisSource:
     @classmethod
     def of_layout(cls, space: str, layout: str, index: int) -> AxisSource:
         return cls("layout", space=space, index=index, layout=layout)
+
+    @classmethod
+    def of_tonnetz(cls, index: int) -> AxisSource:
+        return cls("tonnetz", index=index)
 
     @classmethod
     def time(cls, fraction: bool = False) -> AxisSource:
@@ -62,6 +75,8 @@ class AxisSource:
                 return cls.of_measure(parts[1])
             if parts[0] == "time":
                 return cls.time(parts[2] == "1")
+            if parts[0] == "tonnetz" and 0 <= int(parts[2]) < len(TONNETZ_AXES):
+                return cls.of_tonnetz(int(parts[2]))
             if parts[0] == "pc":
                 return cls.pc(parts[1], int(parts[2]))
             if parts[0] == "layout":
@@ -76,6 +91,8 @@ class AxisSource:
             return MEASURES[self.measure].label
         if self.kind == "time":
             return "Time (fraction of song)" if self.index else "Time (s)"
+        if self.kind == "tonnetz":
+            return TONNETZ_AXES[self.index]
         return f"PC{self.index + 1}" if self.kind == "pc" else f"{layout_label(self.layout)} {self.index + 1}"
 
 
@@ -90,7 +107,7 @@ def saved_key_candidates(key: str) -> list[str]:
 
 def describe(source: AxisSource, emb: Embedding | None) -> str:
     """Readable description, e.g. 'PC2 · loudness (11%)' for a component of `emb`."""
-    if source.kind in ("measure", "time"):
+    if source.kind in ("measure", "time", "tonnetz"):
         return source.short()
     if source.kind == "layout" or emb is None:
         return source.short()
@@ -107,6 +124,10 @@ def values(source: AxisSource, get: Callable[[str], Embedding], base: Embedding)
         return base.scalar(source.measure)
     if source.kind == "time":
         return base.times / song_durations(base) if source.index else base.times
+    if source.kind == "tonnetz":
+        if base.tonnetz is None:
+            raise ValueError(f"space '{base.name}' has no Tonnetz values")
+        return base.tonnetz[:, source.index]
     emb = base if source.space == base.name else get(source.space)
     if not emb.aligned_with(base):
         raise ValueError(f"space '{source.space}' is out of date (different tracks); update the library")
@@ -141,7 +162,14 @@ def display_scales(sources: list[AxisSource], columns: list[np.ndarray], silent:
         # PCs are centred already; one common unit: the spread of the most varied chosen component.
         spread = max(max(float(c[audible].std()) for c in columns), 1e-9)
         return [(0.0, spread)] * len(columns)
-    return [_robust(c[audible]) for c in columns]
+    scales = [_robust(c[audible]) for c in columns]
+    tonnetz = [i for i, s in enumerate(sources) if s.kind == "tonnetz"]
+    if tonnetz:
+        # Centred on "no tonal direction" and on one scale, so the circles stay round.
+        spread = max(max(float(np.sqrt((columns[i][audible] ** 2).mean())) for i in tonnetz), 1e-9)
+        for i in tonnetz:
+            scales[i] = (0.0, spread)
+    return scales
 
 
 def display_coords(sources: list[AxisSource], columns: list[np.ndarray], silent: np.ndarray) -> np.ndarray:
@@ -182,13 +210,28 @@ def _clock(seconds: float) -> str:
     return f"{m}:{s:02d}"
 
 
+def tonnetz_ticks(index: int) -> list[tuple[float, str]]:
+    """Where each pitch class alone lies along a Tonnetz axis (a beat with several lies between
+    them), pitch classes at the same place named together ('G F' on the first fifths axis)."""
+    from ..features.pitch import TONNETZ_BASIS
+
+    places: dict[float, list[str]] = {}
+    for pc in FIFTHS_ORDER:
+        places.setdefault(round(float(TONNETZ_BASIS[pc, index]), 3), []).append(PITCH_CLASSES[pc])
+    # A place shared by more than four (the thirds' axes) would not read as a tick.
+    return sorted((v + 0.0, " ".join(names)) for v, names in places.items() if len(names) <= 4)
+
+
 def axis_ticks(source: AxisSource, lo: float, hi: float) -> list[tuple[float, str]]:
     """Ticks (stored value, label in units) between stored values `lo` and `hi`, for axes that have
-    units (measures and time); none for components and UMAP axes, which have no unit."""
+    units (measures and time) and the Tonnetz (pitch classes); none for components and layout axes,
+    which have no unit."""
     from ..features.pitch import note_name
 
     if hi <= lo or source.kind in ("pc", "layout"):
         return []
+    if source.kind == "tonnetz":
+        return [(v, t) for v, t in tonnetz_ticks(source.index) if lo <= v <= hi]
     if source.kind == "time":
         if source.index:   # fraction of the song
             return [(f, f"{f:.0%}") for f in (0.0, 0.25, 0.5, 0.75, 1.0) if lo <= f <= hi]
