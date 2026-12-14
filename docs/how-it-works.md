@@ -909,6 +909,16 @@ junction between each pair) promised much better routes than could be walked, be
 know where in a song the walk lands and can leave; exact routes over the *regions* were walked as
 predicted but waited minutes in some songs, whatever the walk's pieces.
 
+**A natural start and end.** A walk from a song's *beginning* plays its first piece from the song's
+first beat (beats cover each song from 0 s to the end of its audio), its quiet lead-in included; the
+cut is chosen on the audible beats as usual. An **ending** (`Ending`) is a song's last 32 audible
+beats: from 30 s before the walk's length (at once if endless) it is the journey's last goal (after
+any waypoints left; reaching a waypoint does not end the walk then), and the piece landing in it
+plays to the song's last beat, fade and trailing silence included. Its gain is set on its first
+8 audible beats, so the fade is not lifted. In the M21 spike (16 pairs of songs, 60 s free first)
+every ending was reached: the way there took 33 s (Drift) or 51 s (DJ), its worst junction 1.39 or
+1.57, planned in 1–2 s, landing 18–26 beats before the song's end.
+
 ## 18. Storage and caching
 
 - **Catalog** (`library.py`, SQLite): music folders, files with size, modification time and tags

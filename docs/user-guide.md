@@ -657,14 +657,21 @@ others. While a walk plays, its piece is the program's playing song, so the 3D v
 Meters follow it.
 
 The panel's main bar holds what you choose for each walk: Play, New walk, Keep, Preset, Space,
-Songs, Start and Length. The other options are in three sections shown below it on demand, with
+Songs, Start, Length and End. The other options are in three sections shown below it on demand, with
 the **Pieces**, **Sound** and **Steering** buttons at the bar's end: open several at once, or none;
 the panel remembers which.
 
 **Start**: *the playing moment* (in the player, on the decks or in a walk), *the focused song* (its
-most typical moment), or *a sound state* (a long stretch of it). **Ctrl+click** in a 3D view starts
-a walk at the moment clicked, or at the moment drawn nearest to the click. **Length**: endless (it
-goes on while it plays) or 1 to 30 minutes.
+most typical moment), *the focused song's beginning* (from its very start, so the walk opens as a
+song does), or *a sound state* (a long stretch of it). **Ctrl+click** in a 3D view starts a walk at
+the moment clicked, or at the moment drawn nearest to the click. **Length**: endless (it goes on
+while it plays) or 1 to 30 minutes.
+
+**End**: *Anywhere* (where the length runs out), *At the focused song* (the walk is routed there
+and ends a little after it arrives, whatever the length), or *End of a song* (chosen beside it; the
+focused song by default): the walk goes on freely until about half a minute before its length (at
+once if endless), is then routed to the song's last 32 beats and plays on to the song's real end,
+its fade included, as a song ends. The walk may last up to a minute longer than its length.
 
 **Preset** sets the piece options at once (changing one makes it *Custom*):
 
@@ -714,17 +721,18 @@ an album).
 - **Anchor** prefers jumps near *the starting song*, *the focused song*, *a sound state* or *the
   waypoints*, so the walk does not drift away for good; it also keeps away from places it could not
   come back from smoothly.
-- **Journey**: *To the focused song*, *Through the waypoints* (in order) or *Waypoints, then the
-  focused song*. The walk is routed there with its own pieces (a Collage journey jumps every beat,
+- **Journey**: *None* or *Through the waypoints* (in order), then to the End's song if there is
+  one. The walk is routed there with its own pieces (a Collage journey jumps every beat,
   a DJ one every 16–64 beats), through other songs where that joins better than going straight
-  there, and ends a little after it arrives, whatever the length. It is planned whole, so the strip
+  there, and ends a little after it arrives (unless an End comes after), whatever the length. It is
+  planned whole, so the strip
   shows the route at once; the status line counts the goals reached (and any given up: no way
   there).
 - **Waypoints**: **Ctrl+Shift+click** in a 3D view adds one (the moment clicked, or the one drawn
   nearest); the views mark them with yellow diamonds joined in order. **Clear** forgets them. A
   journey passes within a few beats of each.
 
-Journeys and the anchor use a map of how the space's songs join. It is prepared the first time it
+Journeys, endings and the anchor use a map of how the space's songs join. It is prepared the first time it
 is needed, for each space and look back / ahead (about 10 s for 300 songs; the status line says
 so), and kept until you quit.
 
@@ -1072,7 +1080,7 @@ files** tries the files that could not be decoded again.
   them?"
 - Start a **walk** with *Drift* from a song you know, then the same with *Collage*: the same
   library, two kinds of new music. Watch the walk hop between songs in the 3D view.
-- Focus a song far from the one playing and set **Journey: To the focused song**: try it with
+- Focus a song far from the one playing and set **End: At the focused song**: try it with
   *Collage*, then *DJ*. Re-roll a jump you do not like from the strip, and save the recipe of the
   one you keep.
 - A long *DJ* walk with **Anchor** at 50 % on the starting song wanders off and comes home.

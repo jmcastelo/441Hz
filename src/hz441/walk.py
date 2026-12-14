@@ -55,6 +55,11 @@ in the song for its best moment. A route costs its worst junction plus `TIME_COS
 search stops when routes `STALL_SECONDS` longer find nothing better. The walk ends
 `ARRIVAL_BEATS` after the last goal.
 
+**A natural start and end**: a walk may start at its song's very beginning (`lead_in`: the first
+piece from the song's first beat, a quiet lead-in included), and end at a song's end (an `Ending`:
+from `Ending.after` seconds on, a journey to the song's last `ENDING_BEATS` audible beats, then the
+song played on to its real end, fade and trailing silence included, at the level it is entered at).
+
 **Keeping a walk**: `Walker.resume` rebuilds a walk from pieces kept (after removing one, or to
 *re-roll* the jump after them: another destination, then planned on from there), and a walk is
 saved as a *recipe* (`to_recipe`, `from_recipe`: its options and pieces as JSON-ready data).
@@ -83,6 +88,8 @@ THRESHOLD_WARMUP = 8          # windows a walk sees before its threshold applies
 CARRY_LIMIT = 8               # a piece carries on for at most this many windows past a bad one
 REF_BEATS = 8                 # the start's loudness: over its first beats
 PALETTE_AHEAD = 8             # beats of a candidate whose states the palette looks at
+ENDING_BEATS = 32             # an ending: the walk journeys to a song's last audible beats
+ENDING_LEAD = 30.0            # s: the journey to an ending starts this long before the walk's length
 WAYPOINT_BEATS = 16           # a waypoint is reached by landing this close to it (beats, its song)
 ARRIVAL_BEATS = 32            # a journey ends with this much of its last goal
 BEAM = 16                     # journeys: routes kept at each jump
@@ -135,6 +142,15 @@ class WalkPiece(Piece):
     beats: int = 0
 
 
+@dataclass
+class Ending:
+    """Where a walk ends: `rows` (a song's last audible beats, `song_end_rows`), journeyed to from
+    `after` seconds of walk on (0: at once, as a journey's last goal), then their song played on to
+    its real end."""
+    rows: np.ndarray
+    after: float = 0.0
+
+
 def fold(ratio: float) -> float:
     """A tempo ratio folded by factors of 2 into [1/√2, √2]: a song felt at double or half the
     tempo is not stretched twice as much."""
@@ -183,9 +199,9 @@ class Walker:
         return (options.look_back, options.look_ahead) in self._maps
 
     @staticmethod
-    def needs_map(options: WalkOptions, goals=()) -> bool:
-        """Journeys and anchored walks use the map."""
-        return bool(len(goals)) or options.anchor > 0
+    def needs_map(options: WalkOptions, goals=(), ending: Ending | None = None) -> bool:
+        """Journeys, endings and anchored walks use the map."""
+        return bool(len(goals)) or ending is not None or options.anchor > 0
 
     def journey_map(self, options: WalkOptions, cancelled: Callable[[], bool] | None = None):
         """The map journeys are routed by (`walk_map.WalkMap`), for these options' look back and
@@ -201,14 +217,15 @@ class Walker:
         return self._maps[key]
 
     def start(self, row: int, options: WalkOptions = WalkOptions(), goals: Iterable[np.ndarray] = (),
-              anchor: np.ndarray | None = None) -> Walk:
-        """A walk from the beat at `row` (the next audible one if it is silent); a journey through
-        `goals`; `anchor`: the rows the anchor option pulls towards (see `Walk`)."""
+              anchor: np.ndarray | None = None, ending: Ending | None = None, lead_in: bool = False) -> Walk:
+        """A walk from the beat at `row` (the next audible one if it is silent; with `lead_in`, the
+        first piece from its song's first beat); a journey through `goals`; `anchor`: the rows the
+        anchor option pulls towards; `ending`: where it ends (see `Walk`)."""
         if options.pieces not in PIECES:
             raise ValueError(f"unknown pieces '{options.pieces}'")
         if options.tempo not in TEMPOS:
             raise ValueError(f"unknown tempo '{options.tempo}'")
-        return Walk(self, int(row), options, goals, anchor)
+        return Walk(self, int(row), options, goals, anchor, ending, lead_in)
 
     def walk(self, row: int, options: WalkOptions = WalkOptions(), seconds: float = 60.0) -> ShadowPlan:
         """A walk of at least `seconds` (shorter if it runs out of places to go)."""
@@ -217,15 +234,17 @@ class Walker:
         return w.plan
 
     def resume(self, pieces: list[WalkPiece], options: WalkOptions, avoid: Iterable[int] = (),
-               attempt: int = 0, goals: Iterable[np.ndarray] = (), anchor: np.ndarray | None = None) -> Walk:
+               attempt: int = 0, goals: Iterable[np.ndarray] = (), anchor: np.ndarray | None = None,
+               ending: Ending | None = None) -> Walk:
         """A walk made of `pieces` (copies, re-timed one after the other from 0), going on from
         the end of the last with a jump picked anew: never to the rows in `avoid` (unless there is
         nowhere else), picked with a seed of its own (`options.seed`, the pieces kept, `attempt`).
-        A journey (`goals`, as given to `start`) goes on to the goals its pieces have not reached."""
+        A journey (`goals`, as given to `start`) goes on to the goals its pieces have not reached; an
+        `ending` is journeyed to if its time has come."""
         if not pieces:
             raise ValueError("no pieces to resume from")
         cp = self.corpus
-        w = self.start(pieces[0].row, options, goals, anchor)
+        w = self.start(pieces[0].row, options, goals, anchor, ending)
         w.rng = np.random.default_rng([options.seed, len(pieces), attempt])
         kept: list[WalkPiece] = []
         for i, p in enumerate(pieces):
@@ -236,6 +255,7 @@ class Walker:
             w.positions = (w.positions + [cp.X[rows].mean(axis=0)])[-4:]
             if i:
                 w.recent.append(int(cp.song[p.row]))
+                w._ending_time(kept[-1].at)           # the jump into p was chosen as the piece before began
                 if w.goals and w._in_goal(p.row):
                     w._reach()
             kept.append(dataclasses.replace(p, at=w.time))
@@ -247,6 +267,7 @@ class Walker:
         if w._arriving:                                  # the journey had arrived: it ends there
             w.next_row = -1
             return w
+        w._ending_time(last.at)
         if w.goals:
             route = w._find_route(first_cut=q, avoid=avoid)
             if route:
@@ -255,7 +276,8 @@ class Walker:
                 return w
             w.goals.pop(0)
             w.missed += 1
-            w._arriving = w.journey and not w.goals
+            w._ending_goal = w._ending_goal and bool(w.goals)
+            w._arriving = w.journey and not w.goals and w._ending_due is None
         avoid = set(int(r) for r in avoid)
         c, sc = self.jumps([(q, w.history)], options, w._song_ok(int(cp.song[q])), w.played)[0]
         if not len(c):                                   # recent songs allowed again
@@ -415,10 +437,12 @@ class Walk:
 
     `goals` (arrays of rows, `Walker.goal_song` / `goal_near`) make it a journey: it is routed
     through them in order and ends a little after the last (`ARRIVAL_BEATS`). `anchor` (rows):
-    where the anchor option pulls (the starting song by default)."""
+    where the anchor option pulls (the starting song by default). `ending`: from its time on, a
+    journey to it (after any goals left), and the walk ends at its song's end. `lead_in`: the first
+    piece plays from its song's first beat."""
 
     def __init__(self, walker: Walker, row: int, options: WalkOptions, goals: Iterable[np.ndarray] = (),
-                 anchor: np.ndarray | None = None):
+                 anchor: np.ndarray | None = None, ending: Ending | None = None, lead_in: bool = False):
         self.walker, self.options = walker, options
         cp, emb = walker.corpus, walker.emb
         self.rng = np.random.default_rng(options.seed)
@@ -453,6 +477,13 @@ class Walk:
         self.journey = bool(self.goals)
         self._route: list[tuple[int, int, float]] = []   # jumps still to make: (cut, landing, score)
         self._arriving = False                # the last goal is reached: one more piece, then the end
+        # A natural start and end.
+        self.lead_in = int(song.start) if lead_in else -1   # the first piece from this beat (its song's first)
+        self.ending = ending
+        self._ending_due = ending.after if ending is not None else None   # s: when the journey to it starts
+        self._ending_goal = False             # the journey's last goal is the ending
+        self._final = False                   # the ending is reached: its song plays on to its end
+        self._ending_time(0.0)
         if self.goals and self.next_row >= 0 and self._in_goal(self.next_row):
             self._reach()
         # Anchor.
@@ -543,15 +574,20 @@ class Walk:
         """One piece from `next_row`, and where the walk jumps after it."""
         if self._arriving:                            # the last goal: a little of it, then the end
             s = self.next_row
-            piece = self._piece(s, min(self._run_end(s), s + ARRIVAL_BEATS - 1))
+            if self._final:                           # the ending: its song to its very end
+                piece = self._piece(s, self._song_end(s), ending=True)
+            else:
+                piece = self._piece(s, min(self._run_end(s), s + ARRIVAL_BEATS - 1))
             self.next_row = -1
             return piece
+        self._ending_time(self.time)
         if self.goals and not self._route:
             self._route = self._find_route()
             if not self._route:                       # no way there: the goal is given up
                 self.goals.pop(0)
                 self.missed += 1
-                if not self.goals and self.journey:
+                self._ending_goal = self._ending_goal and bool(self.goals)
+                if not self.goals and self.journey and self._ending_due is None:
                     self._arriving = True
                     return self._step()
         if self._route:
@@ -600,9 +636,12 @@ class Walk:
             self.next_row = -1
         return piece
 
-    def _piece(self, s: int, q: int) -> WalkPiece:
-        """The piece s..q, played: on the walk's timeline."""
+    def _piece(self, s: int, q: int, ending: bool = False) -> WalkPiece:
+        """The piece s..q, played: on the walk's timeline (the first from its song's first beat with
+        a lead-in; an `ending` at the level it starts at, not lifting its fade)."""
         w, cp, emb, o = self.walker, self.walker.corpus, self.walker.emb, self.options
+        if self.lead_in >= 0:
+            s, self.lead_in = min(s, self.lead_in), -1
         rows = np.arange(s, q + 1)
         self.played[rows] = True
         self.history = (self.history + rows.tolist())[-HISTORY:]
@@ -611,6 +650,8 @@ class Walk:
         at, start = self.time, float(emb.times[s])
         length = float(emb.times[q] + emb.durations[q]) - start
         audible = rows[cp.audible[rows]]
+        if ending:
+            audible = audible[:REF_BEATS]
         gain = float(np.clip(self.ref_loudness - w.loud[audible].mean(), *GAIN_LIMITS)) if len(audible) else 0.0
         source = 0.0
         if o.tempo == "stretch":                      # to the common beat, the ratio folded
@@ -629,6 +670,23 @@ class Walk:
         if self.goals and self._in_goal(c):
             self._reach()
 
+    def _song_end(self, s: int) -> int:
+        """The last beat of s's song, silent ones included (a beat already played stops it)."""
+        cp = self.walker.corpus
+        r = s
+        while r + 1 < cp.end[s] and not self.played[r + 1]:
+            r += 1
+        return r
+
+    def _ending_time(self, now: float) -> None:
+        """From the ending's time on, it is the journey's last goal."""
+        if self._ending_due is None or now < self._ending_due:
+            return
+        self._ending_due = None
+        self.goals.append(np.unique(np.asarray(self.ending.rows, int)))
+        self.journey = True
+        self._ending_goal = True
+
     def _in_goal(self, row: int) -> bool:
         g = self.goals[0]
         i = np.searchsorted(g, row)
@@ -638,8 +696,9 @@ class Walk:
         self.goals.pop(0)
         self.reached += 1
         self._route = []
-        if not self.goals:
+        if not self.goals and self._ending_due is None:
             self._arriving = True
+            self._final = self._ending_goal
 
     # --- steering -----------------------------------------------------------------------------
 
@@ -821,6 +880,11 @@ def song_rows(emb, track_id: int) -> np.ndarray:
     sl = emb.rows(track_id)
     r = np.arange(sl.start, sl.stop)
     return r[~np.asarray(emb.silent, bool)[r]]
+
+
+def song_end_rows(emb, track_id: int, beats: int = ENDING_BEATS) -> np.ndarray:
+    """A song's last audible beats: an ending's goal."""
+    return song_rows(emb, track_id)[-beats:]
 
 
 def rows_near(emb, row: int, beats: int = WAYPOINT_BEATS) -> np.ndarray:

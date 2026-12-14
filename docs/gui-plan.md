@@ -1875,6 +1875,33 @@ end). The Steering section's **Journey** keeps only the waypoints: *None* or *Th
 waypoints*; with an end song, the waypoints come first. Old settings and recipes map over (*To the
 focused song* → End *At the focused song*; *Waypoints, then the focused song* → both).
 
+**Step 2 as built** (`walk.py`, `gui/walks_panel.py`):
+- Beats cover each song from 0 s to the end of its audio (measured on the user's library: the
+  first beat at 0 s, the last ending at the file's end), so the very start is the song's first row
+  and the real end its last.
+- `Walker.start(..., lead_in=True)`: the first piece from the song's first beat (silent ones
+  included); the cut is chosen on the audible beats as before, so the walk then goes on as one
+  started at the first audible beat.
+- `Ending(rows, after)`, `song_end_rows` (the last `ENDING_BEATS` = 32 audible beats),
+  `ENDING_LEAD` = 30 s. From `after` on (checked when each piece is planned) the ending is appended
+  to the goals; while it is due, a journey's last waypoint does not end the walk. Reached, the
+  arrival piece plays to the song's last beat (`_song_end`), its gain on its first `REF_BEATS`
+  audible beats. Given up (no route), the walk ends as journeys do. `resume` (and `start`,
+  `needs_map`) take the ending; a resumed walk adds it at the same point (the piece before each
+  jump). Recipes keep the pieces as played (the lead-in from 0 s, the ending to the song's end).
+- Panel: *Start* gets *The focused song's beginning*; the main bar gets **End** (*Anywhere*, *At
+  the focused song*, *End of a song* with a song picker, *The focused song* first); *Journey*
+  becomes *None* / *Through the waypoints*. Earlier settings map over (`OLD_JOURNEYS`). With an
+  ending, the walk plans in chunks until the ending is due, then whole (as journeys); the status
+  line says the ending is on its way.
+- Tests: the lead-in (the first piece from 0 s, then the same walk); the ending (not before its
+  time, reached, to the song's last beat, the gain on its entry), at once, after a waypoint,
+  resumed before and after; the panel (beginning to another song's end, End's picker shown only
+  for *End of a song*, the old journey settings mapped).
+- In a panel too short for its controls (narrow and under about 450 px tall) the main bar is
+  squeezed and its last line overlaps the open section: the strip's minimum height wins. Left as
+  it is.
+
 **Open**
 - Returns are the weakest joins (worst in a song about 1.6, the walk's own about 1.1). If they show,
   try: a longer search for the cut (the part before walked on a little), or a returning part entered

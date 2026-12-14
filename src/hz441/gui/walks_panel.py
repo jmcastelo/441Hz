@@ -12,10 +12,13 @@ the board never play together (`AppState.soundStarted`); Space pauses whichever 
 The main bar holds what is chosen for each walk (preset, space, songs, start, length); the other
 options are in sections (Pieces, Sound, Steering) shown below it on demand.
 
+A walk may start at the focused song's very beginning, and end anywhere, at the focused song (a
+journey there) or at a song's end (an `Ending`: routed to its last beats from half a minute before
+the length, then played to its real end).
+
 Steering: *momentum*, a *palette* (a song's few sounds) and an *anchor* (the starting or focused
-song, a sound state or the waypoints)
-weigh each jump; a *journey* routes the walk to the focused song or through the waypoints
-(Ctrl+Shift+click in a 3D view) and ends there.
+song, a sound state or the waypoints) weigh each jump; a *journey* routes the walk through the
+waypoints (Ctrl+Shift+click in a 3D view), then to the End's song if any, and ends there.
 
 Keeping a walk: the strip's pieces can be re-rolled from one on (another jump into it, planned on
 from there) or removed, and sent to the decks; the walk is exported to WAV, saved as a recipe (JSON,
@@ -41,8 +44,8 @@ from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDoubleS
 
 from ..audition import MAX_DECKS, SR, DeckSpec, typical_moment
 from ..shadow import ShadowStream, render_alone, write_wav
-from ..walk import (PRESETS, song_states, Walker, WalkOptions, from_recipe, recipe_options, remove, rows_near, song_rows,
-                    to_recipe)
+from ..walk import (ENDING_LEAD, PRESETS, Ending, Walker, WalkOptions, from_recipe, recipe_options, remove, rows_near,
+                    song_end_rows, song_rows, song_states, to_recipe)
 from .across_panel import _save_playlist
 from .audition_panel import BUFFER_FRAMES, AudioEngine
 from .flow_layout import FlowLayout, pair
@@ -63,11 +66,13 @@ SECTIONS = {                         # the panel's sections beside its main bar,
     "Steering": "Momentum, palette, anchor, journey and waypoints",
 }
 LENGTHS = [(0, "Endless"), (60, "1 min"), (120, "2 min"), (300, "5 min"), (600, "10 min"), (1800, "30 min")]
-STARTS = {"now": "The playing moment", "focus": "The focused song", "state": "A sound state"}
+STARTS = {"now": "The playing moment", "focus": "The focused song", "beginning": "The focused song's beginning",
+          "state": "A sound state"}
+ENDS = {"anywhere": "Anywhere", "focus": "At the focused song", "song_end": "End of a song"}
 ANCHORS = {"start": "the starting song", "focus": "the focused song", "state": "a sound state",
            "waypoints": "the waypoints"}
-JOURNEYS = {"off": "Off", "focus": "To the focused song", "waypoints": "Through the waypoints",
-            "both": "Waypoints, then the focused song"}
+JOURNEYS = {"off": "None", "waypoints": "Through the waypoints"}
+OLD_JOURNEYS = {"focus": ("off", "focus"), "both": ("waypoints", "focus")}   # earlier settings: (journey, end)
 PRESET_TIPS = {
     "Collage": "A jump every beat: a collage of many songs",
     "Patchwork": "A jump every 4 beats, each a continuation of what would have come next",
@@ -86,6 +91,7 @@ class _Made:
     options: WalkOptions
     goals: list = dataclasses.field(default_factory=list)   # journey: arrays of rows
     anchor: object = None                                    # rows, or None: the starting song
+    ending: object = None                                    # walk.Ending, or None
 
 
 def _clock(seconds: float) -> str:
@@ -125,39 +131,40 @@ class _Planner(QObject):
         self._key = None
         self.gen = 0
 
-    def _walker_for(self, emb, tracks, pool, gen: int, options: WalkOptions, goals=()) -> Walker:
+    def _walker_for(self, emb, tracks, pool, gen: int, options: WalkOptions, goals=(), ending=None) -> Walker:
         key = (id(emb), None if pool is None else frozenset(pool))
         if self._walker is None or self._key != key or self._walker.emb is not emb:
             self._walker, self._key = None, None
             self._walker, self._key = Walker(emb, tracks, pool), key
         walker = self._walker
-        if walker.needs_map(options, goals) and not walker.has_map(options):
+        if walker.needs_map(options, goals, ending) and not walker.has_map(options):
             self.preparing.emit(gen)
             walker.journey_map(options, cancelled=lambda: gen != self.gen)
         return walker
 
     def start(self, emb, tracks, pool, row: int, options: WalkOptions, seconds: float, goals=(),
-              anchor=None) -> int:
+              anchor=None, ending=None, lead_in: bool = False) -> int:
         self.gen += 1
         gen = self.gen
 
         def job():
-            walk = self._walker_for(emb, tracks, pool, gen, options, goals).start(row, options, goals, anchor)
+            walk = self._walker_for(emb, tracks, pool, gen, options, goals, ending).start(
+                row, options, goals, anchor, ending, lead_in)
             return walk, walk.more(seconds, cancelled=lambda: gen != self.gen, extend=False)
 
         self._pool.submit(self._run, gen, job)
         return gen
 
     def resume(self, emb, tracks, pool, pieces, options: WalkOptions, seconds: float,
-               avoid=(), attempt: int = 0, goals=(), anchor=None) -> int:
+               avoid=(), attempt: int = 0, goals=(), anchor=None, ending=None) -> int:
         """A walk rebuilt from kept pieces (`Walker.resume`), planned `seconds` on: the planned
         signal brings it with the new pieces (the kept ones are in its plan already)."""
         self.gen += 1
         gen = self.gen
 
         def job():
-            walk = self._walker_for(emb, tracks, pool, gen, options, goals).resume(pieces, options, avoid, attempt,
-                                                                                   goals, anchor)
+            walk = self._walker_for(emb, tracks, pool, gen, options, goals, ending).resume(
+                pieces, options, avoid, attempt, goals, anchor, ending)
             new = walk.more(seconds, cancelled=lambda: gen != self.gen, extend=False) if seconds > 0 else []
             return walk, new
 
@@ -287,14 +294,25 @@ class WalksPanel(QWidget):
         for key, label in STARTS.items():
             self.start_from.addItem(label, key)
         self.start_from.setToolTip("Where a new walk starts: the moment playing now (in the player, on the "
-                                   "decks or in a walk), the focused song's most typical moment, or a long "
-                                   "stretch of a sound state")
+                                   "decks or in a walk), the focused song's most typical moment, its very "
+                                   "beginning (so the walk starts as a song does), or a long stretch of a "
+                                   "sound state")
         self.state_box = PickerCombo()
         self.state_box.setToolTip("The sound state a new walk starts in (type to search its name)")
         self.length = QComboBox()
         for seconds, label in LENGTHS:
             self.length.addItem(label, seconds)
         self.length.setToolTip("How long a walk lasts; an endless one is planned on while it plays")
+        self.end = QComboBox()
+        for key, label in ENDS.items():
+            self.end.addItem(label, key)
+        self.end.setToolTip("Where the walk ends. Anywhere: where its length runs out. At the focused song: "
+                            "it is routed there and ends a little after it arrives (whatever the length). "
+                            "End of a song: it walks freely until about half a minute before its length "
+                            "(at once if endless), then is routed to the song's last beats and plays on to "
+                            "its real end, fade included")
+        self.end_song = PickerCombo()
+        self.end_song.setToolTip("The song whose end the walk ends with (type to search)")
 
         self.pieces = QComboBox()
         self.pieces.addItem("Fixed", "fixed")
@@ -359,9 +377,9 @@ class WalksPanel(QWidget):
         self.journey = QComboBox()
         for key, label in JOURNEYS.items():
             self.journey.addItem(label, key)
-        self.journey.setToolTip("A journey: the walk is routed to the focused song or through the waypoints "
-                                "(in order), jumping through other songs where that joins better than going "
-                                "straight there, and ends a little after the last (whatever the length)")
+        self.journey.setToolTip("A journey through the waypoints (in order), jumping through other songs where "
+                                "that joins better than going straight there; it ends a little after the last "
+                                "(whatever the length), unless an End comes after them")
         self.waypoints_label = QLabel()
         self.waypoints_label.setToolTip("Ctrl+Shift+click in a 3D view adds a waypoint (the beat clicked, or "
                                         "the one drawn nearest); a journey passes within a few beats of each")
@@ -416,6 +434,7 @@ class WalksPanel(QWidget):
         self.threshold_pair = pair("Threshold:", self.threshold)
         self.bpm_pair = pair("Beat:", self.bpm)
         self.state_pair = pair("State:", self.state_box)
+        self.end_song_pair = pair("Song:", self.end_song)
         anchor = QWidget()
         al = QHBoxLayout(anchor)
         al.setContentsMargins(0, 0, 0, 0)
@@ -440,6 +459,7 @@ class WalksPanel(QWidget):
             [self.play_button, self.new_button, self.keep_button, pair("Preset:", self.preset)],
             [pair("Space:", self.space), pair("Songs:", self.pool)],
             [pair("Start:", self.start_from), self.state_pair, pair("Length:", self.length)],
+            [pair("End:", self.end), self.end_song_pair],
             list(self.section_buttons.values()),
         ]
         sections = {
@@ -491,7 +511,8 @@ class WalksPanel(QWidget):
             w.valueChanged.connect(self._on_option)
         self.other_songs.toggled.connect(self._on_option)
         self.crossfade_unit.currentIndexChanged.connect(self._on_crossfade_unit)
-        for w in (self.start_from, self.length, self.state_box, self.anchor_to, self.anchor_state, self.journey):
+        for w in (self.start_from, self.length, self.state_box, self.anchor_to, self.anchor_state, self.journey,
+                  self.end, self.end_song):
             w.currentIndexChanged.connect(self._on_option)
         self.chooser.changed.connect(self._on_space)
 
@@ -602,6 +623,7 @@ class WalksPanel(QWidget):
             w.setVisible(not fixed)
         self.bpm_pair.setVisible(self.tempo.currentData() == "stretch")
         self.state_pair.setVisible(self.start_from.currentData() == "state")
+        self.end_song_pair.setVisible(self.end.currentData() == "song_end")
         self.anchor_to.setEnabled(self.anchor.value() > 0)
         self.anchor_state.setVisible(self.anchor_to.currentData() == "state")
         self.anchor_state.setEnabled(self.anchor.value() > 0)
@@ -627,6 +649,19 @@ class WalksPanel(QWidget):
             if keep is not None:
                 box.setCurrentIndex(max(0, box.findData(int(keep))))
             box.blockSignals(False)
+        keep = self.end_song.currentData()
+        if keep is None:
+            keep = QSettings().value("walks/end_song", -1)
+        self.end_song.blockSignals(True)
+        self.end_song.clear()
+        self.end_song.add("The focused song", -1)
+        if emb is not None:
+            pool = self.chooser.pool_ids()
+            tids = [int(t) for t in emb.track_ids if pool is None or int(t) in set(pool)]
+            for tid in sorted(tids, key=lambda t: self.state.label(t).lower()):
+                self.end_song.add(self.state.label(tid), tid)
+        self.end_song.setCurrentIndex(max(0, self.end_song.findData(int(keep))))
+        self.end_song.blockSignals(False)
         if not self._loading:
             self._on_option()
 
@@ -641,10 +676,12 @@ class WalksPanel(QWidget):
                 return "Nothing is playing: play a song, or start from the focused song or a state."
             if tid not in emb:
                 return "The playing song is not in this space."
-        elif how == "focus":
+        elif how in ("focus", "beginning"):
             tid = self.state.focused_song() if self.chooser.embedding() is self.state.embedding else self.state.focus
             if tid < 0 or tid not in emb:
                 return "No focused song in this space: click one in Songs."
+            if how == "beginning":
+                return emb.rows(tid).start, f"the beginning of {self.state.label(tid)}"
             t = typical_moment(emb, tid)
         else:
             s = self.state_box.currentData()
@@ -676,19 +713,22 @@ class WalksPanel(QWidget):
             self._show_status(begin)
             return
         row, name = begin
+        lead_in = start is None and self.start_from.currentData() == "beginning"
         steer = self._steering(emb, row)
         if isinstance(steer, str):
             self._show_status(steer)
             return
-        goals, anchor, where = steer
+        goals, anchor, ending, where = steer
         self._clear()
         self._planning = True
         self._play_when_planned = True
         tracks = self.state.project.tracks()
         self._paths = {t: tr.path for t, tr in tracks.items()}
-        self._made = _Made(emb, self.chooser.pool_ids(), self.pool.currentData(), self.options(), goals, anchor)
+        self._made = _Made(emb, self.chooser.pool_ids(), self.pool.currentData(), self.options(), goals, anchor,
+                           ending)
         self._space_name = emb.name
-        self.planner.start(emb, tracks, self._made.pool, row, self._made.options, self._chunk(), goals, anchor)
+        self.planner.start(emb, tracks, self._made.pool, row, self._made.options, self._chunk(), goals, anchor,
+                           ending, lead_in)
         self._show_status(f"Planning a {'journey' if goals else 'walk'} from {name}{where} in {emb.name}…")
         self._update_play()
 
@@ -700,24 +740,33 @@ class WalksPanel(QWidget):
         return [emb.segment_at(t, s) for t, s in self.state.waypoints if t in emb]
 
     def _steering(self, emb, row: int):
-        """(journey goals, anchor rows or None, how to name the journey) for a walk from `row`; or
-        why it cannot be."""
+        """(journey goals, anchor rows or None, ending or None, how to name the journey) for a walk
+        from `row`; or why it cannot be."""
         how = self.journey.currentData()
-        goals, where = [], ""
-        if how in ("waypoints", "both"):
+        end = self.end.currentData()
+        goals, where, ending = [], "", None
+        if how == "waypoints":
             rows = self._waypoint_rows(emb)
             if not rows:
                 return "No waypoints in this space: Ctrl+Shift+click in a 3D view to add some."
             goals += [rows_near(emb, r) for r in rows]
             where = f" through {len(rows)} waypoint{'s' * (len(rows) > 1)}"
-        if how in ("focus", "both"):
+        if end == "focus":
             tid = self._focused(emb)
             if tid < 0:
                 return "No focused song in this space to go to: click one in Songs."
-            if tid == int(emb.segment_owner(np.array([row]))[0]) and how == "focus":
+            if tid == int(emb.segment_owner(np.array([row]))[0]) and not goals:
                 return "The walk would start in the song it goes to: focus another song."
             goals.append(song_rows(emb, tid))
             where += f" to {self.state.label(tid)}"
+        elif end == "song_end":
+            tid = self.end_song.currentData()
+            tid = self._focused(emb) if tid is None or tid < 0 else tid
+            if tid < 0 or tid not in emb:
+                return "No song to end with in this space: focus one in Songs, or choose one beside End."
+            length = self.length.currentData()
+            ending = Ending(song_end_rows(emb, tid), after=max(0.0, length - ENDING_LEAD) if length else 0.0)
+            where += f", ending with the end of {self.state.label(tid)}"
         anchor = None
         if self.anchor.value() > 0:
             to = self.anchor_to.currentData()
@@ -736,7 +785,7 @@ class WalksPanel(QWidget):
                 if not rows:
                     return "No waypoints in this space for the anchor: Ctrl+Shift+click in a 3D view."
                 anchor = np.concatenate([rows_near(emb, r) for r in rows])
-        return goals, anchor, where
+        return goals, anchor, ending, where
 
     def _on_waypoints(self) -> None:
         n = len(self.state.waypoints)
@@ -744,8 +793,8 @@ class WalksPanel(QWidget):
         self.clear_waypoints.setEnabled(bool(n))
 
     def _limit(self) -> float:
-        """The walk's length (0: endless, and for a journey: it ends where it arrives)."""
-        if self._made is not None and self._made.goals:
+        """The walk's length (0: endless, and for a journey or an ending: it ends where it arrives)."""
+        if self._made is not None and (self._made.goals or self._made.ending is not None):
             return 0
         return self.length.currentData()
 
@@ -773,7 +822,8 @@ class WalksPanel(QWidget):
                               "once per space and look back / ahead, about 10 s for 300 songs)…")
 
     def _chunk(self, planned: float = 0.0) -> float:
-        if self._made is not None and self._made.goals:
+        m = self._made
+        if m is not None and (m.goals or (m.ending is not None and m.ending.after <= planned)):
             return JOURNEY_MAX                   # a journey is planned whole: it shows its route
         limit = self._limit()
         return PLAN_CHUNK if not limit else max(0.0, min(PLAN_CHUNK, limit - planned))
@@ -1013,7 +1063,7 @@ class WalksPanel(QWidget):
         self._over = False
         self._planning = True
         self.planner.resume(m.emb, self.state.project.tracks(), m.pool, pieces, m.options, seconds, avoid, attempt,
-                            m.goals, m.anchor)
+                            m.goals, m.anchor, m.ending)
 
     def reroll_from(self, i: int) -> None:
         """Another jump into piece i (never one tried there before), then the walk planned on."""
@@ -1063,6 +1113,8 @@ class WalksPanel(QWidget):
         limit = self._limit()
         how = "endless, planned to" if not limit else f"of {_clock(limit)}, planned to"
         end = " (it ends there: nowhere left to go)" if walk.ended else ""
+        if walk.ending is not None and not walk.journey:
+            how = f"ending with a song's end (on its way from {_clock(walk.ending.after)}), planned to"
         if walk.journey:
             total = walk.reached + walk.missed + len(walk.goals)
             how = f"a journey ({walk.reached} of {total} goal{'s' * (total > 1)} reached"
@@ -1228,7 +1280,10 @@ class WalksPanel(QWidget):
         self.start_from.setCurrentIndex(max(0, self.start_from.findData(s.value("start", "now"))))
         self.length.setCurrentIndex(max(0, self.length.findData(int(s.value("length", 0)))))
         self.anchor_to.setCurrentIndex(max(0, self.anchor_to.findData(s.value("anchor_to", "start"))))
-        self.journey.setCurrentIndex(max(0, self.journey.findData(s.value("journey", "off"))))
+        journey, end = s.value("journey", "off"), s.value("end", "anywhere")
+        journey, end = OLD_JOURNEYS.get(journey, (journey, end))
+        self.journey.setCurrentIndex(max(0, self.journey.findData(journey)))
+        self.end.setCurrentIndex(max(0, self.end.findData(end)))
         shown = s.value("sections", [])
         shown = [shown] if isinstance(shown, str) else list(shown or [])
         for name, b in self.section_buttons.items():
@@ -1256,6 +1311,9 @@ class WalksPanel(QWidget):
             s.setValue("anchor_state", self.anchor_state.currentData())
         s.setValue("anchor_to", self.anchor_to.currentData())
         s.setValue("journey", self.journey.currentData())
+        s.setValue("end", self.end.currentData())
+        if self.end_song.currentData() is not None:
+            s.setValue("end_song", self.end_song.currentData())
         s.setValue("sections", [n for n, b in self.section_buttons.items() if b.isChecked()])
         s.endGroup()
 

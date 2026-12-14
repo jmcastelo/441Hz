@@ -1970,6 +1970,66 @@ def test_walk_steering(project, monkeypatch):
     assert (r.state_counts == w.state_counts).all()
 
 
+
+def test_walk_start_and_end(project):
+    """A walk from a song's very beginning plays its lead-in; an ending is journeyed to from its time
+    on and played to its song's real end, at the level it is entered at; resumed walks agree."""
+    import dataclasses
+
+    from hz441 import walk as W
+    from hz441.walk import Ending, Walker, WalkOptions, song_end_rows, song_rows
+
+    emb = project.load_embedding("all")
+    ids = ids_by_label(project, emb)
+    walker = Walker(emb, project.tracks())
+    o = WalkOptions(pieces="adaptive", min_piece=2, max_piece=4, variety=1, no_repeat=1)
+    # The beginning: the first piece from the song's first beat, its silent intro included.
+    quiet = emb.rows(ids["quiet_intro"])
+    assert emb.silent[quiet.start]
+    plain = walker.start(quiet.start, o)
+    plain.more(10.0)
+    assert plain.plan.pieces[0].row > quiet.start                 # silent beats skipped
+    w = walker.start(quiet.start, o, lead_in=True)
+    w.more(10.0)
+    first = w.plan.pieces[0]
+    assert first.row == quiet.start and first.start == 0.0
+    assert first.beats == plain.plan.pieces[0].beats + (plain.plan.pieces[0].row - quiet.start)
+    assert w.plan.pieces[1].row == plain.plan.pieces[1].row        # then the same walk
+    # The end: free until its time, then a journey to the song's last beats, played to its end.
+    low, high = emb.rows(ids["low"]), emb.rows(ids["high"])
+    ending = Ending(song_end_rows(emb, ids["high"]), after=8.0)
+    assert len(ending.rows) <= W.ENDING_BEATS and ending.rows[-1] == song_rows(emb, ids["high"])[-1]
+    assert walker.needs_map(o, ending=ending)
+    w = walker.start(low.start + 2, o, ending=ending)
+    w.more(600.0)
+    ps = w.plan.pieces
+    assert w.ended and w.journey and w.reached == 1 and not w.missed
+    last = ps[-1]
+    assert last.track_id == ids["high"] and last.row + last.beats == high.stop      # to its last beat
+    assert abs(last.start + last.length - (emb.times[high.stop - 1] + emb.durations[high.stop - 1])) < 1e-6
+    assert last.at >= 8.0 - 1e-9                                       # not before its time
+    rows = np.arange(last.row, high.stop)
+    entered = rows[~emb.silent[rows]][:W.REF_BEATS]
+    assert last.gain_db == pytest.approx(np.clip(w.ref_loudness - walker.loud[entered].mean(), *W.GAIN_LIMITS))
+    # Ending at once: a journey from the start (as a last goal).
+    now = walker.start(low.start + 2, o, ending=dataclasses.replace(ending, after=0.0))
+    assert now.journey and len(now.goals) == 1
+    now.more(600.0)
+    assert now.ended and now.plan.pieces[-1].row + now.plan.pieces[-1].beats == high.stop
+    # Waypoints first, then the ending; a waypoint reached does not end the walk before it.
+    goal = song_rows(emb, ids["quiet_intro"])
+    both = walker.start(low.start + 2, o, goals=[goal], ending=dataclasses.replace(ending, after=0.0))
+    both.more(600.0)
+    assert both.reached == 2 and both.plan.pieces[-1].track_id == ids["high"]
+    # Resumed: before its time, the ending is still to come; after it, the walk ends the same way.
+    r = walker.resume(ps[:1], o, ending=ending)
+    assert r._ending_due == 8.0 or ps[0].at >= 8.0
+    r.more(600.0)
+    assert r.ended and r.plan.pieces[-1].row + r.plan.pieces[-1].beats == high.stop
+    done = walker.resume(ps, o, ending=ending)
+    assert done.ended and done.reached == 1
+
+
 def test_stretch(project):
     """Stretching keeps the pitch and gives exact lengths; the shadow's Stretch fit fills every block
     with one passage; stretched walks keep a common beat."""
@@ -2282,6 +2342,36 @@ def test_new_walk_button_and_passage_markers_switch(project, monkeypatch):
     assert walks.palette_box.isVisibleTo(walks) and not walks.pieces.isVisibleTo(walks)
     walks.section_buttons["Sound"].setChecked(False)
     assert sorted(QSettings().value("walks/sections")) == ["Steering"]
+    # A natural start and end: from the focused song's beginning to another song's end.
+    import time
+    emb = walks.chooser.embedding()
+    ids = ids_by_label(project, emb)
+    w.state.set_focus(ids["quiet_intro"])
+    walks.start_from.setCurrentIndex(walks.start_from.findData("beginning"))
+    walks.length.setCurrentIndex(walks.length.findData(0))
+    walks.end.setCurrentIndex(walks.end.findData("song_end"))
+    assert walks.end_song_pair.isVisibleTo(walks)
+    walks.end_song.setCurrentIndex(walks.end_song.findData(ids["high"]))
+    walks.new_walk()
+    deadline = time.monotonic() + 60
+    while time.monotonic() < deadline and (walks.walk is None or not walks.walk.ended or walks._planning):
+        app.processEvents()
+        time.sleep(0.01)
+    walks.pause()
+    assert not errors, errors
+    ps = walks.walk.plan.pieces
+    assert ps[0].track_id == ids["quiet_intro"] and ps[0].start == 0.0
+    high = emb.rows(ids["high"])
+    assert ps[-1].track_id == ids["high"] and ps[-1].row + ps[-1].beats == high.stop
+    walks.end.setCurrentIndex(walks.end.findData("anywhere"))
+    assert not walks.end_song_pair.isVisibleTo(walks)
+    walks.start_from.setCurrentIndex(walks.start_from.findData("now"))
+    # Earlier journey settings: the focused song goes to End.
+    QSettings().setValue("walks/journey", "both")
+    walks._restore()
+    assert walks.journey.currentData() == "waypoints" and walks.end.currentData() == "focus"
+    walks.journey.setCurrentIndex(walks.journey.findData("off"))
+    walks.end.setCurrentIndex(walks.end.findData("anywhere"))
     walks.palette_size.setValue(9)
     walks.preset.setCurrentIndex(walks.preset.findData("Drift"))
     assert walks.options().palette_size == 9 and walks.preset.currentData() == "Drift"
