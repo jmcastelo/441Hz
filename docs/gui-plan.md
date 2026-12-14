@@ -1857,6 +1857,33 @@ closeness), was spiked and dropped: it sounded like a medley of excerpts.
   audible beats played, `resume` rebuilding them; the panel options kept across presets. On the
   test fixture (6 states, size 3) a walk of 81 beats uses 5 states free and 4 with palette 100 %.
 
+**Step 3 as built** (feature version 5; `features/extract.py`, `features/frames.py`,
+`embedding/measures.py`, `matching.py`):
+- The separation measured against the spike's (full STFT, librosa's default kernels; 12 songs of
+  2–4 minutes; today's analysis 0.77 s a song): full STFT with kernels 17: 3.2 s (0.93–0.99 per
+  value); 128 mel bands: 0.38 s (groove 0.97, share 0.86, timbre 0.89); **192 mel bands, kernels
+  31 × 17: 0.71 s, groove 0.98, loudness 0.97, share 0.93, onsets 0.98, timbre 0.93** (chosen: the
+  analysis about twice as long; 192 = 3 × 64, so the percussive part folds into the 64 bands of
+  `mel`); 256 bands: 0.95 s, a little closer.
+- Groups `groove` (8; per frame read over the beat-long stretch from each frame), `p_rms`
+  (loudness × √share, in loudness's units), `p_share`, `p_onset`, `p_mfcc` (13). Measures `groove`,
+  `perc_timbre` (vector, blocks of their own), `perc_loudness`, `perc_share`, `perc_onset`
+  (scalars, a "percussive" block): in no standard space; in the space dialog (a *Percussion*
+  column), Timelines (*Percussion* group; the groove as an image, rows 0/8…7/8), Meters (three more
+  levels), axes and colours (the scalars).
+- `Embedding.percussive` (N × 23: `measures.percussive_block`), made at fit, copied into context
+  spaces, filled in on load for a space without it. `matching.groove_coords`: the coordinates and
+  the block, each column standardised on the audible beats, the block's total variance `share`
+  times theirs (as the spike). `Corpus(…, groove)`, `Walker(…, groove)`, `ShadowMatcher(…, groove)`;
+  `WalkOptions.groove`, `ShadowOptions.groove` (0.25), set in the panels (Walks: *Sound*; Shadow:
+  beside Fit), kept across presets, part of the walker's and matcher's key.
+- Fixed on the way: with variety, a walk that had run out of new songs could jump back into the
+  piece it had just played (its beats were marked played only after the jump was chosen).
+- Tests: the groove reads the test songs' click at each beat's start; the groups per beat and per
+  frame; the block stored, filled in, scaled to its share; walks with and without the groove keep
+  the rules; the panel's option.
+- The user analyses the library again (a new feature cache) and fits the spaces again.
+
 **The panel's arrangement** (before step 2; the panel had about 30 options in one wrapping flow,
 with End, Form and the groove share to come): a **main bar** with what is chosen for each walk
 (Play, New walk, Keep, Preset; Space, Songs; Start, Length; End and Form when they come) and
@@ -1874,6 +1901,17 @@ the **strip on the left and the controls on the right** (`QSplitter`, sizes reme
 is hidden until a walk plays. Other panels were looked at: Shadow has no list, Across's control
 rows are short, Timelines already has a splitter; none changed. Screenshots at 1600 × 320 and
 1000 × 320 px.
+*Then, as the user meant it*: no tabs; the options in **group boxes**, each a form (one labelled
+control a line), nested where they belong: **Songs** (space, songs, other songs only), **Walk**
+(start and state, length, journey and waypoints, end and its song), **Pieces** (the preset; *Cuts*
+and *Jumps* nested), **Sound**, **Steering** (momentum; *Palette* and *Anchor* nested). Nested
+groups sit side by side, so every group stays a few rows tall. The groups are placed as
+**newspaper columns** (`flow_layout.ColumnFlowLayout`: top to bottom, then the next column when
+the height runs out; never split; a column's groups share its width; the holder's minimum width
+follows the columns, in a scroll area). Play, New walk and Keep in a row above. Rows shown or
+hidden whole (`QFormLayout.setRowVisible`). Measured: Songs 212 × 112, Walk 283 × 199, Pieces
+414 × 239, Sound 202 × 88, Steering 367 × 153 px; at 1600 × 420 all fit in three columns, at
+320 px tall they make one row and scroll sideways.
 
 **End and journeys** (decided for step 2): the journey *To the focused song* already ends near that
 song, so the song goes to the main bar's **End**: *Anywhere* (the length decides), *At the focused

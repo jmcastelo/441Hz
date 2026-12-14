@@ -63,7 +63,9 @@ C1 to B7), its bass (the pitch classes of the notes below C3), its timbre (tone 
 single numbers: loudness, brightness, noisiness, rhythmic activity, and how much each of these
 varies within the beat, and two more for the notes: their **register** (mean pitch, as a note
 name) and **pitch spread** (how widely they spread, in semitones), and **harmonic change** (how
-far the harmony moved since the previous beat). See [the measures](how-it-works.md#5-measures).
+far the harmony moved since the previous beat). From the percussive part of the sound (drums and
+other hits, separated from what is sustained): the **groove** (where in the beat the hits fall),
+their timbre, loudness, share of the sound and activity. See [the measures](how-it-works.md#5-measures).
 
 **Space.** A choice of measures, condensed into 16 *components* (principal component analysis).
 The **all** space uses every measure; **harmony**, **timbre**, **spectrum**, **pitch** (pitch,
@@ -185,7 +187,7 @@ X, Y and Z can each show anything that describes every segment:
 - an axis of a space's **3D layout**: UMAP, densMAP, PaCMAP or t-SNE (`all · densMAP 1`; see
   [Layouts](#layouts));
 - a single **measure**: loudness, brightness, noisiness, rhythmic activity, their variations,
-  register, pitch spread and harmonic change;
+  register, pitch spread, harmonic change, and percussive loudness, share and activity;
 - an axis of the **Tonnetz**: where the moment's pitch classes lie on the circle of fifths
   (*Fifths 1* and *2*), of minor thirds and of major thirds. A single note lies on the circle's rim,
   a chord inside, towards what its notes share; the ticks name the pitch classes (C, G F, D B♭…);
@@ -436,7 +438,9 @@ Tracks are stacked under each other:
   **pitch** measure (each note's share of the beat's notes) and **bass** (one row per pitch class);
 - the **sound states** strip.
 
-**Add track** adds one, from the groups *Sound*, *Pitch*, *Dynamics and texture*, *Current space*
+**Add track** adds one, from the groups *Sound*, *Pitch*, *Dynamics and texture*, *Percussion* (the
+groove as an image, a row per eighth of the beat; the percussive timbre; loudness, share and
+activity), *Current space*
 and one per space; drag tracks in the list to reorder them; **Remove** or Delete takes one
 away. **Preset** puts in a ready arrangement (*Song*: spectrogram, states, novelty; *Dynamics*;
 *Variation*; *Pitch*: pitch energy, notes, bass, register; *Harmony*; *Timbre*; *Components*); **Save…** keeps the current one under a name.
@@ -480,9 +484,9 @@ walk only the pieces are analysed (a fraction of a second each), the next ones w
 plays, so the meters follow the walk without a pause. When paused they hold the values at the
 playhead, so clicking around in a paused song shows each moment.
 
-- **Levels**: the eleven single measures (loudness, brightness, noisiness, rhythmic activity and
-  their variations, register as a note name, pitch spread in semitones, and harmonic change, from
-  the last beat to the one before). Each bar shows a **percentile of the selection**: half-way means a typical
+- **Levels**: the fourteen single measures (loudness, brightness, noisiness, rhythmic activity and
+  their variations, register as a note name, pitch spread in semitones, harmonic change, from the
+  last beat to the one before, and percussive loudness, share and activity). Each bar shows a **percentile of the selection**: half-way means a typical
   moment, near the end louder (brighter, …) than nine moments in ten, so measures with different
   units compare at a glance. The real value is on the right; ticks mark 10, 50 and 90 % and, when
   the panel is tall enough, are labelled with the real values there. Bars rise fast and fall in
@@ -625,7 +629,9 @@ block's length from the matched moment, running over the passage's own beats. **
 the matched beats stretched or squeezed to the block's length, pitch kept, so the shadow keeps the
 song's beat (a passage needing more than twice or half its length plays free). Stretching blurs
 drum hits a little. **Crossfade**
-between pieces, in milliseconds (a few against clicks) or in beats of the playing song.
+between pieces, in milliseconds (a few against clicks) or in beats of the playing song. **Groove**
+(25 % by default): how much passages must also match the playing song's groove (the rhythm inside
+the beat and the percussion), as a share of the sound; *off* matches the sound alone.
 
 **Sound**: each piece is brought to the loudness of the moment it shadows. **Balance**: in the
 middle (default) both voices at full level, the shadow as loud as the song; towards *song* the
@@ -657,10 +663,11 @@ others. While a walk plays, its piece is the program's playing song, so the 3D v
 Meters follow it.
 
 The walk's pieces are listed on the left and the controls are on the right; drag the divider
-between them to share the width. At the top of the controls is what you choose for each walk:
-Play, New walk, Keep, Preset, Space, Songs, Start, Length and End. Below, the other options are in
-three tabs, **Pieces**, **Sound** and **Steering**. The panel remembers the divider and the tab;
-the controls scroll when the panel is too short for them.
+between them to share the width (the panel remembers it). Above the controls are **Play**, **New
+walk** and **Keep**; the options are in groups: **Songs**, **Walk** (start, length, journey and
+waypoints, end), **Pieces** (the preset, with *Cuts* and *Jumps*), **Sound** and **Steering** (momentum,
+with *Palette* and *Anchor*). The groups fill a column from top to bottom, then the next one, as in
+a newspaper, so a wide, short panel shows them side by side; they scroll when they do not fit.
 
 **Start**: *the playing moment* (in the player, on the decks or in a walk), *the focused song* (its
 most typical moment), *the focused song's beginning* (from its very start, so the walk opens as a
@@ -688,7 +695,7 @@ its fade included, as a song ends. The walk may last up to a minute longer than 
 instruments, in *harmony* with the chords) and **Songs** (all songs, the checked ones, an artist or
 an album).
 
-**Pieces** (tab):
+**Pieces** (group; *Space*, *Songs* and *Other songs only* are in **Songs**):
 
 - **Pieces**: *Fixed*, a jump every N beats; or *Adaptive*, pieces between *Min* and *Max* beats,
   cut where the jump joins best. **Threshold** (adaptive): jump only where the join is among the
@@ -703,14 +710,17 @@ an album).
   at its song's end or before silence. **Other songs only** never jumps within the song playing nor
   to another version of it.
 
-**Sound** (tab):
+**Sound** (group):
 
 - **Tempo**: *Free*, every beat at its own length; or *Stretch*, every piece stretched (pitch kept)
   so its beats last the walk's **Beat** (by default the starting song's), folded by factors of two
   so a song felt at double tempo is not stretched twice as much. **Crossfade** at each jump, in
   milliseconds or in beats.
+- **Groove** (25 % by default): how much jumps also keep the groove, the rhythm inside the beat and
+  the percussion, as a share of the sound. *off* judges jumps on the sound alone; higher keeps the
+  beat's feel across jumps at some cost in how close the sound is. Presets leave it as it is.
 
-**Steering** (tab):
+**Steering** (group; **Journey** and **Waypoints** are in **Walk**):
 
 - **Momentum** prefers jumps that carry on in the direction the walk has been heading in the
   space, so it travels rather than circles.
@@ -969,7 +979,7 @@ board and a walk never play together, and Space pauses whichever plays.
 |---|---|
 | Space | Its name; an existing name refits that space. |
 | Kind | **Sound**: a space of the measures you tick (below). **Context**: a [context space](#context-spaces) of another space; then *States of* and *Window* replace *Measures* and *Silence below*. |
-| Measures | Which aspects of the sound count. Vector measures: spectral shape, harmony, pitch, bass, timbre, and harmonic change (a single number sharing harmony's weight; in no automatic space). Dynamics and texture: the eight single measures (one shared weight). Register of the notes: register and pitch spread (one shared weight). |
+| Measures | Which aspects of the sound count. Vector measures: spectral shape, harmony, pitch, bass, timbre, and harmonic change (a single number sharing harmony's weight; in no automatic space). Dynamics and texture: the eight single measures (one shared weight). Register of the notes: register and pitch spread (one shared weight). Percussion: the groove, the percussive timbre, and percussive loudness, share and activity (one shared weight); in no automatic space. |
 | Components | How many components to keep (default 16). More keeps finer detail; the 3D view shows three at a time anyway. |
 | State model | **k-means**: fast. **Gaussian mixture**: softer, and gives each moment a confidence. **Hidden Markov model**: like the Gaussian mixture, but a moment tends to stay in the same state as the previous one, so state timelines are smoother and less flickery. |
 | Number of states | Size of the sound vocabulary (default 64; not reduced for small selections, unlike automatic fits). **Suggest…** compares several sizes with Gaussian mixtures and proposes one, for the space as set in the dialog: the saved space if its measures, components and silence match, otherwise the space is built first in the background (a new name, or changed settings), without saving it. |

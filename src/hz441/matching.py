@@ -72,12 +72,37 @@ def _parts(m: int) -> np.ndarray:
     return np.round(np.linspace(0, m, q + 1)).astype(int)
 
 
-class Corpus:
-    """A space and the songs passages may come from (`pool`: track ids; None = all)."""
+GROOVE_SHARE = 0.25     # walks and the shadow: the percussive block's variance, a share of the coordinates'
 
-    def __init__(self, emb, pool: Iterable[int] | None = None):
+
+def groove_coords(emb, share: float) -> np.ndarray:
+    """The space's coordinates with its percussive block (`Embedding.percussive`: groove, percussive
+    timbre, loudness, share, activity) appended, each column standardised on the audible beats and
+    the block scaled to `share` of the coordinates' total variance; so jumps are judged on the sound
+    and the groove. The coordinates alone if `share` is 0 or the space has no percussive block."""
+    X = np.asarray(emb.coords, np.float32)
+    P = getattr(emb, "percussive", None)
+    if share <= 0 or P is None or len(P) != len(X):
+        return X
+    audible = ~np.asarray(emb.silent, bool)
+    ref = P[audible] if audible.any() else P
+    sd = ref.std(axis=0)
+    Z = (P - ref.mean(axis=0)) / np.where(sd > 1e-9, sd, 1.0)
+    total = float(X[audible].var(axis=0).sum()) if audible.any() else float(X.var(axis=0).sum())
+    spread = float(Z[audible].var(axis=0).sum()) if audible.any() else float(Z.var(axis=0).sum())
+    if spread <= 0:
+        return X
+    return np.hstack([X, Z * np.sqrt(share * total / spread)]).astype(np.float32)
+
+
+class Corpus:
+    """A space and the songs passages may come from (`pool`: track ids; None = all); with `groove`,
+    judged on the coordinates plus the percussive block at that share (`groove_coords`)."""
+
+    def __init__(self, emb, pool: Iterable[int] | None = None, groove: float = 0.0):
         self.emb = emb
-        self.X = np.ascontiguousarray(emb.coords, dtype=np.float32)
+        self.groove = float(groove)
+        self.X = np.ascontiguousarray(groove_coords(emb, groove), dtype=np.float32)
         n = len(self.X)
         counts = np.diff(emb.offsets)
         self.owner = np.repeat(emb.track_ids, counts)

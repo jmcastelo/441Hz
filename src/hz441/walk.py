@@ -76,7 +76,7 @@ from pathlib import Path
 
 import numpy as np
 
-from .matching import DECAY, Corpus, pick
+from .matching import DECAY, GROOVE_SHARE, Corpus, pick
 from .shadow import Piece, ShadowPlan, _meta
 
 PIECES = ("fixed", "adaptive")
@@ -125,6 +125,7 @@ class WalkOptions:
     anchor: float = 0.0          # 0–1: prefer jumps near the anchor (the starting song by default)
     palette: float = 0.0         # 0–1: prefer jumps into sound states the walk has played already
     palette_size: int = 0        # sound states played freely before new ones cost; 0: as the space's songs
+    groove: float = GROOVE_SHARE  # the percussive block's share in judging jumps (the Walker is made with it)
 
 
 PRESETS: dict[str, WalkOptions] = {
@@ -181,11 +182,13 @@ def song_states(emb) -> int:
 
 class Walker:
     """Walks within one space (an `Embedding`) and a pool of songs; `tracks` as in `ShadowMatcher`.
-    The search indexes are built on first use and kept for the next walks."""
+    `groove`: the percussive block's share in judging jumps (`matching.groove_coords`; a walk's
+    `WalkOptions.groove` is for whoever makes the Walker). The search indexes are built on first use
+    and kept for the next walks."""
 
-    def __init__(self, emb, tracks: Mapping[int, object], pool: Iterable[int] | None = None):
+    def __init__(self, emb, tracks: Mapping[int, object], pool: Iterable[int] | None = None, groove: float = 0.0):
         self.emb = emb
-        self.corpus = Corpus(emb, pool)
+        self.corpus = Corpus(emb, pool, groove)          # with `groove`: jumps also keep the groove
         self.meta = [_meta(tracks[int(t)]) if int(t) in tracks else ("", f"#{t}") for t in emb.track_ids]
         self.loud = emb.scalar("loudness")
         self._maps: dict[tuple[int, int], object] = {}
@@ -628,6 +631,9 @@ class Walk:
             c, sc = w.jumps(cut, o, relaxed, self.played)[0]
             best = (0.0, q, c, sc, sc) if len(sc) else (0.0, last, np.zeros(0, int), np.zeros(0), np.zeros(0))
         _, q, cands, scores, steered = best
+        own = (cands >= s) & (cands <= q)             # never back into the piece just played (its beats are
+        if own.any():                                 # marked played only below)
+            cands, scores, steered = cands[~own], scores[~own], steered[~own]
         piece = self._piece(s, q)
         if len(cands):
             i = pick(steered, o.variety, self.rng)

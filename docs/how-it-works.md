@@ -172,6 +172,19 @@ the same scale as the measure uses (dB for RMS, log₂ Hz for the centroid, log�
 It separates a held chord (steady) from an arpeggio or a drum fill (fluctuating) that average to
 the same values.
 
+**The percussive part** (`features/extract.py: percussive_groups`; feature version 5). The STFT
+power is summed into a mel spectrogram of 192 bands (three per band of the log-mel) and split into a
+harmonic and a percussive part by median filtering (Fitzgerald 2010, librosa's `hpss`; medians over
+31 frames for the harmonic part, 17 bands for the percussive one). From the percussive part, folded
+into the 64 bands: its **onset strength**, its **MFCC**, its **share** of the energy, and its
+**loudness** (the loudness times the square root of the share, so it reads in the units of
+loudness). Per beat, the **groove**: the percussive onset strength at the middle of each eighth of
+the beat, over their mean (8 numbers, all 1 when the beat is even; a kick on the beat reads as a
+peak at the first). Per frame (Meters, Timelines) it is read over the beat-long stretch from each
+frame. Separating the full STFT took seven times as long (5 s a song) and agreed with this to
+0.98 (groove), 0.97 (loudness), 0.93 (share), 0.98 (onsets) and 0.93 (timbre); this costs about as
+much again as the rest of the analysis (0.7 s a song, against 0.8).
+
 **Running the analysis** (`features/batch.py`). Songs are analysed in worker processes, one per
 processor core but one, each using a single thread for its numerical libraries. librosa compiles
 parts of its code with numba the first time they run and caches the result on disk; since several
@@ -204,9 +217,17 @@ built from:
 | Register | notes | the mean pitch of the notes (MIDI number, shown as a note name), each weighted by its magnitude, notes weaker than a tenth of the strongest left out | 1 |
 | Pitch spread | notes | the standard deviation of the notes' pitch around the register, in semitones | 1 |
 | Harmonic change | notes | how far the segment's Tonnetz (below) moved from the previous segment's (Euclidean distance); 0 at a song's start and next to a segment without notes; in no standard space | 1 |
+| Groove (rhythm in the beat) | groove (section 4) | — | 8 |
+| Percussive timbre (MFCC) | percussive MFCC | first coefficient dropped | 12 |
+| Percussive loudness | percussive RMS | 20 log₁₀, in dB | 1 |
+| Percussive share | percussive share of the energy | — (0–1) | 1 |
+| Percussive activity | percussive onset strength | — | 1 |
 
-Spectral shape, harmony, pitch, bass and timbre are **vector measures**; the eleven others are
-**scalar measures**, which can also be used directly as display axes. A segment "has notes" when
+Spectral shape, harmony, pitch, bass, timbre, groove and percussive timbre are **vector
+measures**; the fourteen others are **scalar measures**, which can also be used directly as display
+axes. The five percussive measures are in no standard space (the groove, its timbre, and the three
+scalars sharing one "percussive" weight, in a space of your own); walks and the shadow add them to a
+space's coordinates instead (§16, §17). A segment "has notes" when
 their total reaches 2 % of the song's 90th percentile; register and spread of a segment without
 notes (a drum break, noise, silence) take the song's median, so they do not jump to some arbitrary
 pitch.
@@ -850,6 +871,15 @@ space and pool, and per piece its song (id, file path and label), start, length,
 gain, junction and beats; loading finds each song by id, or by path when the id no longer matches,
 and its beats again in the space.
 
+**The groove.** Jumps (and the shadow's matches) are judged on the space's coordinates with the
+**percussive block** appended (`matching.groove_coords`): the groove, the percussive timbre,
+loudness, share and activity of each beat (23 numbers, kept with the space), each standardised on
+the audible beats, the block scaled so its total variance is a share of the coordinates' (the
+**Groove** option, 25 % by default; off: the coordinates alone). In the M21 spike (the "all" space,
+which explains only R² 0.10 of the groove), jumps changed the groove by 1.57 (Drift) to 1.87
+(Patchwork), against 1.41 from one 4 beats to the next within a song; at 25 % by 1.22 and 1.56,
+for 6–8 % more distance in the sound alone.
+
 **Steering.** Each costs, for every candidate, between 0 and its strength (0–1) times the cut's
 median candidate score, added before the cut and the jump are chosen (the junction shown stays
 the plain one):
@@ -951,8 +981,8 @@ every ending was reached: the way there took 33 s (Drift) or 51 s (DJ), its wors
 
 Measured on the development machine (20 cores):
 
-- analysis: about 1 s of processor time per 4-minute song (0.6 s before pitch across octaves),
-  about 20 songs per second in parallel;
+- analysis: about 1.7 s of processor time per 4-minute song (0.6 s before pitch across octaves, 1 s
+  before the percussive part), about 12 songs per second in parallel;
 - fitting a space: seconds for thousands of songs (sampling keeps it nearly independent of the
   library size); Gaussian-mixture and hidden-Markov states take longer (about 12 s for 64 states
   on 20 000 segments); 3D layouts the longest (t-SNE about 3½ minutes for a million segments);

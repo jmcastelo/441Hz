@@ -73,10 +73,10 @@ class _Planner(QObject):
         if gen != self.gen:
             return
         try:
-            key = (id(emb), None if pool is None else frozenset(pool))
+            key = (id(emb), None if pool is None else frozenset(pool), options.groove)
             if self._matcher is None or self._matcher_key != key or self._matcher.emb is not emb:
                 self._matcher, self._matcher_key = None, None          # free the old indexes first
-                self._matcher, self._matcher_key = ShadowMatcher(emb, tracks, pool), key
+                self._matcher, self._matcher_key = ShadowMatcher(emb, tracks, pool, options.groove), key
             plan = self._matcher.plan(track_id, options, cancelled=lambda: gen != self.gen)
         except Exception as exc:  # noqa: BLE001 - shown in the panel
             self.planned.emit(gen, None, f"{type(exc).__name__}: {exc}")
@@ -153,6 +153,9 @@ class ShadowPanel(QWidget):
                             "a shorter one is followed by the best match for the rest). Free: it plays "
                             "the block's length from the matched moment. Stretch: its matched beats are "
                             "stretched to the block's length (pitch kept), so the shadow keeps the song's beat")
+        self.groove = QSpinBox(minimum=0, maximum=100, singleStep=5, suffix=" %", specialValueText="off")
+        self.groove.setToolTip("How much passages must also match the playing song's groove (the rhythm inside "
+                               "the beat and the percussion), as a share of the sound; 25 % by default")
         self.crossfade = QDoubleSpinBox()
         self.crossfade.setToolTip("Crossfade between pieces")
         self.crossfade_unit = QComboBox()
@@ -233,7 +236,7 @@ class ShadowPanel(QWidget):
             [self.on_button, pair("Preset:", self.preset)],
             [pair("Space:", self.space), pair("Songs:", self.pool), self.exclude_artist],
             [pair("Blocks:", self.blocks), self.every_pair, self.min_pair, self.max_pair],
-            [pair("Fit:", self.fit), crossfade],
+            [pair("Fit:", self.fit), crossfade, pair("Groove:", self.groove)],
             [pair("Look back:", self.look_back), self.join_pair, pair("Variety:", self.variety), seed],
             [pair("No repeats:", self.no_repeat), pair("Longest run:", self.max_run)],
             [balance, pan, self.export],
@@ -263,7 +266,7 @@ class ShadowPanel(QWidget):
         for w in (self.blocks, self.fit):
             w.currentIndexChanged.connect(self._on_option)
         for w in (self.every, self.min_block, self.max_block, self.look_back, self.join, self.variety,
-                  self.seed, self.no_repeat, self.max_run, self.crossfade):
+                  self.seed, self.no_repeat, self.max_run, self.crossfade, self.groove):
             w.valueChanged.connect(self._on_option)
         self.exclude_artist.toggled.connect(self._on_option)
         self.crossfade_unit.currentIndexChanged.connect(self._on_crossfade_unit)
@@ -289,7 +292,7 @@ class ShadowPanel(QWidget):
             variety=self.variety.value(), seed=self.seed.value(), no_repeat=self.no_repeat.value(),
             max_run=self.max_run.value(), fit=self.fit.currentData(), exclude_artist=self.exclude_artist.isChecked(),
             crossfade=0.02 if beats else self.crossfade.value() / 1000.0,
-            crossfade_beats=self.crossfade.value() if beats else 0.0)
+            crossfade_beats=self.crossfade.value() if beats else 0.0, groove=self.groove.value() / 100.0)
 
     def set_options(self, o: ShadowOptions) -> None:
         self._loading = True
@@ -306,6 +309,7 @@ class ShadowPanel(QWidget):
             self.max_run.setValue(o.max_run)
             self.fit.setCurrentIndex(max(0, self.fit.findData(o.fit)))
             self.exclude_artist.setChecked(o.exclude_artist)
+            self.groove.setValue(int(round(o.groove * 100)))
             beats = o.crossfade_beats > 0
             self.crossfade_unit.setCurrentIndex(1 if beats else 0)
             self._crossfade_range(beats)
@@ -339,11 +343,12 @@ class ShadowPanel(QWidget):
         if self._loading or name not in PRESETS:
             return
         self.set_options(dataclasses.replace(PRESETS[name], seed=self.seed.value(),
-                                             exclude_artist=self.exclude_artist.isChecked()))
+                                             exclude_artist=self.exclude_artist.isChecked(),
+                                             groove=self.groove.value() / 100.0))
         self._on_option()
 
     def _matching_preset(self) -> str:
-        o = dataclasses.replace(self.options(), seed=0, exclude_artist=False)
+        o = dataclasses.replace(self.options(), seed=0, exclude_artist=False, groove=ShadowOptions().groove)
         return next((n for n, p in PRESETS.items() if p == o), CUSTOM)
 
     def _on_option(self, *_) -> None:

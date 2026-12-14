@@ -11,7 +11,7 @@ from hz441 import FeatureConfig, Project
 from hz441.analysis import (PassageIndex, novelty, run_lengths, self_similarity, similar_songs,
                                     state_histogram, transition_matrix)
 from hz441.embedding import SCALARS, STANDARD_SPACES, fit_layouts, fit_states, suggest_n_states
-from hz441.embedding.measures import space_weights
+from hz441.embedding.measures import PERCUSSIVE, space_weights
 from hz441.features import extract_features
 from hz441.features.batch import CRASHED, extract_library, process_track
 from hz441.features.extract import segment_boundaries
@@ -210,11 +210,64 @@ def test_blocks_share_equal_weight(project):
     w = space_weights(feats, STANDARD_SPACES["all"])
     # 64 spectral + 12 chroma + 84 notes + 12 bass + 19 mfcc + 8 dynamics + 2 register columns;
     # each block sums to 1 in variance.
-    # Harmonic change is a scalar of no standard space.
-    assert len(w) == 64 + 12 + 84 + 12 + 19 + 10 and len(SCALARS) == 11 and "harmonic_change" not in STANDARD_SPACES["all"]
+    # Harmonic change and the percussive measures (three of them scalars) are in no standard space.
+    assert len(w) == 64 + 12 + 84 + 12 + 19 + 10 and len(SCALARS) == 14 and "harmonic_change" not in STANDARD_SPACES["all"]
+    assert not set(PERCUSSIVE) & set().union(*STANDARD_SPACES.values())
     assert np.allclose(w[-10:-2] ** 2, 1 / 8) and np.allclose(w[-2:] ** 2, 1 / 2)
     for a, b in ((0, 64), (64, 76), (76, 160), (160, 172), (172, 191)):
         assert np.isclose((w[a:b] ** 2).sum(), 1.0)
+
+
+
+def test_percussive_features_and_groove(project):
+    """The percussive analysis: the groove reads each beat's click at its start; the percussive
+    groups per beat and per frame; the block stored with a space and added to walks' coordinates."""
+    import dataclasses
+
+    from hz441.embedding.measures import PERCUSSIVE_COLUMNS, measure_values, percussive_block
+    from hz441.features.frames import frame_features
+    from hz441.matching import Corpus, groove_coords
+    from hz441.walk import Walker, WalkOptions
+
+    emb = project.load_embedding("all")
+    tid = int(emb.track_ids[0])
+    f = project.store.load(tid)
+    n = f.n_segments
+    g = f["groove"]
+    assert g.shape == (n, 8) and np.allclose(g.mean(axis=1), 1.0, atol=1e-3)
+    assert np.median(g[:, 0]) > 1.5 > np.median(g[:, 1:7])         # the click on every beat
+    assert f["p_mfcc"].shape == (n, 13)
+    assert ((f["p_share"] >= 0) & (f["p_share"] <= 1)).all() and (f["p_rms"] <= f["rms"] + 1e-6).all()
+    assert measure_values(f, "perc_loudness").shape == (n, 1) and measure_values(f, "perc_timbre").shape == (n, 12)
+    # Per frame, the same groups (the groove read over a beat from each frame).
+    from hz441.audio import load_audio
+    ff = frame_features(load_audio(project.tracks()[tid].path, project.cfg.sample_rate), project.cfg,
+                        beat_seconds=float(np.median(f.durations)), fine_mels=0)
+    assert ff["groove"].shape == (ff.n_frames, 8) and ff["p_mfcc"].shape == (ff.n_frames, 13)
+    # Stored with the space, as the feature cache gives it; filled in for a space saved without it.
+    assert emb.percussive.shape == (emb.n_segments, PERCUSSIVE_COLUMNS)
+    assert np.allclose(emb.percussive[emb.rows(tid)], percussive_block(f))
+    emb.percussive = None
+    emb.save(project.space_dir() / "all.npz")
+    assert project.load_embedding("all").percussive.shape == (emb.n_segments, PERCUSSIVE_COLUMNS)
+    emb = project.load_embedding("all")
+    # Added to the coordinates at a share of their variance (none: the coordinates).
+    audible = ~emb.silent
+    assert groove_coords(emb, 0.0) is emb.coords or np.array_equal(groove_coords(emb, 0.0), emb.coords)
+    X = groove_coords(emb, 0.25)
+    k = emb.coords.shape[1]
+    assert X.shape == (emb.n_segments, k + PERCUSSIVE_COLUMNS)
+    assert np.isclose(X[audible, k:].var(axis=0).sum(), 0.25 * emb.coords[audible].var(axis=0).sum(), rtol=1e-3)
+    assert Corpus(emb, groove=0.25).X.shape[1] == k + PERCUSSIVE_COLUMNS
+    # A walk judged with the groove keeps the rules (and without: with variety, a walk that ran out of
+    # songs once jumped back into the piece it had just played).
+    for share in (0.25, 0.0):
+        walker = Walker(emb, project.tracks(), groove=share)
+        w = walker.start(emb.rows(tid).start, dataclasses.replace(WalkOptions(pieces="adaptive", min_piece=2,
+                                                                              max_piece=4), groove=share))
+        w.more(20.0)
+        rows = [r for p in w.plan.pieces for r in range(p.row, p.row + p.beats)]
+        assert len(w.plan.pieces) > 2 and len(rows) == len(set(rows))
 
 
 def test_components_are_described(project):
@@ -2334,21 +2387,19 @@ def test_new_walk_button_and_passage_markers_switch(project, monkeypatch):
     assert walks.options().palette == 0.5 and walks.preset.currentData() == "Drift"
     walks.preset.setCurrentIndex(walks.preset.findData("DJ"))
     assert walks.options().palette == 0.5 and walks.preset.currentData() == "DJ"
-    # The strip on the left, the controls on the right; the tab shown and the splitter remembered.
+    # The strip on the left, the options on the right in groups (newspaper columns); the splitter
+    # remembered.
     assert walks.splitter.widget(0).isAncestorOf(walks.strip) and walks.splitter.widget(1).isAncestorOf(walks.preset)
-    walks.tabs.setCurrentIndex(2)
-    assert walks.palette_box.isVisibleTo(walks) and not walks.pieces.isVisibleTo(walks)
-    walks.splitter.setSizes([700, 300])
-    walks.splitter.splitterMoved.emit(700, 1)
-    assert int(QSettings().value("walks/tab")) == 2
+    assert walks.groups["Steering"].isAncestorOf(walks.palette_box) and walks.palette_box.isVisibleTo(walks)
+    assert walks.groups["Pieces"].isAncestorOf(walks.look_back)
+    walks.splitter.setSizes([300, 700])
+    walks.splitter.splitterMoved.emit(300, 1)
+    app.processEvents()
     sizes = walks.splitter.sizes()
-    walks.splitter.setSizes([300, 700])               # changed without saving: restored as saved
-    walks.tabs.blockSignals(True)
-    walks.tabs.setCurrentIndex(0)
-    walks.tabs.blockSignals(False)
+    walks.splitter.setSizes([700, 300])               # changed without saving: restored as saved
     walks._restore()
     app.processEvents()
-    assert walks.tabs.currentIndex() == 2 and walks.splitter.sizes() == sizes
+    assert walks.splitter.sizes() == sizes
     # A natural start and end: from the focused song's beginning to another song's end.
     import time
     emb = walks.chooser.embedding()
@@ -2379,6 +2430,14 @@ def test_new_walk_button_and_passage_markers_switch(project, monkeypatch):
     assert walks.journey.currentData() == "waypoints" and walks.end.currentData() == "focus"
     walks.journey.setCurrentIndex(walks.journey.findData("off"))
     walks.end.setCurrentIndex(walks.end.findData("anywhere"))
+    # The groove share: an option kept across presets; the walker is made with it.
+    assert walks.options().groove == 0.25
+    walks.groove.setValue(40)
+    walks.preset.setCurrentIndex(walks.preset.findData("DJ"))
+    assert walks.options().groove == 0.4 and walks.preset.currentData() == "DJ"
+    walker = walks.planner._walker_for(emb, project.tracks(), None, walks.planner.gen, walks.options())
+    assert walker.corpus.groove == 0.4
+    walks.groove.setValue(25)
     walks.palette_size.setValue(9)
     walks.preset.setCurrentIndex(walks.preset.findData("Drift"))
     assert walks.options().palette_size == 9 and walks.preset.currentData() == "Drift"

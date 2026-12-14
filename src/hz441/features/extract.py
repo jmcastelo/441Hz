@@ -13,10 +13,21 @@ several feature groups, stored separately so analyses can pick which notion of
     centroid  spectral centroid (Hz)            brightness
     flatness  spectral flatness                 noisiness vs tonality
     onset     onset strength                    rhythmic activity
+    groove    percussive onsets at 8 places     the rhythm inside the beat (over their mean)
+              across the beat (8)
+    p_rms     percussive loudness               how loud the drums and other hits are
+    p_share   percussive share of the energy    drums against sustained sound
+    p_onset   percussive onset strength         rhythmic activity of the hits
+    p_mfcc    percussive MFCC (13)              the timbre of the hits (kit, claps, shakers…)
 
 For the four scalar measures, the within-segment standard deviation is stored too
 (`*_std`, computed on the same scale the measures are used on: dB, log2 Hz, log10, raw).
 It separates e.g. a held chord (steady) from an arpeggio or a drum fill (fluctuating).
+
+The percussive groups come from a harmonic–percussive separation (median filtering, librosa's
+`hpss`) of a mel spectrogram with three times the bands of `mel` (`PERC_SPLIT`), so it costs about
+as much again as the rest of the analysis (the full STFT took seven times as long and agreed with it
+at 0.93–0.99 per value). The percussive part is folded into `mel`'s bands for its onsets and MFCC.
 
 `pitch`, `notes` and `chroma` come from a variable-Q transform (see `pitch.py`); chroma is the
 notes folded into one octave, so its bass is clean and overtones do not count as pitch classes.
@@ -33,7 +44,11 @@ from ..config import FeatureConfig
 from .pitch import estimate_tuning, pitch_groups, song_stats
 
 FEATURE_GROUPS = ("mel", "pitch", "notes", "chroma", "mfcc", "rms", "centroid", "flatness", "onset",
-                  "rms_std", "centroid_std", "flatness_std", "onset_std")
+                  "rms_std", "centroid_std", "flatness_std", "onset_std",
+                  "groove", "p_rms", "p_share", "p_onset", "p_mfcc")
+PERC_SPLIT = 3            # the separation's mel bands: this many per band of `mel`
+PERC_KERNEL = (31, 17)    # its median filters: frames (harmonic), bands (percussive)
+GROOVE_STEPS = 8          # places across a beat where the groove reads the percussive onsets
 
 
 @dataclass
@@ -98,6 +113,49 @@ def _segment_std(frames: np.ndarray, starts: np.ndarray) -> np.ndarray:
     return np.sqrt(np.maximum(mean_sq - mean ** 2, 0.0)).T.astype(np.float32)
 
 
+def percussive_groups(power: np.ndarray, rms: np.ndarray, cfg: FeatureConfig) -> dict[str, np.ndarray]:
+    """Frame-level percussive groups from the STFT power and the frames' loudness (rms): a
+    harmonic–percussive separation of a mel spectrogram of `PERC_SPLIT` times `cfg.n_mels` bands, the
+    percussive part folded into `cfg.n_mels` bands for its onset strength and MFCC. `p_rms` is the
+    loudness times the square root of the percussive share, so it reads in the units of loudness."""
+    sr = cfg.sample_rate
+    fine = librosa.feature.melspectrogram(S=power, sr=sr, n_mels=cfg.n_mels * PERC_SPLIT, fmin=cfg.fmin,
+                                          fmax=cfg.fmax)
+    harm, perc = librosa.decompose.hpss(fine, kernel_size=PERC_KERNEL, margin=1.0, power=2.0)
+    share = perc.sum(axis=0) / np.maximum(perc.sum(axis=0) + harm.sum(axis=0), 1e-12)
+    folded = perc.reshape(cfg.n_mels, PERC_SPLIT, -1).sum(axis=1)
+    log_perc = np.maximum(librosa.power_to_db(folded, ref=1.0, amin=1e-10, top_db=None), -100.0)
+    return {
+        "p_rms": rms * np.sqrt(share)[np.newaxis, :],
+        "p_share": share[np.newaxis, :],
+        "p_onset": librosa.onset.onset_strength(S=log_perc, sr=sr)[np.newaxis, :],
+        "p_mfcc": librosa.feature.mfcc(S=log_perc, n_mfcc=13),
+    }
+
+
+def _groove_at(onset: np.ndarray, a: np.ndarray, b: np.ndarray) -> np.ndarray:
+    """The percussive onsets at `GROOVE_STEPS` places across each span [a, b) of frames (the middle
+    of each step), over their mean: (n, GROOVE_STEPS), 1 where the beat is even."""
+    a, b = a.astype(np.float64), np.maximum(b, a + 2).astype(np.float64)
+    steps = (np.arange(GROOVE_STEPS) + 0.5) / GROOVE_STEPS
+    places = a[:, None] + (b - a)[:, None] * steps[None, :]
+    g = np.interp(places, np.arange(len(onset)), onset)
+    return (g / np.maximum(g.mean(axis=1, keepdims=True), 1e-6)).astype(np.float32)
+
+
+def groove_segments(onset: np.ndarray, starts: np.ndarray) -> np.ndarray:
+    """The groove of each segment (beat) from the frames' percussive onsets."""
+    ends = np.append(starts[1:], len(onset))
+    return _groove_at(onset, starts, ends)
+
+
+def groove_frames(onset: np.ndarray, size: int) -> np.ndarray:
+    """The groove read from each frame over the next `size` frames (about a beat): per frame, as
+    per beat when the frame starts a beat."""
+    a = np.arange(len(onset))
+    return _groove_at(onset, a, a + size)
+
+
 # Scales on which within-segment variation is measured (match embedding.measures).
 _STD_SCALES = {
     "rms": lambda v: 20 * np.log10(np.maximum(v, 1e-5)),
@@ -133,6 +191,7 @@ def frame_groups(signal: np.ndarray, cfg: FeatureConfig, fine_mels: int = 0, tun
         "centroid": librosa.feature.spectral_centroid(S=magnitude, sr=sr),
         "flatness": librosa.feature.spectral_flatness(S=magnitude),
     }
+    frames.update(percussive_groups(power, frames["rms"], cfg))
     if tuning is None:
         tuning = estimate_tuning(signal, sr, power)
     frames.update(pitch_groups(signal, sr, hop, tuning=tuning))
@@ -168,6 +227,7 @@ def extract_features(signal: np.ndarray, cfg: FeatureConfig) -> TrackFeatures:
     groups = {name: _segment_mean(value, starts) for name, value in frames.items()}
     for name, scale in _STD_SCALES.items():
         groups[f"{name}_std"] = _segment_std(scale(frames[name]), starts)
+    groups["groove"] = groove_segments(frames["p_onset"][0], starts)
 
     times = starts / frame_rate
     durations = np.diff(np.append(starts, n_frames)) / frame_rate

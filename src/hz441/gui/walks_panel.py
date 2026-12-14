@@ -9,9 +9,9 @@ While a walk plays, its sounding piece is the program's current song and positio
 board's sounding deck), so the 3D views, Timelines and Meters follow it. The walk, the player and
 the board never play together (`AppState.soundStarted`); Space pauses whichever plays.
 
-The strip of pieces is on the left and the controls on the right (a splitter between them): a main
-bar with what is chosen for each walk (preset, space, songs, start, length, end), and tabs with the
-other options (Pieces, Sound, Steering).
+The strip of pieces is on the left and the controls on the right (a splitter between them): the
+actions (Play, New walk, Keep) above the options in groups (Songs, Walk, Pieces, Sound, Steering;
+some with groups nested), each a column of labelled controls, placed as newspaper columns.
 
 A walk may start at the focused song's very beginning, and end anywhere, at the focused song (a
 journey there) or at a song's end (an `Ending`: routed to its last beats from half a minute before
@@ -38,9 +38,10 @@ from pathlib import Path
 
 import numpy as np
 from PySide6.QtCore import QEvent, QObject, QSettings, Qt, QTimer, Signal
-from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDoubleSpinBox, QFileDialog, QFrame,
+from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDoubleSpinBox, QFileDialog, QFormLayout, QFrame,
+                               QGroupBox,
                                QHBoxLayout, QHeaderView, QLabel, QMenu, QPushButton, QSizePolicy,
-                               QScrollArea, QSpinBox, QSplitter, QStyle, QTableWidget, QTableWidgetItem, QTabWidget,
+                               QScrollArea, QSpinBox, QSplitter, QStyle, QTableWidget, QTableWidgetItem,
                                QVBoxLayout, QWidget)
 
 from ..audition import MAX_DECKS, SR, DeckSpec, typical_moment
@@ -49,7 +50,7 @@ from ..walk import (ENDING_LEAD, PRESETS, Ending, Walker, WalkOptions, from_reci
                     song_end_rows, song_rows, song_states, to_recipe)
 from .across_panel import _save_playlist
 from .audition_panel import BUFFER_FRAMES, AudioEngine
-from .flow_layout import FlowLayout, pair
+from .flow_layout import ColumnFlowLayout
 from .picker import PickerCombo
 from .space_pool import SpacePool
 from .state import AppState
@@ -61,10 +62,12 @@ PLAN_CHUNK = 30.0      # s planned at a time
 PREFETCH_MS = 250
 JOURNEY_MAX = 1800.0   # s: a journey is planned at once, up to this long
 CUSTOM = "Custom"
-TABS = {                             # the tabs below the main bar
-    "Pieces": "How the walk is cut and joined: pieces, look back and ahead, variety, repeats (what presets set)",
-    "Sound": "Tempo, beat and crossfade",
-    "Steering": "Momentum, palette, anchor, journey and waypoints",
+GROUP_TIPS = {                       # the option groups beside the strip
+    "Songs": "Where the walk goes: the space it is judged in and the songs it may use",
+    "Walk": "Where it starts, how long it lasts, the waypoints it passes and how it ends",
+    "Pieces": "How the walk is cut and joined (what presets set)",
+    "Sound": "Tempo, beat, crossfade, and how much jumps keep the groove",
+    "Steering": "Momentum, palette and anchor: costs that weigh each jump",
 }
 LENGTHS = [(0, "Endless"), (60, "1 min"), (120, "2 min"), (300, "5 min"), (600, "10 min"), (1800, "30 min")]
 STARTS = {"now": "The playing moment", "focus": "The focused song", "beginning": "The focused song's beginning",
@@ -100,22 +103,67 @@ def _clock(seconds: float) -> str:
     return f"{m}:{s:02d}"
 
 
-def _flow(groups) -> QWidget:
-    """The groups of controls side by side, each kept together on a line, wrapping when narrow."""
-    holder = QWidget()
-    flow = FlowLayout(holder)
-    for group in groups:
-        flow.add_group(group)
-    policy = QSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Preferred)
-    policy.setHeightForWidth(True)
-    holder.setSizePolicy(policy)
-    return holder
+class _Row:
+    """A row of a form (its label and field), shown or hidden whole."""
+
+    def __init__(self, form: QFormLayout, field: QWidget):
+        self.form, self.field = form, field
+
+    def setVisible(self, on: bool) -> None:  # noqa: N802 - as QWidget's
+        self.form.setRowVisible(self.field, on)
+
+    def isVisibleTo(self, widget: QWidget) -> bool:  # noqa: N802
+        return self.field.isVisibleTo(widget)
+
+
+def _row_of(*widgets) -> QWidget:
+    """Widgets side by side, as one field of a form."""
+    box = QWidget()
+    row = QHBoxLayout(box)
+    row.setContentsMargins(0, 0, 0, 0)
+    row.setSpacing(4)
+    for w in widgets:
+        row.addWidget(w)
+    row.addStretch(1)
+    return box
+
+
+def _group(title: str, rows, handles: dict, nested=()) -> QGroupBox:
+    """A group box: a form of labelled controls (a bare widget spans the row), then nested groups
+    side by side.
+    Each row's handle goes into `handles` by its label, also as "title/label"."""
+    box = QGroupBox(title)
+    v = QVBoxLayout(box)
+    v.setContentsMargins(6, 4, 6, 4)
+    v.setSpacing(4)
+    form = QFormLayout()
+    form.setVerticalSpacing(3)
+    form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.FieldsStayAtSizeHint)
+    form.setLabelAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+    form.setContentsMargins(0, 0, 0, 0)
+    for r in rows:
+        if isinstance(r, tuple):
+            label, field = r
+            form.addRow(label, field)
+            handles.setdefault(label, _Row(form, field))
+            handles[f"{title}/{label}"] = _Row(form, field)
+        else:
+            form.addRow(r)
+    v.addLayout(form)
+    if nested:                                    # side by side: a group stays a few rows tall
+        h = QHBoxLayout()
+        for child in nested:
+            h.addWidget(child, 0, Qt.AlignmentFlag.AlignTop)
+        h.addStretch(1)
+        v.addLayout(h)
+    v.addStretch(1)
+    return box
 
 
 def _preset_of(o: WalkOptions) -> str:
     """The preset these options are (the options presets leave alone aside), or Custom."""
     o = dataclasses.replace(o, seed=0, other_songs=False, tempo="free", beat=0.0, momentum=0.0, anchor=0.0,
-                            palette=0.0, palette_size=0)
+                            palette=0.0, palette_size=0, groove=WalkOptions().groove)
     return next((n for n, p in PRESETS.items() if p == o), CUSTOM)
 
 
@@ -133,10 +181,10 @@ class _Planner(QObject):
         self.gen = 0
 
     def _walker_for(self, emb, tracks, pool, gen: int, options: WalkOptions, goals=(), ending=None) -> Walker:
-        key = (id(emb), None if pool is None else frozenset(pool))
+        key = (id(emb), None if pool is None else frozenset(pool), options.groove)
         if self._walker is None or self._key != key or self._walker.emb is not emb:
             self._walker, self._key = None, None
-            self._walker, self._key = Walker(emb, tracks, pool), key
+            self._walker, self._key = Walker(emb, tracks, pool, options.groove), key
         walker = self._walker
         if walker.needs_map(options, goals, ending) and not walker.has_map(options):
             self.preparing.emit(gen)
@@ -363,6 +411,9 @@ class WalksPanel(QWidget):
         self.palette_box.setToolTip("Keep the walk to a song's few sounds: once it has played the palette's size "
                                     "in sound states, jumps into states it has not played cost more, so it sounds "
                                     "like one piece rather than a medley (it still draws on many songs)")
+        self.groove = QSpinBox(minimum=0, maximum=100, singleStep=5, suffix=" %", specialValueText="off")
+        self.groove.setToolTip("How much jumps must also keep the groove (the rhythm inside the beat and the "
+                               "percussion), as a share of the sound; 25 % by default")
         self.palette_size = QSpinBox(minimum=0, maximum=256, specialValueText="auto")
         self.palette_size.setToolTip("Sound states the walk plays freely before new ones cost; auto: as many as "
                                      "this space's songs play (their median)")
@@ -413,84 +464,55 @@ class WalksPanel(QWidget):
         self.status.setStyleSheet("color: gray;")
         self.status.setWordWrap(True)
 
-        crossfade = QWidget()
-        cl = QHBoxLayout(crossfade)
-        cl.setContentsMargins(0, 0, 0, 0)
-        cl.addWidget(QLabel("Crossfade:"))
-        cl.addWidget(self.crossfade)
-        cl.addWidget(self.crossfade_unit)
+        crossfade = _row_of(self.crossfade, self.crossfade_unit)
         new_seed = QPushButton("New")
         new_seed.setToolTip("A new seed: another walk")
         new_seed.clicked.connect(lambda: self.seed.setValue((self.seed.value() + 1) % 10000))
-        seed = QWidget()
-        sl = QHBoxLayout(seed)
-        sl.setContentsMargins(0, 0, 0, 0)
-        sl.addWidget(QLabel("Seed:"))
-        sl.addWidget(self.seed)
-        sl.addWidget(new_seed)
-        self.seed_row = seed
-
-        self.every_pair = pair("Every:", self.every)
-        self.min_pair, self.max_pair = pair("Min:", self.min_piece), pair("Max:", self.max_piece)
-        self.threshold_pair = pair("Threshold:", self.threshold)
-        self.bpm_pair = pair("Beat:", self.bpm)
-        self.state_pair = pair("State:", self.state_box)
-        self.end_song_pair = pair("Song:", self.end_song)
-        anchor = QWidget()
-        al = QHBoxLayout(anchor)
-        al.setContentsMargins(0, 0, 0, 0)
-        al.addWidget(QLabel("Anchor:"))
-        al.addWidget(self.anchor)
-        al.addWidget(QLabel("to"))
-        al.addWidget(self.anchor_to)
-        al.addWidget(self.anchor_state)
-        waypoints = QWidget()
-        wl = QHBoxLayout(waypoints)
-        wl.setContentsMargins(0, 0, 0, 0)
-        wl.addWidget(self.waypoints_label)
-        wl.addWidget(self.clear_waypoints)
-        # The strip on the left; on the right the main bar (what is chosen for each walk) and tabs with
-        # the other options. Splitter sizes and the tab shown are remembered.
-        main = [                            # each group kept together on a line when it fits
-            [self.play_button, self.new_button, self.keep_button, pair("Preset:", self.preset)],
-            [pair("Space:", self.space), pair("Songs:", self.pool)],
-            [pair("Start:", self.start_from), self.state_pair, pair("Length:", self.length)],
-            [pair("End:", self.end), self.end_song_pair],
-        ]
-        tabs = {
-            "Pieces": [
-                [pair("Pieces:", self.pieces), self.every_pair, self.min_pair, self.max_pair, self.threshold_pair],
-                [pair("Look back:", self.look_back), pair("Look ahead:", self.look_ahead)],
-                [pair("Variety:", self.variety), seed, pair("No repeats:", self.no_repeat)],
-                [self.other_songs],
-            ],
-            "Sound": [
-                [pair("Tempo:", self.tempo), self.bpm_pair, crossfade],
-            ],
-            "Steering": [
-                [pair("Momentum:", self.momentum)],
-                [pair("Palette:", self.palette_box), pair("Size:", self.palette_size)],
-                [anchor],
-                [pair("Journey:", self.journey), waypoints],
-            ],
+        self.seed_row = _row_of(self.seed, new_seed)
+        waypoints = _row_of(self.waypoints_label, self.clear_waypoints)
+        # The strip on the left; on the right the actions and the options in groups (some nested),
+        # each a column of labelled controls, placed as newspaper columns. The splitter is remembered.
+        rows: dict[str, _Row] = {}
+        cuts = _group("Cuts", [("Pieces:", self.pieces), ("Every:", self.every), ("Min:", self.min_piece),
+                               ("Max:", self.max_piece), ("Threshold:", self.threshold)], rows)
+        jumps = _group("Jumps", [("Look back:", self.look_back), ("Look ahead:", self.look_ahead),
+                                 ("Variety:", self.variety), ("Seed:", self.seed_row),
+                                 ("No repeats:", self.no_repeat)], rows)
+        palette = _group("Palette", [("Strength:", self.palette_box), ("Size:", self.palette_size)], rows)
+        anchor = _group("Anchor", [("Strength:", self.anchor), ("To:", self.anchor_to),
+                                   ("State:", self.anchor_state)], rows)
+        self.groups = {
+            "Songs": _group("Songs", [("Space:", self.space), ("Songs:", self.pool), self.other_songs], rows),
+            "Walk": _group("Walk", [("Start:", self.start_from), ("State:", self.state_box),
+                                    ("Length:", self.length), ("Journey:", self.journey), ("Waypoints:", waypoints),
+                                    ("End:", self.end), ("Song:", self.end_song)], rows),
+            "Pieces": _group("Pieces", [("Preset:", self.preset)], rows, nested=[cuts, jumps]),
+            "Sound": _group("Sound", [("Tempo:", self.tempo), ("Beat:", self.bpm), ("Crossfade:", crossfade),
+                                      ("Groove:", self.groove)], rows),
+            "Steering": _group("Steering", [("Momentum:", self.momentum)], rows,
+                               nested=[palette, anchor]),
         }
-        self.tabs = QTabWidget()
-        for name, groups in tabs.items():
-            page = QWidget()
-            pl = QVBoxLayout(page)
-            pl.addWidget(_flow(groups))
-            pl.addStretch(1)
-            self.tabs.addTab(page, name)
-            self.tabs.setTabToolTip(self.tabs.count() - 1, TABS[name])
-        inner = QWidget()
-        cl = QVBoxLayout(inner)
-        cl.setContentsMargins(0, 0, 4, 0)
-        cl.addWidget(_flow(main))
-        cl.addWidget(self.tabs)
-        cl.addStretch(1)
-        controls = QScrollArea(widgetResizable=True, frameShape=QFrame.Shape.NoFrame)   # scrolls when short
-        controls.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        controls.setWidget(inner)
+        for name, tip in GROUP_TIPS.items():
+            self.groups[name].setToolTip(tip)
+        self.every_pair, self.min_pair, self.max_pair = rows["Every:"], rows["Min:"], rows["Max:"]
+        self.threshold_pair, self.bpm_pair = rows["Threshold:"], rows["Beat:"]
+        self.state_pair, self.end_song_pair = rows["Walk/State:"], rows["Song:"]
+        self.anchor_state_row = rows["Anchor/State:"]
+        actions = QHBoxLayout()
+        for w in (self.play_button, self.new_button, self.keep_button):
+            actions.addWidget(w)
+        actions.addStretch(1)
+        holder = QWidget()
+        columns = ColumnFlowLayout(holder, spacing=8)
+        for box in self.groups.values():
+            columns.addWidget(box)
+        scroll = QScrollArea(widgetResizable=True, frameShape=QFrame.Shape.NoFrame)   # scrolls when they do not fit
+        scroll.setWidget(holder)
+        controls = QWidget()
+        cl = QVBoxLayout(controls)
+        cl.setContentsMargins(0, 0, 0, 0)
+        cl.addLayout(actions)
+        cl.addWidget(scroll, 1)
         left = QWidget()
         ll = QVBoxLayout(left)
         ll.setContentsMargins(0, 0, 0, 0)
@@ -501,7 +523,7 @@ class WalksPanel(QWidget):
         self.splitter.addWidget(left)
         self.splitter.addWidget(controls)
         self.splitter.setChildrenCollapsible(False)
-        self.splitter.setStretchFactor(0, 3)
+        self.splitter.setStretchFactor(0, 1)
         self.splitter.setStretchFactor(1, 2)
         layout = QVBoxLayout(self)
         layout.addWidget(self.splitter, 1)
@@ -515,13 +537,12 @@ class WalksPanel(QWidget):
         self._restore()
 
         self.preset.currentIndexChanged.connect(self._on_preset)
-        self.tabs.currentChanged.connect(self._on_layout_changed)
         self.splitter.splitterMoved.connect(self._on_layout_changed)
         for w in (self.pieces, self.tempo):
             w.currentIndexChanged.connect(self._on_option)
         for w in (self.every, self.min_piece, self.max_piece, self.threshold, self.look_back, self.look_ahead,
                   self.variety, self.seed, self.no_repeat, self.bpm, self.crossfade, self.momentum, self.anchor,
-                  self.palette_box, self.palette_size):
+                  self.palette_box, self.palette_size, self.groove):
             w.valueChanged.connect(self._on_option)
         self.other_songs.toggled.connect(self._on_option)
         self.crossfade_unit.currentIndexChanged.connect(self._on_crossfade_unit)
@@ -555,7 +576,8 @@ class WalksPanel(QWidget):
             crossfade_beats=self.crossfade.value() if beats else 0.0,
             tempo=self.tempo.currentData(), beat=60.0 / self.bpm.value() if self.bpm.value() else 0.0,
             momentum=self.momentum.value() / 100.0, anchor=self.anchor.value() / 100.0,
-            palette=self.palette_box.value() / 100.0, palette_size=self.palette_size.value())
+            palette=self.palette_box.value() / 100.0, palette_size=self.palette_size.value(),
+            groove=self.groove.value() / 100.0)
 
     def set_options(self, o: WalkOptions) -> None:
         self._loading = True
@@ -577,6 +599,7 @@ class WalksPanel(QWidget):
             self.anchor.setValue(int(round(o.anchor * 100)))
             self.palette_box.setValue(int(round(o.palette * 100)))
             self.palette_size.setValue(o.palette_size)
+            self.groove.setValue(int(round(o.groove * 100)))
             beats = o.crossfade_beats > 0
             self.crossfade_unit.setCurrentIndex(1 if beats else 0)
             self._crossfade_range(beats)
@@ -613,7 +636,7 @@ class WalksPanel(QWidget):
         self.set_options(dataclasses.replace(PRESETS[name], seed=keep.seed, other_songs=keep.other_songs,
                                              tempo=keep.tempo, beat=keep.beat, momentum=keep.momentum,
                                              anchor=keep.anchor, palette=keep.palette,
-                                             palette_size=keep.palette_size))
+                                             palette_size=keep.palette_size, groove=keep.groove))
         self._on_option()
 
     def _matching_preset(self) -> str:
@@ -639,7 +662,7 @@ class WalksPanel(QWidget):
         self.state_pair.setVisible(self.start_from.currentData() == "state")
         self.end_song_pair.setVisible(self.end.currentData() == "song_end")
         self.anchor_to.setEnabled(self.anchor.value() > 0)
-        self.anchor_state.setVisible(self.anchor_to.currentData() == "state")
+        self.anchor_state_row.setVisible(self.anchor_to.currentData() == "state")
         self.anchor_state.setEnabled(self.anchor.value() > 0)
         self.seed_row.setEnabled(self.variety.value() > 1)
 
@@ -803,7 +826,7 @@ class WalksPanel(QWidget):
 
     def _on_waypoints(self) -> None:
         n = len(self.state.waypoints)
-        self.waypoints_label.setText(f"Waypoints: {n}" if n else "Waypoints: none (Ctrl+Shift+click in 3D)")
+        self.waypoints_label.setText(str(n) if n else "none")
         self.clear_waypoints.setEnabled(bool(n))
 
     def _limit(self) -> float:
@@ -1281,10 +1304,7 @@ class WalksPanel(QWidget):
     def _restore(self) -> None:
         s = QSettings()
         s.beginGroup("walks")
-        self.tabs.blockSignals(True)                  # (first: restoring the options saves them all)
-        self.tabs.setCurrentIndex(min(max(0, int(s.value("tab", 0))), self.tabs.count() - 1))
-        self.tabs.blockSignals(False)
-        if s.value("splitter") is not None:
+        if s.value("splitter") is not None:           # (first: restoring the options saves them all)
             self.splitter.restoreState(s.value("splitter"))
         values = {}
         for f in dataclasses.fields(WalkOptions):
@@ -1328,7 +1348,6 @@ class WalksPanel(QWidget):
         s.setValue("end", self.end.currentData())
         if self.end_song.currentData() is not None:
             s.setValue("end_song", self.end_song.currentData())
-        s.setValue("tab", self.tabs.currentIndex())
         s.setValue("splitter", self.splitter.saveState())
         s.endGroup()
 

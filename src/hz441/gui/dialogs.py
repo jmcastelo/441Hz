@@ -15,7 +15,7 @@ from .. import NAME
 from ..embedding.context import WINDOW, WINDOW_RANGE, context_name, fit_context, is_context
 from ..embedding.layout_quality import describe as quality_text
 from ..embedding.layouts import LAYOUTS, TSNE_DOF, TSNE_EXAGGERATION, estimate_seconds
-from ..embedding.measures import DYNAMICS, MEASURES, STANDARD_SPACES, VECTORS
+from ..embedding.measures import DYNAMICS, MEASURES, PERCUSSIVE, STANDARD_SPACES, VECTORS
 from ..embedding.model import DEFAULT_SILENCE_DB, suggest_n_states
 from ..library import ALL_MUSIC, RULE_FIELDS, RULE_OPS, Selection
 from ..project import Project
@@ -250,9 +250,12 @@ class FitDialog(QDialog):
         grid = QGridLayout(measures_box)
         grid.setContentsMargins(0, 0, 0, 0)
         register = ("register", "pitch_spread")
-        for col, (title, names_) in enumerate((("Vector measures", VECTORS + ("harmonic_change",)),
+        vectors = tuple(m for m in VECTORS if m not in PERCUSSIVE) + ("harmonic_change",)
+        for col, (title, names_) in enumerate((("Vector measures", vectors),
                                                ("Dynamics and texture (one shared weight)", DYNAMICS),
-                                               ("Register of the notes (one shared weight)", register))):
+                                               ("Register of the notes (one shared weight)", register),
+                                               ("Percussion (groove, its timbre, the rest one shared weight)",
+                                                PERCUSSIVE))):
             group = QGroupBox(title)
             v = QVBoxLayout(group)
             for m in names_:

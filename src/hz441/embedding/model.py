@@ -24,8 +24,8 @@ from sklearn.preprocessing import StandardScaler
 from ..features import pitch
 from ..features.store import FeatureStore
 from ..progress import Progress, report
-from .measures import (MEASURES, SCALARS, check, column_measures, loudness_db, measure_values,
-                       required_groups, space_matrix, space_weights)
+from .measures import (MEASURES, PERCUSSIVE_GROUPS, SCALARS, check, column_measures, loudness_db, measure_values,
+                       percussive_block, required_groups, space_matrix, space_weights)
 
 DEFAULT_SILENCE_DB = -50.0  # segments quieter than this are silence (music sits around -20 dB)
 
@@ -80,6 +80,7 @@ class Embedding:
     layouts: dict[str, np.ndarray] = field(default_factory=dict)  # name -> (N, 3) 3D layout (embedding.layouts)
     scalars: np.ndarray | None = None           # (N, len(SCALARS)) scalar measure values per segment
     tonnetz: np.ndarray | None = None           # (N, 6) pitch classes on the circles of fifths and thirds
+    percussive: np.ndarray | None = None        # (N, 23) the percussive measures (`measures.percussive_block`)
     _index: dict[int, int] = field(default_factory=dict, repr=False)
 
     def __post_init__(self):
@@ -139,7 +140,8 @@ class Embedding:
 
     # --- persistence ------------------------------------------------------------------
 
-    _OPTIONAL = ("states", "state_centers", "state_confidence", "state_transitions", "scalars", "tonnetz")
+    _OPTIONAL = ("states", "state_centers", "state_confidence", "state_transitions", "scalars", "tonnetz",
+                 "percussive")
 
     def scalar(self, name: str) -> np.ndarray:
         """Values (N,) of one scalar measure (loudness, brightness, ...) for every segment."""
@@ -254,9 +256,11 @@ def fit_model(store: FeatureStore, track_ids: Sequence[int], measures: Sequence[
 def embed_tracks(model: EmbeddingModel, store: FeatureStore, track_ids: Sequence[int], name: str,
                  silence_db: float = DEFAULT_SILENCE_DB, progress: Progress | None = None) -> Embedding:
     """Project every segment; mark silence; correlate components with the scalar measures."""
-    groups = tuple(set(required_groups(model.measures)) | {MEASURES[s].source for s in SCALARS} | {"notes"})
+    groups = tuple(set(required_groups(model.measures)) | {MEASURES[s].source for s in SCALARS} | {"notes"}
+                   | set(PERCUSSIVE_GROUPS))
     k = model.pca.n_components_
     coords, times, durations, silent, scalars, tonnetz, offsets, kept = [], [], [], [], [], [], [0], []
+    percussive = []
     # Running sums for Pearson correlations between components (k) and scalars (S), non-silent rows.
     n, sx, sxx = 0, np.zeros(k), np.zeros(k)
     sy, syy, sxy = np.zeros(len(SCALARS)), np.zeros(len(SCALARS)), np.zeros((k, len(SCALARS)))
@@ -275,6 +279,7 @@ def embed_tracks(model: EmbeddingModel, store: FeatureStore, track_ids: Sequence
             values = np.nan_to_num(np.column_stack([measure_values(feats, s)[:, 0] for s in SCALARS]))
             scalars.append(values.astype(np.float32))
             tonnetz.append(pitch.tonnetz(feats["notes"]))
+            percussive.append(np.nan_to_num(percussive_block(feats)))
             a = c[~quiet].astype(np.float64)
             y = values[~quiet].astype(np.float64)
             n += len(a)
@@ -306,6 +311,7 @@ def embed_tracks(model: EmbeddingModel, store: FeatureStore, track_ids: Sequence
         settings={"silence_db": silence_db},
         scalars=np.vstack(scalars),
         tonnetz=np.vstack(tonnetz),
+        percussive=np.vstack(percussive),
     )
 
 

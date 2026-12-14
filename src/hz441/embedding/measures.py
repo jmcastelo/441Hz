@@ -1,8 +1,8 @@
 """Measures and spaces: which aspects of the sound define "sounding similar".
 
 Every segment is described by a set of *measures* (spectral shape, harmony, pitch over octaves,
-bass, timbre, eight scalar dynamics/texture values, the register and spread of the notes, and
-harmonic change). A *space* is a PCA over any subset of measures; the columns of
+bass, timbre, eight scalar dynamics/texture values, the register and spread of the notes, harmonic
+change, and from the percussive part: the groove, its timbre, loudness, share and activity). A *space* is a PCA over any subset of measures; the columns of
 all chosen measures are simply concatenated, standardised and weighted, then projected.
 
 Weighting: measures belong to *blocks*, and every block present in a space gets the same total
@@ -58,17 +58,25 @@ _MEASURES = [
     Measure("pitch_spread", "Pitch spread (semitones)", "notes", pitch.spread, "register", True),
     # In no standard space: the harmony space already holds it (How it works §5).
     Measure("harmonic_change", "Harmonic change", "notes", pitch.harmonic_change, "harmony", True),
+    # From the harmonic–percussive separation (features v5); in no standard space at first: walks and
+    # the shadow add them to a space's coordinates (their groove share).
+    Measure("groove", "Groove (rhythm in the beat)", "groove", _same, "groove"),
+    Measure("perc_timbre", "Percussive timbre (MFCC)", "p_mfcc", lambda v: v[:, 1:], "percussive_timbre"),
+    Measure("perc_loudness", "Percussive loudness (dB)", "p_rms", _db, "percussive", True),
+    Measure("perc_share", "Percussive share", "p_share", _same, "percussive", True),
+    Measure("perc_onset", "Percussive activity", "p_onset", _same, "percussive", True),
 ]
 MEASURES: dict[str, Measure] = {m.name: m for m in _MEASURES}
 SCALARS: tuple[str, ...] = tuple(m.name for m in _MEASURES if m.scalar)
 VECTORS: tuple[str, ...] = tuple(m.name for m in _MEASURES if not m.scalar)
 DYNAMICS: tuple[str, ...] = tuple(m.name for m in _MEASURES if m.block == "dynamics")
 PITCH: tuple[str, ...] = ("pitch", "bass", "register", "pitch_spread")
+PERCUSSIVE: tuple[str, ...] = ("groove", "perc_timbre", "perc_loudness", "perc_share", "perc_onset")
 
 # Built automatically by "fit": the combined space, harmony, timbre, spectrum, pitch (notes, bass,
-# register and spread) and the dynamics block. Harmonic change joins none of them.
+# register and spread) and the dynamics block. Harmonic change and the percussive measures join none.
 STANDARD_SPACES: dict[str, tuple[str, ...]] = {
-    "all": tuple(m for m in MEASURES if m != "harmonic_change"),
+    "all": tuple(m for m in MEASURES if m != "harmonic_change" and m not in PERCUSSIVE),
     "harmony": ("harmony",),
     "timbre": ("timbre",),
     "spectrum": ("spectrum",),
@@ -109,6 +117,16 @@ def measure_values(feats: TrackFeatures, name: str) -> np.ndarray:
             kw["lag"] = max(1, int(round(getattr(feats, "beat_seconds", 0.5) * feats.frame_rate)))
         return m.transform(feats[m.source], **kw).astype(np.float32)
     return m.transform(feats[m.source]).astype(np.float32)
+
+
+def percussive_block(feats: TrackFeatures) -> np.ndarray:
+    """Per segment, the percussive measures side by side (groove 8, timbre 12, loudness, share,
+    activity: `PERCUSSIVE_COLUMNS`), raw: what walks and the shadow add to a space's coordinates."""
+    return np.hstack([measure_values(feats, m) for m in PERCUSSIVE]).astype(np.float32)
+
+
+PERCUSSIVE_GROUPS: tuple[str, ...] = tuple(MEASURES[m].source for m in PERCUSSIVE)
+PERCUSSIVE_COLUMNS = 8 + 12 + 3
 
 
 def loudness_db(feats: TrackFeatures) -> np.ndarray:

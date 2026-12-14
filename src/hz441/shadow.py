@@ -55,7 +55,7 @@ from pathlib import Path
 import numpy as np
 
 from .audition import SR, apply_pan, decode_excerpt, soft_clip
-from .matching import Corpus, pick
+from .matching import GROOVE_SHARE, Corpus, pick
 
 MIN_FILL = 0.06        # s: shorter gaps are not filled (the passage runs on)
 AHEAD = 6.0            # s of pieces decoded ahead of the live voice
@@ -85,6 +85,7 @@ class ShadowOptions:
     exclude_artist: bool = False  # leave out the playing song's artist
     crossfade: float = 0.02      # s between pieces
     crossfade_beats: float = 0.0  # if > 0: that many of the playing song's beats instead
+    groove: float = GROOVE_SHARE  # the percussive block's share in matching (the ShadowMatcher is made with it)
 
 
 PRESETS: dict[str, ShadowOptions] = {
@@ -154,12 +155,13 @@ class ShadowMatcher:
     """Plans shadows of songs within one space (an `Embedding`) and a pool of songs.
 
     `tracks` maps track ids to objects with `artist`, `title` and `path` (as `Project.tracks()`).
+    `groove`: the percussive block's share in matching (`matching.groove_coords`).
     The search indexes are built on first use and kept for the next songs.
     """
 
-    def __init__(self, emb, tracks: Mapping[int, object], pool: Iterable[int] | None = None):
+    def __init__(self, emb, tracks: Mapping[int, object], pool: Iterable[int] | None = None, groove: float = 0.0):
         self.emb = emb
-        self.corpus = Corpus(emb, pool)
+        self.corpus = Corpus(emb, pool, groove)          # with `groove`: passages also match the groove
         self.meta = [_meta(tracks[int(t)]) if int(t) in tracks else ("", f"#{t}") for t in emb.track_ids]
         self.loud = emb.scalar("loudness")
 

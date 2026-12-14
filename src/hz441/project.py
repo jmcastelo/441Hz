@@ -26,7 +26,8 @@ from .embedding.context import WINDOW as CONTEXT_WINDOW
 from .embedding.context import fit_context, is_context, states_signature
 from .embedding.layout_quality import measure_layouts
 from .embedding.layouts import fit_layouts, ordered
-from .embedding.measures import MEASURES, SCALARS, STANDARD_SPACES, check, measure_values
+from .embedding.measures import (MEASURES, PERCUSSIVE_GROUPS, SCALARS, STANDARD_SPACES, check, measure_values,
+                                 percussive_block)
 from .embedding.model import (DEFAULT_SILENCE_DB, Embedding, embed_tracks, embedding_dir, fit_model, fit_states,
                               load_model, save_model, write_info)
 from .analysis.profiles import Profiles, ProfileStore
@@ -435,24 +436,29 @@ class Project:
 
     def load_embedding(self, name: str = "all", sel: int = ALL_MUSIC) -> Embedding:
         """A saved space. Values it was fitted without (scalar measures added since, as harmonic change
-        in M20, or the Tonnetz) are read from the feature cache and saved with the space, once."""
+        in M20, the Tonnetz, the percussive block) are read from the feature cache and saved with the
+        space, once."""
         emb = Embedding.load(self.space_dir(sel) / f"{name}.npz")
         have = 0 if emb.scalars is None else emb.scalars.shape[1]
-        if have < len(SCALARS) or emb.tonnetz is None:
+        if have < len(SCALARS) or emb.tonnetz is None or emb.percussive is None:
             missing = SCALARS[have:]
-            groups = tuple({MEASURES[s].source for s in missing} | {"notes"})
-            new, tonnetz = [], []
+            groups = tuple({MEASURES[s].source for s in missing} | {"notes"} | set(PERCUSSIVE_GROUPS))
+            new, tonnetz, percussive = [], [], []
             for t in emb.track_ids:
                 feats = self.store.load(int(t), groups)
                 if missing:
                     new.append(np.column_stack([measure_values(feats, s)[:, 0] for s in missing]))
                 tonnetz.append(pitch_tonnetz(feats["notes"]))
+                if emb.percussive is None:
+                    percussive.append(np.nan_to_num(percussive_block(feats)))
             if missing:
                 new = np.vstack(new).astype(np.float32)
                 emb.scalars = new if emb.scalars is None else np.hstack([emb.scalars, new])
                 emb.scalar_corr = np.hstack([emb.scalar_corr[:, :have], _correlations(emb.coords, new, emb.silent)])
             if emb.tonnetz is None:
                 emb.tonnetz = np.vstack(tonnetz).astype(np.float32)
+            if emb.percussive is None:
+                emb.percussive = np.vstack(percussive).astype(np.float32)
             emb.save(self.space_dir(sel) / f"{name}.npz")   # once: the next load reads them from the space
         return emb
 
