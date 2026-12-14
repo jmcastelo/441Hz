@@ -85,6 +85,11 @@ repeat come back to the same region; a song that changes character moves elsewhe
 default). Every non-silent segment belongs to one state, so a song becomes a sequence of states,
 and songs can be compared by the states they use.
 
+**Context space.** A space built from another space's states: each moment described by which
+states sound around it (8 beats either side by default), so its place says what *passage* it is
+in. Paths become smooth, and choruses of different songs meet. See
+[Context spaces](#context-spaces).
+
 **Silence.** Segments quieter than −50 dB (adjustable per space). They are left out of fitting,
 states and similarity searches, and drawn in grey.
 
@@ -929,6 +934,7 @@ board and a walk never play together, and Space pauses whichever plays.
 | Option | What it does |
 |---|---|
 | Space | Its name; an existing name refits that space. |
+| Kind | **Sound**: a space of the measures you tick (below). **Context**: a [context space](#context-spaces) of another space; then *States of* and *Window* replace *Measures* and *Silence below*. |
 | Measures | Which aspects of the sound count. Vector measures: spectral shape, harmony, pitch, bass, timbre. Dynamics and texture: the eight single measures (one shared weight). Register of the notes: register and pitch spread (one shared weight). |
 | Components | How many components to keep (default 16). More keeps finer detail; the 3D view shows three at a time anyway. |
 | State model | **k-means**: fast. **Gaussian mixture**: softer, and gives each moment a confidence. **Hidden Markov model**: like the Gaussian mixture, but a moment tends to stay in the same state as the previous one, so state timelines are smoother and less flickery. |
@@ -946,6 +952,29 @@ timelines).
 fitted are marked, with their measures in the tooltip) without refitting it, so its components,
 states and other layouts stay as they are; **Delete current space** removes one (the selection's automatic spaces come back on the next
 update).
+
+### Context spaces
+
+A context space describes each moment by **the states around it**: the share of each sound state of
+another space (*States of*, e.g. *all*) among the beats within the **window** (default 8 beats
+either side, 2–32). Two moments are then close when they sit in similar passages, even if they
+sound different themselves. In the 3D view:
+
+- **paths are smooth**: a song moves slowly, region by region, instead of jumping beat by beat;
+- **passages meet across songs**: a verse of one song lies near verses of others that use the
+  same states;
+- with a **layout** (densMAP or UMAP) each section becomes a place, and a song alternating verse and
+  chorus jumps between two places: its structure at a glance. Its first three components hold
+  little of its variation, so a layout shows it better than PC1–3.
+
+A short window (4) keeps more of each beat's own sound; a long one (16 and more) makes every passage
+its own strand, and songs drift apart. Its states are *kinds of passage*; its components are named
+by their strongest states ("states 12, 40"). Fit one with **Spaces → Fit a space…**, kind
+**Context**: its name follows the source and window ("all context ±8") until you type another.
+
+A context space has no per-frame values: Timelines and Meters show its components per beat. When its
+source space is refitted (new states), the context space is out of date and **Update library**
+refits it right after its source; if the source is deleted it stays as it is.
 
 ## Keeping the library up to date
 
@@ -988,6 +1017,8 @@ files** tries the files that could not be decoded again.
 
 ## Things to try
 
+- Fit a **context space** of *all* (Spaces → Fit a space…, kind *Context*) with a densMAP layout,
+  and play a song with a clear verse–chorus form: watch it jump between its sections' places.
 - Check every song of one album and colour by **Track**: do the songs share a region, or does
   each have its own?
 - Play a song with **Similar sounds** on, and the cloud restricted to one artist.

@@ -22,6 +22,8 @@ from pathlib import Path
 import numpy as np
 
 from .config import FeatureConfig, default_data_dir
+from .embedding.context import WINDOW as CONTEXT_WINDOW
+from .embedding.context import fit_context, is_context, states_signature
 from .embedding.layout_quality import measure_layouts
 from .embedding.layouts import fit_layouts, ordered
 from .embedding.measures import MEASURES, SCALARS, STANDARD_SPACES, check, measure_values
@@ -43,6 +45,13 @@ MIN_STATES = 8
 SEGMENTS_PER_STATE = 50     # automatic fits: at most one state per this many non-silent segments
 FIT_SETTINGS = ("n_components", "n_states", "state_model", "layouts", "tsne_exaggeration", "tsne_dof", "silence_db",
                 "per_track", "p_stay", "cap_states")
+CONTEXT_SETTINGS = ("source", "window", "n_components", "n_states", "state_model", "layouts", "tsne_exaggeration",
+                    "tsne_dof", "p_stay", "cap_states")
+
+
+def _source(info: dict) -> str | None:
+    """The source space of a context space's description, else None."""
+    return info["context"].get("source") if is_context(info) else None
 
 
 def _upgrade_info(info: dict) -> dict:
@@ -194,16 +203,9 @@ class Project:
         progress = _prefixed(progress, f"[{name}] ")
         model, emb = self.preview_space(measures, n_components=n_components, silence_db=silence_db,
                                         per_track=per_track, sel=sel, name=name, progress=progress)
-        used_states = n_states
-        if cap_states and n_states > 0:
-            audible = int((~emb.silent).sum())
-            used_states = int(min(n_states, max(MIN_STATES, audible // SEGMENTS_PER_STATE)))
-        if used_states > 0:
-            fit_states(emb, n_states=used_states, method=state_model, p_stay=p_stay, progress=progress)
         layouts = ordered(layouts)
-        fit_layouts(emb, layouts, tsne_exaggeration=tsne_exaggeration, tsne_dof=tsne_dof, progress=progress)
-        report(progress, "Measuring the layouts", 0, 0)
-        measured = measure_layouts(emb)
+        measured = self._states_and_layouts(emb, n_states, state_model, p_stay, cap_states, layouts,
+                                            tsne_exaggeration, tsne_dof, progress)
         out = self.space_dir(sel)
         emb.save(out / f"{name}.npz")
         save_model(model, out / f"{name}.model.pkl")
@@ -218,12 +220,78 @@ class Project:
             "silent_segments": int(emb.silent.sum()),
             "n_components": int(emb.coords.shape[1]),
             "n_states_used": int(emb.n_states),
+            "states_signature": states_signature(emb),
             "explained_variance_ratio": [round(float(v), 4) for v in emb.explained_variance_ratio],
             "components": [emb.component_label(k) for k in range(emb.coords.shape[1])],
             "layouts": measured,
             "settings": {"n_components": n_components, "n_states": n_states, "state_model": state_model,
                          "layouts": layouts, "tsne_exaggeration": tsne_exaggeration, "tsne_dof": tsne_dof,
                          "silence_db": silence_db, "per_track": per_track, "p_stay": p_stay,
+                         "cap_states": cap_states},
+        })
+        return emb
+
+    @staticmethod
+    def _states_and_layouts(emb: Embedding, n_states: int, state_model: str, p_stay: float, cap_states: bool,
+                            layouts: Sequence[str], tsne_exaggeration: float, tsne_dof: float,
+                            progress: Progress | None) -> dict:
+        """States (capped for small selections if asked) and layouts of a new space; their measures."""
+        used_states = n_states
+        if cap_states and n_states > 0:
+            audible = int((~emb.silent).sum())
+            used_states = int(min(n_states, max(MIN_STATES, audible // SEGMENTS_PER_STATE)))
+        if used_states > 0:
+            fit_states(emb, n_states=used_states, method=state_model, p_stay=p_stay, progress=progress)
+        fit_layouts(emb, layouts, tsne_exaggeration=tsne_exaggeration, tsne_dof=tsne_dof, progress=progress)
+        report(progress, "Measuring the layouts", 0, 0)
+        return measure_layouts(emb)
+
+    def fit_context_space(self, name: str, source: str, window: int = CONTEXT_WINDOW, n_components: int = 16,
+                          n_states: int = 64, state_model: str = "kmeans", layouts: Sequence[str] = (),
+                          tsne_exaggeration: float = 1.0, tsne_dof: float = 1.0, p_stay: float = 0.9,
+                          cap_states: bool = False, sel: int = ALL_MUSIC,
+                          progress: Progress | None = None) -> Embedding:
+        """Fit a context space of a saved space with states (`embedding.context`): its own states (kinds
+        of passage) and layouts, saved like any space but without a model."""
+        if not name.strip():
+            raise ValueError("a context space needs a name")
+        if name == source:
+            raise ValueError("a context space cannot replace its source")
+        src = self.load_embedding(source, sel)
+        if src.states is None:
+            raise ValueError(f"space '{source}' has no states")
+        src_info = self.space_info(source, sel)
+        if src_info and "states_signature" not in src_info:     # fitted before context spaces existed
+            src_info["states_signature"] = states_signature(src)
+            write_info(self.space_dir(sel) / f"{source}.json", src_info)
+        progress = _prefixed(progress, f"[{name}] ")
+        report(progress, "Context of each segment", 0, 0)
+        emb = fit_context(src, window=window, n_components=n_components, name=name)
+        layouts = ordered(layouts)
+        measured = self._states_and_layouts(emb, n_states, state_model, p_stay, cap_states, layouts,
+                                            tsne_exaggeration, tsne_dof, progress)
+        out = self.space_dir(sel)
+        emb.save(out / f"{name}.npz")
+        (out / f"{name}.model.pkl").unlink(missing_ok=True)      # a sound space of that name, replaced
+        context = emb.settings["context"]
+        write_info(out / f"{name}.json", {
+            "name": name,
+            "selection": int(sel),
+            "measures": ["context"],
+            "standard": False,
+            "context": {k: context[k] for k in ("source", "window", "states", "states_signature")},
+            "tracks": len(emb.track_ids),
+            "tracks_signature": _signature(emb.track_ids),
+            "segments": emb.n_segments,
+            "silent_segments": int(emb.silent.sum()),
+            "n_components": int(emb.coords.shape[1]),
+            "n_states_used": int(emb.n_states),
+            "explained_variance_ratio": [round(float(v), 4) for v in emb.explained_variance_ratio],
+            "components": [emb.component_label(k) for k in range(emb.coords.shape[1])],
+            "layouts": measured,
+            "settings": {"source": source, "window": int(context["window"]), "n_components": n_components,
+                         "n_states": n_states, "state_model": state_model, "layouts": layouts,
+                         "tsne_exaggeration": tsne_exaggeration, "tsne_dof": tsne_dof, "p_stay": p_stay,
                          "cap_states": cap_states},
         })
         return emb
@@ -268,14 +336,20 @@ class Project:
         return ["all"] if s is not None and s.standard == "all" else list(STANDARD_SPACES)
 
     def spaces_to_fit(self, sel: int = ALL_MUSIC, force: bool = False) -> list[str]:
-        """Missing standard spaces and out-of-date spaces of a selection, 'all' first."""
+        """Missing standard spaces and out-of-date spaces of a selection, 'all' first, and context spaces
+        after every sound space (their sources are refitted first). A context space whose source is
+        gone, or has no states, is left as it is."""
         if not self.selection_ids(sel):
             return []
         existing = set(self.embeddings(sel))
+        infos = {n: self.space_info(n, sel) for n in existing}
         todo = [n for n in self.standard_spaces(sel) if n not in existing]
         todo += [n for n in self.embeddings(sel) if force or n in self.stale_spaces(sel)]
-        todo = list(dict.fromkeys(todo))
-        return sorted(todo, key=lambda n: n != "all")
+        # A context space whose source is due is due too.
+        due = set(todo)
+        todo += [n for n in self.embeddings(sel) if _source(infos[n]) in due]
+        todo = [n for n in dict.fromkeys(todo) if not is_context(infos.get(n, {})) or _source(infos[n]) in existing]
+        return sorted(todo, key=lambda n: (is_context(infos.get(n, {})), n != "all"))
 
     def update_spaces(self, progress: Progress | None = None, force: bool = False, sel: int | None = None,
                       only: Sequence[str] | None = None) -> list[str]:
@@ -292,6 +366,12 @@ class Project:
                 if only is not None and name not in only:
                     continue
                 info = self.space_info(name, selection.id)
+                if is_context(info):
+                    settings = {k: v for k, v in info.get("settings", {}).items() if k in CONTEXT_SETTINGS}
+                    self.fit_context_space(name, sel=selection.id,
+                                           progress=_prefixed(progress, f"{selection.name}: "), **settings)
+                    done.append(f"{selection.name}/{name}")
+                    continue
                 measures = info.get("measures") or STANDARD_SPACES[name]
                 settings = {k: v for k, v in info.get("settings", {}).items() if k in FIT_SETTINGS}
                 if not info:              # a new standard space: states scaled to the selection's size
@@ -324,9 +404,19 @@ class Project:
         return _upgrade_info(json.loads(path.read_text())) if path.exists() else {}
 
     def stale_spaces(self, sel: int = ALL_MUSIC) -> list[str]:
-        """Spaces fitted on a different set of songs than the selection's analysed songs now."""
+        """Spaces fitted on a different set of songs than the selection's analysed songs now, and
+        context spaces whose source's states have changed since (its source refitted)."""
         sig = _signature(self.selection_ids(sel))
-        return [n for n in self.embeddings(sel) if self.space_info(n, sel).get("tracks_signature") != sig]
+        names = self.embeddings(sel)
+        infos = {n: self.space_info(n, sel) for n in names}
+        stale = [n for n in names if infos[n].get("tracks_signature") != sig]
+        for n in names:
+            src = _source(infos[n])
+            if n in stale or src is None or src not in infos:
+                continue
+            if infos[n]["context"].get("states_signature") != infos[src].get("states_signature"):
+                stale.append(n)
+        return stale
 
     def delete_space(self, name: str, sel: int = ALL_MUSIC) -> None:
         d = self.space_dir(sel)
@@ -343,7 +433,12 @@ class Project:
         return emb
 
     def load_model(self, name: str = "all", sel: int = ALL_MUSIC):
-        return load_model(self.space_dir(sel) / f"{name}.model.pkl")
+        """A space's fitted model; None for a context space, which has none (nothing places a new
+        song's frames in it)."""
+        path = self.space_dir(sel) / f"{name}.model.pkl"
+        if not path.exists() and is_context(self.space_info(name, sel)):
+            return None
+        return load_model(path)
 
     def status(self) -> dict:
         s = self.library.stats(self.cfg.key)

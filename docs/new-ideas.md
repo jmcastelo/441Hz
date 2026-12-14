@@ -41,7 +41,7 @@ Each proposal below was checked against the code as of 2026-12-14. Each section 
 | 8.2 | Trajectory tubes | No | Confidence colouring exists; wide translucent tubes would hide the cloud and cost a lot to draw |
 | 9.2 | UMAP started from PCA (+ densMAP) | **Built** (M17) | densMAP keeps distances far better (ρ far 0.26 → 0.54 on 2 000 songs); PCA start; no dependency |
 | 9.3 | Distortion measures of a layout | **Built** (M17) | Says how far each view can be trusted, and picks between layouts on the real library |
-| 10.2 | Context space (states around each beat) | **Do** (planned, M19) | Spike: paths 6 times smoother; hard state shares beat soft shares and a moving mean of the sound; ±8 beats |
+| 10.2 | Context space (states around each beat) | **Built** (M19) | Spike: paths 6 times smoother; hard state shares beat soft shares and a moving mean of the sound; ±8 beats |
 | 10.2 | Transition layout (which states follow which) | **No** (tested) | Spike: transitions mostly go to states that sound alike (ρ 0.66–0.78), the graph is dense and has no 3D shape; the state links already draw it |
 | 9.4 | Two-level layout (MDS of state centres + offsets) | **No** (tested) | Spike: 64 blobs (the State map again); distances below densMAP's; centres fit 3D poorly (stress 0.18) |
 | 10.2 | Probability space (state posteriors) | Later | Shows the vocabulary's ambiguity; the full posteriors must be saved first |
@@ -347,6 +347,8 @@ Each representation can be built as a new `Embedding` whose rows are the same be
 >
 > - **Context: do, as designed.** Hard state shares, square-rooted (Hellinger), are the best of the three: windows meet across songs where songs use the same states. A moving mean of the sound gives each song its own average and isolates it; soft shares lie between. ±4 to ±8 beats keeps songs mixed; from ±16 each passage becomes its own strand. Paths are 6 times smoother than in the sound space, and in its PCA a song wanders from region to region. In UMAP and densMAP its passages become separate places and a song jumps between them, so a song that alternates two sections jumps back and forth: the structure, drawn as jumps. Its first three components carry only 13–17 % of the variance (64 sparse shares), so layouts matter more here than in a sound space. Computing it takes a fraction of a second.
 > - **Transitions: no.** On the k-means states 74 % of runs last one beat, and the transition counts follow sound similarity (Spearman ρ 0.78 with the closeness of state centres; 0.55 counting only runs of 2 beats or more, and too few transitions left beyond). With sticky HMM states (p_stay 0.9, fitted in 29 s) ρ is 0.66, still 46 successors per state of 64. A spectral layout of the transition graph puts 12 % of transitions among a state's 3 nearest, a PCA of the state centres 10 %, the full sound space 11 %: its eigenvalues decay slowly, so the graph has no 3D shape. "Tends to follow" is here mostly "sounds alike", and the 3D view's state links already draw the transitions on the State map.
+>
+> **Built (M19, gui-plan.md; How it works §11, Context spaces)**: context spaces as designed (hard shares, ±8 by default, 2–32), fitted from the Fit dialog's *Context* kind, with their own states and layouts, refitted after their source when its states change.
 
 ---
 

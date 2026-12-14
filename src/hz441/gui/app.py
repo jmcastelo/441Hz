@@ -381,10 +381,11 @@ class MainWindow(QMainWindow):
         if not dialog.exec():
             return
         spec = dialog.spec()
-        name = spec.pop("name")
+        name, kind = spec.pop("name"), spec.pop("kind")
 
         def job(project, progress):
-            project.fit(name, sel=sel, progress=progress, **spec)
+            fit = project.fit_context_space if kind == "context" else project.fit
+            fit(name, sel=sel, progress=progress, **spec)
             return name
 
         def done(fitted):

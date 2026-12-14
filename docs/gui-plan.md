@@ -1459,7 +1459,7 @@ beside the space's 144 MB); memory the same when loaded.
   keys; `fit` and `compute_layouts` keeping components, states and other layouts and the space's
   dof; the view's layout axes, preset and following; both dialogs.
 
-### M19 – Context spaces: beats placed by the states around them (planned)
+### M19 – Context spaces: beats placed by the states around them (done)
 new-ideas.md §10: every beat described by **the share of each sound state among the beats around
 it**, a new space of the same beats. A beat's place then says what passage it is in, not only how
 it sounds: paths become smooth and structural, a verse staying in one region and a chorus moving to
@@ -1550,6 +1550,36 @@ new-ideas.md §10 marked built.
 **Costs**: computing a context: under a second, also on *All music* (1.1 million beats: shares
 0.5 s, PCA on 200 000 of them 0.1 s); the space then as any (states, layouts). Disk as a space without a model:
 the coordinates (64 MB per million beats at 16 components) plus layouts.
+
+**As built.**
+- `embedding/context.py` (no Qt): `state_shares` (prefix sums per song; rows without an audible
+  segment flagged), `fit_context` (PCA on up to 200 000 audible segments; a window clipped to 2–32;
+  rows without context at the centre; scalar correlations from the source's scalars; component
+  labels by strongest states, kept in `settings["context"]["components"]`, which
+  `Embedding.component_label` uses), `states_signature`, `context_name`, `is_context`.
+- `project.py`: `fit_context_space` (states and layouts through `_states_and_layouts`, shared with
+  `fit`; no `.model.pkl`, a stale one of the same name removed; the description's `context` and
+  `settings` with `source` and `window`); every sound space's description now records
+  `states_signature` (a source fitted before M19 gets it when a context space is first fitted on
+  it); `stale_spaces` compares it; `spaces_to_fit` adds the context spaces of a space due, puts
+  context spaces last and leaves out those without a source; `update_spaces` refits them with
+  `CONTEXT_SETTINGS`; `load_model` returns None for a context space.
+- GUI: the Fit dialog's *Kind* (Sound / Context), *States of* and *Window* rows (shown by kind with
+  `QFormLayout.setRowVisible`), the name following source and window until another is typed,
+  *Suggest…* building an unsaved context in the background; the app fits either kind. Checked
+  against a context space: the Components panel (its measure "States around each beat"),
+  Timelines (components and speed per beat when the space has no model), Meters (no per-frame
+  components, as for a space without a model before), state names (from the scalars, as without
+  a model), the shadow and walks (coordinates only: unchanged).
+- Measured with the built code on *Lemon Twigs*: context 0.1 s, 64 states 0.3 s, densMAP 20 s;
+  PC1–3 17 % of the variance (16 components: 50 %); neighbours kept by PC1–3 20 %, by densMAP 39 %.
+  On *All music* (1.1 million beats): context 1.0 s, 64 states 6.5 s, the same shares of variance.
+- Tests: shares on a hand-made song (window edges at song ends, durations, a silent beat, a window
+  of silence, window 0), the context space aligned and labelled, the window clipped; fitting,
+  reloading, no model, out of date after its source is refitted and refitted after it, a deleted
+  source skipped, its source's name refused; the dialog's two kinds, name following, a typed
+  name kept; a context space in the main window with a layout and its measures; Timelines per
+  beat.
 
 ## Open
 

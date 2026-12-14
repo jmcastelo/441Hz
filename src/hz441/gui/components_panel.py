@@ -27,6 +27,10 @@ MEASURE_COLORS = {
 }
 
 
+def _measure_label(m: str) -> str:
+    return MEASURES[m].label if m in MEASURES else "States around each beat" if m == "context" else m
+
+
 class ComponentsPanel(QWidget):
     def __init__(self, state: AppState, parent=None):
         super().__init__(parent)
@@ -91,7 +95,7 @@ class ComponentsPanel(QWidget):
             self.bars.addItem(item)
             bottom += share
         self.legend.setText("  ".join(
-            f'<span style="color:{MEASURE_COLORS.get(m, "#888")}">■</span>&nbsp;{MEASURES[m].label}'
+            f'<span style="color:{MEASURE_COLORS.get(m, "#888")}">■</span>&nbsp;{_measure_label(m)}'
             for m in emb.measures))
         self.bars.setYRange(0, 1.05)
         ticks = [[(i + 1, str(i + 1)) for i in range(k)]]
@@ -122,7 +126,7 @@ class ComponentsPanel(QWidget):
                  "Made of:"]
         for i in np.argsort(-emb.composition[k])[:4]:
             if emb.composition[k, i] >= 0.02:
-                lines.append(f"  {MEASURES[emb.measures[i]].label}: {emb.composition[k, i]:.0%}")
+                lines.append(f"  {_measure_label(emb.measures[i])}: {emb.composition[k, i]:.0%}")
         corr = emb.scalar_corr[k]
         strong = [j for j in np.argsort(-np.abs(corr)) if abs(corr[j]) >= 0.3][:3]
         if strong:

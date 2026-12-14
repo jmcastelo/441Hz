@@ -423,6 +423,46 @@ p_stay gives longer, steadier states.
 
 Transition probabilities between different states are then counted from the decoded timelines.
 
+### Context spaces
+
+`embedding/context.py`. A space of the same segments as another space with states (its *source*),
+in the same order, so it mixes with it on the display axes. Each segment is described by **the
+share of each of the source's states among the audible segments within ±w segments of it** in the
+same song (w = 8 by default, 2–32), each weighted by its duration, square-rooted (so Euclidean
+distance is the Hellinger distance between two shares, as for song summaries, §15), then reduced
+by a **PCA** to 16 components (fitted on up to 200 000 audible segments). A segment whose window
+holds no audible segment sits at the centre; silent segments keep the source's silence flag, and
+get the context of the audible segments around them.
+
+A segment's place then says **what passage it is in**, not only how it sounds: paths are smooth
+(the step from one beat to the next is about a sixth of the sound space's), a song wanders from
+region to region, and passages that use the same states meet across songs. Its own states, fitted
+as for any space, are *kinds of passage*. Components are labelled by their strongest states
+("states 12, 40").
+
+Measured on 96 songs (40 099 segments; "all" space, 64 k-means states), with the 10 nearest
+neighbours of 2 000 segments, leaving out those of the same song within ±16 segments:
+
+| ±8 segments unless said | Neighbours from the same song | Step (median, over the median distance) |
+|---|---|---|
+| The sound space itself | 33 % | 0.52 |
+| Context, ±4 | 32 % | 0.15 |
+| **Context** | **48 %** | **0.09** |
+| Context, ±16 | 60 % | 0.05 |
+| Soft state shares (Gaussian on the distance to each centre) | 60–64 % | 0.07 |
+| Moving mean of the sound coordinates | 80 % | 0.07 |
+
+A moving mean of the sound gives each song its own average and isolates it; hard shares let windows
+meet wherever songs use the same states. With 64 sparse shares the first three components carry
+little of the variance, so a 3D layout (§10) shows a context space better than its PCA: sections
+become places, and a song alternating two sections jumps between two places.
+
+A context space has **no model**: nothing places a new song's frames in it, so per-frame views
+(the Meters' components, Timelines per frame) use its values per beat. Its description records its
+source, window and a **signature of the source's states**; when the source is refitted the
+signature no longer matches, and *Update library* refits the context space after its source.
+Computing it takes under a second, also for a million segments.
+
 ## 12. Inside one song
 
 `analysis/similarity.py`, shown in the Song panel.

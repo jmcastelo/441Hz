@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, 
                                QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
 from .. import NAME
+from ..embedding.context import WINDOW, WINDOW_RANGE, context_name, fit_context, is_context
 from ..embedding.layout_quality import describe as quality_text
 from ..embedding.layouts import LAYOUTS, TSNE_DOF, TSNE_EXAGGERATION, estimate_seconds
 from ..embedding.measures import DYNAMICS, MEASURES, SCALARS, STANDARD_SPACES, VECTORS
@@ -227,6 +228,22 @@ class FitDialog(QDialog):
         names = list(dict.fromkeys(list(STANDARD_SPACES) + project.embeddings(sel)))
         self.name.addItems(names)
         self.name.setToolTip("Pick an existing space to refit it, or type a new name")
+        self.kind = QComboBox()
+        self.kind.addItem("Sound: the measures of each beat", "sound")
+        self.kind.addItem("Context: the states around each beat", "context")
+        self.kind.setToolTip("Sound: a space of the chosen measures. Context: each beat described by the share of "
+                             "each state of another space among the beats around it, so its place says what "
+                             "passage it is in: smooth paths, sections as places.")
+        self.source = QComboBox()
+        self.source.setToolTip("The space whose states describe each beat's surroundings")
+        for n in project.embeddings(sel):
+            if project.space_info(n, sel).get("n_states_used", 1):
+                self.source.addItem(n)
+        self.window = QSpinBox(minimum=WINDOW_RANGE[0], maximum=WINDOW_RANGE[1], value=WINDOW,
+                               suffix=" beats each side")
+        self.window.setToolTip("How far around each beat its context reaches. 4–8: passages, songs still mixed; "
+                               "16 and more: each passage its own strand.")
+        self._auto_name = ""
 
         self.checks: dict[str, QCheckBox] = {}
         measures_box = QWidget()
@@ -274,8 +291,13 @@ class FitDialog(QDialog):
                                 "fit, the states and passage search. Music typically sits around -20 dB.")
 
         form = QFormLayout()
+        self.form = form
         form.addRow("Space", self.name)
+        form.addRow("Kind", self.kind)
+        self.measures_box = measures_box
         form.addRow("Measures", measures_box)
+        form.addRow("States of", self.source)
+        form.addRow("Window", self.window)
         form.addRow("Components", self.components)
         form.addRow("State model", self.state_model)
         form.addRow("Number of states", states_row)
@@ -292,8 +314,41 @@ class FitDialog(QDialog):
         layout.addWidget(box)
 
         self.name.currentTextChanged.connect(self._load)
+        self.kind.currentIndexChanged.connect(self._kind_changed)
+        self.source.currentTextChanged.connect(self._suggest_name)
+        self.window.valueChanged.connect(self._suggest_name)
         self.name.setCurrentText(name)
         self._load(name)
+        self._show_kind()
+
+    def is_context(self) -> bool:
+        return self.kind.currentData() == "context"
+
+    def _show_kind(self) -> None:
+        context = self.is_context()
+        for widget in (self.measures_box, self.silence):
+            self.form.setRowVisible(widget, not context)
+        for widget in (self.source, self.window):
+            self.form.setRowVisible(widget, context)
+
+    def _kind_changed(self, _i: int) -> None:
+        self._show_kind()
+        if self.is_context():
+            self._suggest_name()
+
+    def _suggest_name(self, *_) -> None:
+        """A context space's name follows its source and window until the user types another."""
+        if not self.is_context() or not self.source.currentText():
+            return
+        current = self.name.currentText().strip()
+        info = self.project.space_info(current, self.sel)
+        typed = current not in self.project.embeddings(self.sel) and current not in STANDARD_SPACES
+        if current and current != self._auto_name and (is_context(info) or typed):
+            return
+        self._auto_name = context_name(self.source.currentText(), self.window.value())
+        self.name.blockSignals(True)
+        self.name.setCurrentText(self._auto_name)
+        self.name.blockSignals(False)
 
     def _load(self, name: str) -> None:
         """Fill the form from a saved space, or from the standard definition."""
@@ -302,10 +357,17 @@ class FitDialog(QDialog):
         info = self.project.space_info(name, self.sel)
         self.layouts.set_size(_space_size(self.project, name, self.sel))
         self.layouts.set_measures(info.get("layouts", {}))
+        settings = info.get("settings", {})
+        if is_context(info):
+            self.kind.setCurrentIndex(1)
+            self.source.setCurrentText(settings.get("source", info["context"].get("source", "")))
+            self.window.setValue(settings.get("window", WINDOW))
+            self._auto_name = name if name == context_name(self.source.currentText(), self.window.value()) else ""
+        elif info or name in STANDARD_SPACES:
+            self.kind.setCurrentIndex(0)
         measures = info.get("measures") or STANDARD_SPACES.get(name)
         if measures is None:
             return  # a new name: keep whatever is ticked
-        settings = info.get("settings", {})
         for m, cb in self.checks.items():
             cb.setChecked(m in measures)
         self.components.setValue(settings.get("n_components", 16))
@@ -324,14 +386,24 @@ class FitDialog(QDialog):
             return False
         info = self.project.space_info(spec["name"], self.sel)
         settings = info.get("settings", {})
+        if spec["kind"] == "context":
+            return (is_context(info) and settings.get("source") == spec["source"]
+                    and settings.get("window") == spec["window"]
+                    and settings.get("n_components", 16) == spec["n_components"]
+                    and spec["name"] not in self.project.stale_spaces(self.sel))
+        if is_context(info):
+            return False
         return (sorted(info.get("measures") or []) == sorted(spec["measures"])
                 and settings.get("n_components", 16) == spec["n_components"]
                 and settings.get("silence_db", DEFAULT_SILENCE_DB) == spec["silence_db"])
 
     def _suggest(self) -> None:
         spec = self.spec()
-        if not spec["measures"]:
+        if spec["kind"] == "sound" and not spec["measures"]:
             QMessageBox.warning(self, "Fit a space", "Tick at least one measure.")
+            return
+        if spec["kind"] == "context" and not spec["source"]:
+            QMessageBox.warning(self, "Fit a space", "No space with states to take the context from.")
             return
         name, sel = spec["name"] or "new space", self.sel
         saved = self._saved_matches(spec)
@@ -341,6 +413,9 @@ class FitDialog(QDialog):
         def job(project, progress):
             if saved:
                 emb = project.load_embedding(name, sel)
+            elif spec["kind"] == "context":
+                emb = fit_context(project.load_embedding(spec["source"], sel), spec["window"], spec["n_components"],
+                                  name=name)
             else:
                 _, emb = project.preview_space(spec["measures"], n_components=spec["n_components"],
                                                silence_db=spec["silence_db"], sel=sel, name=name,
@@ -381,16 +456,39 @@ class FitDialog(QDialog):
         self.runner.submit(title, job, done)
 
     def _accept(self) -> None:
-        if not self.spec()["measures"]:
+        spec = self.spec()
+        if spec["kind"] == "sound" and not spec["measures"]:
             QMessageBox.warning(self, "Fit a space", "Tick at least one measure.")
             return
-        if not self.spec()["name"].strip():
+        if spec["kind"] == "context" and not spec["source"]:
+            QMessageBox.warning(self, "Fit a space", "No space with states to take the context from.")
+            return
+        if spec["kind"] == "context" and spec["name"] == spec["source"]:
+            QMessageBox.warning(self, "Fit a space", "A context space needs a name of its own.")
+            return
+        if not spec["name"].strip():
             QMessageBox.warning(self, "Fit a space", "Give the space a name.")
             return
         self.accept()
 
     def spec(self) -> dict:
+        """The settings for `Project.fit` (kind 'sound') or `Project.fit_context_space` ('context')."""
+        if self.is_context():
+            return {
+                "kind": "context",
+                "name": self.name.currentText().strip(),
+                "source": self.source.currentText(),
+                "window": self.window.value(),
+                "n_components": self.components.value(),
+                "n_states": self.n_states.value(),
+                "state_model": self.state_model.currentData(),
+                "p_stay": self.p_stay.value(),
+                "layouts": self.layouts.names(),
+                "tsne_exaggeration": self.layouts.exaggeration.value(),
+                "tsne_dof": self.layouts.dof.value(),
+            }
         return {
+            "kind": "sound",
             "name": self.name.currentText().strip(),
             "measures": [m for m, cb in self.checks.items() if cb.isChecked()],
             "n_components": self.components.value(),

@@ -74,11 +74,12 @@ class SongContext:
         return float(np.median(self.emb.durations[self.rows]))
 
     def coords(self, space: str, per_frame: bool) -> tuple[np.ndarray, np.ndarray]:
-        """(times, coordinates) of the song in a space."""
+        """(times, coordinates) of the song in a space; per beat for a space without a model (a
+        context space: its coordinates come from the states around each beat, not from frames)."""
         key = (space, per_frame)
         if key not in self._cache:
-            if per_frame:
-                model = self.model(space)
+            model = self.model(space) if per_frame else None
+            if model is not None:
                 x = np.nan_to_num(space_matrix(self.frames, model.measures))
                 self._cache[key] = (self.frames.times, model.transform(x))
             else:
@@ -163,6 +164,7 @@ def song_series(key: str, ctx: SongContext, per_frame: bool = False) -> Series:
     if kind == "pc":
         space, _, k = rest.rpartition(":")
         space = ctx.emb.name if space == "@" else space
+        per_frame = per_frame and ctx.model(space) is not None
         times, c = ctx.coords(space, per_frame)
         return Series("curve", times, c[:, int(k)], ctx.duration, label, per_frame=per_frame)
     if key == "states":
@@ -173,6 +175,7 @@ def song_series(key: str, ctx: SongContext, per_frame: bool = False) -> Series:
         times, c = ctx.coords(ctx.emb.name, False)
         return Series("curve", *song_novelty(c, times), ctx.duration, label)
     if key == "speed":
+        per_frame = per_frame and ctx.model(ctx.emb.name) is not None
         times, c = ctx.coords(ctx.emb.name, per_frame)
         return Series("curve", times, song_speed(c, times), ctx.duration, label, unit="/s", per_frame=per_frame)
     raise KeyError(key)

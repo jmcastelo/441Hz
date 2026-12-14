@@ -121,7 +121,11 @@ class Embedding:
         return sl.start + int(np.clip(local, 0, sl.stop - sl.start - 1))
 
     def component_label(self, k: int) -> str:
-        """Short description of component k, e.g. 'loudness' or 'harmony + timbre'."""
+        """Short description of component k, e.g. 'loudness' or 'harmony + timbre' (a context space:
+        its strongest states, e.g. 'states 12, 40')."""
+        context = self.settings.get("context")
+        if isinstance(context, dict) and k < len(context.get("components", [])):
+            return context["components"][k]
         corr = self.scalar_corr[k]
         j = int(np.argmax(np.abs(corr)))
         if abs(corr[j]) >= 0.6:

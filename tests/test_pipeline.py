@@ -370,6 +370,118 @@ def test_layouts_measured_and_computed_alone(project):
     project.delete_space("layout_test")
 
 
+def test_context_shares():
+    from hz441.embedding.context import fit_context, state_shares, states_signature
+    from hz441.embedding.model import Embedding
+
+    # One song of 6 beats (states 0 0 1 silent 2 2) and one of 2 silent beats.
+    states = np.array([0, 0, 1, -1, 2, 2, -1, -1], np.int32)
+    durations = np.array([1, 1, 2, 1, 1, 1, 1, 1], np.float32)
+    n = len(states)
+    emb = Embedding(name="src", measures=("timbre",), coords=np.zeros((n, 2), np.float32),
+                    track_ids=np.array([1, 2]), offsets=np.array([0, 6, 8]), times=np.arange(n, dtype=np.float32),
+                    durations=durations, explained_variance_ratio=np.ones(2, np.float32), silent=states < 0,
+                    composition=np.ones((2, 1)), scalar_corr=np.zeros((2, 3)), states=states,
+                    state_centers=np.zeros((3, 2)))
+    shares, valid = state_shares(emb, 1)
+    assert valid.tolist() == [True] * 6 + [False, False]          # a window of silence only: no context
+    assert np.allclose((shares[valid] ** 2).sum(1), 1)            # square roots of shares
+    assert np.allclose(shares[0] ** 2, [1, 0, 0])                 # beats 0, 1: state 0 only (window stops at the song)
+    assert np.allclose(shares[1] ** 2, [0.5, 0.5, 0])             # beats 0-2: 1 + 1 of state 0, 2 of state 1
+    assert np.allclose(shares[3] ** 2, [0, 2 / 3, 1 / 3])         # a silent beat takes its neighbours' context
+    assert np.allclose(shares[5] ** 2, [0, 0, 1])                 # does not reach into the next song
+    one, _ = state_shares(emb, 0)
+    assert np.allclose(one[:6][~emb.silent[:6]] ** 2, np.eye(3)[[0, 0, 1, 2, 2]])
+    ctx = fit_context(emb, window=2, n_components=2)
+    assert ctx.aligned_with(emb) and ctx.name == "src context ±2" and ctx.measures == ("context",)
+    assert ctx.settings["context"]["window"] == 2 and ctx.settings["context"]["states_signature"] == \
+        states_signature(emb)
+    assert np.array_equal(ctx.silent, emb.silent) and np.allclose(ctx.coords[6:], 0)
+    assert ctx.component_label(0).startswith("states ")
+    assert fit_context(emb, window=100).settings["context"]["window"] == 32      # clipped to the range
+    with pytest.raises(ValueError):
+        fit_context(dataclasses.replace(emb, states=None, state_centers=None))
+
+
+def test_context_space_fitted_and_refitted(project):
+    from hz441.embedding.context import is_context
+
+    ctx = project.fit_context_space("all context ±4", "all", window=4, n_components=6, n_states=4,
+                                    layouts=["umap"])
+    src = project.load_embedding("all")
+    assert ctx.aligned_with(src) and ctx.n_states == 4 and "umap" in ctx.layouts
+    info = project.space_info("all context ±4")
+    assert is_context(info) and info["context"]["source"] == "all" and info["settings"]["window"] == 4
+    assert set(info["layouts"]) == {"pca", "umap"} and info["components"][0].startswith("states ")
+    assert project.load_model("all context ±4") is None
+    assert "all context ±4" not in project.stale_spaces() + project.spaces_to_fit()
+    back = project.load_embedding("all context ±4")
+    assert np.allclose(back.coords, ctx.coords) and back.component_label(0) == ctx.component_label(0)
+    # Its source refitted with other states: out of date, and refitted after its source.
+    project.fit("all", STANDARD_SPACES["all"], n_components=8, n_states=5, per_track=100)
+    assert "all context ±4" in project.stale_spaces()
+    assert project.spaces_to_fit(force=True)[-1] == "all context ±4"
+    assert project.update_spaces(sel=1, only=["all context ±4"]) == ["All music/all context ±4"]
+    assert project.stale_spaces() == [] and project.load_embedding("all context ±4").n_states == 4
+    # Without its source it is left as it is.
+    project.fit("other", ["timbre"], n_components=3, n_states=3, per_track=100)
+    project.fit_context_space("other context ±8", "other", n_components=3, n_states=3)
+    project.delete_space("other")
+    assert "other context ±8" not in project.spaces_to_fit(force=True)
+    with pytest.raises(ValueError):
+        project.fit_context_space("all", "all")
+    for name in ("other context ±8", "all context ±4"):
+        project.delete_space(name)
+    project.fit("all", STANDARD_SPACES["all"], n_components=8, n_states=6, per_track=100)
+
+
+def test_context_space_in_the_gui(project):
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtCore import QSettings
+    from PySide6.QtWidgets import QApplication
+
+    from hz441.analysis.timeline import SongContext, song_series
+    from hz441.embedding.axes import AxisSource
+    from hz441.gui.app import MainWindow
+    from hz441.gui.dialogs import FitDialog
+
+    project.fit_context_space("all context ±8", "all", n_components=6, n_states=4, layouts=["densmap"])
+    app = QApplication.instance() or QApplication([])
+    app.setOrganizationName("441hz-tests")
+    QSettings().clear()
+    w = MainWindow(project)
+    for _ in range(10):
+        app.processEvents()
+    # The Fit dialog: a context space opens in its mode with its settings; the name follows the source.
+    dialog = FitDialog(project, w.jobs, name="all context ±8", sel=1, parent=w)
+    spec = dialog.spec()
+    assert spec["kind"] == "context" and spec["source"] == "all" and spec["window"] == 8 and "measures" not in spec
+    assert dialog.form.isRowVisible(dialog.window) and not dialog.form.isRowVisible(dialog.measures_box)
+    dialog.window.setValue(4)
+    assert dialog.spec()["name"] == "all context ±4"
+    dialog.name.setCurrentText("passages")
+    dialog.window.setValue(6)
+    assert dialog.spec()["name"] == "passages"                    # a typed name stays
+    dialog.kind.setCurrentIndex(0)
+    assert dialog.spec()["kind"] == "sound" and dialog.form.isRowVisible(dialog.measures_box)
+    sound = FitDialog(project, w.jobs, name="all", sel=1, parent=w)
+    assert sound.spec()["kind"] == "sound" and sound.spec()["measures"]
+    # In the window: the toolbar, the 3D view with its layout, the components panel, the timelines.
+    w.state.load_embedding("all context ±8")
+    for _ in range(5):
+        app.processEvents()
+    view = w.docking.docks["view1"].widget()
+    view._select([AxisSource.of_layout("all context ±8", "densmap", k).key() for k in range(3)])
+    assert view.quality.text().startswith("layout: neighbours kept ")
+    emb = w.state.embedding
+    tid = int(emb.track_ids[0])
+    ctx = SongContext(tid, emb, w.state.get_embedding, w.state.get_model, project.store, frames=object())
+    s = song_series("pc:@:0", ctx, per_frame=True)
+    assert not s.per_frame and len(s.times) == len(ctx.beat_times)    # per beat: no model to place frames
+    w.close()
+    project.delete_space("all context ±8")
+
+
 def test_layout_measures_shown_in_the_3d_view(project):
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     from PySide6.QtCore import QSettings
