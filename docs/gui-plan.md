@@ -1746,6 +1746,18 @@ closeness), was spiked and dropped: it sounded like a medley of excerpts.
   At 0.25 a Drift jump keeps the groove better than a song does from bar to bar, for 6–8 % on the
   sound. The separation took 11 s a song on one core (full STFT, librosa's default kernels): far
   slower than today's analysis, so the build separates a cheaper spectrogram.
+- **Entropy of each part** (new-ideas §7 per part; the same 3-label segmentation on songs and song
+  walks; sounds used = 2^entropy of a part's states):
+
+  | | Sounds per part | Sounds per song | Time a part spends in states another part never uses |
+  |---|---|---|---|
+  | Real songs | 7.7 | 14.3 | 24 % |
+  | Song walks, Drift | 4.8 | 9.9 | 41 % |
+  | Song walks, Patchwork | 7.0 | 10.4 | 39 % |
+
+  Song walks' parts already contrast more than a song's (they share fewer sounds), so entropy is
+  not needed to set parts apart; the palette is a little tight for a whole song (a song uses 12
+  sounds in 360 beats, 14 over its length), and Drift's parts are a little poor.
 - Renders: scratchpad `song/renders2/` (host's form), `renders3_x/` (flexible),
   `renders3_groove0/` and `renders3_groove0.25/` (flexible, without and with the groove).
   Open in them: the flexible rules give runs like *C C C* (a part's fixed slot after it came early),
@@ -1754,8 +1766,12 @@ closeness), was spiked and dropped: it sounded like a medley of excerpts.
 
 **Decisions** (proposed; the user may change them before the build):
 - **Palette**: a steering option of every walk (Walks panel, beside momentum and anchor; 0–1,
-  default 0 for free walks, 1 for song walks); palette size 12 states, counted on the beats played
-  (the history kept for it grows to the walk's length, not only the look back's 64).
+  default 0 for free walks, 1 for song walks); palette size 14 states, counted on the beats played
+  (the history kept for it grows to the walk's length, not only the look back's 64). In a song
+  walk, a small reward for states other parts already use, so parts share sounds as a song's do.
+- **Per-part entropy as a check**: each part's sounds (2^entropy of its states) and the share of its
+  time in states other parts never use, shown in the status line and tested; targets about 8 sounds
+  a part and 25 % unshared, as in songs.
 - **Groove**: a new feature group from a harmonic–percussive separation (feature version 5: every
   song analysed again). Stored per beat: the groove (8 positions) and percussive loudness, share,
   onset and timbre (MFCC 1–12). New measures: *Groove* (vector) and *Percussive* scalars (axes,
@@ -1769,6 +1785,14 @@ closeness), was spiked and dropped: it sounded like a medley of excerpts.
   labels, part lengths clipped to 12–64 beats). Named forms proposed: *Flexible* (A B x x C x x x,
   the default), *Verse–chorus* (A B A B C B), *AABA*, *Rondo* (A B A C A). Default part length 32
   beats; the form's length sets the song's.
+- **Tempo per part** (optional; the song's tempo is the start's beat): after a part's length,
+  `@` and a tempo, in BPM or relative to the song's: `C24@96`, `B32@-10%`; `>` for a gradual change
+  over the part (`O16@>80`: slowing to 80 by its end, a ritardando). Pieces are stretched to it
+  with the pitch kept, as walks stretch to a common beat; a part coming back keeps its own tempo.
+  Changes of about ±30 % sound natural; beyond, the folding of tempo ratios by 2 (a song felt at
+  double or half the tempo) makes a half tempo sound like the song's, so half-time is not offered.
+  **Speed** (tempo and pitch together, like a turntable's pitch control) as a later option: it
+  resamples, so it has no stretching artefacts, but it transposes.
 - **Parts**: the first time, the walk goes on for the part's length with the preset's pieces; after,
   the part replays exactly, except the cut before it (among the last 16 beats of the part before)
   and its landing (among its first 12 beats). In flexible slots a part may come twice running but not
