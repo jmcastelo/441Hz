@@ -39,6 +39,14 @@ Each proposal below was checked against the code as of 2026-12-14. Each section 
 | 4.1 | β-VAE | No | Needs PyTorch; beat features cannot be turned back into audio; axis meanings are not guaranteed |
 | 4.2 | NMF stems | No | NMF does not separate vocals or drums reliably; stems need a separation model and an analysis each |
 | 8.2 | Trajectory tubes | No | Confidence colouring exists; wide translucent tubes would hide the cloud and cost a lot to draw |
+| 9.2 | UMAP started from PCA (+ densMAP) | **Do first** | A few lines in `fit_umap`, no dependency; keeps PCA's large-scale layout, UMAP's clusters |
+| 9.3 | Distortion measures of a layout | **Do first** | Says how far each view can be trusted, and picks between layouts on the real library |
+| 10.2 | Context space (states around each beat) | **Do** | From the saved states; smooth, structural paths; a moving-window section space (§2) |
+| 10.2 | Transition layout (which states follow which) | **Do** | From the saved states; a map of how the music moves, new in the program |
+| 9.4 | Two-level layout (MDS of state centres + offsets) | Later | Faithful distances between states, clusters = states; new code, small |
+| 10.2 | Probability space (state posteriors) | Later | Shows the vocabulary's ambiguity; the full posteriors must be saved first |
+| 9.5 | PaCMAP / TriMap, tunable exaggeration | Only if needed | New dependencies; only if 9.2 falls short on the measures of 9.3 |
+| 10.2 | One-hot states | No | Already the State map of the 3D view |
 
 ---
 
@@ -230,7 +238,70 @@ Extending the automated **Walks** engine, users can place interactive **Attracto
 
 ---
 
-## 9. References
+## 9. Layouts with Both Clear Clusters and Trustworthy Distances
+
+### 9.1 The Problem
+In use, the UMAP view separates clusters of segments very clearly, but its distances are unreliable: how far apart two clumps lie, and in which direction, mean little. The PCA view keeps distances, but its clusters overlap and are hard to make out.
+
+No projection of a 16-dimensional cloud into three dimensions keeps both completely: it has to give up either neighbourhoods or distances somewhere. PCA's distances are also less faithful than they look: the three components shown carry only part of the variance (often well under half), so two beats close in the view may be far apart in the other 13 components. All of 441Hz's searches (similar sounds, passages, shadow, walks) use the full coordinates for that reason.
+
+The aim is therefore a better trade-off, and a way to tell how far a view can be trusted.
+
+### 9.2 UMAP Started from PCA, with densMAP
+UMAP refines a starting layout (`init`), by default a spectral embedding of its neighbour graph. Starting it from the space's first three components (scaled to UMAP's usual range) keeps PCA's large-scale arrangement, while UMAP pulls the clusters tight. With `densmap=True` it also keeps each region's local density: a dense clump stays small and a diffuse one stays spread, which plain UMAP evens out.
+
+> **Assessment: do first.** A few lines in `embedding/model.py: fit_umap` (umap-learn supports both); no new dependency. Fitting cost about as before (densMAP adds some). An option of the space (*UMAP: from PCA*, *keep density*), compared with the plain UMAP using the measures of §9.3.
+
+### 9.3 Measuring a Layout's Distortion
+On a sample of non-silent beats (a few thousand), compare the layout with the space's full coordinates:
+- **Neighbourhood preservation**: of each beat's k nearest neighbours in the full space (k = 10 or 30), the share that are also among its k nearest in the layout (or trustworthiness / continuity, which weigh the intruders by rank).
+- **Distance preservation**: the Spearman rank correlation between the pairwise distances in the full space and in the layout; computed over all pairs and over far pairs only, to see whether the large-scale layout holds.
+
+Shown as one or two numbers in the status line (as the share of variance is for PCA), and optionally as a per-beat *distortion* colour (the share of a beat's neighbours that are false), so a view shows where it misleads.
+
+> **Assessment: do first.** Cheap (a sample, `cdist`), Qt-free, testable; computed when a layout is fitted and stored with the space's description. It turns the choice between §9.2, §9.4 and §9.5 into a measurement on the user's own library, in the spirit of How it works.
+
+### 9.4 Two-Level Layout: State Centres and Offsets
+1. Place the $K$ state centres by metric MDS on their distances in the full space. With 64 points it is exact and cheap, and its stress says how faithful it is.
+2. Place each beat at its state's place plus its own offset from the centre, from a PCA of the offsets (within the state, or shared by all states), scaled down so that states do not overlap.
+
+Distances between states are then as faithful as MDS allows, and the clusters are the sound states themselves: the same vocabulary as the State map, the timelines and the walks.
+
+> **Assessment: later.** New code, but small (MDS of 64 points, a PCA of the offsets); a new display layout of a space alongside UMAP. It depends on the states: with k-means, the clusters drawn are whatever the states are, including boundaries through the middle of a real clump. Try after §9.2, if the measures of §9.3 leave the distances wanting.
+
+### 9.5 Other Methods
+- **PaCMAP / TriMap**: built to keep more global structure than UMAP while clustering (near, mid-near and far pairs). New dependencies, and the gain over §9.2 is uncertain.
+- **A tunable trade-off**: t-SNE, UMAP and Laplacian eigenmaps lie on one spectrum of attraction against repulsion, set by t-SNE's *exaggeration* (Böhm, Berens & Kobak, 2022). A slider from "clusters" to "global layout" is possible with openTSNE (a dependency).
+
+> **Assessment: only if needed**, after §9.2 and §9.3.
+
+---
+
+## 10. Beats in a Space of Sound States
+
+### 10.1 The Idea
+Every non-silent beat has a sound state. Describing each beat by its relation to the $K$ states (32 or 64) gives another space of the same beats, to project by PCA or UMAP into the 3D view. What it shows depends on the description chosen; four are possible.
+
+### 10.2 Representations
+1. **One-hot**: each beat is the indicator of its state. Every beat of a state falls on one point: the view shows $K$ points, which is the existing State map. Nothing new.
+2. **Posteriors**: each beat is the vector of its state probabilities (GMM or HMM). Beats near a boundary lie between their states, along threads joining the states the model confuses: a picture of how ambiguous the vocabulary is. Most beats are nearly certain, so they gather at the $K$ corners.
+3. **Context**: each beat is the share of each state among the beats around it (a window of ±8 beats, say, weighted by duration), square-rooted so Euclidean distance is the Hellinger distance (as the Map does for songs). A beat's place then reflects its passage, not only its own sound: paths become smooth and structural, a verse staying in one region and a chorus moving to another. It is the section space of §2 as a moving window, at beat resolution.
+4. **Transitions**: the states are laid out from the transition matrix (a spectral or diffusion embedding of the $K$-node graph of state changes), and each beat placed at its state's place (spread a little by its posterior or its offset). Closeness then means "tends to follow" rather than "sounds alike": a map of how the music moves rather than of what it sounds like.
+
+### 10.3 Integration
+Each representation can be built as a new `Embedding` whose rows are the same beats in the same order (`Embedding.aligned_with`), with new coordinates. All the machinery then works on it: display axes (mixing components of spaces with the same rows is already allowed), PCA and UMAP for display, colouring, the State map, even states fitted on these states. Silent beats keep their place in time but have no state: they take the context of their neighbours (context), or none.
+
+> **Assessment.**
+> - **Context: do.** Needs only the saved states; a sliding sum over each song's rows, then PCA (and UMAP if wanted). The window length is its one setting.
+> - **Transitions: do.** Needs only the saved states and the transition counts (`analysis/states.py`); the embedding of a 64-node graph is trivial. The most different view in the program; a design question is how to spread the beats of one state.
+> - **Posteriors: later.** Today only the probability of the assigned state is saved (`state_confidence`), and neither the full posteriors nor the fitted GMM is kept, so `fit_states` would have to save them: $N \times K$ numbers, about 38 MB for 150 000 beats and 64 states in float32. Meaningful only for GMM and HMM states.
+> - **One-hot: no** (the State map).
+>
+> The context and posterior spaces cluster by nature, and §9.4 is close to a state-based view: the two sections answer the same wish from two sides.
+
+---
+
+## 11. References
 
 ### Music Information Retrieval & Signal Processing
 1. McFee, B., Raffel, C., Liang, D., Ellis, D. P., McVicar, M., Battenberg, E., & Nieto, O. (2015). *librosa: Audio and music signal analysis in Python*. In Proceedings of the 14th Python in Science Conference (SciPy 2015), pp. 18-25.
@@ -247,3 +318,6 @@ Extending the automated **Walks** engine, users can place interactive **Attracto
 8. arXiv Computer Vision and Machine Learning (2025). *A Survey: Potential Dimensionality Reduction Methods*. arXiv:2502.11036.
 9. Tellurion Interactive Development (2024). *Dimensionality Reduction: PCA vs Isomap vs t-SNE*. Interactive Manifold Analysis.
 10. Research Synthesis (2026). *Informe de investigación: Métodos de Reducción de Dimensionalidad Alternativos para Audio y MIR*.
+11. Narayan, A., Berger, B., & Cho, H. (2021). *Assessing single-cell transcriptomic variability through density-preserving data visualization* (densMAP). Nature Biotechnology, 39, 765–774.
+12. Wang, Y., Huang, H., Rudin, C., & Shaposhnik, Y. (2021). *Understanding How Dimension Reduction Tools Work: An Empirical Approach to Deciphering t-SNE, UMAP, TriMAP, and PaCMAP for Data Visualization*. Journal of Machine Learning Research, 22(201), 1–73.
+13. Böhm, J. N., Berens, P., & Kobak, D. (2022). *Attraction-Repulsion Spectrum in Neighbor Embeddings*. Journal of Machine Learning Research, 23(95), 1–32.
