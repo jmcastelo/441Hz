@@ -43,9 +43,9 @@ Each proposal below was checked against the code as of 2026-12-14. Each section 
 | 9.3 | Distortion measures of a layout | **Built** (M17) | Says how far each view can be trusted, and picks between layouts on the real library |
 | 10.2 | Context space (states around each beat) | **Do** | From the saved states; smooth, structural paths; a moving-window section space (§2) |
 | 10.2 | Transition layout (which states follow which) | **Do** | From the saved states; a map of how the music moves, new in the program |
-| 9.4 | Two-level layout (MDS of state centres + offsets) | Later | Faithful distances between states, clusters = states; new code, small |
+| 9.4 | Two-level layout (MDS of state centres + offsets) | **No** (tested) | Spike: 64 blobs (the State map again); distances below densMAP's; centres fit 3D poorly (stress 0.18) |
 | 10.2 | Probability space (state posteriors) | Later | Shows the vocabulary's ambiguity; the full posteriors must be saved first |
-| 9.5 | PaCMAP / TriMap, tunable exaggeration | Only if needed | New dependencies; only if 9.2 falls short on the measures of 9.3 |
+| 9.5 | PaCMAP / TriMap, tunable exaggeration | **No** (tested) | Spike: none beats plain UMAP or densMAP on any measure; TriMap needs PyTorch with CUDA |
 | 10.2 | One-hot states | No | Already the State map of the 3D view |
 
 ---
@@ -267,13 +267,32 @@ Shown as one or two numbers in the status line (as the share of variance is for 
 
 Distances between states are then as faithful as MDS allows, and the clusters are the sound states themselves: the same vocabulary as the State map, the timelines and the walks.
 
-> **Assessment: later.** New code, but small (MDS of 64 points, a PCA of the offsets); a new display layout of a space alongside UMAP. It depends on the states: with k-means, the clusters drawn are whatever the states are, including boundaries through the middle of a real clump. Try after §9.2, if the measures of §9.3 leave the distances wanting.
+> **Tested: no.** Assessment before testing: new code, but small (MDS of 64 points, a PCA of the offsets); it depends on the states: with k-means, the clusters drawn are whatever the states are, including boundaries through the middle of a real clump.
+>
+> **Spike** (2026-12-14; the measures of §9.3; the user's library, "all" spaces of *Lemon Twigs*, 40 099 beats, and *All music*, 1.1 million beats, 64 k-means states each). Centres by metric MDS (SMACOF, 8 starts); offsets from the centre projected by one PCA shared by all states, scaled by 1, 0.5, 0.25 or 0.1 (1 = the space's units). The 64 centres do not fit well in three dimensions (stress 0.18). Offsets at full scale blur the states into one cloud (6 % of neighbours kept on *Lemon Twigs*, ρ far 0.38); scaled down, the measures level off at 16 % and ρ far 0.48–0.49 on *Lemon Twigs*, 13 % and 0.41 on *All music*: below densMAP's distances (ρ far 0.45 and 0.54) and, on the smaller selection, its neighbours (20 %). Seen, it is 64 separate blobs, i.e. the State map of the 3D view with its beats around each state: clusters by construction, not found in the data. Instant to compute, but nothing the existing views do not show better.
 
 ### 9.5 Other Methods
 - **PaCMAP / TriMap**: built to keep more global structure than UMAP while clustering (near, mid-near and far pairs). New dependencies, and the gain over §9.2 is uncertain.
 - **A tunable trade-off**: t-SNE, UMAP and Laplacian eigenmaps lie on one spectrum of attraction against repulsion, set by t-SNE's *exaggeration* (Böhm, Berens & Kobak, 2022). A slider from "clusters" to "global layout" is possible with openTSNE (a dependency).
 
-> **Assessment: only if needed**, after §9.2 and §9.3.
+> **Tested: no.** Same spike as §9.4, in a separate environment (the project unchanged); each fitted on a sample (PaCMAP 50 000 beats, openTSNE 20 000), the rest placed from their nearest fitted beats as the UMAP is; PCA starts.
+>
+> | Layout | *Lemon Twigs*: neighbours · ρ · ρ far | *All music* | Time (*All music*) |
+> |---|---|---|---|
+> | PCA, PC1–3 | 5 % · 0.78 · 0.71 | 4 % · 0.77 · 0.67 | — |
+> | UMAP (plain) | 26 % · 0.56 · 0.38 | 10 % · 0.59 · 0.39 | 40 s |
+> | densMAP | 20 % · 0.66 · 0.45 | 9 % · 0.74 · 0.54 | 45 s |
+> | PaCMAP | 24 % · 0.52 · 0.29 | 10 % · 0.59 · 0.34 | 43 s |
+> | t-SNE, exaggeration 1 | 28 % · 0.50 · 0.20 | 11 % · 0.57 · 0.29 | 75 s |
+> | t-SNE, exaggeration 4 | 19 % · 0.54 · 0.26 | 10 % · 0.61 · 0.32 | 75 s |
+> | t-SNE, exaggeration 12 | 15 % · 0.58 · 0.29 | 8 % · 0.60 · 0.30 | 79 s |
+>
+> - **PaCMAP** keeps UMAP's neighbours with worse distances, and needs `faiss`.
+> - **TriMap** was not run: its current release depends on PyTorch with CUDA (gigabytes of GPU libraries), out of proportion for a view.
+> - **The exaggeration spectrum** behaves as the theory says (more exaggeration: fewer neighbours, a little more global structure; at 4 it looks like UMAP, at 12 like spokes), but no setting beats the two UMAPs: plain t-SNE keeps about as many neighbours as plain UMAP with the worst distances, and none comes near densMAP's distances. A slider would offer nothing the plain-UMAP / densMAP pair does not.
+> - A first measurement flattered t-SNE (46 % of neighbours on *Lemon Twigs*, 39 % on *All music*): its fitted sample, drawn with seed 0, was exactly the measure's reference sample, also drawn with seed 0, so only beats it had optimised were measured, never the ones placed afterwards. The measure now draws its reference with a seed of its own (`layout_quality.SEED`).
+>
+> **Conclusion of §9**: keep two layouts, **plain UMAP** (the clearest clumps) and **densMAP** (clumps with faithful sizes and distances), beside PCA (faithful distances, few neighbours).
 
 ---
 

@@ -332,7 +332,8 @@ Its axes have no meaning, so it is for viewing only: all searches use the space'
 UMAP), its two stored layouts, the first three components and the UMAP, are compared with the
 space's full coordinates, as the 3D view shows them (display axes, §9), on a reference sample of
 **20 000 non-silent segments** (the same for both, so that "nearest" means the same at any library
-size):
+size; drawn with a seed of its own, so that it is never the very sample a layout was fitted on,
+which would leave out the segments placed afterwards and flatter the layout):
 
 - **neighbours kept**: for 2 000 segments of the sample, the share of their **10 nearest** in the
   full space (within the sample) that are also among their 10 nearest in the layout;
@@ -354,7 +355,9 @@ They are stored in the space's description and shown by the 3D view. On the deve
 | | UMAP | 10 % | 0.57 | 0.36 | 36 s |
 | | densMAP | 10 % | 0.74 | 0.54 | 45 s |
 
-(8 cores; the first UMAP run also compiles code, about a minute.) The PCA view keeps distances
+(8 cores; the first UMAP run also compiles code, about a minute. PaCMAP, t-SNE at several
+exaggerations and a layout built from the state centres were measured too, and none did better:
+see new-ideas.md §9.4–9.5.) The PCA view keeps distances
 but few neighbours: its three components are under half the space. densMAP keeps UMAP's
 neighbours with distances nearly as faithful as PCA's: on the whole library, ρ far 0.54 against
 0.26 for the UMAP as it was.

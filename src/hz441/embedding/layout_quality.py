@@ -32,8 +32,13 @@ QUERIES = 2_000     # beats whose neighbours are compared
 PAIRS = 2_000       # beats whose pairwise distances are compared (about 2 million pairs)
 
 
+SEED = 20_241   # not 0: fits draw their samples with seed 0, and a reference drawn the same way would
+                # be the very beats a layout was fitted on (exactly so for equal sizes), not the ones
+                # placed afterwards, which flatters it
+
+
 def layout_quality(full: np.ndarray, layout: np.ndarray, silent: np.ndarray | None = None,
-                   seed: int = 0) -> dict[str, float]:
+                   seed: int = SEED) -> dict[str, float]:
     """{'neighbours', 'rho', 'rho_far', 'beats'} of `layout` (N, 3) against `full` (N, k)."""
     rows = np.arange(len(full)) if silent is None else np.flatnonzero(~np.asarray(silent, bool))
     rng = np.random.default_rng(seed)
