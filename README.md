@@ -5,15 +5,21 @@
 Explore how the songs of your music library sound. 441Hz analyses every song, places
 every beat in a sound space shared by the whole library, and lets you:
 
-- watch songs as **trajectories in 3D** while they play, among a cloud of the whole library;
+- watch songs as **trajectories in 3D** while they play, among a cloud of the whole library, on
+  the space's main components, on axes you choose (any measure, time, the circle of fifths), or
+  on a **3D layout** (UMAP, densMAP, PaCMAP or t-SNE) that sorts the beats into clearer groups,
+  with measures of how far to trust it;
+- describe the library as a **vocabulary of sound states**, and find songs made of the same sounds;
+  **context spaces** place each beat by the states around it, so the sections of songs gather;
 - find **passages that sound alike** anywhere in the library and switch between them (A/B);
 - see a song's **structure**: self-similarity, sections, sound states;
-- follow any measure **over time**, per beat or per frame, for one song or several aligned songs,
-  down to the notes sounding over seven octaves, from the bass line up;
+- follow any of 16 measures (spectrum, harmony, notes over seven octaves, bass, timbre, loudness,
+  brightness, harmonic change…) **over time**, per beat or per frame, for one song or several
+  aligned songs, or read them at the playing instant on **meters**;
 - **align two songs** and jump between matching moments;
-- describe the library as a **vocabulary of sound states**, and find songs made of the same sounds;
-- see the whole selection on a **map**, one point per song, grouped by artist, album, genre or decade,
-  in 2D or 3D;
+- see the whole selection on a **map**, one point per song, from the perspective you choose
+  (everything, dynamics, timbre, key, circle of fifths, sound states…), in 2D, in 3D or as a
+  distance matrix, grouped by artist, album, genre or decade;
 - compare songs **by ear** on up to six audition decks, each with its own cue and loop;
 - play a song with a **shadow voice**: stretches of other songs close to it in a space, switching
   as it goes, from a choppy collage to long DJ-like passages, live or exported to a WAV file;
@@ -21,8 +27,9 @@ every beat in a sound space shared by the whole library, and lets you:
   was playing, endless or as a journey to a chosen song; kept as a WAV, a recipe or a playlist;
 - do all of this within **selections**: some folders, songs matching tags, or songs picked by hand.
 
-A PySide6 desktop program (pygfx for 3D, pyqtgraph for 2D, librosa for analysis), successor of
-the C++/Qt5 *PitchExplorer*.
+A PySide6 desktop program, successor of the C++/Qt5 *PitchExplorer*: librosa for analysis,
+scikit-learn for spaces and states, umap-learn, PaCMAP and openTSNE for layouts, pygfx for 3D
+and pyqtgraph for 2D.
 
 ## Quick start
 
@@ -44,6 +51,9 @@ on 20 cores).
 - [User guide](docs/user-guide.md): the window, every panel, fitting spaces, shortcuts
 - [How it works](docs/how-it-works.md): features, spaces, states, similarity and alignment, in detail
 - [Development notes](docs/gui-plan.md): architecture, milestones done and planned
+- [New ideas](docs/new-ideas.md): proposals for further work, with what was built, measured or
+  set aside
+- [References](docs/references.md): the papers, books and software behind each step
 
 ## License
 

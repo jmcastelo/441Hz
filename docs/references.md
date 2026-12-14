@@ -1,0 +1,416 @@
+# References
+
+The papers, books, websites and software behind 441Hz. Each entry says **where it is used**,
+and the headings point to the section of [How it works](how-it-works.md) that explains that
+step in this program's own terms. Start with [the general introductions](#1-where-to-start) if
+the field is new to you. Then read the papers for the steps you want to understand in depth.
+
+Citations give authors, year, title and venue. Repositories and websites are linked.
+
+---
+
+## 1. Where to start
+
+Books and courses that cover most of what 441Hz does.
+
+- **Müller, M. (2021).** *Fundamentals of Music Processing: Using Python and Jupyter Notebooks*
+  (2nd ed.). Springer. The textbook closest to this program: the STFT and log-frequency
+  spectra, chroma, self-similarity and novelty, DTW, tempo and beats, structure analysis. Its free
+  companion is the **FMP notebooks**, <https://www.audiolabs-erlangen.de/resources/MIR/FMP/C0/C0.html>.
+- **Lerch, A. (2022).** *An Introduction to Audio Content Analysis: Music Information Retrieval
+  Tasks and Applications* (2nd ed.). Wiley–IEEE Press. Low-level features (spectral centroid,
+  flatness, MFCCs, loudness), onsets, tempo, pitch and key.
+- **Knees, P., & Schedl, M. (2016).** *Music Similarity and Retrieval: An Introduction to Audio-
+  and Web-based Strategies*. Springer. Describing songs by their sound and comparing them, which
+  is the program's whole subject.
+- **Klapuri, A., & Davy, M. (Eds.) (2006).** *Signal Processing Methods for Music Transcription*.
+  Springer. Pitch, multiple notes and rhythm from audio (background for the notes of §4).
+- **Bishop, C. M. (2006).** *Pattern Recognition and Machine Learning*. Springer. PCA, k-means,
+  Gaussian mixtures and EM, hidden Markov models (Viterbi, forward–backward): the machinery of
+  the spaces and sound states.
+- **Hastie, T., Tibshirani, R., & Friedman, J. (2009).** *The Elements of Statistical Learning*
+  (2nd ed.). Springer. Free at <https://hastie.su.domains/ElemStatLearn/>. PCA, clustering,
+  hierarchical clustering, BIC.
+- **Smith, J. O. (2011).** *Spectral Audio Signal Processing*. W3K Publishing. Free at
+  <https://ccrma.stanford.edu/~jos/sasp/>. The STFT, windows, and the phase vocoder used for
+  time-stretching.
+- **The librosa documentation**, <https://librosa.org/doc/latest/>. Most of the analysis calls
+  are librosa functions, and its pages describe their parameters and cite their sources.
+- **ISMIR**, the International Society for Music Information Retrieval, <https://ismir.net/>.
+  Its yearly proceedings and the journal *TISMIR* (<https://transactions.ismir.net/>) are where
+  most of the music papers below appeared or are discussed.
+
+## 2. Decoding, frames and spectra
+
+[How it works §1–2](how-it-works.md#1-decoding), [the STFT, mel bands and the cepstrum](how-it-works.md#the-stft-mel-bands-and-the-cepstrum).
+
+- **FFmpeg**, <https://ffmpeg.org/>. Decodes every audio format to mono 22,050 Hz.
+- **Harris, F. J. (1978).** On the use of windows for harmonic analysis with the discrete Fourier
+  transform. *Proceedings of the IEEE*, 66(1). Background on the Hann window of the STFT.
+- **Stevens, S. S., Volkmann, J., & Newman, E. B. (1937).** A scale for the measurement of the
+  psychological magnitude pitch. *Journal of the Acoustical Society of America*, 8(3). The mel scale
+  behind the 64 bands of the spectrum.
+- **Slaney, M. (1998).** *Auditory Toolbox*, version 2. Technical Report 1998-010, Interval
+  Research Corporation. The mel filter bank formula that librosa uses by default.
+- **Davis, S. B., & Mermelstein, P. (1980).** Comparison of parametric representations for
+  monosyllabic word recognition in continuously spoken sentences. *IEEE Transactions on Acoustics,
+  Speech, and Signal Processing*, 28(4). Introduces MFCCs, the timbre measure.
+- **Logan, B. (2000).** Mel frequency cepstral coefficients for music modeling. *Proc. ISMIR*.
+  Why MFCCs work for music too.
+
+## 3. Loudness, brightness, noisiness, rhythm
+
+[How it works §4–5](how-it-works.md#4-features) (the scalar measures).
+
+- **Peeters, G. (2004).** *A large set of audio features for sound description (similarity and
+  classification) in the CUIDADO project*. IRCAM technical report. Standard definitions of the
+  spectral centroid (brightness), spectral flatness (noisiness) and many others.
+- **Grey, J. M., & Gordon, J. W. (1978).** Perceptual effects of spectral modifications on musical
+  timbres. *Journal of the Acoustical Society of America*, 63(5). Shows that the spectral centroid
+  tracks perceived brightness.
+- **Dubnov, S. (2004).** Generalization of spectral flatness measure for non-Gaussian linear
+  processes. *IEEE Signal Processing Letters*, 11(8). Spectral flatness as a measure of how noisy
+  or tonal a sound is.
+- **Bello, J. P., Daudet, L., Abdallah, S., Duxbury, C., Davies, M., & Sandler, M. B. (2005).** A
+  tutorial on onset detection in music signals. *IEEE Transactions on Speech and Audio
+  Processing*, 13(5). Covers spectral flux, the onset strength behind rhythmic activity.
+- **Böck, S., & Widmer, G. (2013).** Maximum filter vibrato suppression for onset detection.
+  *Proc. DAFx*. The log-mel spectral flux variant that librosa's `onset_strength` implements.
+- **EBU R 128** (loudness normalisation) and **ITU-R BS.1770** (the loudness measure and its
+  gating), <https://tech.ebu.ch/publications/r128>. The audition decks' loudness matching uses
+  their 0.4 s blocks and gating, without the K-weighting filter
+  ([§13](how-it-works.md#13-across-songs)).
+
+## 4. Pitch over octaves: the variable-Q transform and notes
+
+[How it works §4](how-it-works.md#4-features) and the module notes of `features/pitch.py`.
+
+- **Brown, J. C. (1991).** Calculation of a constant Q spectral transform. *Journal of the
+  Acoustical Society of America*, 89(1). The constant-Q transform: frequency bins spaced like
+  semitones.
+- **Schörkhuber, C., & Klapuri, A. (2010).** Constant-Q transform toolbox for music processing.
+  *Proc. Sound and Music Computing Conference (SMC)*. The efficient CQT that librosa follows.
+- **Schörkhuber, C., Klapuri, A., Holighaus, N., & Dörfler, M. (2014).** A Matlab toolbox for
+  efficient perfect reconstruction time-frequency transforms with log-frequency resolution.
+  *Proc. AES 53rd International Conference on Semantic Audio*. The variable-Q transform
+  (`librosa.vqt`): wider bands at low pitches, so the bass stays sharp in time.
+- **Glasberg, B. R., & Moore, B. C. J. (1990).** Derivation of auditory filter shapes from
+  notched-noise data. *Hearing Research*, 47. The ERB scale behind the VQT's bandwidths.
+- **Fitzgerald, D. (2010).** Harmonic/percussive separation using median filtering. *Proc. DAFx*.
+  The harmonic–percussive mask applied before note fitting, so drum hits do not become notes.
+- **Driedger, J., Müller, M., & Disch, S. (2014).** Extending harmonic–percussive separation of
+  audio signals. *Proc. ISMIR*. The separation margins that librosa's `hpss` offers.
+- **Lee, D. D., & Seung, H. S. (1999).** Learning the parts of objects by non-negative matrix
+  factorization. *Nature*, 401.
+- **Lee, D. D., & Seung, H. S. (2001).** Algorithms for non-negative matrix factorization.
+  *Advances in Neural Information Processing Systems 13*. The multiplicative updates that fit
+  the 84 note templates.
+- **Hoyer, P. O. (2004).** Non-negative matrix factorization with sparseness constraints. *Journal
+  of Machine Learning Research*, 5. Sparsity in NMF: preferring a few notes to many faint ones.
+- **Smaragdis, P., & Brown, J. C. (2003).** Non-negative matrix factorization for polyphonic music
+  transcription. *Proc. IEEE WASPAA*. NMF applied to finding the notes in music.
+- **Vincent, E., Bertin, N., & Badeau, R. (2010).** Adaptive harmonic spectral decomposition for
+  multiple pitch estimation. *IEEE Transactions on Audio, Speech, and Language Processing*,
+  18(3). Note templates built from harmonic partials, as here.
+- **Benetos, E., Dixon, S., Duan, Z., & Ewert, S. (2019).** Automatic music transcription: an
+  overview. *IEEE Signal Processing Magazine*, 36(1). A survey of note estimation, and of how
+  far a template fit like this one is from full transcription.
+
+## 5. Harmony: chroma, keys, the circle of fifths
+
+[How it works §4–5](how-it-works.md#5-measures), [§9 display axes](how-it-works.md#9-display-axes),
+[§14 state statistics](how-it-works.md#14-state-statistics),
+[§15 songs as points](how-it-works.md#15-songs-as-points).
+
+- **Fujishima, T. (1999).** Realtime chord recognition of musical sound: a system using Common
+  Lisp Music. *Proc. ICMC*. The pitch class profile, origin of chroma features.
+- **Bartsch, M. A., & Wakefield, G. H. (2005).** Audio thumbnailing of popular music using
+  chroma-based representations. *IEEE Transactions on Multimedia*, 7(1). Chroma as a
+  description of harmony in popular music.
+- **Gómez, E. (2006).** *Tonal Description of Music Audio Signals*. PhD thesis, Universitat
+  Pompeu Fabra. Pitch-class profiles (HPCP), key estimation and tonal strength.
+- **Krumhansl, C. L., & Kessler, E. J. (1982).** Tracing the dynamic changes in perceived tonal
+  organization in a spatial representation of musical keys. *Psychological Review*, 89(4). The
+  key profiles used to name a state's key and the "Key" items of the Map.
+- **Krumhansl, C. L. (1990).** *Cognitive Foundations of Musical Pitch*. Oxford University Press.
+  The profiles, and key-finding by correlating with them.
+- **Temperley, D. (1999).** What's key for key? The Krumhansl–Schmuckler key-finding algorithm
+  reconsidered. *Music Perception*, 17(1). Strengths and limits of profile correlation.
+- **Harte, C., Sandler, M., & Gasser, M. (2006).** Detecting harmonic change in musical audio.
+  *Proc. 1st ACM Workshop on Audio and Music Computing Multimedia*. The 6-dimensional Tonnetz
+  (circle of fifths, minor and major thirds) behind the circle-of-fifths axes, the Map's
+  "fifths" item, and the **harmonic change** measure (their harmonic change detection function,
+  here over one beat).
+- **Cohn, R. (1998).** Introduction to neo-Riemannian theory: a survey and a historical
+  perspective. *Journal of Music Theory*, 42(2). The Tonnetz in music theory.
+- **Chew, E. (2000).** *Towards a Mathematical Model of Tonality*. PhD thesis, MIT. The spiral
+  array, another geometric model of pitch, chords and keys.
+
+## 6. Beats, self-similarity, sections
+
+[How it works §3](how-it-works.md#3-segments), [§12 inside one song](how-it-works.md#12-inside-one-song).
+
+- **Ellis, D. P. W. (2007).** Beat tracking by dynamic programming. *Journal of New Music
+  Research*, 36(1). The beat tracker (`librosa.beat.beat_track`); its beats are the program's
+  segments.
+- **Foote, J. (1999).** Visualizing music and audio using self-similarity. *Proc. ACM Multimedia*.
+  The self-similarity matrix of the Song panel.
+- **Foote, J. (2000).** Automatic audio segmentation using a measure of audio novelty. *Proc. IEEE
+  ICME*. The checkerboard kernel and novelty curve. Its peaks are the section boundaries.
+- **Paulus, J., Müller, M., & Klapuri, A. (2010).** Audio-based music structure analysis.
+  *Proc. ISMIR*. A survey of finding sections, repetitions and homogeneous parts.
+- **Nieto, O., Mysore, G. J., Wang, C., Smith, J. B. L., Schlüter, J., Grill, T., & McFee, B.
+  (2020).** Audio-based music structure analysis: current trends, open challenges, and
+  applications. *Transactions of the ISMIR*, 3(1). The newer survey.
+- **McFee, B., & Ellis, D. P. W. (2014).** Learning to segment songs with ordinal linear
+  discriminant analysis. *Proc. IEEE ICASSP*. Discussed in [new ideas §3.4](new-ideas.md).
+
+## 7. Comparing and aligning songs
+
+[How it works §13](how-it-works.md#13-across-songs).
+
+- **Sakoe, H., & Chiba, S. (1978).** Dynamic programming algorithm optimization for spoken word
+  recognition. *IEEE Transactions on Acoustics, Speech, and Signal Processing*, 26(1). Dynamic
+  time warping, used to align two songs.
+- **Müller, M. (2007).** *Information Retrieval for Music and Motion*. Springer. DTW and
+  subsequence DTW (locating a short song inside a longer one), with their step sizes and costs.
+- **Dixon, S., & Widmer, G. (2005).** MATCH: a music alignment tool chest. *Proc. ISMIR*.
+  Aligning different performances of the same piece.
+- **Serrà, J., Gómez, E., Herrera, P., & Serra, X. (2008).** Chroma binary similarity and local
+  alignment applied to cover song identification. *IEEE Transactions on Audio, Speech, and
+  Language Processing*, 16(6). Cross-similarity between two songs and local alignment.
+
+## 8. Spaces: PCA and block weights
+
+[How it works §7–8](how-it-works.md#7-spaces).
+
+- **Pearson, K. (1901).** On lines and planes of closest fit to systems of points in space.
+  *Philosophical Magazine*, 2(11).
+- **Hotelling, H. (1933).** Analysis of a complex of statistical variables into principal
+  components. *Journal of Educational Psychology*, 24. The two founding papers of PCA.
+- **Jolliffe, I. T. (2002).** *Principal Component Analysis* (2nd ed.). Springer.
+- **Jolliffe, I. T., & Cadima, J. (2016).** Principal component analysis: a review and recent
+  developments. *Philosophical Transactions of the Royal Society A*, 374. A short modern review.
+- **Ross, D. A., Lim, J., Lin, R.-S., & Yang, M.-H. (2008).** Incremental learning for robust
+  visual tracking. *International Journal of Computer Vision*, 77. The incremental PCA of
+  scikit-learn's `IncrementalPCA`, which fits a space a chunk of beats at a time.
+- **Escofier, B., & Pagès, J. (1994).** Multiple factor analysis (AFMULT package). *Computational
+  Statistics & Data Analysis*, 18(1).
+- **Abdi, H., Williams, L. J., & Valentin, D. (2013).** Multiple factor analysis: principal
+  component analysis for multitable and multiblock data sets. *WIREs Computational Statistics*,
+  5(2). Weighting blocks of variables before a joint PCA, so that a block with many columns does
+  not outvote the others. The spaces and the Map give each measure the same total variance,
+  in the same spirit.
+- **Gabriel, K. R. (1971).** The biplot graphic display of matrices with application to principal
+  component analysis. *Biometrika*, 58(3). The arrows of the Map and the component names.
+
+## 9. Sound states: clustering and hidden Markov models
+
+[How it works §11](how-it-works.md#11-sound-states), [§14](how-it-works.md#14-state-statistics).
+
+- **Lloyd, S. P. (1982).** Least squares quantization in PCM. *IEEE Transactions on Information
+  Theory*, 28(2). k-means.
+- **Arthur, D., & Vassilvitskii, S. (2007).** k-means++: the advantages of careful seeding.
+  *Proc. ACM–SIAM SODA*. The initialisation scikit-learn uses.
+- **Sculley, D. (2010).** Web-scale k-means clustering. *Proc. WWW*. Mini-batch k-means, used to fit
+  states on the whole library.
+- **Dempster, A. P., Laird, N. M., & Rubin, D. B. (1977).** Maximum likelihood from incomplete data
+  via the EM algorithm. *Journal of the Royal Statistical Society B*, 39(1). EM, which fits the
+  Gaussian mixture states.
+- **Schwarz, G. (1978).** Estimating the dimension of a model. *Annals of Statistics*, 6(2). The
+  BIC, which suggests a number of states.
+- **Rabiner, L. R. (1989).** A tutorial on hidden Markov models and selected applications in speech
+  recognition. *Proceedings of the IEEE*, 77(2). HMMs, the forward–backward algorithm and Viterbi
+  decoding.
+- **Viterbi, A. J. (1967).** Error bounds for convolutional codes and an asymptotically optimum
+  decoding algorithm. *IEEE Transactions on Information Theory*, 13(2).
+- **Fox, E. B., Sudderth, E. B., Jordan, M. I., & Willsky, A. S. (2011).** A sticky HDP-HMM with
+  application to speaker diarization. *Annals of Applied Statistics*, 5(2A). The "sticky" bonus
+  for staying in a state, which keeps HMM states from flickering beat to beat.
+- **Aucouturier, J.-J., & Pachet, F. (2002).** Music similarity measures: what's the use?
+  *Proc. ISMIR*. Songs as distributions of frames (GMMs of MFCCs).
+- **Aucouturier, J.-J., Defreville, B., & Pachet, F. (2007).** The bag-of-frames approach to audio
+  pattern recognition: a sufficient model for urban soundscapes but not for polyphonic music.
+  *Journal of the Acoustical Society of America*, 122(2). What a song's state shares capture,
+  and what they miss (order in time).
+- **Levy, M., & Sandler, M. (2008).** Structural segmentation of musical audio by constrained
+  clustering. *IEEE Transactions on Audio, Speech, and Language Processing*, 16(2). Describes
+  each beat by the histogram of HMM states around it, which is the idea behind
+  [context spaces](how-it-works.md#context-spaces).
+
+## 10. Distances between distributions
+
+[How it works §13–15](how-it-works.md#13-across-songs) (similar songs, state shares, the Map).
+
+- **Lin, J. (1991).** Divergence measures based on the Shannon entropy. *IEEE Transactions on
+  Information Theory*, 37(1). The Jensen–Shannon divergence between songs' state shares.
+- **Endres, D. M., & Schindelin, J. E. (2003).** A new metric for probability distributions. *IEEE
+  Transactions on Information Theory*, 49(7). The square root of the Jensen–Shannon divergence
+  is a metric (it is what `scipy.spatial.distance.jensenshannon` returns).
+- **Hellinger, E. (1909).** Neue Begründung der Theorie quadratischer Formen von unendlichvielen
+  Veränderlichen. *Journal für die reine und angewandte Mathematik*, 136. The Hellinger distance.
+  Taking square roots of shares makes Euclidean distance a Hellinger distance, which context
+  spaces and the Map's sound states use.
+- **Sokal, R. R., & Michener, C. D. (1958).** A statistical method for evaluating systematic
+  relationships. *University of Kansas Science Bulletin*, 38. Average-linkage (UPGMA)
+  clustering, which orders the Map's distance matrix.
+- **Bar-Joseph, Z., Gifford, D. K., & Jaakkola, T. S. (2001).** Fast optimal leaf ordering for
+  hierarchical clustering. *Bioinformatics*, 17(suppl. 1). The leaf ordering that puts similar
+  songs side by side in that matrix.
+
+## 11. 3D layouts: UMAP, densMAP, PaCMAP, t-SNE
+
+[How it works §10](how-it-works.md#10-3d-layouts), [new ideas §9](new-ideas.md).
+
+- **McInnes, L., Healy, J., & Melville, J. (2018).** UMAP: Uniform Manifold Approximation and
+  Projection for dimension reduction. *arXiv:1802.03426*. The UMAP layout.
+- **McInnes, L., Healy, J., Saul, N., & Großberger, L. (2018).** UMAP: Uniform Manifold
+  Approximation and Projection. *Journal of Open Source Software*, 3(29). The umap-learn package.
+- **Narayan, A., Berger, B., & Cho, H. (2021).** Assessing single-cell transcriptomic variability
+  through density-preserving data visualization. *Nature Biotechnology*, 39. densMAP: UMAP that
+  keeps how dense each region is.
+- **Dong, W., Charikar, M., & Li, K. (2011).** Efficient k-nearest neighbor graph construction for
+  generic similarity measures. *Proc. WWW*. NN-descent, the approximate neighbour search inside
+  UMAP (pynndescent).
+- **Wang, Y., Huang, H., Rudin, C., & Shaposhnik, Y. (2021).** Understanding how dimension
+  reduction tools work: an empirical approach to deciphering t-SNE, UMAP, TriMAP, and PaCMAP for
+  data visualization. *Journal of Machine Learning Research*, 22(201). PaCMAP: near, mid-near and
+  far pairs, to keep both clusters and the large-scale arrangement.
+- **Johnson, J., Douze, M., & Jégou, H. (2021).** Billion-scale similarity search with GPUs. *IEEE
+  Transactions on Big Data*, 7(3). Faiss, the nearest-neighbour library PaCMAP uses.
+- **van der Maaten, L., & Hinton, G. (2008).** Visualizing data using t-SNE. *Journal of Machine
+  Learning Research*, 9.
+- **van der Maaten, L. (2014).** Accelerating t-SNE using tree-based algorithms. *Journal of
+  Machine Learning Research*, 15. Barnes–Hut t-SNE, the method used for 3D layouts here.
+- **Linderman, G. C., Rachh, M., Hoskins, J. G., Steinerberger, S., & Kluger, Y. (2019).** Fast
+  interpolation-based t-SNE for improved visualization of single-cell RNA-seq data. *Nature
+  Methods*, 16. FIt-SNE, openTSNE's other method (2D only, so not used here).
+- **Kobak, D., Linderman, G., Steinerberger, S., Kluger, Y., & Berens, P. (2019).** Heavy-tailed
+  kernels reveal a finer cluster structure in t-SNE visualisations. *Proc. ECML PKDD*. The
+  degrees of freedom (`dof`) option: below 1, finer islands.
+- **Kobak, D., & Berens, P. (2019).** The art of using t-SNE for single-cell transcriptomics.
+  *Nature Communications*, 10. Practical choices: PCA initialisation, exaggeration, perplexity.
+- **Kobak, D., & Linderman, G. C. (2021).** Initialization is critical for preserving global data
+  structure in both t-SNE and UMAP. *Nature Biotechnology*, 39. Why the layouts start from PCA.
+- **Böhm, J. N., Berens, P., & Kobak, D. (2022).** Attraction–repulsion spectrum in neighbor
+  embeddings. *Journal of Machine Learning Research*, 23(95). t-SNE's exaggeration moves it
+  towards UMAP-like pictures (the exaggeration option).
+- **Poličar, P. G., Stražar, M., & Zupan, B. (2024).** openTSNE: a modular Python library for t-SNE
+  dimensionality reduction and embedding. *Journal of Statistical Software*, 109(3).
+- **Wattenberg, M., Viégas, F., & Johnson, I. (2016).** How to use t-SNE effectively. *Distill*,
+  <https://distill.pub/2016/misread-tsne/>. Interactive examples of what cluster sizes and
+  distances in a t-SNE picture do and do not mean.
+- **Coenen, A., & Pearce, A.** Understanding UMAP. Google PAIR,
+  <https://pair-code.github.io/understanding-umap/>. The same for UMAP, compared with t-SNE.
+
+## 12. How far to trust a layout
+
+[How it works §10](how-it-works.md#10-3d-layouts) (neighbours kept, ρ, ρ far).
+
+- **Venna, J., & Kaski, S. (2001).** Neighborhood preservation in nonlinear projection methods: an
+  experimental study. *Proc. ICANN*. Trustworthiness and continuity.
+- **Venna, J., Peltonen, J., Nybo, K., Aidos, H., & Kaski, S. (2010).** Information retrieval
+  perspective to nonlinear dimensionality reduction for data visualization. *Journal of Machine
+  Learning Research*, 11. A layout's neighbours as retrieval: how many true neighbours are kept.
+- **Lee, J. A., & Verleysen, M. (2009).** Quality assessment of dimensionality reduction:
+  rank-based criteria. *Neurocomputing*, 72. Neighbour-rank measures, of which "neighbours kept"
+  is the simplest.
+- **Spearman, C. (1904).** The proof and measurement of association between two things. *American
+  Journal of Psychology*, 15(1). The rank correlation ρ between distances in the space and in
+  the layout.
+- **Espadoto, M., Martins, R. M., Kerren, A., Hirata, N. S. T., & Telea, A. C. (2021).** Toward a
+  quantitative survey of dimension reduction techniques. *IEEE Transactions on Visualization and
+  Computer Graphics*, 27(3). Many layout methods compared with these measures.
+
+## 13. Songs as points: maps of a music library
+
+[How it works §15](how-it-works.md#15-songs-as-points).
+
+- **Logan, B., & Salomon, A. (2001).** A music similarity function based on signal analysis.
+  *Proc. IEEE ICME*. Songs summarised by their frame distributions and compared.
+- **Pampalk, E. (2001).** *Islands of Music: Analysis, Organization, and Visualization of Music
+  Archives*. Master's thesis, Vienna University of Technology. An early map of a music library
+  in which songs that sound alike lie together.
+- **Pampalk, E. (2006).** *Computational Models of Music Similarity and their Application in Music
+  Information Retrieval*. PhD thesis, Vienna University of Technology. Which summaries of a song
+  make similarity work, with evaluations.
+- **McDonald, G.** *Every Noise at Once*, <https://everynoise.com/>. A large map of music genres
+  placed by sound, in the same spirit as the Map.
+
+## 14. Shadow voice and walks: playing pieces of other songs
+
+[How it works §16](how-it-works.md#16-the-shadow-voice), [§17](how-it-works.md#17-walks).
+
+- **Schwarz, D. (2006).** Concatenative sound synthesis: the early years. *Journal of New Music
+  Research*, 35(1).
+- **Schwarz, D. (2007).** Corpus-based concatenative synthesis. *IEEE Signal Processing
+  Magazine*, 24(2). Assembling new sound from units of a corpus chosen by their descriptors
+  (target closeness) and how well they join (concatenation cost). These are the shadow's
+  closeness and join and the walks' look-ahead and look-back.
+- **Zils, A., & Pachet, F. (2001).** Musical mosaicing. *Proc. DAFx*. Rebuilding a target song
+  from pieces of other recordings, as the shadow voice does.
+- **Jehan, T. (2005).** *Creating Music by Listening*. PhD thesis, MIT Media Lab. Beat-synchronous
+  segments, similarity between them, and music resynthesised from them.
+- **Lamere, P. (2012).** *The Infinite Jukebox*. Music Machinery blog,
+  <https://musicmachinery.com/>. Endless play of one song, jumping between beats that sound
+  alike, a one-song ancestor of the endless walk.
+- **Pollack, M. (1960).** The maximum capacity through a network. *Operations Research*, 8(5).
+  The widest (bottleneck) path: the route whose worst step is best, as in the walk map's
+  "best worst junction" to a goal.
+- **Flanagan, J. L., & Golden, R. M. (1966).** Phase vocoder. *Bell System Technical Journal*,
+  45(9).
+- **Laroche, J., & Dolson, M. (1999).** Improved phase vocoder time-scale modification of audio.
+  *IEEE Transactions on Speech and Audio Processing*, 7(3). The phase-vocoder time-stretching
+  (`librosa.effects.time_stretch`) that brings pieces to a walk's tempo, pitch kept.
+- **Driedger, J., & Müller, M. (2016).** A review of time-scale modification of music signals.
+  *Applied Sciences*, 6(2). The trade-offs of time-stretching (phasiness, smeared drums).
+
+## 15. Software
+
+The libraries 441Hz is built on (see `pyproject.toml`), with the papers to cite them by.
+
+**Analysis and computation**
+
+- **NumPy**, <https://numpy.org/>. Harris, C. R., et al. (2020). Array programming with NumPy.
+  *Nature*, 585.
+- **SciPy**, <https://scipy.org/>. Virtanen, P., et al. (2020). SciPy 1.0: fundamental algorithms
+  for scientific computing in Python. *Nature Methods*, 17. Median filters, peaks, sparse graphs,
+  hierarchical clustering, Jensen–Shannon distance, Spearman ρ.
+- **scikit-learn**, <https://scikit-learn.org/>. Pedregosa, F., et al. (2011). Scikit-learn:
+  machine learning in Python. *Journal of Machine Learning Research*, 12. IncrementalPCA,
+  MiniBatchKMeans, GaussianMixture, NearestNeighbors.
+- **librosa**, <https://github.com/librosa/librosa>. McFee, B., Raffel, C., Liang, D., Ellis,
+  D. P. W., McVicar, M., Battenberg, E., & Nieto, O. (2015). librosa: audio and music signal
+  analysis in Python. *Proc. 14th Python in Science Conference (SciPy 2015)*. STFT, mel, MFCC,
+  VQT, tuning, HPSS, onset strength, beat tracking, DTW, time-stretching.
+- **Numba**, <https://numba.pydata.org/>. Lam, S. K., Pitrou, A., & Seibert, S. (2015). Numba: a
+  LLVM-based Python JIT compiler. *Proc. 2nd Workshop on the LLVM Compiler Infrastructure in HPC*.
+  The sticky HMM's Viterbi and forward–backward kernels.
+- **threadpoolctl**, <https://github.com/joblib/threadpoolctl>. Limits BLAS threads while songs
+  are analysed in parallel.
+- **umap-learn**, <https://github.com/lmcinnes/umap>, with **pynndescent**,
+  <https://github.com/lmcinnes/pynndescent>. UMAP and densMAP.
+- **PaCMAP**, <https://github.com/YingfanWang/PaCMAP>.
+- **openTSNE**, <https://github.com/pavlin-policar/openTSNE>.
+- **Faiss**, <https://github.com/facebookresearch/faiss>.
+
+**Audio and files**
+
+- **FFmpeg**, <https://ffmpeg.org/>. Decoding.
+- **python-soundfile**, <https://github.com/bastibe/python-soundfile>, on **libsndfile**,
+  <https://libsndfile.github.io/libsndfile/>. Decoding when ffmpeg is missing, and writing WAV exports.
+- **Mutagen**, <https://github.com/quodlibet/mutagen>. Reading tags (artist, album, genre,
+  year).
+
+**Interface**
+
+- **Qt for Python (PySide6)**, <https://doc.qt.io/qtforpython-6/>. The window, panels and
+  audio output (Qt Multimedia).
+- **Qt Advanced Docking System**, <https://github.com/githubuser0xFFFF/Qt-Advanced-Docking-System>,
+  and its Python binding **PySide6-QtAds**, <https://github.com/mborgerson/pyside6_qtads>. The
+  dockable, tabbed panels.
+- **pyqtgraph**, <https://www.pyqtgraph.org/>. 2D plots: timelines, matrices, the Map.
+- **pygfx**, <https://github.com/pygfx/pygfx>, on **wgpu-py**, <https://github.com/pygfx/wgpu-py>
+  (the WebGPU API, <https://www.w3.org/TR/webgpu/>, over Vulkan, Metal, Direct3D 12 or OpenGL),
+  with **rendercanvas**, <https://github.com/pygfx/rendercanvas>. The 3D views.
+- **pytest**, <https://pytest.org/>. The tests.

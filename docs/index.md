@@ -11,19 +11,24 @@ across the library, the structure inside a song, songs made of the same sounds.
 | [User guide](user-guide.md) | first start, the window, every panel, fitting spaces, shortcuts |
 | [How it works](how-it-works.md) | what is computed, step by step: features, spaces, states, similarity, alignment, the shadow voice, walks |
 | [Development notes](gui-plan.md) | architecture, technology choices, the milestones done and those planned |
+| [New ideas](new-ideas.md) | proposals for further work, and the status of each: built, to do, later or not |
+| [References](references.md) | papers, books, websites and software behind each step, by topic |
 
 ## In short
 
 1. **Analysis.** Every song is decoded, cut into beats, and each beat described by its spectral
    shape, harmony, the notes sounding over seven octaves (with their register and the bass line),
-   timbre, loudness, brightness, noisiness and rhythmic activity.
+   timbre, loudness, brightness, noisiness, rhythmic activity and how much the harmony changes.
 2. **Spaces.** These descriptions are condensed by principal component analysis into a few
    components per beat, in one space shared by all songs of a **selection** (all your music, some
    folders, songs matching tags, or picked by hand). Different spaces weigh different aspects
    (harmony only, timbre only, everything).
 3. **States.** The library's beats are grouped into a vocabulary of typical sounds, so songs become
-   sequences of states that can be compared.
-4. **Views.** A 3D view of the space with song trajectories and the library as a cloud; inside one
+   sequences of states that can be compared. A **context space** places each beat by the states
+   around it, so whole sections of songs gather.
+4. **Views.** A 3D view of the space with song trajectories and the library as a cloud, on its
+   components, on chosen axes (the circle of fifths among them) or on a 3D layout (UMAP, densMAP,
+   PaCMAP, t-SNE); inside one
    song (self-similarity, sections, timelines of any measure per beat or per frame, meters at the playing
    instant); across songs (similar passages, aligned
    comparison of two songs, similar songs); listening side by side (decks switched, sequenced or mixed, loudness-matched); a shadow voice
