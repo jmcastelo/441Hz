@@ -9,8 +9,9 @@ While a walk plays, its sounding piece is the program's current song and positio
 board's sounding deck), so the 3D views, Timelines and Meters follow it. The walk, the player and
 the board never play together (`AppState.soundStarted`); Space pauses whichever plays.
 
-The main bar holds what is chosen for each walk (preset, space, songs, start, length); the other
-options are in sections (Pieces, Sound, Steering) shown below it on demand.
+The strip of pieces is on the left and the controls on the right (a splitter between them): a main
+bar with what is chosen for each walk (preset, space, songs, start, length, end), and tabs with the
+other options (Pieces, Sound, Steering).
 
 A walk may start at the focused song's very beginning, and end anywhere, at the focused song (a
 journey there) or at a song's end (an `Ending`: routed to its last beats from half a minute before
@@ -39,8 +40,8 @@ import numpy as np
 from PySide6.QtCore import QEvent, QObject, QSettings, Qt, QTimer, Signal
 from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDoubleSpinBox, QFileDialog, QFrame,
                                QHBoxLayout, QHeaderView, QLabel, QMenu, QPushButton, QSizePolicy,
-                               QSpinBox, QStyle, QTableWidget, QTableWidgetItem, QToolButton, QVBoxLayout,
-                               QWidget)
+                               QScrollArea, QSpinBox, QSplitter, QStyle, QTableWidget, QTableWidgetItem, QTabWidget,
+                               QVBoxLayout, QWidget)
 
 from ..audition import MAX_DECKS, SR, DeckSpec, typical_moment
 from ..shadow import ShadowStream, render_alone, write_wav
@@ -60,7 +61,7 @@ PLAN_CHUNK = 30.0      # s planned at a time
 PREFETCH_MS = 250
 JOURNEY_MAX = 1800.0   # s: a journey is planned at once, up to this long
 CUSTOM = "Custom"
-SECTIONS = {                         # the panel's sections beside its main bar, each shown on demand
+TABS = {                             # the tabs below the main bar
     "Pieces": "How the walk is cut and joined: pieces, look back and ahead, variety, repeats (what presets set)",
     "Sound": "Tempo, beat and crossfade",
     "Steering": "Momentum, palette, anchor, journey and waypoints",
@@ -448,21 +449,15 @@ class WalksPanel(QWidget):
         wl.setContentsMargins(0, 0, 0, 0)
         wl.addWidget(self.waypoints_label)
         wl.addWidget(self.clear_waypoints)
-        # The main bar: what is chosen for each walk; the rest in sections shown on demand (toggles at
-        # the bar's end, several open at once, remembered).
-        self.section_buttons: dict[str, QToolButton] = {}
-        for name, tip in SECTIONS.items():
-            b = QToolButton(text=name, checkable=True)
-            b.setToolTip(tip)
-            self.section_buttons[name] = b
+        # The strip on the left; on the right the main bar (what is chosen for each walk) and tabs with
+        # the other options. Splitter sizes and the tab shown are remembered.
         main = [                            # each group kept together on a line when it fits
             [self.play_button, self.new_button, self.keep_button, pair("Preset:", self.preset)],
             [pair("Space:", self.space), pair("Songs:", self.pool)],
             [pair("Start:", self.start_from), self.state_pair, pair("Length:", self.length)],
             [pair("End:", self.end), self.end_song_pair],
-            list(self.section_buttons.values()),
         ]
-        sections = {
+        tabs = {
             "Pieces": [
                 [pair("Pieces:", self.pieces), self.every_pair, self.min_pair, self.max_pair, self.threshold_pair],
                 [pair("Look back:", self.look_back), pair("Look ahead:", self.look_ahead)],
@@ -479,20 +474,37 @@ class WalksPanel(QWidget):
                 [pair("Journey:", self.journey), waypoints],
             ],
         }
+        self.tabs = QTabWidget()
+        for name, groups in tabs.items():
+            page = QWidget()
+            pl = QVBoxLayout(page)
+            pl.addWidget(_flow(groups))
+            pl.addStretch(1)
+            self.tabs.addTab(page, name)
+            self.tabs.setTabToolTip(self.tabs.count() - 1, TABS[name])
+        inner = QWidget()
+        cl = QVBoxLayout(inner)
+        cl.setContentsMargins(0, 0, 4, 0)
+        cl.addWidget(_flow(main))
+        cl.addWidget(self.tabs)
+        cl.addStretch(1)
+        controls = QScrollArea(widgetResizable=True, frameShape=QFrame.Shape.NoFrame)   # scrolls when short
+        controls.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        controls.setWidget(inner)
+        left = QWidget()
+        ll = QVBoxLayout(left)
+        ll.setContentsMargins(0, 0, 0, 0)
+        ll.addWidget(self.now)
+        self.now.setVisible(False)
+        ll.addWidget(self.strip, 1)
+        self.splitter = QSplitter(Qt.Orientation.Horizontal)
+        self.splitter.addWidget(left)
+        self.splitter.addWidget(controls)
+        self.splitter.setChildrenCollapsible(False)
+        self.splitter.setStretchFactor(0, 3)
+        self.splitter.setStretchFactor(1, 2)
         layout = QVBoxLayout(self)
-        layout.addWidget(_flow(main))
-        self.sections: dict[str, QWidget] = {}
-        for name, groups in sections.items():
-            box = QFrame(frameShape=QFrame.Shape.StyledPanel)
-            bl = QVBoxLayout(box)
-            bl.setContentsMargins(6, 4, 6, 4)
-            bl.addWidget(_flow(groups))
-            box.setVisible(False)
-            self.sections[name] = box
-            layout.addWidget(box)
-            self.section_buttons[name].toggled.connect(lambda on, n=name: self._on_section(n, on))
-        layout.addWidget(self.now)
-        layout.addWidget(self.strip, 1)
+        layout.addWidget(self.splitter, 1)
         layout.addWidget(self.status)
 
         # --- timers, settings, signals ---
@@ -503,6 +515,8 @@ class WalksPanel(QWidget):
         self._restore()
 
         self.preset.currentIndexChanged.connect(self._on_preset)
+        self.tabs.currentChanged.connect(self._on_layout_changed)
+        self.splitter.splitterMoved.connect(self._on_layout_changed)
         for w in (self.pieces, self.tempo):
             w.currentIndexChanged.connect(self._on_option)
         for w in (self.every, self.min_piece, self.max_piece, self.threshold, self.look_back, self.look_ahead,
@@ -813,6 +827,7 @@ class WalksPanel(QWidget):
         self._row_playing = -1
         self._now_piece = None
         self.now.setText("")
+        self.now.setVisible(False)                    # (no gap above the strip when nothing plays)
         self._moments = []
         self.state.set_walk(self._moments, -1)
 
@@ -973,6 +988,7 @@ class WalksPanel(QWidget):
         name = html.escape(self.state.label(piece.track_id))
         color = self.state.color(piece.track_id).name()
         junction = "" if i <= 0 or math.isnan(piece.distance) else f" · junction {piece.distance:.2f}"
+        self.now.setVisible(True)
         self.now.setText(f'Now: <b style="color:{color}">{name}</b> from {_clock(piece.start)}'
                          f'<span style="color:gray"> · piece {i + 1} of {len(plan.pieces)}{junction}</span>')
         if i >= 0 and i != self._row_playing:
@@ -1265,6 +1281,11 @@ class WalksPanel(QWidget):
     def _restore(self) -> None:
         s = QSettings()
         s.beginGroup("walks")
+        self.tabs.blockSignals(True)                  # (first: restoring the options saves them all)
+        self.tabs.setCurrentIndex(min(max(0, int(s.value("tab", 0))), self.tabs.count() - 1))
+        self.tabs.blockSignals(False)
+        if s.value("splitter") is not None:
+            self.splitter.restoreState(s.value("splitter"))
         values = {}
         for f in dataclasses.fields(WalkOptions):
             v = s.value(f.name)
@@ -1284,13 +1305,6 @@ class WalksPanel(QWidget):
         journey, end = OLD_JOURNEYS.get(journey, (journey, end))
         self.journey.setCurrentIndex(max(0, self.journey.findData(journey)))
         self.end.setCurrentIndex(max(0, self.end.findData(end)))
-        shown = s.value("sections", [])
-        shown = [shown] if isinstance(shown, str) else list(shown or [])
-        for name, b in self.section_buttons.items():
-            b.blockSignals(True)
-            b.setChecked(name in shown)
-            b.blockSignals(False)
-            self.sections[name].setVisible(name in shown)
         s.endGroup()
         self._loading = True
         self.preset.setCurrentIndex(self.preset.findData(self._matching_preset()))
@@ -1314,11 +1328,11 @@ class WalksPanel(QWidget):
         s.setValue("end", self.end.currentData())
         if self.end_song.currentData() is not None:
             s.setValue("end_song", self.end_song.currentData())
-        s.setValue("sections", [n for n, b in self.section_buttons.items() if b.isChecked()])
+        s.setValue("tab", self.tabs.currentIndex())
+        s.setValue("splitter", self.splitter.saveState())
         s.endGroup()
 
-    def _on_section(self, name: str, on: bool) -> None:
-        self.sections[name].setVisible(on)
+    def _on_layout_changed(self, *_args) -> None:
         if not self._loading:
             self._save()
 

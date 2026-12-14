@@ -2334,14 +2334,21 @@ def test_new_walk_button_and_passage_markers_switch(project, monkeypatch):
     assert walks.options().palette == 0.5 and walks.preset.currentData() == "Drift"
     walks.preset.setCurrentIndex(walks.preset.findData("DJ"))
     assert walks.options().palette == 0.5 and walks.preset.currentData() == "DJ"
-    # Sections beside the main bar: hidden until toggled, several open at once, remembered.
-    assert not walks.sections["Steering"].isVisibleTo(walks)
-    walks.section_buttons["Steering"].setChecked(True)
-    walks.section_buttons["Sound"].setChecked(True)
-    assert walks.sections["Steering"].isVisibleTo(walks) and walks.sections["Sound"].isVisibleTo(walks)
+    # The strip on the left, the controls on the right; the tab shown and the splitter remembered.
+    assert walks.splitter.widget(0).isAncestorOf(walks.strip) and walks.splitter.widget(1).isAncestorOf(walks.preset)
+    walks.tabs.setCurrentIndex(2)
     assert walks.palette_box.isVisibleTo(walks) and not walks.pieces.isVisibleTo(walks)
-    walks.section_buttons["Sound"].setChecked(False)
-    assert sorted(QSettings().value("walks/sections")) == ["Steering"]
+    walks.splitter.setSizes([700, 300])
+    walks.splitter.splitterMoved.emit(700, 1)
+    assert int(QSettings().value("walks/tab")) == 2
+    sizes = walks.splitter.sizes()
+    walks.splitter.setSizes([300, 700])               # changed without saving: restored as saved
+    walks.tabs.blockSignals(True)
+    walks.tabs.setCurrentIndex(0)
+    walks.tabs.blockSignals(False)
+    walks._restore()
+    app.processEvents()
+    assert walks.tabs.currentIndex() == 2 and walks.splitter.sizes() == sizes
     # A natural start and end: from the focused song's beginning to another song's end.
     import time
     emb = walks.chooser.embedding()

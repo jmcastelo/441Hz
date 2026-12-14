@@ -656,10 +656,11 @@ player. The walk, the player and the Audition board never play together: startin
 others. While a walk plays, its piece is the program's playing song, so the 3D views, Timelines and
 Meters follow it.
 
-The panel's main bar holds what you choose for each walk: Play, New walk, Keep, Preset, Space,
-Songs, Start, Length and End. The other options are in three sections shown below it on demand, with
-the **Pieces**, **Sound** and **Steering** buttons at the bar's end: open several at once, or none;
-the panel remembers which.
+The walk's pieces are listed on the left and the controls are on the right; drag the divider
+between them to share the width. At the top of the controls is what you choose for each walk:
+Play, New walk, Keep, Preset, Space, Songs, Start, Length and End. Below, the other options are in
+three tabs, **Pieces**, **Sound** and **Steering**. The panel remembers the divider and the tab;
+the controls scroll when the panel is too short for them.
 
 **Start**: *the playing moment* (in the player, on the decks or in a walk), *the focused song* (its
 most typical moment), *the focused song's beginning* (from its very start, so the walk opens as a
@@ -687,7 +688,7 @@ its fade included, as a song ends. The walk may last up to a minute longer than 
 instruments, in *harmony* with the chords) and **Songs** (all songs, the checked ones, an artist or
 an album).
 
-**Pieces** (section):
+**Pieces** (tab):
 
 - **Pieces**: *Fixed*, a jump every N beats; or *Adaptive*, pieces between *Min* and *Max* beats,
   cut where the jump joins best. **Threshold** (adaptive): jump only where the join is among the
@@ -702,14 +703,14 @@ an album).
   at its song's end or before silence. **Other songs only** never jumps within the song playing nor
   to another version of it.
 
-**Sound** (section):
+**Sound** (tab):
 
 - **Tempo**: *Free*, every beat at its own length; or *Stretch*, every piece stretched (pitch kept)
   so its beats last the walk's **Beat** (by default the starting song's), folded by factors of two
   so a song felt at double tempo is not stretched twice as much. **Crossfade** at each jump, in
   milliseconds or in beats.
 
-**Steering** (section):
+**Steering** (tab):
 
 - **Momentum** prefers jumps that carry on in the direction the walk has been heading in the
   space, so it travels rather than circles.

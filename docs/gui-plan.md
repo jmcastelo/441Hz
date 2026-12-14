@@ -1867,6 +1867,13 @@ the groove share in step 3), **Steering** (momentum, palette and size, anchor, j
 song walks add **Form** (step 6). Tabs (one open, always taking their height) and an options
 window (a click away from the walk) were set aside. Built: `SECTIONS`, `_flow`; a test (hidden
 until toggled, several open, remembered); off-screen screenshots at 900 and 520 px.
+*Then, after step 2*, for a maximised (landscape) window, where a panel is much wider than tall:
+the **strip on the left and the controls on the right** (`QSplitter`, sizes remembered,
+`walks/splitter`), the controls being the main bar and **tabs** (`TABS`; the tab remembered,
+`walks/tab`) in a scroll area (no control cut off in a short panel). The "Now" line above the strip
+is hidden until a walk plays. Other panels were looked at: Shadow has no list, Across's control
+rows are short, Timelines already has a splitter; none changed. Screenshots at 1600 × 320 and
+1000 × 320 px.
 
 **End and journeys** (decided for step 2): the journey *To the focused song* already ends near that
 song, so the song goes to the main bar's **End**: *Anywhere* (the length decides), *At the focused
