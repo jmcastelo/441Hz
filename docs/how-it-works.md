@@ -860,10 +860,15 @@ the plain one):
   typical beat's distance (the median over 512 beats of the space), clipped to 0–2 and halved;
   plus the **tether**: how much worse than usual the way back to the anchor is from where the
   candidate lands (the map's `reach`, below), (back − median) / 0.5, clipped to 0–1.
+- **palette**: once the walk has played 14 sound states (counted on every audible beat played,
+  not only the look back), the share of the candidate's next eight beats (within its song) whose
+  states it has not played; 0 before that.
 
 Drift from *Here Comes Your Man*, 90–120 s, three seeds: anchor 100 % brings the median distance to
 the starting song from 1.14 to 0.84, and the share of pieces in hard-to-return places from 12 % to
 0 %, with no worse junctions; momentum 100 % takes the net travel from 1.40 to 1.74.
+In the M21 spike (five presets, 60 s), palette 100 % cut the states a walk uses from 17–33 to
+11–14, for a small rise in the junctions.
 
 **The map of joins** (`walk_map.py`). Songs are cut into regions of 16 beats. From cuts every 8
 beats, the 60 best jumps each (scored as the walk scores them, with the cut's own song as its

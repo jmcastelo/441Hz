@@ -39,7 +39,10 @@ stretch ahead while they play. Pieces are `shadow.Piece`s on the walk's own time
 the piece before to the one playing) and an *anchor* (a cost for landing far from a set of beats,
 the starting song by default, plus a *tether*: a cost for landing where the way back to them is
 much worse than usual, from the map below), each between 0 and its strength, in units of the
-cut's typical candidate score.
+cut's typical candidate score. A *palette* keeps the walk to a song's few sounds: once it has
+played `PALETTE_STATES` sound states, a jump costs more the more of its candidate's next
+`PALETTE_AHEAD` beats are in states it has not played (a song uses about 14 states; a free walk
+two or three times as many, a medley of sound worlds).
 
 **Journeys** (`goals`: sets of beats, a song or the beats around a waypoint) route the walk through
 them in order, with the walk's own pieces (a Collage journey jumps every beat, a DJ one every 16–64
@@ -78,6 +81,8 @@ HISTORY = 64                  # beats played kept for the look back
 THRESHOLD_WARMUP = 8          # windows a walk sees before its threshold applies
 CARRY_LIMIT = 8               # a piece carries on for at most this many windows past a bad one
 REF_BEATS = 8                 # the start's loudness: over its first beats
+PALETTE_STATES = 14           # the palette: sound states a walk plays freely before new ones cost
+PALETTE_AHEAD = 8             # beats of a candidate whose states the palette looks at
 WAYPOINT_BEATS = 16           # a waypoint is reached by landing this close to it (beats, its song)
 ARRIVAL_BEATS = 32            # a journey ends with this much of its last goal
 BEAM = 16                     # journeys: routes kept at each jump
@@ -111,6 +116,7 @@ class WalkOptions:
     beat: float = 0.0            # stretch: the common beat (s); 0 = the starting song's
     momentum: float = 0.0        # 0–1: prefer jumps carrying on in the direction the walk heads
     anchor: float = 0.0          # 0–1: prefer jumps near the anchor (the starting song by default)
+    palette: float = 0.0         # 0–1: prefer jumps into sound states the walk has played already
 
 
 PRESETS: dict[str, WalkOptions] = {
@@ -206,6 +212,7 @@ class Walker:
             rows = np.arange(p.row, p.row + max(1, p.beats))
             w.played[rows] = True
             w.history = (w.history + rows.tolist())[-HISTORY:]
+            w._count_states(rows)
             w.positions = (w.positions + [cp.X[rows].mean(axis=0)])[-4:]
             if i:
                 w.recent.append(int(cp.song[p.row]))
@@ -417,6 +424,8 @@ class Walk:
         self.time = 0.0
         self.window_bests: list[float] = []   # the best jump of every window seen (for the threshold)
         self.positions: list[np.ndarray] = []  # each piece's mean place in the space (momentum)
+        n_states = int(emb.states.max()) + 1 if emb.states is not None and len(emb.states) else 0
+        self.state_counts = np.zeros(n_states, int)   # beats played in each sound state (palette)
         # Journeys.
         self.goals = [np.unique(np.asarray(g, int)) for g in goals if len(g)]
         self.reached = 0                      # goals reached so far
@@ -577,6 +586,7 @@ class Walk:
         rows = np.arange(s, q + 1)
         self.played[rows] = True
         self.history = (self.history + rows.tolist())[-HISTORY:]
+        self._count_states(rows)
         self.positions = (self.positions + [cp.X[rows].mean(axis=0)])[-4:]
         at, start = self.time, float(emb.times[s])
         length = float(emb.times[q] + emb.durations[q]) - start
@@ -614,10 +624,10 @@ class Walk:
     # --- steering -----------------------------------------------------------------------------
 
     def _steer(self, s: int, q: int, c: np.ndarray, sc: np.ndarray) -> np.ndarray:
-        """Scores with momentum and anchor added: each a cost from 0 to 1 times its strength, in
-        units of the cut's typical candidate score."""
+        """Scores with momentum, anchor and palette added: each a cost from 0 to 1 times its
+        strength, in units of the cut's typical candidate score."""
         o = self.options
-        if (o.momentum <= 0 and o.anchor <= 0) or not len(c):
+        if (o.momentum <= 0 and o.anchor <= 0 and o.palette <= 0) or not len(c):
             return sc
         cp, X = self.walker.corpus, self.walker.corpus.X
         ahead = np.minimum(c[:, None] + np.arange(4), cp.end[c][:, None] - 1)
@@ -634,7 +644,31 @@ class Walk:
             d = self._anchor_distance(where)
             cost += o.anchor * np.clip(d / self._anchor_scale, 0.0, 2.0) / 2
             cost += o.anchor * self._tether()[self.walker.journey_map(o).region[c]]
+        if o.palette > 0:
+            cost += o.palette * self._palette_cost(c)
         return sc + float(np.median(sc)) * cost
+
+    def _count_states(self, rows: np.ndarray) -> None:
+        if not len(self.state_counts):
+            return
+        st = self.walker.emb.states[rows]
+        st = st[st >= 0]                                # silent beats have no state
+        self.state_counts += np.bincount(st, minlength=len(self.state_counts))[:len(self.state_counts)]
+
+    def _palette_cost(self, c: np.ndarray) -> np.ndarray:
+        """0–1 per candidate: the share of its next beats (audible, in its song) in sound states the
+        walk has not played, once it has played `PALETTE_STATES` of them (0 before)."""
+        used = self.state_counts > 0
+        if used.sum() < PALETTE_STATES:
+            return np.zeros(len(c))
+        cp, states = self.walker.corpus, self.walker.emb.states
+        ahead = c[:, None] + np.arange(PALETTE_AHEAD)
+        inside = ahead < cp.end[c][:, None]
+        ahead = np.minimum(ahead, cp.end[c][:, None] - 1)
+        st = states[ahead]
+        known = inside & (st >= 0)
+        new = known & ~used[np.maximum(st, 0)]
+        return new.sum(axis=1) / np.maximum(known.sum(axis=1), 1)
 
     def _tether(self) -> np.ndarray:
         """Per region of the map, 0–1: how much harder than usual it is to get back to the anchor

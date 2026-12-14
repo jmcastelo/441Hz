@@ -1836,6 +1836,19 @@ closeness), was spiked and dropped: it sounded like a medley of excerpts.
 7. Docs: user guide (Walks → Song walks, the new measures), How it works (§17, the percussive
    analysis), this plan as built.
 
+**Step 1 as built** (`walk.py`, `gui/walks_panel.py`):
+- `WalkOptions.palette` (0–1, default 0); `PALETTE_STATES = 14`, `PALETTE_AHEAD = 8`. The walk
+  counts the states of every audible beat it plays (`Walk.state_counts`, rebuilt by `resume`).
+  Once 14 states are used, each candidate costs palette × the share of its next 8 beats (within its
+  song, unknown states left out) in unused states, in units of the cut's median candidate score, as
+  momentum and anchor.
+- Panel: *Palette* (0–100 %, off) in the steering row; kept across presets, saved with the other
+  options and in recipes. The song walks' sharing reward is left for step 5.
+- Tests: the cost (zero before 14 states; higher for a candidate going into unused states), fewer
+  states with the palette on, counts equal to audible beats played, `resume` rebuilding them; the
+  panel option kept across presets. On the test fixture (6 states, size patched to 3) a walk of 81
+  beats uses 5 states free and 4 with palette 100 %.
+
 **Open**
 - Returns are the weakest joins (worst in a song about 1.6, the walk's own about 1.1). If they show,
   try: a longer search for the cut (the part before walked on a little), or a returning part entered

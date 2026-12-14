@@ -1939,6 +1939,34 @@ def test_walk_steering(project, monkeypatch):
     assert len(w.plan.pieces) > 5
     rows_of(w.plan)
 
+    # Palette: free until the walk has played PALETTE_STATES states, then a cost for unplayed ones.
+    w = walker.start(low.start, dataclasses.replace(o, palette=1.0))
+    c = np.array([low.start + 4, emb.rows(ids["high"]).start + 4])
+    w.state_counts[:] = 0
+    assert not w._palette_cost(c).any()                         # nothing played yet: free
+    st = emb.states
+    w.state_counts[:] = 1
+    w.state_counts[st[emb.rows(ids["high"])][st[emb.rows(ids["high"])] >= 0]] = 0     # all but high's states
+    monkeypatch.setattr(W, "PALETTE_STATES", 1)
+    cost = w._palette_cost(c)
+    assert cost[1] > cost[0] and 0.0 <= cost.min() and cost.max() <= 1.0
+    # A walk with a palette plays no more sound states than one without, and keeps the rules.
+    def states_used(options):
+        w = walker.start(low.start, options)
+        w.more(40.0)
+        rows = rows_of(w.plan)
+        assert w.state_counts.sum() == (st[rows] >= 0).sum()       # every beat played counted once
+        return len(np.unique(st[rows][st[rows] >= 0]))
+    monkeypatch.setattr(W, "PALETTE_STATES", 3)
+    free = dataclasses.replace(o, variety=1)
+    assert states_used(dataclasses.replace(free, palette=1.0)) <= states_used(free)
+    # Resumed, the palette counts the kept pieces.
+    w = walker.start(low.start, dataclasses.replace(o, palette=1.0))
+    w.more(20.0)
+    r = walker.resume(w.plan.pieces, dataclasses.replace(o, palette=1.0))
+    assert (r.state_counts == w.state_counts).all()
+    monkeypatch.undo()
+
 
 def test_stretch(project):
     """Stretching keeps the pitch and gives exact lengths; the shadow's Stretch fit fills every block
@@ -2239,6 +2267,13 @@ def test_new_walk_button_and_passage_markers_switch(project, monkeypatch):
         app.processEvents()
     assert not errors, errors
     walks.pause()
+    walks.preset.setCurrentIndex(walks.preset.findData("Drift"))
+    walks.palette_box.setValue(50)                 # the palette: an option kept across presets
+    assert walks.options().palette == 0.5 and walks.preset.currentData() == "Drift"
+    walks.preset.setCurrentIndex(walks.preset.findData("DJ"))
+    assert walks.options().palette == 0.5 and walks.preset.currentData() == "DJ"
+    walks.set_options(walks.options())
+    assert walks.palette_box.value() == 50
 
     view = w.docking.docks["view1"].widget()
     w.state.set_markers((0, [5, 9]))

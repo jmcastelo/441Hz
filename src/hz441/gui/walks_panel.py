@@ -9,7 +9,8 @@ While a walk plays, its sounding piece is the program's current song and positio
 board's sounding deck), so the 3D views, Timelines and Meters follow it. The walk, the player and
 the board never play together (`AppState.soundStarted`); Space pauses whichever plays.
 
-Steering: *momentum* and an *anchor* (the starting or focused song, a sound state or the waypoints)
+Steering: *momentum*, a *palette* (a song's few sounds) and an *anchor* (the starting or focused
+song, a sound state or the waypoints)
 weigh each jump; a *journey* routes the walk to the focused song or through the waypoints
 (Ctrl+Shift+click in a 3D view) and ends there.
 
@@ -36,7 +37,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDoubleS
 
 from ..audition import MAX_DECKS, SR, DeckSpec, typical_moment
 from ..shadow import ShadowStream, render_alone, write_wav
-from ..walk import (PRESETS, Walker, WalkOptions, from_recipe, recipe_options, remove, rows_near, song_rows,
+from ..walk import (PALETTE_STATES, PRESETS, Walker, WalkOptions, from_recipe, recipe_options, remove, rows_near, song_rows,
                     to_recipe)
 from .across_panel import _save_playlist
 from .audition_panel import BUFFER_FRAMES, AudioEngine
@@ -85,7 +86,8 @@ def _clock(seconds: float) -> str:
 
 def _preset_of(o: WalkOptions) -> str:
     """The preset these options are (the options presets leave alone aside), or Custom."""
-    o = dataclasses.replace(o, seed=0, other_songs=False, tempo="free", beat=0.0, momentum=0.0, anchor=0.0)
+    o = dataclasses.replace(o, seed=0, other_songs=False, tempo="free", beat=0.0, momentum=0.0, anchor=0.0,
+                            palette=0.0)
     return next((n for n, p in PRESETS.items() if p == o), CUSTOM)
 
 
@@ -317,6 +319,10 @@ class WalksPanel(QWidget):
         self.momentum = QSpinBox(minimum=0, maximum=100, singleStep=10, suffix=" %", specialValueText="off")
         self.momentum.setToolTip("Prefer jumps that carry on in the direction the walk has been heading in the "
                                  "space, so it travels rather than circles")
+        self.palette_box = QSpinBox(minimum=0, maximum=100, singleStep=10, suffix=" %", specialValueText="off")
+        self.palette_box.setToolTip(f"Keep the walk to a song's few sounds: once it has played {PALETTE_STATES} "
+                                    "sound states, jumps into states it has not played cost more, so it sounds "
+                                    "like one piece rather than a medley (it still draws on many songs)")
         self.anchor = QSpinBox(minimum=0, maximum=100, singleStep=10, suffix=" %", specialValueText="off")
         self.anchor.setToolTip("Prefer jumps near the anchor, so the walk does not drift away for good")
         self.anchor_to = QComboBox()
@@ -407,7 +413,7 @@ class WalksPanel(QWidget):
             [pair("Pieces:", self.pieces), self.every_pair, self.min_pair, self.max_pair, self.threshold_pair],
             [pair("Look back:", self.look_back), pair("Look ahead:", self.look_ahead)],
             [pair("Variety:", self.variety), seed, pair("No repeats:", self.no_repeat)],
-            [pair("Momentum:", self.momentum), anchor],
+            [pair("Momentum:", self.momentum), pair("Palette:", self.palette_box), anchor],
             [pair("Journey:", self.journey), waypoints],
         ]
         layout = QVBoxLayout(self)
@@ -434,7 +440,8 @@ class WalksPanel(QWidget):
         for w in (self.pieces, self.tempo):
             w.currentIndexChanged.connect(self._on_option)
         for w in (self.every, self.min_piece, self.max_piece, self.threshold, self.look_back, self.look_ahead,
-                  self.variety, self.seed, self.no_repeat, self.bpm, self.crossfade, self.momentum, self.anchor):
+                  self.variety, self.seed, self.no_repeat, self.bpm, self.crossfade, self.momentum, self.anchor,
+                  self.palette_box):
             w.valueChanged.connect(self._on_option)
         self.other_songs.toggled.connect(self._on_option)
         self.crossfade_unit.currentIndexChanged.connect(self._on_crossfade_unit)
@@ -466,7 +473,8 @@ class WalksPanel(QWidget):
             crossfade=0.04 if beats else self.crossfade.value() / 1000.0,
             crossfade_beats=self.crossfade.value() if beats else 0.0,
             tempo=self.tempo.currentData(), beat=60.0 / self.bpm.value() if self.bpm.value() else 0.0,
-            momentum=self.momentum.value() / 100.0, anchor=self.anchor.value() / 100.0)
+            momentum=self.momentum.value() / 100.0, anchor=self.anchor.value() / 100.0,
+            palette=self.palette_box.value() / 100.0)
 
     def set_options(self, o: WalkOptions) -> None:
         self._loading = True
@@ -486,6 +494,7 @@ class WalksPanel(QWidget):
             self.bpm.setValue(int(round(60.0 / o.beat)) if o.beat > 0 else 0)
             self.momentum.setValue(int(round(o.momentum * 100)))
             self.anchor.setValue(int(round(o.anchor * 100)))
+            self.palette_box.setValue(int(round(o.palette * 100)))
             beats = o.crossfade_beats > 0
             self.crossfade_unit.setCurrentIndex(1 if beats else 0)
             self._crossfade_range(beats)
@@ -521,7 +530,7 @@ class WalksPanel(QWidget):
         keep = self.options()
         self.set_options(dataclasses.replace(PRESETS[name], seed=keep.seed, other_songs=keep.other_songs,
                                              tempo=keep.tempo, beat=keep.beat, momentum=keep.momentum,
-                                             anchor=keep.anchor))
+                                             anchor=keep.anchor, palette=keep.palette))
         self._on_option()
 
     def _matching_preset(self) -> str:
