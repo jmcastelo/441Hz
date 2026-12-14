@@ -24,6 +24,8 @@ dependencies = [
     "pygfx==0.18.*",      # 3D view; young API, bump deliberately
     "rendercanvas",
     "umap-learn",
+    "pacmap",             # PaCMAP layout (brings faiss-cpu)
+    "openTSNE",           # t-SNE layout
 ]
 
 [project.optional-dependencies]

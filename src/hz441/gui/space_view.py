@@ -1,8 +1,8 @@
 """3D view (pygfx on wgpu/Vulkan): library cloud, song trajectories, playhead.
 
 Axes: X, Y and Z each come from any source (a scalar measure, a component of any aligned space,
-or a UMAP axis), see `embedding.axes`. The *base* space (toolbar) provides the segment layout,
-states, silence and the similarity used for highlighting.
+or an axis of a 3D layout: UMAP, densMAP, PaCMAP or t-SNE), see `embedding.axes`. The *base* space
+(toolbar) provides the segment layout, states, silence and the similarity used for highlighting.
 
 GPU picking: hover a trajectory or the cloud for (track, time, state, colour value); click
 (without dragging) to play from there. 2D panels use pyqtgraph; this is the only pygfx widget.
@@ -22,9 +22,12 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QHBoxLayout, QLabel, QMenu,
 from sklearn.neighbors import NearestNeighbors
 
 from ..analysis.meters import format_value
-from ..embedding.axes import AxisSource, axis_ticks, describe, display_coords, display_scales, values
+from ..embedding.axes import (AxisSource, axis_ticks, describe, display_coords, display_scales, saved_key_candidates,
+                              values)
 from ..embedding.measures import MEASURES, SCALARS
 from ..embedding.layout_quality import describe as quality_text
+from ..embedding.layouts import label as layout_label
+from ..embedding.layouts import ordered as ordered_layouts
 from .colorbar import ColorBar
 from .flow_layout import FlowLayout, pair
 from .labels3d import Label, LabelCanvas, image_with_labels, project
@@ -230,7 +233,7 @@ class SpaceView(QWidget):
         self.legend.setMinimumWidth(10)
         self.fps = QLabel()
         self.fps.setStyleSheet("color: #888;")
-        self.quality = QLabel()             # how faithful the layout shown is (PC1–3 or UMAP of a space)
+        self.quality = QLabel()             # how faithful the layout shown is (PC1–3 or a 3D layout of a space)
         self.quality.setStyleSheet("color: #888;")
         self.quality.setToolTip(
             "How faithfully this layout shows the space, against all its components (measured when it was "
@@ -485,9 +488,10 @@ class SpaceView(QWidget):
             for k in range(emb.coords.shape[1]):
                 src = AxisSource.pc(name, k)
                 entries.append((f"{name} · {describe(src, emb)}", src.key(), group, describe(src, emb)))
-            if emb.umap is not None:
-                entries += [(f"{name} · UMAP {k + 1}", AxisSource.umap(name, k).key(), group, f"UMAP {k + 1}")
-                            for k in range(3)]
+            for layout in ordered_layouts(emb.layouts):
+                for k in range(3):
+                    src = AxisSource.of_layout(name, layout, k)
+                    entries.append((f"{name} · {src.short()}", src.key(), group, src.short()))
         for box in self.axis_boxes:
             current = box.currentData()
             box.blockSignals(True)
@@ -518,8 +522,9 @@ class SpaceView(QWidget):
     def _preset_keys(self) -> dict[str, list[str]]:
         base = self.emb
         presets = {f"PC1–3 of '{base.name}'": [AxisSource.pc(base.name, k).key() for k in range(3)]}
-        if base.umap is not None:
-            presets[f"UMAP of '{base.name}'"] = [AxisSource.umap(base.name, k).key() for k in range(3)]
+        for layout in ordered_layouts(base.layouts):
+            presets[f"{layout_label(layout)} of '{base.name}'"] = [
+                AxisSource.of_layout(base.name, layout, k).key() for k in range(3)]
         presets["Loudness · brightness · rhythmic activity"] = [
             AxisSource.of_measure(m).key() for m in ("loudness", "brightness", "onset")]
         presets["Harmony · timbre · loudness"] = [
@@ -570,11 +575,11 @@ class SpaceView(QWidget):
         self.quality.setText(f"layout: {measured}" if measured else "")
 
     def _layout_quality(self, sources: list) -> dict | None:
-        """The stored measures of the layout these axes show (PC1–3 or UMAP 1–3 of one space, in any
-        order), or None for any other axes or a space measured before measures existed."""
-        if len(sources) != 3 or None in sources or len({(s.kind, s.space) for s in sources}) != 1:
+        """The stored measures of the layout these axes show (PC1–3, or axes 1–3 of one 3D layout of one
+        space, in any order), or None for any other axes or a layout measured before measures existed."""
+        if len(sources) != 3 or None in sources or len({(s.kind, s.space, s.layout) for s in sources}) != 1:
             return None
-        kind = {"pc": "pca", "umap": "umap"}.get(sources[0].kind)
+        kind = {"pc": "pca", "layout": sources[0].layout}.get(sources[0].kind)
         if kind is None or sorted(s.index for s in sources) != [0, 1, 2]:
             return None
         return self.state.project.space_info(sources[0].space, self.state.sel).get("layouts", {}).get(kind)
@@ -795,10 +800,14 @@ class SpaceView(QWidget):
         if None in previous:
             # First load: restore last session's axes, if they still exist.
             keys = list(self._settings().value("axes") or QSettings().value("axes") or [])
-        elif all(s.kind in ("pc", "umap") for s in previous) and len({s.space for s in previous}) == 1:
-            # The axes showed one space's components: show the same components of the new base.
-            kind = "umap" if previous[0].kind == "umap" and emb.umap is not None else "pc"
-            keys = [AxisSource(kind, emb.name, s.index).key() for s in previous]
+            keys = [next((c for c in saved_key_candidates(k) if self.axis_boxes[0].findData(c) >= 0), k)
+                    for k in keys]
+        elif all(s.kind in ("pc", "layout") for s in previous) and len({(s.space, s.layout) for s in previous}) == 1:
+            # The axes showed one space's components or layout: show the same of the new base (its
+            # components if it has not that layout).
+            layout = previous[0].layout if previous[0].kind == "layout" and previous[0].layout in emb.layouts else ""
+            keys = [(AxisSource.of_layout(emb.name, layout, s.index) if layout
+                     else AxisSource.pc(emb.name, s.index)).key() for s in previous]
         else:
             keys = [b.currentData() for b in self.axis_boxes]  # mixed choice: keep it
         if len(keys) != 3 or not self._select(keys):
@@ -831,7 +840,7 @@ class SpaceView(QWidget):
         self.axes.clear()
         captions = []
         length = 4.0
-        mixed = len({s.space for s in self._sources if s.kind in ("pc", "umap")}) > 1 or \
+        mixed = len({s.space for s in self._sources if s.kind in ("pc", "layout")}) > 1 or \
             any(s.kind in ("measure", "time") for s in self._sources)
         for i, src in enumerate(self._sources):
             end = np.zeros(3, np.float32)

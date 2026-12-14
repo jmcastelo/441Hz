@@ -45,7 +45,7 @@ Each proposal below was checked against the code as of 2026-12-14. Each section 
 | 10.2 | Transition layout (which states follow which) | **Do** | From the saved states; a map of how the music moves, new in the program |
 | 9.4 | Two-level layout (MDS of state centres + offsets) | **No** (tested) | Spike: 64 blobs (the State map again); distances below densMAP's; centres fit 3D poorly (stress 0.18) |
 | 10.2 | Probability space (state posteriors) | Later | Shows the vocabulary's ambiguity; the full posteriors must be saved first |
-| 9.5 | PaCMAP, t-SNE (exaggeration, dof); TriMap | **Do** (optional layouts) | Spike: as faithful as plain UMAP, different pictures the user prefers to have; TriMap: no (PyTorch with CUDA) |
+| 9.5 | PaCMAP, t-SNE (exaggeration, dof); TriMap | **Built** (M18) | Four named layouts per space (UMAP, densMAP, PaCMAP, t-SNE), one sample and one placement shared; TriMap: no (PyTorch with CUDA) |
 | 10.2 | One-hot states | No | Already the State map of the 3D view |
 
 ---
@@ -307,6 +307,8 @@ Distances between states are then as faithful as MDS allows, and the clusters ar
 > - **Placing the rest**: the beats outside the fitted sample can be placed at the weighted mean of their 8 nearest fitted beats (as now), or at the nearest one plus a jitter of a quarter of the typical gap between fitted beats. On *All music*, nearest keeps more neighbours (t-SNE 12 → 16 %, dof 0.5: 10 → 15 %; UMAP, densMAP, PaCMAP +1 %) for slightly worse distances (ρ −0.03 to −0.07). With few beats fitted the mean fills the gaps between t-SNE's islands with stray beats (seen on *Lemon Twigs*, 20 000 fitted); at 50 000 fitted the difference is slight.
 > - **Placing once**: every layout is fitted on the same sample, so the neighbours of the beats to place (27 s for 1.06 million beats) can be found once per space and used by all layouts, instead of once per layout.
 > - **faiss-gpu** (NVIDIA only; this machine has an AMD Radeon RX 550) would speed up only PaCMAP's neighbour graph, about 2 s of its 18 s fit; brute-force faiss on the CPU placed the beats in 70 s against scikit-learn's 35 s.
+>
+> **Built (M18, gui-plan.md; How it works §10)**: every space can have any of the four layouts, all dependencies installed (not an optional extra); t-SNE's exaggeration (1–30) and dof (0.1–10) are set in the Fit dialog and in *Compute layouts*; placement as the second spike found: the mean for UMAP, densMAP and PaCMAP, the nearest for t-SNE, the neighbours found once per job.
 
 ---
 

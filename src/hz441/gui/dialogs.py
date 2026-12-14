@@ -12,6 +12,8 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, 
                                QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
 from .. import NAME
+from ..embedding.layout_quality import describe as quality_text
+from ..embedding.layouts import LAYOUTS, TSNE_DOF, TSNE_EXAGGERATION, estimate_seconds
 from ..embedding.measures import DYNAMICS, MEASURES, SCALARS, STANDARD_SPACES, VECTORS
 from ..embedding.model import DEFAULT_SILENCE_DB, suggest_n_states
 from ..library import ALL_MUSIC, RULE_FIELDS, RULE_OPS, Selection
@@ -88,6 +90,129 @@ class SourcesDialog(QDialog):
                 self.changed = True
 
 
+def _duration(seconds: float) -> str:
+    return f"about {max(1, round(seconds))} s" if seconds < 90 else f"about {round(seconds / 60)} min"
+
+
+class LayoutChoice(QWidget):
+    """Which 3D layouts to fit (each with a rough time) and t-SNE's two settings."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.size: tuple[int, int] | None = None   # (segments, audible) of the space, for estimates
+        self.checks: dict[str, QCheckBox] = {}
+        v = QVBoxLayout(self)
+        v.setContentsMargins(0, 0, 0, 0)
+        for kind in LAYOUTS.values():
+            cb = QCheckBox(kind.label)
+            cb.setToolTip(kind.about.capitalize() + ".")
+            cb.toggled.connect(self._update)
+            self.checks[kind.name] = cb
+            v.addWidget(cb)
+        self.exaggeration = QDoubleSpinBox(minimum=TSNE_EXAGGERATION[0], maximum=TSNE_EXAGGERATION[1], value=1.0,
+                                           decimals=1, singleStep=0.5)
+        self.exaggeration.setToolTip("Pulls each segment's neighbours closer: above 1 clusters pack tighter and "
+                                     "lie further apart (about 4 looks like UMAP). 1: plain t-SNE.")
+        self.dof = QDoubleSpinBox(minimum=TSNE_DOF[0], maximum=TSNE_DOF[1], value=1.0, decimals=1, singleStep=0.1)
+        self.dof.setToolTip("Degrees of freedom of t-SNE's heavy tail: below 1 clusters split into finer "
+                            "islands; above 1 they merge towards one crowded ball.\n"
+                            "1 has a fast path: any other value takes about twice as long.")
+        self.dof.valueChanged.connect(self._update)
+        row = QHBoxLayout()
+        row.addWidget(QLabel("t-SNE exaggeration"))
+        row.addWidget(self.exaggeration)
+        row.addWidget(QLabel("dof"))
+        row.addWidget(self.dof)
+        row.addStretch(1)
+        v.addLayout(row)
+        self.estimate = QLabel()
+        self.estimate.setStyleSheet("color: gray;")
+        v.addWidget(self.estimate)
+        self._update()
+
+    def set_size(self, size: tuple[int, int] | None) -> None:
+        self.size = size
+        self._update()
+
+    def set_measures(self, measures: dict) -> None:
+        """Mark the layouts already fitted, their measures in the tooltip."""
+        for name, cb in self.checks.items():
+            kind = LAYOUTS[name]
+            fitted = name in measures
+            cb.setText(f"{kind.label} (fitted)" if fitted else kind.label)
+            tip = kind.about.capitalize() + "."
+            if isinstance(measures.get(name), dict):
+                tip += "\nNow: " + quality_text(measures[name])
+            cb.setToolTip(tip)
+
+    def set_values(self, names, exaggeration: float = 1.0, dof: float = 1.0) -> None:
+        for name, cb in self.checks.items():
+            cb.setChecked(name in names)
+        self.exaggeration.setValue(exaggeration)
+        self.dof.setValue(dof)
+        self._update()
+
+    def names(self) -> list[str]:
+        return [n for n, cb in self.checks.items() if cb.isChecked()]
+
+    def _update(self, *_) -> None:
+        tsne = self.checks["tsne"].isChecked()
+        self.exaggeration.setEnabled(tsne)
+        self.dof.setEnabled(tsne)
+        names = self.names()
+        if not names:
+            self.estimate.setText("No layout: the 3D view shows the space's components.")
+        elif self.size is None:
+            self.estimate.setText("Display only: their axes have no meaning. The first run of each compiles "
+                                  "code for about a minute.")
+        else:
+            seconds = estimate_seconds(names, *self.size, tsne_dof=self.dof.value())
+            self.estimate.setText(f"Display only: their axes have no meaning. {_duration(seconds).capitalize()} "
+                                  "on 8 cores (the first run of each compiles code for about a minute longer).")
+
+
+def _space_size(project: Project, name: str, sel: int) -> tuple[int, int] | None:
+    """(segments, audible segments) of a saved space, or of the selection's 'all' space."""
+    for n in (name, "all"):
+        info = project.space_info(n, sel)
+        if "segments" in info:
+            return int(info["segments"]), int(info["segments"]) - int(info.get("silent_segments", 0))
+    return None
+
+
+class LayoutsDialog(QDialog):
+    """Fit (again) 3D layouts of a saved space, leaving the space and its other layouts as they are."""
+
+    def __init__(self, project: Project, name: str, sel: int = ALL_MUSIC, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle(f"Layouts of '{name}'")
+        info = project.space_info(name, sel)
+        settings = info.get("settings", {})
+        self.choice = LayoutChoice()
+        self.choice.set_measures(info.get("layouts", {}))
+        self.choice.set_values([], settings.get("tsne_exaggeration", 1.0), settings.get("tsne_dof", 1.0))
+        self.choice.set_size(_space_size(project, name, sel))
+        intro = QLabel("Tick the layouts to fit; a layout fitted already is fitted again. The space, its "
+                       "states and the other layouts stay as they are.")
+        intro.setWordWrap(True)
+        box = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
+        self.ok = box.button(QDialogButtonBox.StandardButton.Ok)
+        self.ok.setText("Fit")
+        box.accepted.connect(self.accept)
+        box.rejected.connect(self.reject)
+        for cb in self.choice.checks.values():
+            cb.toggled.connect(lambda _c: self.ok.setEnabled(bool(self.choice.names())))
+        self.ok.setEnabled(False)
+        layout = QVBoxLayout(self)
+        layout.addWidget(intro)
+        layout.addWidget(self.choice)
+        layout.addWidget(box)
+
+    def spec(self) -> dict:
+        return {"names": self.choice.names(), "tsne_exaggeration": self.choice.exaggeration.value(),
+                "tsne_dof": self.choice.dof.value()}
+
+
 class FitDialog(QDialog):
     """Choose measures and settings for a space, new or existing."""
 
@@ -142,16 +267,7 @@ class FitDialog(QDialog):
                                "state. Higher = smoother timelines.")
         self.state_model.currentIndexChanged.connect(
             lambda _i: self.p_stay.setEnabled(self.state_model.currentData() == "hmm"))
-        self.umap = QCheckBox("Also compute a 3D UMAP projection (display only; slower)")
-        self.umap.setToolTip("Groups similar passages into clearer clumps, but its axes have no meaning, and "
-                             "distances hold only as far as its measures say (shown under the 3D view).\n"
-                             "The very first UMAP run compiles code and takes about a minute longer.")
-        self.umap_density = QCheckBox("Keep density (densMAP)")
-        self.umap_density.setChecked(True)
-        self.umap_density.setToolTip("A tight clump stays small and a diffuse one spread: distances hold far "
-                                     "better (on a library of 2 000 songs, nearly as well as PCA's) for a few "
-                                     "lost neighbours. Off: plain UMAP, clumps of even size.")
-        self.umap.toggled.connect(self.umap_density.setEnabled)
+        self.layouts = LayoutChoice()
         self.silence = QDoubleSpinBox(minimum=-100, maximum=-10, value=DEFAULT_SILENCE_DB, suffix=" dB",
                                       decimals=0, singleStep=5)
         self.silence.setToolTip("Segments quieter than this are treated as silence: left out of the "
@@ -164,8 +280,7 @@ class FitDialog(QDialog):
         form.addRow("State model", self.state_model)
         form.addRow("Number of states", states_row)
         form.addRow("Stay probability", self.p_stay)
-        form.addRow("", self.umap)
-        form.addRow("", self.umap_density)
+        form.addRow("3D layouts", self.layouts)
         form.addRow("Silence below", self.silence)
 
         box = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
@@ -185,6 +300,8 @@ class FitDialog(QDialog):
         self.suggestion.clear()
         self.suggestion.setToolTip("")
         info = self.project.space_info(name, self.sel)
+        self.layouts.set_size(_space_size(self.project, name, self.sel))
+        self.layouts.set_measures(info.get("layouts", {}))
         measures = info.get("measures") or STANDARD_SPACES.get(name)
         if measures is None:
             return  # a new name: keep whatever is ticked
@@ -196,9 +313,8 @@ class FitDialog(QDialog):
         self.n_states.setValue(settings.get("n_states", 64))
         self.p_stay.setValue(settings.get("p_stay", 0.9))
         self.p_stay.setEnabled(self.state_model.currentData() == "hmm")
-        self.umap.setChecked(settings.get("umap", False))
-        self.umap_density.setChecked(settings.get("umap_density", True))
-        self.umap_density.setEnabled(self.umap.isChecked())
+        self.layouts.set_values(settings.get("layouts", []), settings.get("tsne_exaggeration", 1.0),
+                                settings.get("tsne_dof", 1.0))
         self.silence.setValue(settings.get("silence_db", DEFAULT_SILENCE_DB))
 
     def _saved_matches(self, spec: dict) -> bool:
@@ -281,8 +397,9 @@ class FitDialog(QDialog):
             "n_states": self.n_states.value(),
             "state_model": self.state_model.currentData(),
             "p_stay": self.p_stay.value(),
-            "umap": self.umap.isChecked(),
-            "umap_density": self.umap_density.isChecked(),
+            "layouts": self.layouts.names(),
+            "tsne_exaggeration": self.layouts.exaggeration.value(),
+            "tsne_dof": self.layouts.dof.value(),
             "silence_db": self.silence.value(),
         }
 

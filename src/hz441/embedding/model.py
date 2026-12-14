@@ -4,7 +4,7 @@ A space is defined by a set of measures (see `measures.py`). Fitting is out-of-c
 to large libraries: a sample of non-silent segments from each track is streamed through a
 StandardScaler and an IncrementalPCA. All segments are then projected and stored as one
 `Embedding`, together with which segments are silent, what each component is made of, sound
-states (k-means or GMM) and optionally a 3D UMAP projection for display.
+states (k-means, GMM or a sticky HMM) and optionally 3D layouts for display (`layouts.py`).
 """
 
 from __future__ import annotations
@@ -19,7 +19,6 @@ import numpy as np
 from sklearn.cluster import MiniBatchKMeans
 from sklearn.decomposition import IncrementalPCA
 from sklearn.mixture import GaussianMixture
-from sklearn.neighbors import NearestNeighbors
 from sklearn.preprocessing import StandardScaler
 
 from ..features.store import FeatureStore
@@ -77,7 +76,7 @@ class Embedding:
     state_centers: np.ndarray | None = None     # (n_states, k)
     state_confidence: np.ndarray | None = None  # (N,) GMM/HMM probability of the assigned state
     state_transitions: np.ndarray | None = None  # (n_states, n_states) learnt by the HMM
-    umap: np.ndarray | None = None              # (N, 3) display projection
+    layouts: dict[str, np.ndarray] = field(default_factory=dict)  # name -> (N, 3) 3D layout (embedding.layouts)
     scalars: np.ndarray | None = None           # (N, len(SCALARS)) scalar measure values per segment
     _index: dict[int, int] = field(default_factory=dict, repr=False)
 
@@ -134,7 +133,7 @@ class Embedding:
 
     # --- persistence ------------------------------------------------------------------
 
-    _OPTIONAL = ("states", "state_centers", "state_confidence", "state_transitions", "umap", "scalars")
+    _OPTIONAL = ("states", "state_centers", "state_confidence", "state_transitions", "scalars")
 
     def scalar(self, name: str) -> np.ndarray:
         """Values (N,) of one scalar measure (loudness, brightness, ...) for every segment."""
@@ -151,6 +150,7 @@ class Embedding:
         path = Path(path)
         path.parent.mkdir(parents=True, exist_ok=True)
         extra = {k: getattr(self, k) for k in self._OPTIONAL if getattr(self, k) is not None}
+        extra.update({f"layout_{name}": y for name, y in self.layouts.items()})
         tmp = path.with_suffix(".tmp.npz")
         np.savez(tmp, name=np.array(self.name), measures=np.array(json.dumps(self.measures)),
                  settings=np.array(json.dumps(self.settings)), coords=self.coords,
@@ -163,13 +163,20 @@ class Embedding:
     @classmethod
     def load(cls, path: str | Path) -> Embedding:
         with np.load(path) as d:
+            settings = json.loads(str(d["settings"]))
+            layouts = {k[len("layout_"):]: d[k] for k in d.files if k.startswith("layout_")}
+            if "umap" in d.files:          # saved before named layouts: one UMAP, a densMAP if M17 made it
+                old = settings.pop("umap", {})
+                name = "densmap" if isinstance(old, dict) and old.get("density") else "umap"
+                layouts.setdefault(name, d["umap"])
+                settings.setdefault("layouts", {}).setdefault(name, old if isinstance(old, dict) else {})
             return cls(
                 name=str(d["name"]), measures=tuple(json.loads(str(d["measures"]))),
-                settings=json.loads(str(d["settings"])), coords=d["coords"],
+                settings=settings, coords=d["coords"],
                 track_ids=d["track_ids"], offsets=d["offsets"], times=d["times"],
                 durations=d["durations"], explained_variance_ratio=d["explained_variance_ratio"],
                 silent=d["silent"], composition=d["composition"], scalar_corr=d["scalar_corr"],
-                **{k: d[k] for k in cls._OPTIONAL if k in d.files},
+                layouts=layouts, **{k: d[k] for k in cls._OPTIONAL if k in d.files},
             )
 
 
@@ -426,70 +433,6 @@ def suggest_n_states(emb: Embedding, candidates: Sequence[int] = (8, 16, 24, 32,
         out.append((n, float(gmm.bic(x))))
         report(progress, "Suggesting states (BIC)", i + 1, len(usable))
     return out
-
-
-# --- display projection -----------------------------------------------------------------
-
-UMAP_PLACE_NEIGHBOURS = 8   # beats not fitted: placed from this many nearest fitted beats
-
-
-def _pca_start(x: np.ndarray, seed: int) -> np.ndarray:
-    """UMAP's starting layout: the first three components, scaled to ±10 (UMAP's usual range).
-    A space of two components gets a third axis of small noise."""
-    start = np.zeros((len(x), 3))
-    d = min(3, x.shape[1])
-    start[:, :d] = x[:, :d]
-    peak = np.abs(start[:, :d]).max()
-    start *= 10.0 / peak if peak > 0 else 1.0
-    if d < 3:
-        start[:, d:] = np.random.default_rng(seed).normal(0.0, 0.01, (len(x), 3 - d))
-    return start
-
-
-def fit_umap(emb: Embedding, n_dims: int = 16, sample: int = 50_000, n_neighbors: int = 30,
-             min_dist: float = 0.1, density: bool = True, seed: int = 0,
-             progress: Progress | None = None) -> Embedding:
-    """3D UMAP of the top `n_dims` components, fitted on a sample of non-silent segments (in place).
-
-    It starts from the first three components (faster than UMAP's own starts, and as good or
-    better). With `density` it is a densMAP, which keeps each region's local density and with it
-    distances far better, laid out by umap-learn's 0.5 pipeline (`compatibility_layout`), which kept
-    distances best with densMAP; plain UMAP uses the 0.6 pipeline, better for it (How it works §10).
-    Every segment outside the sample is placed at the inverse-distance-weighted mean of its nearest
-    sampled segments in the full coordinates (densMAP cannot `transform`; for plain UMAP this keeps
-    more neighbours than `transform`, and is faster).
-
-    For display: its axes have no meaning, and distances hold only as far as its measures say
-    (`layout_quality`).
-    """
-    import umap  # imported lazily: pulls in numba and compiles on first use
-
-    x = np.ascontiguousarray(emb.coords[:, :min(n_dims, emb.coords.shape[1])], dtype=np.float32)
-    active = np.flatnonzero(~emb.silent)
-    rows = active[_sample_rows(len(active), sample, np.random.default_rng(seed))]
-    report(progress, "UMAP: fitting", 0, 0)
-    # No random_state: fixing it forces UMAP single-threaded, and layouts needn't be reproducible.
-    reducer = umap.UMAP(n_components=3, n_neighbors=min(n_neighbors, len(rows) - 1), min_dist=min_dist,
-                        init=_pca_start(x[rows], seed), densmap=density, compatibility_layout=bool(density),
-                        n_jobs=-1)
-    fitted = reducer.fit(x[rows]).embedding_.astype(np.float32)
-    out = np.empty((len(x), 3), dtype=np.float32)
-    out[rows] = fitted
-    rest = np.setdiff1d(np.arange(len(x)), rows)
-    if len(rest):
-        nn = NearestNeighbors(n_neighbors=min(UMAP_PLACE_NEIGHBOURS, len(rows)), n_jobs=-1).fit(x[rows])
-        step = 50_000
-        for start in range(0, len(rest), step):
-            chunk = rest[start:start + step]
-            dist, idx = nn.kneighbors(x[chunk])
-            w = 1.0 / np.maximum(dist, 1e-6)
-            out[chunk] = (fitted[idx] * w[..., None]).sum(axis=1) / w.sum(axis=1, keepdims=True)
-            report(progress, "UMAP: placing", min(start + step, len(rest)), len(rest))
-    emb.umap = out - np.median(out[active], axis=0)
-    emb.settings.update(umap={"n_dims": int(x.shape[1]), "n_neighbors": n_neighbors, "min_dist": min_dist,
-                              "init": "pca", "density": bool(density), "layout": "0.5" if density else "0.6",
-                              "sample": int(len(rows))})
-    return emb
 
 
 # --- on-disk layout ---------------------------------------------------------------------

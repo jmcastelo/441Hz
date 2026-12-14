@@ -24,7 +24,7 @@ from ..embedding.measures import MEASURES
 from ..library import ALL_MUSIC
 from ..project import Project
 from .components_panel import ComponentsPanel
-from .dialogs import FailedFilesDialog, FitDialog, SelectionDialog, SourcesDialog
+from .dialogs import FailedFilesDialog, FitDialog, LayoutsDialog, SelectionDialog, SourcesDialog
 from .job_bar import JobBar
 from .layout import Docking
 from .jobs import JobRunner
@@ -161,9 +161,10 @@ class MainWindow(QMainWindow):
         space_menu = self.menuBar().addMenu("&Spaces")
         self.fit_action = space_menu.addAction("&Fit a space…", self._fit_dialog)
         self.refit_action = space_menu.addAction("&Refit all spaces", self._refit_all)
-        self.umap_action = space_menu.addAction("Compute &UMAP of current space", self._compute_umap)
-        self.umap_action.setToolTip("Fit the current space's UMAP (again) without refitting the space: its "
-                                    "components and states stay as they are")
+        self.layouts_action = space_menu.addAction("Compute &layouts of current space…", self._compute_layouts)
+        self.layouts_action.setToolTip("Fit 3D layouts of the current space (UMAP, densMAP, PaCMAP, t-SNE), or fit "
+                                       "them again, without refitting the space: its components, states and "
+                                       "other layouts stay as they are")
         self.delete_action = space_menu.addAction("&Delete current space", self._delete_space)
 
         view_menu = self.menuBar().addMenu("&View")
@@ -401,20 +402,25 @@ class MainWindow(QMainWindow):
                          lambda p, progress: p.update_spaces(progress, force=True, sel=sel),
                          lambda names: self._after_change())
 
-    def _compute_umap(self) -> None:
+    def _compute_layouts(self) -> None:
         name, sel = self.spaces.currentText(), self.state.sel
         if not name:
             return
+        dialog = LayoutsDialog(self.project, name, sel=sel, parent=self)
+        if not dialog.exec():
+            return
+        spec = dialog.spec()
 
         def job(project, progress):
-            project.compute_umap(name, sel=sel, progress=progress)
+            project.compute_layouts(name, spec["names"], sel=sel, tsne_exaggeration=spec["tsne_exaggeration"],
+                                    tsne_dof=spec["tsne_dof"], progress=progress)
             return name
 
         def done(fitted):
-            self.statusBar().showMessage(f"UMAP of '{fitted}' computed", 8000)
+            self.statusBar().showMessage(f"Layouts of '{fitted}' computed", 8000)
             self._after_change(select=fitted if self.state.sel == sel else None)
 
-        self.jobs.submit(f"UMAP of '{name}'", job, done)
+        self.jobs.submit(f"Layouts of '{name}'", job, done)
 
     def _delete_space(self) -> None:
         name = self.spaces.currentText()
@@ -482,7 +488,7 @@ class MainWindow(QMainWindow):
         self.retry_action.setEnabled(s["error"] > 0 and not self.jobs.busy)
 
     def _on_busy(self, busy: bool) -> None:
-        for action in (self.update_action, self.fit_action, self.refit_action, self.umap_action,
+        for action in (self.update_action, self.fit_action, self.refit_action, self.layouts_action,
                        self.delete_action, self.delete_sel_action):
             action.setEnabled(not busy)
         self._refresh_summary()

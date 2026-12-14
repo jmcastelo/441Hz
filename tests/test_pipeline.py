@@ -1,3 +1,4 @@
+import dataclasses
 import json
 import os
 from pathlib import Path
@@ -9,7 +10,7 @@ import soundfile as sf
 from hz441 import FeatureConfig, Project
 from hz441.analysis import (PassageIndex, novelty, run_lengths, self_similarity, similar_songs,
                                     state_histogram, transition_matrix)
-from hz441.embedding import SCALARS, STANDARD_SPACES, fit_states, fit_umap, suggest_n_states
+from hz441.embedding import SCALARS, STANDARD_SPACES, fit_layouts, fit_states, suggest_n_states
 from hz441.embedding.measures import space_weights
 from hz441.features import extract_features
 from hz441.features.batch import CRASHED, extract_library, process_track
@@ -245,15 +246,77 @@ def test_gmm_states_and_bic(project):
     assert [n for n, _ in bic] == [2, 4, 8] and all(np.isfinite(b) for _, b in bic)
 
 
-def test_umap_projection(project):
+def test_layouts(project, monkeypatch):
+    from hz441.embedding import layouts as lay
+
     emb = project.load_embedding("all")
     audible = int((~emb.silent).sum())
-    for density in (True, False):
-        fit_umap(emb, sample=audible // 2, n_neighbors=10, density=density)   # half placed from neighbours
-        assert emb.umap.shape == (emb.n_segments, 3) and np.isfinite(emb.umap).all()
-        settings = emb.settings["umap"]
-        assert settings["init"] == "pca" and settings["density"] is density and settings["sample"] == audible // 2
-    assert abs(float(np.median(emb.umap[~emb.silent], axis=0).max())) < 1e-4      # centred on the audible beats
+    searches = []
+    original = lay.Placement.__init__
+
+    def counted(self, *a, **k):
+        searches.append(1)
+        original(self, *a, **k)
+
+    monkeypatch.setattr(lay.Placement, "__init__", counted)
+    names = fit_layouts(emb, ["tsne", "umap", "pacmap", "densmap", "nope"], tsne_exaggeration=4.0, tsne_dof=0.5,
+                        sample=audible // 2)                                      # half placed from neighbours
+    assert names == ["umap", "densmap", "pacmap", "tsne"] and len(searches) == 1   # neighbours found once
+    for name in names:
+        xyz = emb.layouts[name]
+        assert xyz.shape == (emb.n_segments, 3) and np.isfinite(xyz).all()
+        assert float(np.abs(np.median(xyz[~emb.silent], axis=0)).max()) < 1e-3   # centred on the audible beats
+        settings = emb.settings["layouts"][name]
+        assert settings["start"] == "pca" and settings["sample"] == audible // 2
+        assert settings["placement"] == lay.LAYOUTS[name].placement
+    assert emb.settings["layouts"]["tsne"]["exaggeration"] == 4.0 and emb.settings["layouts"]["tsne"]["dof"] == 0.5
+    # The same sample in every layout; nearest placement puts a segment by one sampled segment.
+    rows = lay.sample_rows(emb.silent, audible // 2)
+    placement = lay.Placement(emb.coords[:, :lay.DIMS], rows)
+    fitted = np.random.default_rng(1).normal(size=(len(rows), 3)).astype(np.float32)
+    near, mean = placement.place(fitted, "nearest"), placement.place(fitted, "mean")
+    assert np.array_equal(near[rows], fitted) and np.array_equal(mean[rows], fitted)
+    nearest = fitted[placement.index[:, 0]]
+    gap = np.linalg.norm(near[placement.rest] - nearest, axis=1)
+    assert np.median(gap) < 0.5 * np.median(np.linalg.norm(mean[placement.rest] - nearest, axis=1))
+    with pytest.raises(ValueError):
+        fit_layouts(dataclasses.replace(emb, silent=np.ones(emb.n_segments, bool), layouts={}), ["umap"])
+    est = lay.estimate_seconds(["umap", "tsne"], 1_100_000, 1_060_000)
+    assert 200 < est < 260 and lay.estimate_seconds(["tsne"], 1_100_000, 1_060_000, tsne_dof=0.5) > est
+    # Saved and loaded under their names.
+    emb.save(project.space_dir() / "layouts_test.npz")
+    back = type(emb).load(project.space_dir() / "layouts_test.npz")
+    assert set(back.layouts) == set(names) and np.allclose(back.layouts["tsne"], emb.layouts["tsne"])
+    (project.space_dir() / "layouts_test.npz").unlink()
+
+
+def test_legacy_umap_loads_under_its_name(project, tmp_path):
+    from hz441.embedding.axes import saved_key_candidates
+    from hz441.project import _upgrade_info
+
+    emb = project.load_embedding("all")
+    emb.save(tmp_path / "x.npz")
+    with np.load(tmp_path / "x.npz", allow_pickle=False) as z:
+        arrays = dict(z)
+    xyz = np.random.default_rng(0).normal(size=(emb.n_segments, 3)).astype(np.float32)
+    for density, name in ((True, "densmap"), (False, "umap"), (None, "umap")):     # M17 densMAP, plain, pre-M17
+        settings = json.loads(str(arrays["settings"])) if "settings" in arrays else {}
+        settings["umap"] = {"init": "pca"} if density is None else {"init": "pca", "density": density}
+        old = {k: v for k, v in arrays.items() if not k.startswith("layout_")}
+        old.update(umap=xyz, settings=np.array(json.dumps(settings)))
+        np.savez(tmp_path / "old.npz", **old)
+        back = type(emb).load(tmp_path / "old.npz")
+        assert list(back.layouts) == [name] and np.allclose(back.layouts[name], xyz)
+        assert "umap" not in back.settings
+        assert back.settings["layouts"][name]["init"] == "pca"
+    info = _upgrade_info({"settings": {"umap": True, "umap_density": True, "n_states": 4},
+                          "layouts": {"pca": {}, "umap": {"neighbours": 0.1}}})
+    assert info["settings"] == {"layouts": ["densmap"], "n_states": 4}
+    assert set(info["layouts"]) == {"pca", "densmap"}
+    assert _upgrade_info({"settings": {"umap": False}})["settings"] == {"layouts": []}
+    assert _upgrade_info({"settings": {"umap": True}})["settings"] == {"layouts": ["umap"]}
+    assert saved_key_candidates("umap:all:1") == ["layout:all:umap:1", "layout:all:densmap:1"]
+    assert saved_key_candidates("pc:all:1") == ["pc:all:1"]
 
 
 def test_layout_quality():
@@ -279,29 +342,32 @@ def test_layout_quality():
     assert describe(q).startswith("neighbours kept 100 % · distances ρ 1.00") and describe(None) == ""
 
 
-def test_layouts_measured_and_umap_computed_alone(project):
+def test_layouts_measured_and_computed_alone(project):
     info = project.space_info("all")
     assert set(info["layouts"]) == {"pca"} and 0 < info["layouts"]["pca"]["neighbours"] <= 1
-    emb = project.fit("umap_test", ["timbre", "loudness"], n_components=4, n_states=4, per_track=100,
-                      umap=True, umap_density=False)
-    info = project.space_info("umap_test")
-    assert set(info["layouts"]) == {"pca", "umap"} and info["settings"]["umap_density"] is False
-    assert emb.settings["umap"]["density"] is False
-    # Computing the UMAP alone keeps the space's components and states, and its setting.
-    again = project.compute_umap("umap_test")
+    emb = project.fit("layout_test", ["timbre", "loudness"], n_components=4, n_states=4, per_track=100,
+                      layouts=["pacmap", "umap"], tsne_dof=0.5)
+    info = project.space_info("layout_test")
+    assert set(info["layouts"]) == {"pca", "umap", "pacmap"} and info["settings"]["layouts"] == ["umap", "pacmap"]
+    assert info["settings"]["tsne_dof"] == 0.5
+    # Computing layouts alone keeps the space's components, states and other layouts.
+    again = project.compute_layouts("layout_test", ["tsne"], tsne_exaggeration=2.0)
     assert np.array_equal(again.coords, emb.coords) and np.array_equal(again.states, emb.states)
-    assert again.settings["umap"]["density"] is False
-    # A space described before the setting existed gets densMAP; its description is updated.
-    path = project.space_dir() / "umap_test.json"
+    assert np.array_equal(again.layouts["umap"], emb.layouts["umap"])
+    assert again.settings["layouts"]["tsne"]["dof"] == 0.5          # the space's own dof kept
+    info = project.space_info("layout_test")
+    assert set(info["layouts"]) == {"pca", "umap", "pacmap", "tsne"}
+    assert info["settings"]["layouts"] == ["umap", "pacmap", "tsne"] and info["settings"]["tsne_exaggeration"] == 2.0
+    # A space described in M17 terms reads in the new ones.
+    path = project.space_dir() / "layout_test.json"
     old = json.loads(path.read_text())
-    del old["settings"]["umap_density"], old["layouts"]
+    old["settings"].pop("layouts")
+    old["settings"].update(umap=True, umap_density=True)
+    old["layouts"] = {"pca": old["layouts"]["pca"], "umap": old["layouts"]["umap"]}
     path.write_text(json.dumps(old))
-    again = project.compute_umap("umap_test")
-    info = project.space_info("umap_test")
-    assert again.settings["umap"]["density"] is True and project.load_embedding("umap_test").umap is not None
-    assert info["settings"]["umap_density"] is True and info["settings"]["umap"] is True
-    assert set(info["layouts"]) == {"pca", "umap"}
-    project.delete_space("umap_test")
+    info = project.space_info("layout_test")
+    assert info["settings"]["layouts"] == ["densmap"] and set(info["layouts"]) == {"pca", "densmap"}
+    project.delete_space("layout_test")
 
 
 def test_layout_measures_shown_in_the_3d_view(project):
@@ -311,7 +377,7 @@ def test_layout_measures_shown_in_the_3d_view(project):
 
     from hz441.embedding.axes import AxisSource
     from hz441.gui.app import MainWindow
-    from hz441.gui.dialogs import FitDialog
+    from hz441.gui.dialogs import FitDialog, LayoutsDialog
 
     app = QApplication.instance() or QApplication([])
     app.setOrganizationName("441hz-tests")
@@ -327,12 +393,32 @@ def test_layout_measures_shown_in_the_3d_view(project):
     view._fill_presets()
     titles = [a.text() for a in view.presets.menu().actions()]
     assert titles[0].startswith("PC1–3 of 'all'\tneighbours kept ") and "\t" not in titles[-1]
+    # A layout: its own axes, preset and measures; the axes follow it to another base that has it.
+    emb = w.state.embedding
+    fit_layouts(emb, ["densmap"])
+    view._on_embedding(emb)
+    keys = [AxisSource.of_layout("all", "densmap", k).key() for k in range(3)]
+    assert all(view.axis_boxes[0].findData(k) >= 0 for k in keys)
+    assert view.axis_boxes[0].itemText(view.axis_boxes[0].findData(keys[0])) == "all · densMAP 1"
+    view._fill_presets()
+    titles = [a.text() for a in view.presets.menu().actions()]
+    assert "densMAP of 'all'" in [t.split("\t")[0] for t in titles]
+    view._select(keys)
+    view._on_embedding(emb)
+    assert [b.currentData() for b in view.axis_boxes] == keys
+    # The Fit dialog: four layouts, t-SNE's settings only with t-SNE.
     dialog = FitDialog(project, w.jobs, name="all", sel=1, parent=w)
-    assert dialog.umap_density.isChecked() and not dialog.umap_density.isEnabled()   # densMAP unless unticked
-    dialog.umap.setChecked(True)
-    assert dialog.umap_density.isEnabled() and dialog.spec()["umap_density"] is True
-    dialog.umap_density.setChecked(False)
-    assert dialog.spec()["umap_density"] is False
+    assert dialog.spec()["layouts"] == [] and not dialog.layouts.dof.isEnabled()
+    dialog.layouts.checks["tsne"].setChecked(True)
+    dialog.layouts.checks["umap"].setChecked(True)
+    dialog.layouts.dof.setValue(0.5)
+    spec = dialog.spec()
+    assert spec["layouts"] == ["umap", "tsne"] and spec["tsne_dof"] == 0.5 and spec["tsne_exaggeration"] == 1.0
+    assert dialog.layouts.dof.isEnabled() and "about" in dialog.layouts.estimate.text()
+    layouts = LayoutsDialog(project, "all", sel=1, parent=w)
+    assert not layouts.ok.isEnabled() and layouts.choice.checks["umap"].text() == "UMAP"
+    layouts.choice.checks["pacmap"].setChecked(True)
+    assert layouts.ok.isEnabled() and layouts.spec()["names"] == ["pacmap"]
     w.close()
 
 
@@ -445,7 +531,7 @@ def test_axes_mix_sources(project):
     spreads = xyz[~base.silent].std(axis=0)
     assert spreads[0] == pytest.approx(1.0, rel=1e-3) and spreads[2] < spreads[0]  # proportions kept
 
-    for s in srcs + [AxisSource.umap("all", 1)]:
+    for s in srcs + [AxisSource.of_layout("all", "tsne", 1)]:
         assert AxisSource.from_key(s.key()) == s
 
     # The scales place values on screen: ticks in units land where their values are drawn.

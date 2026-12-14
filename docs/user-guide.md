@@ -149,7 +149,7 @@ kept. The **player** is the fixed bar at the bottom.
 **View → New 3D view** (Ctrl+N) opens another one beside the others. Each view has its own
 **Space** (the first control), axes, colours, cloud, state map and camera; all views share the
 checked songs, the playhead and the marked passages. So you can watch a song in the harmony space
-and in the timbre space at once, or the same space as components and as UMAP.
+and in the timbre space at once, or the same space as components and as a 3D layout.
 
 A view's **Space** is *Toolbar* by default: it follows the space chosen in the toolbar. Choosing a
 space there pins the view to it. Only spaces fitted on the same songs as the toolbar's are offered.
@@ -176,7 +176,8 @@ X, Y and Z can each show anything that describes every segment:
 
 - a **component** of any space (`all · PC1 · noisiness (17%)`: space, component, what it mostly
   follows, share of the variation it explains);
-- a **UMAP axis** of a space fitted with UMAP (see [UMAP](#umap-views));
+- an axis of a space's **3D layout**: UMAP, densMAP, PaCMAP or t-SNE (`all · densMAP 1`; see
+  [Layouts](#layouts));
 - a single **measure**: loudness, brightness, noisiness, rhythmic activity, their variations,
   register and pitch spread;
 - **time**: seconds, or the fraction of the song (0 at its start, 1 at its end, so songs of
@@ -184,14 +185,14 @@ X, Y and Z can each show anything that describes every segment:
 
 Axes with units have **ticks** in them: dB, Hz, note names (C2, C3, …), semitones, minutes or %.
 Ticks that would overlap another label are left out, so turning the view can show others.
-Components and UMAP axes have no unit and no ticks. Each axis is centred and scaled on the
+Components and layout axes have no unit and no ticks. Each axis is centred and scaled on the
 selection's values, so the same tick sits elsewhere in another selection; its value is still right.
 
 So you can look at the harmony space's first component against loudness and brightness, for
 example. With time on one axis a song becomes a ribbon running along it: *Time · PC1 · PC2* shows
 how a song moves through the space from start to end, *Time · loudness · brightness* its dynamics.
-**Presets** offers these and other common choices: PC1–3 of the view's space, its UMAP (when it has
-one), *Time · PC1 · PC2* and *Time · loudness · brightness* (time as the fraction of the song),
+**Presets** offers these and other common choices: PC1–3 of the view's space, each of its layouts
+(*densMAP of 'all'*), *Time · PC1 · PC2* and *Time · loudness · brightness* (time as the fraction of the song),
 *Loudness · brightness · rhythmic activity*, *Harmony · timbre · loudness*, *Harmony PC1–3* and
 *Timbre PC1–3*. When all three axes are components of one space they
 share one scale, so the picture keeps their true proportions; otherwise each axis is scaled on its
@@ -262,31 +263,38 @@ is, how often it stays itself, which songs use it most, where it goes next); cli
 in the playing song if the song has it; Shift+click sends long stretches of it in several songs to
 the decks.
 
-### UMAP views
+### Layouts
 
-A space with a **UMAP** (fitted with one, see [fitting](#spaces-fitting-your-own), or given one
-later with **Spaces → Compute UMAP of current space**) offers three UMAP axes. UMAP rearranges the
-space so that similar moments form clear clumps; it is good for seeing groups, and its axes have no
-meaning. Use components to read directions ("louder", "brighter"), UMAP to see groups.
+A space can have up to four **3D layouts** (fitted with the space, see
+[fitting](#spaces-fitting-your-own), or given later with **Spaces → Compute layouts of current
+space…**), each with three axes. A layout rearranges the space so that similar moments lie close;
+its axes have no meaning. Use components to read directions ("louder", "brighter"), layouts to see
+groups. Each shows the library differently:
 
-By default the UMAP **keeps density** (a *densMAP*): a tight clump stays small and a diffuse one
-spread out, and distances between clumps then hold far better than in a plain UMAP, nearly as well
-as in the PCA view.
+- **UMAP**: the clearest clumps, evenly sized and spaced. Good for seeing which groups there are.
+- **densMAP**: UMAP keeping density: a tight clump stays small and a diffuse one spread out, and
+  distances between clumps hold far better, nearly as well as in the PCA view.
+- **PaCMAP**: a rounder body with arms; something between the two.
+- **t-SNE**: the finest local structure: the most neighbours kept, the large-scale arrangement the
+  least. Its **exaggeration** (1–30, default 1) packs clusters tighter and further apart (about 4
+  looks like UMAP); its **dof** (0.1–10, default 1) below 1 splits clusters into many sharp islands,
+  above 1 merges them towards one ball. Any dof but 1 takes about twice as long.
 
-**How far a layout can be trusted.** When the axes are PC1–3 or UMAP 1–3 of one space (in any
-order), the status line under the view gives the layout's measures, e.g. *layout: neighbours kept
-10 % · distances ρ 0.74, far 0.54*; the Presets menu shows them beside those two presets too:
+**How far a layout can be trusted.** When the axes are PC1–3 of one space, or the three axes of one of
+its layouts (in any order), the status line under the view gives the layout's measures, e.g. *layout: neighbours kept
+10 % · distances ρ 0.74, far 0.54*; the Presets menu shows them beside those presets too:
 
 - **neighbours kept**: of each moment's 10 nearest moments in the space (all its components), the
   share that are also among its 10 nearest in the view. High: the clumps you see are real.
 - **distances ρ**: how well distances in the view follow distances in the space (1 = in the same
   order); **far**: the same for far pairs only, i.e. whether the large-scale arrangement is right.
 
-On a library of 2 000 songs the PCA view kept 4 % of neighbours (distances ρ 0.77, far 0.66), the
-UMAP 10 % (0.74, far 0.54). The PCA view shows three of the space's components, often under half of
+On a library of 2 000 songs the PCA view kept 4 % of neighbours (distances ρ 0.77, far 0.67),
+UMAP 10 % (0.59, far 0.39), densMAP 9 % (0.74, far 0.54), PaCMAP 10 % (0.59, far 0.34) and t-SNE 16 %
+(0.52, far 0.28). The PCA view shows three of the space's components, often under half of
 its variance, so moments that look close may be far apart in the others; the searches (similar
 sounds, passages, the shadow, walks) always use all of them. Spaces fitted before the measures
-existed show none until they are refitted or given a UMAP.
+existed show none until they are refitted or given a layout.
 
 ## Selections
 
@@ -926,7 +934,7 @@ board and a walk never play together, and Space pauses whichever plays.
 | State model | **k-means**: fast. **Gaussian mixture**: softer, and gives each moment a confidence. **Hidden Markov model**: like the Gaussian mixture, but a moment tends to stay in the same state as the previous one, so state timelines are smoother and less flickery. |
 | Number of states | Size of the sound vocabulary (default 64; not reduced for small selections, unlike automatic fits). **Suggest…** compares several sizes with Gaussian mixtures and proposes one, for the space as set in the dialog: the saved space if its measures, components and silence match, otherwise the space is built first in the background (a new name, or changed settings), without saving it. |
 | Stay probability | Hidden Markov model only (default 0.9): how strongly states persist from beat to beat. Higher = longer, steadier states. |
-| UMAP | Also compute a 3D UMAP view (for display only; about 45 s for a million beats). **Keep density** (on by default) makes it a densMAP, which keeps distances far better (see [UMAP views](#umap-views)). |
+| 3D layouts | Which layouts to fit for viewing: UMAP, densMAP, PaCMAP, t-SNE (see [Layouts](#layouts)), with t-SNE's exaggeration and dof; the dialog estimates the time (on a million beats about 40 s each for the first three, 3½ minutes for t-SNE). None for a new space; a saved space's own when refitting. |
 | Silence below | Loudness below which a segment counts as silence (default −50 dB). |
 
 Ideas: *harmony + timbre* ("same chords on the same instruments"), *timbre + dynamics* (sound
@@ -934,8 +942,9 @@ texture without harmony), *harmony* alone with a hidden Markov model (smooth cho
 timelines).
 
 **Spaces → Refit all spaces** refits every space of the current selection with its own settings;
-**Compute UMAP of current space** gives the current space a UMAP (or a new one) without refitting
-it, so its components and states stay as they are; **Delete current space** removes one (the selection's automatic spaces come back on the next
+**Compute layouts of current space…** gives the current space layouts (or new ones: those already
+fitted are marked, with their measures in the tooltip) without refitting it, so its components,
+states and other layouts stay as they are; **Delete current space** removes one (the selection's automatic spaces come back on the next
 update).
 
 ## Keeping the library up to date

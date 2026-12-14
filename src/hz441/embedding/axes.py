@@ -1,7 +1,7 @@
 """Display axes: each of X, Y, Z can come from any source describing the same segments.
 
-Sources: a scalar measure (loudness, brightness, ...), a principal component of any space, a
-UMAP axis of any space, or time (seconds, or the fraction of the song: 0 at its start, 1 at its end). All spaces fitted on the same tracks have the same rows, so mixing
+Sources: a scalar measure (loudness, brightness, ...), a principal component of any space, an
+axis of any space's 3D layout (UMAP, densMAP, PaCMAP, t-SNE: `layouts.py`), or time (seconds, or the fraction of the song: 0 at its start, 1 at its end). All spaces fitted on the same tracks have the same rows, so mixing
 sources keeps every trajectory consistent ("aligned" embeddings, see Embedding.aligned_with).
 
 Scaling: when all three axes are components of one space, they share one scale, so the picture
@@ -17,24 +17,26 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from .layouts import label as layout_label
 from .measures import MEASURES
 from .model import Embedding
 
 
 @dataclass(frozen=True)
 class AxisSource:
-    kind: str           # "measure", "pc", "umap" or "time"
-    space: str = ""     # for "pc" and "umap"
-    index: int = 0      # component (0-based), UMAP axis, or time unit (0 = seconds, 1 = fraction)
+    kind: str           # "measure", "pc", "layout" or "time"
+    space: str = ""     # for "pc" and "layout"
+    index: int = 0      # component (0-based), layout axis, or time unit (0 = seconds, 1 = fraction)
     measure: str = ""   # for "measure"
+    layout: str = ""    # for "layout": its name ("umap", "densmap", "pacmap", "tsne")
 
     @classmethod
     def pc(cls, space: str, index: int) -> AxisSource:
         return cls("pc", space=space, index=index)
 
     @classmethod
-    def umap(cls, space: str, index: int) -> AxisSource:
-        return cls("umap", space=space, index=index)
+    def of_layout(cls, space: str, layout: str, index: int) -> AxisSource:
+        return cls("layout", space=space, index=index, layout=layout)
 
     @classmethod
     def time(cls, fraction: bool = False) -> AxisSource:
@@ -46,7 +48,11 @@ class AxisSource:
 
     def key(self) -> str:
         """Stable text form, for saving the choice between sessions."""
-        return f"measure:{self.measure}" if self.kind == "measure" else f"{self.kind}:{self.space}:{self.index}"
+        if self.kind == "measure":
+            return f"measure:{self.measure}"
+        if self.kind == "layout":
+            return f"layout:{self.space}:{self.layout}:{self.index}"
+        return f"{self.kind}:{self.space}:{self.index}"
 
     @classmethod
     def from_key(cls, key: str) -> AxisSource | None:
@@ -56,26 +62,37 @@ class AxisSource:
                 return cls.of_measure(parts[1])
             if parts[0] == "time":
                 return cls.time(parts[2] == "1")
-            if parts[0] in ("pc", "umap"):
-                return cls(parts[0], space=parts[1], index=int(parts[2]))
+            if parts[0] == "pc":
+                return cls.pc(parts[1], int(parts[2]))
+            if parts[0] == "layout":
+                return cls.of_layout(parts[1], parts[2], int(parts[3]))
         except (IndexError, ValueError):
             pass
         return None
 
     def short(self) -> str:
-        """Axis caption: 'PC2', 'UMAP 1', 'Loudness (dB)'."""
+        """Axis caption: 'PC2', 'densMAP 1', 'Loudness (dB)'."""
         if self.kind == "measure":
             return MEASURES[self.measure].label
         if self.kind == "time":
             return "Time (fraction of song)" if self.index else "Time (s)"
-        return f"PC{self.index + 1}" if self.kind == "pc" else f"UMAP {self.index + 1}"
+        return f"PC{self.index + 1}" if self.kind == "pc" else f"{layout_label(self.layout)} {self.index + 1}"
+
+
+def saved_key_candidates(key: str) -> list[str]:
+    """The keys an axis saved in an earlier session stands for, best first: a UMAP axis saved before
+    named layouts ('umap:<space>:<i>') is the space's UMAP if it has one, else its densMAP."""
+    parts = str(key).split(":")
+    if parts[0] == "umap" and len(parts) == 3:
+        return [f"layout:{parts[1]}:umap:{parts[2]}", f"layout:{parts[1]}:densmap:{parts[2]}"]
+    return [str(key)]
 
 
 def describe(source: AxisSource, emb: Embedding | None) -> str:
     """Readable description, e.g. 'PC2 · loudness (11%)' for a component of `emb`."""
     if source.kind in ("measure", "time"):
         return source.short()
-    if source.kind == "umap" or emb is None:
+    if source.kind == "layout" or emb is None:
         return source.short()
     k = source.index
     return f"PC{k + 1} · {emb.component_label(k)} ({emb.explained_variance_ratio[k]:.0%})"
@@ -95,9 +112,9 @@ def values(source: AxisSource, get: Callable[[str], Embedding], base: Embedding)
         raise ValueError(f"space '{source.space}' is out of date (different tracks); update the library")
     if source.kind == "pc":
         return emb.coords[:, source.index]
-    if emb.umap is None:
-        raise ValueError(f"space '{source.space}' has no UMAP projection")
-    return emb.umap[:, source.index]
+    if source.layout not in emb.layouts:
+        raise ValueError(f"space '{source.space}' has no {layout_label(source.layout)} layout")
+    return emb.layouts[source.layout][:, source.index]
 
 
 def song_durations(emb: Embedding) -> np.ndarray:
@@ -170,7 +187,7 @@ def axis_ticks(source: AxisSource, lo: float, hi: float) -> list[tuple[float, st
     units (measures and time); none for components and UMAP axes, which have no unit."""
     from ..features.pitch import note_name
 
-    if hi <= lo or source.kind in ("pc", "umap"):
+    if hi <= lo or source.kind in ("pc", "layout"):
         return []
     if source.kind == "time":
         if source.index:   # fraction of the song

@@ -33,7 +33,8 @@ python -m venv .venv
 
 This installs everything else: numpy, scipy, scikit-learn, threadpoolctl, librosa and numba
 (audio analysis), soundfile and mutagen (audio files and tags), PySide6 (Qt), PySide6-QtAds
-(docking panels), pyqtgraph (2D plots), pygfx and rendercanvas (3D), umap-learn. PySide6 and
+(docking panels), pyqtgraph (2D plots), pygfx and rendercanvas (3D), umap-learn, pacmap (with
+faiss-cpu, about 70 MB) and openTSNE (3D layouts). PySide6 and
 PySide6-QtAds are pinned to exact versions (see [Troubleshooting](#troubleshooting)), pygfx to
 0.18.x (its API still changes).
 
@@ -83,8 +84,8 @@ partial Wayland support. Run through XWayland instead:
 QT_QPA_PLATFORM=xcb .venv/bin/441hz
 ```
 
-**The first fit with UMAP takes a minute or more.** UMAP compiles its code on first use (numba);
-the compiled code is cached, and later fits are much faster.
+**The first fit with a 3D layout takes a minute or more longer.** UMAP and PaCMAP compile their
+code on first use (numba); the compiled code is cached, and later fits are much faster.
 
 **"No audio decoded" or decode errors for some files.** These files are listed under the orange
 *N failed…* button in the status bar, with the error. Check that ffmpeg can play them

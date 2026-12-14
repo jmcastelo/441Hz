@@ -18,7 +18,7 @@ flowchart TB
     space --> coords(["Coordinates of every segment"])
     summaries --> map["Songs as points (Map)"]
     coords --> states["Sound states"]
-    coords --> umap["UMAP view"]
+    coords --> layouts["3D layouts<br/>UMAP, densMAP, PaCMAP, t-SNE"]
     coords --> compare["Similarity, novelty,<br/>passages, alignment"]
     coords --> shadow["Shadow voice"]
     coords --> walks["Walks"]
@@ -33,7 +33,7 @@ flowchart TB
 7. [Spaces](#7-spaces)
 8. [Reading the components](#8-reading-the-components)
 9. [Display axes](#9-display-axes)
-10. [UMAP](#10-umap)
+10. [3D layouts](#10-3d-layouts)
 11. [Sound states](#11-sound-states)
 12. [Inside one song](#12-inside-one-song)
 13. [Across songs](#13-across-songs)
@@ -286,8 +286,8 @@ space's variance it explains.
 
 ## 9. Display axes
 
-`embedding/axes.py`. X, Y and Z each take any per-segment value: a component of any space, a
-UMAP axis, or a scalar measure.
+`embedding/axes.py`. X, Y and Z each take any per-segment value: a component of any space, an
+axis of a 3D layout (§10), or a scalar measure.
 
 - If all three are components of the same space, they are divided by **one common scale** (the
   standard deviation of the most varied of the three), keeping the true proportions between them.
@@ -299,39 +299,60 @@ UMAP axis, or a scalar measure.
 Trajectories are **not smoothed**: an average of several segments is a point no real sound
 occupies, it cuts corners, and it turns a jump between sections into a slide. (Smoothing in the full
 space first would not help: for components and measures the projection is linear, so the result is
-the same; UMAP would only place the averaged points near real ones, arbitrarily.) **Speed** colour is the distance moved from one segment to the next in the
+the same; a 3D layout would only place the averaged points near real ones, arbitrarily.) **Speed** colour is the distance moved from one segment to the next in the
 full space, all its components (not just the three shown); its peaks mark changes of section.
 **Similar sounds** are the 150 cloud points nearest to the playing segment, again in the full
 space (Euclidean distance).
 
-## 10. UMAP
+## 10. 3D layouts
 
-`embedding/model.py: fit_umap`. Optional per space (in the fit, or later on its own: *Compute UMAP*,
-which leaves the components and states as they are). UMAP (uniform manifold approximation and
-projection) builds a 3D layout in which each segment keeps its nearest neighbours close:
+`embedding/layouts.py`. Optional per space, any of four (in the fit, or later on their own:
+*Compute layouts*, which leaves the components, states and other layouts as they are). Each builds a
+3D layout in which similar segments lie close, and each shows the library differently:
 
-1. It is fitted on a sample of up to **50 000 non-silent segments**, using their first 16
-   components (or all, if fewer), with 30 neighbours and minimum distance 0.1.
-2. The layout **starts from the space's first three components**, scaled to ±10, rather than from
-   UMAP's own starts (a spectral layout of its neighbour graph, or the 0.6 "recursive" start). It
-   is as good or better, and faster: the spectral start took most of a minute on 20 000 segments.
-3. By default it is a **densMAP**: UMAP evens out density (a tight clump and a diffuse one come
-   out the same size, and the space between them means little); densMAP adds a term that keeps
-   each segment's local radius as in the space, and with it distances hold far better. It is laid
-   out by umap-learn's 0.5 pipeline (`compatibility_layout`), which kept distances best with
-   densMAP; a plain UMAP uses the 0.6 pipeline, better for it.
-4. Every other segment (the rest of the library, and silent segments) is placed at the mean of the
-   layout positions of its **8 nearest sampled segments** in the space's coordinates, weighted by
-   inverse distance. densMAP cannot place new points (umap-learn's `transform` refuses); for a
-   plain UMAP this keeps as many neighbours as `transform` did, or a few more.
-5. The layout is centred on the median of the non-silent segments.
+| Layout | What it shows | Placing the rest |
+|---|---|---|
+| **UMAP** (umap-learn) | the clearest clumps, evenly sized and spaced | mean of 8 |
+| **densMAP** (umap-learn) | clumps with faithful sizes, and distances | mean of 8 |
+| **PaCMAP** | near, mid-near and far pairs: a rounder body with arms | mean of 8 |
+| **t-SNE** (openTSNE) | the finest local structure; dof below 1: many sharp islands | nearest + jitter |
 
-Its axes have no meaning, so it is for viewing only: all searches use the space's components.
+1. **One sample.** Every layout of a space is fitted on the same sample of up to **50 000
+   non-silent segments** (seed 0), using their first 16 components (or all, if fewer).
+2. **A PCA start.** Each starts from the space's first three components, scaled to ±10 (for t-SNE
+   to openTSNE's convention, a standard deviation of 10⁻⁴), rather than from its own start (UMAP's
+   spectral layout took most of a minute on 20 000 segments, and was no better).
+3. **The fits.**
+   - *UMAP*: 30 neighbours, minimum distance 0.1, umap-learn's 0.6 pipeline.
+   - *densMAP*: UMAP evens out density (a tight clump and a diffuse one come out the same size, and
+     the space between them means little); densMAP adds a term that keeps each segment's local
+     radius as in the space, and with it distances hold far better. Laid out by umap-learn's 0.5
+     pipeline (`compatibility_layout`), which kept distances best with it.
+   - *PaCMAP*: its defaults (10 neighbours, mid-near ratio 0.5, far ratio 2), without its own PCA
+     (the input is the space's components already).
+   - *t-SNE*: Barnes–Hut (openTSNE's FFT method works in one or two dimensions only), perplexity 30.
+     **Exaggeration** (1–30, default 1) pulls neighbours closer: clusters pack tighter and lie
+     further apart (about 4 looks like UMAP). **dof** (0.1–10, default 1), the degrees of freedom
+     of its heavy-tailed kernel (Kobak et al. 2019): below 1 clusters split into finer islands,
+     above 1 they merge towards one crowded ball. On 10 000 segments of 96 songs, all fitted,
+     neighbours kept were 19 % at dof 0.1, 41 % at 0.5, 44 % at 1, 45 % at 1.5, 25 % at 10. dof 1
+     has a fast path: any other value takes 1.6–2.4 times as long.
+4. **Placed once.** Every other segment (the rest of the library, and silent segments) is placed
+   from its **8 nearest sampled segments** in the space's coordinates, found once for all the
+   layouts fitted together (27 s for a million segments): at the **inverse-distance-weighted mean**
+   of their places (UMAP, densMAP, PaCMAP: keeps distances best; densMAP cannot place new points
+   itself, and for UMAP this keeps as many neighbours as its `transform`), or at the **nearest**
+   one's place plus a small jitter, a quarter of the median gap between sampled segments (t-SNE:
+   keeps more neighbours, and leaves no stray segments between its islands).
+5. Each layout is centred on the median of the non-silent segments, and its settings are recorded
+   in the space (`settings["layouts"][name]`).
 
-**How faithful a layout is** (`embedding/layout_quality.py`). When a space is fitted (or given a
-UMAP), its two stored layouts, the first three components and the UMAP, are compared with the
+Their axes have no meaning, so they are for viewing only: all searches use the space's components.
+
+**How faithful a layout is** (`embedding/layout_quality.py`). When a space is fitted (or given
+layouts), its stored layouts, the first three components and each 3D layout, are compared with the
 space's full coordinates, as the 3D view shows them (display axes, §9), on a reference sample of
-**20 000 non-silent segments** (the same for both, so that "nearest" means the same at any library
+**20 000 non-silent segments** (the same for all, so that "nearest" means the same at any library
 size; drawn with a seed of its own, so that it is never the very sample a layout was fitted on,
 which would leave out the segments placed afterwards and flatter the layout):
 
@@ -344,23 +365,26 @@ which would leave out the segments placed afterwards and flatter the layout):
 They are stored in the space's description and shown by the 3D view. On the development library
 ("all" spaces; the first three components carry 41–44 % of the variance of 16):
 
-| Selection | Layout | Neighbours kept | ρ | ρ far | Time |
+| Selection | Layout | Neighbours kept | ρ | ρ far | Fit |
 |---|---|---|---|---|---|
-| 96 songs, 40 099 segments | PCA, PC1–3 | 5 % | 0.78 | 0.71 | — |
-| | UMAP as before (0.6 start, `transform`) | 20 % | 0.49 | 0.30 | 12 s |
-| | UMAP | 25 % | 0.59 | 0.44 | 5 s |
-| | densMAP | 20 % | 0.68 | 0.48 | 20 s |
-| 1 991 songs, 1.1 million segments | PCA, PC1–3 | 4 % | 0.77 | 0.66 | — |
-| | UMAP as before (0.6 start, `transform`) | 9 % | 0.48 | 0.26 | 45 s |
-| | UMAP | 10 % | 0.57 | 0.36 | 36 s |
-| | densMAP | 10 % | 0.74 | 0.54 | 45 s |
+| 96 songs, 40 099 segments (all fitted) | PCA, PC1–3 | 5 % | 0.78 | 0.71 | — |
+| | UMAP | 27 % | 0.56 | 0.38 | 10 s |
+| | densMAP | 21 % | 0.67 | 0.45 | 16 s |
+| | PaCMAP | 24 % | 0.51 | 0.28 | 14 s |
+| | t-SNE | 41 % | 0.49 | 0.18 | 168 s |
+| 1 991 songs, 1.1 million segments (50 000 fitted) | PCA, PC1–3 | 4 % | 0.77 | 0.67 | — |
+| | UMAP | 10 % | 0.59 | 0.39 | 13 s |
+| | densMAP | 9 % | 0.74 | 0.54 | 18 s |
+| | PaCMAP | 10 % | 0.59 | 0.34 | 18 s |
+| | t-SNE | 16 % | 0.52 | 0.28 | about 190 s (dof 0.5: 350 s) |
 
-(8 cores; the first UMAP run also compiles code, about a minute. PaCMAP, t-SNE at several
-exaggerations and a layout built from the state centres were measured too, and none did better:
-see new-ideas.md §9.4–9.5.) The PCA view keeps distances
-but few neighbours: its three components are under half the space. densMAP keeps UMAP's
-neighbours with distances nearly as faithful as PCA's: on the whole library, ρ far 0.54 against
-0.26 for the UMAP as it was.
+(8 cores, t-SNE at exaggeration 1 and dof 1; on the large library, placing the other million
+segments adds about 30 s, once for all the layouts fitted together; the first UMAP or PaCMAP run
+also compiles code, about a minute. A layout built from the state centres was measured too and
+did no better: see new-ideas.md §9.4–9.5.) The PCA view keeps distances but few neighbours: its
+three components are under half the space. UMAP and PaCMAP keep more neighbours; densMAP keeps as
+many with distances nearly as faithful as PCA's; t-SNE keeps the most neighbours (with few
+segments, by far) and the large-scale arrangement the least.
 
 ## 11. Sound states
 
@@ -824,7 +848,7 @@ predicted but waited minutes in some songs, whatever the walk's pieces.
   after a hash of all extraction parameters (`config.py`). Changing a parameter therefore starts a
   separate cache instead of mixing incompatible features. Each file also keeps the song-wide values
   its per-frame analysis depends on (`frame_song`, see Excerpts in §12), for walks.
-- **Spaces** (`embeddings/<config>/s<selection id>/`): for each space the coordinates, times, silence, states and UMAP of
+- **Spaces** (`embeddings/<config>/s<selection id>/`): for each space the coordinates, times, silence, states and 3D layouts of
   every segment (`.npz`), the fitted model (`.model.pkl`) and a description with the settings and
   a signature of the songs it was fitted on (`.json`). When the selection's analysed songs
   change, the signature no longer matches, and *Update library* refits the space with its own
@@ -844,7 +868,7 @@ Measured on the development machine (20 cores):
   about 20 songs per second in parallel;
 - fitting a space: seconds for thousands of songs (sampling keeps it nearly independent of the
   library size); Gaussian-mixture and hidden-Markov states take longer (about 12 s for 64 states
-  on 20 000 segments); UMAP the longest;
+  on 20 000 segments); 3D layouts the longest (t-SNE about 3½ minutes for a million segments);
 - the 3D view renders a 1-million-point cloud in about 3 ms per frame;
 - the shadow voice: planning a whole song takes under a second on a library of 316 songs (about
   150 000 beats), the search tables up to about 220 MB; rendering a minute of the song with its

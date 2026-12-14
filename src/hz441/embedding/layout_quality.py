@@ -1,6 +1,6 @@
 """How faithfully a 3D layout shows a space: neighbours kept and distances kept.
 
-A layout (the first three components, or a UMAP) is compared with the space's full coordinates
+A layout (the first three components, or a 3D layout: UMAP, densMAP, PaCMAP, t-SNE) is compared with the space's full coordinates
 (all its components) on samples of audible beats:
 
 - **neighbours kept**: of each beat's `K` nearest beats in the full space, the share that are also
@@ -11,8 +11,8 @@ A layout (the first three components, or a UMAP) is compared with the space's fu
   `PAIRS` beats; **ρ far**: the same over the far half of those pairs (does the large-scale
   arrangement hold?).
 
-The layout is measured as shown (display coordinates, `axes.display_coords`): a UMAP's axes are
-scaled each on its own. Silent beats are left out, as from fitting and searches.
+The layout is measured as shown (display coordinates, `axes.display_coords`): a 3D layout's axes
+are scaled each on its own. Silent beats are left out, as from fitting and searches.
 
 No Qt here.
 """
@@ -72,15 +72,16 @@ def _spearman(a: np.ndarray, b: np.ndarray) -> float:
     return float(spearmanr(a, b).statistic)
 
 
-def measure_layouts(emb) -> dict[str, dict[str, float]]:
+def measure_layouts(emb, names=None) -> dict[str, dict[str, float]]:
     """The measures of a space's stored layouts, as the 3D view shows them: 'pca' (PC1–3, if the
-    space has three components) and 'umap' (if it has one)."""
+    space has three components) and each 3D layout (`emb.layouts`; only `names` if given)."""
     out = {}
     layouts = []
-    if emb.coords.shape[1] >= 3:
+    if emb.coords.shape[1] >= 3 and (names is None or "pca" in names):
         layouts.append(("pca", [AxisSource.pc(emb.name, i) for i in range(3)], emb.coords[:, :3]))
-    if emb.umap is not None:
-        layouts.append(("umap", [AxisSource.umap(emb.name, i) for i in range(3)], emb.umap))
+    for name, y in emb.layouts.items():
+        if names is None or name in names:
+            layouts.append((name, [AxisSource.of_layout(emb.name, name, i) for i in range(3)], y))
     for key, sources, cols in layouts:
         shown = display_coords(sources, [cols[:, i] for i in range(3)], emb.silent)
         out[key] = {name: (round(v, 4) if isinstance(v, float) else v)

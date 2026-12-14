@@ -1342,7 +1342,7 @@ suggested.)
   an old description getting densMAP; the view's status line and presets, the Fit dialog's option.
 - Left for later: the per-beat distortion colour; measures for other axis choices.
 
-### M18 – Several layouts per space (planned)
+### M18 – Several layouts per space (done)
 M17 gave each space one UMAP, a densMAP by default. Looking at the layouts side by side
 (new-ideas.md §9.5, two spikes on the user's library), each shows the library differently and none
 is less faithful than plain UMAP, so a space gets **any of four named layouts**, beside PCA:
@@ -1434,6 +1434,30 @@ new-ideas.md §9.5 marked built, README's dependency line.
 
 **Costs**: 13 MB per layout per million beats on disk (four layouts on *All music*: about 53 MB
 beside the space's 144 MB); memory the same when loaded.
+
+**As built.**
+- `embedding/layouts.py` (no Qt): `LAYOUTS` (name, label, placement, typical fit time, one line
+  for tooltips), `sample_rows`, `pca_start`, `Placement` (the 8 nearest sampled segments and
+  weights, found once; `place(fitted, "mean" | "nearest")`), the three fits (umap-learn for UMAP and
+  densMAP, PaCMAP, openTSNE), `fit_layouts(emb, names, tsne_exaggeration, tsne_dof)` and
+  `estimate_seconds` for the dialogs. `fit_umap` and `Embedding.umap` are gone.
+- `Embedding.layouts`, saved as `layout_<name>`; a saved `umap` array loads as `densmap` (M17
+  settings with `density: true`) or `umap`. Axis kind `layout` (`layout:<space>:<name>:<i>`);
+  `saved_key_candidates` resolves last session's `umap:<space>:<i>`.
+- `project.py`: `fit(layouts=…, tsne_exaggeration, tsne_dof)`, `compute_layouts(name, names, sel,
+  …)`; `_upgrade_info` reads an older description (settings `umap` / `umap_density`, measures under
+  `umap`) in the new terms, so *Update library* refits old spaces with their own layout.
+- GUI: `LayoutChoice` (four checkboxes, t-SNE's two spin boxes, enabled with t-SNE, and the time
+  estimate for the space's size, or the selection's *all* space for a new one) in the Fit dialog
+  and in `LayoutsDialog` (*Spaces → Compute layouts of current space…*; fitted layouts marked, their
+  measures in the tooltip; *Fit* off until one is ticked). The 3D view lists each layout's axes and
+  preset, measures for any layout shown, and follows a layout to a new base space that has it.
+- PaCMAP's notes about 3D and its neighbour search are silenced (logging), as expected.
+- Tests: all four layouts on half the segments (finite, centred, settings, the neighbour search
+  counted once, saved and loaded by name), mean against nearest placement, the estimate, too few
+  audible segments; M17 and pre-M17 `.npz` and descriptions read under the right names, old axis
+  keys; `fit` and `compute_layouts` keeping components, states and other layouts and the space's
+  dof; the view's layout axes, preset and following; both dialogs.
 
 ## Open
 
