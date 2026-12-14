@@ -340,7 +340,9 @@ non-silent beats, at least 8), so a handful of songs is not split into 64 states
 - **Delete current selection** removes the selection and its spaces; songs and their analysis are
   kept.
 
-Choosing a selection that has no spaces yet (e.g. after deleting them) fits them in the same way.
+Choosing a selection that has no spaces yet (e.g. after deleting them) fits them in the same way. A selection with no
+analysed songs at all (say, its folder was deleted from the disk) cannot be chosen; choosing it
+offers to **edit** or **delete** it instead.
 
 ## Songs
 

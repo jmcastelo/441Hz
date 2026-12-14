@@ -149,7 +149,7 @@ class MainWindow(QMainWindow):
         sel_menu = self.menuBar().addMenu("S&elections")
         sel_menu.addAction("&New selection…", self._new_selection)
         sel_menu.addAction("New selection from &checked songs…", lambda: self._new_selection(kind="manual"))
-        self.edit_sel_action = sel_menu.addAction("&Edit current selection…", self._edit_selection)
+        self.edit_sel_action = sel_menu.addAction("&Edit current selection…", lambda: self._edit_selection())
         self.delete_sel_action = sel_menu.addAction("&Delete current selection", self._delete_selection)
         sel_menu.addSeparator()
         self.add_to_menu = sel_menu.addMenu("&Add checked songs to")
@@ -277,8 +277,7 @@ class MainWindow(QMainWindow):
         """Fit a selection's spaces: 'all' first, then switch to it; the others follow in a second job."""
         name = self._sel_name(sel)
         if not self.project.selection_ids(sel):
-            QMessageBox.information(self, "Selection", f"'{name}' has no analysed songs yet. Edit it, or add "
-                                    "music folders and update the library.")
+            self._empty_selection(sel)
             return
         self.statusBar().showMessage(f"Preparing '{name}': fitting its 'all' space first", 8000)
 
@@ -297,6 +296,24 @@ class MainWindow(QMainWindow):
                              lambda project, progress: project.update_spaces(progress, sel=sel),
                              lambda _fitted: self._after_change())
 
+    def _empty_selection(self, sel: int) -> None:
+        """A selection without analysed songs cannot become the current one (it has no spaces), so it
+        is edited or deleted from here (e.g. after its music folder was removed from the disk)."""
+        name = self._sel_name(sel)
+        box = QMessageBox(QMessageBox.Icon.Information, "Selection",
+                          f"'{name}' has no analysed songs. Edit it, delete it, or add music folders and "
+                          "update the library.", parent=self)
+        edit = box.addButton("Edit…", QMessageBox.ButtonRole.ActionRole)
+        delete = box.addButton("Delete selection", QMessageBox.ButtonRole.DestructiveRole)
+        box.addButton(QMessageBox.StandardButton.Close)
+        delete.setEnabled(not self.jobs.busy)
+        box.exec()
+        if box.clickedButton() is edit:
+            self._edit_selection(sel)
+        elif box.clickedButton() is delete and not self.jobs.busy:
+            self.project.delete_selection(sel)
+            self._after_change()
+
     def _new_selection(self, kind: str | None = None) -> None:
         dialog = SelectionDialog(self.project, shown=self.state.shown, kind=kind, parent=self)
         if not dialog.exec():
@@ -308,8 +325,8 @@ class MainWindow(QMainWindow):
         self._list_selections()
         self._prepare_selection(sel)
 
-    def _edit_selection(self) -> None:
-        current = self.project.selection(self.state.sel)
+    def _edit_selection(self, sel: int | None = None) -> None:
+        current = self.project.selection(self.state.sel if sel is None else sel)
         if current is None or current.builtin:
             return
         dialog = SelectionDialog(self.project, selection=current, parent=self)

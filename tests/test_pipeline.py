@@ -2393,3 +2393,36 @@ def test_data_folder_and_recipe_marker(tmp_path, monkeypatch):
     with pytest.raises(ValueError):
         recipe_options({"pitchexplorer": "walk", "options": {}})
     assert recipe_options({"441hz": "walk", "options": {}}) is not None
+
+
+def test_selection_without_songs_can_be_deleted(project, tmp_path, monkeypatch):
+    """A selection whose folder is gone has no spaces, so it never becomes current: choosing it offers
+    to delete it instead of only saying it has no songs."""
+    import sys
+
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtCore import QSettings
+    from PySide6.QtWidgets import QApplication, QMessageBox
+
+    from hz441.gui.app import MainWindow
+
+    app = QApplication.instance() or QApplication([])
+    app.setOrganizationName("441hz-tests")
+    QSettings().clear()
+    errors = []
+    monkeypatch.setattr(sys, "excepthook", lambda *exc: errors.append(exc))
+    gone = project.library.add_selection("Gone", "folders", {"folders": [str(tmp_path / "deleted")]})
+    w = MainWindow(project)
+    app.processEvents()
+    assert w.sel_box.findData(gone) >= 0 and not project.selection_ids(gone)
+
+    def click(box):
+        next(b for b in box.buttons() if b.text() == "Delete selection").click()
+        return 0
+
+    monkeypatch.setattr(QMessageBox, "exec", click)
+    w.sel_box.activated.emit(w.sel_box.findData(gone))
+    app.processEvents()
+    assert project.selection(gone) is None and w.sel_box.findData(gone) < 0
+    assert not errors, errors
+    w.close()
