@@ -39,8 +39,8 @@ Each proposal below was checked against the code as of 2026-12-14. Each section 
 | 4.1 | β-VAE | No | Needs PyTorch; beat features cannot be turned back into audio; axis meanings are not guaranteed |
 | 4.2 | NMF stems | No | NMF does not separate vocals or drums reliably; stems need a separation model and an analysis each |
 | 8.2 | Trajectory tubes | No | Confidence colouring exists; wide translucent tubes would hide the cloud and cost a lot to draw |
-| 9.2 | UMAP started from PCA (+ densMAP) | **Do first** | A few lines in `fit_umap`, no dependency; keeps PCA's large-scale layout, UMAP's clusters |
-| 9.3 | Distortion measures of a layout | **Do first** | Says how far each view can be trusted, and picks between layouts on the real library |
+| 9.2 | UMAP started from PCA (+ densMAP) | **Do first** (M17) | Spike: densMAP keeps distances far better; the PCA start makes it 10–20× faster; no dependency |
+| 9.3 | Distortion measures of a layout | **Do first** (M17) | Says how far each view can be trusted, and picks between layouts on the real library |
 | 10.2 | Context space (states around each beat) | **Do** | From the saved states; smooth, structural paths; a moving-window section space (§2) |
 | 10.2 | Transition layout (which states follow which) | **Do** | From the saved states; a map of how the music moves, new in the program |
 | 9.4 | Two-level layout (MDS of state centres + offsets) | Later | Faithful distances between states, clusters = states; new code, small |
@@ -250,7 +250,7 @@ The aim is therefore a better trade-off, and a way to tell how far a view can be
 ### 9.2 UMAP Started from PCA, with densMAP
 UMAP refines a starting layout (`init`), by default a spectral embedding of its neighbour graph. Starting it from the space's first three components (scaled to UMAP's usual range) keeps PCA's large-scale arrangement, while UMAP pulls the clusters tight. With `densmap=True` it also keeps each region's local density: a dense clump stays small and a diffuse one stays spread, which plain UMAP evens out.
 
-> **Assessment: do first.** A few lines in `embedding/model.py: fit_umap` (umap-learn supports both); no new dependency. Fitting cost about as before (densMAP adds some). An option of the space (*UMAP: from PCA*, *keep density*), compared with the plain UMAP using the measures of §9.3.
+> **Assessment: do first; planned as M17 (gui-plan.md), with a spike on the user's library.** The spike corrected the expectation: the **PCA start** gives the same layout quality as the spectral start but 10–20 times faster; **densMAP** is what keeps distances (Spearman ρ over far pairs from 0.26–0.31 to 0.47–0.53; on *All music*, ρ 0.74 overall against PCA's 0.76) for a small loss of neighbours. densMAP cannot place points not fitted (umap-learn's `transform` refuses it), so beats outside the fitted sample are placed from their nearest fitted beats in the full space, which works as well as `transform` for plain UMAP. No new dependency; about 47 s for 1.1 million beats on 8 cores.
 
 ### 9.3 Measuring a Layout's Distortion
 On a sample of non-silent beats (a few thousand), compare the layout with the space's full coordinates:

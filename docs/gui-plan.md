@@ -1203,6 +1203,103 @@ Cost renumbered, with walks added to both); a line each in the README and the do
 - Left for later: compatibility from other spaces (key, tempo, loudness); journeys in recipes (a
   loaded journey plays as saved but is re-rolled as a plain walk).
 
+### M17 – Layouts that can be trusted (planned)
+In use, the UMAP view separates clumps of similar sound clearly but its distances mean little; the
+PCA view keeps distances but its clumps overlap. Two steps (new-ideas.md §9.3 and §9.2): **measure**
+how much a layout distorts the space, then make a **UMAP that keeps distances better**, and choose
+between layouts by the measures rather than by eye.
+
+**Spike** (scratchpad `layouts*.py`; the user's library, "all" spaces of *Lemon Twigs*, 96 songs,
+40 099 audible beats, and of *All music*, 1 991 songs, 1 103 797 audible beats; 8 cores):
+- Measures: *neighbours kept*, the share of each beat's 10 nearest beats in the full space (16
+  components) that are also among its 10 nearest in the layout (3 000 beats); *ρ*, the Spearman
+  correlation between full-space and layout distances over all pairs of 2 000 beats, and over the
+  far half of those pairs (*ρ far*: does the large-scale arrangement hold?).
+- *Lemon Twigs* (the first three components carry 41 % of the space's variance):
+
+  | Layout | Neighbours kept | ρ | ρ far | Time |
+  |---|---|---|---|---|
+  | PCA, PC1–3 | 3.8 % | 0.77 | 0.71 | — |
+  | UMAP as now (spectral start), fitted on all beats | 24.8 % | 0.51 | 0.26 | 52 s |
+  | UMAP, PCA start, all beats | 25.3 % | 0.52 | 0.30 | 5 s |
+  | densMAP, PCA start, all beats | 20.6 % | 0.68 | 0.47 | 16 s |
+  | UMAP as now, fitted on 20 000, the rest by `transform` | 15.6 % | 0.49 | 0.22 | 60 s |
+  | UMAP, PCA start, 20 000, the rest by `transform` | 16.1 % | 0.49 | 0.23 | 9 s |
+  | UMAP, PCA start, 20 000, the rest from their neighbours | 16.9 % | 0.50 | 0.24 | 3 s |
+  | UMAP, PCA start, 100 neighbours, 20 000 + `transform` | 12.2 % | 0.48 | 0.20 | 6 s |
+  | densMAP, PCA start, 20 000, the rest from their neighbours | 15.2 % | 0.65 | 0.47 | 10 s |
+
+- *All music*, fitted on 50 000 (the first three components carry 44 %):
+
+  | Layout | Neighbours kept | ρ | ρ far | Time |
+  |---|---|---|---|---|
+  | PCA, PC1–3 | 1.2 % | 0.76 | 0.65 | — |
+  | UMAP, PCA start, the rest from their neighbours | 3.2 % | 0.58 | 0.31 | 39 s |
+  | densMAP, PCA start, the rest from their neighbours | 3.1 % | 0.74 | 0.53 | 47 s |
+
+- Findings:
+  - **densMAP is the gain**: it keeps each region's density (a tight clump stays small, a diffuse
+    one spread), and with it the distances: ρ far from 0.26–0.31 to 0.47–0.53, close to PCA's
+    overall ρ, for a small loss of neighbours. On *All music* it is about as faithful to distances
+    as PCA (0.74 against 0.76) with UMAP's neighbourhoods (3.1 % against 1.2 %).
+  - **The PCA start is a speed gain, not a quality one**: the same measures as the spectral start,
+    10–20 times faster (the spectral start took most of the 52–60 s).
+  - **densMAP cannot place new points**: umap-learn's `transform` raises `NotImplementedError` for
+    it. Placing each beat not fitted at the inverse-distance-weighted mean of the layout positions
+    of its 8 nearest fitted beats (nearest in the full space) works as well as `transform` for plain
+    UMAP (16.9 % against 16.1 %), is faster, and works for densMAP.
+  - More UMAP neighbours (100) made things slightly worse.
+  - *Neighbours kept* depends on the library's size (10 neighbours among 1.1 million beats are far
+    finer than among 40 000, and only 50 000 beats are fitted): it must be measured at a fixed scale
+    (below) to compare spaces and selections.
+
+**Step 1 – Measuring a layout** (§9.3).
+- `embedding/layout_quality.py` (no Qt): `layout_quality(full, layout, silent, seed=0) -> dict`:
+  - a reference sample of up to 20 000 audible beats, the same for the full space and the layout,
+    so that "neighbour" means the same at any library size;
+  - *neighbours kept* (k = 10, over 2 000 query beats of the reference, nearest within it); *ρ* and
+    *ρ far* over 2 000 beats (about 2 million pairs);
+  - a few seconds for 1.1 million beats.
+- Computed when a space is fitted, for its PCA layout (PC1–3) and its UMAP, and stored in the
+  space's description (`layouts: {"pca": {...}, "umap": {...}}` in the `.json`), so nothing is
+  recomputed to show them. Spaces fitted before have none until refitted (or their UMAP
+  recomputed, step 2).
+- Shown with the axes of a 3D view: when the axes are a stored layout (PC1–3 or UMAP 1–3 of one
+  space), its measures in a short line ("neighbours kept 16 % · distances ρ 0.65, far 0.47"), with a
+  tooltip explaining them; nothing for other axes. To decide: under the axis presets, or in the
+  view's caption.
+- Later, if useful: a per-beat *distortion* colour (the share of a beat's neighbours that are false),
+  which needs each beat's neighbours in the full space (heavier: about a minute for 1.1 million beats).
+- Tests: the identity layout of a 3-component space keeps everything (100 %, ρ = 1); a random
+  layout keeps about nothing (neighbours near k/n, ρ near 0); a layout that swaps two clumps keeps
+  neighbours but loses ρ far; silent beats are left out; the measures are stored and loaded with
+  the space.
+
+**Step 2 – UMAP that keeps distances** (§9.2).
+- `fit_umap`:
+  - starts from the space's first three components, scaled to UMAP's usual range (±10), instead of
+    the spectral start: same layout quality, 10–20 times faster;
+  - **densMAP** (`densmap=True`) by default, an option *keep density* to turn it off;
+  - fitted on a sample of up to 50 000 audible beats as now; every other beat (the rest, and silent
+    beats) placed from its 8 nearest fitted beats in the full coordinates, inverse-distance
+    weighted, instead of `transform` (which densMAP does not support);
+  - the layout centred on the median of the audible beats, as now; settings recorded
+    (`umap: {"init": "pca", "density": true, "n_neighbors": 30, …}`), and the measures of step 1.
+- **Compute a UMAP without refitting the space**: *Spaces → Compute UMAP of this space* (a job):
+  loads the space, fits its UMAP, saves the `.npz` and updates the description. Components and states
+  stay as they are (a refit would renumber the states). The Fit dialog keeps its UMAP checkbox, with
+  *keep density* under it; `FIT_SETTINGS` gains `umap_density` (a space saved without it: on).
+- Docs: How it works §10 (the start, densMAP, the placement, the measures, with the spike's numbers),
+  the user guide (the Fit dialog, the new action, the measures by the axes); new-ideas.md §9.2/§9.3
+  marked as built.
+- Tests: on the synthetic project, a UMAP with and without density (every row finite, the sample's
+  rows placed by the fit, the rest by neighbours, settings and measures stored); computing a UMAP
+  alone leaves coordinates and states unchanged; a space saved before (no `umap_density`) loads
+  with density on; the dialog's settings round-trip.
+
+**Afterwards**: with the measures in place, §9.4 (the two-level layout from the state centres) and
+§10 (context and transition spaces) can be judged by the same numbers.
+
 ## Open
 
 Left for later, from the milestones above:
