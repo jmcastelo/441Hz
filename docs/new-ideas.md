@@ -25,7 +25,7 @@ Each proposal below was checked against the code as of 2026-12-14. Each section 
 
 | § | Proposal | Verdict | Why |
 |---|---|---|---|
-| 5 | Tonnetz and harmonic change | **Do first** | Derived from the stored chroma: no re-analysis; a new measure like the others; the circle of fifths by construction |
+| 5 | Tonnetz and harmonic change | **Do** (planned, M20; reframed) | Spike: no new information for the spaces (the harmony space holds it, R² 0.93), but axes no space shows (its PC1–3: R² ≤ 0.19); harmonic change ≈ Speed in the harmony space (ρ 0.84), new as a measure |
 | 7 | Structural complexity of a song | **Do** (reformulated) | Small; per-song state counts exist; a per-song 64×64 matrix is too sparse, so simpler measures |
 | 2 | Section space | **Do** (larger) | The most new idea; boundaries, state histograms and Jensen–Shannon distance already exist; the UI is the open question |
 | 8.1 | A/B from the self-similarity matrix | Later | Click-to-decks is useful and fits the 2D matrix of the Song panel; a 3D terrain adds little |
@@ -44,7 +44,7 @@ Each proposal below was checked against the code as of 2026-12-14. Each section 
 | 10.2 | Context space (states around each beat) | **Built** (M19) | Spike: paths 6 times smoother; hard state shares beat soft shares and a moving mean of the sound; ±8 beats |
 | 10.2 | Transition layout (which states follow which) | **No** (tested) | Spike: transitions mostly go to states that sound alike (ρ 0.66–0.78), the graph is dense and has no 3D shape; the state links already draw it |
 | 9.4 | Two-level layout (MDS of state centres + offsets) | **No** (tested) | Spike: 64 blobs (the State map again); distances below densMAP's; centres fit 3D poorly (stress 0.18) |
-| 10.2 | Probability space (state posteriors) | Later | Shows the vocabulary's ambiguity; the full posteriors must be saved first |
+| 10.2 | Probability space (state posteriors) | Later (measured) | Half the beats or more are near-certain (the State map again); 64 numbers a beat to store; a second state per beat would show the confusion for 2 |
 | 9.5 | PaCMAP, t-SNE (exaggeration, dof); TriMap | **Built** (M18) | Four named layouts per space (UMAP, densMAP, PaCMAP, t-SNE), one sample and one placement shared; TriMap: no (PyTorch with CUDA) |
 | 10.2 | One-hot states | No | Already the State map of the 3D view |
 
@@ -168,6 +168,13 @@ Standard 12D chromagrams measure pitch class energy but fail to capture tonal ce
 > - **Harmonic change**: a new scalar measure (ΔT from the previous beat; 0 at a song's start or after silence), usable as an axis, a path colour, a Meters reading, a Timelines curve and a song summary. ΔT measures *change*, not dissonance: "tension" in the sense of a dissonant but held chord would need a separate measure (e.g. the spread of the chroma, or roughness).
 >
 > To decide: whether the two join the *all* space. If they do, the standard spaces are refitted and the song summaries get a new version. The Tonnetz of a beat without notes (silence, drums) is undefined: it should take 0, as pitch shares do.
+>
+> **Spike** (*Lemon Twigs*, 96 songs, stored features; Tonnetz from the notes folded to pitch-class shares, with librosa's radii: fifths 1, minor thirds 1, major thirds 0.5; 99 % of audible beats have notes):
+> - **It is already in the spaces, as a direction.** The Tonnetz is a linear function of the pitch-class shares, so a space with harmony contains it: each of its six dimensions is predicted from the *harmony* space's 16 components with R² 0.92–0.94 (from *all*'s: 0.89, 0.62, 0.92, 0.93, and only 0.13 and 0.05 for the major-thirds circle). Adding it to a space would reweight the harmony, not add to it; joining *all* is not worth a refit.
+> - **But not as axes.** From the first three components of the harmony space the six dimensions get R² 0.00–0.19 (from *all*'s, 0.01 or less): the circle of fifths is nowhere in the 3D view. Showing it needs fixed Tonnetz axes, not a space.
+> - **Keys on the circle.** A song's mean position on the circle of fifths sits one fifth (sometimes two) above its key from the chroma template (G major → D, C → G, A → E: the scale's centre of mass lies between tonic and dominant): songs are ordered by key around the circle, as the Meters' wheel does for one song.
+> - **Harmonic change ≈ Speed in the harmony space** (Spearman ρ 0.84, as with the change of chroma; with Speed in *all* 0.61). As a colour it adds little; as a **measure** it is new: an axis, a Meters reading, a Timelines curve, and in a song summary *how harmonically busy a song is* (its median and spread). Median ΔT 0.45 a beat, 90th percentile 0.94 (a Tonnetz vector's length: median 0.66).
+> - Computing the Tonnetz of every beat of *All music* reads only the notes: about 2 s.
 
 ---
 
@@ -349,6 +356,8 @@ Each representation can be built as a new `Embedding` whose rows are the same be
 > - **Transitions: no.** On the k-means states 74 % of runs last one beat, and the transition counts follow sound similarity (Spearman ρ 0.78 with the closeness of state centres; 0.55 counting only runs of 2 beats or more, and too few transitions left beyond). With sticky HMM states (p_stay 0.9, fitted in 29 s) ρ is 0.66, still 46 successors per state of 64. A spectral layout of the transition graph puts 12 % of transitions among a state's 3 nearest, a PCA of the state centres 10 %, the full sound space 11 %: its eigenvalues decay slowly, so the graph has no 3D shape. "Tends to follow" is here mostly "sounds alike", and the 3D view's state links already draw the transitions on the State map.
 >
 > **Built (M19, gui-plan.md; How it works §11, Context spaces)**: context spaces as designed (hard shares, ±8 by default, 2–32), fitted from the Fit dialog's *Context* kind, with their own states and layouts, refitted after their source when its states change.
+>
+> **Posteriors, measured** (*Lemon Twigs*, the "all" space, 64 states, in memory; about 30 s a fit): the probability of each beat's assigned state, from a Gaussian mixture, has median 0.96 (10 % of beats below 0.59; 53 % at 0.95 or more; 11 % below 0.6); from the sticky HMM median 0.99 (10 % below 0.66; 67 % at 0.95 or more; 7 % below 0.6). A posterior space would put half the beats or more on 64 points (the State map again) and the rest on threads between the pairs of states the model confuses: what it adds is *which states blur into which*, which needs no space. Storing the posteriors costs 64 numbers a beat (about 140 MB for 1.1 million beats in half precision, beside the space's 144 MB), for Gaussian-mixture and HMM states only (the standard spaces use k-means), and soft state shares already did worse than hard ones as a context (spike above). **Kept as later**; if wanted, a cheaper form: keep each beat's **second most likely state and its probability** (2 numbers a beat, about 9 MB), for an ambiguity colour, state-map links weighted by confusion and a "state 12, or 40 at 30 %" in the hover note. Its gain over the confidence colour that exists is small.
 
 ---
 

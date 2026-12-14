@@ -1581,6 +1581,77 @@ the coordinates (64 MB per million beats at 16 components) plus layouts.
   name kept; a context space in the main window with a layout and its measures; Timelines per
   beat.
 
+### M20 – The circle of fifths and harmonic change (planned)
+new-ideas.md §5, reframed by its spike: the **Tonnetz** (each beat's pitch classes on the circles of
+fifths, minor thirds and major thirds) adds nothing to the spaces (the harmony space holds it: R²
+0.93), but its axes are ones no space shows (from the harmony space's first three components R²
+0.19 at most): it becomes **six fixed display axes**, the circle of fifths in the 3D view.
+**Harmonic change** (how far the Tonnetz moves from one beat to the next) mostly follows the Speed
+colour in the harmony space (ρ 0.84), but as a **scalar measure** it is new: an axis, a colour, a
+Meters reading, a Timelines curve, and in the song summaries how harmonically busy a song is.
+
+**Decisions** (proposed; the user may change them before the build):
+- **Tonnetz** from the stored notes, as the pitch measures: each beat's notes folded to pitch-class
+  shares, projected on the three circles with librosa's radii (fifths 1, minor thirds 1, major
+  thirds 0.5); 0 for a beat without notes. Per frame (Meters, Timelines) with the song's notes level,
+  as `pitch.shares`. No re-analysis.
+- **Not a measure of the spaces**: no new block, *all* and *harmony* unchanged, so **no space is
+  refitted**. (Offering it as a measure for custom spaces would only reweight the harmony.)
+- **Display axes**: an axis kind `tonnetz` with six fixed axes, *Fifths 1*, *Fifths 2*, *Minor
+  thirds 1/2*, *Major thirds 1/2*, all on one scale (−1 to 1, not standardised, so the circles keep
+  their shape and the centre means "no tonal direction"); ticks at the pitch classes' places on the
+  circle (C, G, D… around the fifths). Presets: **Circle of fifths** (fifths 1 · fifths 2 · minor
+  thirds 1) and **Circle of fifths over time** (time as a fraction · fifths 1 · fifths 2: a song
+  turns as it modulates).
+- **Harmonic change**: a scalar measure (`harmonic_change`): the Euclidean distance between a beat's
+  Tonnetz and the previous beat's in the same song; 0 for the first beat and for a beat whose
+  neighbour has no notes. Its block: **harmony**, but **not in any standard space** (*all* stays as
+  it is: `STANDARD_SPACES["all"]` becomes an explicit list). Per frame it would measure a 1/25 of
+  a beat's change, on another scale: Timelines and Meters show it **per beat** (as states and
+  novelty).
+- **Song summaries**: harmonic change's 10th, 50th and 90th percentiles join them (version 3,
+  recomputed in seconds), and a **fifths** item for the Map: the song's mean position on the circle
+  of fifths (two columns), so a Map perspective can order songs by key around the circle.
+- **Existing spaces** hold the per-beat scalar values they were fitted with; the new column and the
+  Tonnetz are computed on load from the stored notes when missing (about 2 s for *All music*, as
+  spaces without stored scalars are now), and saved with the space at its next fit.
+
+**Step 1 – Values** (no Qt).
+- `features/pitch.py`: `tonnetz(notes, level=None)` (n, 6) and `harmonic_change(notes, level=None)`
+  (n, 1).
+- `embedding/measures.py`: `harmonic_change` (scalar, block "harmony", source "notes"), `TONNETZ`
+  axis names; *all* listed explicitly.
+- `Embedding.tonnetz` (N, 6), optional, saved; filled at fit (`embed_tracks`) and on load when missing
+  (`Project.load_embedding`, with a scalars array lacking the new column).
+- Tests: the Tonnetz of single notes and triads (C at angle 0 on the fifths circle, G one step
+  clockwise, a C major triad's length), 0 without notes; harmonic change on a held chord (0) and a
+  chord change; an old space loading with both filled.
+
+**Step 2 – Axes, Map and summaries.**
+- `embedding/axes.py`: kind `tonnetz` (`tonnetz:<i>`), values from `emb.tonnetz` of the base space,
+  one shared scale for Tonnetz axes (as components of one space share theirs), ticks at the pitch
+  classes; `describe` ("Fifths 1: the beat's pitch classes on the circle of fifths…").
+- `analysis/profiles.py`: version 3, harmonic change's quantiles, the mean Tonnetz fifths pair.
+  `analysis/songmap.py`: a *Fifths* item (the pair, a block of its own).
+- Tests: Tonnetz axes keep a circle round (same scale), ticks; the summaries' new columns; a Map
+  perspective with *Fifths* places two songs a fifth apart next to each other.
+
+**Step 3 – GUI.**
+- 3D view: the Tonnetz axes in the axis pickers (a group of their own), the two presets; colour by
+  harmonic change (as any scalar).
+- Meters: harmonic change among the scalar readings (per beat); Timelines: a *Harmonic change*
+  curve (per beat only).
+- Map: the *Fifths* item in the perspective editor.
+- Tests: the presets, the pickers, Meters and Timelines showing the new measure.
+
+**Docs**: How it works §5 (harmonic change; the Tonnetz and why it is not a measure of the spaces,
+with the spike's numbers), §9 (Tonnetz axes), §15 (summaries, the Fifths item); user guide (axes,
+presets, Meters, Timelines, Map); new-ideas.md §5 marked built.
+
+**Costs**: computing both for *All music*: about 2 s (notes only); disk 24 MB per space per million
+beats for the Tonnetz (float32; the same in every space of a selection) and 4 MB for the new scalar
+column.
+
 ## Open
 
 Left for later, from the milestones above:
