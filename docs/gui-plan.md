@@ -1679,6 +1679,132 @@ column.
   Timelines per beat and per frame (none from A3 to A5, a step from A to E); the presets and
   pickers.
 
+### M21 – Song walks: walks with a form, a palette and a groove (planned)
+A walk joins pieces well but does not sound like a song. Measured on the library, a walk is as
+smooth from beat to beat as a song, but **nothing comes back** and it **uses too many sounds**:
+over minutes it becomes a medley of sound worlds. A **song walk** keeps what walks do well (each
+part is the walk going on, blending its songs) and adds what songs have: a **form** (parts that
+come back), a **palette** (a song's few sounds) and a steady **groove** (the rhythm inside the beat,
+from a new percussive analysis). The user chooses the form by hand, from named forms, from the
+starting song's own form, or leaves it to the walk.
+
+A first version, with parts as real sections of other songs (one song per part, chosen for joins and
+closeness), was spiked and dropped: it sounded like a medley of excerpts.
+
+**Spike** (scratchpad `song/`; the user's library, *All music*, 270 songs, the "all" space, its
+48 states and its context space ±8):
+- **What a walk lacks** (new-ideas §7, measured on 360 beats of each):
+
+  | | Sounds used (2^entropy of its states) | 16-beat stretches recurring in it | Songs |
+  |---|---|---|---|
+  | Real songs | 12 | 53 % | 1 |
+  | Walks: Collage, Patchwork, Wander | 29–33 | 0 % | 60–170 |
+  | Drift / DJ | 24 / 17 | 2 % / 28 % | 36 / 10 |
+
+  State changes per beat and the spread of the sound around its mean are a song's in all of them.
+- **Palette**: a jump costs more the more of its candidate's next 8 beats are in states the walk has
+  not used, once it has used 12 (units of the cut's typical score, as momentum and anchor). At
+  strength 1 the vocabulary falls to a song's (Patchwork 30 → 14 sounds, Drift 21 → 11) for a small
+  cost in joins (Patchwork median 0.97 → 1.00, Drift 1.10 → 1.15); stronger changes little. The
+  walk still visits 30–60 songs: they sound like one piece.
+- **Bars cannot be read** (the downbeat as the beat of four with most harmonic change agrees
+  between a song's halves for 43 % of songs; chance 25 %), so parts are counted in beats.
+- **Labelled structure** (new-ideas §8.1): path-enhanced recurrence (`librosa.segment`) and the
+  Laplacian segmentation (McFee & Ellis 2014) on the "all" coordinates, 3 labels, runs under 8
+  beats merged: believable forms, e.g. *Cut My Hair* ABABABCB, *Ungolianth* ABACABAC (parts of
+  65, 130, 62, 97 beats each time), *Fight* ABCABCAC; parts 15–64 beats (median 29). With 4–5
+  labels forms fragment.
+- **Song walks**: a part's first time is the walk going on (its length in beats); a part coming back
+  replays its stretch, the part before it cut at the best of its last beats for the jump into the
+  returning part's first beats. Joins (Drift look back and ahead; the walk's own jumps 1.10):
+
+  | Form | Return joins (median) | Worst return in a song (median) |
+  |---|---|---|
+  | the host's form (3 labels), returns into the part's start ±2 | 1.81 | 2.29 |
+  | …the part before a return walked as a journey to it | 1.84 | 2.28 |
+  | fixed *A B A B C B C B* | 1.53 | 2.33 |
+  | **flexible** *A B x x C x x x*: x the earlier part that joins best | 1.14 | 2.30 |
+  | flexible, a part may come twice running, a new part instead of a poor return | **1.15** | **1.60** |
+
+  (Cuts among the last 16 beats, landings among the first 12.) Song walks use 9–12 sounds, and
+  85–93 % of their stretches recur: a little more than songs.
+- **Groove** (new-ideas §6; separation of every song in the scratchpad: librosa's
+  harmonic–percussive split of the STFT; per beat: the percussive onset envelope at 8 positions
+  across the beat over its mean, and percussive loudness, share, onset and timbre). The groove is
+  new: the "all" space explains R² 0.10 of it (percussive timbre 0.34, loudness/share/onset 0.61).
+  Walk jumps break it: the groove changes by 1.71 (Drift) to 1.88 (Patchwork) across a jump,
+  against 1.41 from one 4 beats to the next in a song (2.26 between random places). Judging jumps on
+  the coordinates plus the percussive block (its variance a share of theirs):
+
+  | Groove share | Groove change at jumps, Patchwork / Drift | Sound look-ahead distance |
+  |---|---|---|
+  | 0 | 1.87 / 1.57 | 0.99 / 1.08 |
+  | **0.25** | **1.56 / 1.22** | 1.05 / 1.17 |
+  | 0.5 | 1.41 / 1.20 | 1.11 / 1.22 |
+  | 1 | 1.30 / 1.08 | 1.20 / 1.34 |
+
+  At 0.25 a Drift jump keeps the groove better than a song does from bar to bar, for 6–8 % on the
+  sound. The separation took 11 s a song on one core (full STFT, librosa's default kernels): far
+  slower than today's analysis, so the build separates a cheaper spectrogram.
+- Renders: scratchpad `song/renders2/` (host's form), `renders3_x/` (flexible),
+  `renders3_groove0/` and `renders3_groove0.25/` (flexible, without and with the groove).
+  Open in them: the flexible rules give runs like *C C C* (a part's fixed slot after it came early),
+  and thresholds set on sound-only scores fire too often with the groove; songs of 8 parts of
+  24–32 beats last 1–2 minutes.
+
+**Decisions** (proposed; the user may change them before the build):
+- **Palette**: a steering option of every walk (Walks panel, beside momentum and anchor; 0–1,
+  default 0 for free walks, 1 for song walks); palette size 12 states, counted on the beats played
+  (the history kept for it grows to the walk's length, not only the look back's 64).
+- **Groove**: a new feature group from a harmonic–percussive separation (feature version 5: every
+  song analysed again). Stored per beat: the groove (8 positions) and percussive loudness, share,
+  onset and timbre (MFCC 1–12). New measures: *Groove* (vector) and *Percussive* scalars (axes,
+  colours, Meters, Timelines, Map). Not in the standard spaces' measures at first; walks and the
+  shadow judge jumps on the space's coordinates plus the percussive block at a share (0.25 by
+  default; an option). The separation on a reduced spectrogram (to be measured: n_fft 1024, or
+  smaller median kernels) so the analysis stays within about twice today's time.
+- **Song walk**: a walk with a **Form** (Walks panel): *Free walk* (as now), named forms, *Custom…*
+  (typed: letters for parts, `x` for "the earlier part that joins best", an optional length in beats
+  after a letter: `A32 B32 x x C24 x x x`), or *From the start's song* (its own labelled form, 3
+  labels, part lengths clipped to 12–64 beats). Named forms proposed: *Flexible* (A B x x C x x x,
+  the default), *Verse–chorus* (A B A B C B), *AABA*, *Rondo* (A B A C A). Default part length 32
+  beats; the form's length sets the song's.
+- **Parts**: the first time, the walk goes on for the part's length with the preset's pieces; after,
+  the part replays exactly, except the cut before it (among the last 16 beats of the part before)
+  and its landing (among its first 12 beats). In flexible slots a part may come twice running but not
+  three times; when every return is poor (worse than the walk's own jumps by a margin set on its
+  score scale), the next new part comes instead, and a later fixed slot for it becomes `x`.
+- **Ending**: the last part ends where its stretch ends; if it does not end a song, the last 8 beats
+  fade out (an option: end at a song's real end, the last part walked as a journey to one).
+- **Strip and keeping**: the strip shows each piece's part ("B 2"); *Re-roll* on a part walks it
+  again and changes it wherever it comes back; recipes keep the form and the parts; WAV and
+  playlist as for walks.
+
+**Steps**
+1. **Palette** (`walk.py`, Walks panel): the option, the history for it, recipes; tests. Useful on
+   its own for free walks.
+2. **Percussive analysis** (feature version 5): a cheaper separation measured against the spike's,
+   the new groups in `extract.py` and `frames.py` (Meters, Timelines), the measures, the walks' and
+   shadow's percussive block; tests. The user analyses the library again.
+3. **Structure** (`analysis/structure.py`, no Qt): labelled sections of a song (recurrence, path
+   enhancement, Laplacian segmentation) for *From the start's song* (also a possible Song panel
+   strip, later).
+4. **Song walks** (`song.py`, no Qt): forms parsed (named, typed, from structure), the planner on
+   `Walker` (parts walked, returns replayed, flexible slots), the plan with each piece's part,
+   recipes; tests.
+5. **Walks panel**: *Form* and *Custom…*, planned whole on the planner thread (as journeys), the
+   strip's Part column, re-roll a part, status line (form, length, worst return); smoke test.
+6. Docs: user guide (Walks → Song walks, the new measures), How it works (§17, the percussive
+   analysis), this plan as built.
+
+**Open**
+- Returns are the weakest joins (worst in a song about 1.6, the walk's own about 1.1). If they show,
+  try: a longer search for the cut (the part before walked on a little), or a returning part entered
+  a few beats before its stretch (the beats that led into it the first time).
+- Song length: more parts, longer parts, or a part coming back longer at the end.
+- Varied returns (the second half of a part walked anew, as choruses change before a bridge).
+- A groove-only space (the percussive measures as a space of their own), for the 3D view.
+
 ## Open
 
 Left for later, from the milestones above:
