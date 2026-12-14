@@ -860,8 +860,9 @@ the plain one):
   typical beat's distance (the median over 512 beats of the space), clipped to 0–2 and halved;
   plus the **tether**: how much worse than usual the way back to the anchor is from where the
   candidate lands (the map's `reach`, below), (back − median) / 0.5, clipped to 0–1.
-- **palette**: once the walk has played 14 sound states (counted on every audible beat played,
-  not only the look back), the share of the candidate's next eight beats (within its song) whose
+- **palette**: once the walk has played the palette's size in sound states (counted on every
+  audible beat played, not only the look back; by default the median number of states the space's
+  songs play), the share of the candidate's next eight beats (within its song) whose
   states it has not played; 0 before that.
 
 Drift from *Here Comes Your Man*, 90–120 s, three seeds: anchor 100 % brings the median distance to

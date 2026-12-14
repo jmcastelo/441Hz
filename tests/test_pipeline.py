@@ -1939,15 +1939,19 @@ def test_walk_steering(project, monkeypatch):
     assert len(w.plan.pieces) > 5
     rows_of(w.plan)
 
-    # Palette: free until the walk has played PALETTE_STATES states, then a cost for unplayed ones.
-    w = walker.start(low.start, dataclasses.replace(o, palette=1.0))
+    # Palette: free until the walk has played the palette's size in states, then a cost for unplayed
+    # ones. The size by default: the median of the states the space's songs play.
+    st = emb.states
+    per_song = [len(np.unique(st[emb.rows(t)][st[emb.rows(t)] >= 0])) for t in emb.track_ids]
+    assert W.song_states(emb) == int(round(np.median([n for n in per_song if n])))
+    assert walker.palette_size(o) == W.song_states(emb) > 0
+    assert walker.palette_size(dataclasses.replace(o, palette_size=5)) == 5
+    w = walker.start(low.start, dataclasses.replace(o, palette=1.0, palette_size=1))
     c = np.array([low.start + 4, emb.rows(ids["high"]).start + 4])
     w.state_counts[:] = 0
     assert not w._palette_cost(c).any()                         # nothing played yet: free
-    st = emb.states
     w.state_counts[:] = 1
     w.state_counts[st[emb.rows(ids["high"])][st[emb.rows(ids["high"])] >= 0]] = 0     # all but high's states
-    monkeypatch.setattr(W, "PALETTE_STATES", 1)
     cost = w._palette_cost(c)
     assert cost[1] > cost[0] and 0.0 <= cost.min() and cost.max() <= 1.0
     # A walk with a palette plays no more sound states than one without, and keeps the rules.
@@ -1957,15 +1961,13 @@ def test_walk_steering(project, monkeypatch):
         rows = rows_of(w.plan)
         assert w.state_counts.sum() == (st[rows] >= 0).sum()       # every beat played counted once
         return len(np.unique(st[rows][st[rows] >= 0]))
-    monkeypatch.setattr(W, "PALETTE_STATES", 3)
-    free = dataclasses.replace(o, variety=1)
+    free = dataclasses.replace(o, variety=1, palette_size=3)
     assert states_used(dataclasses.replace(free, palette=1.0)) <= states_used(free)
     # Resumed, the palette counts the kept pieces.
     w = walker.start(low.start, dataclasses.replace(o, palette=1.0))
     w.more(20.0)
     r = walker.resume(w.plan.pieces, dataclasses.replace(o, palette=1.0))
     assert (r.state_counts == w.state_counts).all()
-    monkeypatch.undo()
 
 
 def test_stretch(project):
@@ -2272,8 +2274,12 @@ def test_new_walk_button_and_passage_markers_switch(project, monkeypatch):
     assert walks.options().palette == 0.5 and walks.preset.currentData() == "Drift"
     walks.preset.setCurrentIndex(walks.preset.findData("DJ"))
     assert walks.options().palette == 0.5 and walks.preset.currentData() == "DJ"
+    walks.palette_size.setValue(9)
+    walks.preset.setCurrentIndex(walks.preset.findData("Drift"))
+    assert walks.options().palette_size == 9 and walks.preset.currentData() == "Drift"
     walks.set_options(walks.options())
-    assert walks.palette_box.value() == 50
+    assert walks.palette_box.value() == 50 and walks.palette_size.value() == 9
+    assert walks.palette_size.specialValueText().startswith("auto (")
 
     view = w.docking.docks["view1"].widget()
     w.state.set_markers((0, [5, 9]))

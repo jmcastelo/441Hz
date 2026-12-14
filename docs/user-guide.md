@@ -697,9 +697,11 @@ an album). **Other songs only** never jumps within the song playing nor to anoth
 
 - **Momentum** prefers jumps that carry on in the direction the walk has been heading in the
   space, so it travels rather than circles.
-- **Palette** keeps the walk to a few sounds, as a song does: once it has played 14 sound states,
-  jumps into beats whose sounds it has not played yet cost more. *off* by default; at 100 % a walk
-  comes back to its sounds rather than collecting new ones. Presets leave it as it is.
+- **Palette** keeps the walk to a few sounds, as a song does: once it has played its **Size** in
+  sound states, jumps into beats whose sounds it has not played yet cost more. *off* by default; at
+  100 % a walk comes back to its sounds rather than collecting new ones. Size *auto* (the default)
+  is as many states as the space's songs play (their median, shown beside it): about half of a
+  space's states in most spaces, a quarter in a context space. Presets leave both as they are.
 - **Anchor** prefers jumps near *the starting song*, *the focused song*, *a sound state* or *the
   waypoints*, so the walk does not drift away for good; it also keeps away from places it could not
   come back from smoothly.

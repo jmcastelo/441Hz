@@ -40,8 +40,9 @@ the piece before to the one playing) and an *anchor* (a cost for landing far fro
 the starting song by default, plus a *tether*: a cost for landing where the way back to them is
 much worse than usual, from the map below), each between 0 and its strength, in units of the
 cut's typical candidate score. A *palette* keeps the walk to a song's few sounds: once it has
-played `PALETTE_STATES` sound states, a jump costs more the more of its candidate's next
-`PALETTE_AHEAD` beats are in states it has not played (a song uses about 14 states; a free walk
+played as many sound states as the space's songs do (their median, `song_states`; or a size
+set), a jump costs more the more of its candidate's next `PALETTE_AHEAD` beats are in states it has
+not played (a song in the "all" space uses about 27 of its 48 states; a free walk
 two or three times as many, a medley of sound worlds).
 
 **Journeys** (`goals`: sets of beats, a song or the beats around a waypoint) route the walk through
@@ -81,7 +82,6 @@ HISTORY = 64                  # beats played kept for the look back
 THRESHOLD_WARMUP = 8          # windows a walk sees before its threshold applies
 CARRY_LIMIT = 8               # a piece carries on for at most this many windows past a bad one
 REF_BEATS = 8                 # the start's loudness: over its first beats
-PALETTE_STATES = 14           # the palette: sound states a walk plays freely before new ones cost
 PALETTE_AHEAD = 8             # beats of a candidate whose states the palette looks at
 WAYPOINT_BEATS = 16           # a waypoint is reached by landing this close to it (beats, its song)
 ARRIVAL_BEATS = 32            # a journey ends with this much of its last goal
@@ -117,6 +117,7 @@ class WalkOptions:
     momentum: float = 0.0        # 0–1: prefer jumps carrying on in the direction the walk heads
     anchor: float = 0.0          # 0–1: prefer jumps near the anchor (the starting song by default)
     palette: float = 0.0         # 0–1: prefer jumps into sound states the walk has played already
+    palette_size: int = 0        # sound states played freely before new ones cost; 0: as the space's songs
 
 
 PRESETS: dict[str, WalkOptions] = {
@@ -148,6 +149,20 @@ def _weights(n: int) -> np.ndarray:
     return DECAY ** np.arange(n)
 
 
+def song_states(emb) -> int:
+    """The median number of sound states a song of the space plays (on its audible beats); 0 when
+    the space has no states."""
+    st = emb.states
+    if st is None or not len(st) or st.max() < 0:
+        return 0
+    song = np.repeat(np.arange(len(emb.track_ids)), np.diff(emb.offsets))
+    audible = st >= 0
+    pairs = np.unique(song[audible].astype(np.int64) * (int(st.max()) + 1) + st[audible])
+    per_song = np.bincount(pairs // (int(st.max()) + 1))
+    per_song = per_song[per_song > 0]
+    return int(round(np.median(per_song))) if len(per_song) else 0
+
+
 class Walker:
     """Walks within one space (an `Embedding`) and a pool of songs; `tracks` as in `ShadowMatcher`.
     The search indexes are built on first use and kept for the next walks."""
@@ -158,6 +173,11 @@ class Walker:
         self.meta = [_meta(tracks[int(t)]) if int(t) in tracks else ("", f"#{t}") for t in emb.track_ids]
         self.loud = emb.scalar("loudness")
         self._maps: dict[tuple[int, int], object] = {}
+        self.song_states = song_states(emb)
+
+    def palette_size(self, options: WalkOptions) -> int:
+        """Sound states a walk plays freely before new ones cost: the option, or the space's songs'."""
+        return options.palette_size if options.palette_size > 0 else self.song_states
 
     def has_map(self, options: WalkOptions) -> bool:
         return (options.look_back, options.look_ahead) in self._maps
@@ -657,9 +677,9 @@ class Walk:
 
     def _palette_cost(self, c: np.ndarray) -> np.ndarray:
         """0–1 per candidate: the share of its next beats (audible, in its song) in sound states the
-        walk has not played, once it has played `PALETTE_STATES` of them (0 before)."""
+        walk has not played, once it has played the palette's size of them (0 before)."""
         used = self.state_counts > 0
-        if used.sum() < PALETTE_STATES:
+        if used.sum() < self.walker.palette_size(self.options):
             return np.zeros(len(c))
         cp, states = self.walker.corpus, self.walker.emb.states
         ahead = c[:, None] + np.arange(PALETTE_AHEAD)

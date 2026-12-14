@@ -1770,9 +1770,9 @@ closeness), was spiked and dropped: it sounded like a medley of excerpts.
 
 **Decisions** (proposed; the user may change them before the build):
 - **Palette**: a steering option of every walk (Walks panel, beside momentum and anchor; 0–1,
-  default 0 for free walks, 1 for song walks); palette size 14 states, counted on the beats played
-  (the history kept for it grows to the walk's length, not only the look back's 64). In a song
-  walk, a small reward for states other parts already use, so parts share sounds as a song's do.
+  default 0 for free walks, 1 for song walks); palette size 14 states (as built: the space's songs'
+  median, or set), counted on the beats played (the history kept for it grows to the walk's length,
+  not only the look back's 64). In a song walk, a small reward for states other parts already use, so parts share sounds as a song's do.
 - **Per-part entropy as a check**: each part's sounds (2^entropy of its states) and the share of its
   time in states other parts never use, shown in the status line and tested; targets about 8 sounds
   a part and 25 % unshared, as in songs.
@@ -1837,17 +1837,23 @@ closeness), was spiked and dropped: it sounded like a medley of excerpts.
    analysis), this plan as built.
 
 **Step 1 as built** (`walk.py`, `gui/walks_panel.py`):
-- `WalkOptions.palette` (0–1, default 0); `PALETTE_STATES = 14`, `PALETTE_AHEAD = 8`. The walk
-  counts the states of every audible beat it plays (`Walk.state_counts`, rebuilt by `resume`).
-  Once 14 states are used, each candidate costs palette × the share of its next 8 beats (within its
+- `WalkOptions.palette` (0–1, default 0) and `palette_size` (0: auto); `PALETTE_AHEAD = 8`. The
+  walk counts the states of every audible beat it plays (`Walk.state_counts`, rebuilt by `resume`).
+  Once the size is used, each candidate costs palette × the share of its next 8 beats (within its
   song, unknown states left out) in unused states, in units of the cut's median candidate score, as
   momentum and anchor.
-- Panel: *Palette* (0–100 %, off) in the steering row; kept across presets, saved with the other
-  options and in recipes. The song walks' sharing reward is left for step 5.
-- Tests: the cost (zero before 14 states; higher for a candidate going into unused states), fewer
-  states with the palette on, counts equal to audible beats played, `resume` rebuilding them; the
-  panel option kept across presets. On the test fixture (6 states, size patched to 3) a walk of 81
-  beats uses 5 states free and 4 with palette 100 %.
+- **Size**: first a fixed 14 (the spike's states per song). Measured on the user's 15 spaces, the
+  distinct states a song plays (median) depend on the space: 12 of 48 (*all context ±8*), 21 of 32
+  (*mix 01*), 27 of 48 (*all*), 61 of 96 (*harmony*); 2^entropy is about half that (13 in *all*,
+  the spike's figure). So `palette_size` 0 (*auto*) takes the space's songs' median of distinct
+  states (`song_states`, the same count the cost uses), and a number overrides it.
+- Panel: *Palette* (0–100 %, off) and *Size* (auto, shown with its value for the space, or 1–256)
+  in the steering row; kept across presets, saved with the other options and in recipes. The song
+  walks' sharing reward is left for step 5.
+- Tests: the auto size (the songs' median) and a set one; the cost (zero before the size; higher
+  for a candidate going into unused states), fewer states with the palette on, counts equal to
+  audible beats played, `resume` rebuilding them; the panel options kept across presets. On the
+  test fixture (6 states, size 3) a walk of 81 beats uses 5 states free and 4 with palette 100 %.
 
 **Open**
 - Returns are the weakest joins (worst in a song about 1.6, the walk's own about 1.1). If they show,
