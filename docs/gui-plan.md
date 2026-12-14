@@ -1370,8 +1370,12 @@ is less faithful than plain UMAP, so a space gets **any of four named layouts**,
   keeps more neighbours and keeps t-SNE's islands clean (the mean leaves stray beats between them
   when few beats are fitted). Mean for UMAP, densMAP and PaCMAP; nearest for t-SNE.
 - **t-SNE settings**: exaggeration 1 by default (1–30: more exaggeration, denser clusters, a little
-  more global structure; about 4 looks like UMAP, 12 like spokes), dof 1 by default (0.5: finer
-  clusters, about 1.7 times slower). openTSNE's Barnes–Hut method (its FFT method works in one or
+  more global structure; about 4 looks like UMAP, 12 like spokes), dof 1 by default, **any value
+  from 0.1 to 10** (the heavy-tailed kernel of Kobak et al. 2019: below 1, finer clusters and
+  islands; above 1, towards SNE, one crowded ball). On 10 000 beats of *Lemon Twigs*, all fitted:
+  neighbours kept 19 % at 0.1, 27 % at 0.2, 33 % at 0.3, 41 % at 0.5, 44 % at 1, 45 % at 1.5, 38 % at
+  3, 25 % at 10; the fit took 27 s at 1 (openTSNE's fast path) and 43–64 s at any other value (about
+  1.6–2.4 times as long). openTSNE's Barnes–Hut method (its FFT method works in one or
   two dimensions only), perplexity 30, PCA start scaled to openTSNE's convention (sd 10⁻⁴).
 - **PaCMAP settings**: its defaults (10 neighbours, mid-near ratio 0.5, far ratio 2), PCA start,
   `apply_pca=False` (the input is already the space's components).
@@ -1410,7 +1414,8 @@ is less faithful than plain UMAP, so a space gets **any of four named layouts**,
 **Step 3 – GUI.**
 - Fit dialog: *3D layouts*: four checkboxes with their typical time for the selection's size
   (from its audible beats, the table above scaled), and for t-SNE an exaggeration spin box (1–30)
-  and a dof choice (1, 0.5); none ticked by default for a new space, a saved space's own when
+  and a dof spin box (0.1–10, steps of 0.1, default 1; its tooltip: below 1 finer islands, above 1
+  one crowded ball, any value but 1 about twice as slow); none ticked by default for a new space, a saved space's own when
   refitting.
 - *Spaces → Compute layouts of current space…*: a small dialog with the same choices, the layouts
   already fitted marked (and their measures in the tooltip); fits the ticked ones in one job (the
