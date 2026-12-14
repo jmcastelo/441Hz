@@ -1459,6 +1459,98 @@ beside the space's 144 MB); memory the same when loaded.
   keys; `fit` and `compute_layouts` keeping components, states and other layouts and the space's
   dof; the view's layout axes, preset and following; both dialogs.
 
+### M19 – Context spaces: beats placed by the states around them (planned)
+new-ideas.md §10: every beat described by **the share of each sound state among the beats around
+it**, a new space of the same beats. A beat's place then says what passage it is in, not only how
+it sounds: paths become smooth and structural, a verse staying in one region and a chorus moving to
+another; the section space of §2 as a moving window, beat by beat. The transition layout of §10 is
+left out (tested: transitions here mostly mirror sound similarity, and the state links draw them).
+
+**Spike** (new-ideas.md §10, *Lemon Twigs*, the "all" space and its 64 k-means states):
+
+| ±8 beats unless said | Neighbours from the same song | Step (median, over spread) |
+|---|---|---|
+| Sound space ("all") | 33 % | 0.52 |
+| Context, ±4 | 32 % | 0.15 |
+| **Context** | **48 %** | **0.09** |
+| Context, ±16 | 60 % | 0.05 |
+| Soft state shares | 60–64 % | 0.07 |
+| Moving mean of the sound | 80 % | 0.07 |
+
+(Neighbours: 10 nearest, leaving out beats of the same song within ±16; computing a context: a
+fraction of a second for 40 000 beats.)
+
+**Decisions** (proposed; the user may change them before the build):
+- **Representation**: hard state shares in a window of ±w audible beats of the same song, each beat
+  weighted by its duration, square-rooted (so Euclidean distance is the Hellinger distance, as the
+  Map's song summaries), then a PCA to 16 components, fitted on the audible beats. Soft shares and a
+  moving mean of the sound were measured worse (songs isolated).
+- **Window**: a setting, **2–32 beats each side, default 8** (about 8 s at 120 bpm). Below 4 the
+  space is still close to the states themselves; from 16 each passage becomes its own strand.
+- **What it is**: a space like the others (an `Embedding` aligned with its source: same tracks,
+  segments, times and silence), so display axes, colours, highlighting, layouts and their
+  measures, the State map and passage search work unchanged. Its states are fitted as usual (k-means
+  by default): in a context space they are *kinds of passage*. It has no `EmbeddingModel` (nothing
+  to project a new song's frames with), so the Meters' and Timelines' per-frame projections and
+  anything else needing the model skip it (step 3 lists them). Its measures are `("context",)`; its
+  components are labelled by their strongest states ("PC1 · states 12, 40 (9%)").
+- **Name and source**: `<source> context ±<w>` by default (e.g. "all context ±8"), any name allowed.
+  The description records `derived: {kind: "context", source, window}` and a **signature of the
+  source's states** (hash of the state array).
+- **Staleness**: when the source is refitted, its states change, so the context space is **out of
+  date** (signature mismatch) and *Update library* refits it with its own settings, **after** its
+  source (sources first in `spaces_to_fit`). Deleting a source leaves its context spaces usable but
+  not refittable (a warning in the Fit dialog; *Update library* skips them).
+- **Silence**: silent beats keep their source's silence flag (left out of states and searches); they
+  get the context of their window (the audible beats around them), or the space's centre when the
+  window holds no audible beat.
+- **Layouts**: as any space (M18). Its PCA view holds only 13–17 % of the variance in three
+  components (64 sparse shares), so a layout matters more here; densMAP draws sections as places,
+  and a song alternating two sections jumps between two places, which is the structure.
+
+**Step 1 – Context coordinates** (`embedding/context.py`, no Qt).
+- `state_shares_window(emb, window)`: (N, K) duration-weighted shares over ±w audible beats of the
+  same song (prefix sums per song), square-rooted; rows with no audible beat flagged.
+- `fit_context(source, window, n_components=16, name)`: the shares, a PCA on the audible beats, an
+  aligned `Embedding` (coords, silence and times from the source, `measures=("context",)`,
+  `composition` empty, `scalar_corr` from the source's scalars, `settings["context"]`), component
+  labels by strongest states.
+- Tests: shares on a hand-made song (window edges, silence, durations), sums to one, aligned with
+  the source, a window of 0 gives one state per beat, a song of all-silent beats.
+
+**Step 2 – Fitting** (`project.py`).
+- `fit_context_space(name, source, window=8, n_components=16, n_states, state_model, p_stay,
+  layouts, tsne_*, sel)`: loads the source, `fit_context`, states, layouts and their measures, saves
+  `.npz` and `.json` (no `.model.pkl`); `space_info` shows `derived`.
+- `stale_spaces`: also a context space whose source's states signature changed; `spaces_to_fit`
+  puts sources before derived spaces; `update_spaces` refits a context space with
+  `fit_context_space` and its own settings, and skips one whose source is gone.
+- `load_model` of a context space: None (callers check).
+- Tests: fit, reload, aligned with the source; source refitted → stale → refitted after its source;
+  a deleted source skipped; standard spaces unaffected.
+
+**Step 3 – GUI.**
+- Fit dialog: a choice at the top, **Sound** (as now) or **Context of a space**: then a source
+  space (the selection's spaces that have states), the window (2–32 beats, default 8), components,
+  states and layouts as for a sound space; the measures grid hidden. Refitting a context space
+  opens it in that mode with its settings.
+- The toolbar and the views' space pickers list context spaces as any space.
+- Places that need the space's model, to check and make skip context spaces: the Meters panel's
+  per-frame component meters, Timelines' per-frame projections (`SongContext`), the Map's summaries
+  (song summaries come from features, so unaffected), state naming (`StateInfo`: names from the
+  source's scalars instead of measures), the shadow voice and walks (they use the coordinates and
+  features: to verify they run on a context space).
+- Tests: the dialog's two modes round-trip; a context space in the 3D view with a layout; the
+  panels that skip it do so without errors.
+
+**Docs**: How it works (a new section after the sound states: context spaces, the spike's table),
+user guide (Context spaces: what they show, window, how to fit one, what is unavailable on them),
+new-ideas.md §10 marked built.
+
+**Costs**: computing a context: under a second, also on *All music* (1.1 million beats: shares
+0.5 s, PCA on 200 000 of them 0.1 s); the space then as any (states, layouts). Disk as a space without a model:
+the coordinates (64 MB per million beats at 16 components) plus layouts.
+
 ## Open
 
 Left for later, from the milestones above:

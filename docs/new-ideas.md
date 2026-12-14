@@ -41,8 +41,8 @@ Each proposal below was checked against the code as of 2026-12-14. Each section 
 | 8.2 | Trajectory tubes | No | Confidence colouring exists; wide translucent tubes would hide the cloud and cost a lot to draw |
 | 9.2 | UMAP started from PCA (+ densMAP) | **Built** (M17) | densMAP keeps distances far better (ρ far 0.26 → 0.54 on 2 000 songs); PCA start; no dependency |
 | 9.3 | Distortion measures of a layout | **Built** (M17) | Says how far each view can be trusted, and picks between layouts on the real library |
-| 10.2 | Context space (states around each beat) | **Do** | From the saved states; smooth, structural paths; a moving-window section space (§2) |
-| 10.2 | Transition layout (which states follow which) | **Do** | From the saved states; a map of how the music moves, new in the program |
+| 10.2 | Context space (states around each beat) | **Do** (planned, M19) | Spike: paths 6 times smoother; hard state shares beat soft shares and a moving mean of the sound; ±8 beats |
+| 10.2 | Transition layout (which states follow which) | **No** (tested) | Spike: transitions mostly go to states that sound alike (ρ 0.66–0.78), the graph is dense and has no 3D shape; the state links already draw it |
 | 9.4 | Two-level layout (MDS of state centres + offsets) | **No** (tested) | Spike: 64 blobs (the State map again); distances below densMAP's; centres fit 3D poorly (stress 0.18) |
 | 10.2 | Probability space (state posteriors) | Later | Shows the vocabulary's ambiguity; the full posteriors must be saved first |
 | 9.5 | PaCMAP, t-SNE (exaggeration, dof); TriMap | **Built** (M18) | Four named layouts per space (UMAP, densMAP, PaCMAP, t-SNE), one sample and one placement shared; TriMap: no (PyTorch with CUDA) |
@@ -333,6 +333,20 @@ Each representation can be built as a new `Embedding` whose rows are the same be
 > - **One-hot: no** (the State map).
 >
 > The context and posterior spaces cluster by nature, and §9.4 is close to a state-based view: the two sections answer the same wish from two sides.
+>
+> **Spike** (*Lemon Twigs*, 96 songs, 40 237 beats, the "all" space and its 64 k-means states; in memory). Neighbours are the 10 nearest of 2 000 beats, leaving out the beats of the same song within ±2w (in a smoothed space the nearest beats are otherwise just the ones before and after); *step* is the median distance between consecutive beats over the median distance between any two beats.
+>
+> | Space (±8 beats unless said) | Neighbours from the same song | Neighbours in the same state | Step |
+> |---|---|---|---|
+> | Sound space ("all"), same exclusion | 33 % | 68 % | 0.52 |
+> | Context: state shares, Hellinger, ±4 | 32 % | 27 % | 0.15 |
+> | Context: state shares, Hellinger | 48 % | 20 % | 0.09 |
+> | Context: state shares, Hellinger, ±16 | 60 % | 16 % | 0.05 |
+> | Context: soft state shares (Gaussian on the distance to each centre) | 60–64 % | 19–20 % | 0.07 |
+> | Moving mean of the sound coordinates | 80 % | 21 % | 0.07 |
+>
+> - **Context: do, as designed.** Hard state shares, square-rooted (Hellinger), are the best of the three: windows meet across songs where songs use the same states. A moving mean of the sound gives each song its own average and isolates it; soft shares lie between. ±4 to ±8 beats keeps songs mixed; from ±16 each passage becomes its own strand. Paths are 6 times smoother than in the sound space, and in its PCA a song wanders from region to region. In UMAP and densMAP its passages become separate places and a song jumps between them, so a song that alternates two sections jumps back and forth: the structure, drawn as jumps. Its first three components carry only 13–17 % of the variance (64 sparse shares), so layouts matter more here than in a sound space. Computing it takes a fraction of a second.
+> - **Transitions: no.** On the k-means states 74 % of runs last one beat, and the transition counts follow sound similarity (Spearman ρ 0.78 with the closeness of state centres; 0.55 counting only runs of 2 beats or more, and too few transitions left beyond). With sticky HMM states (p_stay 0.9, fitted in 29 s) ρ is 0.66, still 46 successors per state of 64. A spectral layout of the transition graph puts 12 % of transitions among a state's 3 nearest, a PCA of the state centres 10 %, the full sound space 11 %: its eigenvalues decay slowly, so the graph has no 3D shape. "Tends to follow" is here mostly "sounds alike", and the 3D view's state links already draw the transitions on the State map.
 
 ---
 
