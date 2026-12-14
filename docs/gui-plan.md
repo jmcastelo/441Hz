@@ -1758,6 +1758,10 @@ closeness), was spiked and dropped: it sounded like a medley of excerpts.
   Song walks' parts already contrast more than a song's (they share fewer sounds), so entropy is
   not needed to set parts apart; the palette is a little tight for a whole song (a song uses 12
   sounds in 360 beats, 14 over its length), and Drift's parts are a little poor.
+- **A natural start and end**: a walk from a song's first beat, about 60 s free, then a journey to
+  another song's last 32 audible beats (16 pairs of songs; the map built once, 11–12 s): every one
+  arrived; the way there took 33 s (Drift) or 51 s (DJ), its worst junction 1.39 (Drift; its free
+  jumps 1.09) or 1.57 (DJ; 1.27), planned in 1–2 s; it landed 18–26 beats before the song's end.
 - Renders: scratchpad `song/renders2/` (host's form), `renders3_x/` (flexible),
   `renders3_groove0/` and `renders3_groove0.25/` (flexible, without and with the groove).
   Open in them: the flexible rules give runs like *C C C* (a part's fixed slot after it came early),
@@ -1798,8 +1802,17 @@ closeness), was spiked and dropped: it sounded like a medley of excerpts.
   and its landing (among its first 12 beats). In flexible slots a part may come twice running but not
   three times; when every return is poor (worse than the walk's own jumps by a margin set on its
   score scale), the next new part comes instead, and a later fixed slot for it becomes `x`.
-- **Ending**: the last part ends where its stretch ends; if it does not end a song, the last 8 beats
-  fade out (an option: end at a song's real end, the last part walked as a journey to one).
+- **Start at a song's beginning** (walks and song walks): *Start* gets *Beginning of the focused
+  song*; the first piece plays from the song's very start (a quiet lead-in included) to its first
+  jump. In a song walk the opening up to the song's first section boundary is an **intro**, played
+  once, before the form (it does not come back with part A).
+- **End at a song's end** (walks and song walks): an *End* choice, *Anywhere* (as now: the length
+  decides) or *End of a song* (a song picker; the focused song by default). The walk goes on freely
+  until about 30 s before its length, then journeys to the song's last 32 audible beats and plays
+  on to the song's real end, its fade and trailing silence included; the ending keeps the level it
+  starts at (no gain correction lifting a fade). A song walk's last part is followed by that journey
+  as its **outro**. Without an end song, the last part ends where its stretch ends and its last 8
+  beats fade out.
 - **Strip and keeping**: the strip shows each piece's part ("B 2"); *Re-roll* on a part walks it
   again and changes it wherever it comes back; recipes keep the form and the parts; WAV and
   playlist as for walks.
@@ -1807,18 +1820,20 @@ closeness), was spiked and dropped: it sounded like a medley of excerpts.
 **Steps**
 1. **Palette** (`walk.py`, Walks panel): the option, the history for it, recipes; tests. Useful on
    its own for free walks.
-2. **Percussive analysis** (feature version 5): a cheaper separation measured against the spike's,
+2. **Natural start and end** (`walk.py`, Walks panel): *Beginning of the focused song* as a start,
+   *End of a song* as an ending goal played to the song's end, recipes; tests. Also for free walks.
+3. **Percussive analysis** (feature version 5): a cheaper separation measured against the spike's,
    the new groups in `extract.py` and `frames.py` (Meters, Timelines), the measures, the walks' and
    shadow's percussive block; tests. The user analyses the library again.
-3. **Structure** (`analysis/structure.py`, no Qt): labelled sections of a song (recurrence, path
+4. **Structure** (`analysis/structure.py`, no Qt): labelled sections of a song (recurrence, path
    enhancement, Laplacian segmentation) for *From the start's song* (also a possible Song panel
    strip, later).
-4. **Song walks** (`song.py`, no Qt): forms parsed (named, typed, from structure), the planner on
+5. **Song walks** (`song.py`, no Qt): forms parsed (named, typed, from structure), the planner on
    `Walker` (parts walked, returns replayed, flexible slots), the plan with each piece's part,
    recipes; tests.
-5. **Walks panel**: *Form* and *Custom…*, planned whole on the planner thread (as journeys), the
+6. **Walks panel**: *Form* and *Custom…*, planned whole on the planner thread (as journeys), the
    strip's Part column, re-roll a part, status line (form, length, worst return); smoke test.
-6. Docs: user guide (Walks → Song walks, the new measures), How it works (§17, the percussive
+7. Docs: user guide (Walks → Song walks, the new measures), How it works (§17, the percussive
    analysis), this plan as built.
 
 **Open**
