@@ -40,7 +40,8 @@ from PySide6.QtWidgets import (QAbstractItemView, QButtonGroup, QComboBox, QFile
                                QWidget)
 
 from ..analysis.keys import PLACES, RELATIVES, TONICS, place_name
-from ..analysis.song_stats import BY_KEY, KEYS, STATS, SongStats, pooled_sections, profile, song_stats
+from ..analysis.song_stats import (BY_KEY, KEYS, STATS, SongStats, bass_amounts, pooled_sections, profile,
+                                   song_stats)
 from ..analysis.songmap import GROUPINGS, MISSING, group_songs
 from . import plot_style
 from .persist import remember, restore_combo
@@ -49,7 +50,6 @@ from .state import AppState
 
 DIRECT = 200            # songs computed at once in the GUI thread; more go to a background job
 MAX_SUMMARIES = 100     # more missing song summaries (for the bass) than this: a background job too
-CACHE = 4               # spaces whose statistics are kept
 BINS = 30               # most histogram bins (2√n for n songs; whole numbers one bin each, up to this many)
 FIXED = ("Artist", "Title", "Home key")
 VIEWS = ("Distribution", "Groups", "Keys", "Sections", "Profile")
@@ -161,7 +161,6 @@ class StatsPanel(QWidget):
     def __init__(self, state: AppState, jobs, parent=None):
         super().__init__(parent)
         self.state, self.jobs = state, jobs
-        self._cache: dict[tuple, SongStats] = {}
         self._pending: set[tuple] = set()
         self.stats: SongStats | None = None
         self._emb = None
@@ -227,6 +226,21 @@ class StatsPanel(QWidget):
         self.statistic_label = QLabel("Statistic:")
         bar.addWidget(self.statistic_label)
         bar.addWidget(self.statistic)
+        self.against = QComboBox()
+        for s in STATS:
+            self.against.addItem(s.label if s.label == s.group else f"{s.group}: {s.label}", s.key)
+        restore_combo(self.against, "loudness")
+        self.against.setToolTip("The second statistic Show in the Map puts on the Map (its Y axis)")
+        remember(self.against, "stats/against")
+        self.to_map = QToolButton(text="Show in the Map")
+        self.to_map.setToolTip("Put the statistic (X) and the one beside (Y) on the Map's Axes layout: every song "
+                               "of the selection placed by them, in their units (the Map reads the toolbar's "
+                               "space, which sections and sounds come from)")
+        self.to_map.clicked.connect(self._show_in_map)
+        self.against_label = QLabel("against")
+        bar.addWidget(self.against_label)
+        bar.addWidget(self.against)
+        bar.addWidget(self.to_map)
 
         self.stack = QStackedWidget()
         self.texts: list[QLabel] = []
@@ -287,21 +301,17 @@ class StatsPanel(QWidget):
         self.compare.currentIndexChanged.connect(self._draw)
         self.statistic.currentIndexChanged.connect(self._draw)
         state.focusChanged.connect(self._on_focus)
-        state.libraryChanged.connect(self._clear_cache)
+        state.libraryChanged.connect(self._invalidate)    # AppState drops the statistics it kept
 
     # --- computing ---------------------------------------------------------------------------
 
     def _key(self, emb) -> tuple:
-        return (self.state.sel, emb.name, len(emb.coords), id(emb))
+        return self.state.song_stats_key(emb)
 
     def _invalidate(self) -> None:
         self._dirty = True
         if self.isVisible():
             self._refresh()
-
-    def _clear_cache(self) -> None:
-        self._cache.clear()
-        self._invalidate()
 
     def showEvent(self, event) -> None:
         super().showEvent(event)
@@ -318,8 +328,9 @@ class StatsPanel(QWidget):
             return
         self._dirty = False
         key = self._key(emb)
-        if key in self._cache:
-            self._show(self._cache[key])
+        kept = self.state.cached_song_stats(emb)
+        if kept is not None:
+            self._show(kept)
             return
         project, sel = self.state.project, self.state.sel
         stale = project.profile_store.stale(project.selection_ids(sel))
@@ -338,9 +349,7 @@ class StatsPanel(QWidget):
 
     def _done(self, key: tuple, stats: SongStats) -> None:
         self._pending.discard(key)
-        self._cache[key] = stats
-        while len(self._cache) > CACHE:
-            self._cache.pop(next(iter(self._cache)))
+        self.state.keep_song_stats(key, stats)
         emb = self.pool.embedding()
         if emb is not None and self._key(emb) == key:
             self._show(stats)
@@ -488,10 +497,15 @@ class StatsPanel(QWidget):
     def _show_controls(self) -> None:
         view = VIEWS[max(self.view_buttons.checkedId(), 0)]
         self.stack.setCurrentIndex(VIEWS.index(view))
-        for w in (self.statistic_label, self.statistic):
+        for w in (self.statistic_label, self.statistic, self.against_label, self.against, self.to_map):
             w.setVisible(view in ("Distribution", "Groups"))
         for w in (self.grouping_label, self.grouping):
             w.setVisible(view == "Groups")
+
+    def _show_in_map(self) -> None:
+        x = self.statistic.currentData() or KEYS[0]
+        y = self.against.currentData() or KEYS[1]
+        self.state.mapAxesRequested.emit(f"songstat.{x}", f"songstat.{y}")
 
     def _on_view(self, i: int) -> None:
         QSettings().setValue("stats/view", VIEWS[i])
@@ -830,7 +844,6 @@ def histogram_edges(values: np.ndarray, whole: bool = False, bins: int = BINS) -
 def _bass(project, sel: int, progress=None) -> dict[int, float] | None:
     """Each song's bass amount from the song summaries (computing missing ones), or None."""
     try:
-        profiles = project.song_profiles(sel, progress)
-        return dict(zip((int(t) for t in profiles.track_ids), profiles.column("bass.amount").astype(float)))
+        return bass_amounts(project.song_profiles(sel, progress))
     except Exception:  # noqa: BLE001 - summaries unavailable: the statistic is left missing
         return None

@@ -145,6 +145,11 @@ class SongStats:
         return np.array([self._row[int(t)] for t in track_ids if int(t) in self._row], dtype=int)
 
 
+def bass_amounts(profiles) -> dict[int, float]:
+    """Each song's bass amount from its song summary (`analysis.profiles.Profiles`), for `song_stats`."""
+    return dict(zip((int(t) for t in profiles.track_ids), profiles.column("bass.amount").astype(float)))
+
+
 def song_stats(emb, bass: dict[int, float] | None = None) -> SongStats:
     """Every song's statistics in a space; `bass`: each track's bass amount (the song summaries'
     "bass.amount"), else missing."""

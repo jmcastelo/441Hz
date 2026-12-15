@@ -41,6 +41,7 @@ class AppState(QObject):
     shadowChanged = Signal(object)         # (track_id, seconds) the shadow voice plays now, or None
     newSelectionRequested = Signal()       # make a hand-made selection of the checked songs (asks for a name)
     libraryChanged = Signal()              # a job changed the library (songs, tags, analyses): reload
+    mapAxesRequested = Signal(str, str)    # (x, y) Map axis keys ("songstat.bpm"): show them on its Axes layout
 
     def __init__(self, project: Project):
         super().__init__()
@@ -69,6 +70,39 @@ class AppState(QObject):
 
         self.frames = FrameCache(project, self)   # per-frame analyses of songs, shared by panels
         self._state_info: dict = {}
+        self._song_stats: dict = {}      # (selection, space name, id) → analysis.song_stats.SongStats
+        self.libraryChanged.connect(self._song_stats.clear)
+
+    # --- song statistics (the Statistics panel and the Map) -----------------------------
+
+    SONG_STATS_KEPT = 4    # spaces whose song statistics are kept
+
+    def song_stats_key(self, emb) -> tuple:
+        return (self.sel, emb.name, id(emb))
+
+    def cached_song_stats(self, emb):
+        """The song statistics of a space if computed, else None."""
+        return self._song_stats.get(self.song_stats_key(emb))
+
+    def keep_song_stats(self, key: tuple, stats) -> None:
+        self._song_stats[key] = stats
+        while len(self._song_stats) > self.SONG_STATS_KEPT:
+            self._song_stats.pop(next(iter(self._song_stats)))
+
+    def song_stats(self, emb, profiles=None):
+        """The song statistics of a space (`analysis.song_stats`), computed here if not kept (about 2 s for
+        500 songs); the bass amounts from `profiles` (the song summaries), else read from the project."""
+        from ..analysis.song_stats import bass_amounts, song_stats
+
+        stats = self.cached_song_stats(emb)
+        if stats is None:
+            try:
+                bass = bass_amounts(profiles if profiles is not None else self.project.song_profiles(self.sel))
+            except Exception:  # noqa: BLE001 - summaries unavailable: the statistic is left missing
+                bass = None
+            stats = song_stats(emb, bass)
+            self.keep_song_stats(self.song_stats_key(emb), stats)
+        return stats
 
     # --- spaces -----------------------------------------------------------------------
 

@@ -46,6 +46,7 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QGraphicsPolygonItem, QHBox
 
 from ..analysis.form import FORM_LABELS, FORM_MEASURES, FORM_TIPS, form_values
 from ..analysis.profiles import Profiles
+from ..analysis.song_stats import BY_KEY as SONG_STATS, KEYS as SONG_STAT_KEYS
 from ..audition import MAX_DECKS
 from ..analysis.form import song_sections
 from ..analysis.songmap import (GROUPINGS, ITEM_LABELS, ITEMS, MAX_MATRIX, MIN_POINTS, MISSING, PRESETS,
@@ -70,7 +71,8 @@ MAX_DIRECT = 100        # more missing summaries than this: compute them in a ba
 BASE_COLOR = "#8aa4c8"
 PAD = 0.06              # margin around the songs, as a share of their extent
 FORM_KEYS = tuple(f"form.{k}" for k in FORM_MEASURES)   # per song in the current space (`analysis.form`)
-EXTRA_AXES = ("harmony.clarity", "harmony.0", "tempo", "duration", "year") + FORM_KEYS
+SONGSTAT_KEYS = tuple(f"songstat.{k}" for k in SONG_STAT_KEYS)   # per song in the current space (Statistics)
+EXTRA_AXES = ("harmony.clarity", "harmony.0", "tempo", "duration", "year") + FORM_KEYS + SONGSTAT_KEYS
 MISSING_COLOR = "#77777f"
 STAT_CMAP = "viridis"
 NEAREST = 12            # songs in the nearest list
@@ -585,6 +587,8 @@ class MapPanel(QWidget):
             return "Year"
         if key in FORM_KEYS:
             return f"{FORM_LABELS[key[5:]]} (current space)"
+        if key in SONGSTAT_KEYS:
+            return f"{SONG_STATS[key[9:]].label} (song statistic)"
         return self.profiles.stat(key).label if self.profiles is not None else key
 
     def _values(self, key: str) -> np.ndarray:
@@ -595,6 +599,9 @@ class MapPanel(QWidget):
             emb = self.state.embedding
             return form_values(emb, self.ids, key[5:]).astype(float) if emb is not None else \
                 np.full(len(self.ids), np.nan)
+        if key in SONGSTAT_KEYS:
+            m = self._songstats([key[9:]])
+            return m[:, 0] if m is not None else np.full(len(self.ids), np.nan)
         v = self.profiles.column(key).astype(float)
         if self._sections is not None:          # each section takes its song's value
             return np.where(self._song_rows >= 0, v[np.maximum(self._song_rows, 0)], np.nan)
@@ -606,6 +613,8 @@ class MapPanel(QWidget):
         if key in FORM_KEYS:
             digits = 2 if key == "form.repetition" else 1
             return lambda v: f"{v:.{digits}f}" if np.isfinite(v) else "–"
+        if key in SONGSTAT_KEYS:
+            return SONG_STATS[key[9:]].fmt
         return self.profiles.stat(key).fmt
 
     def _form(self) -> np.ndarray | None:
@@ -615,6 +624,20 @@ class MapPanel(QWidget):
         if emb is None or emb.form is None:
             return None
         return np.column_stack([form_values(emb, self.ids, k) for k in FORM_MEASURES])
+
+    def _songstats(self, keys=SONG_STAT_KEYS) -> np.ndarray | None:
+        """(songs × keys) the song statistics (`analysis.song_stats`) of the current space in `self.ids`
+        order (NaN for a song it lacks); None without a space. Computed once per space, shared with the
+        Statistics panel (`AppState.song_stats`)."""
+        emb = self.state.embedding
+        if emb is None:
+            return None
+        stats = self.state.song_stats(emb, self.profiles)
+        rows = np.array([stats.row(int(t)) for t in self.ids], dtype=int)
+        cols = [SONG_STAT_KEYS.index(k) for k in keys]
+        out = stats.values[np.maximum(rows, 0)][:, cols].astype(float)
+        out[rows < 0] = np.nan
+        return out
 
     def _histograms(self) -> np.ndarray | None:
         emb = self.state.embedding
@@ -632,7 +655,8 @@ class MapPanel(QWidget):
         if self._sections is not None or self.ids is not self.profiles.track_ids:
             self._sections, self.ids = None, self.profiles.track_ids
             self._regroup()
-        self._x, columns = perspective_matrix(self.profiles, self.items, self._histograms(), self._form())
+        self._x, columns = perspective_matrix(self.profiles, self.items, self._histograms(), self._form(),
+                                              self._songstats() if "songstats" in self.items else None)
         self._pca_map = song_map(self._x, self.ids, columns)
         self._place(keep_view=keep_view)
 
@@ -856,6 +880,11 @@ class MapPanel(QWidget):
             if item == "states":
                 a.setEnabled(has_states)
                 a.setToolTip("" if has_states else "The current space has no sound states")
+            elif item == "songstats":
+                a.setEnabled(self.state.embedding is not None)
+                a.setToolTip("The Statistics panel's 22 numbers per song (key, sections, tempo, sound, harmony, "
+                             "duration) in the current space, each standardised; a song without a clear key "
+                             "sits at the middle of the key statistics")
             elif item == "form":
                 a.setEnabled(has_form)
                 a.setToolTip("How each song is built in the current space: "
@@ -887,6 +916,23 @@ class MapPanel(QWidget):
     def _dims(self) -> int:
         """2, 3, or 0 for the distance matrix."""
         return int(self.dims_box.currentData())
+
+    def show_axes(self, x: str, y: str) -> None:
+        """Songs placed by two statistics (axis keys) on the 2D Axes layout (Statistics: Show in the Map)."""
+        for box, value in ((self.points_box, "songs"), (self.layout_box, "axes"), (self.dims_box, 2)):
+            box.blockSignals(True)
+            box.setCurrentIndex(max(0, box.findData(value)))
+            box.blockSignals(False)
+        for box, key in zip(self.axis_boxes, (x, y)):
+            box.blockSignals(True)
+            box.setCurrentIndex(max(0, box.findData(key)))
+            box.blockSignals(False)
+        QSettings().setValue(f"{self.key}/layout", "axes")
+        QSettings().setValue(f"{self.key}/dims", 2)
+        if self._sections is not None:                 # sections were the points: songs again
+            self._on_points()
+        else:
+            self._on_layout()
 
     def _on_layout(self, *_args) -> None:
         QSettings().setValue(f"{self.key}/layout", self.layout_box.currentData())

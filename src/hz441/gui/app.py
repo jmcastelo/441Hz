@@ -107,6 +107,7 @@ class MainWindow(QMainWindow):
         self.maps: dict[str, MapPanel] = {"map": self.map_panel}
         self.stats_panel = StatsPanel(self.state, self.jobs)
         self.docking.add("stats", "Statistics", self.stats_panel)
+        self.state.mapAxesRequested.connect(self._show_map_axes)
         for key in Docking.saved_extras():
             if key.startswith("map") and key[3:].isdigit():
                 self._new_map(key)
@@ -595,6 +596,11 @@ class MainWindow(QMainWindow):
         if self.state.embedding is not None:
             view._on_toolbar_space(self.state.embedding)
         return view
+
+    def _show_map_axes(self, x: str, y: str) -> None:
+        """Statistics: Show in the Map: the first Map, its songs placed by the two statistics."""
+        self.docking.show_beside_views("map")
+        self.map_panel.show_axes(x, y)
 
     def _new_map(self, key: str | None = None) -> MapPanel:
         """Another Map panel (View → New map), with its own settings; `key` recreates one from the last

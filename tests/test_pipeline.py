@@ -3778,6 +3778,66 @@ def test_statistics_panel(project, monkeypatch, tmp_path):
     QSettings().clear()
 
 
+def test_song_statistics_in_the_map(project):
+    """The Map's Song statistics item (a perspective from the 22 statistics, standardised; missing at
+    the middle), the statistics as Axes choices, and the Statistics panel's Show in the Map; the
+    statistics computed once and shared."""
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    import shiboken6
+    from PySide6.QtCore import QSettings
+    from PySide6.QtWidgets import QApplication
+
+    from hz441.analysis.song_stats import STATS
+    from hz441.analysis.songmap import ITEM_LABELS, perspective_matrix
+    from hz441.gui.app import MainWindow
+
+    profiles = project.song_profiles()
+    n = len(profiles)
+    m = np.random.default_rng(0).normal(size=(n, len(STATS)))
+    m[0, 0] = np.nan
+    x, cols = perspective_matrix(profiles, ["songstats"], songstats=m)
+    assert x.shape == (n, len(STATS)) and np.isfinite(x).all()
+    assert cols[0].key == "songstat.clear" and cols[0].item == "songstats" and cols[0].high == "more clear beats"
+    assert perspective_matrix(profiles, ["songstats"])[0].shape[1] == 0     # without them: left out
+    assert "Song statistics" in ITEM_LABELS["songstats"]
+
+    app = QApplication.instance() or QApplication([])
+    app.setOrganizationName("441hz-tests")
+    QSettings().clear()
+    w = MainWindow(project)
+    w.resize(1400, 900)
+    w.show()
+    for _ in range(10):
+        app.processEvents()
+    w.state.load_embedding("all")
+    mp = w.map_panel
+    w.docking.show_beside_views("map")
+    for _ in range(10):
+        app.processEvents()
+    mp._refresh()
+    mp._set_items({"songstats"})
+    assert [c.item for c in mp.map.columns] == ["songstats"] * len(STATS)
+    stats = w.state.cached_song_stats(w.state.embedding)
+    assert stats is not None and w.state.song_stats(w.state.embedding) is stats   # computed once, kept
+
+    p = w.stats_panel
+    p.statistic.setCurrentIndex(p.statistic.findData("bpm"))
+    p.against.setCurrentIndex(p.against.findData("duration"))
+    assert not p.to_map.isHidden() or p.view_buttons.checkedId() > 1
+    p.to_map.click()
+    for _ in range(5):
+        app.processEvents()
+    assert mp._mode() == "axes" and mp._dims() == 2
+    assert [b.currentData() for b in mp.axis_boxes[:2]] == ["songstat.bpm", "songstat.duration"]
+    assert mp.axis_boxes[0].currentText() == "Tempo (song statistic)"
+    rows = [stats.row(int(t)) for t in mp.ids]
+    want = stats.column("bpm")[rows]
+    ok = np.isfinite(want)
+    assert np.allclose(mp.pos[ok, 0], want[ok])
+    w.close(); shiboken6.delete(w); del w, mp, p
+    QSettings().clear()
+
+
 def test_map_focus_ticks_its_groups(project):
     """Focusing a song ticks its groups in the Map's list (outlined); unticking one hides its outline;
     focusing another song unticks the first one's unless ticked by hand; focus ticks are not saved;

@@ -41,10 +41,11 @@ from ..embedding.measures import DYNAMICS, MEASURES, PITCH, SCALARS
 from .profiles import Profiles
 
 CAP = 4.0
-ITEMS: tuple[str, ...] = tuple(MEASURES) + ("key", "fifths", "tempo", "states", "form")
+ITEMS: tuple[str, ...] = tuple(MEASURES) + ("key", "fifths", "tempo", "states", "form", "songstats")
 ITEM_LABELS = {**{m: MEASURES[m].label.split(" (")[0] for m in MEASURES},
                "harmony": "Harmony (key-free)", "key": "Key (pitch classes)", "fifths": "Circle of fifths (key)", "tempo": "Tempo",
-               "states": "Sound states (current space)", "form": "Form (current space)"}
+               "states": "Sound states (current space)", "form": "Form (current space)",
+               "songstats": "Song statistics (current space)"}
 DEFAULT_ITEMS: tuple[str, ...] = tuple(MEASURES) + ("tempo",)
 PRESETS: dict[str, tuple[str, ...]] = {
     "Everything": DEFAULT_ITEMS,
@@ -57,6 +58,7 @@ PRESETS: dict[str, tuple[str, ...]] = {
     "Circle of fifths": ("fifths",),
     "Sound states": ("states",),
     "Form": ("form",),
+    "Song statistics": ("songstats",),
     "Modulation": ("modulation", "mod_depth", "mod_rate"),
 }
 # What a high / low value of a scalar measure sounds like (for axis names).
@@ -159,17 +161,22 @@ def _standardise(x: np.ndarray, together: bool = False) -> np.ndarray:
 
 
 def perspective_matrix(profiles: Profiles, items: Sequence[str], histograms: np.ndarray | None = None,
-                       form: np.ndarray | None = None) -> tuple[np.ndarray, list[Column]]:
+                       form: np.ndarray | None = None,
+                       songstats: np.ndarray | None = None) -> tuple[np.ndarray, list[Column]]:
     """(songs × columns) weighted vectors and their columns, for `items` (in `ITEMS` order).
     `histograms`: (songs × states) state shares in `profiles.track_ids` order, needed for "states";
-    `form`: (songs × 3) the form measures (`form.FORM_MEASURES`), in that order, needed for "form"."""
+    `form`: (songs × 3) the form measures (`form.FORM_MEASURES`), in that order, needed for "form";
+    `songstats`: (songs × 22) the song statistics (`song_stats.STATS` order), needed for "songstats"."""
     from .form import FORM_LABELS, FORM_MEASURES
+    from .song_stats import STATS
 
     items = [i for i in ITEMS if i in set(items)]
     if "states" in items and histograms is None:
         items.remove("states")
     if "form" in items and form is None:
         items.remove("form")
+    if "songstats" in items and songstats is None:
+        items.remove("songstats")
     blocks: dict[str, tuple[list[np.ndarray], list[Column]]] = {}
     for item in items:
         if item == "states":
@@ -180,6 +187,10 @@ def perspective_matrix(profiles: Profiles, items: Sequence[str], histograms: np.
         elif item == "form":
             part = _standardise(np.asarray(form, np.float64))
             cols = [Column(f"form.{k}", FORM_LABELS[k], "form", *WORDS[f"form.{k}"]) for k in FORM_MEASURES]
+        elif item == "songstats":           # missing values (no clear key) at the median: the centre
+            part = _standardise(np.asarray(songstats, np.float64))
+            cols = [Column(f"songstat.{s.key}", s.label, "songstats", f"more {s.label.lower()}",
+                           f"less {s.label.lower()}") for s in STATS]
         else:
             idx = profiles.columns_of(item)
             part = _standardise(profiles.values[:, idx], together=item == "fifths")
