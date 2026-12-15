@@ -60,6 +60,7 @@ FEATURE_GROUPS = ("mel", "pitch", "notes", "chroma", "mfcc", "rms", "centroid", 
 PERC_SPLIT = 3            # the separation's mel bands: this many per band of `mel`
 PERC_KERNEL = (31, 17)    # its median filters: frames (harmonic), bands (percussive)
 GROOVE_STEPS = 8          # places across a beat where the groove reads the percussive onsets
+P_MFCC = 13               # coefficients of the percussive MFCC
 MOD_BANDS = (30.0, 150.0, 400.0, 1000.0, 2500.0, 6000.0, 11000.0)   # Hz: the modulation's six bands
 MOD_RATES = (1.5, 3.0, 6.0, 12.0, 24.0, 48.0)       # Hz: its five octave bands of rate
 MOD_HOP = 128             # samples between envelope values: 172 a second at 22 050 Hz (rates to 86 Hz);
@@ -91,6 +92,16 @@ class TrackFeatures:
 
     def __getitem__(self, name: str) -> np.ndarray:
         return self.groups[name]
+
+
+def group_width(name: str, cfg: FeatureConfig) -> int:
+    """How many numbers a stored feature group holds per segment."""
+    from .pitch import N_NOTES
+
+    widths = {"mel": cfg.n_mels, "mfcc": cfg.n_mfcc, "p_mfcc": P_MFCC, "pitch": N_NOTES, "notes": N_NOTES,
+              "chroma": 12, "groove": GROOVE_STEPS,
+              "modulation": (len(MOD_BANDS) - 1) * (len(MOD_RATES) - 1)}
+    return widths.get(name, 1)
 
 
 def segment_boundaries(n_frames: int, frame_rate: float, cfg: FeatureConfig,
@@ -223,7 +234,7 @@ def percussive_groups(power: np.ndarray, rms: np.ndarray, cfg: FeatureConfig) ->
         "p_rms": rms * np.sqrt(share)[np.newaxis, :],
         "p_share": share[np.newaxis, :],
         "p_onset": librosa.onset.onset_strength(S=log_perc, sr=sr)[np.newaxis, :],
-        "p_mfcc": librosa.feature.mfcc(S=log_perc, n_mfcc=13),
+        "p_mfcc": librosa.feature.mfcc(S=log_perc, n_mfcc=P_MFCC),
     }
 
 

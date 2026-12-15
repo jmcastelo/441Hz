@@ -134,6 +134,17 @@ def check(measures: Iterable[str]) -> tuple[str, ...]:
     return tuple(m for m in MEASURES if m in chosen)
 
 
+def measure_width(name: str, cfg) -> int:
+    """How many numbers a measure contributes per segment (its columns in a space), for the
+    feature configuration `cfg`: its transform applied to one row of its stored group."""
+    from ..features.extract import group_width
+
+    m = MEASURES[name]
+    row = np.ones((2, group_width(m.source, cfg)), dtype=np.float32)
+    with np.errstate(all="ignore"):
+        return int(m.transform(row).shape[1])
+
+
 def required_groups(measures: Iterable[str]) -> tuple[str, ...]:
     """Stored feature groups needed to compute `measures` (plus rms, for silence detection)."""
     return tuple(sorted({MEASURES[m].source for m in measures} | {"rms"}))

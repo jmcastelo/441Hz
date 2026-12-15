@@ -7,7 +7,7 @@ from pathlib import Path
 from PySide6.QtCore import Qt
 from shiboken6 import isValid
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QDoubleSpinBox, QFileDialog,
-                               QFormLayout, QHBoxLayout, QLabel, QLineEdit, QListWidget,
+                               QFormLayout, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QListWidget,
                                QListWidgetItem, QMessageBox, QPushButton, QSpinBox, QStackedWidget,
                                QTableWidget, QTableWidgetItem, QTabWidget, QVBoxLayout, QWidget)
 
@@ -15,7 +15,7 @@ from .. import NAME
 from ..embedding.context import WINDOW, WINDOW_RANGE, context_name, fit_context, is_context
 from ..embedding.layout_quality import describe as quality_text
 from ..embedding.layouts import LAYOUTS, TSNE_DOF, TSNE_EXAGGERATION, estimate_seconds
-from ..embedding.measures import DYNAMICS, MEASURES, MODULATION, PERCUSSIVE, STANDARD_SPACES, VECTORS
+from ..embedding.measures import DYNAMICS, MEASURES, MODULATION, PERCUSSIVE, STANDARD_SPACES, measure_width
 from ..embedding.model import DEFAULT_SILENCE_DB, suggest_n_states
 from ..library import ALL_MUSIC, RULE_FIELDS, RULE_OPS, Selection
 from ..project import Project, space_measures
@@ -214,6 +214,26 @@ class LayoutsDialog(QDialog):
                 "tsne_dof": self.choice.dof.value()}
 
 
+# The Fit dialog's tabs of measures, grouped by what they describe: (title, measures, how they weigh).
+MEASURE_TABS = (
+    ("Spectrum and timbre", ("spectrum", "timbre"),
+     "The spectrum's shape and the tone colour: each a block of its own."),
+    ("Pitch and harmony", ("harmony", "harmonic_change", "pitch", "bass", "register", "pitch_spread"),
+     "Harmony, pitch and bass are blocks of their own; harmonic change shares harmony's weight; register "
+     "and pitch spread share one."),
+    ("Dynamics", DYNAMICS, "Loudness, brightness, noisiness, rhythmic activity and how each varies within "
+                           "the beat: one shared weight for the eight."),
+    ("Percussion", PERCUSSIVE, "The percussive part of the sound: one shared weight for the five."),
+    ("Modulation", MODULATION, "How the sound flickers: one shared weight for the three."),
+)
+
+
+def _gray(text: str) -> QLabel:
+    label = QLabel(text)
+    label.setStyleSheet("color: gray;")
+    return label
+
+
 class FitDialog(QDialog):
     """Choose measures and settings for a space, new or existing."""
 
@@ -245,35 +265,37 @@ class FitDialog(QDialog):
                                "16 and more: each passage its own strand.")
         self._auto_name = ""
 
-        # The measures, a tab per group (the tab's title counts those ticked).
+        # The measures, a tab per kind (the tab's title counts those ticked), each with how many numbers
+        # it gives a beat; below, the total of the space.
         self.checks: dict[str, QCheckBox] = {}
-        measures_box = QTabWidget()
-        measures_box.setDocumentMode(True)
-        measures_box.tabBar().setUsesScrollButtons(False)     # every tab in sight: the dialog widens to them
-        register = ("register", "pitch_spread")
-        vectors = tuple(m for m in VECTORS if m not in PERCUSSIVE + MODULATION) + ("harmonic_change",)
+        self.widths = {m: measure_width(m, project.cfg) for m in MEASURES}
+        self.measure_tabs = QTabWidget()
+        self.measure_tabs.setDocumentMode(True)
+        self.measure_tabs.tabBar().setUsesScrollButtons(False)   # every tab in sight: the dialog widens to them
         self._tabs: list[tuple[str, tuple[str, ...]]] = []
-        for title, names_, note in (
-                ("Vectors", vectors, "Vector measures: each is a block of its own (harmonic change, a single "
-                                     "number, shares harmony's)."),
-                ("Dynamics", DYNAMICS, "Dynamics and texture: one shared weight for the eight."),
-                ("Register", register, "Register of the notes: one shared weight for the two."),
-                ("Percussion", PERCUSSIVE, "The percussive part: one shared weight for the five."),
-                ("Modulation", MODULATION, "How the sound flickers: one shared weight for the three.")):
+        for title, names_, note in MEASURE_TABS:
             page = QWidget()
-            v = QVBoxLayout(page)
-            for m in names_:
+            grid = QGridLayout(page)
+            grid.addWidget(_gray("Numbers a beat"), 0, 1, alignment=Qt.AlignmentFlag.AlignRight)
+            for row, m in enumerate(names_, start=1):
                 cb = QCheckBox(MEASURES[m].label + (" (with harmony's weight)" if m == "harmonic_change" else ""))
                 cb.toggled.connect(lambda _on: self._count_ticked())
                 self.checks[m] = cb
-                v.addWidget(cb)
-            v.addStretch(1)
-            hint = QLabel(note)
+                grid.addWidget(cb, row, 0)
+                grid.addWidget(_gray(str(self.widths[m])), row, 1, alignment=Qt.AlignmentFlag.AlignRight)
+            grid.setRowStretch(len(names_) + 1, 1)
+            hint = _gray(note)
             hint.setWordWrap(True)
-            hint.setStyleSheet("color: gray;")
-            v.addWidget(hint)
-            measures_box.addTab(page, title)
+            grid.addWidget(hint, len(names_) + 2, 0, 1, 2)
+            grid.setColumnStretch(0, 1)
+            self.measure_tabs.addTab(page, title)
             self._tabs.append((title, names_))
+        self.total = _gray("")
+        measures_box = QWidget()
+        mv = QVBoxLayout(measures_box)
+        mv.setContentsMargins(0, 0, 0, 0)
+        mv.addWidget(self.measure_tabs)
+        mv.addWidget(self.total)
 
         self.components = QSpinBox(minimum=2, maximum=64, value=16)
         self.state_model = QComboBox()
@@ -339,10 +361,14 @@ class FitDialog(QDialog):
         return self.kind.currentData() == "context"
 
     def _count_ticked(self) -> None:
-        """Each tab's title with how many of its measures are ticked, e.g. "Percussion (5/5)"."""
+        """Each tab's title with how many of its measures are ticked, e.g. "Percussion (5/5)", and
+        the numbers a beat of the space."""
         for i, (title, names_) in enumerate(self._tabs):
             ticked = sum(self.checks[m].isChecked() for m in names_)
-            self.measures_box.setTabText(i, f"{title} ({ticked}/{len(names_)})")
+            self.measure_tabs.setTabText(i, f"{title} ({ticked}/{len(names_)})")
+        chosen = [m for m, cb in self.checks.items() if cb.isChecked()]
+        self.total.setText(f"{len(chosen)} measures, {sum(self.widths[m] for m in chosen)} numbers a beat "
+                           "(before the components condense them)")
 
     def _show_kind(self) -> None:
         context = self.is_context()
