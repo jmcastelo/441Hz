@@ -1,15 +1,15 @@
-[How it works](index.md) › Analysis: from audio to measures (§1–6)
+[How it works](index.md) › Analysis: from audio to measures
 
-# Analysis: from audio to measures (§1–6)
+# Analysis: from audio to measures
 
-## 1. Decoding
+## Decoding
 
 `audio.py`. Every file is decoded by ffmpeg to **mono, 22 050 Hz, 32-bit float** (first audio
 stream only, so embedded cover art is ignored). Without ffmpeg, libsndfile is used and the signal
 resampled by librosa. 22 050 Hz keeps everything up to 11 kHz, which holds the information about
 pitch, harmony and timbre, at half the cost of CD rate.
 
-## 2. Frames
+## Frames
 
 `features/extract.py`. The signal is analysed in overlapping windows with a short-time Fourier
 transform (STFT, explained [below](#the-stft-mel-bands-and-the-cepstrum)): **2048 samples (93 ms)
@@ -108,7 +108,7 @@ than a constant-Q transform's (about 1.6 s at C1), so the bass stays sharp in ti
 
 The pitch analysis costs about 0.4 s per 4-minute song, more than the rest of the frame analysis.
 
-## 3. Segments
+## Segments
 
 Frames are too short and too many to compare songs with, and their timing depends on tempo.
 Frames are therefore grouped into **segments, one per beat**:
@@ -122,7 +122,7 @@ Beat segments make the analysis tempo-invariant: the same riff played faster giv
 sequence of segments, only shorter. A 4-minute song at 120 beats per minute gives about 480
 segments.
 
-## 4. Features
+## Features
 
 For each segment, each frame feature is **averaged** over the segment's frames. For the four
 single-number features, the **standard deviation within the segment** is stored too, measured on
@@ -155,7 +155,7 @@ crashes is recorded as failed ("the analysis process crashed on this file"), and
 on with the rest. Files shorter than about 0.4 s fail with "audio too short". Every song's result
 is recorded as soon as it arrives, so a cancelled run resumes where it stopped.
 
-## 5. Measures
+## Measures
 
 `embedding/measures.py`. The stored features are turned into **measures**, the units a space is
 built from:
@@ -185,7 +185,7 @@ Spectral shape, harmony, pitch, bass, timbre, groove and percussive timbre are *
 measures**; the fourteen others are **scalar measures**, which can also be used directly as display
 axes. The five percussive measures share one weight (the *percussion* block), so in *all* the drums
 count as much as the eight dynamics measures together, not three times as much; they make the
-*percussion* space, and walks and the shadow also add them to any space's coordinates (§16, §17). A segment "has notes" when
+*percussion* space, and walks and the shadow also add them to any space's coordinates ([the shadow voice](shadow-voice.md), [walks](walks.md)). A segment "has notes" when
 their total reaches 2 % of the song's 90th percentile; register and spread of a segment without
 notes (a drum break, noise, silence) take the song's median, so they do not jump to some arbitrary
 pitch.
@@ -202,7 +202,7 @@ It is **not a measure of the spaces**: it is a linear function of the pitch-clas
 space with harmony holds it already (on 96 songs the harmony space's 16 components predicted each
 of its six numbers with R² 0.92–0.94). But not in its first components (R² 0.19 at most from
 PC1–3), so the circle of fifths is nowhere in the 3D view: the Tonnetz is offered as six **display
-axes** (§9) instead.
+axes** ([display axes](spaces.md#display-axes)) instead.
 
 **Harmonic change** follows the change of the harmony: on the same songs its rank correlation
 with the *Speed* colour in the harmony space was 0.84 (0.61 in *all*). As a measure it can be an
@@ -213,7 +213,7 @@ the beat ending at each frame with the beat before it (the song's typical beat),
 values have the per-beat scale. Spaces fitted before it existed get its values, and the Tonnetz,
 from the stored notes when first loaded (about 4 s for a million segments), saved with the space.
 
-## 6. Silence
+## Silence
 
 A segment whose loudness is below **−50 dB** (music typically sits around −20 dB) is **silent**.
 Silent segments are kept in the trajectories (so time stays continuous) but left out of fitting,
@@ -225,4 +225,4 @@ summaries always use the default.
 
 ---
 
-[Contents](index.md) · [Spaces, axes and layouts (§7–10)](spaces.md) →
+← [The pipeline at a glance](pipeline.md) · [Contents](index.md) · [Spaces, axes and layouts](spaces.md) →

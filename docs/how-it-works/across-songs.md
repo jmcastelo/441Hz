@@ -1,8 +1,8 @@
-[How it works](index.md) › Across songs and state statistics (§13–14)
+[How it works](index.md) › Across songs and state statistics
 
-# Across songs and state statistics (§13–14)
+# Across songs and state statistics
 
-## 13. Across songs
+## Across songs
 
 **Similar passages** (`analysis/neighbors.py`). A passage is **4 consecutive segments**; its
 vector is the concatenation of their first **12 components** (48 numbers; fewer for spaces with
@@ -60,7 +60,7 @@ limited to −24…+12 dB.
 falls in, and the loop ends n segments later. *Most typical moment*: the non-silent segment
 nearest to the song's mean coordinates in the current space, within the middle 80 % of the song.
 
-## 14. State statistics
+## State statistics
 
 `gui/state_info.py`, shown in the State map and the States panel.
 
@@ -108,4 +108,4 @@ nearest to the song's mean coordinates in the current space, within the middle 8
 
 ---
 
-← [12. Inside one song](inside-one-song.md) · [Contents](index.md) · [15. Songs as points](songs-as-points.md) →
+← [Inside one song](inside-one-song.md) · [Contents](index.md) · [Songs as points](songs-as-points.md) →

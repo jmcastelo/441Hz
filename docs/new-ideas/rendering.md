@@ -37,7 +37,7 @@ Extending the automated **Walks** engine, users can place interactive **Attracto
 
 where $`\lambda \in [0, 1]`$ balances smooth transitions against steering force. This enables users to draw multi-point spatial paths ($`A_1 \rightarrow A_2 \rightarrow A_3`$) through the 3D sound space, generating seamless algorithmic medleys that gradually evolve toward target sonorities.
 
-> **Assessment: already built (M16), in another form.** Walks have an *anchor* (a cost for landing far from a set of beats, plus a *tether*: a cost for landing where the way back is much worse than usual) and *momentum*. *Journeys* go to a song or through waypoints (Ctrl+Shift+click in a 3D view), routed by a map of good joins (`walk.py`, `walk_map.py`; How it works §17). They work in the space's full coordinates rather than at 3D points: a point of the view stands for many different sounds, depending on the axes. One possible addition: a waypoint at an empty place of the view, taken as its nearest beats.
+> **Assessment: already built (M16), in another form.** Walks have an *anchor* (a cost for landing far from a set of beats, plus a *tether*: a cost for landing where the way back is much worse than usual) and *momentum*. *Journeys* go to a song or through waypoints (Ctrl+Shift+click in a 3D view), routed by a map of good joins (`walk.py`, `walk_map.py`; How it works: [Walks](../how-it-works/walks.md)). They work in the space's full coordinates rather than at 3D points: a point of the view stands for many different sounds, depending on the axes. One possible addition: a waypoint at an empty place of the view, taken as its nearest beats.
 
 ---
 

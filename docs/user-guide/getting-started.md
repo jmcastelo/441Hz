@@ -37,7 +37,7 @@ varies within the beat, and two more for the notes: their **register** (mean pit
 name) and **pitch spread** (how widely they spread, in semitones), and **harmonic change** (how
 far the harmony moved since the previous beat). From the percussive part of the sound (drums and
 other hits, separated from what is sustained): the **groove** (where in the beat the hits fall),
-their timbre, loudness, share of the sound and activity. See [the measures](../how-it-works/analysis.md#5-measures).
+their timbre, loudness, share of the sound and activity. See [the measures](../how-it-works/analysis.md#measures).
 
 **Space.** A choice of measures, condensed into 16 *components* (principal component analysis).
 The **all** space uses every measure; **harmony**, **timbre**, **spectrum**, **pitch** (pitch,

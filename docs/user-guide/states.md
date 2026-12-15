@@ -11,7 +11,7 @@ how clear the harmony is; in a spectrum or timbre space where its energy lies ("
 "warm", "hollow", "forward", "airy" and their opposites); in a dynamics space "loud", "noisy",
 "percussive", "pulsing" and so on; in a pitch space the register and range of its notes ("low
 register", "wide range") and its bass ("heavy bass", "bass on E"); the combined space mixes them. "Rather …" means nothing stands
-out clearly, "middling" nothing at all. (Details in [How it works](../how-it-works/across-songs.md#14-state-statistics).)
+out clearly, "middling" nothing at all. (Details in [How it works](../how-it-works/across-songs.md#state-statistics).)
 The names stand over the columns, and beside the transition rows when they are tall enough to read
 (else their numbers).
 

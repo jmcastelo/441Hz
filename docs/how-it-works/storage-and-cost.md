@@ -1,8 +1,8 @@
-[How it works](index.md) › Storage, caching and cost (§18–19)
+[How it works](index.md) › Storage, caching and cost
 
-# Storage, caching and cost (§18–19)
+# Storage, caching and cost
 
-## 18. Storage and caching
+## Storage and caching
 
 - **Catalog** (`library.py`, SQLite): music folders, files with size, modification time and tags
   (title, artist, album, genre, year, track number, duration; read with mutagen), analysis status
@@ -17,7 +17,7 @@
 - **Features** (`features/store.py`): one compressed NumPy file per song, under a folder named
   after a hash of all extraction parameters (`config.py`). Changing a parameter therefore starts a
   separate cache instead of mixing incompatible features. Each file also keeps the song-wide values
-  its per-frame analysis depends on (`frame_song`, see Excerpts in §12), for walks.
+  its per-frame analysis depends on (`frame_song`, see *Excerpts* in [Inside one song](inside-one-song.md)), for walks.
 - **Spaces** (`embeddings/<config>/s<selection id>/`): for each space the coordinates, times, silence, states and 3D layouts of
   every segment (`.npz`), the fitted model (`.model.pkl`) and a description with the settings and
   a signature of the songs it was fitted on (`.json`). When the selection's analysed songs
@@ -30,7 +30,7 @@
 - **Walks**: nothing is stored unless asked (recipes, WAVs and playlists are files you save); the
   map of joins is kept in memory per space, pool and look back / ahead until the program quits.
 
-## 19. Cost
+## Cost
 
 Measured on the development machine (20 cores):
 
@@ -52,4 +52,4 @@ Measured on the development machine (20 cores):
 
 ---
 
-← [17. Walks](walks.md) · [Contents](index.md)
+← [Walks](walks.md) · [Contents](index.md)

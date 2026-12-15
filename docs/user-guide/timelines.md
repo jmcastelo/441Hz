@@ -18,7 +18,7 @@ Tracks are stacked under each other:
 - images: the **spectrogram** (level per frequency band), **harmony** (one row per pitch class,
   C to B), **timbre** and **spectral shape**; and pitch over octaves, one row per semitone from C1
   to B7 (like a piano roll): **pitch energy** (the level of each semitone, overtones included) and
-  **notes** (the notes estimated from it; see [How it works](../how-it-works/analysis.md#2-frames)), plus the
+  **notes** (the notes estimated from it; see [How it works](../how-it-works/analysis.md#frames)), plus the
   **pitch** measure (each note's share of the beat's notes) and **bass** (one row per pitch class);
 - the **sound states** strip.
 

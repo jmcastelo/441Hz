@@ -2,7 +2,7 @@
 
 A layout places every segment of a space in three dimensions so that similar segments lie close.
 Its axes have no meaning; how faithful it is to the space is measured (`layout_quality`). Each
-shows the library differently (How it works §10):
+shows the library differently (How it works, 3D layouts):
 
 - **UMAP**: the clearest clumps, evenly sized and spaced (umap-learn's 0.6 pipeline);
 - **densMAP**: UMAP keeping each region's density, and with it distances (the 0.5 pipeline, which

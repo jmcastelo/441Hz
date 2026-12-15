@@ -58,7 +58,7 @@ _MEASURES = [
     Measure("onset_var", "Rhythmic variation", "onset_std", _same, "dynamics", True),
     Measure("register", "Register (note)", "notes", pitch.register, "register", True),
     Measure("pitch_spread", "Pitch spread (semitones)", "notes", pitch.spread, "register", True),
-    # In no standard space: the harmony space already holds it (How it works §5).
+    # In no standard space: the harmony space already holds it (How it works, Measures).
     Measure("harmonic_change", "Harmonic change", "notes", pitch.harmonic_change, "harmony", True),
     # From the harmonic–percussive separation (features v5): one block, so in "all" the drums weigh as
     # much as the dynamics; walks and the shadow also add them to a space's coordinates (their groove

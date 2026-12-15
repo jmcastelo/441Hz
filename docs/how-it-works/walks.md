@@ -1,10 +1,10 @@
-[How it works](index.md) › 17. Walks
+[How it works](index.md) › Walks
 
-# 17. Walks
+# Walks
 
 A walk (`walk.py`) is a list of **pieces**, each a run of consecutive beats of one song, played one
 after another on the walk's own timeline; between two pieces the walk **jumps**. Pieces are the
-shadow's pieces (§16), so the same code decodes, stretches, crossfades and mixes them, live or
+shadow's pieces ([the shadow voice](shadow-voice.md)), so the same code decodes, stretches, crossfades and mixes them, live or
 offline; the walk's own clock is the master (there is no song to follow).
 
 **Judging a jump.** After a cut at beat q, a candidate beat c (of another song, or elsewhere in the
@@ -16,7 +16,7 @@ same one) is scored as a weighted mean of distances in the space's full coordina
   preceding c in its own song, as the shadow's junction.
 
 Each beat further from the cut weighs 0.75 times less. Candidates are found by the window search of
-§16 on the whole context around the cut (the b beats before it and the a after it, as one window),
+[the shadow voice](shadow-voice.md) on the whole context around the cut (the b beats before it and the a after it, as one window),
 60 per cut, then scored exactly. The score is the **junction** the strip shows.
 
 **Pieces.** *Fixed*: a cut every N beats. *Adaptive*: every cut between *min* and *max* beats from
@@ -25,7 +25,7 @@ the piece's start is judged, and the walk cuts where the best jump is best. With
 far (a quantile of its own history, after its first 8 windows) lets the piece carry on into the
 next window, for at most 8 windows. The threshold calibrates itself on the walk because jumps
 judged after other jumps (the look back spanning several songs) score worse than jumps sampled from
-songs as they are. **Variety** picks among the best k jumps as in §16, seeded.
+songs as they are. **Variety** picks among the best k jumps as in [the shadow voice](shadow-voice.md), seeded.
 
 **Guard rails.** No beat is played twice; a piece ends at its song's end, before silence or before
 a beat already played; a song is not jumped to within the last *no repeats* pieces (the song
@@ -140,12 +140,12 @@ over the part), ratios folded by 2 as walks fold them. The palette counts the st
 song walk, and in later parts a tenth of its cost applies before its size is reached, so parts share
 sounds about as a song's do (on the library: 26–29 % of a part's time in states no other part uses,
 24 % in songs; 31–33 % without it). From a song's beginning, its opening up to its first section
-boundary (§12, at most 32 beats) is an **intro**, played once; the end is an **outro** (the journey
+boundary ([labelled structure](inside-one-song.md), at most 32 beats) is an **intro**, played once; the end is an **outro** (the journey
 to an ending, above) or a fade-out of the last 8 beats (each piece carries the fade's progress at
 its start and end; the sound is scaled by (1 − progress)²). A form can also come from a song's own
-structure (§12: its labels in order, parts clipped to 12–64 beats). Re-rolling a part keeps
+structure ([labelled structure](inside-one-song.md): its labels in order, parts clipped to 12–64 beats). Re-rolling a part keeps
 everything before its first time, walks it anew and plans every later return again.
 
 ---
 
-← [16. The shadow voice](shadow-voice.md) · [Contents](index.md) · [Storage, caching and cost (§18–19)](storage-and-cost.md) →
+← [The shadow voice](shadow-voice.md) · [Contents](index.md) · [Storage, caching and cost](storage-and-cost.md) →

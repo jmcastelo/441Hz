@@ -1,6 +1,6 @@
-[How it works](index.md) › 12. Inside one song
+[How it works](index.md) › Inside one song
 
-# 12. Inside one song
+# Inside one song
 
 `analysis/similarity.py`, shown in the Song panel.
 
@@ -55,7 +55,7 @@ current piece and the next three while the Meters show; the last 32 excerpts are
 
 **Timelines of several songs** (`analysis/timeline.py`). Each song's values are drawn against a
 common axis: seconds, the percentage of the song, or the reference song's time. For the last, the
-song is aligned with the reference by DTW in the current space (see [Compare two songs](across-songs.md#13-across-songs));
+song is aligned with the reference by DTW in the current space (see [Compare two songs](across-songs.md#across-songs));
 the alignment path, a list of matching (reference time, song time) pairs, maps song times to the
 reference by linear interpolation, and back for clicks. Outside the aligned stretch there is no
 value. *Rows* resamples every song on a grid of 1200 points along that axis. *Speed* is the
@@ -69,7 +69,7 @@ and placing them at `piece time + (song time − piece start) × played length /
 so a stretched piece is squeezed or spread to the time it plays. Novelty (a 10 s checkerboard over
 the walk's self-similarity) and speed are computed on the walk's own coordinates, so a jump that
 changes the sound shows as a peak. Tracks only a walk has: each piece's song and part; its junction
-(the jump's score, §17); the **groove change** across each jump (the distance between the mean
+(the jump's score, see [Walks](walks.md)); the **groove change** across each jump (the distance between the mean
 groove of the 4 beats before it and of the 4 after it); the **palette** (distinct sound states among
 the beats played so far); the tempo each piece plays at (60 × its beats / its played length) and its
 gain. Per frame, each piece is an excerpt (above), analysed in the background (28 pieces of a
@@ -100,4 +100,4 @@ harmony; components have none), then fall.
 
 ---
 
-← [11. Sound states](sound-states.md) · [Contents](index.md) · [Across songs and state statistics (§13–14)](across-songs.md) →
+← [Sound states](sound-states.md) · [Contents](index.md) · [Across songs and state statistics](across-songs.md) →

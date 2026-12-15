@@ -1,6 +1,6 @@
-[How it works](index.md) › 11. Sound states
+[How it works](index.md) › Sound states
 
-# 11. Sound states
+# Sound states
 
 `embedding/model.py`. The non-silent segments are grouped into a vocabulary of **K states**
 (default 64), using all the space's components. States are numbered by population (state 0 is the most
@@ -43,7 +43,7 @@ Transition probabilities between different states are then counted from the deco
 in the same order, so it mixes with it on the display axes. Each segment is described by **the
 share of each of the source's states among the audible segments within ±w segments of it** in the
 same song (w = 8 by default, 2–32), each weighted by its duration, square-rooted (so Euclidean
-distance is the Hellinger distance between two shares, as for song summaries, §15), then reduced
+distance is the Hellinger distance between two shares, as for [song summaries](songs-as-points.md)), then reduced
 by a **PCA** to 16 components (fitted on up to 200 000 audible segments). A segment whose window
 holds no audible segment sits at the centre; silent segments keep the source's silence flag, and
 get the context of the audible segments around them.
@@ -68,7 +68,7 @@ neighbours of 2 000 segments, leaving out those of the same song within ±16 seg
 
 A moving mean of the sound gives each song its own average and isolates it; hard shares let windows
 meet wherever songs use the same states. With 64 sparse shares the first three components carry
-little of the variance, so a 3D layout (§10) shows a context space better than its PCA: sections
+little of the variance, so a [3D layout](spaces.md#3d-layouts) shows a context space better than its PCA: sections
 become places, and a song alternating two sections jumps between two places.
 
 A context space has **no model**: nothing places a new song's frames in it, so per-frame views
@@ -79,4 +79,4 @@ Computing it takes under a second, also for a million segments.
 
 ---
 
-← [Spaces, axes and layouts (§7–10)](spaces.md) · [Contents](index.md) · [12. Inside one song](inside-one-song.md) →
+← [Spaces, axes and layouts](spaces.md) · [Contents](index.md) · [Inside one song](inside-one-song.md) →

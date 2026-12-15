@@ -40,7 +40,7 @@ Standard 12D chromagrams measure pitch class energy but fail to capture tonal ce
 > - **Harmonic change ≈ Speed in the harmony space** (Spearman ρ 0.84, as with the change of chroma; with Speed in *all* 0.61). As a colour it adds little; as a **measure** it is new: an axis, a Meters reading, a Timelines curve, and in a song summary *how harmonically busy a song is* (its median and spread). Median ΔT 0.45 a beat, 90th percentile 0.94 (a Tonnetz vector's length: median 0.66).
 > - Computing the Tonnetz of every beat of *All music* reads only the notes: about 2 s.
 >
-> **Built (M20, GUI plan; How it works §5, §9, §15)**: six Tonnetz display axes and two presets (*Circle of fifths*, *Circle of fifths over time*); harmonic change as a scalar measure in no standard space (per frame from one beat to the next); the song summaries' fifths position and the Map's *Circle of fifths* item.
+> **Built (M20, GUI plan; How it works: [Measures](../how-it-works/analysis.md#measures), [Display axes](../how-it-works/spaces.md#display-axes), [Songs as points](../how-it-works/songs-as-points.md))**: six Tonnetz display axes and two presets (*Circle of fifths*, *Circle of fifths over time*); harmonic change as a scalar measure in no standard space (per frame from one beat to the next); the song summaries' fifths position and the Map's *Circle of fifths* item.
 
 ---
 

@@ -1,6 +1,6 @@
-[How it works](index.md) › 16. The shadow voice
+[How it works](index.md) › The shadow voice
 
-# 16. The shadow voice
+# The shadow voice
 
 A song is cut into **blocks** of beats, and each block is matched to an **aligned passage** of
 another song: a block of n beats against n consecutive beats, at the mean of the n distances
@@ -62,4 +62,4 @@ summed as above.
 
 ---
 
-← [15. Songs as points](songs-as-points.md) · [Contents](index.md) · [17. Walks](walks.md) →
+← [Songs as points](songs-as-points.md) · [Contents](index.md) · [Walks](walks.md) →

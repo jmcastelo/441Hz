@@ -12,7 +12,7 @@ The aim is therefore a better trade-off, and a way to tell how far a view can be
 ## 9.2 UMAP Started from PCA, with densMAP
 UMAP refines a starting layout (`init`), by default a spectral embedding of its neighbour graph. Starting it from the space's first three components (scaled to UMAP's usual range) keeps PCA's large-scale arrangement, while UMAP pulls the clusters tight. With `densmap=True` it also keeps each region's local density: a dense clump stays small and a diffuse one stays spread, which plain UMAP evens out.
 
-> **Built (M17, GUI plan; How it works §10).** Assessment before building: the spike corrected the expectation: the **PCA start** gives the same layout quality as the spectral start but 10–20 times faster; **densMAP** is what keeps distances (Spearman ρ over far pairs from 0.26–0.31 to 0.47–0.53; on *All music*, ρ 0.74 overall against PCA's 0.76) for a small loss of neighbours. densMAP cannot place points not fitted (umap-learn's `transform` refuses it), so beats outside the fitted sample are placed from their nearest fitted beats in the full space, which works as well as `transform` for plain UMAP. No new dependency; about 47 s for 1.1 million beats on 8 cores.
+> **Built (M17, GUI plan; How it works: [3D layouts](../how-it-works/spaces.md#3d-layouts)).** Assessment before building: the spike corrected the expectation: the **PCA start** gives the same layout quality as the spectral start but 10–20 times faster; **densMAP** is what keeps distances (Spearman ρ over far pairs from 0.26–0.31 to 0.47–0.53; on *All music*, ρ 0.74 overall against PCA's 0.76) for a small loss of neighbours. densMAP cannot place points not fitted (umap-learn's `transform` refuses it), so beats outside the fitted sample are placed from their nearest fitted beats in the full space, which works as well as `transform` for plain UMAP. No new dependency; about 47 s for 1.1 million beats on 8 cores.
 
 ## 9.3 Measuring a Layout's Distortion
 On a sample of non-silent beats (a few thousand), compare the layout with the space's full coordinates:
@@ -70,7 +70,7 @@ Distances between states are then as faithful as MDS allows, and the clusters ar
 > - **Placing once**: every layout is fitted on the same sample, so the neighbours of the beats to place (27 s for 1.06 million beats) can be found once per space and used by all layouts, instead of once per layout.
 > - **faiss-gpu** (NVIDIA only; this machine has an AMD Radeon RX 550) would speed up only PaCMAP's neighbour graph, about 2 s of its 18 s fit; brute-force faiss on the CPU placed the beats in 70 s against scikit-learn's 35 s.
 >
-> **Built (M18, GUI plan; How it works §10)**: every space can have any of the four layouts, all dependencies installed (not an optional extra); t-SNE's exaggeration (1–30) and dof (0.1–10) are set in the Fit dialog and in *Compute layouts*; placement as the second spike found: the mean for UMAP, densMAP and PaCMAP, the nearest for t-SNE, the neighbours found once per job.
+> **Built (M18, GUI plan; How it works: [3D layouts](../how-it-works/spaces.md#3d-layouts))**: every space can have any of the four layouts, all dependencies installed (not an optional extra); t-SNE's exaggeration (1–30) and dof (0.1–10) are set in the Fit dialog and in *Compute layouts*; placement as the second spike found: the mean for UMAP, densMAP and PaCMAP, the nearest for t-SNE, the neighbours found once per job.
 
 ---
 

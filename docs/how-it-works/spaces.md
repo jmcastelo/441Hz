@@ -1,8 +1,8 @@
-[How it works](index.md) › Spaces, axes and layouts (§7–10)
+[How it works](index.md) › Spaces, axes and layouts
 
-# Spaces, axes and layouts (§7–10)
+# Spaces, axes and layouts
 
-## 7. Spaces
+## Spaces
 
 `embedding/model.py`. A **space** is a principal component analysis (PCA) over a chosen set of
 measures:
@@ -51,7 +51,7 @@ components and the states describe *that* set. *All music* is the built-in selec
 song. A new selection gets its *all* space first, then the other standard spaces (or *all* only,
 a per-selection setting).
 
-## 8. Reading the components
+## Reading the components
 
 The Components panel shows two descriptions of each component:
 
@@ -67,10 +67,10 @@ A component's short label (e.g. "noisiness") is the scalar measure it correlates
 |r| ≥ 0.6, else its main measures (e.g. "spectrum + timbre"). The percentage is the share of the
 space's variance it explains.
 
-## 9. Display axes
+## Display axes
 
 `embedding/axes.py`. X, Y and Z each take any per-segment value: a component of any space, an
-axis of a 3D layout (§10), an axis of the Tonnetz (§5), or a scalar measure.
+axis of a [3D layout](#3d-layouts), an axis of the [Tonnetz](analysis.md#measures), or a scalar measure.
 
 - If all three are components of the same space, they are divided by **one common scale** (the
   standard deviation of the most varied of the three), keeping the true proportions between them.
@@ -91,7 +91,7 @@ full space, all its components (not just the three shown); its peaks mark change
 **Similar sounds** are the 150 cloud points nearest to the playing segment, again in the full
 space (Euclidean distance).
 
-## 10. 3D layouts
+## 3D layouts
 
 `embedding/layouts.py`. Optional per space, any of four (in the fit, or later on their own:
 *Compute layouts*, which leaves the components, states and other layouts as they are). Each builds a
@@ -138,7 +138,7 @@ Their axes have no meaning, so they are for viewing only: all searches use the s
 
 **How faithful a layout is** (`embedding/layout_quality.py`). When a space is fitted (or given
 layouts), its stored layouts, the first three components and each 3D layout, are compared with the
-space's full coordinates, as the 3D view shows them (display axes, §9), on a reference sample of
+space's full coordinates, as the 3D view shows them ([display axes](#display-axes)), on a reference sample of
 **20 000 non-silent segments** (the same for all, so that "nearest" means the same at any library
 size; drawn with a seed of its own, so that it is never the very sample a layout was fitted on,
 which would leave out the segments placed afterwards and flatter the layout):
@@ -168,11 +168,11 @@ They are stored in the space's description and shown by the 3D view. On the deve
 (8 cores, t-SNE at exaggeration 1 and dof 1; on the large library, placing the other million
 segments adds about 30 s, once for all the layouts fitted together; the first UMAP or PaCMAP run
 also compiles code, about a minute. A layout built from the state centres was measured too and
-did no better: see New ideas §9.4–9.5.) The PCA view keeps distances but few neighbours: its
+did no better: see [New ideas §9.4–9.5](../new-ideas/trustworthy-layouts.md).) The PCA view keeps distances but few neighbours: its
 three components are under half the space. UMAP and PaCMAP keep more neighbours; densMAP keeps as
 many with distances nearly as faithful as PCA's; t-SNE keeps the most neighbours (with few
 segments, by far) and the large-scale arrangement the least.
 
 ---
 
-← [Analysis: from audio to measures (§1–6)](analysis.md) · [Contents](index.md) · [11. Sound states](sound-states.md) →
+← [Analysis: from audio to measures](analysis.md) · [Contents](index.md) · [Sound states](sound-states.md) →

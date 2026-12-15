@@ -1,12 +1,12 @@
-[How it works](index.md) › 15. Songs as points
+[How it works](index.md) › Songs as points
 
-# 15. Songs as points
+# Songs as points
 
 The Map panel shows each song as one point. Three steps: summarise every song, turn the summaries
 chosen by the perspective into one vector per song, and place the vectors.
 
 **Summaries** (`analysis/profiles.py`). From the song's stored per-beat features, each beat
-weighted by its duration and silent beats left out (the rule of [Silence](analysis.md#6-silence); a song that
+weighted by its duration and silent beats left out (the rule of [Silence](analysis.md#silence); a song that
 is all silence keeps every beat):
 
 - the eleven single-number measures (the eight of dynamics and texture, register, pitch spread and
@@ -28,7 +28,7 @@ is all silence keeps every beat):
 - tempo (BPM) and duration.
 
 That is 184 numbers a song, about 2 ms to compute; they are computed when first needed and kept
-(see [Storage](storage-and-cost.md#18-storage-and-caching)).
+(see [Storage](storage-and-cost.md#storage-and-caching)).
 
 **Perspective** (`analysis/songmap.py`). The ticked items select columns: a measure brings its
 statistics, *key* the 12 shares, *circle of fifths* its two columns (standardised with one
@@ -80,4 +80,4 @@ possible), so groups of similar songs show as bright square blocks on the diagon
 
 ---
 
-← [Across songs and state statistics (§13–14)](across-songs.md) · [Contents](index.md) · [16. The shadow voice](shadow-voice.md) →
+← [Across songs and state statistics](across-songs.md) · [Contents](index.md) · [The shadow voice](shadow-voice.md) →
