@@ -8,8 +8,9 @@ and there is no single right way to reduce it to one point: two songs may be ali
 loudness and unlike in harmony. The Map therefore works in three steps. First every song is
 **summarised** by a fixed set of statistics (its *profile*). Then a **perspective**, the set of
 aspects the user ticks, selects some of those statistics and turns them into one vector per song,
-standardised and weighted so that each aspect counts fairly. Finally the vectors are **placed**,
-either by a principal component analysis that shows the main ways the songs differ (*Map* layout),
+standardised and weighted so that each aspect counts fairly. Finally the vectors are **placed**:
+by a principal component analysis that shows the main ways the songs differ (*Map* layout), by a
+**neighbour layout** that keeps each song beside its nearest songs (UMAP, densMAP, PaCMAP, t-SNE),
 or directly on chosen statistics (*Axes* layout). Distances between the same vectors give the
 nearest songs and the distance matrix. The same placing also serves for **sections** of songs, each
 labelled part as a point of its own ([Sections as points](#sections-as-points)).
@@ -253,6 +254,161 @@ for the spectrum and 1.84 for key-free harmony (no separation: these albums do n
 of harmony); the Axes layout of brightness against loudness alone gave 0.31. The Map layout showed
 39–74 % of the variance in 2D and 51–83 % in 3D, lowest for harmony and all measures, which is why
 the coverage is shown and 3D is offered.
+
+## Neighbour layouts
+
+`analysis/songmap.py: layout_points`; the Map's *Layout* choice (*UMAP*, *densMAP*, *PaCMAP*,
+*t-SNE*), for songs and for sections, in 2D and 3D.
+
+The PCA map is a linear projection: it keeps the **large** distances, so the main ways the songs
+differ lie along its axes, but two or three directions out of tens or hundreds cannot keep each
+song's **nearest** songs. On the development library (517 songs; the *Everything* perspective,
+214 columns), only **20 %** of each song's 10 nearest songs in the full perspective are among its
+10 nearest on the 2D PCA map, and among a song's nearest on the map those by the same artist are
+half as many as in the full perspective (23 % against 46 %): what the *Nearest* list says is not what
+the map shows. The neighbour embeddings that the 3D view uses for beats
+([3D layouts](spaces.md#3d-layouts), where their objectives are given in full) make the opposite
+choice: they place every point so that its neighbours stay near, bending the large-scale geometry
+where they must. The same four are offered for songs, so the Map can show either kind of truth. Their
+axes have no meaning of their own, and the nearest songs and the distance matrix are unchanged:
+they use the full vectors.
+
+### Fitting on the full perspective
+
+The layouts are fitted on the full perspective vectors $`\tilde{\mathbf x}_1, \dots, \tilde{\mathbf x}_n \in \mathbb R^p`$,
+so the neighbours they keep are those of the Euclidean distances
+$`d_{ij} = \lVert \tilde{\mathbf x}_i - \tilde{\mathbf x}_j \rVert`$, the distances of the *Nearest*
+list. It is common to reduce such vectors to their first $`k`$ principal components first, to save
+time and drop noise. For songs that loses neighbours and saves nothing worth having: on *Everything*,
+the 10 nearest songs in the first 16 components agree with the full ones for only 72 % of them
+(77 % of the variance kept), and t-SNE fitted on those 16 components keeps 0.45 of the full
+neighbours, no more than on all 214 columns; with 8 components, 0.40. On *Sound states* 16
+components lower UMAP's neighbours kept from 0.46 to 0.43 and t-SNE's from 0.51 to 0.47. A few
+hundred or thousand songs cost under a second either way. **Sections** are placed by their mean
+coordinates in the space ([Sections as points](#sections-as-points)), already the space's
+components, as for the 3D view's beats.
+
+### Settings for a few hundred points
+
+A library has hundreds or thousands of songs where a space has a million beats, so the layouts are
+fitted on every point (no sample, nothing placed afterwards) with smaller neighbourhoods. With
+$`n`$ points:
+
+| Layout | Neighbourhood | Other settings |
+|---|---|---|
+| UMAP | $`\min(15, n-1)`$ neighbours | minimum distance 0.1; umap-learn's 0.6 pipeline |
+| densMAP | $`\min(15, n-1)`$ neighbours | minimum distance 0.1; the 0.5 pipeline, which keeps distances a little better |
+| PaCMAP | $`\min(10, n-3)`$ neighbours, at least 2 | mid-near ratio 0.5, far ratio 2 |
+| t-SNE | perplexity $`\min\bigl(30, (n-1)/3\bigr)`$ | exaggeration 1, dof 1; Barnes–Hut; one thread below 2 000 points |
+
+Each starts from the **PCA map** (its first two or three coordinates, scaled so that the largest
+reaches ±10; for t-SNE, openTSNE's convention of a first axis with standard deviation
+$`10^{-4}`$), as the 3D view's layouts start from the first components (Kobak & Linderman 2021:
+a PCA start helps both keep the large-scale arrangement), and with a **fixed seed**, so the same
+perspective gives the same map every time. With fewer than **10** points a neighbourhood is most
+of the set and the PCA map is shown instead, with a note. On the development library UMAP's 0.6
+pipeline kept slightly more neighbours on songs than the 0.5 one (0.43 against 0.42 on
+*Everything*) and densMAP's 0.5 pipeline kept the far distances slightly better on *Timbre* and
+*Sound states* (ρ far 0.68 and 0.64 against 0.63 and 0.60): differences of a few hundredths, which
+agree with the 3D view's choice.
+
+### Turning onto the PCA map
+
+A neighbour layout is defined only up to a rotation, a reflection and a scale: its objective
+depends on distances between points alone. Started from the PCA map it lands roughly in its
+orientation, but its axes may swap or flip, and its scale is its own. So that switching between
+layouts keeps the songs on about the same side, each layout is **turned onto the PCA map** by
+orthogonal Procrustes analysis (Schönemann 1966; Gower & Dijksterhuis 2004). With $`Y`$ the
+layout and $`P`$ the PCA map ($`n \times m`$, $`m`$ = 2 or 3), both centred column by column
+($`\tilde Y`$, $`\tilde P`$), the rotation or reflection $`R`$ and the scale $`s`$ that bring the
+layout closest to the map,
+
+```math
+(\hat R, \hat s) = \operatorname*{arg\,min}_{R^{\top} R = I,\; s > 0} \bigl\lVert s\, \tilde Y R - \tilde P \bigr\rVert_F^2 ,
+```
+
+come from the singular value decomposition $`\tilde Y^{\top} \tilde P = U \Sigma V^{\top}`$:
+
+```math
+\hat R = U V^{\top}, \qquad \hat s = \frac{\operatorname{tr} \Sigma}{\lVert \tilde Y \rVert_F^2} ,
+```
+
+and the map shown is $`\hat s\, \tilde Y \hat R + \bar{\mathbf p}`$, with $`\bar{\mathbf p}`$ the
+PCA map's centre. Rotating, reflecting and scaling change no distance ratio, so the layout's
+neighbours and measures are those of the fitted one. After alignment the layouts still differ from
+the PCA map in shape (the residual $`\lVert \hat s \tilde Y \hat R - \tilde P \rVert_F^2 / \lVert \tilde P \rVert_F^2`$
+is 0.38–0.50 on *Everything*), as they should: that difference is what they show.
+
+### Reading a neighbour map
+
+The status line says how faithful the map shown is, for the PCA map too, with the measures of the
+3D view ([How faithful a layout is](spaces.md#how-faithful-a-layout-is)): **neighbours kept**
+(of each point's 10 nearest in the full vectors, the share also among its 10 nearest on the map),
+and **ρ** and **ρ far**, the Spearman correlation between full and map distances over all pairs
+and over the far half of them. They are computed on the points themselves, exactly up to 2 000
+points (and on samples above).
+
+A neighbour map's axes are titled by the layout (*t-SNE 1*, *t-SNE 2*), with no variance share: its
+axes carry no ordered part of the variance. The words beside them and the **arrows** are computed
+as for the PCA map, each column's correlation $`r_{jk}`$ with each coordinate $`y_{\cdot k}`$ of the
+map ([Correlations and the biplot arrows](#correlations-and-the-biplot-arrows)); but on a map that
+is not a linear projection, $`r_{j1}^2 + r_{j2}^2`$ is only the share of column $`j`$ that a linear
+function of the map's coordinates can explain. How much of each column the two coordinates hold
+was measured on *Everything*: linearly, the 20 best-held columns 0.79 on the PCA map and 0.70–0.75 on
+the neighbour maps; locally (predicting each column from its 10 nearest points on the map,
+cross-validated), 0.76 and 0.72–0.76, and over all columns 0.35 on the PCA map against 0.37–0.43.
+So the arrows still point the way the strongest statistics grow, a little less faithfully, and a
+statistic is read best on a neighbour map by **colouring** the points by it.
+
+### On the library
+
+On the development library (517 songs by 25 artists, feature version 7; the "all" space with 64
+states for *Sound states*), in 2D; each cell gives neighbours kept / ρ far / the same-artist share
+among each song's 10 nearest on the map, and the second column that share in the full perspective:
+
+| Perspective | Full | PCA | UMAP | densMAP | PaCMAP | t-SNE |
+|---|---|---|---|---|---|---|
+| Everything | 0.46 | 0.20 / 0.73 / 0.23 | 0.42 / 0.38 / 0.43 | 0.35 / 0.45 / 0.38 | 0.38 / 0.38 / 0.43 | 0.45 / 0.49 / 0.44 |
+| Dynamics | 0.37 | 0.31 / 0.88 / 0.22 | 0.53 / 0.36 / 0.33 | 0.48 / 0.58 / 0.32 | 0.49 / 0.34 / 0.32 | 0.59 / 0.50 / 0.35 |
+| Timbre | 0.39 | 0.20 / 0.82 / 0.19 | 0.37 / 0.52 / 0.34 | 0.34 / 0.65 / 0.31 | 0.34 / 0.31 / 0.33 | 0.43 / 0.48 / 0.39 |
+| Spectrum | 0.34 | 0.33 / 0.95 / 0.19 | 0.46 / 0.74 / 0.31 | 0.42 / 0.82 / 0.29 | 0.44 / 0.81 / 0.29 | 0.51 / 0.66 / 0.33 |
+| Harmony | 0.12 | 0.17 / 0.44 / 0.09 | 0.41 / 0.16 / 0.11 | 0.34 / 0.51 / 0.11 | 0.38 / 0.13 / 0.11 | 0.45 / 0.26 / 0.12 |
+| Sound states | 0.37 | 0.16 / 0.63 / 0.20 | 0.46 / 0.64 / 0.33 | 0.40 / 0.65 / 0.33 | 0.42 / 0.62 / 0.34 | 0.51 / 0.63 / 0.35 |
+| Modulation | 0.36 | 0.33 / 0.82 / 0.20 | 0.50 / 0.58 / 0.34 | 0.47 / 0.69 / 0.31 | 0.48 / 0.51 / 0.32 | 0.55 / 0.58 / 0.34 |
+
+The neighbour layouts keep 1.4–3 times as many neighbours as the PCA map, and a song's nearest on
+the map are then by its own artist about as often as in the full perspective. The price is the
+large-scale arrangement, ρ far falling from 0.44–0.95 to 0.13–0.82: least for densMAP (whose
+density term keeps the sizes of regions, and with them distances) and t-SNE, most for UMAP and
+PaCMAP. *Sound states* is the exception: its PCA map keeps the far distances no better than the
+neighbour maps, so they cost nothing there. **t-SNE** keeps the most neighbours in every
+perspective, **densMAP** the far distances best among the four; in 3D every method gains a little in
+the same order (*Everything*: PCA 0.30 / 0.80 / 0.27, t-SNE 0.50 / 0.51 / 0.47). **Sections** gain
+the most: on the PCA map a section keeps 8 % of its neighbours (16 coordinates shown in 2), so how
+a song's and an artist's sections gather cannot be seen; t-SNE keeps 53 %, and the shares of the
+same song (0.31) and the same artist (0.56) among a section's nearest on the map are those of the
+space (0.31 and 0.57).
+
+Three further findings shaped the choices:
+
+- **Small selections.** On random subsets (the perspective recomputed on each; neighbours kept among
+  5), the PCA map keeps the most with 12 songs (0.80 against 0.63–0.77) and as many with 25; from
+  50 songs the neighbour layouts gain (t-SNE 0.58 against 0.43 at 50, 0.52 against 0.32 at 100).
+  The status line's measures show which is the case for the selection at hand.
+- **Stability.** A seeded layout is reproducible. Between seeds t-SNE gives the same map (started
+  from the PCA map), UMAP and PaCMAP share about two thirds of each song's 10 nearest, densMAP half.
+  When the perspective changes, a neighbour map is redrawn rather than adjusted: ticking *Sound
+  states* beside *Everything* changes 8 % of the songs' nearest in the full vectors and 11 % on the
+  PCA map, but a third to a half on the neighbour maps.
+- **What was not added.** Metric multidimensional scaling (Kruskal 1964; Borg & Groenen 2005),
+  which New ideas proposed (§3.5), minimises
+  the stress $`\sum_{i<j} \bigl(d_{ij} - \lVert \mathbf y_i - \mathbf y_j \rVert\bigr)^2`$, a sum that
+  the large distances dominate, which is what PCA keeps already: on the library its maps kept
+  neighbours within 0.06 of the PCA map's and far distances within 0.03 (except *Harmony*, ρ far
+  0.44 → 0.65). Nor the Jensen–Shannon distance between state histograms, proposed with it: the
+  *Sound states* item's square-root shares give $`\sqrt 2`$ times the Hellinger distance, which on
+  the 517 songs agrees with the Jensen–Shannon distance at Spearman ρ 0.998 and gives the same 10
+  nearest songs for 92 % of them.
 
 ## Axes layout
 

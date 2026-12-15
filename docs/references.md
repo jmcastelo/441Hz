@@ -376,7 +376,8 @@ How it works: [3D layouts](how-it-works/spaces.md#3d-layouts) (neighbours kept, 
 
 ## 13. Songs as points: maps of a music library
 
-How it works: [Songs as points](how-it-works/songs-as-points.md).
+How it works: [Songs as points](how-it-works/songs-as-points.md) (and its
+[neighbour layouts](how-it-works/songs-as-points.md#neighbour-layouts): the methods of section 11).
 
 - **Logan, B., & Salomon, A. (2001).** A music similarity function based on signal analysis.
   *Proc. IEEE ICME*. Songs summarised by their frame distributions and compared.
@@ -388,6 +389,15 @@ How it works: [Songs as points](how-it-works/songs-as-points.md).
   make similarity work, with evaluations.
 - **McDonald, G.** *Every Noise at Once*, <https://everynoise.com/>. A large map of music genres
   placed by sound, in the same spirit as the Map.
+- **Schönemann, P. H. (1966).** A generalized solution of the orthogonal Procrustes problem.
+  *Psychometrika*, 31(1). The rotation that brings one configuration closest to another, by a
+  singular value decomposition: how a neighbour layout of the songs is turned onto the PCA map.
+- **Gower, J. C., & Dijksterhuis, G. B. (2004).** *Procrustes Problems*. Oxford University Press.
+  Procrustes analysis with scaling and reflections, and its uses for comparing configurations.
+- **Kruskal, J. B. (1964).** Multidimensional scaling by optimizing goodness of fit to a nonmetric
+  hypothesis. *Psychometrika*, 29(1). Stress, the objective of multidimensional scaling.
+- **Borg, I., & Groenen, P. J. F. (2005).** *Modern Multidimensional Scaling: Theory and
+  Applications* (2nd ed.). Springer. Metric MDS and SMACOF, compared for the Map with PCA (no gain).
 
 ## 14. Shadow voice and walks: playing pieces of other songs
 

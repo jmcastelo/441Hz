@@ -216,6 +216,29 @@ About 4 ms of one core a song (under a minute for 10 000 songs, once). A map of 
 then takes milliseconds, and the distance matrix of 1 500 songs, about 1.1 million pairs
 ($`1500 \times 1499 / 2`$), under a tenth of a second.
 
+### Song layouts
+
+The Map's neighbour layouts ([Songs as points](songs-as-points.md#neighbour-layouts)) were timed
+on one core of the development PC, an Intel Core i5-14600K, not the reference processor: one of its
+cores is among the "recent desktop cores up to about twice as fast" above, so on the reference
+expect up to about twice these times. For the 517 songs of its library, 2D / 3D:
+
+| Layout | 517 songs | 4 983 sections |
+|---|---|---|
+| PCA | 0.01 s | under 0.01 s |
+| PaCMAP | 0.08 / 0.10 s | 0.73 / 0.91 s |
+| UMAP | 0.34 / 0.36 s | 3.1 / 3.2 s |
+| densMAP | 0.53 / 0.55 s | 4.8 / 5.0 s |
+| t-SNE | 0.70 / 1.15 s | 11.3 / 22.4 s |
+
+The time grows a little faster than the number of points ($`O(n \log n)`$ per iteration for
+t-SNE's Barnes–Hut, about linear for the others). t-SNE runs on one thread below 2 000 points:
+with all 20 threads the 517 songs took 3 s, the threads costing more than they save. Up to 300
+points a layout is placed at once; above, in a background job (the PCA map is shown meanwhile),
+and so is the session's first UMAP or densMAP, while umap-learn compiles its code (about 5 s). The
+last 8 layouts are kept in memory. The measures of the status line take milliseconds for a few
+hundred points (the PCA map's are computed at once up to 2 000).
+
 ---
 
 ← [Walks](walks.md) · [Contents](index.md)

@@ -19,4 +19,4 @@ spin boxes, sliders, QSplitter, QTabWidget):
 
 ---
 
-← [M25 – Song layouts: UMAP, densMAP, PaCMAP and t-SNE in the Map (planned)](m25.md) · [Contents](index.md) · [Open, decided and scale notes](open.md) →
+← [M25 – Song layouts: UMAP, densMAP, PaCMAP and t-SNE in the Map (done)](m25.md) · [Contents](index.md) · [Open, decided and scale notes](open.md) →

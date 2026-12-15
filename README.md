@@ -21,7 +21,8 @@ every beat in a sound space shared by the whole library, and lets you:
 - **align two songs** and jump between matching moments;
 - see the whole selection on a **map**, one point per song, from the perspective you choose
   (everything, dynamics, timbre, key, circle of fifths, sound states, form…), in 2D, in 3D or as a
-  distance matrix, grouped by artist, album, genre or decade; or one point per **section** of a
+  distance matrix, placed by its main directions or by a layout that keeps each song beside its
+  nearest (UMAP, densMAP, PaCMAP, t-SNE), grouped by artist, album, genre or decade; or one point per **section** of a
   song, so the choruses of different songs can be found side by side;
 - compare songs **by ear** on up to six audition decks, each with its own cue and loop;
 - play a song with a **shadow voice**: stretches of other songs close to it in a space, switching

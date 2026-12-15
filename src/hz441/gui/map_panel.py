@@ -7,7 +7,8 @@
 - **UMAP, densMAP, PaCMAP, t-SNE** (M25): the songs placed so that each keeps its nearest songs
   (`songmap.layout_points`), fitted on the full perspective, started from and turned onto the PCA
   map; the status line says how faithful the map is (neighbours kept, distance correlations), for
-  the PCA map too. Placed at once up to `BACKGROUND_POINTS` points, in a background job above (and
+  the PCA map too. Placed at once up to `BACKGROUND_POINTS` points (the PCA map's measures up to
+  `PCA_BACKGROUND`), in a background job above (and
   the session's first UMAP or densMAP, while umap-learn compiles); the last few maps are kept
   (`CACHE`), keyed by their content.
 - **Axes** layout: x and y are statistics chosen by the user, in real units (ticks in Hz, dB…),
@@ -75,7 +76,9 @@ MAX_NAMED = 120         # the matrix names its rows up to this many songs
 BG_RGB = np.array([0x12, 0x12, 0x16]) / 255
 POINTS = {"songs": "Songs", "sections": "Sections (sound)", "roles": "Sections (role)"}
 SECTION_GROUPS = {"song": "Song", "label": "Part letter"}     # groupings of sections only
-BACKGROUND_POINTS = 1_000   # more points than this: a layout (and its measures) is computed in a background job
+BACKGROUND_POINTS = 300     # more points than this: a neighbour layout is computed in a background job (t-SNE
+                            # takes about 1 s for 500 songs in 3D on a fast core, twice that on a slower one)
+PCA_BACKGROUND = 2_000      # … and the PCA map's measures (milliseconds for a few hundred points)
 CACHE = 8                   # layouts kept in memory, keyed by their content
 ARROWS_TIP = "Each statistic points to where songs high in it lie; the longer the arrow, the better the map shows it"
 
@@ -658,7 +661,8 @@ class MapPanel(QWidget):
             self._want = key
             hit = self._layouts.get(key)
             compiling = method in ("umap", "densmap") and not MapPanel._umap_ready
-            if hit is None and len(x) <= BACKGROUND_POINTS and not compiling:
+            limit = PCA_BACKGROUND if method == "pca" else BACKGROUND_POINTS
+            if hit is None and len(x) <= limit and not compiling:
                 hit = self._layout(x, method, dims, pca.coords)
                 self._keep(key, hit)
             elif hit is None:

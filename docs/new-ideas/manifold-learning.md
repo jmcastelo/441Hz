@@ -74,7 +74,9 @@ The optimal projection solves the generalized eigenvalue problem $`S_B W = \lamb
 
 * **Analytical Value**: Applied to the distance matrix between all tracks in the library (songs × songs, e.g. the Jensen–Shannon distances between their 64-state histograms), PaCMAP/MDS generates a global library map where songs sharing similar sound vocabularies group together, regardless of tempo or arrangement differences.
 
-> **Assessment: later, small.** The Map panel already places songs by PCA of their summaries, can use the songs' state shares as a perspective (Hellinger distance, close to Jensen–Shannon), and shows the ordered distance matrix. An MDS or UMAP layout would be one more layout option there, for perspectives where PCA leaves much of the variance out. PaCMAP would add a dependency for little over UMAP (since M18 it is installed for the 3D layouts, so this objection is gone).
+> **Built (M25, GUI plan; How it works, [Neighbour layouts](../how-it-works/songs-as-points.md#neighbour-layouts))**: the Map offers UMAP, densMAP, PaCMAP and t-SNE beside its PCA map, for songs and for sections, in 2D and 3D, fitted on the full perspective, started from and turned onto the PCA map, with their measures in the status line. On 517 songs they keep 1.4–3 times the PCA map's neighbours (t-SNE 45 % against 20 % on *Everything* in 2D) and show artists together as the full perspective does, for less faithful far distances. MDS was measured and is the PCA map again (its stress is dominated by the large distances PCA keeps); the Jensen–Shannon distance between state histograms agrees with the Map's Hellinger distance at ρ 0.998. Neither was added.
+>
+> **Assessment before building: later, small.** The Map panel already places songs by PCA of their summaries, can use the songs' state shares as a perspective (Hellinger distance, close to Jensen–Shannon), and shows the ordered distance matrix. An MDS or UMAP layout would be one more layout option there, for perspectives where PCA leaves much of the variance out. PaCMAP would add a dependency for little over UMAP (since M18 it is installed for the 3D layouts, so this objection is gone).
 
 ---
 

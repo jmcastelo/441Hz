@@ -21,7 +21,7 @@ Feature vectors across the library are standardized ($`\mu=0, \sigma=1`$) and bl
 
 ## Status and Priorities
 
-Each proposal below was checked against the code as of 2026-12-14, and the table kept up to date as milestones were built (M17–M21). Each section ends with an **Assessment** note, and the ideas that were tried with a **Spike** on the user's library; in short:
+Each proposal below was checked against the code as of 2026-12-14, and the table kept up to date as milestones were built (M17–M25). Each section ends with an **Assessment** note, and the ideas that were tried with a **Spike** on the user's library; in short:
 
 | § | Proposal | Verdict | Why |
 |---|---|---|---|
@@ -34,8 +34,8 @@ Each proposal below was checked against the code as of 2026-12-14, and the table
 | 6 | Harmonic / percussive analysis | **Built** (M21; reframed) | Percussive measures (groove, drums' timbre, loudness, share, activity) on a cheaper separation, a *percussion* space, and the groove kept across walks' and the shadow's jumps; no second set of spaces |
 | 7 | Structural complexity of a song | **Built** (M23; reformulated) | Spike: repetition, sounds used and parts a minute, nearly independent and not predictable from a song's sound; earlier notes: small; per-song state counts exist; a per-song 64×64 matrix is too sparse, so simpler measures. Vocabulary (2^entropy of states) measured in M21: songs use about 12 sounds, free walks 17–33; song walks report it per part |
 | 2 | Section space | **Built** (M23) | Spike: sections described by their mean sound gather by song and artist without making islands, by their role in the song (minus the song's mean) far less by artist; earlier notes: sections as points; boundaries, state histograms and Hellinger distances exist; context spaces (M19) are its moving-window form, so the open question is the UI for sections as points |
+| 3.5 | MDS / UMAP layout of songs | **Built** (M25) | Spike: UMAP, densMAP, PaCMAP and t-SNE of the songs keep 1.4–3 times the neighbours of the PCA map and show artists as the full perspective does, for less faithful far distances; MDS is PCA again, Jensen–Shannon the Hellinger distance again (ρ 0.998) |
 | 8.1 | A/B from the self-similarity matrix | Later | Click-to-decks is useful and fits the 2D matrix of the Song panel; a 3D terrain adds little |
-| 3.5 | MDS / UMAP layout of songs | **Planned** (M25) | Spike: UMAP, densMAP, PaCMAP and t-SNE of the songs keep 1.4–3 times the neighbours of the PCA map and show artists as the full perspective does, for less faithful far distances; MDS is PCA again, Jensen–Shannon the Hellinger distance again (ρ 0.998) |
 | 10.2 | Probability space (state posteriors) | Later (measured) | Half the beats or more are near-certain (the State map again); 64 numbers a beat to store; a second state per beat would show the confusion for 2 |
 | 3.2 | Isomap | No | Shortest paths between all pairs of ~150k beats; self-intersections are real returns |
 | 3.3 | Kernel PCA | No | Memory grows with the square of the beats; the Tonnetz axes (M20) show the circle of fifths directly |

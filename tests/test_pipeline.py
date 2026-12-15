@@ -3454,15 +3454,11 @@ def test_song_layouts_in_the_map(project, monkeypatch):
         time.sleep(0.01)
     app.processEvents()
     assert m.map.title == "UMAP" and m.quality is not None and not m._pending
-    m.layout_box.setCurrentIndex(m.layout_box.findData("map"))
-    while w.jobs.busy and time.monotonic() < deadline:                 # the PCA map's measures
-        app.processEvents()
-        time.sleep(0.01)
-    app.processEvents()
-    assert m.map is m._pca_map and m.quality is not None
+    m.layout_box.setCurrentIndex(m.layout_box.findData("map"))       # its measures: at once, few points
+    assert m.map is m._pca_map and m.quality is not None and not w.jobs.busy
     m.layout_box.setCurrentIndex(m.layout_box.findData("umap"))       # from the cache, at once
     assert m.map.title == "UMAP" and not m._pending and not w.jobs.busy
-    monkeypatch.setattr(map_panel, "BACKGROUND_POINTS", 1_000)
+    monkeypatch.setattr(map_panel, "BACKGROUND_POINTS", 300)
 
     # 3D: a layout of its own, in three dimensions.
     m.dims_box.setCurrentIndex(m.dims_box.findData(3))

@@ -46,6 +46,20 @@ bass it has and on which pitch classes.
   measure. The status line says how much of the songs' differences the map shows ("This map shows
   43 % of how these 109 songs differ"); when that is low, two songs close on the map can still
   differ in something not shown, so check the nearest songs (below), which use everything.
+- **UMAP**, **densMAP**, **PaCMAP**, **t-SNE**: each song is placed beside the songs nearest to it,
+  as the 3D view's layouts place beats. On the PCA map a song's ten nearest songs are mostly
+  elsewhere (on a library of 500 songs, four in five of them); on these maps far fewer are lost, so
+  groups of alike songs show as clumps and a song's neighbours on the map are, much more often,
+  the ones the *Nearest* list gives. In exchange, distances between clumps mean less: two clumps
+  far apart are not necessarily very different. **t-SNE** keeps the most neighbours, **densMAP**
+  the distances best; UMAP gives the clearest clumps, PaCMAP a rounder whole. Their axes have no
+  meaning of their own (*t-SNE 1*, *t-SNE 2*, with the measures that grow along them, and no
+  percentage), and the arrows only roughly show where each measure grows: to read a measure on
+  these maps, **colour** by it. The maps are turned to match the PCA map, so the songs stay on about
+  the same side when you switch. A few hundred songs are placed at once; more (or sections) in the
+  background, showing the PCA map meanwhile; switching back to a layout already made is instant.
+  With fewer than 10 songs the PCA map is shown. With few songs (a few dozen) the PCA map keeps
+  neighbours as well or better; the status line tells you.
 - **Axes**: X and Y (and Z in 3D) are measures you choose, in their units: the median, 10th or 90th
   percentile of any of the sixteen single measures (register on a note-name axis), tonal clarity, the share of the strongest pitch
   class, tempo, duration, year, or a form measure in the current space (repetition, sounds used,
@@ -54,10 +68,16 @@ bass it has and on which pitch classes.
   gives the correlation of X and Y, and how many songs have no value (missing year…) and are left
   out. The perspective then decides only the nearest songs and the matrix.
 
+The status line also says how **faithful** the map is, for every layout but Axes: *neighbours kept*
+(of each song's ten nearest songs, the share that are also among its ten nearest on the map) and
+the correlation *ρ* between distances on the map and in the perspective (*far*: among the songs far
+apart), as the 3D view does for its layouts.
+
 The menu beside the layout chooses **2D**, **3D** or **Matrix**:
 
 - **2D** is the default; arrows are limited to the ten longest in 2D, six in 3D.
-- **3D**: the Map layout shows three main directions, the Axes layout a third measure on Z (each
+- **3D**: the Map layout shows three main directions (a neighbour layout, a placement in three
+  dimensions), the Axes layout a third measure on Z (each
   axis scaled to the box, ticks in its units). Drag to turn, scroll to zoom; **Home** and
   **↓X ↓Y ↓Z** look from the default direction or straight down an axis (↓Z is the 2D view of X
   and Y). **Drop lines** link each song to the floor, so height and place read separately.
@@ -73,8 +93,10 @@ The menu beside the layout chooses **2D**, **3D** or **Matrix**:
 **Points** chooses what the points are: **Songs** (the default), or **sections**: every part of the
 selection's songs in the current space (the lettered parts of the [Song panel's form](components-and-song.md#song))
 with at least 8 audible beats, named "Song [B2]" (B2: part B's second time). The perspective is not
-used: sections are placed by their sound in the current space, with the Map layout only (2D, 3D or
-the matrix; axes and arrows are the space's components). Two ways to place them:
+used: sections are placed by their sound in the current space, with the Map layout or a neighbour
+layout (2D, 3D or the matrix; axes and arrows are the space's components; not the Axes layout). The
+neighbour layouts help sections most: on the PCA map a section keeps hardly any of its nearest
+sections (one in twelve), on t-SNE about half, so a song's sections and an artist's gather visibly. Two ways to place them:
 
 - **Sections (sound)**: by how they sound, so a song's sections gather with each other and with the
   same artist's (a ballad's verses near another ballad's);
