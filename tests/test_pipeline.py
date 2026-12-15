@@ -675,6 +675,45 @@ def test_tonnetz_and_harmonic_change():
     assert v[:8].max() == 0 and v[8:12].max() > 0.5 and np.isclose(v[11], d[1], atol=1e-5)
 
 
+def test_key_track_and_holds():
+    from hz441.analysis.keys import CLEAR, holds, key_track, place_name, profiles, steps
+    from hz441.analysis.state_names import MAJOR
+    from hz441.features.pitch import pitch_classes
+
+    def key(tonic, n):                                # n beats of a major key's profile as pitch classes
+        p = np.roll(MAJOR, tonic) - MAJOR.min() * 0.9
+        return np.tile(p / p.sum(), (n, 1))
+
+    notes = np.zeros((3, 84))
+    notes[0, 12 + 7] = 1.0                            # G2
+    notes[1, [0, 40]] = [1.0, 3.0]                    # C1 and E4
+    pc = pitch_classes(notes)
+    assert pc[0, 7] == 1 and np.isclose(pc[1, 0], 0.25) and np.isclose(pc[1, 4], 0.75) and pc[2].sum() == 0
+    major, minor = profiles()
+    assert np.allclose(np.linalg.norm(major, axis=1), 1) and np.allclose(major.sum(axis=1), 0)
+    assert major[1].argmax() == 7                                     # place 1: G major
+    assert minor[0].argmax() == 9 and place_name(9) == "E♭ major / C minor"          # its relative minor: A
+    assert steps(0, 11) == 1 and steps(0, 6) == 6 and steps(3, 9) == 6
+    # Song 1: C major, G major (one step), F♯ major (a tritone from C); song 2: C major, a silent gap,
+    # C major; song 3: every pitch class alike (no key).
+    p = np.vstack([key(0, 48), key(7, 48), key(6, 48), key(0, 20), key(0, 4), key(0, 20),
+                   np.full((16, 12), 1 / 12)])
+    offsets = np.array([0, 144, 188, 204])
+    silent = np.zeros(len(p), bool)
+    silent[164:168] = True
+    places, clarity = key_track(p, offsets, silent)
+    assert places.dtype == np.int8 and clarity.dtype == np.float32
+    assert np.all(places[4:44] == 0) and np.all(places[52:92] == 1) and np.all(places[100:140] == 6)
+    mid = np.r_[8:40, 56:88, 104:136]                                 # away from the changes
+    assert clarity[mid].min() >= CLEAR and np.all(clarity[164:168] == 0) and np.all(clarity[188:] == 0)
+    h = holds(places, clarity, offsets, silent, cap=200)
+    assert 92 <= h[0] <= 100                          # C holds through G (one step) up to F♯
+    assert 44 <= h[50] <= 52 and h[143] == 1           # G holds to F♯; a song's last beat
+    assert h[144] == 20 and h[168] == 20               # silence and the song's end stop a hold
+    assert h[188] == 16                                # unclear beats never break one
+    assert holds(places, clarity, offsets, silent)[0] == 64      # capped
+
+
 def test_tonnetz_axes_summaries_and_old_spaces(project, tmp_path):
     from hz441.analysis.profiles import stat_columns
     from hz441.analysis.songmap import _standardise, perspective_matrix
@@ -682,6 +721,10 @@ def test_tonnetz_axes_summaries_and_old_spaces(project, tmp_path):
 
     emb = project.load_embedding("all")
     assert emb.tonnetz.shape == (emb.n_segments, 6) and emb.scalars.shape[1] == len(SCALARS)
+    pc = emb.pitch_classes.astype(np.float64)
+    assert pc.shape == (emb.n_segments, 12) and emb.pitch_classes.dtype == np.float16
+    sums = pc.sum(axis=1)
+    assert np.all((np.abs(sums - 1) < 0.01) | (sums == 0)) and (sums > 0).mean() > 0.5
     srcs = [AxisSource.of_tonnetz(0), AxisSource.of_tonnetz(1), AxisSource.time(True)]
     assert all(AxisSource.from_key(s.key()) == s for s in srcs) and srcs[0].short() == TONNETZ_AXES[0]
     cols = [values(s, None, emb) for s in srcs]
@@ -689,11 +732,12 @@ def test_tonnetz_axes_summaries_and_old_spaces(project, tmp_path):
     assert scales[0] == scales[1] and scales[0][0] == 0.0             # one scale, centred: circles stay round
     assert dict(tonnetz_ticks(0))[1.0] == "C" and dict(tonnetz_ticks(0))[-1.0] == "F♯"
     assert [t for _, t in axis_ticks(srcs[0], 0.4, 1.0)] == ["D B♭", "G F", "C"]
-    # A space fitted before M20 (no Tonnetz, one scalar fewer) loads with both read from the cache.
+    # A space fitted before M20 (no Tonnetz, one scalar fewer) and M26 (no pitch classes) loads with
+    # them read from the cache.
     path = project.space_dir() / "all.npz"
     with np.load(path, allow_pickle=False) as z:
         arrays = dict(z)
-    old = {k: v for k, v in arrays.items() if k != "tonnetz"}
+    old = {k: v for k, v in arrays.items() if k not in ("tonnetz", "pitch_classes")}
     old["scalars"] = arrays["scalars"][:, :-1]
     old["scalar_corr"] = arrays["scalar_corr"][:, :-1]
     np.savez(tmp_path / "old.npz", **old)
@@ -703,9 +747,11 @@ def test_tonnetz_axes_summaries_and_old_spaces(project, tmp_path):
         back = project.load_embedding("all")
         with np.load(path) as saved:                                  # saved back: read once only
             assert "tonnetz" in saved.files and saved["scalars"].shape[1] == len(SCALARS)
+            assert "pitch_classes" in saved.files
     finally:
         path.write_bytes(keep)
     assert np.allclose(back.tonnetz, emb.tonnetz) and np.allclose(back.scalars, emb.scalars)
+    assert np.array_equal(back.pitch_classes, emb.pitch_classes)
     assert back.scalar_corr.shape == emb.scalar_corr.shape
     assert np.allclose(back.scalar_corr[:, -1], emb.scalar_corr[:, -1], atol=1e-3)
     # Song summaries: harmonic change and the place on the circle of fifths; the Map's item keeps it round.

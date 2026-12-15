@@ -34,6 +34,7 @@ from .analysis.form import form_measures
 from .analysis.profiles import Profiles, ProfileStore
 from .analysis.structure import label_songs
 from .features.batch import extract_library
+from .features.pitch import pitch_classes as pitch_class_shares
 from .features.pitch import tonnetz as pitch_tonnetz
 from .features.store import FeatureStore
 from .library import ALL_MUSIC, Library, ScanResult, Selection, Track
@@ -483,19 +484,20 @@ class Project:
 
     def load_embedding(self, name: str = "all", sel: int = ALL_MUSIC) -> Embedding:
         """A saved space. Values it was fitted without (scalar measures added since, as harmonic change
-        in M20, the Tonnetz, the percussive block) are read from the feature cache and saved with the
+        in M20, the Tonnetz, the percussive block, the pitch classes) are read from the feature cache and saved with the
         space, once."""
         emb = Embedding.load(self.space_dir(sel) / f"{name}.npz")
         have = 0 if emb.scalars is None else emb.scalars.shape[1]
-        if have < len(SCALARS) or emb.tonnetz is None or emb.percussive is None:
+        if have < len(SCALARS) or emb.tonnetz is None or emb.percussive is None or emb.pitch_classes is None:
             missing = SCALARS[have:]
             groups = tuple({MEASURES[s].source for s in missing} | {"notes"} | set(PERCUSSIVE_GROUPS))
-            new, tonnetz, percussive = [], [], []
+            new, tonnetz, percussive, classes = [], [], [], []
             for t in emb.track_ids:
                 feats = self.store.load(int(t), groups)
                 if missing:
                     new.append(np.column_stack([measure_values(feats, s)[:, 0] for s in missing]))
                 tonnetz.append(pitch_tonnetz(feats["notes"]))
+                classes.append(pitch_class_shares(feats["notes"]).astype(np.float16))
                 if emb.percussive is None:
                     percussive.append(np.nan_to_num(percussive_block(feats)))
             if missing:
@@ -506,6 +508,8 @@ class Project:
                 emb.tonnetz = np.vstack(tonnetz).astype(np.float32)
             if emb.percussive is None:
                 emb.percussive = np.vstack(percussive).astype(np.float32)
+            if emb.pitch_classes is None:
+                emb.pitch_classes = np.vstack(classes)
             emb.save(self.space_dir(sel) / f"{name}.npz")   # once: the next load reads them from the space
         return emb
 

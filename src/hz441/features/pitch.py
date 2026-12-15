@@ -256,17 +256,23 @@ TONNETZ_BASIS = np.vstack([np.cos(_L * 7 * np.pi / 6), np.sin(_L * 7 * np.pi / 6
                            0.5 * np.cos(_L * 2 * np.pi / 3), 0.5 * np.sin(_L * 2 * np.pi / 3)]).T   # (12, 6)
 
 
-def tonnetz(notes: np.ndarray, level: float | None = None) -> np.ndarray:
-    """(n, 6) each row's pitch classes (its notes folded into one octave, as shares) on the circles of
-    fifths, minor thirds and major thirds (x, y each); 0 where there are no notes. A single pitch
-    class lies on each circle's rim; a chord or a scale lies inside, towards what its notes share."""
+def pitch_classes(notes: np.ndarray, level: float | None = None) -> np.ndarray:
+    """(n, 12) each row's notes folded into one octave, as shares of the row's notes (column 0 = C,
+    each row summing to 1); 0 where there are no notes."""
     n = np.maximum(np.asarray(notes, dtype=np.float64), 0.0)
     total, ok = _defined(n, level)
     classes = n.reshape(len(n), -1, 12).sum(axis=1) if len(n) else np.zeros((0, 12))
     classes = np.roll(classes, MIDI_LOW % 12, axis=1)        # column 0 = C
-    out = (classes / np.maximum(total, 1e-12)[:, None]) @ TONNETZ_BASIS
+    out = classes / np.maximum(total, 1e-12)[:, None]
     out[~ok] = 0.0
-    return out.astype(np.float32)
+    return out
+
+
+def tonnetz(notes: np.ndarray, level: float | None = None) -> np.ndarray:
+    """(n, 6) each row's pitch classes (its notes folded into one octave, as shares) on the circles of
+    fifths, minor thirds and major thirds (x, y each); 0 where there are no notes. A single pitch
+    class lies on each circle's rim; a chord or a scale lies inside, towards what its notes share."""
+    return (pitch_classes(notes, level) @ TONNETZ_BASIS).astype(np.float32)
 
 
 def harmonic_change(notes: np.ndarray, level: float | None = None, lag: int = 1) -> np.ndarray:

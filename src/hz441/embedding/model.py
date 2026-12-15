@@ -81,6 +81,7 @@ class Embedding:
     layouts: dict[str, np.ndarray] = field(default_factory=dict)  # name -> (N, 3) 3D layout (embedding.layouts)
     scalars: np.ndarray | None = None           # (N, len(SCALARS)) scalar measure values per segment
     tonnetz: np.ndarray | None = None           # (N, 6) pitch classes on the circles of fifths and thirds
+    pitch_classes: np.ndarray | None = None     # (N, 12) float16 shares of each pitch class (C first; 0: no notes)
     percussive: np.ndarray | None = None        # (N, 23) the percussive measures (`measures.percussive_block`)
     parts: np.ndarray | None = None             # (N,) int8 each beat's part letter in its song's form (A = 0;
                                                 # `analysis.structure.label_songs`)
@@ -145,7 +146,7 @@ class Embedding:
     # --- persistence ------------------------------------------------------------------
 
     _OPTIONAL = ("states", "state_centers", "state_confidence", "state_transitions", "scalars", "tonnetz",
-                 "percussive", "parts", "form")
+                 "pitch_classes", "percussive", "parts", "form")
 
     def scalar(self, name: str) -> np.ndarray:
         """Values (N,) of one scalar measure (loudness, brightness, ...) for every segment."""
@@ -264,7 +265,7 @@ def embed_tracks(model: EmbeddingModel, store: FeatureStore, track_ids: Sequence
                    | set(PERCUSSIVE_GROUPS))
     k = model.pca.n_components_
     coords, times, durations, silent, scalars, tonnetz, offsets, kept = [], [], [], [], [], [], [0], []
-    percussive = []
+    percussive, classes = [], []
     # Running sums for Pearson correlations between components (k) and scalars (S), non-silent rows.
     n, sx, sxx = 0, np.zeros(k), np.zeros(k)
     sy, syy, sxy = np.zeros(len(SCALARS)), np.zeros(len(SCALARS)), np.zeros((k, len(SCALARS)))
@@ -283,6 +284,7 @@ def embed_tracks(model: EmbeddingModel, store: FeatureStore, track_ids: Sequence
             values = np.nan_to_num(np.column_stack([measure_values(feats, s)[:, 0] for s in SCALARS]))
             scalars.append(values.astype(np.float32))
             tonnetz.append(pitch.tonnetz(feats["notes"]))
+            classes.append(pitch.pitch_classes(feats["notes"]).astype(np.float16))
             percussive.append(np.nan_to_num(percussive_block(feats)))
             a = c[~quiet].astype(np.float64)
             y = values[~quiet].astype(np.float64)
@@ -315,6 +317,7 @@ def embed_tracks(model: EmbeddingModel, store: FeatureStore, track_ids: Sequence
         settings={"silence_db": silence_db},
         scalars=np.vstack(scalars),
         tonnetz=np.vstack(tonnetz),
+        pitch_classes=np.vstack(classes),
         percussive=np.vstack(percussive),
     )
 
