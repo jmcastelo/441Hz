@@ -19,4 +19,4 @@ spin boxes, sliders, QSplitter, QTabWidget):
 
 ---
 
-← [M22 – A walk's timeline (done)](m22.md) · [Contents](index.md) · [Open, decided and scale notes](open.md) →
+← [M23 – Song form (planned)](m23.md) · [Contents](index.md) · [Open, decided and scale notes](open.md) →
