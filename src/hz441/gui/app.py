@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import sys
 
+import shiboken6
 from PySide6.QtCore import QSettings, Qt, QTimer
 from PySide6.QtGui import QKeySequence
 from PySide6.QtWidgets import (QApplication, QComboBox, QFileDialog, QFrame, QLabel, QMainWindow, QMessageBox,
@@ -44,6 +45,16 @@ from .spectrogram3d import SpectrogramSurface
 from .state import AppState
 from .style import install as install_style
 from .transport import Transport
+
+
+def _ask(dialog) -> int:
+    """Run a modal dialog and have it deleted once control is back in the event loop (its answers can
+    still be read until then). A dialog given the window as parent otherwise lives on, hidden, as the
+    window's child, and the ones left at exit were destroyed by PySide in no particular order: a crash."""
+    try:
+        return dialog.exec()
+    finally:
+        dialog.deleteLater()
 
 
 def _update_library(project: Project, progress) -> dict:
@@ -204,7 +215,7 @@ class MainWindow(QMainWindow):
 
     def _edit_sources(self, first_run: bool = False) -> None:
         dialog = SourcesDialog(self.project, first_run=first_run, parent=self)
-        accepted = dialog.exec()
+        accepted = _ask(dialog)
         if dialog.changed:
             self.project.refresh()
             self._refresh_summary()
@@ -232,7 +243,7 @@ class MainWindow(QMainWindow):
         self.jobs.submit("Retrying failed files", job, self._library_updated)
 
     def _show_failed(self) -> None:
-        FailedFilesDialog(self.project.library.errors(self.project.cfg.key), self).exec()
+        _ask(FailedFilesDialog(self.project.library.errors(self.project.cfg.key), self))
 
     # --- selections -------------------------------------------------------------------
 
@@ -328,7 +339,7 @@ class MainWindow(QMainWindow):
         delete = box.addButton("Delete selection", QMessageBox.ButtonRole.DestructiveRole)
         box.addButton(QMessageBox.StandardButton.Close)
         delete.setEnabled(not self.jobs.busy)
-        box.exec()
+        _ask(box)
         if box.clickedButton() is edit:
             self._edit_selection(sel)
         elif box.clickedButton() is delete and not self.jobs.busy:
@@ -337,7 +348,7 @@ class MainWindow(QMainWindow):
 
     def _new_selection(self, kind: str | None = None) -> None:
         dialog = SelectionDialog(self.project, shown=self.state.shown, kind=kind, parent=self)
-        if not dialog.exec():
+        if not _ask(dialog):
             return
         spec = dialog.result_spec()
         manual = spec["kind"] == "manual"
@@ -351,7 +362,7 @@ class MainWindow(QMainWindow):
         if current is None or current.builtin:
             return
         dialog = SelectionDialog(self.project, selection=current, parent=self)
-        if not dialog.exec():
+        if not _ask(dialog):
             return
         spec = dialog.result_spec()
         self.project.library.update_selection(current.id, name=spec["name"],
@@ -416,7 +427,7 @@ class MainWindow(QMainWindow):
         current = self.spaces.currentText() or "all"
         sel = self.state.sel
         dialog = FitDialog(self.project, self.jobs, name=current, sel=sel, parent=self)
-        if not dialog.exec():
+        if not _ask(dialog):
             return
         spec = dialog.spec()
         name, kind = spec.pop("name"), spec.pop("kind")
@@ -446,7 +457,7 @@ class MainWindow(QMainWindow):
         if not name:
             return
         dialog = LayoutsDialog(self.project, name, sel=sel, parent=self)
-        if not dialog.exec():
+        if not _ask(dialog):
             return
         spec = dialog.spec()
 
@@ -659,5 +670,9 @@ def run(data_dir=None, segmentation: str = "beats") -> None:
     window = MainWindow(Project(data_dir, FeatureConfig(segmentation=segmentation)))
     window.show()
     code = app.exec()
-    del window          # destroy the window while the QApplication still exists
+    # Destroy the window, and with it every widget, while the QApplication still exists. `del window`
+    # is not enough: reference cycles (slots that capture panels) keep its wrapper alive, and PySide's
+    # sweep at exit would then delete what Python owns in no particular order, which can crash.
+    shiboken6.delete(window)
+    del window
     sys.exit(code)

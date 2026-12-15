@@ -3084,14 +3084,19 @@ def test_data_folder_and_recipe_marker(tmp_path, monkeypatch):
 
 def test_selection_without_songs_can_be_deleted(project, tmp_path, monkeypatch):
     """A selection whose folder is gone has no spaces, so it never becomes current: choosing it offers
-    to delete it instead of only saying it has no songs."""
+    to delete it instead of only saying it has no songs. The dialogs used on the way are deleted
+    afterwards: kept as hidden children of the window, they were destroyed at exit by PySide in no
+    particular order, which crashed now and then."""
     import sys
 
+    import shiboken6
+
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
-    from PySide6.QtCore import QSettings
-    from PySide6.QtWidgets import QApplication, QMessageBox
+    from PySide6.QtCore import QEvent, QSettings
+    from PySide6.QtWidgets import QApplication, QDialog, QMessageBox
 
     from hz441.gui.app import MainWindow
+    from hz441.gui.dialogs import SelectionDialog
 
     app = QApplication.instance() or QApplication([])
     app.setOrganizationName("441hz-tests")
@@ -3108,11 +3113,18 @@ def test_selection_without_songs_can_be_deleted(project, tmp_path, monkeypatch):
         return 0
 
     monkeypatch.setattr(QMessageBox, "exec", click)
+    monkeypatch.setattr(SelectionDialog, "exec", lambda self: 0)       # cancelled
+    w._new_selection()
+    w._edit_selection(gone)
     w.sel_box.activated.emit(w.sel_box.findData(gone))
     app.processEvents()
     assert project.selection(gone) is None and w.sel_box.findData(gone) < 0
+    app.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+    assert not w.findChildren(QDialog)
     assert not errors, errors
     w.close()
+    shiboken6.delete(w)                                                  # as run() does at exit
+    assert not shiboken6.isValid(w)
 
 
 def test_controls_remembered_between_sessions(project):
