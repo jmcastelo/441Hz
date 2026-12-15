@@ -563,7 +563,7 @@ def test_context_space_fitted_and_refitted(project):
 
 def test_context_space_in_the_gui(project):
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
-    from PySide6.QtCore import QSettings
+    from PySide6.QtCore import QSettings, Qt
     from PySide6.QtWidgets import QApplication
 
     from hz441.analysis.timeline import SongContext, song_series
@@ -582,23 +582,32 @@ def test_context_space_in_the_gui(project):
     dialog = FitDialog(project, w.jobs, name="all context ±8", sel=1, parent=w)
     spec = dialog.spec()
     assert spec["kind"] == "context" and spec["source"] == "all" and spec["window"] == 8 and "measures" not in spec
-    assert dialog.form.isRowVisible(dialog.window) and not dialog.form.isRowVisible(dialog.measures_box)
+    assert not dialog.context_box.isHidden() and dialog.measures_box.isHidden() and dialog.silence.isHidden()
     dialog.window.setValue(4)
     assert dialog.spec()["name"] == "all context ±4"
     dialog.name.setCurrentText("passages")
     dialog.window.setValue(6)
     assert dialog.spec()["name"] == "passages"                    # a typed name stays
     dialog.kind.setCurrentIndex(0)
-    assert dialog.spec()["kind"] == "sound" and dialog.form.isRowVisible(dialog.measures_box)
+    assert dialog.spec()["kind"] == "sound" and not dialog.measures_box.isHidden()
+    assert dialog.context_box.isHidden()
     sound = FitDialog(project, w.jobs, name="all", sel=1, parent=w)
     assert sound.spec()["kind"] == "sound" and sound.spec()["measures"]
-    tabs = [sound.measure_tabs.tabText(i) for i in range(sound.measure_tabs.count())]   # a tab per kind
-    assert tabs == ["Spectrum and timbre (2/2)", "Pitch and harmony (6/6)", "Dynamics (8/8)", "Percussion (5/5)",
-                    "Modulation (3/3)"]
+    heads = [h.text() for h in sound.group_checks.values()]                       # a group per kind
+    assert heads == ["Spectrum and timbre 2/2", "Pitch and harmony 6/6", "Dynamics 8/8", "Percussion 5/5",
+                     "Modulation 3/3"]
     assert sound.total.text().startswith("24 measures, 257 numbers a beat")       # the columns of "all"
     sound.checks["mod_rate"].setChecked(False)
     sound.checks["modulation"].setChecked(False)
-    assert sound.measure_tabs.tabText(4) == "Modulation (1/3)"
+    modulation = sound.group_checks["Modulation"]
+    assert modulation.text() == "Modulation 1/3" and modulation.checkState() == Qt.CheckState.PartiallyChecked
+    assert sound.total.text().startswith("22 measures, 226 numbers a beat")
+    modulation.click()                                                            # partly ticked: all ticked
+    assert all(sound.checks[m].isChecked() for m in ("modulation", "mod_depth", "mod_rate"))
+    modulation.click()                                                            # all ticked: none
+    assert not any(sound.checks[m].isChecked() for m in ("modulation", "mod_depth", "mod_rate"))
+    assert modulation.checkState() == Qt.CheckState.Unchecked
+    sound.checks["mod_rate"].setChecked(True)
     assert sound.total.text().startswith("22 measures, 226 numbers a beat")
     # A standard space fitted with an older definition: out of date, and shown (and refitted) with the
     # definition as it is now; one fitted under a standard name with other measures keeps them.

@@ -8,9 +8,9 @@ from pathlib import Path
 from PySide6.QtCore import Qt
 from shiboken6 import isValid
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QDoubleSpinBox, QFileDialog,
-                               QFormLayout, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QListWidget,
+                               QFormLayout, QGridLayout, QGroupBox, QHBoxLayout, QLabel, QLineEdit, QListWidget,
                                QListWidgetItem, QMessageBox, QPushButton, QSpinBox, QStackedWidget,
-                               QTableWidget, QTableWidgetItem, QTabWidget, QVBoxLayout, QWidget)
+                               QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
 from .. import NAME
 from ..embedding.context import WINDOW, WINDOW_RANGE, context_name, fit_context, is_context
@@ -105,12 +105,13 @@ class LayoutChoice(QWidget):
         self.checks: dict[str, QCheckBox] = {}
         v = QVBoxLayout(self)
         v.setContentsMargins(0, 0, 0, 0)
+        row = QHBoxLayout()                      # the layouts and t-SNE's settings on one line
         for kind in LAYOUTS.values():
             cb = QCheckBox(kind.label)
             cb.setToolTip(kind.about.capitalize() + ".")
             cb.toggled.connect(self._update)
             self.checks[kind.name] = cb
-            v.addWidget(cb)
+            row.addWidget(cb)
         self.exaggeration = QDoubleSpinBox(minimum=TSNE_EXAGGERATION[0], maximum=TSNE_EXAGGERATION[1], value=1.0,
                                            decimals=1, singleStep=0.5)
         self.exaggeration.setToolTip("Pulls each segment's neighbours closer: above 1 clusters pack tighter and "
@@ -120,7 +121,7 @@ class LayoutChoice(QWidget):
                             "islands; above 1 they merge towards one crowded ball.\n"
                             "1 has a fast path: any other value takes about twice as long.")
         self.dof.valueChanged.connect(self._update)
-        row = QHBoxLayout()
+        row.addSpacing(12)
         row.addWidget(QLabel("t-SNE exaggeration"))
         row.addWidget(self.exaggeration)
         row.addWidget(QLabel("dof"))
@@ -129,6 +130,7 @@ class LayoutChoice(QWidget):
         v.addLayout(row)
         self.estimate = QLabel()
         self.estimate.setStyleSheet("color: gray;")
+        self.estimate.setWordWrap(True)
         v.addWidget(self.estimate)
         self._update()
 
@@ -218,8 +220,8 @@ class LayoutsDialog(QDialog):
                 "tsne_dof": self.choice.dof.value()}
 
 
-# The Fit dialog's tabs of measures, grouped by what they describe: (title, measures, how they weigh).
-MEASURE_TABS = (
+# The Fit dialog's groups of measures, by what they describe: (title, measures, how they weigh).
+MEASURE_GROUPS = (
     ("Spectrum and timbre", ("spectrum", "timbre"),
      "The spectrum's shape and the tone colour: each a block of its own."),
     ("Pitch and harmony", ("harmony", "harmonic_change", "pitch", "bass", "register", "pitch_spread"),
@@ -230,6 +232,16 @@ MEASURE_TABS = (
     ("Percussion", PERCUSSIVE, "The percussive part of the sound: one shared weight for the five."),
     ("Modulation", MODULATION, "How the sound flickers: one shared weight for the three."),
 )
+
+
+# Short names for the Fit dialog's grid of measures (the full name and its numbers in the tooltip).
+SHORT_NAMES = {"spectrum": "Spectral shape", "timbre": "Timbre", "harmony": "Harmony", "pitch": "Pitch",
+               "bass": "Bass", "register": "Register", "pitch_spread": "Pitch spread", "loudness": "Loudness",
+               "groove": "Groove", "perc_timbre": "Percussive timbre", "perc_loudness": "Percussive loudness",
+               "modulation": "Modulation", "mod_depth": "Depth", "mod_rate": "Rate"}
+# Where each group sits in the grid: (row, column); the two columns hold about as many lines.
+GROUP_PLACES = {"Pitch and harmony": (0, 0), "Dynamics": (1, 0), "Spectrum and timbre": (0, 1),
+                "Percussion": (1, 1), "Modulation": (2, 1)}
 
 
 def _gray(text: str) -> QLabel:
@@ -269,37 +281,51 @@ class FitDialog(QDialog):
                                "16 and more: each passage its own strand.")
         self._auto_name = ""
 
-        # The measures, a tab per kind (the tab's title counts those ticked), each with how many numbers
-        # it gives a beat; below, the total of the space.
+        # The measures, every one in sight: a group per kind, headed by a box that ticks or unticks the
+        # group and counts those ticked; above, the total of the space.
         self.checks: dict[str, QCheckBox] = {}
         self.widths = {m: measure_width(m, project.cfg) for m in MEASURES}
-        self.measure_tabs = QTabWidget()
-        self.measure_tabs.setDocumentMode(True)
-        self.measure_tabs.tabBar().setUsesScrollButtons(False)   # every tab in sight: the dialog widens to them
-        self._tabs: list[tuple[str, tuple[str, ...]]] = []
-        for title, names_, note in MEASURE_TABS:
-            page = QWidget()
-            grid = QGridLayout(page)
-            grid.addWidget(_gray("Numbers a beat"), 0, 1, alignment=Qt.AlignmentFlag.AlignRight)
-            for row, m in enumerate(names_, start=1):
-                cb = QCheckBox(MEASURES[m].label + (" (with harmony's weight)" if m == "harmonic_change" else ""))
+        self.group_checks: dict[str, QCheckBox] = {}
+        self._groups: list[tuple[str, tuple[str, ...]]] = []
+        self.total = _gray("")
+        self.measures_box = QGroupBox("Measures")
+        outer = QVBoxLayout(self.measures_box)
+        outer.addWidget(self.total)
+        groups = QGridLayout()
+        groups.setHorizontalSpacing(24)
+        groups.setVerticalSpacing(6)
+        outer.addLayout(groups)
+        columns: dict[int, QVBoxLayout] = {}
+        for title, names_, note in MEASURE_GROUPS:
+            head = QCheckBox(title)
+            head.setTristate(True)
+            head.setToolTip(f"Tick or untick all of {title.lower()}.\n{note}")
+            head.setStyleSheet("font-weight: bold;")
+            head.clicked.connect(lambda _c, names_=names_: self._tick_group(names_))
+            self.group_checks[title] = head
+            self._groups.append((title, names_))
+            grid = QGridLayout()
+            grid.setContentsMargins(18, 0, 0, 0)
+            grid.setVerticalSpacing(2)
+            per_column = (len(names_) + 1) // 2 if len(names_) > 2 else len(names_)
+            for i, m in enumerate(names_):
+                width = self.widths[m]
+                cb = QCheckBox(SHORT_NAMES.get(m, MEASURES[m].label) + (f" · {width}" if width > 1 else ""))
+                tip = f"{MEASURES[m].label}: {width} number{'s' if width != 1 else ''} a beat"
+                if m == "harmonic_change":
+                    tip += " (it shares harmony's weight)"
+                cb.setToolTip(tip)
                 cb.toggled.connect(lambda _on: self._count_ticked())
                 self.checks[m] = cb
-                grid.addWidget(cb, row, 0)
-                grid.addWidget(_gray(str(self.widths[m])), row, 1, alignment=Qt.AlignmentFlag.AlignRight)
-            grid.setRowStretch(len(names_) + 1, 1)
-            hint = _gray(note)
-            hint.setWordWrap(True)
-            grid.addWidget(hint, len(names_) + 2, 0, 1, 2)
-            grid.setColumnStretch(0, 1)
-            self.measure_tabs.addTab(page, title)
-            self._tabs.append((title, names_))
-        self.total = _gray("")
-        measures_box = QWidget()
-        mv = QVBoxLayout(measures_box)
-        mv.setContentsMargins(0, 0, 0, 0)
-        mv.addWidget(self.measure_tabs)
-        mv.addWidget(self.total)
+                grid.addWidget(cb, i % per_column, i // per_column)
+            row, col = GROUP_PLACES[title]
+            column = columns.setdefault(col, QVBoxLayout())
+            column.addWidget(head)
+            column.addLayout(grid)
+            column.addSpacing(6)
+        for col, column in sorted(columns.items()):
+            column.addStretch(1)
+            groups.addLayout(column, 0, col)
 
         self.components = QSpinBox(minimum=2, maximum=64, value=16)
         self.state_model = QComboBox()
@@ -329,29 +355,53 @@ class FitDialog(QDialog):
         self.silence.setToolTip("Segments quieter than this are treated as silence: left out of the "
                                 "fit, the states and passage search. Music typically sits around -20 dB.")
 
-        form = QFormLayout()
-        self.form = form
-        form.addRow("Space", self.name)
-        form.addRow("Kind", self.kind)
-        self.measures_box = measures_box
-        form.addRow("Measures", measures_box)
-        self._count_ticked()
-        form.addRow("States of", self.source)
-        form.addRow("Window", self.window)
-        form.addRow("Components", self.components)
-        form.addRow("State model", self.state_model)
-        form.addRow("Number of states", states_row)
-        form.addRow("Stay probability", self.p_stay)
-        form.addRow("3D layouts", self.layouts)
-        form.addRow("Silence below", self.silence)
+        # Space and kind on one line; a context space's source and window in place of the measures;
+        # the settings two to a line; the 3D layouts on one.
+        top = QHBoxLayout()
+        top.addWidget(QLabel("Space"))
+        top.addWidget(self.name, 1)
+        top.addSpacing(12)
+        top.addWidget(QLabel("Kind"))
+        top.addWidget(self.kind, 1)
+        self.context_box = QWidget()
+        ctx = QHBoxLayout(self.context_box)
+        ctx.setContentsMargins(0, 0, 0, 0)
+        ctx.addWidget(QLabel("States of"))
+        ctx.addWidget(self.source, 1)
+        ctx.addSpacing(12)
+        ctx.addWidget(QLabel("Window"))
+        ctx.addWidget(self.window)
+        ctx.addStretch(1)
+        self.settings = QGroupBox("Components and states")
+        grid = QGridLayout(self.settings)
+        grid.addWidget(QLabel("Components"), 0, 0)
+        grid.addWidget(self.components, 0, 1, alignment=Qt.AlignmentFlag.AlignLeft)
+        grid.addWidget(QLabel("States"), 0, 2)
+        grid.addLayout(states_row, 0, 3)
+        grid.addWidget(QLabel("State model"), 1, 0)
+        grid.addWidget(self.state_model, 1, 1)
+        grid.addWidget(QLabel("Stay probability"), 1, 2)
+        grid.addWidget(self.p_stay, 1, 3, alignment=Qt.AlignmentFlag.AlignLeft)
+        self.silence_label = QLabel("Silence below")
+        grid.addWidget(self.silence_label, 2, 0)
+        grid.addWidget(self.silence, 2, 1, alignment=Qt.AlignmentFlag.AlignLeft)
+        grid.setColumnStretch(3, 1)
+        grid.setHorizontalSpacing(10)
+        layouts_box = QGroupBox("3D layouts")
+        QVBoxLayout(layouts_box).addWidget(self.layouts)
 
         box = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
         box.button(QDialogButtonBox.StandardButton.Ok).setText("Fit")
         box.accepted.connect(self._accept)
         box.rejected.connect(self.reject)
         layout = QVBoxLayout(self)
-        layout.addLayout(form)
+        layout.addLayout(top)
+        layout.addWidget(self.context_box)
+        layout.addWidget(self.measures_box)
+        layout.addWidget(self.settings)
+        layout.addWidget(layouts_box)
         layout.addWidget(box)
+        self._count_ticked()
 
         self.name.currentTextChanged.connect(self._load)
         self.kind.currentIndexChanged.connect(self._kind_changed)
@@ -365,21 +415,32 @@ class FitDialog(QDialog):
         return self.kind.currentData() == "context"
 
     def _count_ticked(self) -> None:
-        """Each tab's title with how many of its measures are ticked, e.g. "Percussion (5/5)", and
-        the numbers a beat of the space."""
-        for i, (title, names_) in enumerate(self._tabs):
+        """Each group's box with how many of its measures are ticked, e.g. "Percussion 5/5" (ticked,
+        partly ticked or not), and the numbers a beat of the space."""
+        for title, names_ in self._groups:
             ticked = sum(self.checks[m].isChecked() for m in names_)
-            self.measure_tabs.setTabText(i, f"{title} ({ticked}/{len(names_)})")
+            head = self.group_checks[title]
+            head.setText(f"{title} {ticked}/{len(names_)}")
+            head.setCheckState(Qt.CheckState.Checked if ticked == len(names_) else
+                               Qt.CheckState.PartiallyChecked if ticked else Qt.CheckState.Unchecked)
         chosen = [m for m, cb in self.checks.items() if cb.isChecked()]
         self.total.setText(f"{len(chosen)} measures, {sum(self.widths[m] for m in chosen)} numbers a beat "
                            "(before the components condense them)")
 
+    def _tick_group(self, names_: tuple[str, ...]) -> None:
+        """A group's box clicked: tick all its measures, or untick them all if all were ticked."""
+        on = not all(self.checks[m].isChecked() for m in names_)
+        for m in names_:
+            self.checks[m].setChecked(on)
+        self._count_ticked()
+
     def _show_kind(self) -> None:
         context = self.is_context()
-        for widget in (self.measures_box, self.silence):
-            self.form.setRowVisible(widget, not context)
-        for widget in (self.source, self.window):
-            self.form.setRowVisible(widget, context)
+        self.measures_box.setVisible(not context)
+        self.silence.setVisible(not context)
+        self.silence_label.setVisible(not context)
+        self.context_box.setVisible(context)
+        self.adjustSize()
 
     def _kind_changed(self, _i: int) -> None:
         self._show_kind()
