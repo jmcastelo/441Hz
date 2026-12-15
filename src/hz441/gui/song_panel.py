@@ -17,6 +17,7 @@ from ..analysis.similarity import novelty, pool, section_boundaries, self_simila
 from .space_view import SILENT_RGBA, state_palette
 from .colorbar import attach, image_bar, set_levels
 from .plot_style import frame, limit
+from .persist import remember
 from .state import AppState
 
 MAX_SEGMENTS = 2000   # longer recordings are pooled before the self-similarity matrix
@@ -77,6 +78,7 @@ class SongPanel(QWidget):
         self.kernel = QDoubleSpinBox(prefix="Section scale: ", suffix=" s", minimum=2, maximum=60, value=10,
                                      decimals=0, singleStep=2)
         self.kernel.setToolTip("Width of the novelty kernel: how long a passage must be to count as a section")
+        remember(self.kernel, "song/section_scale")
         self.kernel.valueChanged.connect(lambda _v: self._analyse())
         self.info = QLabel()
         self.info.setStyleSheet("color: gray;")
@@ -142,6 +144,7 @@ class SongPanel(QWidget):
         splitter.addWidget(self.strips)
         splitter.setStretchFactor(0, 2)
         splitter.setStretchFactor(1, 5)
+        remember(splitter, "song/splitter")
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(4, 2, 4, 2)

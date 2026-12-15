@@ -26,6 +26,7 @@ from .plot_names import label_rows
 from .space_view import state_palette
 from .colorbar import attach, image_bar, set_levels
 from .plot_style import bare, frame
+from .persist import remember
 from .state import AppState
 
 BG = "#121216"
@@ -132,10 +133,12 @@ class StatesPanel(QWidget):
         self.songs = QComboBox()
         self.songs.addItem("Songs: checked and focused", "selected")
         self.songs.addItem("Songs: all", "all")
+        remember(self.songs, "states/songs")
         self.songs.currentIndexChanged.connect(lambda _i: self._show_usage())
         self.scope = QComboBox()
         self.scope.addItem("Transitions: whole selection", "library")
         self.scope.addItem("Transitions: focused song", "song")
+        remember(self.scope, "states/scope")
         self.scope.currentIndexChanged.connect(lambda _i: self._show_transitions())
         top = QHBoxLayout()
         top.addWidget(self.title, 1)
@@ -177,6 +180,7 @@ class StatesPanel(QWidget):
             splitter.addWidget(plot)
         splitter.setStretchFactor(0, 3)
         splitter.setStretchFactor(1, 2)
+        remember(splitter, "states/splitter")
 
         self.hint_text = ("Hover for details · click to hear (one excerpt after another; click again: "
                           "next, Space: stop): a cell of the left map = that state in that song; a state's "

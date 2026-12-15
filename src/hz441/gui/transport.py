@@ -7,6 +7,7 @@ from PySide6.QtGui import QAction
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QSlider, QStyle, QToolButton, QWidget
 
 from .player import Player
+from .persist import remember
 from .state import AppState
 
 
@@ -40,7 +41,8 @@ class Transport(QWidget):
         self.volume.setValue(80)
         self.volume.setFixedWidth(90)
         self.volume.setToolTip("Volume")
-        player.set_volume(0.8)
+        remember(self.volume, "volume")
+        player.set_volume(self.volume.value() / 100.0)
 
         self.layout_ = layout = QHBoxLayout(self)
         layout.setContentsMargins(6, 2, 6, 2)

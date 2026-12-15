@@ -32,6 +32,7 @@ from .flow_layout import wrap_row
 from .library_panel import song_tree
 from .picker import PickerCombo
 from .plot_style import frame, limit
+from .persist import remember
 from .state import AppState
 
 BG = "#121216"
@@ -123,6 +124,7 @@ class AcrossPanel(QTabWidget):
         self.addTab(self.passages, "Similar passages")
         self.addTab(self.compare, "Compare two songs")
         self.addTab(self.songs, "Similar songs")
+        remember(self, "across/tab")
         self.passages.compareRequested.connect(self._compare)
         self.songs.compareRequested.connect(self._compare)
 
@@ -158,6 +160,9 @@ class PassagesTab(QWidget):
         self.per_track = QSpinBox(prefix="Max ", suffix=" per song", minimum=1, maximum=20, value=2)
         self.same_song = QCheckBox("Same song too")
         self.same_song.setToolTip("Also list passages from the source song (at least 8 s away)")
+        remember(self.k, "across/passages_shown")
+        remember(self.per_track, "across/per_song")
+        remember(self.same_song, "across/same_song")
         for w in (self.k, self.per_track, self.same_song):
             (w.valueChanged if isinstance(w, QSpinBox) else w.toggled).connect(lambda *_: self.search())
         top = wrap_row(self.follow, self.here, self.k, self.per_track, self.same_song)
@@ -367,7 +372,9 @@ class CompareTab(QWidget):
         self.jump.setShortcut("J")
         self.jump.clicked.connect(self.jump_aligned)
         self.show_path = QCheckBox("Alignment path", checked=True)
+        remember(self.show_path, "across/alignment_path")
         self.show_path.toggled.connect(self.path.setVisible)
+        self.path.setVisible(self.show_path.isChecked())
         self.info = QLabel()
         self.info.setStyleSheet("color: gray;")
         self.info.setWordWrap(True)          # long verdicts wrap rather than widen the panel
@@ -591,6 +598,7 @@ class SongsTab(QWidget):
         self.caption = QLabel("Play or select a song")
         self.caption.setWordWrap(True)
         self.k = QSpinBox(prefix="Show ", minimum=3, maximum=200, value=20)
+        remember(self.k, "across/songs_shown")
         self.k.valueChanged.connect(lambda _v: self._update(force=True))
         top = QHBoxLayout()
         top.addWidget(self.caption, 1)

@@ -108,7 +108,7 @@ class MainWindow(QMainWindow):
         line.setFrameShadow(QFrame.Shadow.Sunken)
         body_layout.addWidget(self.docking.manager, 1)
         body_layout.addWidget(line)
-        transport = Transport(self.state, self.player)
+        self.transport = transport = Transport(self.state, self.player)
         transport.add_toggle(self.shadow.action)
         body_layout.addWidget(transport)
         self.setCentralWidget(body)

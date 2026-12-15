@@ -32,6 +32,7 @@ from ..embedding.layouts import ordered as ordered_layouts
 from .colorbar import ColorBar
 from .flow_layout import FlowLayout, pair
 from .labels3d import Label, LabelCanvas, image_with_labels, project
+from .persist import remember
 from .picker import PickerCombo, add_song_groups
 from .scene3d import orbit_controller, perspective_camera
 from .state import AppState
@@ -150,10 +151,12 @@ class SpaceView(QWidget):
         self.state_map.setToolTip("Draw the sound states as nodes (size = how much of the selection they cover, "
                                   "at the average position of their segments) linked to the states they "
                                   "most often move on to. Hover a node for a description; click to hear it.")
+        remember(self.state_map, f"views/{self.key}/state_map")
         self.state_map.toggled.connect(lambda _on: self._update_state_map())
         self.links = QSpinBox(prefix="Links: ", minimum=0, maximum=10, value=2)
         self.links.setToolTip("Draw each state's most frequent transitions to other states "
                               "(bright end = where it goes)")
+        remember(self.links, f"views/{self.key}/links")
         self.links.valueChanged.connect(lambda _v: self._update_state_map())
         row1.addWidget(self.state_map)
         row1.addWidget(self.links)
@@ -163,6 +166,7 @@ class SpaceView(QWidget):
         self.color_mode = QComboBox()
         for key, label in COLOR_MODES:
             self.color_mode.addItem(label, key)
+        remember(self.color_mode, f"views/{self.key}/colour")
         self.color_mode.currentIndexChanged.connect(self._on_colors_changed)
         row2.addWidget(pair("Colour:", self.color_mode))
         settings = self._settings()
@@ -192,21 +196,25 @@ class SpaceView(QWidget):
             row2.addWidget(w)
         self._show_line_options()
         self.cloud_check = QCheckBox("Cloud", checked=True)
+        remember(self.cloud_check, f"views/{self.key}/cloud")
         self.cloud_check.toggled.connect(self._rebuild_cloud)
         self.cloud_size = QSpinBox(suffix=" pts", minimum=1000, maximum=5_000_000, singleStep=10_000, value=30_000)
         self.cloud_size.setKeyboardTracking(False)
+        remember(self.cloud_size, f"views/{self.key}/cloud_size")
         self.cloud_size.valueChanged.connect(self._rebuild_cloud)
         self.cloud_from = PickerCombo()
         self.cloud_from.setToolTip("Which songs make up the cloud (and the similar-sound highlights): all, "
                                    "the checked ones, an artist or an album (type to search)")
-        self.cloud_from.currentIndexChanged.connect(self._rebuild_cloud)
+        self.cloud_from.currentIndexChanged.connect(self._on_cloud_from)
         self.hide_silence = QCheckBox("Hide silence", checked=True)
         self.hide_silence.setToolTip("Leave silent segments out of the trajectories")
+        remember(self.hide_silence, f"views/{self.key}/hide_silence")
         self.hide_silence.toggled.connect(self._rebuild)
         self.similar_check = QCheckBox("Similar sounds", checked=True)
         self.similar_check.setToolTip(f"While playing, light up the {SIMILAR} cloud points that sound most "
                                       "like the current moment (nearest in the full space, wherever they "
                                       "appear in this projection)")
+        remember(self.similar_check, f"views/{self.key}/similar")
         self.similar_check.toggled.connect(lambda _on: self._update_similar(force=True))
         self.passages_check = QCheckBox("Similar passages",
                                         checked=settings.value("passages", True) in (True, "true"))
@@ -215,6 +223,7 @@ class SpaceView(QWidget):
         self.passages_check.toggled.connect(self._on_passages_check)
         self.follow = QCheckBox("Follow playhead")
         self.follow.setToolTip("Keep the camera centred on the playhead while playing")
+        remember(self.follow, f"views/{self.key}/follow")
         self.walk_check = QCheckBox("Walk", checked=settings.value("walk", True) in (True, "true"))
         self.walk_check.setToolTip("Draw the walk (Walks panel) as it plays: each piece in its song's colour, "
                                    "a dot where it starts, thin links for its jumps; and the waypoints "
@@ -933,7 +942,7 @@ class SpaceView(QWidget):
         self._redraw()
 
     def _populate_cloud_from(self, emb) -> None:
-        current = self.cloud_from.currentData()
+        current = self.cloud_from.currentData() or self._settings().value("cloud_from")
         box = self.cloud_from
         box.blockSignals(True)
         box.clear()
@@ -943,6 +952,11 @@ class SpaceView(QWidget):
         i = box.findData(current) if current else -1
         box.setCurrentIndex(max(i, 0))
         box.blockSignals(False)
+
+    def _on_cloud_from(self, _index: int) -> None:
+        if self.cloud_from.currentData() is not None:
+            self._settings().setValue("cloud_from", self.cloud_from.currentData())
+        self._rebuild_cloud()
 
     def _cloud_tracks(self) -> list[int] | None:
         key = self.cloud_from.currentData()

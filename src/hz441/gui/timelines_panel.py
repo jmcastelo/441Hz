@@ -43,6 +43,7 @@ from .flow_layout import FlowLayout, pair
 from .plot_names import label_rows
 from .space_view import SILENT_RGBA, state_palette
 from .plot_style import frame, limit, numbered
+from .persist import remember
 from .state import AppState
 
 BG = "#121216"
@@ -164,6 +165,7 @@ class TimelinesPanel(QWidget):
         self.follow = QCheckBox("Follow playhead")
         self.window = QSpinBox(minimum=5, maximum=600, value=30, suffix=" s")
         self.window.setToolTip("Width of the time window that follows the playhead")
+        remember(self.window, "timelines/window")
         self.preset = QComboBox()
         self.preset.setToolTip("Track arrangements: built-in ones and your own (Save…)")
         save = QPushButton("Save…")
@@ -247,6 +249,7 @@ class TimelinesPanel(QWidget):
         splitter.setStretchFactor(0, 0)
         splitter.setStretchFactor(1, 1)
         splitter.setSizes([170, 800])
+        remember(splitter, "timelines/splitter")
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(4, 2, 4, 2)

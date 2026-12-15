@@ -3018,3 +3018,68 @@ def test_selection_without_songs_can_be_deleted(project, tmp_path, monkeypatch):
     assert project.selection(gone) is None and w.sel_box.findData(gone) < 0
     assert not errors, errors
     w.close()
+
+
+def test_controls_remembered_between_sessions(project):
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtCore import QSettings
+    from PySide6.QtWidgets import QApplication
+
+    from hz441.gui.app import MainWindow
+
+    app = QApplication.instance() or QApplication([])
+    app.setOrganizationName("441hz-tests")
+    QSettings().clear()
+
+    def open_window():
+        w = MainWindow(project)
+        for _ in range(10):
+            app.processEvents()
+        d = {k: w.docking.docks[k].widget() for k in ("view1", "timelines", "song", "states", "across", "audition")}
+        return w, d
+
+    w, d = open_window()
+    view, across = d["view1"], d["across"]
+    view.state_map.setChecked(True)
+    view.links.setValue(5)
+    view.color_mode.setCurrentIndex(view.color_mode.findData("time"))
+    view.cloud_check.setChecked(False)
+    view.cloud_size.setValue(50_000)
+    view.cloud_from.setCurrentIndex(view.cloud_from.findData("selected"))
+    view.hide_silence.setChecked(False)
+    view.similar_check.setChecked(False)
+    view.follow.setChecked(True)
+    d["timelines"].window.setValue(45)
+    d["song"].kernel.setValue(20)
+    d["states"].songs.setCurrentIndex(1)
+    d["states"].scope.setCurrentIndex(1)
+    across.setCurrentIndex(2)
+    across.passages.k.setValue(30)
+    across.passages.per_track.setValue(4)
+    across.passages.same_song.setChecked(True)
+    across.compare.show_path.setChecked(False)
+    across.songs.k.setValue(40)
+    d["audition"].mode.setCurrentIndex(d["audition"].mode.findData("sequence"))
+    d["audition"].seq.setValue(12)
+    d["audition"].match.setChecked(False)
+    w.transport.volume.setValue(55)
+    w.close()
+    del w, d, view, across
+
+    w, d = open_window()
+    view, across, audition = d["view1"], d["across"], d["audition"]
+    assert view.state_map.isChecked() and view.links.value() == 5
+    assert view.color_mode.currentData() == "time" and view._mode() == "time"
+    assert not view.cloud_check.isChecked() and view.cloud_size.value() == 50_000
+    assert view.cloud_from.currentData() == "selected"
+    assert not view.hide_silence.isChecked() and not view.similar_check.isChecked() and view.follow.isChecked()
+    assert d["timelines"].window.value() == 45 and d["song"].kernel.value() == 20
+    assert d["states"].songs.currentData() == "all" and d["states"].scope.currentData() == "song"
+    assert across.currentIndex() == 2 and across.passages.k.value() == 30 and across.passages.per_track.value() == 4
+    assert across.passages.same_song.isChecked() and across.songs.k.value() == 40
+    assert not across.compare.show_path.isChecked() and not across.compare.path.isVisible()
+    assert audition.mode.currentData() == "sequence" and audition.mixer.mode == "sequence"
+    assert audition.mixer.seq_seconds == 12 and not audition.mixer.match
+    assert w.transport.volume.value() == 55 and abs(w.player.volume - 0.55) < 1e-9
+    w.close()
+    QSettings().clear()

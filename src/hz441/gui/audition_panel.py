@@ -24,6 +24,7 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QDoubleSpinBox, QFrame, QHB
 
 from ..audition import MAX_DECKS, SR, Deck, DeckSpec, Mixer, beat_loop, decode_excerpt
 from .flow_layout import wrap_row
+from .persist import remember
 from .state import AppState
 
 FRAME_BYTES = 8                    # stereo float32
@@ -356,6 +357,8 @@ class AuditionPanel(QWidget):
         self.restart.clicked.connect(self._restart)
         self.seq.valueChanged.connect(self._on_seq)
         self.match.toggled.connect(self._on_match)
+        for w, key in ((self.mode, "mode"), (self.seq, "each"), (self.match, "match_loudness")):
+            remember(w, f"audition/{key}")     # after the handlers: restoring updates the mixer
         self.add_now.clicked.connect(self._add_playing)
         self.clear_button.clicked.connect(self.clear)
         self.loaded.connect(self._on_loaded)

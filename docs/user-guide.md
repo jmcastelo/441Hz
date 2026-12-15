@@ -128,7 +128,9 @@ The 3D surface is in none of them (it opens from Timelines), and extra maps stay
 | Songs map | Ctrl+8 | 3D view, Songs, Map, Audition | the rest |
 
 *Save current layout as…* keeps your own arrangements by name; they appear in the same menu, and
-*Delete saved layout* removes them. The arrangement in use when you quit is restored next time.
+*Delete saved layout* removes them. The arrangement in use when you quit is restored next time, and
+so is every panel's controls (each 3D view its own), the splitters' sizes and the volume. Not
+kept: the songs on the Audition decks, the Songs search and whether the shadow voice is on.
 **View → Panels** lists the first 3D view and the fixed panels; extra 3D views and maps are closed
 with their tab's cross (or a middle-click on the tab).
 
