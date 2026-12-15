@@ -43,6 +43,7 @@ view of whole songs.
   - [M22 – A walk's timeline (done)](m22.md)
   - [M23 – Song form (done)](m23.md)
   - [M24 – Modulation (done)](m24.md)
+  - [M25 – Song layouts: UMAP, densMAP, PaCMAP and t-SNE in the Map (planned)](m25.md)
 - [Remembered controls (done)](remembered-controls.md)
 - [Open, decided and scale notes](open.md)
   - [Open](open.md#open)
