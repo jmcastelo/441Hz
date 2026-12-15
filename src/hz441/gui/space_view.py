@@ -34,7 +34,7 @@ from .flow_layout import FlowLayout, pair
 from .labels3d import Label, LabelCanvas, image_with_labels, project
 from .persist import remember
 from .picker import PickerCombo, add_song_groups
-from .scene3d import orbit_controller, perspective_camera
+from .scene3d import Turning, perspective_camera
 from .state import AppState
 
 CLICK_SLOP = 4.0   # pixels the pointer may move between down and up and still count as a click
@@ -269,7 +269,7 @@ class SpaceView(QWidget):
         self.camera.local.position = HOME           # before the controller: it needs a non-zero distance
         self.camera.look_at((0, 0, 0))
         self.canvas.camera = self.camera            # the axis captions are painted by the canvas
-        self.controller = orbit_controller(self.camera, self.renderer, (0, 0, 0))
+        self.controller = Turning(self.camera, self.renderer, (0, 0, 0))
 
         self.axes = gfx.Group()
         self.tracks = gfx.Group()

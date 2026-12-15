@@ -81,7 +81,7 @@ States, form and novelty stay per beat.
 **Smoothing** averages over the given number of seconds (not the states or the form). **Follow playhead** keeps
 a window of the chosen width (default 30 s) centred on the playhead.
 
-**3D surface** opens the *3D surface* panel: the song as a landscape you can orbit, with the
+**3D surface** opens the *3D surface* panel: the song as a landscape you can turn around, with the
 playhead running across it. **Show** at the top of that panel picks what it is: *Spectrogram*,
 *Harmony*, *Timbre*, *Spectral shape*, *Pitch energy* or *Notes* (these two with the octaves'
 Cs named along their edge). It follows the song and the resolution of the timelines;

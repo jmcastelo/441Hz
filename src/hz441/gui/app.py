@@ -7,7 +7,7 @@ import sys
 
 import shiboken6
 from PySide6.QtCore import QSettings, Qt, QTimer
-from PySide6.QtGui import QKeySequence
+from PySide6.QtGui import QActionGroup, QKeySequence
 from PySide6.QtWidgets import (QApplication, QComboBox, QFileDialog, QFrame, QLabel, QMainWindow, QMessageBox,
                                QPushButton, QToolBar, QVBoxLayout, QWidget)
 
@@ -42,6 +42,7 @@ from .meters_panel import MetersPanel
 from .timelines_panel import TimelinesPanel
 from .space_view import SpaceView
 from .spectrogram3d import SpectrogramSurface
+from .scene3d import ROTATIONS, rotation, set_rotation
 from .state import AppState
 from .style import install as install_style
 from .transport import Transport
@@ -190,6 +191,20 @@ class MainWindow(QMainWindow):
         layouts.aboutToShow.connect(lambda: self.docking.fill_menu(layouts, self))
         view_menu.addSeparator()
         view_menu.addAction("Reset camera", lambda: self.active_view and self.active_view.home())
+        rotation_menu = view_menu.addMenu("3D &rotation")
+        rotation_menu.setToolTipsVisible(True)
+        group = QActionGroup(self)
+        self.rotation_actions = {}
+        for mode, label in ROTATIONS.items():
+            action = rotation_menu.addAction(label, lambda m=mode: set_rotation(m))
+            action.setCheckable(True)
+            action.setChecked(mode == rotation())
+            group.addAction(action)
+            self.rotation_actions[mode] = action
+        self.rotation_actions["trackball"].setToolTip("Left-drag turns the 3D scenes about the screen's axes, "
+                                                      "so they can be rolled over and seen from any side")
+        self.rotation_actions["orbit"].setToolTip("Left-drag turns the 3D scenes about the up axis and tilts "
+                                                  "them, short of the poles; Z stays up")
         view_menu.addAction("Save 3D view as image…", self._save_image, QKeySequence("Ctrl+Shift+S"))
         help_menu = self.menuBar().addMenu("&Help")
         help_menu.addAction("About", self._about)

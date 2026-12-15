@@ -20,10 +20,15 @@ their defaults.
 
 ## Moving around
 
-- **Left-drag**: orbit. **Right-drag**: pan. **Scroll**: zoom. **Middle button** (hold): quick
+- **Left-drag**: rotate. **Right-drag**: pan. **Scroll**: zoom. **Middle button** (hold): quick
   zoom towards the pointer. **Alt+scroll**: field of view. The same works in the Map's 3D layout
   and the 3D surface.
-- **View → Reset camera** returns to the starting view.
+- **View → 3D rotation** chooses how left-drag rotates, in every 3D scene at once (remembered):
+  - *Trackball* (the default) turns the scene about the screen's axes, so it rolls freely and can be
+    seen from any side, upside down included;
+  - *Orbit* turns it about the vertical axis and tilts it up to just short of straight above or
+    below, so Z stays up. Switching to *Orbit* levels the camera again.
+- **View → Reset camera** returns to the starting view, level.
 - **Hover** a point or a path: song, time, state, colour value, and its X, Y and Z values in their
   units (e.g. `X −14 dB · Y 1.8 kHz · Z E3`; components as plain numbers). **Click** it (without dragging):
   play from there. **Shift+click**: send that moment to the [Audition](audition.md#audition) decks.

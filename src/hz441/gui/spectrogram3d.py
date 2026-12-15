@@ -14,7 +14,7 @@ from PySide6.QtWidgets import QComboBox, QHBoxLayout, QLabel, QVBoxLayout, QWidg
 
 from .colorbar import ColorBar
 from .labels3d import Label, LabelCanvas
-from .scene3d import add_lights, orbit_controller, perspective_camera
+from .scene3d import Turning, add_lights, perspective_camera
 
 MAX_COLUMNS = 800   # time resolution of the mesh
 LENGTH, WIDTH, HEIGHT = 8.0, 3.0, 1.2   # world size of the surface: time, bands, level
@@ -48,7 +48,7 @@ class SpectrogramSurface(QWidget):
         self.camera.look_at((LENGTH / 2, WIDTH / 2, 0))
         add_lights(self.scene, self.camera)
         self.canvas.camera = self.camera            # the axis captions are painted by the canvas
-        self.controller = orbit_controller(self.camera, self.renderer, (LENGTH / 2, WIDTH / 2, 0))
+        self.controller = Turning(self.camera, self.renderer, (LENGTH / 2, WIDTH / 2, 0))
         self.mesh: gfx.Mesh | None = None
         self.playhead = gfx.Line(gfx.Geometry(positions=np.zeros((2, 3), np.float32)),
                                  gfx.LineMaterial(thickness=3, color="#ffffff", render_queue=3000))
@@ -115,7 +115,7 @@ class SpectrogramSurface(QWidget):
         self.mesh = gfx.Mesh(geometry, gfx.MeshPhongMaterial(color_mode="vertex", side="both", shininess=20,
                                                              specular="#262626"))
         self.scene.add(self.mesh)
-        self.caption.setText(f"{title} · drag to orbit, scroll to zoom")
+        self.caption.setText(f"{title} · drag to rotate, scroll to zoom")
         self.bar.set_scale(colormap, lo, hi, f"Colour and height: {measure}" if measure else "Colour and height")
         self.bar.setVisible(True)
         self.canvas.request_draw()

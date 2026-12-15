@@ -1,7 +1,7 @@
 """A pygfx 3D scene as a Qt widget, with what panels need around it (used by the Map panel).
 
-- On-demand canvas, renderer, perspective camera with Z up, orbit controller (`orbit_controller`,
-  also used by the 3D views and the 3D surface).
+- On-demand canvas, renderer, perspective camera with Z up, camera controls (`Turning`, also used by the 3D views and the 3D surface): left-drag rotates as a trackball (the
+  default) or orbits with Z up, one choice for all scenes (`rotation`, `set_rotation`, View menu).
 - Pointer events turned into Qt signals: `hovered(pick_info | None)`, `clicked(pick_info, modifiers)`
   (a press and release without moving), `doubleClicked(pick_info)`.
 - Ctrl+drag draws a rectangle on an overlay (the camera stays still) and emits `rectPicked(QRectF)`
@@ -13,9 +13,11 @@
 
 from __future__ import annotations
 
+import weakref
+
 import numpy as np
 import pygfx as gfx
-from PySide6.QtCore import QRectF, Signal
+from PySide6.QtCore import QRectF, QSettings, Signal
 from PySide6.QtWidgets import QVBoxLayout, QWidget
 
 from .labels3d import Label, LabelCanvas, image_with_labels
@@ -46,13 +48,80 @@ def perspective_camera(fov: float) -> gfx.PerspectiveCamera:
     return camera
 
 
-def orbit_controller(camera: gfx.Camera, renderer: gfx.Renderer, target) -> gfx.OrbitController:
-    """pygfx's orbit controller (left-drag orbit, right-drag pan, wheel zoom, Alt+wheel field of
-    view), with quick zoom towards the pointer on the middle button: pygfx puts it on the back
-    button only, which many mice lack."""
-    controller = gfx.OrbitController(camera, register_events=renderer, target=target)
+ROTATIONS = {"trackball": "&Trackball (turns freely)", "orbit": "&Orbit (Z stays up)"}
+ROTATION_KEY = "view/rotation3d"
+_turnings: "weakref.WeakSet[Turning]" = weakref.WeakSet()
+
+
+def rotation() -> str:
+    """How left-drag turns the 3D scenes: "trackball" (the default) or "orbit"."""
+    mode = QSettings().value(ROTATION_KEY, "trackball")
+    return mode if mode in ROTATIONS else "trackball"
+
+
+def set_rotation(mode: str) -> None:
+    """Remember `mode` and switch every open 3D scene to it."""
+    QSettings().setValue(ROTATION_KEY, mode)
+    for turning in list(_turnings):
+        turning.use(mode)
+
+
+def _controller(kind, camera: gfx.Camera, renderer: gfx.Renderer, target):
+    controller = kind(camera, register_events=renderer, target=target)
+    # Quick zoom towards the pointer on the middle button: pygfx puts it on the back button only,
+    # which many mice lack.
     controller.controls["mouse3"] = controller.controls["mouse4"]
     return controller
+
+
+class Turning:
+    """The camera controls of one 3D scene: right-drag pan, wheel zoom, Alt+wheel field of view,
+    middle-drag quick zoom, and left-drag rotation in one of two ways (`ROTATIONS`), switched for
+    all scenes at once by `set_rotation`:
+
+    - trackball: the drag turns the scene about the screen's axes, so it can be rolled over and
+      looked at from any side, upside down included;
+    - orbit: the drag turns it about the up axis and tilts it, short of the poles; Z stays up.
+
+    pygfx's two controllers both sit on the camera and only the chosen one is enabled. Switching
+    passes the target over; switching to orbit also levels the camera again (Z up)."""
+
+    def __init__(self, camera: gfx.Camera, renderer: gfx.Renderer, target):
+        self.camera = camera
+        self.renderer = renderer
+        self._all = {"trackball": _controller(gfx.TrackballController, camera, renderer, target),
+                     "orbit": _controller(gfx.OrbitController, camera, renderer, target)}
+        self.mode = ""
+        self.use(rotation())
+        _turnings.add(self)
+
+    @property
+    def active(self) -> gfx.OrbitController:
+        return self._all[self.mode]
+
+    @property
+    def target(self):
+        return self.active.target
+
+    @target.setter
+    def target(self, value) -> None:
+        for controller in self._all.values():
+            controller.target = value
+
+    def use(self, mode: str) -> None:
+        if mode == self.mode or mode not in self._all:
+            return
+        target = tuple(self.active.target) if self.mode else None
+        for name, controller in self._all.items():
+            controller.enabled = name == mode
+        self.mode = mode
+        if target is not None:
+            self.target = target
+            if mode == "orbit":
+                self.camera.look_at(target)          # roll left by the trackball goes
+                self.renderer.request_draw()
+
+
 CLICK_SLOP = 4          # pixels a press may move and still count as a click
 
 
@@ -73,7 +142,7 @@ class Scene3D(QWidget):
         self.camera.look_at((0, 0, 0))
         add_lights(self.scene, self.camera)
         self.canvas.camera = self.camera
-        self.controller = orbit_controller(self.camera, self.renderer, (0, 0, 0))
+        self.controller = Turning(self.camera, self.renderer, (0, 0, 0))
 
         # Overlay in screen pixels (origin bottom-left) for the picking rectangle.
         self.overlay = gfx.Scene()

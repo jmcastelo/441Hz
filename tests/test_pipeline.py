@@ -3323,6 +3323,55 @@ def test_controls_remembered_between_sessions(project):
     QSettings().clear()
 
 
+
+def test_3d_rotation_trackball_or_orbit(project):
+    """View → 3D rotation: trackball by default, orbit on demand, switched in every open 3D scene
+    at once and remembered; orbit keeps Z up and levels the camera when chosen."""
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    import pylinalg as la
+    import shiboken6
+    from PySide6.QtCore import QSettings
+    from PySide6.QtWidgets import QApplication
+
+    from hz441.gui.app import MainWindow
+    from hz441.gui.scene3d import rotation
+
+    app = QApplication.instance() or QApplication([])
+    app.setOrganizationName("441hz-tests")
+    QSettings().clear()
+    w = MainWindow(project)
+    for _ in range(10):
+        app.processEvents()
+    view = w.docking.docks["view1"].widget()
+    surface = w.docking.docks["surface"].widget()
+    turnings = [view.controller, surface.controller]
+    assert rotation() == "trackball" and w.rotation_actions["trackball"].isChecked()
+    assert all(t.mode == "trackball" and t.active.enabled and not t._all["orbit"].enabled for t in turnings)
+
+    def roll(camera):                        # height of the camera's right-hand direction
+        return abs(la.vec_transform_quat((1, 0, 0), camera.world.rotation)[2])
+
+    t = view.controller
+    t.target = (0.1, 0.2, 0.0)
+    for _ in range(3):
+        t.active.rotate((0.4, 0.3), (0, 0, 400, 300))
+    assert roll(view.camera) > 0.05          # the trackball rolls the scene over
+
+    w.rotation_actions["orbit"].trigger()
+    assert QSettings().value("view/rotation3d") == "orbit"
+    assert all(x.mode == "orbit" and x.active.enabled and not x._all["trackball"].enabled for x in turnings)
+    assert tuple(t.target) == (0.1, 0.2, 0.0) and roll(view.camera) < 1e-6   # levelled, same target
+    for _ in range(3):
+        t.active.rotate((0.4, 0.3), (0, 0, 400, 300))
+    assert roll(view.camera) < 1e-6          # orbiting keeps Z up
+    w.close(); shiboken6.delete(w); del w, view, surface, turnings, t
+
+    w = MainWindow(project)                  # remembered
+    assert w.rotation_actions["orbit"].isChecked()
+    assert w.docking.docks["view1"].widget().controller.mode == "orbit"
+    w.close(); shiboken6.delete(w); del w
+    QSettings().clear()
+
 def test_song_form_in_the_gui(project):
     """The Song panel's Form strip and the form measures, the Timelines' Form track, the Map's Form
     perspective and statistics, and sections as points (M23)."""
