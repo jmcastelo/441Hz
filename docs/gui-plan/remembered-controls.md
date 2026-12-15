@@ -19,4 +19,4 @@ spin boxes, sliders, QSplitter, QTabWidget):
 
 ---
 
-← [M26 – Walks that hold their key (done)](m26.md) · [Contents](index.md) · [Open, decided and scale notes](open.md) →
+← [M27 – Statistics: a selection of songs in numbers (planned)](m27.md) · [Contents](index.md) · [Open, decided and scale notes](open.md) →
