@@ -127,6 +127,7 @@ A few conventions are shared by all the pages.
     - [On the library](songs-as-points.md#on-the-library)
   - [Axes layout](songs-as-points.md#axes-layout)
   - [Nearest songs](songs-as-points.md#nearest-songs)
+  - [Point size](songs-as-points.md#point-size)
   - [Groups](songs-as-points.md#groups)
   - [Distance matrix](songs-as-points.md#distance-matrix)
   - [Sections as points](songs-as-points.md#sections-as-points)

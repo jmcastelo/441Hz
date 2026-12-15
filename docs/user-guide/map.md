@@ -133,7 +133,12 @@ An outline follows its most unusual songs: one odd song stretches its group's ou
 **Colour**: by **group**, **plain** (checked songs then take their colours from the Songs list),
 or by any **measure**, with a colour bar.
 
-Songs checked in the Songs list are drawn larger and the others dimmed; the focused song has a
+**Size**: the points' size. **Auto** (the default) sizes them by how crowded they look: smaller
+where they crowd (on UMAP, or with thousands of sections), larger as you zoom in or turn closer in
+3D, from 3 to 8 pixels (the tooltip gives the size now). A number fixes the size in pixels (1–16).
+Each Map panel remembers its own.
+
+Songs checked in the Songs list are drawn 3 pixels larger and the others dimmed; the focused song has a
 white ring and its name, the playing song a yellow triangle; **Names** shows the songs' names,
 as many as fit without overlapping (the checked songs' names first; zoom in or turn the view to
 see more).

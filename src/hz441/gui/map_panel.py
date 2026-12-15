@@ -35,6 +35,7 @@ import hashlib
 from collections import OrderedDict
 
 import numpy as np
+from scipy.spatial import cKDTree
 import pygfx as gfx
 import pyqtgraph as pg
 from PySide6.QtCore import QRectF, QSettings, Qt, QTimer, Signal
@@ -82,6 +83,9 @@ BACKGROUND_POINTS = 300     # more points than this: a neighbour layout is compu
 PCA_BACKGROUND = 2_000      # … and the PCA map's measures (milliseconds for a few hundred points)
 CACHE = 8                   # layouts kept in memory, keyed by their content
 SIDE_WIDTH = 230            # starting width of the side column (groups, nearest songs)
+POINT_SIZES = (3.0, 8.0)    # the automatic point size's range in pixels (8: the size before it adapted)
+SIZE_GAP = 0.6              # automatic size: this share of the median gap between neighbouring points
+CHECKED_EXTRA = 3.0         # checked songs drawn this much larger
 ARROWS_TIP = "Each statistic points to where songs high in it lie; the longer the arrow, the better the map shows it"
 
 
@@ -185,6 +189,18 @@ class _NameLayer(pg.GraphicsObject):
         painter.resetTransform()
         paint_labels(painter, prep, screen, device.width(), device.height())
         painter.restore()
+
+
+def auto_point_size(pixels: np.ndarray) -> float:
+    """Point diameter for points at `pixels` (n, 2) on screen: `SIZE_GAP` × the median distance from
+    each point to its nearest neighbour, within `POINT_SIZES`. It follows how crowded the points look,
+    not how many there are: UMAP packs the same songs about three times tighter than t-SNE, and
+    zooming in spreads them, so they grow."""
+    pixels = pixels[np.isfinite(pixels).all(axis=1)]
+    if len(pixels) < 2:
+        return POINT_SIZES[1]
+    gaps, _ = cKDTree(pixels).query(pixels, k=2)
+    return float(np.clip(SIZE_GAP * np.median(gaps[:, 1]), *POINT_SIZES))
 
 
 class MapPanel(QWidget):
@@ -330,6 +346,17 @@ class MapPanel(QWidget):
         self.color_box.setCurrentIndex(max(0, self.color_box.findData(s.value(f"{self.key}/colour", "group"))))
         self.color_box.currentIndexChanged.connect(self._on_color_mode)
         row.addWidget(pair("Colour:", self.color_box))
+        self.size_box = QSpinBox()
+        self.size_box.setRange(1, 16)
+        self.size_box.setSpecialValueText("Auto")       # the minimum, 1, stands for Auto
+        self.size_box.setSuffix(" px")
+        self.size_box.setValue(1)
+        remember(self.size_box, f"{self.key}/size")
+        self.size_box.valueChanged.connect(lambda _v: self._resize_points())
+        row.addWidget(pair("Size:", self.size_box))
+        self._auto_size = self._drawn_size = POINT_SIZES[1]
+        self._size_timer = QTimer(self, singleShot=True, interval=120)
+        self._size_timer.timeout.connect(self._resize_points)
 
         # --- plot ---
         self.view = _PickViewBox()
@@ -345,6 +372,8 @@ class MapPanel(QWidget):
         self.scatter.sigClicked.connect(self._on_click)
         self.plot.getViewBox().sigRangeChanged.connect(self._place_arrow_labels)
         self.plot.getViewBox().sigResized.connect(self._place_arrow_labels)
+        self.plot.getViewBox().sigRangeChanged.connect(lambda *_a: self._size_timer.start())
+        self.plot.getViewBox().sigResized.connect(lambda *_a: self._size_timer.start())
         self.ring = pg.ScatterPlotItem(size=17, symbol="o", brush=None, pen=pg.mkPen("#ffffff", width=2))
         self.playing = pg.ScatterPlotItem(size=13, symbol="t1", brush=None, pen=pg.mkPen("#ffd75e", width=2))
         self.whiskers = pg.ErrorBarItem(beam=0, pen=pg.mkPen(255, 255, 255, 40))
@@ -1047,6 +1076,70 @@ class MapPanel(QWidget):
             self.plot.removeItem(t)
         texts.clear()
 
+    # --- point size --------------------------------------------------------------------------
+
+    def _auto(self) -> bool:
+        return self.size_box.value() == self.size_box.minimum()
+
+    def _point_size(self, pixels: np.ndarray | None) -> float:
+        """The chosen size, or the automatic one from the points' places on screen (`auto_point_size`)."""
+        if not self._auto():
+            return float(self.size_box.value())
+        if pixels is not None:
+            self._auto_size = auto_point_size(pixels)
+        self.size_box.setToolTip(f"Size of the points. Auto (now {self._auto_size:.0f} px): smaller where they "
+                                 f"crowd, larger as you zoom in; checked songs {CHECKED_EXTRA:.0f} px larger")
+        return self._auto_size
+
+    def _sizes(self, base: float) -> np.ndarray:
+        big = getattr(self, "_big", np.zeros(len(self.ids), bool))
+        return np.where(big, base + CHECKED_EXTRA, base)
+
+    def _pixels2d(self) -> np.ndarray | None:
+        """Screen pixels of the 2D points inside the view (None before the view has a size)."""
+        if not self._auto():
+            return None
+        vb = self.plot.getViewBox()
+        (x0, x1), (y0, y1) = vb.viewRange()
+        w, h = vb.width(), vb.height()
+        if w < 10 or h < 10 or x1 <= x0 or y1 <= y0:
+            return None
+        pos = self.pos[np.isfinite(self.pos).all(axis=1)]
+        inside = (pos[:, 0] >= x0) & (pos[:, 0] <= x1) & (pos[:, 1] >= y0) & (pos[:, 1] <= y1)
+        pos = pos[inside]
+        return np.column_stack([(pos[:, 0] - x0) / (x1 - x0) * w, (pos[:, 1] - y0) / (y1 - y0) * h])
+
+    def _pixels3d(self, rows: np.ndarray) -> np.ndarray | None:
+        """Screen pixels of the 3D points in front of the camera and inside the canvas."""
+        if not self._auto():
+            return None
+        w, h = self.scene3d.canvas.get_logical_size()
+        if w < 10 or h < 10:
+            return None
+        px = self.scene3d.project(self.xyz[rows])
+        ok = np.isfinite(px).all(axis=1) & (px[:, 0] >= 0) & (px[:, 0] <= w) & (px[:, 1] >= 0) & (px[:, 1] <= h)
+        return px[ok]
+
+    def _resize_points(self) -> None:
+        """Sizes only (a chosen size, or the automatic one after a zoom, pan or resize)."""
+        if self.profiles is None or len(self.pos) != len(self.ids) or len(getattr(self, "_big", ())) != len(self.ids):
+            return
+        if self._dims() == 3:
+            pts = getattr(self, "points3d", None)
+            if self.scene3d is not None and pts is not None and pts.map_ids is self.ids:
+                base = self._point_size(self._pixels3d(pts.map_rows))
+                if abs(base - getattr(self, "_drawn_size3d", 0.0)) >= 0.25:
+                    self._style3d()
+            return
+        if self._dims() != 2:
+            return
+        base = self._point_size(self._pixels2d())
+        if abs(base - self._drawn_size) < 0.25:
+            return                                        # no visible change
+        self._drawn_size = base
+        ok = np.isfinite(self.pos).all(axis=1)
+        self.scatter.setSize(self._sizes(base)[ok])
+
     def _restyle(self, *_args) -> None:
         """Colours and sizes of the songs (colour mode, groups, checked songs) and what depends on them:
         outlines, names, the matrix strip, the 3D points."""
@@ -1056,26 +1149,29 @@ class MapPanel(QWidget):
         shown = set(self.state.shown)
         colors = self._point_colors()
         plain = self.color_box.currentData() == "plain"
-        brushes, sizes, pens = [], [], []
+        brushes, big, pens = [], [], []
         white = pg.mkPen("#ffffff", width=1.2)
         for row, t in enumerate(self.ids):
             t = int(t)
             c = QColor(colors[row])
             if t in shown:
                 brushes.append(pg.mkBrush(self.state.color(t) if plain else c))
-                sizes.append(11)
+                big.append(True)
                 pens.append(None if plain else white)
             else:
                 if shown:
                     c.setAlpha(70)
                 brushes.append(pg.mkBrush(c))
-                sizes.append(8)
+                big.append(False)
                 pens.append(None)
         idx = np.flatnonzero(ok)
         self._colors_now = (colors, shown, plain)
+        self._big = np.array(big, bool)
         if self._dims() == 2:
+            self._drawn_size = self._point_size(self._pixels2d())
+            sizes = self._sizes(self._drawn_size)
             self.scatter.setData(x=self.pos[ok, 0], y=self.pos[ok, 1], data=idx, brush=[brushes[i] for i in idx],
-                                 size=[sizes[i] for i in idx], pen=[pens[i] for i in idx])
+                                 size=sizes[idx], pen=[pens[i] for i in idx])
             self._draw_hulls()
         elif self._dims() == 3:
             self._style3d()
@@ -1422,6 +1518,7 @@ class MapPanel(QWidget):
         self.scene3d.clicked.connect(self._on_click3d)
         self.scene3d.doubleClicked.connect(self._on_double3d)
         self.scene3d.rectPicked.connect(self._on_rect3d)
+        self.scene3d.cameraMoved.connect(lambda: self._auto() and self._size_timer.start())
         self.stack.addWidget(self.scene3d)
         self._rows3d = np.zeros(0, int)
 
@@ -1557,8 +1654,10 @@ class MapPanel(QWidget):
             for r in np.flatnonzero(shown):
                 q = self.state.color(int(self.ids[r]))
                 rgba[r] = (q.redF(), q.greenF(), q.blueF(), 1.0)
-        sizes = np.where(shown, 12.0, 8.0).astype(np.float32)
         rows = pts.map_rows
+        base = self._point_size(self._pixels3d(rows))
+        self._drawn_size3d = base
+        sizes = np.where(shown, base + CHECKED_EXTRA + 1, base).astype(np.float32)
         pts.geometry.colors.data[:] = rgba[rows]
         pts.geometry.colors.update_full()
         pts.geometry.sizes.data[:] = sizes[rows]

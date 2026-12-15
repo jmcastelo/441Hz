@@ -423,6 +423,34 @@ The **nearest songs** to a song are those at the smallest Euclidean distance bet
 perspective vectors $`\tilde{\mathbf{x}}`$, with all ticked items and not only the axes shown:
 the map is a projection that may put far-apart songs side by side, the distance is not.
 
+## Point size
+
+The Map's points were 8 pixels across whatever their number. On the library that crowds them. In a
+map of 900 × 600 pixels, the median gap from each song to its nearest neighbour on screen is 9 pixels
+on the PCA map and on t-SNE, but 3.3 pixels on UMAP, which packs neighbours tightly. So 43 % of the
+songs touch a neighbour on PCA and t-SNE, and 85 % on UMAP. The 4 983 sections are 1–2 pixels apart
+in every layout, and 97–99 % of them touch.
+
+A size from the number of points, such as $`c\sqrt{A/n}`$ for a plot of area $`A`$, cannot tell UMAP's
+517 songs from t-SNE's: the same $`n`$, three times as crowded. **Auto** therefore sizes the points by
+the gaps themselves. With $`g_i`$ the distance in pixels from point $`i`$ to its nearest neighbour,
+among the points inside the view,
+
+```math
+s = \operatorname{clip}\bigl(0.6 \cdot \operatorname{median}_i\, g_i,\; 3,\; 8\bigr)\ \text{pixels},
+```
+
+found with a k-d tree (`scipy.spatial.cKDTree`; milliseconds for thousands of points). Points touch
+when their gap is below $`s`$, so with $`s = 0.6\,\tilde{g}`$ for the median gap $`\tilde{g}`$, well
+under half of them touch whenever the gaps are evenly spread. On the library, 23–24 % of the songs touch on PCA and t-SNE (5.3 pixels), and 44 % on UMAP (held at 3 pixels).
+Sections stay crowded at 3 pixels (73–96 %) until you zoom in. Because only the points in view
+count, zooming in widens the gaps and the points grow, up to 8 pixels. In 3D the gaps are measured
+between the projected points on screen, again after each turn or zoom. Checked songs are drawn
+3 pixels larger. The size is recomputed 120 ms after the view stops moving, and only redrawn when
+it changes by a quarter of a pixel or more.
+
+Code: `auto_point_size` in `gui/map_panel.py`. Shown: the Map's **Size** box, *Auto* or 1–16 pixels.
+
 ## Groups
 
 Artist, album and decade (from the year tag) are read from the tags; genre tags are split at `;`,

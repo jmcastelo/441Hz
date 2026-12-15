@@ -2,6 +2,7 @@
 
 - On-demand canvas, renderer, perspective camera with Z up, camera controls (`Turning`, also used by the 3D views and the 3D surface): left-drag rotates as a trackball (the
   default) or orbits with Z up, one choice for all scenes (`rotation`, `set_rotation`, View menu).
+- `cameraMoved` after a frame drawn from a new view (orbit, zoom, resize).
 - Pointer events turned into Qt signals: `hovered(pick_info | None)`, `clicked(pick_info, modifiers)`
   (a press and release without moving), `doubleClicked(pick_info)`.
 - Ctrl+drag draws a rectangle on an overlay (the camera stays still) and emits `rectPicked(QRectF)`
@@ -155,6 +156,7 @@ class Scene3D(QWidget):
     clicked = Signal(object, object)    # pick_info, modifiers (tuple of "Shift", "Control"…)
     doubleClicked = Signal(object)      # pick_info
     rectPicked = Signal(object)         # QRectF in canvas pixels (logical)
+    cameraMoved = Signal()              # the view changed since the last frame (emitted after drawing it)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -178,6 +180,7 @@ class Scene3D(QWidget):
         self.overlay.add(self.band)
 
         self._down: tuple[float, float] | None = None
+        self._last_view = None
         self._rect_from: tuple[float, float] | None = None
         self.canvas.request_draw(self._draw)
         self.renderer.add_event_handler(self._on_pointer, "pointer_down", "pointer_up", "pointer_move",
@@ -191,6 +194,10 @@ class Scene3D(QWidget):
     def _draw(self) -> None:
         self.renderer.render(self.scene, self.camera, flush=False)
         self.renderer.render(self.overlay, self.overlay_camera)
+        view = (np.asarray(self.camera.camera_matrix).tobytes(), tuple(self.canvas.get_logical_size()))
+        if view != self._last_view:
+            self._last_view = view
+            self.cameraMoved.emit()
 
     def request_draw(self) -> None:
         self.canvas.request_draw()

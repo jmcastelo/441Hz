@@ -3381,6 +3381,64 @@ def test_3d_rotation_trackball_or_orbit(project):
     w.close(); shiboken6.delete(w); del w
     QSettings().clear()
 
+
+def test_map_point_size(project):
+    """The Map's point size: Auto (0.6 × the median gap to the nearest point on screen, 3–8 px) or a size
+    chosen; checked songs larger; zooming in grows automatic points; remembered."""
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    import shiboken6
+    from PySide6.QtCore import QSettings
+    from PySide6.QtWidgets import QApplication
+
+    from hz441.gui.app import MainWindow
+    from hz441.gui.map_panel import POINT_SIZES, auto_point_size
+
+    grid = np.stack(np.meshgrid(np.arange(10.0), np.arange(10.0)), -1).reshape(-1, 2)
+    assert auto_point_size(grid * 10) == 6.0                          # gaps of 10 px → 6 px
+    assert auto_point_size(grid * 100) == POINT_SIZES[1]              # sparse: at most 8
+    assert auto_point_size(grid) == POINT_SIZES[0]                    # crowded: at least 3
+    assert auto_point_size(np.zeros((1, 2))) == POINT_SIZES[1]
+
+    app = QApplication.instance() or QApplication([])
+    app.setOrganizationName("441hz-tests")
+    QSettings().clear()
+    w = MainWindow(project)
+    w.resize(1400, 900)
+    w.show()
+    for _ in range(10):
+        app.processEvents()
+    w.state.load_embedding("all")
+    m = w.map_panel
+    m._refresh()
+    for _ in range(10):
+        app.processEvents()
+    assert m._auto() and m.size_box.text() == "Auto"
+    sizes = m.scatter.data["size"]
+    assert len(sizes) == len(m.ids) and POINT_SIZES[0] <= sizes.min() <= sizes.max() <= POINT_SIZES[1]
+
+    m.size_box.setValue(5)                                             # chosen
+    assert set(m.scatter.data["size"]) == {5.0}
+    w.state.set_shown([int(m.ids[0])])
+    app.processEvents()
+    assert sorted(set(m.scatter.data["size"])) == [5.0, 8.0]           # the checked song 3 px larger
+
+    m.size_box.setValue(1)                                             # Auto again
+    m._auto_size = m._drawn_size = 3.0
+    vb = m.plot.getViewBox()
+    (x0, x1), (y0, y1) = vb.viewRange()
+    cx, cy = m.pos[1]
+    vb.setRange(xRange=(cx - (x1 - x0) / 200, cx + (x1 - x0) / 200),
+                yRange=(cy - (y1 - y0) / 200, cy + (y1 - y0) / 200), padding=0)
+    m._resize_points()                                                 # what the zoom's timer calls
+    assert m._drawn_size == POINT_SIZES[1]                             # zoomed in: one point, full size
+    m.size_box.setValue(7)
+    w.close(); shiboken6.delete(w); del w, m, vb
+
+    w = MainWindow(project)
+    assert w.map_panel.size_box.value() == 7
+    w.close(); shiboken6.delete(w); del w
+    QSettings().clear()
+
 def test_song_form_in_the_gui(project):
     """The Song panel's Form strip and the form measures, the Timelines' Form track, the Map's Form
     perspective and statistics, and sections as points (M23)."""
