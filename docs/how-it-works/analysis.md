@@ -893,7 +893,7 @@ A weighted column then has variance $`w_j^2 = 1/n_b`$, so each block's columns t
 total variance
 
 ```math
-\sum_{j \in b} w_j^2 \operatorname{Var}(z_j) = n_b \cdot \frac{1}{n_b} = 1,
+\sum_{j \in b} w_j^2 \mathrm{Var}(z_j) = n_b \cdot \frac{1}{n_b} = 1,
 ```
 
 the same for every block, whatever its size. Each vector measure is a block of its own, except

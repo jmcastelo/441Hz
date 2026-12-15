@@ -140,7 +140,7 @@ compared between pairs. The reported **alignment cost** is instead the mean dist
 relative to the typical distance between the two songs, the median of the whole matrix:
 
 ```math
-\text{cost} = \frac{\frac{1}{L} \sum_{l=1}^{L} c_{i_l j_l}}{\operatorname{median}_{i,j} \, c_{ij}} .
+\text{cost} = \frac{\frac{1}{L} \sum_{l=1}^{L} c_{i_l j_l}}{\mathrm{median}_{i,j} \, c_{ij}} .
 ```
 
 Since the path is the cheapest one, the cost is below 1 even for unrelated songs: on the development
@@ -230,7 +230,7 @@ crossfade; loops and the excerpt's end fade over 4 ms against clicks. The sum pa
 limiter**, unchanged below 0.8 and bent smoothly towards 1 above:
 
 ```math
-y = \begin{cases} x & |x| \le 0.8, \\ \operatorname{sgn}(x)\Bigl(0.8 + 0.2 \tanh\dfrac{|x| - 0.8}{0.2}\Bigr) & |x| > 0.8, \end{cases}
+y = \begin{cases} x & |x| \le 0.8, \\ \mathrm{sgn}(x)\Bigl(0.8 + 0.2 \tanh\dfrac{|x| - 0.8}{0.2}\Bigr) & |x| > 0.8, \end{cases}
 ```
 
 so several decks mixed together never exceed full scale.

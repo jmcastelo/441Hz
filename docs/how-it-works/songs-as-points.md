@@ -113,7 +113,7 @@ column over the selection's songs, a neutral value that puts the song in the mid
 spread 1, and **capped** at ±4 spreads:
 
 ```math
-x'_{sj} = \operatorname{clip}\Bigl( \frac{x_{sj} - m_j}{\sigma_j},\; -4,\; 4 \Bigr),
+x'_{sj} = \mathrm{clip}\Bigl( \frac{x_{sj} - m_j}{\sigma_j},\; -4,\; 4 \Bigr),
 ```
 
 where $`m_j`$ and $`\sigma_j`$ are the column's mean and standard deviation over the songs $`s`$ (a
@@ -132,8 +132,8 @@ Pagès 1994; Abdi, Williams & Valentin 2013). Each block $`B`$ is divided by the
 total variance after the previous steps,
 
 ```math
-\tilde{\mathbf{x}}_{B} = \frac{\mathbf{x}'_{B}}{\sqrt{\sum_{j \in B} \operatorname{Var}(x'_j)}},
-\qquad \text{so that} \qquad \sum_{j \in B} \operatorname{Var}(\tilde x_j) = 1 .
+\tilde{\mathbf{x}}_{B} = \frac{\mathbf{x}'_{B}}{\sqrt{\sum_{j \in B} \mathrm{Var}(x'_j)}},
+\qquad \text{so that} \qquad \sum_{j \in B} \mathrm{Var}(\tilde x_j) = 1 .
 ```
 
 For a block of $`n`$ standardised columns this is the spaces' weight $`1/\sqrt{n}`$; dividing by
@@ -197,7 +197,7 @@ vectors (one row per song), centred column by column, the singular value decompo
 
 ```math
 \tilde X = U \Sigma V^{\top},
-\qquad \Sigma = \operatorname{diag}(s_1 \ge s_2 \ge \dots),
+\qquad \Sigma = \mathrm{diag}(s_1 \ge s_2 \ge \dots),
 ```
 
 gives the **axes**, the columns of $`V`$: orthogonal directions in the space of statistics, in
@@ -219,7 +219,7 @@ be computed are zero.
 To read the map, every column $`j`$ is correlated with every axis $`k`$ over the songs:
 
 ```math
-r_{jk} = \frac{\frac1n \sum_i \tilde x_{ij} \, y_{ik}}{\operatorname{sd}(\tilde x_j) \, \operatorname{sd}(y_k)},
+r_{jk} = \frac{\frac1n \sum_i \tilde x_{ij} \, y_{ik}}{\mathrm{sd}(\tilde x_j) \, \mathrm{sd}(y_k)},
 ```
 
 (both centred). The arrows of the **biplot** (Gabriel 1971) are those correlations: column $`j`$ is
@@ -324,13 +324,13 @@ layout and $`P`$ the PCA map ($`n \times m`$, $`m`$ = 2 or 3), both centred colu
 layout closest to the map,
 
 ```math
-(\hat R, \hat s) = \operatorname*{arg\,min}_{R^{\top} R = I,\; s > 0} \bigl\lVert s\, \tilde Y R - \tilde P \bigr\rVert_F^2 ,
+(\hat R, \hat s) = \arg\min_{R^{\top} R = I,\; s > 0} \bigl\lVert s\, \tilde Y R - \tilde P \bigr\rVert_F^2 ,
 ```
 
 come from the singular value decomposition $`\tilde Y^{\top} \tilde P = U \Sigma V^{\top}`$:
 
 ```math
-\hat R = U V^{\top}, \qquad \hat s = \frac{\operatorname{tr} \Sigma}{\lVert \tilde Y \rVert_F^2} ,
+\hat R = U V^{\top}, \qquad \hat s = \frac{\mathrm{tr}\, \Sigma}{\lVert \tilde Y \rVert_F^2} ,
 ```
 
 and the map shown is $`\hat s\, \tilde Y \hat R + \bar{\mathbf p}`$, with $`\bar{\mathbf p}`$ the
@@ -437,7 +437,7 @@ the gaps themselves. With $`g_i`$ the distance in pixels from point $`i`$ to its
 among the points inside the view,
 
 ```math
-s = \operatorname{clip}\bigl(0.6 \cdot \operatorname{median}_i\, g_i,\; 3,\; 8\bigr)\ \text{pixels},
+s = \mathrm{clip}\bigl(0.6 \cdot \mathrm{median}_i\, g_i,\; 3,\; 8\bigr)\ \text{pixels},
 ```
 
 found with a k-d tree (`scipy.spatial.cKDTree`; milliseconds for thousands of points). Points touch

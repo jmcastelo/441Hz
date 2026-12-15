@@ -68,7 +68,7 @@ Since each standardised column has variance 1, the weighted columns of block $`b
 variance
 
 ```math
-\sum_{j \in b} \operatorname{Var}(\tilde z_{j}) = \sum_{j \in b} w_j^2 \cdot 1 = n_b \cdot \frac{1}{n_b} = 1,
+\sum_{j \in b} \mathrm{Var}(\tilde z_{j}) = \sum_{j \in b} w_j^2 \cdot 1 = n_b \cdot \frac{1}{n_b} = 1,
 ```
 
 the same for every block. A space of $`B`$ blocks thus has total variance $`B`$. In *all* the
@@ -130,7 +130,7 @@ which are uncorrelated with one another. The **explained variance ratio** of a c
 share of the total variance of all the weighted columns, not only of the components kept:
 
 ```math
-r_k = \frac{\lambda_k}{\operatorname{tr} C} \approx \frac{\lambda_k}{B},
+r_k = \frac{\lambda_k}{\mathrm{tr}\, C} \approx \frac{\lambda_k}{B},
 ```
 
 since the total variance is (very nearly, the sample being the same for both steps) the number of
@@ -168,7 +168,7 @@ count. A new piece $`X_b`$ of $`n_b`$ rows, with mean $`\bar x_b`$, is merged by
 decomposition of the stacked matrix
 
 ```math
-\begin{bmatrix} \operatorname{diag}(s)\, V^{\mathsf T} \\ X_b - \bar x_b \\ \sqrt{\dfrac{n\, n_b}{n + n_b}}\; (\mu - \bar x_b) \end{bmatrix},
+\begin{bmatrix} \mathrm{diag}(s)\, V^{\mathsf T} \\ X_b - \bar x_b \\ \sqrt{\dfrac{n\, n_b}{n + n_b}}\; (\mu - \bar x_b) \end{bmatrix},
 ```
 
 where $`n`$ is the number of rows seen before and $`\mu`$ their mean. The first block summarises the
@@ -244,7 +244,7 @@ scalar measures $`s`$ (loudness in dB, brightness in octaves, and so on, in thei
 Pearson correlation over all non-silent segments of the selection (not only the fitting sample):
 
 ```math
-r_{ks} = \frac{\operatorname{cov}(y_k, s)}{\sigma_{y_k}\, \sigma_s}.
+r_{ks} = \frac{\mathrm{cov}(y_k, s)}{\sigma_{y_k}\, \sigma_s}.
 ```
 
 It is computed in the same pass that projects the segments, from running sums of $`y_k`$,
@@ -291,7 +291,7 @@ chosen by one of three rules (`display_scales`). All three are computed over the
 common scale**, and no centre is subtracted (the components are centred already):
 
 ```math
-c = 0, \qquad s = \max_{a \in \{X, Y, Z\}} \operatorname{sd}(y_a).
+c = 0, \qquad s = \max_{a \in \{X, Y, Z\}} \mathrm{sd}(y_a).
 ```
 
 The scale is the standard deviation of the most varied of the three. Dividing all three by the same
@@ -305,7 +305,7 @@ So Tonnetz axes are centred on 0 and share one scale, the root mean square of th
 them:
 
 ```math
-c = 0, \qquad s = \max_{a \,\in\, \text{Tonnetz axes shown}} \sqrt{\operatorname{mean}(t_a^2)}.
+c = 0, \qquad s = \max_{a \,\in\, \text{Tonnetz axes shown}} \sqrt{\mathrm{mean}(t_a^2)}.
 ```
 
 Their ticks name the pitch classes at each place: pitch class $`l`$ lies at
@@ -319,7 +319,7 @@ song, fifths 1 and fifths 2, so a song turns as it modulates).
 absolute deviation** (MAD), scaled to match a standard deviation:
 
 ```math
-c = \operatorname{med}(v), \qquad s = 1.4826 \cdot \operatorname{med}\bigl(|v - c|\bigr).
+c = \mathrm{med}(v), \qquad s = 1.4826 \cdot \mathrm{med}\bigl(|v - c|\bigr).
 ```
 
 The factor 1.4826 is $`1/\Phi^{-1}(3/4)`$: for normally distributed values, 1.4826 × MAD equals the
@@ -452,7 +452,7 @@ and adds to UMAP's objective a term that rewards their agreement, the correlatio
 logarithms over the segments:
 
 ```math
-\mathcal{L}_{\text{densMAP}} = \mathcal{L}_{\text{UMAP}} - \lambda \, \operatorname{Corr}\bigl(\log R_o, \log R_e\bigr).
+\mathcal{L}_{\text{densMAP}} = \mathcal{L}_{\text{UMAP}} - \lambda \, \mathrm{Corr}\bigl(\log R_o, \log R_e\bigr).
 ```
 
 A tight clump must then stay small and a diffuse one spread, and with the sizes the distances
@@ -543,7 +543,7 @@ placements are used:
 In formulas:
 
 ```math
-Y_i^{\text{mean}} = \frac{\sum_{m=1}^{8} Y_{n_m} / d_m}{\sum_{m=1}^{8} 1 / d_m}, \qquad Y_i^{\text{nearest}} = Y_{n_1} + \varepsilon_i, \quad \varepsilon_i \sim \mathcal N\bigl(0, \gamma^2 I_3\bigr), \quad \gamma = \tfrac14 \operatorname{med}_{s} \min_{s' \ne s} \lVert Y_s - Y_{s'} \rVert,
+Y_i^{\text{mean}} = \frac{\sum_{m=1}^{8} Y_{n_m} / d_m}{\sum_{m=1}^{8} 1 / d_m}, \qquad Y_i^{\text{nearest}} = Y_{n_1} + \varepsilon_i, \quad \varepsilon_i \sim \mathcal N\bigl(0, \gamma^2 I_3\bigr), \quad \gamma = \tfrac14 \mathrm{med}_{s} \min_{s' \ne s} \lVert Y_s - Y_{s'} \rVert,
 ```
 
 where the median runs over the sampled segments $`s`$, each with its distance to the nearest other
@@ -585,7 +585,7 @@ both, $`d^X_{ab}`$ and $`d^Y_{ab}`$ ($`\binom{2000}{2}`$, about 2 million pairs)
 Spearman rank correlation (Spearman 1904): the Pearson correlation of their ranks,
 
 ```math
-\rho = \operatorname{Corr}\bigl(\operatorname{rank}(d^X), \operatorname{rank}(d^Y)\bigr).
+\rho = \mathrm{Corr}\bigl(\mathrm{rank}(d^X), \mathrm{rank}(d^Y)\bigr).
 ```
 
 Ranks, not values, are compared, so a layout that stretches distances without reordering them is

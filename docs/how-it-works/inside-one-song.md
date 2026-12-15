@@ -109,7 +109,7 @@ song's median segment spacing $`\Delta`$ (the median gap between consecutive sta
 pooling):
 
 ```math
-k = \max\Bigl(4,\; 2 \Bigl\lfloor \tfrac12 \operatorname{round}(L / \Delta) \Bigr\rfloor\Bigr),
+k = \max\Bigl(4,\; 2 \Bigl\lfloor \tfrac12 \mathrm{round}(L / \Delta) \Bigr\rfloor\Bigr),
 ```
 
 that is, $`L / \Delta`$ rounded to an even number of segments, at least 4. The kernel thus spans
@@ -202,7 +202,7 @@ little between them:
 
 ```math
 \Delta_{i,i+1} = \Delta_{i+1,i} =
-\exp\!\Bigl( - \frac{\lVert \mathbf{x}_{i+1} - \mathbf{x}_i \rVert^2}{\operatorname{median}_j \lVert \mathbf{x}_{j+1} - \mathbf{x}_j \rVert^2} \Bigr),
+\exp\!\Bigl( - \frac{\lVert \mathbf{x}_{i+1} - \mathbf{x}_i \rVert^2}{\mathrm{median}_j \lVert \mathbf{x}_{j+1} - \mathbf{x}_j \rVert^2} \Bigr),
 ```
 
 and 0 for all other pairs. The two graphs are combined as $`A = \mu \tilde R + (1 - \mu) \Delta`$.
@@ -366,7 +366,7 @@ version.
 A few measures need care, because per beat they describe a whole segment. The **variation**
 measures (`*_var`) are a spread *within* a beat. Per frame they become a rolling standard deviation
 over a centred window of $`W`$ frames, the length of the song's median beat
-($`W = \max(2, \operatorname{round}(43 \times \text{beat seconds}))`$):
+($`W = \max(2, \mathrm{round}(43 \times \text{beat seconds}))`$):
 
 ```math
 \sigma_t = \sqrt{\overline{v^2}_t - \bigl(\overline{v}_t\bigr)^2},
@@ -514,7 +514,7 @@ Each kind of value is put on a scale that makes songs comparable:
   typical moment of the selection. (Per-frame values vary more than per-beat ones, so the extremes
   are reached more often.) The value in its unit is shown too.
 - The **spectrum** is the per-frame mel spectrum in dB, mapped linearly from −60 to +30 dB,
-  $`\operatorname{clip}\bigl((L + 60) / 90,\; 0,\; 1\bigr)`$, on a fixed absolute scale.
+  $`\mathrm{clip}\bigl((L + 60) / 90,\; 0,\; 1\bigr)`$, on a fixed absolute scale.
 - **Components** are standardised by the selection, $`(c_k - m_k) / s_k`$, with $`m_k`$ and
   $`s_k`$ the mean and standard deviation of component $`k`$ over its non-silent segments, and
   shown over ±3.
@@ -535,7 +535,7 @@ scale) give a long arrow.
 
 The **octave** modes read the per-frame **pitch energy**, mapped linearly from 36 dB below the
 song's loudest semitones (its 99.5th percentile, $`P_{\text{top}}`$) to them,
-$`\operatorname{clip}\bigl((P - P_{\text{top}} + 36) / 36,\; 0,\; 1\bigr)`$, or the **notes** through
+$`\mathrm{clip}\bigl((P - P_{\text{top}} + 36) / 36,\; 0,\; 1\bigr)`$, or the **notes** through
 a square root, $`\sqrt{n}`$ divided by the song's 99.5th percentile of $`\sqrt{n}`$ (the root shows
 quieter notes too). Both tops are song-wide (see *Excerpts*). The **register** is the per-frame
 Register measure; the **bass** is the lowest semitone at least 0.3 of the strongest (scaled) note,

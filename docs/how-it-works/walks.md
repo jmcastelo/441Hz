@@ -81,7 +81,7 @@ $`s + n_{\min} - 1 \le q \le s + n_{\max} - 1`$. Each cut gets its candidates an
 $`S_q(c)`$ (with the steering costs added, see [Steering](#steering)), and the walk takes the pair
 
 ```math
-(q^*, c^*) = \operatorname*{arg\,min}_{q,\; c} S_q(c),
+(q^*, c^*) = \arg\min_{q,\; c} S_q(c),
 ```
 
 then picks the jump after $`q^*`$ with variety (below). In development, cutting at the best junction
@@ -95,7 +95,7 @@ $`\beta_1, \beta_2, \dots`$, and once it has seen 8 windows (`THRESHOLD_WARMUP`)
 only if its best score is within the best share $`p`$ of them,
 
 ```math
-\min_{q,\,c} S_q(c) \;\le\; \tau = \operatorname{quantile}_p\bigl(\beta_1, \beta_2, \dots\bigr).
+\min_{q,\,c} S_q(c) \;\le\; \tau = \mathrm{quantile}_p\bigl(\beta_1, \beta_2, \dots\bigr).
 ```
 
 A window that does not pass lets the piece carry on into the next window (each of
@@ -147,7 +147,7 @@ per-beat loudness (dB), $`\ell_{\text{ref}}`$ the mean over the first 8 audible 
 starting beat (`REF_BEATS`), and $`\mathcal{A}`$ the audible beats of the piece, its gain is
 
 ```math
-g = \operatorname{clip}\Bigl( \ell_{\text{ref}} - \tfrac{1}{|\mathcal{A}|} \textstyle\sum_{i \in \mathcal{A}} \ell_i ,\; -12,\; +12 \Bigr) \ \mathrm{dB}.
+g = \mathrm{clip}\Bigl( \ell_{\text{ref}} - \tfrac{1}{|\mathcal{A}|} \textstyle\sum_{i \in \mathcal{A}} \ell_i ,\; -12,\; +12 \Bigr) \ \mathrm{dB}.
 ```
 
 **Tempo.** Beats play at their own lengths (*free*, the default, preferred by ear: stretching short
@@ -159,7 +159,7 @@ its length would not keep its feel; the ratio is therefore **folded** by factors
 $`[1/\sqrt{2}, \sqrt{2}]`$ (`fold`):
 
 ```math
-r_{\text{folded}} = r \cdot 2^{-k}, \qquad k = \operatorname{round}(\log_2 r),
+r_{\text{folded}} = r \cdot 2^{-k}, \qquad k = \mathrm{round}(\log_2 r),
 ```
 
 and the piece plays for $`r_{\text{folded}} L`$ seconds, unless $`|r_{\text{folded}} - 1| < 0.001`$.
@@ -214,14 +214,14 @@ raw percussive block. Each column of $`\mathbf{P}`$ is standardised on the audib
 ($`\boldsymbol{\mu}`$, $`\boldsymbol{\sigma}`$ the columns' means and standard deviations over the
 audible beats; a constant column is left unscaled), and the block is scaled so that its **total
 variance** (the sum of its columns' variances) is a share $`\gamma`$ of the coordinates' total
-variance. With $`V_X = \sum_j \operatorname{Var}(\mathbf{X}_{\cdot j})`$ and
-$`V_Z = \sum_j \operatorname{Var}(\mathbf{Z}_{\cdot j})`$, both over the audible beats,
+variance. With $`V_X = \sum_j \mathrm{Var}(\mathbf{X}_{\cdot j})`$ and
+$`V_Z = \sum_j \mathrm{Var}(\mathbf{Z}_{\cdot j})`$, both over the audible beats,
 
 ```math
 \tilde{\mathbf{X}} = \Bigl[\, \mathbf{X},\; \alpha \mathbf{Z} \,\Bigr], \qquad \alpha = \sqrt{\gamma\, \frac{V_X}{V_Z}} ,
 ```
 
-so that $`\operatorname{Var}(\alpha \mathbf{Z})`$ sums to $`\gamma V_X`$. The share $`\gamma`$ is
+so that $`\mathrm{Var}(\alpha \mathbf{Z})`$ sums to $`\gamma V_X`$. The share $`\gamma`$ is
 the **Groove** option, 25 % by default; at 0 (or for a space without the block) the coordinates
 are used alone. Since squared distances add over columns, at $`\gamma = 0.25`$ the groove makes up
 on average a fifth of the squared distance between two random beats ($`0.25 / 1.25`$).
@@ -279,17 +279,17 @@ taken to its nearest anchor beat, $`d_{\mathcal{A}}(\mathbf{y}) = \min_{i \in \m
 $`\sigma_{\mathcal{A}}`$ of $`d_{\mathcal{A}}`$ over 512 beats spread evenly over the space. Then
 
 ```math
-C_{\text{anc}}(c) = \tfrac{1}{2} \operatorname{clip}\Bigl( \frac{d_{\mathcal{A}}(\bar{\mathbf{y}}_c)}{\sigma_{\mathcal{A}}},\; 0,\; 2 \Bigr).
+C_{\text{anc}}(c) = \tfrac{1}{2} \mathrm{clip}\Bigl( \frac{d_{\mathcal{A}}(\bar{\mathbf{y}}_c)}{\sigma_{\mathcal{A}}},\; 0,\; 2 \Bigr).
 ```
 
 Closeness alone is not everything: some places are near the anchor but hard to come back from
 smoothly. The **tether** adds a cost for landing where the way back to the anchor is much worse
 than usual, read from the [map of joins](#the-map-of-joins) below: with $`R(r)`$ the best worst
 junction with which the anchor can be reached from region $`r`$ (`WalkMap.reach`), and
-$`\operatorname{median}(R)`$ its median over all regions,
+$`\mathrm{median}(R)`$ its median over all regions,
 
 ```math
-C_{\text{teth}}(c) = \operatorname{clip}\Bigl( \frac{R(r_c) - \operatorname{median}(R)}{0.5},\; 0,\; 1 \Bigr),
+C_{\text{teth}}(c) = \mathrm{clip}\Bigl( \frac{R(r_c) - \mathrm{median}(R)}{0.5},\; 0,\; 1 \Bigr),
 ```
 
 where $`r_c`$ is the candidate's region: a way back worse than usual by 0.5 (`TETHER_SPAN`) or more

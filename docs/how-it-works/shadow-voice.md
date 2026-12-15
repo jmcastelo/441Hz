@@ -67,7 +67,7 @@ in large collections.
 
 Every window of $`m`$ consecutive beats is summarised by a short vector, its **descriptor**: the
 means of the coordinates over up to four consecutive sub-windows. With $`Q = \min(m, 4)`$
-sub-windows, the boundaries are $`o_q = \operatorname{round}(q\,m/Q)`$ for $`q = 0, \dots, Q`$, and
+sub-windows, the boundaries are $`o_q = \mathrm{round}(q\,m/Q)`$ for $`q = 0, \dots, Q`$, and
 the descriptor of the window starting at segment $`r`$ is the concatenation
 
 ```math
@@ -144,7 +144,7 @@ From the start $`s`$ of each block, the cut $`c`$ goes where that is lowest with
 window,
 
 ```math
-c = \operatorname*{arg\,min}_{\,s + n_{\min} \;\le\; c \;\le\; \min(s + n_{\max},\; e - n_{\min})} \mathcal{Q}(c),
+c = \arg\min_{\,s + n_{\min} \;\le\; c \;\le\; \min(s + n_{\max},\; e - n_{\min})} \mathcal{Q}(c),
 ```
 
 where $`e`$ is the end of the run; the window's upper end keeps room for a last block of at least
@@ -254,7 +254,7 @@ loudness to the main block's (`ShadowMatcher._gain`). With $`\ell_i`$ the stored
 loudness (dB) of segment $`i`$, and $`\mathcal{A}`$ the audible beats of the block,
 
 ```math
-g = \operatorname{clip}\Bigl( \tfrac{1}{|\mathcal{A}|} \textstyle\sum_{i \in \mathcal{A}} \ell_i \;-\; \tfrac{1}{n} \sum_{k=0}^{n-1} \ell_{j+k},\; -24,\; +12 \Bigr) \ \mathrm{dB}.
+g = \mathrm{clip}\Bigl( \tfrac{1}{|\mathcal{A}|} \textstyle\sum_{i \in \mathcal{A}} \ell_i \;-\; \tfrac{1}{n} \sum_{k=0}^{n-1} \ell_{j+k},\; -24,\; +12 \Bigr) \ \mathrm{dB}.
 ```
 
 The limits keep a nearly silent passage from being raised into noise. Since every piece is matched
@@ -285,7 +285,7 @@ and passes the **soft limiter**: below a knee $`\kappa = 0.8`$ the signal is unc
 a sample $`x`$ becomes
 
 ```math
-\operatorname{sign}(x) \Bigl( \kappa + (1 - \kappa) \tanh \frac{|x| - \kappa}{1 - \kappa} \Bigr),
+\mathrm{sign}(x) \Bigl( \kappa + (1 - \kappa) \tanh \frac{|x| - \kappa}{1 - \kappa} \Bigr),
 ```
 
 which never exceeds 1. The two outputs are not sample-locked: whenever the shadow's clock (less the
