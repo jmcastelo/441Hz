@@ -7,10 +7,17 @@ nothing). Below, side by side (the divider remembered):
 - **the song table**: a row per song, a column per statistic (`analysis.song_stats.STATS`, each
   header's tooltip says how it is computed), sortable; clicking a row focuses the song,
   double-clicking plays it; right-click to check the songs, copy them or export the table as CSV;
-- **a view**, chosen by the buttons above it: *Distribution*, a histogram of the chosen statistic
-  (or the column clicked in the table) over the selection, the comparison's in grey behind it (when
-  the selection is not all of it), the selection's median and 10th–90th percentiles marked and the
-  focused song as a line.
+- **a view**, chosen by the buttons above it (`VIEW_TIPS` says what each shows):
+  - *Distribution*: a histogram of the chosen statistic (or the column clicked in the table) over
+    the selection, the comparison's in grey behind it (when the selection is not all of it), the
+    selection's median and 10th–90th percentiles marked and the focused song as a line;
+  - *Groups*: the chosen statistic by artist, album, genre, decade or selection (the Map's
+    groupings), a box per group of `MIN_GROUP` songs or more, highest median first;
+  - *Keys*: the home keys round the circle of fifths, a bar per place split by major lean, the
+    comparison as an outline, the focused song's home marked;
+  - *Sections*: every section pooled, its offset from its song's home and its length in beats;
+  - *Profile*: each statistic's median and 10th–90th percentiles as percentiles among the
+    comparison's songs, most unusual first, as many as fit.
 
 The statistics of a space are computed once (about 2 s for 500 songs; in the background above
 `DIRECT` songs) and kept for the last few spaces; the panel computes only while visible.
@@ -26,13 +33,15 @@ from pathlib import Path
 import numpy as np
 import pyqtgraph as pg
 from PySide6.QtCore import QAbstractTableModel, QModelIndex, QSettings, QSortFilterProxyModel, Qt
-from PySide6.QtGui import QColor, QGuiApplication
+from PySide6.QtCore import QPointF
+from PySide6.QtGui import QBrush, QColor, QGuiApplication, QPen, QPolygonF
 from PySide6.QtWidgets import (QAbstractItemView, QButtonGroup, QComboBox, QFileDialog, QHBoxLayout, QHeaderView,
-                               QLabel, QMenu, QSplitter, QStackedWidget, QTableView, QToolButton, QVBoxLayout,
+                               QGraphicsPolygonItem, QLabel, QMenu, QSplitter, QStackedWidget, QTableView, QToolButton, QVBoxLayout,
                                QWidget)
 
-from ..analysis.keys import RELATIVES, TONICS, place_name
-from ..analysis.song_stats import BY_KEY, KEYS, STATS, SongStats, song_stats
+from ..analysis.keys import PLACES, RELATIVES, TONICS, place_name
+from ..analysis.song_stats import BY_KEY, KEYS, STATS, SongStats, pooled_sections, profile, song_stats
+from ..analysis.songmap import GROUPINGS, MISSING, group_songs
 from . import plot_style
 from .persist import remember, restore_combo
 from .space_pool import SpacePool
@@ -43,8 +52,27 @@ MAX_SUMMARIES = 100     # more missing song summaries (for the bass) than this: 
 CACHE = 4               # spaces whose statistics are kept
 BINS = 30               # most histogram bins (2√n for n songs; whole numbers one bin each, up to this many)
 FIXED = ("Artist", "Title", "Home key")
-VIEWS = ("Distribution",)
+VIEWS = ("Distribution", "Groups", "Keys", "Sections", "Profile")
+VIEW_TIPS = {
+    "Distribution": "How the chosen statistic spreads over these songs: a histogram, the comparison in grey "
+                    "behind, the median dashed, the 10th–90th percentiles shaded, the focused song in yellow",
+    "Groups": "The chosen statistic by artist, album, genre, decade or selection: a box per group of 3 songs "
+              "or more (the line spans the 10th–90th percentiles, the box the 25th–75th, the tick the median), "
+              "highest first",
+    "Keys": "The songs' home keys round the circle of fifths: a bar per place (a major key with its relative "
+            "minor), blue for songs that lean major, orange for minor; the comparison as a grey outline, the "
+            "focused song's home in yellow",
+    "Sections": "Every section of these songs, pooled: how far its key lies from its song's home (steps round "
+                "the circle of fifths) and how long it is in beats (multiples of 4 darker)",
+    "Profile": "What sets these songs apart: each statistic's median (dot) and 10th–90th percentiles (line) "
+               "placed among the comparison's songs (0–100th percentile; grey: its own 10th–90th), most "
+               "unusual first",
+}
+SECTION_CAP = 96        # longer sections share the last bar of the lengths
+GROUPS_SHOWN = 30       # the largest groups drawn in the Groups view
+MIN_GROUP = 3           # songs a group needs to be drawn
 SELECTION_BRUSH = QColor(91, 155, 213, 200)
+MINOR_BRUSH = QColor(237, 125, 49, 200)
 REFERENCE_BRUSH = QColor(160, 160, 160, 90)
 FOCUS_PEN = pg.mkPen("#ffd75e", width=2)
 WHOLE = ("places", "sections")   # statistics that are whole numbers
@@ -136,6 +164,7 @@ class StatsPanel(QWidget):
         self._cache: dict[tuple, SongStats] = {}
         self._pending: set[tuple] = set()
         self.stats: SongStats | None = None
+        self._emb = None
         self._dirty = True
 
         self.pool = SpacePool(state, "stats", "the statistics", self)
@@ -178,32 +207,53 @@ class StatsPanel(QWidget):
         bar = QHBoxLayout()
         for i, name in enumerate(VIEWS):
             b = QToolButton(text=name, checkable=True, autoRaise=True)
+            b.setToolTip(VIEW_TIPS[name])
             self.view_buttons.addButton(b, i)
             bar.addWidget(b)
         bar.addStretch(1)
+        self.grouping = QComboBox()
+        for key, label in GROUPINGS.items():
+            self.grouping.addItem(label, key)
+        self.grouping.setToolTip("How the Groups view groups the songs")
+        remember(self.grouping, "stats/grouping")
+        self.grouping_label = QLabel("By:")
+        bar.addWidget(self.grouping_label)
+        bar.addWidget(self.grouping)
         self.statistic = QComboBox()
         for s in STATS:
             self.statistic.addItem(s.label if s.label == s.group else f"{s.group}: {s.label}", s.key)
         self.statistic.setToolTip("The statistic the view shows (or click a column of the table)")
         remember(self.statistic, "stats/statistic")
-        bar.addWidget(QLabel("Statistic:"))
+        self.statistic_label = QLabel("Statistic:")
+        bar.addWidget(self.statistic_label)
         bar.addWidget(self.statistic)
 
-        self.dist = pg.PlotWidget()
-        plot_style.frame(self.dist)
-        self.dist.setMouseEnabled(x=False, y=False)
-        self.dist.hideButtons()
-        self.dist.setLabel("left", "% of songs")
-        self.dist.getPlotItem().getAxis("left").enableAutoSIPrefix(False)
-        self.dist_text = QLabel()
-        self.dist_text.setWordWrap(True)
-        dist_page = QWidget()
-        dl = QVBoxLayout(dist_page)
-        dl.setContentsMargins(0, 0, 0, 0)
-        dl.addWidget(self.dist_text)
-        dl.addWidget(self.dist, 1)
         self.stack = QStackedWidget()
-        self.stack.addWidget(dist_page)
+        self.texts: list[QLabel] = []
+        self.dist = self._page()
+        self.dist.setLabel("left", "% of songs")
+        self.groups_plot = self._page()
+        self.keys_plot = self._page()
+        self.keys_plot.setAspectLocked(True)
+        for side in ("left", "bottom", "top", "right"):
+            self.keys_plot.hideAxis(side)
+        self.sections_plots = pg.GraphicsLayoutWidget()
+        self.offsets_plot = self.sections_plots.addPlot()
+        self.lengths_plot = self.sections_plots.addPlot()
+        for plot, x in ((self.offsets_plot, "steps from home round the circle of fifths"),
+                        (self.lengths_plot, "section length (beats)")):
+            plot_style.frame(plot)
+            plot.setMouseEnabled(x=False, y=False)
+            plot.hideButtons()
+            plot.setLabel("left", "% of sections")
+            plot.getAxis("left").enableAutoSIPrefix(False)
+            plot.setLabel("bottom", x)
+        self.offsets_plot.getAxis("bottom").setTicks([[(k, f"{k:+d}" if k else "home") for k in range(-6, 6)]])
+        self._page(self.sections_plots)
+        self.profile_plot = self._page()
+        self.profile_plot.setLabel("bottom", "percentile among the comparison's songs")
+        self.dist_text, self.groups_text, self.keys_text, self.sections_text, self.profile_text = self.texts
+        self._pooled: dict[tuple, tuple[np.ndarray, np.ndarray]] = {}
         right = QWidget()
         rl = QVBoxLayout(right)
         rl.setContentsMargins(0, 0, 0, 0)
@@ -230,7 +280,9 @@ class StatsPanel(QWidget):
 
         view = QSettings().value("stats/view", VIEWS[0])
         self.view_buttons.button(VIEWS.index(view) if view in VIEWS else 0).setChecked(True)
+        self._show_controls()
         self.view_buttons.idClicked.connect(self._on_view)
+        self.grouping.currentIndexChanged.connect(self._draw)
         self.pool.changed.connect(self._invalidate)
         self.compare.currentIndexChanged.connect(self._draw)
         self.statistic.currentIndexChanged.connect(self._draw)
@@ -295,6 +347,7 @@ class StatsPanel(QWidget):
 
     def _show(self, stats: SongStats) -> None:
         self.stats = stats
+        self._emb = self.pool.embedding()
         ids = self.pool.pool_ids()
         rows = np.arange(len(stats)) if ids is None else stats.rows_of(ids)
         tracks = self.state.project.tracks()
@@ -407,29 +460,77 @@ class StatsPanel(QWidget):
 
     # --- views -------------------------------------------------------------------------------
 
+    def _page(self, widget=None) -> pg.PlotWidget:
+        """A view's page in the stack: a line of text above a plot (a new PlotWidget unless given)."""
+        plot = widget
+        if plot is None:
+            plot = pg.PlotWidget()
+            plot_style.frame(plot)
+            plot.setMouseEnabled(x=False, y=False)
+            plot.hideButtons()
+            plot.getPlotItem().getAxis("left").enableAutoSIPrefix(False)
+        text = QLabel()
+        text.setWordWrap(True)
+        page = QWidget()
+        pl = QVBoxLayout(page)
+        pl.setContentsMargins(0, 0, 0, 0)
+        pl.addWidget(text)
+        pl.addWidget(plot, 1)
+        self.texts.append(text)
+        self.stack.addWidget(page)
+        return plot
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        if self.view_buttons.checkedId() == VIEWS.index("Profile"):
+            self._draw()          # as many statistics as fit
+
+    def _show_controls(self) -> None:
+        view = VIEWS[max(self.view_buttons.checkedId(), 0)]
+        self.stack.setCurrentIndex(VIEWS.index(view))
+        for w in (self.statistic_label, self.statistic):
+            w.setVisible(view in ("Distribution", "Groups"))
+        for w in (self.grouping_label, self.grouping):
+            w.setVisible(view == "Groups")
+
     def _on_view(self, i: int) -> None:
         QSettings().setValue("stats/view", VIEWS[i])
-        self.stack.setCurrentIndex(i)
+        self._show_controls()
         self._draw()
+
+    def _comparing(self) -> bool:
+        """Whether there is a comparison: chosen, and the songs not all of the space."""
+        return (self.compare.currentData() == "all" and self.stats is not None
+                and len(self.model.rows) < len(self.stats))
 
     def _values(self, key: str) -> tuple[np.ndarray, np.ndarray | None]:
         """The chosen statistic over the selection and over the comparison (None: nothing)."""
         col = self.stats.column(key)
-        sel = col[self.model.rows]
-        compare = self.compare.currentData() == "all" and len(self.model.rows) < len(col)
-        ref = col if compare else None   # all the space's songs chosen: nothing to compare with
-        return sel, ref
+        return col[self.model.rows], (col if self._comparing() else None)
+
+    def _focus_row(self) -> int:
+        focus = self.state.focus
+        return self.stats.row(focus) if self.stats is not None and focus >= 0 else -1
+
+    def _focus_text(self, value: str) -> str:
+        return f"; <span style='color:#d4a017'>{self.state.label(self.state.focus)}</span> {value}"
 
     def _draw(self, *_):
-        if self.view_buttons.checkedId() == 0:
-            self._draw_distribution()
+        view = VIEWS[max(self.view_buttons.checkedId(), 0)]
+        empty = self.stats is None or not len(self.model.rows)
+        if empty:
+            for t in self.texts:
+                t.setText("")
+            for plot in (self.dist, self.groups_plot, self.keys_plot, self.offsets_plot, self.lengths_plot,
+                         self.profile_plot):
+                plot.clear()
+            return
+        {"Distribution": self._draw_distribution, "Groups": self._draw_groups, "Keys": self._draw_keys,
+         "Sections": self._draw_sections, "Profile": self._draw_profile}[view]()
 
     def _draw_distribution(self) -> None:
         plot = self.dist
         plot.clear()
-        if self.stats is None or not len(self.model.rows):
-            self.dist_text.setText("")
-            return
         key = self.statistic.currentData() or KEYS[0]
         s = BY_KEY[key]
         sel, ref = self._values(key)
@@ -449,24 +550,265 @@ class StatsPanel(QWidget):
         plot.addItem(pg.BarGraphItem(x=(edges[:-1] + edges[1:]) / 2, height=h, width=width * 0.8,
                                      brush=SELECTION_BRUSH, pen=None))
         lo, med, hi = np.percentile(x, [10, 50, 90])
-        region = pg.LinearRegionItem((lo, hi), movable=False, brush=QColor(91, 155, 213, 40), pen=pg.mkPen(None))
-        plot.addItem(region)
+        plot.addItem(pg.LinearRegionItem((lo, hi), movable=False, brush=QColor(91, 155, 213, 40),
+                                         pen=pg.mkPen(None)))
         plot.addItem(pg.InfiniteLine(med, angle=90, pen=pg.mkPen(SELECTION_BRUSH.darker(130), width=2,
                                                                  style=Qt.PenStyle.DashLine)))
         text = (f"<b>{s.label}</b>: these {len(x)} songs' median {s.text(med)} "
                 f"(10th–90th percentile {s.fmt(lo)}–{s.fmt(hi)})")
         if len(r):
             text += f"; all music {s.text(float(np.median(r)))}"
-        focus = self.state.focus
-        i = self.stats.row(focus) if focus >= 0 else -1
+        i = self._focus_row()
         if i >= 0 and math.isfinite(self.stats.values[i, KEYS.index(key)]):
             v = float(self.stats.values[i, KEYS.index(key)])
             plot.addItem(pg.InfiniteLine(np.clip(v, edges[0], edges[-1]), angle=90, pen=FOCUS_PEN))
-            text += f"; <span style='color:#d4a017'>{self.state.label(focus)}</span> {s.text(v)}"
+            text += self._focus_text(s.text(v))
         self.dist_text.setText(text)
         plot.setLabel("bottom", s.label + (f" ({s.unit})" if s.unit else ""))
         plot.setXRange(edges[0], edges[-1], padding=0.02)
         plot.enableAutoRange(axis="y")
+
+    def _groups(self) -> dict[str, np.ndarray]:
+        """The selection's groups by the chosen tag: name → rows of the statistics (no missing-tag group)."""
+        by = self.grouping.currentData() or "artist"
+        tids = [int(t) for t in self.stats.track_ids[self.model.rows]]
+        memberships = None
+        project = self.state.project
+        if by == "selection":
+            tracks = list(project.tracks().values())
+            memberships = {sel.name: set(project.library.selection_track_ids(sel, tracks))
+                           for sel in project.selections() if not sel.builtin}
+        groups = group_songs(by, project.tracks(), tids, memberships)
+        groups.pop(MISSING[by], None)
+        return {name: self.model.rows[np.asarray(rows, int)] for name, rows in groups.items()}
+
+    def _draw_groups(self) -> None:
+        plot = self.groups_plot
+        plot.clear()
+        key = self.statistic.currentData() or KEYS[0]
+        s = BY_KEY[key]
+        col = self.stats.column(key)
+        boxes = []
+        for name, rows in list(self._groups().items())[:GROUPS_SHOWN]:
+            v = col[rows]
+            v = v[np.isfinite(v)]
+            if len(v) >= MIN_GROUP:
+                boxes.append((name, len(v), np.percentile(v, [10, 25, 50, 75, 90])))
+        by = self.grouping.currentText().lower()
+        if not boxes:
+            self.groups_text.setText(f"<b>{s.label}</b> by {by}: no {by} with {MIN_GROUP} songs or more here.")
+            return
+        boxes.sort(key=lambda b: -b[2][2])
+        n = len(boxes)
+        ys = np.arange(n)[::-1].astype(float)
+        p = np.array([b[2] for b in boxes])
+        plot.addItem(pg.ErrorBarItem(x=p[:, 2], y=ys, left=p[:, 2] - p[:, 0], right=p[:, 4] - p[:, 2], beam=0,
+                                     pen=pg.mkPen(SELECTION_BRUSH, width=1)))
+        plot.addItem(pg.BarGraphItem(x0=p[:, 1], x1=p[:, 3], y=ys, height=0.6, brush=SELECTION_BRUSH, pen=None))
+        plot.addItem(pg.ErrorBarItem(x=p[:, 2], y=ys, top=0.3, bottom=0.3, beam=0, pen=pg.mkPen("w", width=2)))
+        if self.compare.currentData() == "all":
+            ref = self.stats.column(key)
+            plot.addItem(pg.InfiniteLine(float(np.nanmedian(ref)), angle=90,
+                                         pen=pg.mkPen(150, 150, 150, width=1, style=Qt.PenStyle.DashLine)))
+        text = f"<b>{s.label}</b> by {by}: {n} groups of {MIN_GROUP} songs or more"
+        if self.compare.currentData() == "all":
+            text += f"; all music's median dashed ({s.text(float(np.nanmedian(self.stats.column(key))))})"
+        i = self._focus_row()
+        if i >= 0 and math.isfinite(col[i]):
+            plot.addItem(pg.InfiniteLine(float(col[i]), angle=90, pen=FOCUS_PEN))
+            text += self._focus_text(s.text(float(col[i])))
+        self.groups_text.setText(text)
+        names = [(y, f"{_short(name)} ({k})") for y, (name, k, _p) in zip(ys, boxes)]
+        plot.getAxis("left").setTicks([names])
+        plot.setLabel("bottom", s.label + (f" ({s.unit})" if s.unit else ""))
+        plot.setYRange(-0.6, n - 0.4, padding=0)
+        plot.enableAutoRange(axis="x")
+
+    def _draw_keys(self) -> None:
+        plot = self.keys_plot
+        plot.clear()
+        rows = self.model.rows
+        homes = self.stats.homes[rows]
+        major = self.stats.column("major")[rows]
+        keyed = homes >= 0
+        n = int(keyed.sum())
+        if not n:
+            self.keys_text.setText("No song here has a clear home key.")
+            return
+        maj = np.bincount(homes[keyed & (major >= 0)], minlength=PLACES) / n
+        mnr = np.bincount(homes[keyed & ~(major >= 0)], minlength=PLACES) / n
+        ref = None
+        if self._comparing():
+            h = self.stats.homes[self.stats.homes >= 0]
+            ref = np.bincount(h, minlength=PLACES) / max(len(h), 1)
+        top = max((maj + mnr).max(), ref.max() if ref is not None else 0)
+        r0, scale = 0.3, 0.62 / top
+        i = self._focus_row()
+        focus_home = int(self.stats.homes[i]) if i >= 0 else -1
+        for place in range(PLACES):
+            a, b = r0, r0 + maj[place] * scale
+            if b > a:
+                plot.addItem(_wedge(place, a, b, SELECTION_BRUSH))
+            c = b + mnr[place] * scale
+            if c > b:
+                plot.addItem(_wedge(place, b, c, MINOR_BRUSH))
+            if ref is not None and ref[place] > 0:
+                plot.addItem(_wedge(place, r0, r0 + ref[place] * scale, None, pg.mkPen(170, 170, 170, width=1.5)))
+            ang = math.radians(90 - 30 * place)
+            label = pg.TextItem(f"{TONICS[place]}\n{RELATIVES[place]}m", anchor=(0.5, 0.5),
+                                color="#ffd75e" if place == focus_home else (220, 220, 220))
+            label.setPos(1.16 * math.cos(ang), 1.16 * math.sin(ang))
+            plot.addItem(label)
+        if focus_home >= 0:
+            plot.addItem(_wedge(focus_home, 0.96, 0.98, QColor("#ffd75e"), pg.mkPen("#ffd75e", width=2)))
+        common = int(np.argmax(maj + mnr))
+        text = (f"<b>Home keys</b> of {n} songs: most often {home_text(common, short=False)} "
+                f"({100 * (maj + mnr)[common]:.0f} %); leaning major {100 * maj.sum():.0f} %")
+        if ref is not None:
+            text += f" (all music {100 * float(np.mean(self.stats.column('major')[self.stats.homes >= 0] >= 0)):.0f} %)"
+        if n < len(rows):
+            text += f"; {len(rows) - n} without a clear key"
+        if focus_home >= 0:
+            text += self._focus_text(home_text(focus_home, short=False))
+        self.keys_text.setText(text)
+        plot.setRange(xRange=(-1.35, 1.35), yRange=(-1.35, 1.35), padding=0)
+
+    def _pooled_of(self, rows: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        key = (id(self.stats), rows.tobytes())
+        if key not in self._pooled:
+            if len(self._pooled) > 4:
+                self._pooled.pop(next(iter(self._pooled)))
+            self._pooled[key] = pooled_sections(self._emb, self.stats, self.stats.track_ids[rows])
+        return self._pooled[key]
+
+    def _draw_sections(self) -> None:
+        for plot in (self.offsets_plot, self.lengths_plot):
+            plot.clear()
+        offsets, lengths = self._pooled_of(self.model.rows)
+        if not len(lengths):
+            self.sections_text.setText("No sections here (the space has no parts).")
+            return
+        ref = self._pooled_of(np.arange(len(self.stats))) if self._comparing() else None
+        steps = np.arange(-6, 6)
+        share = 100 * np.array([np.sum(offsets == k) for k in steps]) / max(len(offsets), 1)
+        self.offsets_plot.addItem(pg.BarGraphItem(x=steps, height=share, width=0.8, brush=SELECTION_BRUSH,
+                                                  pen=None))
+        if ref is not None and len(ref[0]):
+            rshare = 100 * np.array([np.sum(ref[0] == k) for k in steps]) / len(ref[0])
+            edges = np.arange(-6.5, 6.0)
+            self.offsets_plot.addItem(pg.PlotDataItem(edges, rshare, stepMode="center",
+                                                      pen=pg.mkPen(170, 170, 170, width=1.5)))
+        for k, v in zip(steps, share):
+            if v >= 0.5:
+                t = pg.TextItem(f"{v:.0f}", anchor=(0.5, 1), color=(220, 220, 220))
+                t.setPos(k, v)
+                self.offsets_plot.addItem(t)
+        cap = SECTION_CAP
+        beats = np.arange(1, cap + 1)
+        clipped = np.minimum(lengths, cap)
+        lshare = 100 * np.bincount(clipped, minlength=cap + 1)[1:] / len(lengths)
+        four = beats % 4 == 0
+        for mask, brush in ((~four, SELECTION_BRUSH), (four, SELECTION_BRUSH.darker(160))):
+            self.lengths_plot.addItem(pg.BarGraphItem(x=beats[mask], height=lshare[mask], width=0.8, brush=brush,
+                                                      pen=None))
+        if ref is not None:
+            rl = 100 * np.bincount(np.minimum(ref[1], cap), minlength=cap + 1)[1:] / len(ref[1])
+            self.lengths_plot.addItem(pg.PlotDataItem(np.arange(0.5, cap + 1), rl, stepMode="center",
+                                                      pen=pg.mkPen(170, 170, 170, width=1.5)))
+        self.offsets_plot.setXRange(-6.5, 5.5, padding=0.02)
+        self.lengths_plot.setXRange(0.5, cap + 0.5, padding=0.02)
+        self.lengths_plot.getAxis("bottom").setTicks([[(b, str(b) if b < cap else f"{cap}+")
+                                                       for b in range(16, cap + 1, 16)]])
+        self.offsets_plot.setYRange(0, share.max() * 1.18, padding=0)
+        home = np.mean(offsets == 0) if len(offsets) else math.nan
+        near = np.mean(np.abs(offsets) == 1) if len(offsets) else math.nan
+        text = (f"<b>{len(lengths)} sections</b> of {len(self.model.rows)} songs: at home {100 * home:.0f} %, "
+                f"a fifth away {100 * near:.0f} %; a multiple of 4 beats {100 * np.mean(lengths % 4 == 0):.0f} %, "
+                f"median {np.median(lengths):.0f} beats")
+        if ref is not None and len(ref[0]):
+            text += (f" (all music: home {100 * np.mean(ref[0] == 0):.0f} %, multiples of 4 "
+                     f"{100 * np.mean(ref[1] % 4 == 0):.0f} %)")
+        if len(offsets) < len(lengths):
+            text += f"; {len(lengths) - len(offsets)} sections without a clear key"
+        self.sections_text.setText(text)
+
+    def _draw_profile(self) -> None:
+        plot = self.profile_plot
+        plot.clear()
+        if not self._comparing():
+            why = ("the songs are all of the space" if self.compare.currentData() == "all"
+                   else "Compare with is Nothing")
+            self.profile_text.setText(f"The profile sets these songs against the comparison, but {why}.")
+            plot.getAxis("left").setTicks([[]])
+            return
+        rows = profile(self.stats.values[self.model.rows], self.stats.values)
+        total = len(rows)
+        fits = max(6, int(plot.height() / (self.fontMetrics().height() + 4)) - 2)
+        rows = rows[:fits]
+        n = len(rows)
+        ys = np.arange(n)[::-1].astype(float)
+        ref = self.stats.values
+
+        def pct(j: int, v: float) -> float:
+            r = ref[:, j][np.isfinite(ref[:, j])]
+            return 100.0 * (np.sum(r < v) + 0.5 * np.sum(r == v)) / len(r)
+
+        cols = [KEYS.index(r.key) for r in rows]
+        mid = np.array([r.percentile for r in rows])
+        lo = np.array([pct(j, r.low) for j, r in zip(cols, rows)])
+        hi = np.array([pct(j, r.high) for j, r in zip(cols, rows)])
+        plot.addItem(pg.LinearRegionItem((10, 90), movable=False, brush=QColor(160, 160, 160, 40),
+                                         pen=pg.mkPen(None)))
+        plot.addItem(pg.InfiniteLine(50, angle=90, pen=pg.mkPen(150, 150, 150, style=Qt.PenStyle.DashLine)))
+        plot.addItem(pg.ErrorBarItem(x=mid, y=ys, left=mid - lo, right=hi - mid, beam=0,
+                                     pen=pg.mkPen(SELECTION_BRUSH, width=2)))
+        plot.addItem(pg.ScatterPlotItem(x=mid, y=ys, size=9, brush=SELECTION_BRUSH.lighter(130), pen=None))
+        i = self._focus_row()
+        if i >= 0:
+            fx = [pct(j, float(self.stats.values[i, j])) if math.isfinite(self.stats.values[i, j]) else math.nan
+                  for j in cols]
+            ok = np.isfinite(fx)
+            plot.addItem(pg.ScatterPlotItem(x=np.array(fx)[ok], y=ys[ok], size=8, symbol="t1",
+                                            brush=pg.mkBrush("#ffd75e"), pen=None))
+        names = [(y, f"{BY_KEY[r.key].label}  {BY_KEY[r.key].fmt(r.median)} ({BY_KEY[r.key].fmt(r.ref_median)})")
+                 for y, r in zip(ys, rows)]
+        plot.getAxis("left").setTicks([names])
+        plot.setXRange(0, 100, padding=0.02)
+        plot.setYRange(-0.6, n - 0.4, padding=0)
+        top = rows[:3]
+        apart = ", ".join(f"{BY_KEY[r.key].label.lower()} (at the {_ordinal(r.percentile)} percentile: "
+                          f"{BY_KEY[r.key].text(r.median)}, all music {BY_KEY[r.key].text(r.ref_median)})"
+                          for r in top)
+        text = f"<b>{len(self.model.rows)} songs</b> against all music: most apart in {apart}"
+        if n < total:
+            text += f"; the {n} most apart of {total} statistics shown (enlarge the panel for more)"
+        if i >= 0:
+            text += "; the focused song as yellow triangles"
+        self.profile_text.setText(text)
+
+
+def _ordinal(p: float) -> str:
+    n = int(round(p))
+    suffix = "th" if 10 <= n % 100 <= 20 else {1: "st", 2: "nd", 3: "rd"}.get(n % 10, "th")
+    return f"{n}{suffix}"
+
+
+def _short(name: str, n: int = 26) -> str:
+    return name if len(name) <= n else name[:n - 1] + "…"
+
+
+def _wedge(place: int, r0: float, r1: float, brush: QColor | None, pen=None) -> QGraphicsPolygonItem:
+    """A ring sector for a place on the circle of fifths (C at the top, clockwise), 26° wide."""
+    centre = math.radians(90 - 30 * place)
+    angles = np.linspace(centre - math.radians(13), centre + math.radians(13), 12)
+    pts = [QPointF(r1 * math.cos(a), r1 * math.sin(a)) for a in angles]
+    pts += [QPointF(r0 * math.cos(a), r0 * math.sin(a)) for a in angles[::-1]]
+    item = QGraphicsPolygonItem(QPolygonF(pts))
+    item.setBrush(QBrush(brush) if brush is not None else QBrush(Qt.BrushStyle.NoBrush))
+    p = QPen(pen if pen is not None else Qt.PenStyle.NoPen)
+    p.setCosmetic(True)
+    item.setPen(p)
+    return item
 
 
 def histogram_edges(values: np.ndarray, whole: bool = False, bins: int = BINS) -> np.ndarray:

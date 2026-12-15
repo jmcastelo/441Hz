@@ -3729,7 +3729,34 @@ def test_statistics_panel(project, monkeypatch, tmp_path):
     assert p.model.rowCount() == 2
     assert any(isinstance(i, pg.PlotDataItem) for i in p.dist.getPlotItem().items)   # all music behind
     assert "all music" in p.dist_text.text()
+
+    def view(name):
+        p.view_buttons.button(stats_panel.VIEWS.index(name)).click()
+        app.processEvents()
+        return p.texts[stats_panel.VIEWS.index(name)].text()
+
+    w.state.set_focus(ids[0])
+    assert p.grouping.isHidden() and not p.statistic.isHidden()
+    text = view("Groups")                                              # one artist per song here: none of 3
+    assert not p.grouping.isHidden() and "no artist" in text
+    p.grouping.setCurrentIndex(p.grouping.findData("decade"))
+    assert "Tempo" in view("Groups") or "decade" in p.groups_text.text()
+    text = view("Keys")
+    assert p.statistic.isHidden()
+    homes = p.stats.homes[p.model.rows]
+    if (homes >= 0).any():
+        wedges = [i for i in p.keys_plot.getPlotItem().items if isinstance(i, stats_panel.QGraphicsPolygonItem)]
+        assert "Home keys" in text and wedges
+    text = view("Sections")
+    offsets, lengths = p._pooled_of(p.model.rows)
+    assert (f"{len(lengths)} sections" in text) if len(lengths) else "No sections" in text
+    text = view("Profile")
+    assert "most apart in" in text
+    ticks = p.profile_plot.getAxis("left")._tickLevels[0]
+    assert 6 <= len(ticks) <= len(STATS)
     p.compare.setCurrentIndex(p.compare.findData("none"))
+    assert "Nothing" in p.profile_text.text()
+    view("Distribution")
     assert not any(isinstance(i, pg.PlotDataItem) for i in p.dist.getPlotItem().items)
     text = p.table_text()
     assert text.count("\n") == 3 and text.startswith("Artist,Title,Home key,")
@@ -3745,7 +3772,7 @@ def test_statistics_panel(project, monkeypatch, tmp_path):
     w = MainWindow(project)                                            # remembered
     p = w.stats_panel
     assert p.statistic.currentData() == "duration" and p.compare.currentData() == "none"
-    assert p.pool.pool.currentData() == "checked"
+    assert p.pool.pool.currentData() == "checked" and p.grouping.currentData() == "decade"
     assert QSettings().value("stats/sort") == f"{dur}:0"
     w.close(); shiboken6.delete(w); del w, p
     QSettings().clear()
