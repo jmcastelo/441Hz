@@ -740,7 +740,7 @@ def test_layout_measures_shown_in_the_3d_view(project):
     assert view.quality.text() == ""
     view._fill_presets()
     titles = [a.text() for a in view.presets.menu().actions()]
-    assert titles[0].startswith("PC1–3 of 'all'\tneighbours kept ") and "\t" not in titles[-1]
+    assert titles[0] == "PC1–3 of 'all'" and not any("\t" in t for t in titles)   # measures: status line only
     # A layout: its own axes, preset and measures; the axes follow it to another base that has it.
     emb = w.state.embedding
     fit_layouts(emb, ["densmap"])

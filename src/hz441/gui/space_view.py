@@ -567,9 +567,7 @@ class SpaceView(QWidget):
         if self.emb is None:
             return
         for title, keys in self._preset_keys().items():
-            sources = [AxisSource.from_key(k) for k in keys]
-            measured = quality_text(self._layout_quality(sources))
-            action = QAction(f"{title}\t{measured}" if measured else title, menu)
+            action = QAction(title, menu)          # the layout's measures: in the status line once chosen
             action.setEnabled(all(self.axis_boxes[0].findData(k) >= 0 for k in keys))
             action.triggered.connect(lambda _=False, keys=keys: self._select(keys))
             menu.addAction(action)

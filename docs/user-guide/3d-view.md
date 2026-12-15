@@ -156,7 +156,7 @@ groups. Each shows the library differently:
 
 **How far a layout can be trusted.** When the axes are PC1–3 of one space, or the three axes of one of
 its layouts (in any order), the status line under the view gives the layout's measures, e.g. *layout: neighbours kept
-10 % · distances ρ 0.74, far 0.54*; the Presets menu shows them beside those presets too:
+10 % · distances ρ 0.74, far 0.54*:
 
 - **neighbours kept**: of each moment's 10 nearest moments in the space (all its components), the
   share that are also among its 10 nearest in the view. High: the clumps you see are real.
