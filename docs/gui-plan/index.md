@@ -44,6 +44,7 @@ view of whole songs.
   - [M23 – Song form (done)](m23.md)
   - [M24 – Modulation (done)](m24.md)
   - [M25 – Song layouts: UMAP, densMAP, PaCMAP and t-SNE in the Map (done)](m25.md)
+  - [M26 – Walks that hold their key (planned)](m26.md)
 - [Remembered controls (done)](remembered-controls.md)
 - [Open, decided and scale notes](open.md)
   - [Open](open.md#open)

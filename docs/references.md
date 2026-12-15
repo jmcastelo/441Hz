@@ -177,6 +177,16 @@ How it works: [Measures](how-it-works/analysis.md#measures), [Display axes](how-
   here over one beat).
 - **Cohn, R. (1998).** Introduction to neo-Riemannian theory: a survey and a historical
   perspective. *Journal of Music Theory*, 42(2). The Tonnetz in music theory.
+- **Quinn, I. (2006).** General equal-tempered harmony (introduction and part I). *Perspectives
+  of New Music*, 44(2). Pitch-class sets described by their discrete Fourier components: the
+  circles of fifths and thirds of the Tonnetz are components 5, 3 and 4.
+- **Yust, J. (2015).** Schubert's harmonic language and Fourier phase space. *Journal of Music
+  Theory*, 59(1). Keys and chords placed by the phases of those Fourier components.
+- **Amiot, E. (2016).** *Music Through Fourier Space: Discrete Fourier Transform in Music Theory*.
+  Springer. The Fourier view of pitch-class distributions in full.
+- **Noland, K., & Sandler, M. (2006).** Key estimation using a hidden Markov model. *Proc. 7th
+  ISMIR*. Keys followed through a piece by a hidden Markov model over key profiles, as the walks'
+  key track does.
 - **Chew, E. (2000).** *Towards a Mathematical Model of Tonality*. PhD thesis, MIT. The spiral
   array, another geometric model of pitch, chords and keys.
 
