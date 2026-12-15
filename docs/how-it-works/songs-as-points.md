@@ -549,4 +549,4 @@ song, shared across songs and artists.
 
 ---
 
-← [Across songs and state statistics](across-songs.md) · [Contents](index.md) · [The shadow voice](shadow-voice.md) →
+← [Across songs and state statistics](across-songs.md) · [Contents](index.md) · [Song statistics](song-statistics.md) →

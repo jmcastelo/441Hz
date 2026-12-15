@@ -333,4 +333,4 @@ Every preset plans a whole song in a median 0.3–0.9 s of one processor core (s
 
 ---
 
-← [Songs as points](songs-as-points.md) · [Contents](index.md) · [Walks](walks.md) →
+← [Song statistics](song-statistics.md) · [Contents](index.md) · [Walks](walks.md) →

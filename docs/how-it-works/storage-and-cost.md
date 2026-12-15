@@ -95,6 +95,10 @@ that no separate step is needed. The file also keeps a signature of the summary 
 number (now 4, since the modulation spectrum joined), the silence threshold and the list of columns. A change of any of them recomputes
 every summary.
 
+The [song statistics](song-statistics.md) are not stored: they are computed from a space's stored
+beats whenever the Statistics panel or the Map first needs them in a session, and kept in memory for
+the last four spaces.
+
 ### Walks and the shadow
 
 **Walks** store nothing unless asked: recipes, WAVs and playlists are files you save. What is
@@ -221,6 +225,13 @@ pieces with ffmpeg (about half a second in all).
 About 4 ms of one core a song (under a minute for 10 000 songs, once). A map of thousands of songs
 then takes milliseconds, and the distance matrix of 1 500 songs, about 1.1 million pairs
 ($`1500 \times 1499 / 2`$), under a tenth of a second.
+
+### Song statistics
+
+On the development PC, the [song statistics](song-statistics.md) of 535 songs (302 212 beats) take
+2.1 s: 1.9 s for the two key tracks (each the evidence and a Viterbi pass over 12 places) and 0.2 s for
+the rest; 0.7 s more to read the pitch classes for a space stored before it kept them. Pooling the
+5 359 sections takes 0.01 s.
 
 ### Song layouts
 

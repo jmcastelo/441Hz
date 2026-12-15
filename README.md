@@ -24,6 +24,9 @@ every beat in a sound space shared by the whole library, and lets you:
   distance matrix, placed by its main directions or by a layout that keeps each song beside its
   nearest (UMAP, densMAP, PaCMAP, t-SNE), grouped by artist, album, genre or decade; or one point per **section** of a
   song, so the choruses of different songs can be found side by side;
+- read a selection **in numbers**: each song's home key and 22 statistics of its key, sections,
+  tempo and sound, sorted in a table, as distributions, by artist or album, on the circle of
+  fifths, pooled over sections, or as a profile of what sets the selection apart;
 - compare songs **by ear** on up to six audition decks, each with its own cue and loop;
 - play a song with a **shadow voice**: stretches of other songs close to it in a space, switching
   as it goes, from a choppy collage to long DJ-like passages, live or exported to a WAV file;

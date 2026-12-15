@@ -55,4 +55,4 @@ list.
 
 ---
 
-← [Map](map.md) · [Contents](index.md) · [States](states.md) →
+← [Statistics](statistics.md) · [Contents](index.md) · [States](states.md) →

@@ -5,7 +5,7 @@
 ## The window
 
 The window is made of panels: one or more **3D views**, Songs, Components, Song, Across songs,
-Timelines, Meters, Audition, Shadow, Walks, Map, States and 3D surface. All of them can be arranged freely:
+Timelines, Meters, Audition, Shadow, Walks, Map, Statistics, States and 3D surface. All of them can be arranged freely:
 
 - drag a panel by its tab to another side of the window or onto another panel; drop targets
   appear while you drag;

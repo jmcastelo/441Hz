@@ -19,4 +19,4 @@ spin boxes, sliders, QSplitter, QTabWidget):
 
 ---
 
-← [M27 – Statistics: a selection of songs in numbers (planned)](m27.md) · [Contents](index.md) · [Open, decided and scale notes](open.md) →
+← [M27 – Statistics: a selection of songs in numbers (done)](m27.md) · [Contents](index.md) · [Open, decided and scale notes](open.md) →

@@ -1,0 +1,222 @@
+[How it works](index.md) › Song statistics
+
+# Song statistics
+
+The other pages place a song in time (its timelines and parts), as a point (the Map) or beat by
+beat (the meters). None of them answers questions about a **selection in numbers**: how many of its
+songs are in G, how often they change key, how long their sections are, how steady their tempo is,
+and how the selection differs from the whole library. Such questions came up again and again while
+the walks learnt to hold their key ([Walks](walks.md#holding-the-key)), each answered by a table in
+a scratch script. Some answers are worth having at hand (Bob Dylan holds his home key on 73 % of his
+clear beats, Queen on 48 %), and so is sorting a selection by any of them. The **Statistics** panel
+gives every song of a space 22 numbers and its home key, and shows them as a table, distributions,
+groups, the home keys on the circle of fifths, the sections pooled and a profile of what sets the
+selection apart; the Map can place songs by them.
+
+`analysis/song_stats.py` computes the statistics from what a space already stores per beat, so no
+song is analysed again and nothing new is stored; `gui/stats_panel.py` shows them (the
+[Statistics panel](../user-guide/statistics.md)), and the Map reads them as a perspective item and
+as axes ([below](#in-the-map)). Silent beats are left out throughout. Let song $`s`$ have the audible
+beats $`t = 1, \dots, n_s`$ with durations $`\tau_t`$ and $`M_s = \sum_t \tau_t / 60`$ its length in
+minutes.
+
+## The statistics
+
+The statistics come in five groups, and each column header in the panel repeats its definition.
+
+### Key
+
+From the key track of [Holding the key](walks.md#holding-the-key) (`analysis/keys.py`): each beat's
+place $`k_t`$ on the circle of fifths (a major key with its relative minor, $`0`$ for C, $`1`$ for
+G, …) and its clarity $`c_t`$; a beat is **clear** when $`c_t \ge 0.5`$. Let $`C_s`$ be the clear
+beats of song $`s`$ and $`N_j = |\{t \in C_s : k_t = j\}|`$ the clear beats at place $`j`$.
+
+- **Clear beats**: $`|C_s| / n_s`$, the share of the song where a key can be heard at all (drums,
+  noise and chromatic runs are not clear).
+- **Home key**: the most common clear place, $`h_s = \arg\max_j N_j`$, shown as *G major / E
+  minor*; and the **home share** $`N_{h_s} / |C_s|`$.
+- **Places used**: the places with at least **10 %** of the clear beats, $`|\{j : N_j \ge 0.1\,
+  |C_s|\}|`$.
+- **Key changes** a minute: the changes of place along a **section-scale** key track, divided by
+  $`M_s`$. The beat-level track changes about 27 times a song, much of it chord motion between
+  neighbouring places; the section-scale track is the same hidden Markov model with its evidence
+  averaged over **32** beats instead of 8 and its clarity read on **32** instead of 16
+  (`keys.SECTION_BEATS`), so that chords do not count as key changes.
+- **Hold**: the median of the beats' holds $`h_t`$ (the beats before the key moves more than a step
+  round the circle, at most **64**; [Holds](walks.md#holding-the-key)).
+- **Major lean**: whether the song's notes sound major or minor. A place does not tell (G major and
+  E minor share it), so the song's mean pitch-class shares over its clear beats,
+  $`\bar{\mathbf{p}} = \frac{1}{|C_s|}\sum_{t \in C_s} \mathbf{p}_t`$, are compared with the
+  Krumhansl–Kessler profiles (Krumhansl & Kessler 1982) of the home's major key and its relative
+  minor:
+
+```math
+\lambda_s = \rho\bigl(\bar{\mathbf{p}}, \mathbf{a}^{(7h_s)}\bigr) - \rho\bigl(\bar{\mathbf{p}}, \mathbf{b}^{(7h_s - 3)}\bigr),
+```
+
+with $`\mathbf{a}`$, $`\mathbf{b}`$, the turned profiles and Pearson's $`\rho`$ as in
+[Holding the key](walks.md#holding-the-key). Above 0 the song leans major, below 0 minor. On the
+library The Who (+0.35) and The Doors (+0.30) lean furthest towards major, Summoning (−0.28) and
+Goldfrapp (−0.26) towards minor (artists' medians).
+
+A song with fewer than **16** clear beats, or a space without pitch classes, has no key statistics:
+2 % of the library's songs.
+
+### Sections
+
+From the parts the current space labels in each song (`Embedding.parts`, A B A C…;
+[Labelled structure](inside-one-song.md#labelled-structure)). A **section** is a run of beats with
+one label.
+
+- **Sections**: how many the song has.
+- **Section length**: their median length in beats (the seconds were measured too, and are
+  redundant: Spearman ρ 0.95 with the beats).
+- **Parts a minute**, **repetition** and **sounds used**: the three
+  [form measures](inside-one-song.md#form-measures) (`Embedding.form`).
+
+### Tempo
+
+From the beat durations $`\tau_t`$ (the beat tracker's; it may find double or half the felt tempo,
+which shows here as it does everywhere).
+
+- **Tempo**: $`60 / \tilde\tau`$ BPM, with $`\tilde\tau`$ the median beat duration.
+- **Unsteadiness**: the interquartile range of the beat durations over their median,
+  $`(\tau_{(75)} - \tau_{(25)}) / \tilde\tau`$; 0 for a steady beat.
+- **Drift**: how the tempo changes over the song. A straight line fitted by least squares to the
+  logarithm of the beat duration against time in minutes, $`\log \tau_t \approx \alpha + \gamma\, m_t`$
+  (with $`m_t`$ the beat's start in minutes, for songs of at least 32 audible beats), gives the
+  change of the beat duration by a factor $`e^{\gamma}`$ a minute; the drift is the change of
+  tempo, as a percentage a minute,
+
+```math
+\delta_s = -100\,\bigl(e^{\gamma} - 1\bigr),
+```
+
+positive when the song speeds up. A logarithm makes a speeding up and a slowing down by the same
+ratio count alike, whatever the tempo.
+
+### Sound and harmony
+
+From the per-beat [measures](analysis.md#measures) of the space and its sound states.
+
+- **Loudness**: the median loudness (dB); **dynamic range**: its 90th minus its 10th percentile
+  (dB), a robust span that ignores the loudest and quietest tenth.
+- **Brightness** and **onsets**: the medians of brightness (spectral centroid on a log scale) and
+  onset strength.
+- **State changes** a minute: changes of [sound state](sound-states.md) between consecutive
+  audible beats, divided by $`M_s`$.
+- **Harmonic change**: the median of how far the [Tonnetz](analysis.md#the-tonnetz-and-harmonic-change)
+  moves from beat to beat.
+- **Bass amount**: the share of the song's notes below C3, from its
+  [summary](songs-as-points.md#summaries) (a space stores no bass, and the summaries already hold
+  it).
+- **Duration**: $`M_s`$, without the silence.
+
+A song needs at least **16** audible beats for any statistic.
+
+## Which statistics say what
+
+A statistic can be useful in two ways: to compare selections (if artists differ in it) or to sort
+and find songs within one (if songs differ widely in it, artist or not). To tell which, the spike
+for this panel measured, on the library on the development PC (535 songs, 302 212 beats), how much
+of each statistic's spread the artist explains, as the correlation ratio $`\eta^2`$ (Fisher 1925):
+with $`r_i`$ the rank of song $`i`$'s value among all $`n`$ songs, $`\bar r`$ their mean, $`g`$ the
+artists with $`n_g`$ songs and mean rank $`\bar r_g`$,
+
+```math
+\eta^2 = \frac{\sum_g n_g\, (\bar r_g - \bar r)^2}{\sum_i (r_i - \bar r)^2},
+```
+
+the share of the variation of the ranks that lies between artists; on ranks it is the
+Kruskal–Wallis statistic divided by $`n - 1`$ (Kruskal & Wallis 1952), and outliers and skewed
+statistics do not dominate it. It was computed over the 26 artists with at least 8 songs (519
+songs).
+
+| Statistics | Artist $`\eta^2`$ | Use |
+|---|---|---|
+| loudness, brightness, bass amount, sounds used, harmonic change | 0.51–0.75 | characterise artists |
+| repetition, onsets, duration, dynamic range, clear beats | 0.32–0.47 | both |
+| state changes, unsteadiness, hold, sections, section length, parts a minute, drift | 0.18–0.26 | vary from song to song |
+| home share, places used, key changes, major lean, tempo | 0.12–0.17 | vary from song to song |
+
+Sound tells artists apart; key and form vary within an artist's songs, so they are better for
+sorting and finding. Artists' medians show the range: Art Tatum uses 4.4 sound states and Queen
+20.5; Art Tatum's sections last 21 beats and those of Meshuggah and Summoning 68–70; the dynamic
+range of Simone Kermes's Vivaldi is 14.3 dB, that of Summoning 4.1 dB.
+
+Six candidates were dropped. Three were redundant (Spearman $`|\rho| \ge 0.8`$; Spearman 1904):
+sound states used against the form measure *sounds used* (ρ 1.00), section length in seconds
+against beats (0.95), and the share of clear beats away from home against the home share
+(−0.85). Key changes on the beat-level track were dropped for the section-scale ones. Two said
+too little: the number of distinct parts (3 for 80 % of songs) and the share of sections whose
+length is a multiple of 4 beats ($`\eta^2`$ 0.07), which the pooled view below shows instead.
+
+## Sections pooled
+
+Over a selection, single songs matter less than the habits of its sections: whether sections
+change key, by how much, and how long they last. `sections(emb, stats, track_id)` gives each
+section its place on the section-scale key track (the most common place of its clear beats, if it
+has at least **8**) and its signed offset from its song's home,
+
+```math
+o = \bigl((k - h_s + 6) \bmod 12\bigr) - 6 \in \{-6, \dots, 5\},
+```
+
+positive towards the dominant (one step up the circle: from C to G), negative towards the
+subdominant. `pooled_sections` gathers the offsets and lengths of every section of the selection's
+songs. On the library's 5 359 sections, 65 % lie at their song's home, 11 % a fifth up and 9 % a
+fifth down, and only 27 % last a multiple of 4 beats: the labelled parts seldom fall on the
+4-, 8- and 16-bar phrases a score would show. Pooling all of them takes
+0.01 s, so the panel does it whenever it draws.
+
+## Distributions and groups
+
+The panel's *Distribution* view is a histogram of one statistic over the selection, as a
+percentage of its songs, with the comparison (all the space's songs) behind it as a percentage of
+theirs, so that selections of any size compare. It has $`\mathrm{clip}(\lceil 2\sqrt{n}\,\rceil, 8, 30)`$
+bins for the larger of the two sets of $`n`$ songs, spread over their 1st to 99th percentiles (the
+outliers fall in the end bins); a statistic in whole numbers (places used, sections) gets one bin
+per value when there are at most 30. The selection's median and its 10th–90th percentiles are
+marked.
+
+The *Groups* view draws a box per artist, album, genre, decade or selection (the Map's
+[groups](songs-as-points.md#groups)) with at least **3** songs, the 30 largest, highest median
+first: the box spans the 25th to 75th percentiles and the line the 10th to 90th, a variant of
+Tukey's box plot (Tukey 1977) whose whiskers are percentiles rather than 1.5 interquartile ranges,
+so that every group's line means the same share of its songs.
+
+## Profile
+
+The *Profile* view answers "what sets these songs apart?" For each statistic, with $`m`$ the
+selection's median and $`x_1, \dots, x_N`$ the values of the comparison's $`N`$ songs, the
+**percentile** of the median among them counts ties as half,
+
+```math
+P = \frac{100}{N} \Bigl( \bigl|\{i : x_i < m\}\bigr| + \tfrac{1}{2} \bigl|\{i : x_i = m\}\bigr| \Bigr),
+```
+
+so a selection equal to the comparison sits at about 50 whatever the ties (places used takes only
+a few values). The statistics are sorted by $`|P - 50|`$, most unusual first, and the selection's
+10th and 90th percentiles are placed the same way, as a line around the median. A percentile is
+used rather than a difference of medians in standard deviations because the statistics have very
+different, often skewed, distributions, and a percentile reads the same for all of them.
+
+## In the Map
+
+The 22 statistics are also a [perspective](songs-as-points.md#perspective) item of the Map, *Song
+statistics (current space)*: each standardised as the other items, a missing value replaced by the
+median so that a song without a clear key sits at the middle of the key statistics
+([Missing values](songs-as-points.md#missing-values-standardising-and-capping)). On the scratch
+library of 30 songs its first axis runs from many key changes to long holds. They are also choices
+of the [Axes layout](songs-as-points.md#axes-layout), in their units, and the panel's **Show in the
+Map** puts two of them there. The statistics of a space are computed once and kept for the last
+4 spaces (`AppState.song_stats`), shared by the panel and the Map.
+
+**Cost.** On the development PC, all 535 songs take 2.1 s: 1.9 s for the two key tracks, 0.2 s
+for everything else; reading the pitch classes adds 0.7 s for a space stored before they were.
+The panel computes in the background above 200 songs; the Map, the first time it needs a space's
+statistics, at once.
+
+---
+
+← [Songs as points](songs-as-points.md) · [Contents](index.md) · [The shadow voice](shadow-voice.md) →

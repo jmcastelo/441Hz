@@ -13,7 +13,7 @@ there are many, and is kept for later.
 ## Perspective
 
 **Perspective** lists presets (*Everything*, *Dynamics*, *Pitch*, *Spectrum*, *Timbre*, *Harmony*,
-*Key*, *Circle of fifths*, *Sound states*, *Form*, *Modulation*) and a tick box for every measure, plus:
+*Key*, *Circle of fifths*, *Sound states*, *Form*, *Song statistics*, *Modulation*) and a tick box for every measure, plus:
 
 - **Key (pitch classes)**: which pitch classes sound, by key, so songs in the same key gather;
 - **Harmony (key-free)**: the same, shifted so that every song's strongest pitch class comes first,
@@ -29,6 +29,11 @@ there are many, and is kept for later.
   from through-composed ones, and songs that change section often apart from those that hold one.
   These follow the toolbar's space (each space has its own forms); while a space's forms are being
   added (after an update, in the background) the item is unavailable.
+- **Song statistics (current space)**: the [Statistics](statistics.md) panel's 22 numbers per song
+  (how clear its key is and how often it changes, its sections, tempo, steadiness, loudness,
+  dynamic range…), so songs gather by how they are built and played rather than by their sound
+  alone; a song without a clear key sits at the middle of the key statistics. Computed once per
+  space (about 2 s for 500 songs, the first time) and shared with the Statistics panel.
 
 Every block of measures counts equally, however many numbers describe it, as in the spaces: the
 64 bands of the spectrum count as much as timbre, or as the eight single measures of dynamics and
@@ -64,8 +69,9 @@ bass it has and on which pitch classes.
   neighbours as well or better; the status line tells you.
 - **Axes**: X and Y (and Z in 3D) are measures you choose, in their units: the median, 10th or 90th
   percentile of any of the sixteen single measures (register on a note-name axis), tonal clarity, the share of the strongest pitch
-  class, tempo, duration, year, or a form measure in the current space (repetition, sounds used,
-  parts a minute). **Ranges** draw each song's 10th to 90th percentile (short: the
+  class, tempo, duration, year, a form measure in the current space (repetition, sounds used,
+  parts a minute), or one of the 22 song statistics (named "… (song statistic)"; the Statistics
+  panel's **Show in the Map** sets two of them). **Ranges** draw each song's 10th to 90th percentile (short: the
   song stays put; long: it travels); **Medians** draw the selection's medians. The status line
   gives the correlation of X and Y, and how many songs have no value (missing year…) and are left
   out. The perspective then decides only the nearest songs and the matrix.
@@ -166,4 +172,4 @@ when closed, and come back at the next start if they were open.
 
 ---
 
-← [Walks](walks.md) · [Contents](index.md) · [Across songs](across-songs.md) →
+← [Walks](walks.md) · [Contents](index.md) · [Statistics](statistics.md) →

@@ -387,7 +387,8 @@ How it works: [3D layouts](how-it-works/spaces.md#3d-layouts) (neighbours kept, 
 ## 13. Songs as points: maps of a music library
 
 How it works: [Songs as points](how-it-works/songs-as-points.md) (and its
-[neighbour layouts](how-it-works/songs-as-points.md#neighbour-layouts): the methods of section 11).
+[neighbour layouts](how-it-works/songs-as-points.md#neighbour-layouts): the methods of section 11)
+and [Song statistics](how-it-works/song-statistics.md).
 
 - **Logan, B., & Salomon, A. (2001).** A music similarity function based on signal analysis.
   *Proc. IEEE ICME*. Songs summarised by their frame distributions and compared.
@@ -408,6 +409,14 @@ How it works: [Songs as points](how-it-works/songs-as-points.md) (and its
   hypothesis. *Psychometrika*, 29(1). Stress, the objective of multidimensional scaling.
 - **Borg, I., & Groenen, P. J. F. (2005).** *Modern Multidimensional Scaling: Theory and
   Applications* (2nd ed.). Springer. Metric MDS and SMACOF, compared for the Map with PCA (no gain).
+- **Fisher, R. A. (1925).** *Statistical Methods for Research Workers*. Oliver and Boyd. The
+  correlation ratio $`\eta`$ and the analysis of variance: the share of a statistic's spread that
+  lies between artists, which decided what the Statistics panel shows.
+- **Kruskal, W. H., & Wallis, W. A. (1952).** Use of ranks in one-criterion variance analysis.
+  *Journal of the American Statistical Association*, 47(260). The analysis of variance on ranks;
+  $`\eta^2`$ on ranks is their statistic over $`n - 1`$.
+- **Tukey, J. W. (1977).** *Exploratory Data Analysis*. Addison-Wesley. The box plot, drawn per
+  group in the Statistics panel (with percentile whiskers).
 
 ## 14. Shadow voice and walks: playing pieces of other songs
 

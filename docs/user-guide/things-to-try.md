@@ -32,6 +32,16 @@
   then play its nearest sections, the parts that stand out the same way in other songs.
 - In the Song panel, **Shift+click** a part of the form and then its return: compare them on the
   Audition decks. Change the toolbar's space to *harmony*, then *timbre*: the form changes.
+- Open the **Statistics** panel, choose one artist in **Songs** and look at the **Profile**: what
+  sets that artist apart from all music? Then switch to **Keys**: which keys do they write in, and
+  do they lean major or minor?
+- In **Statistics**, view **Groups** by **artist** with **Key changes**: who modulates, who stays
+  put? Sort the table by **Key changes**, double-click the top song and listen for its key changes.
+- In **Statistics**, view **Sections** for the checked songs and for all songs: do sections leave
+  the home key more in some artists than others, and how many last a multiple of 4 beats?
+- In **Statistics**, choose **Tempo** against **Clear beats** and press **Show in the Map**:
+  do the clearly tonal songs share a tempo, or spread over all of them? Then tick the Map's
+  **Song statistics** perspective on the PCA layout and read its arrows.
 - Focus a song and play its **nearest** songs in the *Harmony* perspective, then in *Sound states*.
 - In the Map's **Axes** layout, put **register** on X and **pitch spread** on Y: high and narrow
   (a solo voice or flute) against low and wide (a full band with bass).
