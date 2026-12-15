@@ -291,15 +291,18 @@ adds a constant to the bandwidths, which widens the low bins and shortens their 
   two others a third of a semitone below and above it;
 - the grid is **tuned to the song**: its offset $`\theta`$ from A = 440 Hz, in fractions of a semitone
   (between −½ and ½), is estimated by `librosa.estimate_tuning` from the STFT's spectral peaks
-  (the most common deviation of the strong peaks from the equal-tempered grid), and passed to
-  `librosa.vqt`, which reads it in fractions of one of its own bins: the grid therefore moves by
-  $`\theta/3`$ of a semitone, a third of the estimated offset (see the formula below);
+  (the most common deviation of the strong peaks from the equal-tempered grid), and the whole grid
+  moves by that offset (see the formula below). `librosa.vqt` reads a tuning in fractions of one of
+  its own bins, a third of a semitone here, so the offset is passed as $`3\theta`$. (Until feature
+  version 6 it was passed as $`\theta`$, and the grid moved by only a third of the offset: on the
+  development library, 30 % of the songs stayed more than 0.1 semitone off the grid, 5 % more than
+  0.2, and the median song 0.05.)
 - a hop of 512 samples, so the VQT's frames coincide with the STFT's.
 
 Bin $`j`$ ($`j = 0, \dots, 251`$) has centre frequency and bandwidth
 
 ```math
-f_j = 32.70\ \text{Hz} \cdot 2^{(j-1)/36} \cdot 2^{\theta/36},
+f_j = 32.70\ \text{Hz} \cdot 2^{(j-1)/36} \cdot 2^{\theta/12},
 \qquad
 B_j = \alpha f_j + \gamma,
 ```

@@ -69,10 +69,13 @@ def note_labels() -> list[str]:
 
 
 def vqt(signal: np.ndarray, sr: int, hop: int, tuning: float = 0.0) -> np.ndarray:
-    """(N_NOTES * BINS, n_frames) VQT magnitudes, the centre bin of each triple on the note."""
+    """(N_NOTES * BINS, n_frames) VQT magnitudes, the centre bin of each triple on the note.
+    `tuning` is in fractions of a semitone (`estimate_tuning`); librosa reads it in fractions of
+    one of its bins, so it is passed as `tuning * BINS`: the grid moves by the whole offset."""
     fmin = librosa.midi_to_hz(MIDI_LOW - 1 / BINS)          # so bin 1 of each triple is the note
     return np.abs(librosa.vqt(signal, sr=sr, hop_length=hop, fmin=fmin, n_bins=N_NOTES * BINS,
-                              bins_per_octave=12 * BINS, gamma=None, tuning=tuning)).astype(np.float32)
+                              bins_per_octave=12 * BINS, gamma=None,
+                              tuning=tuning * BINS)).astype(np.float32)
 
 
 def semitone_db(C: np.ndarray) -> np.ndarray:

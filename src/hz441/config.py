@@ -57,7 +57,8 @@ class FeatureConfig:
     # 3: pitch over octaves (pitch, notes) and chroma folded from the notes (features/pitch.py).
     # 4: the song-wide values of the per-frame analysis stored (`frame_song`: tuning, level of notes…).
     # 5: the percussive groups (groove, p_rms, p_share, p_onset, p_mfcc; harmonic–percussive separation).
-    version: int = 5
+    # 6: the variable-Q grid moved by the whole tuning offset (it moved by a third of it: pitch, notes, chroma).
+    version: int = 6
 
     @property
     def key(self) -> str:
