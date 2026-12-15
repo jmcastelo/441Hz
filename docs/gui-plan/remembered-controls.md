@@ -19,4 +19,4 @@ spin boxes, sliders, QSplitter, QTabWidget):
 
 ---
 
-← [M26 – Walks that hold their key (planned)](m26.md) · [Contents](index.md) · [Open, decided and scale notes](open.md) →
+← [M26 – Walks that hold their key (done)](m26.md) · [Contents](index.md) · [Open, decided and scale notes](open.md) →

@@ -87,6 +87,9 @@ $`S_q(c)`$ (with the steering costs added, see [Steering](#steering)), and the w
 then picks the jump after $`q^*`$ with variety (below). In development, cutting at the best junction
 within the window sounded better than cutting at the first junction good enough.
 
+Either kind ends earlier at its song's end, before silence or a beat already played, and, when the
+walk [holds its key](#holding-the-key), before its key changes.
+
 ### The threshold
 
 Even the best cut of a window may be a poor one. With a **threshold** (a share $`p`$, e.g. 0.3), the
@@ -114,17 +117,17 @@ the best).
 
 ### Presets
 
-| Preset | Pieces | Look back / ahead | Crossfade |
-|---|---|---|---|
-| Collage | fixed, 1 beat | 0 / 1 | 8 ms |
-| Patchwork | fixed, 4 beats | 0 / 2 | 20 ms |
-| Drift | adaptive, 4–16 | 4 / 2 | 40 ms |
-| Wander | adaptive, 2–8 | 1 / 2 | 40 ms |
-| DJ | adaptive, 16–64 | 8 / 4 | 1 beat |
+| Preset | Pieces | Look back / ahead | Crossfade | Key |
+|---|---|---|---|---|
+| Collage | fixed, 1 beat | 0 / 1 | 8 ms | off |
+| Patchwork | fixed, 4 beats | 0 / 2 | 20 ms | off |
+| Drift | adaptive, 4–16 | 4 / 2 | 40 ms | off |
+| Wander | adaptive, 2–8 | 1 / 2 | 40 ms | off |
+| DJ | adaptive, 16–64 | 8 / 4 | 1 beat | held (100 %) |
 
 The other options keep their defaults (variety 3, no repeats 6, free tempo, no threshold, groove
 share 25 %). Measured before the groove share existed, on 60 s from *Here Comes Your Man* and from *Slippery People* (DJ 90 s), they
-gave: Collage 125 / 127 pieces from 90 / 89 songs; Patchwork 32 / 33; Drift 14 / 14 (median 9
+gave (DJ without the key): Collage 125 / 127 pieces from 90 / 89 songs; Patchwork 32 / 33; Drift 14 / 14 (median 9
 beats); Wander 28 / 26; DJ 4 / 6 (median 46 / 30 beats). Drift's median junction was 1.14 / 0.94.
 
 ## Guard rails
@@ -241,18 +244,18 @@ against 1.41), for 6–8 % more distance in the sound alone.
 
 ## Steering
 
-Left to itself, a walk goes wherever the best jumps lead. Three options steer it, each a **cost**
+Left to itself, a walk goes wherever the best jumps lead. Four options steer it, each a **cost**
 added to every candidate's score before the cut and the jump are chosen (`Walk._steer`); the
 junction shown stays the plain one. The costs are measured in units of the cut's **typical
 candidate score**, the median $`\tilde S_q`$ of the scores of the cut's candidates, so that a
 strength means the same thing in any space and with any look back. With strengths $`\mu`$
-(momentum), $`\alpha`$ (anchor) and $`\pi`$ (palette), all 0–1, the steered score is
+(momentum), $`\alpha`$ (anchor), $`\pi`$ (palette) and $`\kappa`$ (key), all 0–1, the steered score is
 
 ```math
-S'_q(c) = S_q(c) + \tilde S_q \,\Bigl[ \mu\, C_{\text{mom}}(c) + \alpha \bigl( C_{\text{anc}}(c) + C_{\text{teth}}(c) \bigr) + \pi\, C_{\text{pal}}(c) \Bigr],
+S'_q(c) = S_q(c) + \tilde S_q \,\Bigl[ \mu\, C_{\text{mom}}(c) + \alpha \bigl( C_{\text{anc}}(c) + C_{\text{teth}}(c) \bigr) + \pi\, C_{\text{pal}}(c) + \kappa\, C_{\text{key}}(c) \Bigr],
 ```
 
-each cost $`C`$ lying between 0 and 1. Where a candidate goes is described by the mean of its next
+each cost $`C`$ lying between 0 and 1, except the key's (see [holding the key](#holding-the-key)). Where a candidate goes is described by the mean of its next
 four beats in its song, $`\bar{\mathbf{y}}_c`$ (beats past its song's end replaced by its last).
 
 ### Momentum
@@ -327,6 +330,117 @@ number of distinct states the space's songs play (`song_states`; 27 of 48 in the
 a size set by hand. In the development measurements (five presets, 60 s), palette 100 % cut the
 states a walk uses from 17–33 to 11–14, for a small rise in the junctions (Patchwork median
 0.97 → 1.00, Drift 1.10 → 1.15); stronger costs changed little.
+
+### Holding the key
+
+A jump that joins well in the space may still land in a distant key. Harmony is one block of the
+space among several, and its chroma and notes count the pitch classes two beats share, not how
+their keys relate: G major and E minor share six notes and sound close, C major and F♯ major share
+two and clash, yet a jump scores on all the other blocks too. A piece may also modulate on its own
+before the walk jumps. So a walk moves through keys as a collage does, where a song moves by steps:
+to the dominant or the subdominant, to the relative minor, and back. DJs call joining tracks in
+neighbouring keys *harmonic mixing*, and lay the keys out for it on the circle of fifths. Holding
+the key (`WalkOptions.key`) makes a walk do the same.
+
+**Places on the circle.** A key and its relative minor use the same seven notes (C major and
+A minor: the white keys), and key estimation from audio confuses them more than any other pair.
+Each beat is therefore given one of 12 **places** on the circle of fifths ($`j`$ = 0 for C, 1 for
+G, 2 for D, …, 11 for F), each a major key with its relative minor (`analysis/keys.py`). Two
+neighbouring places share six of their seven notes; places $`i`$ and $`j`$ lie
+$`d(i,j) = \min(|i-j|,\ 12-|i-j|)`$ steps apart, from 0 to 6 (the tritone).
+
+**Evidence.** With $`\mathbf{p}_t`$ beat $`t`$'s pitch-class shares (its notes folded into one
+octave; `Embedding.pitch_classes`), $`\bar{\mathbf{p}}_t`$ their mean over the $`W`$ beats centred on
+it (within its song), $`\mathbf{a}`$ and $`\mathbf{b}`$ the Krumhansl–Kessler profiles of C major and
+C minor (Krumhansl & Kessler 1982), $`\mathbf{a}^{(k)}`$ a profile turned to tonic $`k`$ and $`\rho`$
+Pearson's correlation, place $`j`$'s evidence is the better of its major key's and its relative
+minor's:
+
+```math
+e_{t,j} = \max\bigl(\rho(\bar{\mathbf{p}}_t, \mathbf{a}^{(7j)}),\ \rho(\bar{\mathbf{p}}_t, \mathbf{b}^{(7j-3)})\bigr),
+```
+
+tonics counted in semitones mod 12 (place 1's major tonic is $`7 \cdot 1`$ = G, its minor's
+$`7 - 3`$ = E). This is key-finding by profile correlation (Krumhansl 1990; Temperley 1999) on a
+short window, and alone it is jittery: on the library on the development PC (517 songs, 287 037
+beats), the best of the 24 keys on 16 beats wins by a median margin of only 0.087 in correlation;
+the next window has the same key 46 % of the time, but a key within one step of the circle 70 %,
+which is why places, not keys, are followed.
+
+**The key track.** A hidden Markov model over the 12 places (Rabiner 1989), decoded along each
+song by the Viterbi algorithm (Viterbi 1967), as Noland & Sandler (2006) follow keys: emission
+log-probabilities $`\beta\, e_{t,j}`$ on $`W = 8`$ beats with $`\beta = 12`$, and transitions that
+mostly stay, now and then move one step and rarely leap,
+
+```math
+A_{ij} = \begin{cases} 1 - 2\epsilon - \varphi & d(i,j) = 0, \\ \epsilon & d(i,j) = 1, \\ \varphi / 9 & \text{otherwise,} \end{cases}
+```
+
+with $`\epsilon = 0.002`$ and $`\varphi = 0.0005`$ a beat. The track $`k_t`$ still changes about 27
+times a song (a median run of 12 beats), 59 % of the changes by one step: much of it is chord
+motion between neighbours, such as tonic and dominant, which the tolerance of one step below
+absorbs. Its **clarity** reads the place's evidence on 16 beats,
+
+```math
+c_t = \mathrm{clip}\Bigl( \frac{e^{(16)}_{t,k_t} - 0.5}{0.3},\ 0,\ 1 \Bigr),
+```
+
+0 for a silent beat or one without notes; a beat is **clear** from $`c_t \ge 0.5`$ on, 58 % of the
+audible beats (median clarity 0.62). The places are scales rather than tonics: in Kala Ramnath's
+album, all on a tonic of D, *Rageshri* lies at D, *Bihagada* at A (its C♯ pulls the major profile a
+step up) and *Bhairavi* at F, the place of D minor, four steps from Bihagada.
+
+**Holds.** From each beat, the **hold** $`h_t`$ counts the beats (itself included) before the first
+clear beat $`u`$ more than one step from its place ($`d(k_u, k_t) > 1`$), a silent beat or its song's
+end, up to 64 (`keys.holds`). Unclear beats (drums, noise, chromatic runs) never break a hold. On
+the library the median hold is 57 beats; 97 % of beats hold at least 4, 82 % at least 16 and 47 %
+the full 64.
+
+**The two rules.** With the key on, at any strength, a piece starting at beat $`s`$ ends by beat
+$`s + h_s - 1`$ (`Walk._run_end`): it never plays past a change of key. And a landing $`c`$ after
+that piece costs, in the steering above,
+
+```math
+C_{\text{key}}(c) = \max\bigl(d(k_s, k_c) - 1,\ 0\bigr)\, c_c + \frac{\max(m - h_c,\ 0)}{m},
+```
+
+where $`m`$ is the shortest piece (*Min*, or *Every* for fixed pieces): each step beyond one from
+the key the piece held, times the landing's clarity, and up to one more for landing where the key
+will not hold for a shortest piece. A tritone costs 5 typical scores at full strength, so it is
+taken only when nothing else is near.
+
+The reference is the key the piece *started* in, not the one at the cut: compared at the cut, the
+walk could creep a step per piece. Each jump thus modulates at most to a neighbouring place. On the
+development PC's library (60 walks of 90 s from random clear beats, in *all*; the landings
+counted where both beats are clear; the timbre and loudness steps from the beat cut after to the
+beat landed on):
+
+| | Pieces holding their key | Piece beats (median) | Landing within a step of the held key | Timbre step | Loudness step | Junction |
+|---|---|---|---|---|---|---|
+| Drift | 94 % | 8 | 52 % | 0.71 | 2.62 dB | 1.52 |
+| Drift, key held | 100 % | 8 | 100 % | 0.70 | 2.25 dB | 1.55 |
+| DJ | 72 % | 31 | 48 % | 0.80 | 3.22 dB | 1.65 |
+| DJ, key held | 100 % | 27 | 100 % | 0.79 | 2.34 dB | 1.79 |
+
+At random a landing would be within a step 25 % of the time (3 places of 12). Drift's short pieces
+rarely drift by themselves; held, the key the walk carries moves a step at a time. DJ's long pieces
+drift out of their key 28 % of the time; held, they are a little shorter and their junctions 8 %
+worse, which is why the *DJ* preset holds the key and the others do not. A key-compatible
+candidate is nearly always among the good ones already: even a quarter of the strength makes every
+clear landing compatible, and the loudness steps even shrink. Beats with no clear key neither break
+a hold nor cost as landings, so passages without one join anything.
+
+**Why not a Tonnetz space.** Placing beats by their Tonnetz (the [circles of fifths and
+thirds](spaces.md#display-axes); Harte, Sandler & Gasser 2006), whose circles are the Fourier
+components of the pitch-class distribution that carry harmonic function (Quinn 2006; Yust 2015;
+Amiot 2016), was tried first. Its walks join more smoothly in the Tonnetz itself (Drift steps 0.74
+against 1.24 in *all*), but a beat's ten Tonnetz neighbours are no closer in key than its ten
+chroma neighbours (1.94 against 1.97 steps on the circle), and by ear the walks stayed collages:
+what was missing was not *which pieces sound alike* but *which moves between keys sound natural*.
+
+The key track is computed when a walk first needs it, from the space's pitch classes (about a
+second for 300 000 beats); a space saved before them reads them from the analysis when it is first
+opened.
 
 ## The map of joins
 

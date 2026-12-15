@@ -165,6 +165,7 @@ A few conventions are shared by all the pages.
     - [Momentum](walks.md#momentum)
     - [Anchor and tether](walks.md#anchor-and-tether)
     - [Palette](walks.md#palette)
+    - [Holding the key](walks.md#holding-the-key)
   - [The map of joins](walks.md#the-map-of-joins)
   - [Journeys](walks.md#journeys)
   - [A natural start and end](walks.md#a-natural-start-and-end)

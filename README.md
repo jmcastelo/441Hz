@@ -28,7 +28,7 @@ every beat in a sound space shared by the whole library, and lets you:
 - play a song with a **shadow voice**: stretches of other songs close to it in a space, switching
   as it goes, from a choppy collage to long DJ-like passages, live or exported to a WAV file;
 - **walk** through the library: new music stitched from pieces of its songs, each jump joining what
-  was playing, endless or as a journey to a chosen song, or as a **song walk** with a form (parts
+  was playing (holding its key if you like, as a song modulates), endless or as a journey to a chosen song, or as a **song walk** with a form (parts
   that come back, a few sounds, a steady groove, an intro and an ending); kept as a WAV, a recipe
   or a playlist;
 - do all of this within **selections**: some folders, songs matching tags, or songs picked by hand.

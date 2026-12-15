@@ -65,8 +65,9 @@ incompatible features, and the old cache stays usable if the parameters are set 
 selection. Each space has three files:
 
 - `.npz`: for every segment, the coordinates, times, durations, silence flags, states (with their
-  centres, confidences and transitions), the scalar measures, the Tonnetz, the percussive block, the
-  letter of its song's part (one byte) and the 3D layouts; for every song, its three
+  centres, confidences and transitions), the scalar measures, the Tonnetz, the pitch-class shares
+  (twelve 2-byte numbers, about 7 MB for 300 000 beats; walks [hold their key](walks.md#holding-the-key)
+  from them), the percussive block, the letter of its song's part (one byte) and the 3D layouts; for every song, its three
   [form measures](inside-one-song.md#form-measures); plus the space's description of its components;
 - `.model.pkl`: the fitted model (the standardisation, the block weights and the PCA), which
   places new material in the space (the per-frame views use it; a context space has none);
@@ -81,6 +82,8 @@ whose source's states have changed since (the description keeps a signature of t
 Spaces saved before selections existed are moved into *All music* (`s1`) when the program starts.
 A space saved before song forms gets them at start-up, in the background, or from *Update library*
 (the description records the way its forms were made: `"forms": 1`), without being refitted.
+Values added to spaces since (scalar measures, the Tonnetz, the percussive block, the pitch-class
+shares) are read from the analysis when a space without them is first opened, and saved with it.
 
 ### Song summaries
 
@@ -205,6 +208,9 @@ pieces with ffmpeg (about half a second in all).
   small, under 10 MB: on a library of 316 songs, about 700 000 edges, each two region numbers and a
   score (three 4-byte numbers, about 8.4 MB in all).
 - **Journeys**: once the map exists, a journey takes 0.3–2 s of one core to plan.
+- **The key track** (a walk holding its key): about 1.5 s of one core for 300 000 beats, once per
+  space and session (0.6 s to read the pitch classes when a space is first opened without them,
+  0.9 s for the key track, 0.15 s for the holds; on the development PC).
 - **Stretching**: a 2-second piece takes about 6 ms of one core, well within what the live voice
   needs.
 - **Song walks**: a song's labelled structure takes about 0.04 s of one core; a whole song walk (2–3

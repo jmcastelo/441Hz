@@ -50,6 +50,9 @@
   *Collage*, then *DJ*. Re-roll a jump you do not like from the strip, and save the recipe of the
   one you keep.
 - A long *DJ* walk with **Anchor** at 50 % on the starting song wanders off and comes home.
+- Start a *Drift* walk with **Key** off, then again with the same seed and **Key** at 100 %: the
+  second one moves between neighbouring keys, as a song modulates, instead of cutting across them.
+  Hover over its pieces in the list to see the keys it passes through.
 - In Timelines, choose the *Pitch* preset and **Per frame** for a solo piano or harp piece: runs
   and arpeggios show note by note.
 - In the Map's **Axes** layout, put **modulation rate** on X and **modulation depth** on Y: chant

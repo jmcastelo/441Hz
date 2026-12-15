@@ -154,7 +154,7 @@ How it works: [Features](how-it-works/analysis.md#features), and the module note
 
 How it works: [Measures](how-it-works/analysis.md#measures), [Display axes](how-it-works/spaces.md#display-axes),
 [State statistics](how-it-works/across-songs.md#state-statistics),
-[Songs as points](how-it-works/songs-as-points.md).
+[Songs as points](how-it-works/songs-as-points.md), [Holding the key](how-it-works/walks.md#holding-the-key).
 
 - **Fujishima, T. (1999).** Realtime chord recognition of musical sound: a system using Common
   Lisp Music. *Proc. ICMC*. The pitch class profile, origin of chroma features.
@@ -165,7 +165,7 @@ How it works: [Measures](how-it-works/analysis.md#measures), [Display axes](how-
   Pompeu Fabra. Pitch-class profiles (HPCP), key estimation and tonal strength.
 - **Krumhansl, C. L., & Kessler, E. J. (1982).** Tracing the dynamic changes in perceived tonal
   organization in a spatial representation of musical keys. *Psychological Review*, 89(4). The
-  key profiles used to name a state's key and the "Key" items of the Map.
+  key profiles used to name a state's key, the "Key" items of the Map and the walks' key track.
 - **Krumhansl, C. L. (1990).** *Cognitive Foundations of Musical Pitch*. Oxford University Press.
   The profiles, and key-finding by correlating with them.
 - **Temperley, D. (1999).** What's key for key? The Krumhansl–Schmuckler key-finding algorithm

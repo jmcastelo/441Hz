@@ -42,6 +42,8 @@ Standard 12D chromagrams measure pitch class energy but fail to capture tonal ce
 >
 > **Built (M20, GUI plan; How it works: [Measures](../how-it-works/analysis.md#measures), [Display axes](../how-it-works/spaces.md#display-axes), [Songs as points](../how-it-works/songs-as-points.md))**: six Tonnetz display axes and two presets (*Circle of fifths*, *Circle of fifths over time*); harmonic change as a scalar measure in no standard space (per frame from one beat to the next); the song summaries' fifths position and the Map's *Circle of fifths* item.
 
+> **Walks that hold their key (M26, GUI plan; How it works: [Holding the key](../how-it-works/walks.md#holding-the-key))**: a Tonnetz space was tried again for walks and still added little (its walks join more smoothly in the Tonnetz but sound as much a collage); instead each beat gets a place on the circle of fifths (a major key with its relative minor, from Krumhansl–Kessler profiles followed by a hidden Markov model) and its clarity, and a walk can hold its key: pieces end before it changes and jumps land at most a step round the circle from it.
+
 ---
 
 ← [4. Generative Latent Models & Unsupervised Feature Factorization](generative-models.md) · [Contents](index.md) · [6. Dual Harmonic-Percussive Separated Spaces (HPSS)](hpss.md) →

@@ -17,7 +17,7 @@ Meters follow it.
 The walk's pieces are listed on the left and the controls are on the right; drag the divider
 between them to share the width (the panel remembers it). Above the controls are **Play**, **New
 walk** and **Keep**; the options are in groups: **Songs**, **Walk** (start, length, journey and
-waypoints, end), **Form** (song walks), **Pieces** (the preset, with *Cuts* and *Jumps*), **Sound** and **Steering** (momentum,
+waypoints, end), **Form** (song walks), **Pieces** (the preset, with *Cuts* and *Jumps*), **Sound** and **Steering** (momentum and key,
 with *Palette* and *Anchor*). The groups fill a column from top to bottom, then the next one, as in
 a newspaper, so a wide, short panel shows them side by side; they scroll when they do not fit.
 
@@ -41,7 +41,7 @@ its fade included, as a song ends. The walk may last up to a minute longer than 
 | Patchwork | a jump every 4 beats, each a continuation of what would have come next |
 | Drift (default) | pieces of 4–16 beats, cut where the jump joins best |
 | Wander | shorter pieces (2–8 beats), lightly smoothed: it moves around more |
-| DJ | long pieces (16–64 beats) joined at the best place, crossfaded over a beat |
+| DJ | long pieces (16–64 beats) joined at the best place, crossfaded over a beat, holding the key |
 
 **Where it goes**: **Space** (the toolbar's or another: in *timbre* a walk stays with the
 instruments, in *harmony* with the chords) and **Songs** (all songs, the checked ones, an artist or
@@ -76,6 +76,14 @@ an album).
 
 - **Momentum** prefers jumps that carry on in the direction the walk has been heading in the
   space, so it travels rather than circles.
+- **Key** holds the key, as a song does: each piece ends before its key changes, and jumps land at
+  most one step round the circle of fifths from the key the piece held (a major key and its relative
+  minor count as one: C major with A minor, G major with E minor), so the walk modulates to
+  neighbouring keys (C → G → D, or C → F) instead of cutting across them. *off* by default, on
+  (100 %) in *DJ*; any strength holds the pieces, and a quarter is already enough for the jumps.
+  Passages with no clear key (drums, noise, chromatic runs) join anything. While a walk holds its
+  key, hovering over a piece in the list names its key (*Key: E♭ major / C minor*). Song walks hold
+  it too.
 - **Palette** keeps the walk to a few sounds, as a song does: once it has played its **Size** in
   sound states, jumps into beats whose sounds it has not played yet cost more. *off* by default; at
   100 % a walk comes back to its sounds rather than collecting new ones. Size *auto* (the default)
