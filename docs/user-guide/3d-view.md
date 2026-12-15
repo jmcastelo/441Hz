@@ -43,8 +43,10 @@ X, Y and Z can each show anything that describes every segment:
   [Layouts](#layouts));
 - a single **measure**: loudness, brightness, noisiness, rhythmic activity, their variations,
   register, pitch spread, harmonic change, and percussive loudness, share and activity;
-- an axis of the **Tonnetz**: where the moment's pitch classes lie on the circle of fifths
-  (*Fifths 1* and *2*), of minor thirds and of major thirds. A single note lies on the circle's rim,
+- an axis of the **Tonnetz** (listed under *Tonnetz (circles of fifths and thirds)*): where the
+  moment's pitch classes lie on the circle of fifths (*Fifths 1* and *2*), of minor thirds (*Minor
+  thirds 1* and *2*: C, E♭, F♯ and A at the four points) and of major thirds (*Major thirds 1* and
+  *2*: C, E and A♭ at the three). A single note lies on the circle's rim,
   a chord inside, towards what its notes share; the ticks name the pitch classes (C, G F, D B♭…);
 - **time**: seconds, or the fraction of the song (0 at its start, 1 at its end, so songs of
   different lengths line up).
@@ -61,8 +63,10 @@ how a song moves through the space from start to end, *Time · loudness · brigh
 **Presets** offers these and other common choices: PC1–3 of the view's space, each of its layouts
 (*densMAP of 'all'*), *Time · PC1 · PC2* and *Time · loudness · brightness* (time as the fraction of the song),
 *Loudness · brightness · rhythmic activity*, *Harmony · timbre · loudness*, *Harmony PC1–3*,
-*Timbre PC1–3*, **Circle of fifths** (the library arranged by key around the circle) and **Circle of
-fifths over time** (time · fifths 1 · fifths 2: a song that modulates turns as it goes). When all three axes are components of one space they
+*Timbre PC1–3*, **Circle of fifths** (the library arranged by key around the circle), **Circle of
+fifths over time** (time · fifths 1 · fifths 2: a song that modulates turns as it goes), **Circles of
+thirds** (minor thirds 1 and 2, major thirds 1), and **Circle of minor thirds over time** and **Circle
+of major thirds over time** (the same with each circle of thirds). When all three axes are components of one space they
 share one scale, so the picture keeps their true proportions; otherwise each axis is scaled on its
 own. When all three axes are components of the view's space and you choose another space, they
 move to the same components of the new one. Spaces fitted on other songs than the selection's

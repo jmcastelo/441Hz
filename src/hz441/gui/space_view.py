@@ -487,8 +487,8 @@ class SpaceView(QWidget):
         entries += [("Time (s)", AxisSource.time().key(), "Time", "Time (s)"),
                     ("Time (fraction of song)", AxisSource.time(fraction=True).key(), "Time", "Fraction of song")]
         if base is not None and base.tonnetz is not None:
-            entries += [(f"Tonnetz · {name}", AxisSource.of_tonnetz(i).key(), "Tonnetz (circle of fifths)", name)
-                        for i, name in enumerate(TONNETZ_AXES)]
+            entries += [(f"Tonnetz · {name}", AxisSource.of_tonnetz(i).key(),
+                         "Tonnetz (circles of fifths and thirds)", name) for i, name in enumerate(TONNETZ_AXES)]
         for name in self.state.space_names():
             try:
                 emb = self.state.get_embedding(name)
@@ -542,6 +542,11 @@ class SpaceView(QWidget):
             presets["Circle of fifths"] = [AxisSource.of_tonnetz(i).key() for i in (0, 1, 2)]
             presets["Circle of fifths over time"] = [
                 AxisSource.time(fraction=True).key(), AxisSource.of_tonnetz(0).key(), AxisSource.of_tonnetz(1).key()]
+            presets["Circles of thirds"] = [AxisSource.of_tonnetz(i).key() for i in (2, 3, 4)]
+            presets["Circle of minor thirds over time"] = [
+                AxisSource.time(fraction=True).key(), AxisSource.of_tonnetz(2).key(), AxisSource.of_tonnetz(3).key()]
+            presets["Circle of major thirds over time"] = [
+                AxisSource.time(fraction=True).key(), AxisSource.of_tonnetz(4).key(), AxisSource.of_tonnetz(5).key()]
         presets["Loudness · brightness · rhythmic activity"] = [
             AxisSource.of_measure(m).key() for m in ("loudness", "brightness", "onset")]
         presets["Harmony · timbre · loudness"] = [

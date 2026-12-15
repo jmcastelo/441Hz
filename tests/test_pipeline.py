@@ -763,10 +763,12 @@ def test_layout_measures_shown_in_the_3d_view(project):
     spec = dialog.spec()
     assert spec["layouts"] == ["umap", "tsne"] and spec["tsne_dof"] == 0.5 and spec["tsne_exaggeration"] == 1.0
     assert dialog.layouts.dof.isEnabled() and "about" in dialog.layouts.estimate.text()
-    # The circle of fifths: its axes in the pickers, two presets, harmonic change as a measure.
+    # The Tonnetz: its axes in the pickers, presets for fifths and thirds, harmonic change as a measure.
     tonnetz_keys = [AxisSource.of_tonnetz(i).key() for i in range(6)]
     assert all(view.axis_boxes[0].findData(k) >= 0 for k in tonnetz_keys)
-    assert {"Circle of fifths", "Circle of fifths over time"} <= set(view._preset_keys())
+    assert {"Circle of fifths", "Circle of fifths over time", "Circles of thirds", "Circle of minor thirds over time",
+            "Circle of major thirds over time"} <= set(view._preset_keys())
+    assert view._select(view._preset_keys()["Circle of major thirds over time"])
     assert view._select(view._preset_keys()["Circle of fifths over time"])
     assert view.axis_boxes[0].findData(AxisSource.of_measure("harmonic_change").key()) >= 0
     layouts = LayoutsDialog(project, "all", sel=1, parent=w)
