@@ -2027,6 +2027,33 @@ focused song* → End *At the focused song*; *Waypoints, then the focused song* 
   its sound: silent at the end, (1 − u)² in the middle); a poor return bringing the next part; tempo
   stretching; intro and outro; the sharing cost; re-roll; recipes round trip.
 
+**Step 6 as built** (`gui/walks_panel.py`; `song.py`: the anchor, `SongWalk.ended`):
+- A **Form** group (under Walk): *Form* (*Free walk*, the named forms, *From the start's song*,
+  *Custom…*) and *Parts* (a line with the form's text; read-only for named forms, typed for Custom,
+  shown in red with the error in the status line when it cannot be read; the typed form is kept in
+  the settings). Choosing a form with the Palette off turns it to 100 % (status line says so).
+  Length, Journey and the waypoints are off for song walks; End stays (*Anywhere*: the fade-out;
+  *At the focused song* and *End of a song*: an outro to that song's end).
+- Planned whole on the planner thread (`_Planner.song`; *From the start's song* reads the
+  structure there), the map prepared first when an ending or the anchor needs it. The anchor option
+  works as for walks (`song_walk(anchor=…)`). The panel handles a `SongWalk` as a walk that has
+  ended (its pieces all planned): playing, the 3D views' drawing, Meters' prefetch and export are
+  unchanged.
+- The strip gets a **Part** column (second; hidden for free walks), the part's later pieces in
+  grey. Its menu: **Re-roll part B** (`_Planner.reroll_part`; played on from the same moment if
+  it is kept, else from the part's first time); *Re-roll from here* and *Remove* are off in a song
+  walk.
+- Status line: *Song walk in all: intro, A B B C C B C C, ending with …, 2:33, 28 pieces from 9
+  songs; worst return 2.65; sounds per part A 9, B 7, C 9 (unshared 44 %)*.
+- Recipes: a song walk saves `to_song_recipe`; loading one restores the form in the Form group
+  (named if it is one) and shows the song walk at once (no planning), its parts re-rollable.
+- Tests: the panel test gains the Form group (palette turned on, Parts read-only or typed, errors,
+  the typed form saved), a song walk planned (parts in the strip, status), a part re-rolled (what
+  comes before kept), the recipe saved and loaded back as a song walk, and back to a free walk
+  (Part column hidden). Off-screen smoke on a 16-song scratch library (Flexible from a song's
+  beginning to another's end: planned in 1.2 s, played; re-roll; *From the start's song*;
+  screenshot; exit 0, no warnings at closing).
+
 **Open**
 - Returns are the weakest joins (worst in a song about 1.6, the walk's own about 1.1). If they show,
   try: a longer search for the cut (the part before walked on a little), or a returning part entered

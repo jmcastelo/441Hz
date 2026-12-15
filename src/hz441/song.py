@@ -269,6 +269,12 @@ class SongWalk:
     lead_in: bool = False
     ending: np.ndarray | None = None    # the ending's rows (`walk.song_end_rows`), if it has one
     rerolls: int = 0
+    anchor: np.ndarray | None = None    # rows the anchor option pulls to (None: the start's song)
+
+    @property
+    def ended(self) -> bool:
+        """Always: a song walk is planned whole (as a walk that has ended)."""
+        return True
 
     def ending_track(self, emb) -> int:
         """The song it ends with (-1: none, it fades out)."""
@@ -313,11 +319,13 @@ class SongWalk:
 
 
 class _Planner:
-    def __init__(self, walker: Walker, form: Form, options: WalkOptions, cancelled: Callable[[], bool] | None):
+    def __init__(self, walker: Walker, form: Form, options: WalkOptions, cancelled: Callable[[], bool] | None,
+                 anchor: np.ndarray | None = None):
         if any(t is not None for t in map(form.tempo, form.labels)) and options.tempo != "stretch":
             options = dataclasses.replace(options, tempo="stretch")
         self.walker, self.emb, self.form, self.options = walker, walker.emb, form, options
         self.cancelled = cancelled
+        self.anchor = anchor                  # rows the anchor option pulls to (None: the start's song)
         self.pieces: list[WalkPiece] = []
         self.bodies: dict[str, list[WalkPiece]] = {}
         self.order: list[str] = []
@@ -352,7 +360,7 @@ class _Planner:
         sl = emb.rows(tid)
         st = track_structure(emb, tid)
         n = min(st.parts[0].beats if len(st.parts) > 1 else 0, INTRO_MAX)
-        walk = self.walker.start(sl.start, self.options, lead_in=True)
+        walk = self.walker.start(sl.start, self.options, anchor=self.anchor, lead_in=True)
         self._first_walk(walk)
         if n < INTRO_MIN or walk.ended or walk.next_row > sl.start + n - 1:
             return
@@ -366,12 +374,12 @@ class _Planner:
         o = self.options
         beats = self.form.length(label)
         if self.pieces:
-            walk = self.walker.resume(self.pieces, o, avoid=avoid, attempt=attempt)
+            walk = self.walker.resume(self.pieces, o, avoid=avoid, attempt=attempt, anchor=self.anchor)
             if any(k != INTRO for k in self.bodies):    # a later part: drawn to the sounds of earlier ones
                 walk.palette_early = SHARE
         else:
             walk = self.walker.start(row, dataclasses.replace(o, seed=o.seed + attempt) if attempt else o,
-                                     lead_in=lead_in)
+                                     anchor=self.anchor, lead_in=lead_in)
             self._first_walk(walk)
         k0 = len(walk.plan.pieces)
         while sum(p.beats for p in walk.plan.pieces[k0:]) < beats and not walk.ended:
@@ -504,7 +512,8 @@ class _Planner:
         """The journey to the ending, played to its song's end; without one (or if it is not
         reached), the last beats fade out."""
         if ending is not None and len(ending) and self.pieces:
-            walk = self.walker.resume(self.pieces, self.options, ending=Ending(np.asarray(ending, int), 0.0))
+            walk = self.walker.resume(self.pieces, self.options, anchor=self.anchor,
+                                      ending=Ending(np.asarray(ending, int), 0.0))
             k0, t0 = len(walk.plan.pieces), walk.time
             while not walk.ended and walk.time - t0 < OUTRO_MAX:
                 self._check()
@@ -522,17 +531,18 @@ class _Planner:
         plan = ShadowPlan(tid, self.options, list(self.pieces), crossfade=self.crossfade)
         ending = None if ending is None or not len(ending) else np.asarray(ending, int)
         return SongWalk(form, plan, self.options, list(self.order), dict(self.bodies), list(self.returns),
-                        int(row), bool(lead_in), ending, rerolls)
+                        int(row), bool(lead_in), ending, rerolls, self.anchor)
 
 
 def song_walk(walker: Walker, row: int, form: Form | str, options: WalkOptions = WalkOptions(),
               lead_in: bool = False, ending: np.ndarray | None = None,
-              cancelled: Callable[[], bool] | None = None) -> SongWalk:
+              cancelled: Callable[[], bool] | None = None, anchor: np.ndarray | None = None) -> SongWalk:
     """A song walk from the beat at `row` (with `lead_in`: from its song's first beat, the opening an
     intro) through the form, ending at `ending` (rows, `walk.song_end_rows`: the outro journeys there,
-    which needs the walker's journey map) or fading out. `cancelled` stops it (RuntimeError)."""
+    which needs the walker's journey map) or fading out. `cancelled` stops it (RuntimeError);
+    `anchor`: the rows the anchor option pulls to (as `Walker.start`)."""
     form = parse_form(form) if isinstance(form, str) else form
-    pl = _Planner(walker, form, options, cancelled)
+    pl = _Planner(walker, form, options, cancelled, anchor)
     if lead_in:
         pl.intro(row)
     pl.run(form.slots, row, lead_in)
@@ -547,7 +557,7 @@ def reroll(walker: Walker, song: SongWalk, label: str,
     too."""
     if label not in song.bodies or label in (INTRO, OUTRO):
         raise ValueError(f"no part '{label}' to walk again")
-    pl = _Planner(walker, song.form, song.options, cancelled)
+    pl = _Planner(walker, song.form, song.options, cancelled, song.anchor)
     pl.bodies = {k: v for k, v in song.bodies.items() if k != label}
     pieces = song.plan.pieces
     if pieces:

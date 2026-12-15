@@ -2631,6 +2631,67 @@ def test_new_walk_button_and_passage_markers_switch(project, monkeypatch):
     walks.set_options(walks.options())
     assert walks.palette_box.value() == 50 and walks.palette_size.value() == 9
     assert walks.palette_size.specialValueText().startswith("auto (")
+    # Song walks: the Form group; a form turns the palette on; planned whole, parts in the strip;
+    # a part re-rolled; the recipe saved and loaded back as a song walk.
+    from hz441.gui.walks_panel import PART_COL
+    from hz441.song import SongWalk
+
+    def wait_planned():
+        deadline = time.monotonic() + 60
+        while time.monotonic() < deadline and walks._planning:
+            app.processEvents()
+            time.sleep(0.01)
+        app.processEvents()
+        walks.pause()
+
+    assert walks.groups["Form"].isAncestorOf(walks.form) and not walks.form_text_row.isVisibleTo(walks)
+    w.state.set_focus(ids["low"])
+    walks.start_from.setCurrentIndex(walks.start_from.findData("focus"))
+    walks.palette_box.setValue(0)
+    walks.form.setCurrentIndex(walks.form.findData("Flexible"))
+    assert walks.palette_box.value() == 100 and walks.form_text.text() == "A B x x C x x x"
+    assert walks.form_text_row.isVisibleTo(walks) and walks.form_text.isReadOnly() and not walks.length.isEnabled()
+    walks.form.setCurrentIndex(walks.form.findData("custom"))
+    assert not walks.form_text.isReadOnly()
+    walks.form_text.setText("A x8")
+    walks._on_form_text()
+    assert "x" in walks.status.text() and walks.form_text.styleSheet()
+    walks.new_walk()
+    assert walks.status.text().startswith("The form cannot be read") and not walks._planning
+    walks.form_text.setText("A6 B6 x C6 x")
+    walks._on_form_text()
+    assert not walks.form_text.styleSheet()
+    assert QSettings().value("walks/custom_form") == "A6 B6 x C6 x"
+    walks.preset.setCurrentIndex(walks.preset.findData("Wander"))
+    walks.new_walk()
+    wait_planned()
+    assert not errors, errors
+    song = walks.walk
+    assert isinstance(song, SongWalk) and song.order[:2] == ["A", "B"] and walks._limit() == 0
+    assert not walks.strip.isColumnHidden(PART_COL) and walks.strip.rowCount() == len(song.plan.pieces)
+    assert walks.strip.item(0, PART_COL).text() == "A1"
+    assert walks.status.text().startswith("Song walk in") and "fading out" in walks.status.text()
+    b_row = next(k for k, p in enumerate(song.plan.pieces) if p.part == "B1")
+    walks.reroll_part("B")
+    wait_planned()
+    assert not errors, errors
+    again = walks.walk
+    assert again is not song and again.rerolls == 1 and again.plan.pieces[:b_row] == song.plan.pieces[:b_row]
+    recipe = str(project.data_dir.parent / "song.walk.json")
+    walks.save_recipe(recipe)
+    assert json.load(open(recipe))["song"]["form"] == "A6 B6 x C6 x"
+    walks.form.setCurrentIndex(walks.form.findData("free"))
+    walks.load_recipe(recipe)
+    walks.pause()
+    assert not errors, errors
+    loaded = walks.walk
+    assert isinstance(loaded, SongWalk) and loaded.order == again.order and walks.form.currentData() == "custom"
+    assert walks.form_text.text() == "A6 B6 x C6 x" and walks.strip.rowCount() == len(again.plan.pieces)
+    walks.form.setCurrentIndex(walks.form.findData("free"))
+    walks.new_walk()
+    wait_planned()
+    assert not isinstance(walks.walk, SongWalk) and walks.strip.isColumnHidden(PART_COL)
+    walks.pause()
 
     view = w.docking.docks["view1"].widget()
     w.state.set_markers((0, [5, 9]))

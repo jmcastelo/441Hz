@@ -657,7 +657,7 @@ A walk is new music stitched from the library: it plays on from a moment of one 
 **jumps** to a moment of another song that carries on what was playing, plays on there, jumps
 again, and so on, for as long as you like. With short pieces it is a collage; with long ones,
 something like a DJ moving between records. A **journey** walks to a chosen song, or through
-points you click in the 3D view.
+points you click in the 3D view. A **song walk** has a form, as songs do: parts that come back.
 
 Press **Play** for a walk from the chosen start (or **New walk** for another one). It is planned in
 the background, half a minute ahead of where it plays; pausing, playing on and Space work as in the
@@ -668,7 +668,7 @@ Meters follow it.
 The walk's pieces are listed on the left and the controls are on the right; drag the divider
 between them to share the width (the panel remembers it). Above the controls are **Play**, **New
 walk** and **Keep**; the options are in groups: **Songs**, **Walk** (start, length, journey and
-waypoints, end), **Pieces** (the preset, with *Cuts* and *Jumps*), **Sound** and **Steering** (momentum,
+waypoints, end), **Form** (song walks), **Pieces** (the preset, with *Cuts* and *Jumps*), **Sound** and **Steering** (momentum,
 with *Palette* and *Anchor*). The groups fill a column from top to bottom, then the next one, as in
 a newspaper, so a wide, short panel shows them side by side; they scroll when they do not fit.
 
@@ -745,6 +745,46 @@ an album).
 - **Waypoints**: **Ctrl+Shift+click** in a 3D view adds one (the moment clicked, or the one drawn
   nearest); the views mark them with yellow diamonds joined in order. **Clear** forgets them. A
   journey passes within a few beats of each.
+
+### Song walks
+
+A free walk joins its pieces well, but nothing in it comes back, so after a minute or two it sounds
+like a medley. A **song walk** has a **form**: parts that come back, as verses and choruses do.
+Each part is the walk going on the first time it comes; when it comes back it replays what it
+played, joined at the best place near its start. Choose the form in the **Form** group:
+
+- **Free walk**: no form (an ordinary walk).
+- **Flexible** (*A B x x C x x x*): A, then B, then twice whichever earlier part joins best, then C,
+  then three more of the best. A return that would join badly brings the next new part early
+  instead. This joins best.
+- **Verse–chorus** (*A B A B C B*), **AABA**, **Rondo** (*A B A C A*): fixed forms. Some returns
+  join less well, because the part must come when the form says.
+- **From the start's song**: the form of the song the walk starts in (its sections found by the
+  analysis), part lengths kept between 12 and 64 beats.
+- **Custom…**: type the form in **Parts**: capital letters for parts (the same letter, the same
+  part) and `x` for whichever earlier part joins best. After a letter you can give its length in
+  beats (32 by default) and a tempo: `@96` (BPM), `@-10%` or `@+15%` (relative to the song's
+  tempo), `@>80` (changing gradually over the part, here slowing to 80). Example:
+  `A32 B24 x x C16@>90 x`. Mistakes are shown in red, and the status line says what is wrong.
+  Tempos stretch the part's pieces (pitch kept), so a form with tempos makes the walk stretch.
+
+The form sets the length (**Length** and **Journey** are off for song walks). Choosing a form turns
+the **Palette** on (100 %) if it was off, since a song keeps to a few sounds; later parts are also
+drawn a little to the sounds earlier parts use, so the parts share sounds as a song's do. **Start**
+works as for walks: from *the focused song's beginning*, the song's opening up to its first
+section is played once as an **intro**. **End**: *Anywhere* fades the last 8 beats out; *At the
+focused song* and *End of a song* finish with an **outro** that goes to that song's end and plays
+it to its real end.
+
+The walk is planned whole (about a second; with an end song, the first time takes 10–20 s more
+while the map of joins is prepared). The strip's **Part** column names each piece's part: *B2* is
+part B's second time, in grey while the part goes on; *intro* and *outro* are not parts.
+Right-click a piece and choose **Re-roll part B** to walk that part anew: everything before its
+first time stays, and it changes wherever it comes back (*Re-roll from here* and *Remove* are off in
+a song walk). The status line gives the form as it came out, the length, the worst return (a
+junction) and the sounds each part uses, plus the share of a part's time in sounds no other part
+uses (about 25 % in real songs). Recipes keep the form and the parts: a loaded song walk can still
+have its parts re-rolled.
 
 Journeys, endings and the anchor use a map of how the space's songs join. It is prepared the first time it
 is needed, for each space and look back / ahead (about 10 s for 300 songs; the status line says
