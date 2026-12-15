@@ -1564,6 +1564,46 @@ def test_song_map_perspectives(project):
     assert none.shape == (len(ids), 0) and song_map(none, ids, ncols).coords.shape == (len(ids), 3)
 
 
+def test_song_layouts_keep_neighbours():
+    """M25: the four neighbour layouts of songs give finite maps of the asked dimensions, the same map twice
+    with one seed, turned onto the PCA map, and keep more neighbours than it on clustered points; under
+    MIN_POINTS points, the PCA map itself."""
+    from hz441.analysis.songmap import (MIN_POINTS, SONG_LAYOUTS, align, layout_points, map_quality,
+                                        placed_map, song_map)
+
+    rng = np.random.default_rng(1)
+    centres = rng.normal(0, 4, (8, 40))            # eight groups in 40 dimensions: two axes cannot part them all
+    x = np.vstack([c + rng.normal(0, 1, (25, 40)) for c in centres])
+    labels = np.repeat(np.arange(8), 25)
+    pca = song_map(x, np.arange(len(x)), [None] * 40).coords
+    base = map_quality(x, pca[:, :2])["neighbours"]
+    for method in SONG_LAYOUTS:
+        for dims in (2, 3):
+            y = layout_points(x, method, dims, reference=pca)
+            assert y.shape == (len(x), dims) and np.isfinite(y).all()
+        y = layout_points(x, method, 2, reference=pca)
+        assert np.allclose(y, layout_points(x, method, 2, reference=pca))            # seeded
+        for a in range(2):                                                             # turned onto the PCA map
+            assert np.corrcoef(y[:, a], pca[:, a])[0, 1] > 0
+        q = map_quality(x, y)
+        assert q["neighbours"] > base, (method, q, base)
+        nn = np.argsort(((y[:, None] - y[None]) ** 2).sum(-1), axis=1)[:, 1:6]
+        assert np.mean(labels[nn] == labels[:, None]) > 0.9, method                    # groups stay together
+    small = x[:MIN_POINTS - 1]
+    ref = song_map(small, np.arange(len(small)), [None] * 40).coords
+    assert np.allclose(layout_points(small, "tsne", 2, reference=ref), ref[:, :2])
+    tiny = x[::20][:MIN_POINTS]                                                         # the fewest allowed
+    assert all(np.isfinite(layout_points(tiny, m, 2)).all() for m in SONG_LAYOUTS)
+    # Procrustes: a rotated, reflected, scaled and moved copy comes back exactly.
+    theta = 0.7
+    r = np.array([[np.cos(theta), -np.sin(theta)], [np.sin(theta), np.cos(theta)]]) @ np.diag([1, -1])
+    assert np.allclose(align(3 * pca[:, :2] @ r + 5, pca[:, :2]), pca[:, :2])
+    # A placed map: correlations of the columns with its coordinates, no variance shares.
+    m = placed_map(x, np.arange(len(x)), [None] * 40, layout_points(x, "umap", 2, reference=pca))
+    assert m.coords.shape == (len(x), 3) and not m.coords[:, 2].any()
+    assert m.corr.shape == (40, 3) and np.abs(m.corr[:, :2]).max() <= 1 + 1e-9 and not m.explained.any()
+
+
 def state_histograms_all(emb):
     from hz441.analysis import state_histograms
     return state_histograms(emb)

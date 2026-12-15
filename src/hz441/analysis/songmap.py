@@ -20,6 +20,14 @@ parts a minute; `form.py`). Each song becomes one vector:
 statistic increases along it, with each statistic's correlation with each axis (for the arrows of
 a biplot and the axis names) and the share of the songs' variation each axis carries. Distances in
 the full vectors give the nearest songs.
+
+`layout_points` places them instead so that each keeps its nearest (M25): UMAP, densMAP, PaCMAP or
+t-SNE, fitted on the full vectors (not on a few of their components, which lose neighbours),
+started from the PCA map and seeded (the same map every time), then turned onto the PCA map
+(orthogonal Procrustes: rotation, reflection, one scale), so that switching layouts keeps the
+songs on about the same side. `placed_map` gives such a placement the PCA map's correlations (a
+linear summary of a non-linear map) and no variance shares; `map_quality` says how faithful a map
+is (neighbours kept, distance correlations).
 """
 
 from __future__ import annotations
@@ -263,6 +271,15 @@ def arrow_group(col: Column) -> tuple[str, str]:
     return col.key, col.label
 
 
+def _correlations(xc: np.ndarray, coords: np.ndarray) -> np.ndarray:
+    """(C, k) correlation of each centred column of `xc` with each column of `coords` (0 where either is
+    constant)."""
+    yc = coords - coords.mean(axis=0)
+    with np.errstate(invalid="ignore", divide="ignore"):
+        corr = (xc.T @ yc) / len(xc) / np.outer(xc.std(axis=0), yc.std(axis=0))
+    return np.nan_to_num(corr)
+
+
 def song_map(x: np.ndarray, track_ids: Sequence[int], columns: list[Column], k: int = 3) -> SongMap:
     """PCA of the perspective vectors `x` (from `perspective_matrix`)."""
     n = len(x)
@@ -275,11 +292,7 @@ def song_map(x: np.ndarray, track_ids: Sequence[int], columns: list[Column], k: 
     coords = u[:, :k] * s[:k]
     total = (s ** 2).sum()
     explained = (s[:k] ** 2) / total if total > 0 else np.zeros(k)
-    sd = xc.std(axis=0)
-    csd = coords.std(axis=0)
-    with np.errstate(invalid="ignore", divide="ignore"):
-        corr = (xc.T @ coords) / n / np.outer(sd, csd)
-    corr = np.nan_to_num(corr)
+    corr = _correlations(xc, coords)
     for a in range(k):                       # the axis's strongest column increases along it
         j = int(np.argmax(np.abs(corr[:, a])))
         if corr[j, a] < 0:
@@ -292,6 +305,104 @@ def song_map(x: np.ndarray, track_ids: Sequence[int], columns: list[Column], k: 
         corr = np.hstack([corr, np.zeros((len(columns), pad))])
     return SongMap(ids, coords, explained, corr, columns)
 
+
+
+# --- neighbour layouts (M25) ---------------------------------------------------------------------
+
+SONG_LAYOUTS: tuple[str, ...] = ("umap", "densmap", "pacmap", "tsne")   # names of `embedding.layouts`
+MIN_POINTS = 10          # below this, the PCA map is shown instead (neighbourhoods would be the whole set)
+TSNE_THREADED = 2_000    # t-SNE uses all threads from this many points; below, its threads cost more than they save
+
+
+def _start(reference: np.ndarray, dims: int, seed: int) -> np.ndarray:
+    """The PCA map as a start, scaled to ±10; an axis it lacks (a flat map) gets small noise."""
+    start = np.array(reference[:, :dims], np.float64)
+    flat = start.std(axis=0) < 1e-12
+    peak = np.abs(start).max() if start.size else 0.0
+    start *= 10.0 / peak if peak > 0 else 1.0
+    if flat.any():
+        start[:, flat] = np.random.default_rng(seed).normal(0.0, 0.01, (len(start), int(flat.sum())))
+    return start
+
+
+def _fit(x: np.ndarray, method: str, dims: int, start: np.ndarray, seed: int) -> np.ndarray:
+    n = len(x)
+    if method in ("umap", "densmap"):
+        import umap  # lazily: pulls in numba and compiles on first use
+
+        # As the 3D view: the 0.6 pipeline for UMAP, the 0.5 one for densMAP (it keeps distances a little
+        # better; M25's spike on songs agreed). A seed makes UMAP single-threaded: enough for songs.
+        density = method == "densmap"
+        reducer = umap.UMAP(n_components=dims, n_neighbors=min(15, n - 1), min_dist=0.1, init=start,
+                            densmap=density, compatibility_layout=density, random_state=seed, n_jobs=1)
+        return reducer.fit_transform(x)
+    if method == "pacmap":
+        import logging
+
+        import pacmap
+
+        logging.getLogger("pacmap").setLevel(logging.ERROR)   # its notes on 3D and on the search are expected
+        reducer = pacmap.PaCMAP(n_components=dims, n_neighbors=max(2, min(10, n - 3)), MN_ratio=0.5,
+                                FP_ratio=2.0, apply_pca=False, random_state=seed)
+        return reducer.fit_transform(x, init=start)
+    if method == "tsne":
+        from openTSNE import TSNE
+
+        init = start / max(float(start[:, 0].std()), 1e-12) * 1e-4     # openTSNE's convention for a start
+        tsne = TSNE(n_components=dims, perplexity=float(min(30.0, max((n - 1) / 3.0, 1.0))),
+                    initialization=init, negative_gradient_method="bh", random_state=seed,
+                    n_jobs=-1 if n >= TSNE_THREADED else 1)
+        return np.asarray(tsne.fit(x))
+    raise ValueError(f"unknown layout {method!r}")
+
+
+def align(y: np.ndarray, reference: np.ndarray) -> np.ndarray:
+    """`y` turned onto `reference` (both (n, d)): the rotation or reflection R and the scale s that
+    minimise ‖s (y − ȳ) R − (ref − r̄ef)‖ (orthogonal Procrustes), then moved to the reference's centre."""
+    from scipy.linalg import orthogonal_procrustes
+
+    yc = y - y.mean(axis=0)
+    rc = reference - reference.mean(axis=0)
+    norm = float(np.sum(yc ** 2))
+    if norm <= 1e-24:
+        return np.broadcast_to(reference.mean(axis=0), y.shape).copy()
+    r, trace = orthogonal_procrustes(yc, rc)
+    return (trace / norm) * yc @ r + reference.mean(axis=0)
+
+
+def layout_points(x: np.ndarray, method: str, dims: int, reference: np.ndarray | None = None,
+                  seed: int = 0) -> np.ndarray:
+    """(n, dims): the points `x` (n, columns) placed by a neighbour layout (`SONG_LAYOUTS`), started
+    from and aligned to `reference` (the PCA map's coordinates, (n, ≥ dims); computed if not given).
+    Fewer than `MIN_POINTS` points, or a method of "pca": the reference itself."""
+    x = np.ascontiguousarray(x, dtype=np.float64)
+    if reference is None:
+        reference = song_map(x, np.arange(len(x)), [None] * x.shape[1], k=3).coords
+    ref = np.asarray(reference, np.float64)[:, :dims]
+    if method == "pca" or len(x) < MIN_POINTS or x.shape[1] == 0:
+        return ref.copy()
+    y = _fit(x, method, dims, _start(ref, dims, seed), seed)
+    return align(np.asarray(y, np.float64), ref)
+
+
+def placed_map(x: np.ndarray, track_ids: Sequence[int], columns: list[Column], coords: np.ndarray) -> SongMap:
+    """A `SongMap` of points placed otherwise (`coords`, (n, 2 or 3)): each column's correlation with
+    each coordinate (a linear summary of a non-linear map) and no variance shares (zero)."""
+    n = len(x)
+    coords = np.asarray(coords, np.float64)
+    if coords.shape[1] < 3:
+        coords = np.hstack([coords, np.zeros((n, 3 - coords.shape[1]))])
+    corr = _correlations(x - x.mean(axis=0), coords) if n > 1 and x.shape[1] else np.zeros((len(columns), 3))
+    return SongMap(np.asarray(track_ids, np.int64), coords, np.zeros(3), corr, columns)
+
+
+def map_quality(x: np.ndarray, coords: np.ndarray) -> dict[str, float]:
+    """How faithfully `coords` show the full vectors `x`, as the 3D view measures its layouts
+    (`embedding.layout_quality`): neighbours kept (of the 10 nearest), ρ and ρ far of the
+    distances; exact up to 2 000 points, sampled above."""
+    from ..embedding.layout_quality import layout_quality
+
+    return layout_quality(np.asarray(x, np.float64), np.asarray(coords, np.float64))
 
 GROUPINGS = {"artist": "Artist", "album": "Album", "genre": "Genre", "decade": "Decade",
              "selection": "Selection"}
@@ -446,4 +557,5 @@ def nearest(x: np.ndarray, i: int, k: int = 10) -> list[tuple[int, float]]:
 
 
 __all__ = ["CAP", "Column", "DEFAULT_ITEMS", "GROUPINGS", "group_songs", "outline", "outline3d", "split_genres", "ITEMS", "ITEM_LABELS", "PRESETS", "SongMap", "arrow_group", "block_of", "distance_matrix", "histograms_for", "nearest",
-           "perspective_matrix", "song_map"]
+           "perspective_matrix", "song_map", "SONG_LAYOUTS", "MIN_POINTS", "align", "layout_points", "placed_map",
+           "map_quality"]
