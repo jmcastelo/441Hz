@@ -27,7 +27,8 @@ Left for later, from the milestones above:
   stay per beat, unsmoothed. Smoothing in the full space first would change nothing for PCA and
   measures (linear) and be arbitrary for UMAP. The only per-frame option left: a playhead moving
   within the beat, which would jitter too.
-- A **modulation** measure: how the sound fluctuates within about a second, per mel band: tremolo
+- A **modulation** measure (planned as [M24](m24.md), spiked: a modulation spectrum per beat):
+  how the sound fluctuates within about a second, per mel band: tremolo
   and vibrato (4–8 Hz), roughness (20–50 Hz), pulses within the beat. The four `*_var` measures are
   a one-number version of it. Try a modulation spectrum first (a Fourier transform of each band's
   envelope over about a second, pooled into a few rates and band groups); a wavelet scattering
