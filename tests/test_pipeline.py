@@ -522,6 +522,26 @@ def test_context_space_in_the_gui(project):
     assert dialog.spec()["kind"] == "sound" and dialog.form.isRowVisible(dialog.measures_box)
     sound = FitDialog(project, w.jobs, name="all", sel=1, parent=w)
     assert sound.spec()["kind"] == "sound" and sound.spec()["measures"]
+    # A standard space fitted with an older definition: out of date, and shown (and refitted) with the
+    # definition as it is now; one fitted under a standard name with other measures keeps them.
+    import json
+
+    from hz441.project import space_measures
+    path = project.space_dir(1) / "all.json"
+    saved = path.read_text()
+    info = json.loads(saved)
+    info["measures"] = [m for m in info["measures"] if m not in ("groove", "harmonic_change")]
+    path.write_text(json.dumps(info))
+    assert "all" in project.stale_spaces(1) and space_measures("all", project.space_info("all", 1)) == STANDARD_SPACES["all"]
+    old = FitDialog(project, w.jobs, name="all", sel=1, parent=w)
+    assert all(cb.isChecked() for cb in old.checks.values()) and set(old.spec()["measures"]) == set(STANDARD_SPACES["all"])
+    info["standard"] = False
+    path.write_text(json.dumps(info))
+    assert "all" not in project.stale_spaces(1)
+    custom = FitDialog(project, w.jobs, name="all", sel=1, parent=w)
+    assert not custom.checks["groove"].isChecked() and custom.checks["timbre"].isChecked()
+    path.write_text(saved)
+    assert "all" not in project.stale_spaces(1)
     # In the window: the toolbar, the 3D view with its layout, the components panel, the timelines.
     w.state.load_embedding("all context ±8")
     for _ in range(5):

@@ -18,7 +18,7 @@ from ..embedding.layouts import LAYOUTS, TSNE_DOF, TSNE_EXAGGERATION, estimate_s
 from ..embedding.measures import DYNAMICS, MEASURES, PERCUSSIVE, STANDARD_SPACES, VECTORS
 from ..embedding.model import DEFAULT_SILENCE_DB, suggest_n_states
 from ..library import ALL_MUSIC, RULE_FIELDS, RULE_OPS, Selection
-from ..project import Project
+from ..project import Project, space_measures
 from .jobs import JobRunner
 
 
@@ -367,8 +367,13 @@ class FitDialog(QDialog):
             self._auto_name = name if name == context_name(self.source.currentText(), self.window.value()) else ""
         elif info or name in STANDARD_SPACES:
             self.kind.setCurrentIndex(0)
-        measures = info.get("measures") or STANDARD_SPACES.get(name)
-        if measures is None:
+        if is_context(info):
+            measures = info.get("measures")
+        elif info or name in STANDARD_SPACES:
+            measures = space_measures(name, info)      # a standard space: its definition as it is now
+        else:
+            measures = None
+        if not measures:
             return  # a new name: keep whatever is ticked
         for m, cb in self.checks.items():
             cb.setChecked(m in measures)

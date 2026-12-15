@@ -212,7 +212,9 @@ fifths over time** (time · fifths 1 · fifths 2: a song that modulates turns as
 share one scale, so the picture keeps their true proportions; otherwise each axis is scaled on its
 own. When all three axes are components of the view's space and you choose another space, they
 move to the same components of the new one. Spaces fitted on other songs than the selection's
-current ones are listed as out of date and cannot be chosen until the next update.
+current ones, and standard spaces whose definition has changed since (a new version of 441Hz),
+are listed as out of date and cannot be chosen until the next update, which fits them as they are
+defined now (a space you fitted under a standard name with measures of your own keeps them).
 
 ### Colour
 

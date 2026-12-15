@@ -1888,6 +1888,9 @@ closeness), was spiked and dropped: it sounded like a medley of excerpts.
   **percussion** block, so the drums weigh 1 of 8 blocks, not 3 of 10); a seventh standard space,
   **percussion** (the groove space left open below). Walks' and the shadow's groove share then adds
   to the groove already in *all*.
+  A standard space fitted as the standard (its info's `standard`) follows the definition as it is
+  now (`project.space_measures`): out of date when the definition changed, refitted with it, and
+  shown with it in the Fit dialog (before, the dialog ticked the measures it had been fitted with).
 
 **The panel's arrangement** (before step 2; the panel had about 30 options in one wrapping flow,
 with End, Form and the groove share to come): a **main bar** with what is chosen for each walk

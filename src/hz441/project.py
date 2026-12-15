@@ -38,6 +38,14 @@ from .library import ALL_MUSIC, Library, ScanResult, Selection, Track
 from .progress import Progress, report
 
 
+def space_measures(name: str, info: dict) -> tuple[str, ...]:
+    """The measures a space is (re)fitted with: a standard space fitted as the standard (`info`'s
+    "standard") follows the standard definition as it is now; any other its own saved measures."""
+    if name in STANDARD_SPACES and (not info or info.get("standard")):
+        return STANDARD_SPACES[name]
+    return tuple(info.get("measures") or STANDARD_SPACES.get(name, ()))
+
+
 def _signature(track_ids) -> str:
     """Fingerprint of a set of tracks, to tell whether a space is out of date."""
     return hashlib.sha1(",".join(map(str, sorted(int(t) for t in track_ids))).encode()).hexdigest()[:16]
@@ -383,7 +391,7 @@ class Project:
                                            progress=_prefixed(progress, f"{selection.name}: "), **settings)
                     done.append(f"{selection.name}/{name}")
                     continue
-                measures = info.get("measures") or STANDARD_SPACES[name]
+                measures = space_measures(name, info)
                 settings = {k: v for k, v in info.get("settings", {}).items() if k in FIT_SETTINGS}
                 if not info:              # a new standard space: states scaled to the selection's size
                     settings["cap_states"] = True
@@ -415,12 +423,15 @@ class Project:
         return _upgrade_info(json.loads(path.read_text())) if path.exists() else {}
 
     def stale_spaces(self, sel: int = ALL_MUSIC) -> list[str]:
-        """Spaces fitted on a different set of songs than the selection's analysed songs now, and
-        context spaces whose source's states have changed since (its source refitted)."""
+        """Spaces fitted on a different set of songs than the selection's analysed songs now, standard
+        spaces whose definition has changed since they were fitted (`space_measures`), and context
+        spaces whose source's states have changed since (its source refitted)."""
         sig = _signature(self.selection_ids(sel))
         names = self.embeddings(sel)
         infos = {n: self.space_info(n, sel) for n in names}
-        stale = [n for n in names if infos[n].get("tracks_signature") != sig]
+        stale = [n for n in names if infos[n].get("tracks_signature") != sig
+                 or (not is_context(infos[n]) and infos[n].get("measures")
+                     and tuple(infos[n]["measures"]) != space_measures(n, infos[n]))]
         for n in names:
             src = _source(infos[n])
             if n in stale or src is None or src not in infos:
