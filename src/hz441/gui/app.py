@@ -168,6 +168,12 @@ class MainWindow(QMainWindow):
         self.add_to_menu.aboutToShow.connect(self._fill_add_to)
         self.remove_shown_action = sel_menu.addAction("&Remove checked songs from the current selection",
                                                       self._remove_shown)
+        sel_menu.addSeparator()
+        self.undo_shown_action = sel_menu.addAction("&Undo checked songs", self.state.undo_shown)
+        self.redo_shown_action = sel_menu.addAction("Red&o checked songs", self.state.redo_shown)
+        self.undo_shown_action.setEnabled(False)
+        self.redo_shown_action.setEnabled(False)
+        self.state.shownChanged.connect(self._update_undo_actions)
         sel_menu.aboutToShow.connect(self._update_selection_actions)
 
         space_menu = self.menuBar().addMenu("&Spaces")
@@ -405,6 +411,11 @@ class MainWindow(QMainWindow):
         self._switch_selection(ALL_MUSIC)
         self.project.delete_selection(current.id)
         self._after_change()
+
+    def _update_undo_actions(self, *_args) -> None:
+        """Undo and Redo of the checked songs, enabled when there is a step to take."""
+        self.undo_shown_action.setEnabled(self.state.can_undo_shown())
+        self.redo_shown_action.setEnabled(self.state.can_redo_shown())
 
     def _update_selection_actions(self) -> None:
         current = self.project.selection(self.state.sel)

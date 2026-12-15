@@ -148,11 +148,14 @@ see more).
 ## Using the map
 
 - hover a song for its name, album, year, genre and, in the Axes layout, its values;
-- **click** to focus it (the one-song panels follow), **double-click** to play it,
-  **Shift+click** to send it to the Audition decks;
+- **click** to focus it (the one-song panels follow), click it again to un-pick it (the one-song
+  panels then show the first checked song), **double-click** to play it, **Shift+click** to send it
+  to the Audition decks;
 - **Ctrl+drag** a rectangle to pick songs (in 3D, every song inside the rectangle, hidden ones
   too), then *Show these songs*, *Add these songs to the checked ones*, *New selection from these
-  songs…* or *Send to the decks* (the six most central);
+  songs…*, *Uncheck these songs* (those of them checked) or *Send to the decks* (the six most
+  central). *Show these songs* replaces the checked songs; **Selections → Undo checked songs**
+  brings the earlier ones back;
 - **Nearest to** (under the groups): the focused song's 12 nearest songs in the perspective, using
   every measure ticked, not only the axes shown. **Play** (or double-click) plays the chosen one; **Send to decks**
   puts the focused song and its five nearest on the decks.

@@ -14,6 +14,9 @@ TRACK_COLORS = ["#4e9cf5", "#f5a623", "#5fd068", "#f25f5c", "#b78af7", "#3dd6d0"
                 "#ff7eb6", "#a0c4ff", "#c0e85b", "#ff9f6e", "#8be0a4"]
 
 
+UNDO_STEPS = 50             # changes of the checked songs that Undo can take back
+
+
 class AppState(QObject):
     selectionChanged = Signal(int)         # the named selection of songs being explored (its id)
     embeddingChanged = Signal(object)      # Embedding
@@ -46,6 +49,8 @@ class AppState(QObject):
         self.embedding: Embedding | None = None
         self.embedding_name: str | None = None
         self.shown: list[int] = []
+        self._shown_undo: list[list[int]] = []      # earlier checked songs, for Undo (the last at the end)
+        self._shown_redo: list[list[int]] = []
         self.focus: int = -1
         self.current_track: int = -1
         self.position: float = 0.0
@@ -126,8 +131,33 @@ class AppState(QObject):
     def set_shown(self, track_ids: list[int]) -> None:
         track_ids = [int(t) for t in track_ids]
         if track_ids != self.shown:
+            self._shown_undo = (self._shown_undo + [list(self.shown)])[-UNDO_STEPS:]
+            self._shown_redo = []
             self.shown = track_ids
             self.shownChanged.emit(list(track_ids))
+
+    def can_undo_shown(self) -> bool:
+        return bool(self._shown_undo)
+
+    def can_redo_shown(self) -> bool:
+        return bool(self._shown_redo)
+
+    def undo_shown(self) -> None:
+        """The checked songs as they were before the last change (from any panel)."""
+        self._step_shown(self._shown_undo, self._shown_redo)
+
+    def redo_shown(self) -> None:
+        self._step_shown(self._shown_redo, self._shown_undo)
+
+    def _step_shown(self, take: list, give: list) -> None:
+        if not take:
+            return
+        give.append(list(self.shown))
+        ids = take.pop()
+        if self.embedding is not None:
+            ids = [t for t in ids if t in self.embedding]   # songs of the current space only
+        self.shown = ids
+        self.shownChanged.emit(list(ids))
 
     def set_focus(self, track_id: int) -> None:
         """The song the one-song panels show and Play plays (clicked in the song list, or played)."""

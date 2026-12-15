@@ -810,7 +810,12 @@ class MapPanel(QWidget):
         self.state.request_seek(int(self.ids[r]), self._section_span(r)[0] if self._sections is not None else 0.0)
 
     def _focus_row(self, r: int) -> None:
+        """Focus point r; clicked again, it is un-picked (no song focused)."""
         tid = int(self.ids[r])
+        if tid == self.state.focus and self._row(tid) == r:
+            self._focused_row = -1
+            self.state.set_focus(-1)
+            return
         self._focused_row = r
         if tid == self.state.focus:
             self._on_focus()               # another section of the focused song
@@ -1473,7 +1478,8 @@ class MapPanel(QWidget):
             for box in self.axis_boxes[:self._dims()]:
                 k = box.currentData()
                 lines.append(f"{self._stat_label(k)}: {self._fmt(k)(self._values(k)[i])}")
-        lines.append(f"Click: focus · double-click: play · Shift+click: to the decks · Ctrl+drag: pick {self._what()}")
+        lines.append(f"Click: focus (again: un-pick) · double-click: play · Shift+click: to the decks · "
+                     f"Ctrl+drag: pick {self._what()}")
         return "\n".join(lines)
 
     def _on_hover(self, _item, points, _ev) -> None:
@@ -1524,6 +1530,11 @@ class MapPanel(QWidget):
                        lambda: self.state.set_shown(list(dict.fromkeys(self.state.shown + picked))))
         menu.addAction(f"New selection from these {songs}…",
                        lambda: (self.state.set_shown(picked), self.state.newSelectionRequested.emit()))
+        checked = [t for t in picked if t in self.state.shown]
+        if checked:
+            k = len(checked)
+            menu.addAction(f"Uncheck these {k} song{'s' if k != 1 else ''}",
+                           lambda: self.state.set_shown([t for t in self.state.shown if t not in checked]))
         if self._sections is not None:
             menu.addAction(f"Send these {len(rows)} sections to the decks"
                            + (f" (the first {MAX_DECKS})" if len(rows) > MAX_DECKS else ""),

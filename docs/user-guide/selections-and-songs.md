@@ -76,6 +76,12 @@ Two different things are chosen here:
 | **All** | check every song the search leaves visible (asks first above 300) |
 | **None** | uncheck every song |
 
+**Selections → Undo checked songs** goes back to the songs checked before the last change, and
+**Redo checked songs** forward again. Undo takes back any change of the checked songs, wherever it
+was made: a tick here, *Show these
+songs* in the Map, **None**, and so on (the last 50). Songs not in the current space are left out
+when undone.
+
 The song loaded in the player is in bold. Checking more than 300 songs at once asks first, since
 drawing that many paths slows the 3D view down.
 

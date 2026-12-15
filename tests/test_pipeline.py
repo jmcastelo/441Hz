@@ -3442,7 +3442,8 @@ def test_map_point_size(project):
 
 def test_map_focus_ticks_its_groups(project):
     """Focusing a song ticks its groups in the Map's list (outlined); unticking one hides its outline;
-    focusing another song unticks the first one's unless ticked by hand; focus ticks are not saved."""
+    focusing another song unticks the first one's unless ticked by hand; focus ticks are not saved;
+    clicking the focused song again un-picks it; Undo and Redo of the checked songs."""
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     import shiboken6
     from PySide6.QtCore import QSettings, Qt
@@ -3490,6 +3491,34 @@ def test_map_focus_ticks_its_groups(project):
     assert str_list_of(QSettings().value(f"map/outlined/{m._grouping()}")) == [g1]
     m._focus_row(r1)
     assert m.outlined == {g1} and item(g2).checkState() == Qt.CheckState.Unchecked
+
+    # Clicked again, the focused song is un-picked: no focus, its group's tick goes (the user's stays).
+    item(g1).setCheckState(Qt.CheckState.Unchecked)
+    m._focus_row(r2)
+    assert w.state.focus == int(m.ids[r2]) and m._by_focus == {g2}
+    m._focus_row(r2)
+    assert w.state.focus == -1 and not m.outlined and not m.hulls
+
+    # Undo and Redo of the checked songs (Selections menu), whichever panel changed them.
+    assert not w.undo_shown_action.isEnabled()
+    a, b = int(m.ids[0]), int(m.ids[1])
+    w.state.set_shown([a])
+    w.state.set_shown([a, b])
+    w.state.set_shown([])                                              # e.g. the Songs panel's None
+    assert w.undo_shown_action.isEnabled() and not w.redo_shown_action.isEnabled()
+    w.undo_shown_action.trigger()
+    assert w.state.shown == [a, b] and w.redo_shown_action.isEnabled()
+    w.undo_shown_action.trigger()
+    assert w.state.shown == [a]
+    w.redo_shown_action.trigger()
+    assert w.state.shown == [a, b]
+    w.state.set_shown([b])                                             # a new change drops the redo steps
+    assert not w.redo_shown_action.isEnabled()
+    w.undo_shown_action.trigger()
+    w.undo_shown_action.trigger()
+    w.undo_shown_action.trigger()
+    w.undo_shown_action.trigger()
+    assert w.state.shown == [] and not w.undo_shown_action.isEnabled()
     w.close(); shiboken6.delete(w); del w, m
     project.library.delete_selection(pair)
     QSettings().clear()
