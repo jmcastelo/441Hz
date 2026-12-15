@@ -33,6 +33,7 @@ from .state_names import MAJOR, MINOR
 PLACES = 12
 EVIDENCE_BEATS = 8      # beats of the evidence the track follows
 CLARITY_BEATS = 16      # beats of the evidence the clarity is read from
+SECTION_BEATS = 32      # a key at a section's scale: evidence and clarity over this many beats
 MOVE = 0.002            # a beat's chance of moving one step either way
 JUMP = 0.0005           # … and of moving further (spread over the 9 other places)
 SHARPNESS = 12.0        # emission log-probabilities: this times the evidence
@@ -108,20 +109,23 @@ def _viterbi(emissions: np.ndarray, log_a: np.ndarray) -> np.ndarray:
     return path
 
 
-def key_track(pitch_classes: np.ndarray, offsets: np.ndarray, silent: np.ndarray
+def key_track(pitch_classes: np.ndarray, offsets: np.ndarray, silent: np.ndarray,
+              evidence_beats: int = EVIDENCE_BEATS, clarity_beats: int = CLARITY_BEATS
               ) -> tuple[np.ndarray, np.ndarray]:
-    """(N,) int8 each beat's place and (N,) float32 its clarity."""
+    """(N,) int8 each beat's place and (N,) float32 its clarity; with `evidence_beats` and
+    `clarity_beats` both `SECTION_BEATS`, the key at a section's scale (it changes about a third as
+    often, chords averaged out)."""
     p = np.array(pitch_classes, dtype=np.float64)
     quiet = np.asarray(silent, bool)
     p[quiet] = 0.0
     offsets = np.asarray(offsets, dtype=np.int64)
-    follow = evidence(p, offsets, EVIDENCE_BEATS)
+    follow = evidence(p, offsets, evidence_beats)
     log_a = _transitions()
     places = np.zeros(len(p), np.int8)
     for a, b in zip(offsets[:-1], offsets[1:]):
         if b > a:
             places[a:b] = _viterbi(SHARPNESS * follow[a:b], log_a)
-    read = evidence(p, offsets, CLARITY_BEATS)[np.arange(len(p)), places]
+    read = evidence(p, offsets, clarity_beats)[np.arange(len(p)), places]
     clarity = np.clip((read - CLARITY_FLOOR) / CLARITY_RANGE, 0.0, 1.0)
     clarity[quiet | (p.sum(axis=1) <= 0)] = 0.0
     return places, clarity.astype(np.float32)

@@ -714,6 +714,92 @@ def test_key_track_and_holds():
     assert holds(places, clarity, offsets, silent)[0] == 64      # capped
 
 
+def test_song_stats():
+    from hz441.analysis.keys import CLEAR
+    from hz441.analysis.song_stats import (BY_KEY, KEYS, STATS, pooled_sections, profile, sections, signed_steps,
+                                           song_stats)
+    from hz441.analysis.state_names import MAJOR, MINOR
+    from hz441.embedding.measures import SCALARS
+    from hz441.embedding.model import Embedding
+
+    def key(profile_, tonic, n):
+        p = np.roll(profile_, tonic) - profile_.min() * 0.9
+        return np.tile(p / p.sum(), (n, 1))
+
+    # Song 10: C major (80 beats) then G major (48), parts A40 B40 A48, a steady 120 BPM.
+    # Song 20: A minor (96 beats), parts A48 B48, speeding up from 0.6 to 0.4 s a beat.
+    # Song 30: every pitch class alike (no key), 40 beats. Song 40: 8 beats (too short for anything).
+    pc = np.vstack([key(MAJOR, 0, 80), key(MAJOR, 7, 48), key(MINOR, 9, 96), np.full((40, 12), 1 / 12),
+                    key(MAJOR, 0, 8)])
+    n = len(pc)
+    offsets = np.array([0, 128, 224, 264, 272])
+    durations = np.concatenate([np.full(128, 0.5), np.linspace(0.6, 0.4, 96), np.full(48, 0.5)]).astype(np.float32)
+    times = np.zeros(n, np.float32)
+    for a, b in zip(offsets[:-1], offsets[1:]):
+        times[a:b] = np.concatenate([[0], np.cumsum(durations[a:b - 1])])
+    parts = np.concatenate([np.zeros(40), np.ones(40), np.zeros(48), np.zeros(48), np.ones(48),
+                            np.zeros(40), np.zeros(8)]).astype(np.int8)
+    states = (np.arange(n) // 8 % 3).astype(np.int32)
+    scalars = np.zeros((n, len(SCALARS)), np.float32)
+    scalars[:, SCALARS.index("loudness")] = np.where(np.arange(n) < 128, np.linspace(-30, -10, n), -20)
+    scalars[:, SCALARS.index("brightness")] = 10.0
+    form = np.array([[0.5, 2.8, 3.0], [0.4, 2.0, 1.9], [0.0, 1.0, 0.0], [0.0, 1.0, 0.0]], np.float32)   # FORM_MEASURES order
+    emb = Embedding(name="t", measures=("timbre",), coords=np.zeros((n, 2), np.float32),
+                    track_ids=np.array([10, 20, 30, 40]), offsets=offsets, times=times, durations=durations,
+                    explained_variance_ratio=np.ones(2, np.float32), silent=np.zeros(n, bool),
+                    composition=np.ones((2, 1)), scalar_corr=np.zeros((2, 3)), states=states,
+                    state_centers=np.zeros((3, 2)), scalars=scalars, parts=parts, form=form,
+                    pitch_classes=pc.astype(np.float16))
+    st = song_stats(emb, bass={10: 0.4})
+    assert len(STATS) == len(set(KEYS)) == 22 and all(s.tip for s in STATS)
+    assert st.values.shape == (4, 22) and st.row(30) == 2 and st.row(99) == -1
+
+    def v(tid, k):
+        return st.values[st.row(tid), KEYS.index(k)]
+
+    assert st.homes.tolist()[:3] == [0, 0, -1]                         # C, A minor (with C), none
+    assert 0.5 < v(10, "home_share") < 0.75 and v(10, "places") == 2 and v(10, "major") > 0
+    assert 0.4 < v(10, "key_changes") < 2.5                             # one change in about a minute
+    assert v(20, "major") < 0 and v(20, "home_share") > 0.9
+    assert v(10, "sections") == 3 and v(10, "section_beats") == 40 and v(20, "section_beats") == 48
+    assert np.isclose(v(10, "bpm"), 120) and v(10, "unsteadiness") == 0 and abs(v(10, "drift")) < 1e-6
+    assert v(20, "drift") > 10                                          # faster and faster
+    assert np.isclose(v(10, "repetition"), 0.5) and np.isclose(v(20, "parts_per_minute"), 1.9)
+    assert np.isclose(v(10, "dynamic_range"), np.subtract(*np.percentile(np.linspace(-30, -10, n)[:128], [90, 10])))
+    assert v(10, "state_changes") > 0 and np.isclose(v(10, "bass"), 0.4) and np.isnan(v(20, "bass"))
+    assert v(30, "clear") == 0 and np.isnan(v(30, "home_share")) and np.isnan(v(30, "major"))
+    assert np.isfinite(v(30, "bpm")) and np.isnan(st.values[3]).all()   # song 40: too short
+    # Sections with their places: song 10's B (G major) one step up from home.
+    secs = sections(emb, st, 10)
+    assert [(s.letter, s.beats) for s in secs] == [(0, 40), (1, 40), (0, 48)]
+    assert secs[0].place == 0 and secs[0].offset == 0 and secs[2].offset == 1
+    assert np.isclose(secs[1].start, 20.0) and np.isclose(secs[1].seconds, 20.0)
+    assert sections(emb, st, 30)[0].offset is None
+    offs, lens = pooled_sections(emb, st, [10, 20])
+    assert sorted(lens.tolist()) == [40, 40, 48, 48, 48] and 1 in offs.tolist() and len(offs) <= 5
+    assert signed_steps(11, 0) == -1 and signed_steps(6, 0) == -6 and signed_steps(5, 0) == 5
+    # Profiles: a selection equal to its reference sits at the 50th percentile; a louder one at the top.
+    rows = {r.key: r for r in profile(st.values, st.values)}
+    assert rows["duration"].percentile == 50                          # distinct values: the middle
+    assert all(25 <= r.percentile <= 75 for r in rows.values())       # ties at the median: mid-rank
+    loud = st.values.copy()
+    loud[:, KEYS.index("loudness")] = 0.0
+    top = profile(loud[:3], st.values)[0]
+    assert top.key == "loudness" and top.percentile == 100
+    assert BY_KEY["bpm"].text(120.4) == "120 BPM" and BY_KEY["home_share"].text(np.nan) == "–"
+    assert BY_KEY["drift"].text(2.5) == "+2.50 % / min"
+    # Without pitch classes the key statistics are missing, the rest as before.
+    bare = song_stats(dataclasses_replace(emb, pitch_classes=None))
+    assert np.isnan(bare.values[:, KEYS.index("clear")]).all() and (bare.homes == -1).all()
+    assert np.isclose(bare.values[0, KEYS.index("bpm")], 120)
+
+
+def dataclasses_replace(obj, **kw):
+    import dataclasses
+
+    return dataclasses.replace(obj, **kw)
+
+
 def test_tonnetz_axes_summaries_and_old_spaces(project, tmp_path):
     from hz441.analysis.profiles import stat_columns
     from hz441.analysis.songmap import _standardise, perspective_matrix
