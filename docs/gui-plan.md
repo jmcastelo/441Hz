@@ -1892,6 +1892,17 @@ closeness), was spiked and dropped: it sounded like a medley of excerpts.
   now (`project.space_measures`): out of date when the definition changed, refitted with it, and
   shown with it in the Fit dialog (before, the dialog ticked the measures it had been fitted with).
 
+**Step 4 as built** (`analysis/structure.py`, no Qt): `song_structure(x)` (a song's beats'
+coordinates) and `track_structure(emb, track_id)` give a `Structure` of `Part(label, start, beats)`
+in order, covering every beat; `form` ("ABABCB"), `labels`, `of(label)`. As the spike, with only the
+first `LABELS` eigenvectors computed (`eigh(subset_by_index)`), a short first run joined to the
+next, and songs under `MIN_BEATS` (24) one part. On 40 songs of the user's refitted *all* (now with
+the percussion): 8 parts a song, parts of 10–102 beats (median 30), 96 % of a song in parts that
+come back, 0.2 s a song (0.7 s for 1 252 beats); a few songs alternating short sections fragment
+(*The Ballad of Ira Hayes*: 49 parts of 8–40 beats), which step 5's clipping of part lengths to
+12–64 beats is for. Tests: a synthetic A B A B C B read as that form (boundaries within the
+smoothing, ±2 beats), deterministic, short songs one part, every test song covered in order.
+
 **The panel's arrangement** (before step 2; the panel had about 30 options in one wrapping flow,
 with End, Form and the groove share to come): a **main bar** with what is chosen for each walk
 (Play, New walk, Keep, Preset; Space, Songs; Start, Length; End and Form when they come) and

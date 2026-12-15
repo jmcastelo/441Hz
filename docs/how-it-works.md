@@ -531,6 +531,20 @@ The curve is normalised to [0, 1].
 **Sections.** Section boundaries are novelty peaks with prominence ≥ 0.12 and at least one
 section scale apart.
 
+**Labelled structure** (`analysis/structure.py`; used by song walks). Sections are boundaries;
+structure also says which parts are *the same section* coming back (A B A B C B). From the
+song's beats in a space: a recurrence matrix (each beat's nearest beats elsewhere in the song, as
+affinities, ignoring the 3 beats around it), sharpened along diagonals over 15 beats so repeated
+passages stand out (`librosa.segment.path_enhance`), joined with the links between consecutive
+beats (weighted so neither dominates); the first three eigenvectors of its normalised Laplacian,
+median-filtered over 9 beats, normalised and clustered by k-means into **3 labels** (McFee & Ellis
+2014). Runs under 8 beats join the part before them; parts are lettered by first appearance. On
+40 songs of the library in *all*: 8 parts a song (median), parts of 10–102 beats (10th–90th
+percentile, median 30), 96 % of a song in parts that come back; 0.2 s a song (0.7 s for 1 250
+beats). E.g. *Drowned* ABABCBABABC, *The Fool On The Hill* ABABCBCBC, *Wave of Mutilation*
+ABCBCBAB; a song alternating two short sections (*The Ballad of Ira Hayes*) fragments into dozens.
+With 4–5 labels forms fragment more. Songs under 24 beats are one part.
+
 **Per-frame values** (`features/frames.py`, used by the Timelines panel). The stored features are
 per beat. For a closer look, the song is decoded again and analysed per frame (about 43 frames a
 second) with the same feature code as the stored analysis (`features/extract.py: frame_groups`),

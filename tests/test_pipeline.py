@@ -2105,6 +2105,34 @@ def test_walk_start_and_end(project):
     assert done.ended and done.reached == 1
 
 
+
+def test_song_structure(project):
+    """Labelled sections: a song made of three distinct sections in the order A B A B C B is read as
+    that form, its parts covering every beat in order; short songs are one part."""
+    from hz441.analysis.structure import MIN_BEATS, song_structure, track_structure
+
+    rng = np.random.default_rng(3)
+    centres = rng.normal(size=(3, 8)) * 4
+    order, length = [0, 1, 0, 1, 2, 1], 32
+    x = np.vstack([centres[s] + 0.3 * rng.normal(size=(length, 8)) for s in order])
+    s = song_structure(x)
+    assert s.form == "ABABCB" and s.labels == ("A", "B", "C")
+    starts = np.array([p.start for p in s.parts])
+    assert np.abs(starts - np.arange(0, len(x), length)).max() <= 2 and sum(p.beats for p in s.parts) == len(x)
+    assert [p.start for p in s.of("A")][0] == 0 and abs(s.of("A")[1].start - 64) <= 2   # within the smoothing
+    assert song_structure(x).form == s.form                        # deterministic
+    # Parts follow one another and cover the song; a short song (or one label) is one part.
+    assert song_structure(x[:MIN_BEATS - 1]).form == "A" and song_structure(x, labels=1).form == "A"
+    assert song_structure(np.zeros((0, 8))).parts == ()
+    emb = project.load_embedding("all")
+    for tid in emb.track_ids:
+        st = track_structure(emb, int(tid))
+        rows = emb.rows(int(tid))
+        assert st.parts[0].start == 0 and st.parts[-1].end == rows.stop - rows.start
+        assert all(a.end == b.start for a, b in zip(st.parts, st.parts[1:]))
+        assert st.form[0] == "A" and all(p.beats >= 8 for p in st.parts[1:-1])
+
+
 def test_stretch(project):
     """Stretching keeps the pitch and gives exact lengths; the shadow's Stretch fit fills every block
     with one passage; stretched walks keep a common beat."""
