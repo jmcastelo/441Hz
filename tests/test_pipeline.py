@@ -589,6 +589,10 @@ def test_context_space_in_the_gui(project):
     assert dialog.spec()["kind"] == "sound" and dialog.form.isRowVisible(dialog.measures_box)
     sound = FitDialog(project, w.jobs, name="all", sel=1, parent=w)
     assert sound.spec()["kind"] == "sound" and sound.spec()["measures"]
+    tabs = [sound.measures_box.tabText(i) for i in range(sound.measures_box.count())]   # a tab per group
+    assert tabs == ["Vectors (6/6)", "Dynamics (8/8)", "Register (2/2)", "Percussion (5/5)", "Modulation (3/3)"]
+    sound.checks["mod_rate"].setChecked(False)
+    assert sound.measures_box.tabText(4) == "Modulation (2/3)"
     # A standard space fitted with an older definition: out of date, and shown (and refitted) with the
     # definition as it is now; one fitted under a standard name with other measures keeps them.
     import json
