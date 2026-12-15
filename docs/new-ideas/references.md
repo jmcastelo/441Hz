@@ -1,6 +1,6 @@
-[New ideas](index.md) › 11. References
+[New ideas](index.md) › 12. References
 
-# 11. References
+# 12. References
 
 ## Music Information Retrieval & Signal Processing
 1. McFee, B., Raffel, C., Liang, D., Ellis, D. P., McVicar, M., Battenberg, E., & Nieto, O. (2015). *librosa: Audio and music signal analysis in Python*. In Proceedings of the 14th Python in Science Conference (SciPy 2015), pp. 18-25.
@@ -28,4 +28,4 @@
 
 ---
 
-← [10. Beats in a Space of Sound States](beats-in-state-space.md) · [Contents](index.md)
+← [11. Key plans and returns in song walks](key-plans.md) · [Contents](index.md)

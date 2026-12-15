@@ -42,4 +42,4 @@ Each representation can be built as a new `Embedding` whose rows are the same be
 
 ---
 
-← [9. Layouts with Both Clear Clusters and Trustworthy Distances](trustworthy-layouts.md) · [Contents](index.md) · [11. References](references.md) →
+← [9. Layouts with Both Clear Clusters and Trustworthy Distances](trustworthy-layouts.md) · [Contents](index.md) · [11. Key plans and returns in song walks](key-plans.md) →

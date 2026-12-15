@@ -21,7 +21,7 @@ Feature vectors across the library are standardized ($`\mu=0, \sigma=1`$) and bl
 
 ## Status and Priorities
 
-Each proposal below was checked against the code as of 2026-12-14, and the table kept up to date as milestones were built (M17–M25). Each section ends with an **Assessment** note, and the ideas that were tried with a **Spike** on the user's library; in short:
+Each proposal below was checked against the code as of 2026-12-14, and the table kept up to date as milestones were built (M17–M26; §11 was spiked after M26 and parked). Each section ends with an **Assessment** note, and the ideas that were tried with a **Spike** on the user's library; in short:
 
 | § | Proposal | Verdict | Why |
 |---|---|---|---|
@@ -46,6 +46,7 @@ Each proposal below was checked against the code as of 2026-12-14, and the table
 | 9.4 | Two-level layout (MDS of state centres + offsets) | **No** (tested) | Spike: 64 blobs (the State map again); distances below densMAP's; centres fit 3D poorly (stress 0.18) |
 | 10.2 | Transition layout (which states follow which) | **No** (tested) | Spike: transitions mostly go to states that sound alike (ρ 0.66–0.78), the graph is dense and has no 3D shape; the state links already draw it |
 | 10.2 | One-hot states | No | Already the State map of the 3D view |
+| 11 | Key plans and returns in song walks | **Parked** (spiked after M26) | Spike: key targets per part work (100 % on plan, junctions 8 % worse; judged at a section's scale with long pieces), returns can be copies, shadows or walked anew; but by ear neither short pieces (a collage, parts not recognisable) nor long ones (each source song's own variation) settled it |
 
 ## Contents
 
@@ -85,7 +86,14 @@ Each proposal below was checked against the code as of 2026-12-14, and the table
   - [10.1 The Idea](beats-in-state-space.md#101-the-idea)
   - [10.2 Representations](beats-in-state-space.md#102-representations)
   - [10.3 Integration](beats-in-state-space.md#103-integration)
-- [11. References](references.md)
+- [11. Key plans and returns in song walks](key-plans.md)
+  - [11.1 The Idea](key-plans.md#111-the-idea)
+  - [11.2 What Songs Do](key-plans.md#112-what-songs-do)
+  - [11.3 Key Plans](key-plans.md#113-key-plans)
+  - [11.4 Returns](key-plans.md#114-returns)
+  - [11.5 Part Identity and Piece Length](key-plans.md#115-part-identity-and-piece-length)
+  - [11.6 Why It Is Parked](key-plans.md#116-why-it-is-parked)
+- [12. References](references.md)
   - [Music Information Retrieval & Signal Processing](references.md#music-information-retrieval--signal-processing)
   - [Structural Segmentation & Discriminant Models](references.md#structural-segmentation--discriminant-models)
   - [Manifold Learning & Dimensionality Reduction Literature](references.md#manifold-learning--dimensionality-reduction-literature)
