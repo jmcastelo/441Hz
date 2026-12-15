@@ -42,7 +42,7 @@ view of whole songs.
   - [M21 – Song walks: walks with a form, a palette and a groove (done)](m21.md)
   - [M22 – A walk's timeline (done)](m22.md)
   - [M23 – Song form (done)](m23.md)
-  - [M24 – Modulation (planned)](m24.md)
+  - [M24 – Modulation (done)](m24.md)
 - [Remembered controls (done)](remembered-controls.md)
 - [Open, decided and scale notes](open.md)
   - [Open](open.md#open)

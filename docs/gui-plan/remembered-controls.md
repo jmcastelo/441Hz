@@ -19,4 +19,4 @@ spin boxes, sliders, QSplitter, QTabWidget):
 
 ---
 
-← [M24 – Modulation (planned)](m24.md) · [Contents](index.md) · [Open, decided and scale notes](open.md) →
+← [M24 – Modulation (done)](m24.md) · [Contents](index.md) · [Open, decided and scale notes](open.md) →

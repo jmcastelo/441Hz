@@ -4,7 +4,8 @@ The stored features are per beat. For a closer look at one song, its audio is an
 frame with exactly the same feature code (`extract.frame_groups`), so every measure, and through a
 space's fitted model every component, is also available per frame in the same units. The
 within-beat variation measures (`*_var`) become a rolling standard deviation over about one beat, and
-the groove is read over the beat-long stretch from each frame.
+the groove is read over the beat-long stretch from each frame, and the modulation spectrum over the
+window centred on each frame (as on each beat).
 Takes a second or more per song; nothing is stored. An excerpt (`analyse_file(..., span=)`, a walk's
 piece) takes a fraction of that: with the song-wide values stored with its beat features
 (`TrackFeatures.frame_song`) its frames come out as the whole song's would, away from its edges, which
@@ -19,7 +20,7 @@ import numpy as np
 from scipy.ndimage import uniform_filter1d
 
 from ..config import FeatureConfig
-from .extract import _STD_SCALES, frame_groups, groove_frames
+from .extract import _STD_SCALES, frame_groups, groove_frames, modulation_at, modulation_envelopes
 from .pitch import song_stats
 
 FINE_MELS = 128     # bands of the detailed spectrogram (display only)
@@ -79,6 +80,9 @@ def frame_features(signal: np.ndarray, cfg: FeatureConfig, beat_seconds: float =
     for name, scale in _STD_SCALES.items():
         groups[f"{name}_std"] = _rolling_std(scale(frames[name]).T, size)
     groups["groove"] = groove_frames(frames["p_onset"][0], size)     # read over the beat from each frame
+    env, rate = modulation_envelopes(signal, cfg.sample_rate)
+    n = frames["rms"].shape[1]
+    groups["modulation"] = modulation_at(env, rate, np.arange(n) / frame_rate)
     return FrameFeatures(frame_rate=frame_rate, groups=groups, duration=len(signal) / cfg.sample_rate,
                          start=start or 0.0, song=song, beat_seconds=float(beat_seconds))
 

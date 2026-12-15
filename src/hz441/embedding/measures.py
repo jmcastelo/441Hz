@@ -2,14 +2,15 @@
 
 Every segment is described by a set of *measures* (spectral shape, harmony, pitch over octaves,
 bass, timbre, eight scalar dynamics/texture values, the register and spread of the notes, harmonic
-change, and from the percussive part: the groove, its timbre, loudness, share and activity). A *space* is a PCA over any subset of measures; the columns of
+change, from the percussive part: the groove, its timbre, loudness, share and activity, and from the
+modulation spectrum: the spectrum itself, its depth and its rate). A *space* is a PCA over any subset of measures; the columns of
 all chosen measures are simply concatenated, standardised and weighted, then projected.
 
 Weighting: measures belong to *blocks*, and every block present in a space gets the same total
 variance. The vector measures are a block each; the eight dynamics/texture scalars share one
 "dynamics" block, register and pitch spread a "register" block, harmonic change joins harmony's, and
 the five percussive measures (groove, percussive timbre, loudness, share, activity) share one
-"percussion" block. (Giving each scalar its own share
+"percussion" block, and the three of the modulation one "modulation" block. (Giving each scalar its own share
 let four 1-number measures dominate PC1–PC3.)
 """
 
@@ -21,7 +22,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from ..features import pitch
-from ..features.extract import TrackFeatures
+from ..features.extract import MOD_BANDS, MOD_RATES, TrackFeatures
 
 
 @dataclass(frozen=True)
@@ -40,6 +41,33 @@ def _db(v: np.ndarray) -> np.ndarray:
 
 def _same(v: np.ndarray) -> np.ndarray:
     return v
+
+
+# The modulation spectrum (features v7): 6 bands × 5 rates (`extract.MOD_BANDS`, `MOD_RATES`), log10
+# power of the modulation depth. Depth and rate are read in the three middle bands (400 Hz–6 kHz),
+# where voices and most instruments are; the bass and the treble stay in the spectrum.
+_MOD_BANDS, _MOD_RATES = len(MOD_BANDS) - 1, len(MOD_RATES) - 1
+_MOD_MID = slice(2, 5)
+_MOD_OCTAVES = np.log2(np.sqrt(np.array(MOD_RATES[:-1]) * np.array(MOD_RATES[1:])))   # rate bands' centres
+
+
+def _mod_power(v: np.ndarray) -> np.ndarray:
+    return 10.0 ** v.reshape(len(v), _MOD_BANDS, _MOD_RATES)[:, _MOD_MID].astype(np.float64)
+
+
+def modulation_depth(v: np.ndarray) -> np.ndarray:
+    """How much the sound flickers: log10 of the rms modulation depth in the middle bands (rates to
+    48 Hz, the bands' power averaged): a 50 % sinusoidal tremolo in all three reads −0.45 (an rms
+    depth of 35 %), about −2.15 is the floor (silence, a steady tone)."""
+    return (0.5 * np.log10(_mod_power(v).sum(axis=-1).mean(axis=1)))[:, None]
+
+
+def modulation_rate(v: np.ndarray) -> np.ndarray:
+    """How fast it flickers: the centre of mass of the modulation power over the rate bands, in
+    octaves (log2 Hz, as brightness), averaged over the middle bands. With no modulation the floor is
+    flat, so the rate reads the middle of the range (about 8.5 Hz)."""
+    p = _mod_power(v)
+    return ((p * _MOD_OCTAVES).sum(axis=-1) / p.sum(axis=-1)).mean(axis=1)[:, None]
 
 
 _MEASURES = [
@@ -68,6 +96,10 @@ _MEASURES = [
     Measure("perc_loudness", "Percussive loudness (dB)", "p_rms", _db, "percussion", True),
     Measure("perc_share", "Percussive share", "p_share", _same, "percussion", True),
     Measure("perc_onset", "Percussive activity", "p_onset", _same, "percussion", True),
+    # From the modulation spectrum (features v7): one block, as the percussive measures.
+    Measure("modulation", "Modulation (bands × rates)", "modulation", _same, "modulation"),
+    Measure("mod_depth", "Modulation depth", "modulation", modulation_depth, "modulation", True),
+    Measure("mod_rate", "Modulation rate", "modulation", modulation_rate, "modulation", True),
 ]
 MEASURES: dict[str, Measure] = {m.name: m for m in _MEASURES}
 SCALARS: tuple[str, ...] = tuple(m.name for m in _MEASURES if m.scalar)
@@ -75,9 +107,10 @@ VECTORS: tuple[str, ...] = tuple(m.name for m in _MEASURES if not m.scalar)
 DYNAMICS: tuple[str, ...] = tuple(m.name for m in _MEASURES if m.block == "dynamics")
 PITCH: tuple[str, ...] = ("pitch", "bass", "register", "pitch_spread")
 PERCUSSIVE: tuple[str, ...] = ("groove", "perc_timbre", "perc_loudness", "perc_share", "perc_onset")
+MODULATION: tuple[str, ...] = ("modulation", "mod_depth", "mod_rate")
 
 # Built automatically by "fit": the combined space (every measure), harmony, timbre, spectrum, pitch
-# (notes, bass, register and spread), the dynamics block and the percussion block.
+# (notes, bass, register and spread), the dynamics block, the percussion block and the modulation block.
 STANDARD_SPACES: dict[str, tuple[str, ...]] = {
     "all": tuple(MEASURES),
     "harmony": ("harmony",),
@@ -86,6 +119,7 @@ STANDARD_SPACES: dict[str, tuple[str, ...]] = {
     "pitch": PITCH,
     "dynamics": DYNAMICS,
     "percussion": PERCUSSIVE,
+    "modulation": MODULATION,
 }
 
 

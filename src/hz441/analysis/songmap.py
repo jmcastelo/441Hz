@@ -49,6 +49,7 @@ PRESETS: dict[str, tuple[str, ...]] = {
     "Circle of fifths": ("fifths",),
     "Sound states": ("states",),
     "Form": ("form",),
+    "Modulation": ("modulation", "mod_depth", "mod_rate"),
 }
 # What a high / low value of a scalar measure sounds like (for axis names).
 WORDS = {
@@ -64,6 +65,8 @@ WORDS = {
     "register": ("higher", "lower"),
     "pitch_spread": ("wider range", "narrower range"),
     "harmonic_change": ("harmonically busier", "harmonically steadier"),
+    "mod_depth": ("more flickering", "steadier sound"),
+    "mod_rate": ("faster flicker", "slower flicker"),
     "form.repetition": ("more repetitive", "less repetitive"),
     "form.sounds": ("more sounds", "fewer sounds"),
     "form.parts_per_minute": ("more sections", "fewer sections"),

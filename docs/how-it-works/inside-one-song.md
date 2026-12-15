@@ -252,8 +252,8 @@ included, and stored with it as one number per beat, the letter of its part (`Em
 A = 0); the parts are read back as the runs of equal letters. A space fitted before song forms
 gets them from Update library, or at start-up in the background (`Project.add_forms`); its
 description records how its forms were made (`"forms": 1`), so a change of method can redo them.
-For 161 songs a space takes about 8 s (59 s for the seven standard spaces), so about 12 minutes
-for the seven spaces of 2 000 songs, once.
+For 161 songs a space takes about 8 s (59 s for the seven standard spaces of the time, about 67 s
+for today's eight), so about 14 minutes for the eight spaces of 2 000 songs, once.
 
 A form is a form **in a space**: each space has its own notion of sounding alike, so the same song
 is split differently in each. Against the forms in *all* (M23's spike, median over the songs;

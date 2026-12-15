@@ -58,10 +58,10 @@ How it works: [Decoding](how-it-works/analysis.md#decoding), [Frames](how-it-wor
 - **Logan, B. (2000).** Mel frequency cepstral coefficients for music modeling. *Proc. ISMIR*.
   Why MFCCs work for music too.
 
-## 3. Loudness, brightness, noisiness, rhythm, percussion
+## 3. Loudness, brightness, noisiness, rhythm, percussion, modulation
 
 How it works: [Features](how-it-works/analysis.md#features) and [Measures](how-it-works/analysis.md#measures) (the scalar measures, the percussive part
-and the groove).
+and the groove, [the modulation spectrum](how-it-works/analysis.md#the-modulation-spectrum)).
 
 - **Peeters, G. (2004).** *A large set of audio features for sound description (similarity and
   classification) in the CUIDADO project*. IRCAM technical report. Standard definitions of the
@@ -94,6 +94,25 @@ and the groove).
   patterns. *Proc. ISMIR*. Bar-length patterns of onset energy as a description of a song's
   rhythm. The groove does the same within one beat: the percussive onsets at 8 places across it,
   over their mean (bars cannot be read reliably here, so it stays within the beat).
+- **Zwicker, E., & Fastl, H. (2007).** *Psychoacoustics: Facts and Models* (3rd ed.). Springer.
+  How the ear hears a sound's fluctuations: as *fluctuation strength* up to about 20 Hz (strongest
+  around 4 Hz), as *roughness* from about 15 to 300 Hz. The rate bands of the modulation spectrum
+  and the names given to them (tremolo, flutter, roughness).
+- **Dau, T., Kollmeier, B., & Kohlrausch, A. (1997).** Modeling auditory processing of amplitude
+  modulation. I. Detection and masking with narrow-band carriers. *Journal of the Acoustical
+  Society of America*, 102(5). The ear's bank of modulation filters, roughly a constant ratio wide:
+  why the rates are pooled in octaves.
+- **Atlas, L., & Shamma, S. A. (2003).** Joint acoustic and modulation frequency. *EURASIP Journal
+  on Applied Signal Processing*, 2003(7). The modulation spectrum: a Fourier transform of each
+  band's envelope, the representation behind the modulation measures.
+- **McKinney, M. F., & Breebaart, J. (2003).** Features for audio and music classification.
+  *Proc. ISMIR*. Modulation features of auditory bands for telling genres and kinds of audio apart.
+- **Pampalk, E., Rauber, A., & Merkl, D. (2002).** Content-based organization and visualization of
+  music archives. *Proc. ACM Multimedia*. *Fluctuation patterns*: the modulation of loudness per
+  band, up to 10 Hz, as a description of a song for maps of a music library.
+- **Ding, N., Patel, A. D., Chen, L., Butler, H., Luo, C., & Poeppel, D. (2017).** Temporal
+  modulations in speech and music. *Neuroscience & Biobehavioral Reviews*, 81. Speech is modulated
+  mostly around 5 Hz (syllables), music lower: what the modulation rate tells apart.
 
 ## 4. Pitch over octaves: the variable-Q transform and notes
 
@@ -112,7 +131,7 @@ How it works: [Features](how-it-works/analysis.md#features), and the module note
   notched-noise data. *Hearing Research*, 47. The ERB scale behind the VQT's bandwidths.
 - **Fitzgerald, D. (2010).** Harmonic/percussive separation using median filtering. *Proc. DAFx*.
   The harmonic–percussive mask applied before note fitting, so drum hits do not become notes
-  (and the percussive part of [§3](#3-loudness-brightness-noisiness-rhythm-percussion)).
+  (and the percussive part of [§3](#3-loudness-brightness-noisiness-rhythm-percussion-modulation)).
 - **Driedger, J., Müller, M., & Disch, S. (2014).** Extending harmonic–percussive separation of
   audio signals. *Proc. ISMIR*. The separation margins that librosa's `hpss` offers.
 - **Lee, D. D., & Seung, H. S. (1999).** Learning the parts of objects by non-negative matrix

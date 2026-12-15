@@ -11,7 +11,8 @@ drag to move (within the song: zooming out stops when all of it shows).
 **One song, several tracks** (the focused song, or the first checked one).
 Tracks are stacked under each other:
 
-- curves: the eleven single measures (register with its axis in note names), the first four
+- curves: the sixteen single measures (register with its axis in note names, brightness and
+  modulation rate in hertz, modulation depth in percent), the first four
   components of any space, **novelty** (as in
   the Song panel, with a fixed 10 s scale) and **speed** (how fast the song moves through the
   current space);
@@ -26,15 +27,18 @@ Tracks are stacked under each other:
 
 **Add track** adds one, from the groups *Sound*, *Pitch*, *Dynamics and texture*, *Percussion* (the
 groove as an image, a row per eighth of the beat; the percussive timbre; loudness, share and
-activity), *Current space*
+activity), *Modulation* (the modulation spectrum as an image: six bands from the bass at the bottom
+to the treble at the top, each a stack of five rates, 1.5–3 Hz at its bottom to 24–48 Hz at its
+top; hover names the band and the rate; and its depth and rate as curves), *Current space*
 and one per space; drag tracks in the list to reorder them; **Remove** or Delete takes one
 away. **Preset** puts in a ready arrangement (*Song*: spectrogram, states, form, novelty; *Dynamics*;
-*Variation*; *Pitch*: pitch energy, notes, bass, register; *Harmony*; *Timbre*; *Components*); **Save…** keeps the current one under a name.
+*Variation*; *Pitch*: pitch energy, notes, bass, register; *Harmony*; *Timbre*; *Modulation*:
+the spectrum, depth and rate; *Components*); **Save…** keeps the current one under a name.
 Tracks added from *Current space* follow the toolbar's space (the list names the space in use).
 The tracks and every setting of the panel are kept between sessions.
 
 **One track, several songs** compares the songs checked in the Songs panel (up to 12; the focused
-one, if checked, comes first and is the *reference*). The track is one of the eleven single measures,
+one, if checked, comes first and is the *reference*). The track is one of the sixteen single measures,
 PC1–4 of the current space, the sound states, the form or speed:
 
 - **Display**: *Overlay* draws one curve per song, in the song colours (the reference thicker, with

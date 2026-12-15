@@ -7,7 +7,7 @@ The file is decoded and cut into **frames**, short overlapping slices of a few h
 second, each described by its spectrum; in parallel, a variable-Q transform estimates the notes
 sounding, and a harmonic–percussive separation isolates the drums and other hits. The frames are
 then grouped into **segments**, one per beat, and each segment receives its **measures**: its
-spectral shape, harmony, pitch, bass, timbre, dynamics, register and percussion. Segments too quiet
+spectral shape, harmony, pitch, bass, timbre, dynamics, register, percussion and modulation. Segments too quiet
 to be heard are marked as silence and left out of fitting and searching.
 
 The measures of every song in a selection feed a **space**, a weighted principal component
@@ -30,7 +30,9 @@ flowchart TB
     pitch --> segments
     frames --> perc["Percussive part<br/>groove, drums' timbre and level"]
     perc --> segments
-    segments --> measures["Measures<br/>spectrum, harmony, pitch, bass,<br/>timbre, dynamics, register, percussion"]
+    file --> mod["Modulation<br/>how each band flickers, 1.5–48 Hz"]
+    mod --> segments
+    segments --> measures["Measures<br/>spectrum, harmony, pitch, bass, timbre,<br/>dynamics, register, percussion, modulation"]
     measures -.->|"below −50 dB"| silence["Silence<br/>left out of fits and searches"]
     measures --> space["Space<br/>weighted PCA of chosen measures"]
     measures --> summaries["Song summaries"]

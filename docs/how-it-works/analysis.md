@@ -21,7 +21,7 @@ A last section explains how **silent** beats are recognised and set aside.
 
 All the analysis parameters are fields of `FeatureConfig` in `config.py`. Every distinct set of
 parameters gets its own cache key (a hash of the fields), so features computed with different
-settings are never mixed. The field `version` (currently 5) is raised whenever the feature set
+settings are never mixed. The field `version` (currently 7) is raised whenever the feature set
 changes; old caches are then ignored and the library must be analysed again.
 
 ## Decoding
@@ -519,7 +519,7 @@ held chord (steady) from an arpeggio or a drum fill (fluctuating) that average t
 
 The stored *feature groups* are therefore: the averages of the frame features of the table above
 and of the percussive ones below, the four standard deviations (`rms_std`, `centroid_std`,
-`flatness_std`, `onset_std`), and the groove. With each song are also stored the segments' start
+`flatness_std`, `onset_std`), the groove, and the modulation spectrum (below). With each song are also stored the segments' start
 times and durations, the tempo, the grid used (beats or fixed), and the song-wide values the
 per-frame analysis depends on (`frame_song`: the tuning, the song's level of notes, the register
 and spread that beats without notes take, and the tops to which the meters scale pitch energy and
@@ -529,7 +529,8 @@ notes), so that an excerpt can later be analysed frame by frame exactly as the w
 analysed again with the same code (`features/frames.py`), so every measure is also available per
 frame, in the same units, and nothing more is stored. The within-segment standard deviations then
 become a rolling standard deviation over a centred window of the song's typical beat (its median
-segment duration, kept between 0.2 and 2 s), so that their values have the per-beat scale.
+segment duration, kept between 0.2 and 2 s), so that their values have the per-beat scale; the
+modulation spectrum is read over the window centred on each frame instead of each beat.
 
 ### The percussive part and the groove
 
@@ -606,6 +607,97 @@ much again as the rest of the analysis (0.7 s a song, against 0.8). The 192 band
 are what lets the percussive part fold into the bands of the log-mel spectrum, three fine bands to
 each.
 
+### The modulation spectrum
+
+**The problem.** Every feature so far describes a beat's sound as a whole, or (the four standard
+deviations) how much one number moves within it. None says **how the sound flickers**: how strongly
+the loudness of each frequency band rises and falls within about a second, and how fast. Yet that
+is where several things a listener notices at once live, and where hearing itself draws lines
+(Zwicker & Fastl 2007): slow fluctuations, up to about 20 Hz and strongest to the ear around 4 Hz,
+are heard *as* fluctuation (the *fluctuation strength* of a tremolo, a vibrato, a Leslie speaker,
+the syllables of a voice, the notes of a fast run); faster ones, from about 15 to 300 Hz, are no
+longer heard as a movement but as a **roughness** of the sound itself (close or beating tones,
+distortion, a growl). Speech is modulated mostly around 4–5 Hz, the rate of syllables, music
+lower, around the rate of its notes and beats (Ding et al. 2017). The ear is thought to analyse
+each band's envelope with a bank of modulation filters (Dau, Kollmeier & Kohlrausch 1997), and the
+same idea, a **modulation spectrum** of each band's envelope, is a standard description of audio
+(Atlas & Shamma 2003; McKinney & Breebaart 2003; in music, the *fluctuation patterns* of Pampalk,
+Rauber & Merkl 2002).
+
+**The envelopes** (`features/extract.py`, `modulation_envelopes`; feature version 7). The frames
+above come 43 times a second, so their values could show fluctuations only up to half that,
+21.5 Hz, which leaves out roughness. So the signal is analysed again, more finely in time: by a
+short-time Fourier transform with a hop of $`h = 128`$ samples, $`r = f_s / h \approx 172`$ values
+a second, which can represent fluctuations up to 86 Hz. (128 is a quarter of the frames' hop, so
+that an excerpt, which starts on the frames' grid, has its envelope values exactly where the whole
+song has them.) The power of the bins of each of six bands $`B_b`$, from 30–150 Hz (bass) through
+150–400, 400–1 000, 1 000–2 500, 2 500–6 000 to 6 000–11 000 Hz (treble), is summed:
+
+```math
+e_b(m) = \sqrt{\frac{2}{N \sum_n w(n)^2} \sum_{k \in B_b} \left|X_m(k)\right|^2},
+```
+
+with $`X_m(k)`$ the transform of frame $`m`$ with a Hann window $`w`$ of $`N`$ samples. By
+Parseval's theorem the factor makes $`e_b(m)^2`$ the mean square of the band's part of the signal
+around that moment, so $`e_b`$ is its **rms amplitude envelope**. The window is a compromise
+between frequency and time: $`N = 256`$ samples (11.6 ms) follows fluctuations well beyond 48 Hz,
+but resolves frequency only to 86 Hz, too coarse for the two lowest bands, which take $`N = 512`$
+(23 ms) instead.
+
+**The spectrum of the envelope** (`modulation_at`). For a segment, a window of $`W = 1.5`$ s
+($`L = 259`$ envelope values) is centred on its middle, with Hann weights $`v(l)`$. Within it, each
+band's envelope is divided by its weighted mean $`\bar e_b = \sum_l v(l)\, e_b(l) / \sum_l v(l)`$,
+less 1: the **modulation depth**,
+
+```math
+d_b(l) = \frac{e_b(l)}{\bar e_b} - 1,
+```
+
+which is the same for a loud and a quiet copy of a sound: the modulation spectrum describes the
+movement, not the level. Its one-sided power spectrum is
+
+```math
+D_b(f) = \frac{2 \left|\sum_l v(l)\, d_b(l)\, e^{-2\pi i f l / r}\right|^2}{L \sum_l v(l)^2},
+```
+
+scaled (again by Parseval) so that its sum over all rates $`f > 0`$ is the window-weighted mean
+square of the depth: a 50 % sinusoidal tremolo, $`d(l) = 0.5 \sin(2\pi f_0 l / r)`$, puts
+$`0.5^2/2 = 0.125`$ (an rms depth of 35 %) at its rate $`f_0`$. The power is summed over five octave
+bands of rate, $`[R_q, R_{q+1})`$ with $`R = 1.5, 3, 6, 12, 24, 48`$ Hz, and stored as a logarithm:
+
+```math
+M_i(b, q) = \log_{10}\left(\sum_{R_q \le f < R_{q+1}} D_b(f) + 10^{-5}\right),
+```
+
+30 numbers a segment, the five rates of each band together, slowest first. Octaves, because the
+ear's modulation filters are roughly a constant ratio wide (Dau, Kollmeier & Kohlrausch 1997). The
+rates cover the beat and its divisions (1.5–6 Hz), tremolo and vibrato (3–12 Hz), flutter and fast
+figures (6–24 Hz) and the low end of roughness (24–48 Hz). The window of 1.5 s is long enough to
+hold two cycles of the slowest rate, and centred on the segment it overlaps its neighbours', so the
+values change smoothly from beat to beat (lag-1 autocorrelation within songs 0.58, like timbre's).
+
+**Silence and masking.** A band whose window mean $`\bar e_b`$ is below $`10^{-5}`$ (−100 dB), or
+more than 50 dB below the loudest band of the same window, is set to the floor, $`-5`$: its
+fluctuations, if any, are inaudible, masked by the rest. The second condition also keeps a pure
+tone's neighbouring bands, which hold only the leakage of the STFT window (30 to 60 dB down), from
+reading as modulated.
+
+**Accuracy and cost.** In the spike (M24), the same quantity was computed the textbook way, with
+band-pass filters (fourth-order Butterworth) and the Hilbert envelope of each band over the whole
+song: 7.3 s a song on one core. The short STFTs give the same values, correlation 0.93–0.98 per
+value up to 48 Hz, for about 0.3 s for a five-minute song, some 5 % of the rest of the analysis.
+Above 48 Hz the two methods agreed less (0.74–0.93), and there the measure changes meaning: in a
+band a few hundred hertz wide, the harmonics of a low note lie one fundamental apart, so the
+band's envelope beats at the note's pitch (a note at 80 Hz flickers at 80 Hz). That rate band would
+measure pitch as much as roughness, so it is left out.
+
+**New information.** In the spike, the 30 values were predicted from the beat's 296 other stored
+feature values (ridge regression, five folds by song): R² 0.40 on average, 0.19–0.31 in the middle
+bands at 6–48 Hz, where tremolo and roughness sit; the closest single feature, rhythmic activity or
+its variation, correlates at |r| 0.25–0.49. Song by song, the nearest other song is by the same
+artist for 54 % of songs with the modulation spectrum alone, 66 % with the other features and 70 %
+with both.
+
 ### Running the analysis
 
 `features/batch.py`. Songs are analysed in worker processes, one per processor core but one, each
@@ -654,12 +746,17 @@ transform applied per segment (— means none); the fourth, how many numbers it 
 | Percussive loudness | percussive RMS | 20 log₁₀, in dB | 1 |
 | Percussive share | percussive share of the energy | — (0–1) | 1 |
 | Percussive activity | percussive onset strength | — | 1 |
+| Modulation (bands × rates) | modulation spectrum ([Features](#the-modulation-spectrum)) | — (log₁₀ power of the depth) | 30 |
+| Modulation depth | modulation spectrum | how much the middle bands flicker: the log₁₀ of their rms depth | 1 |
+| Modulation rate | modulation spectrum | how fast: the centre of mass of their modulation over the rates, in octaves (shown in Hz) | 1 |
 
-Spectral shape, harmony, pitch, bass, timbre, groove and percussive timbre are **vector
-measures**; the fourteen others are **scalar measures**, which can also be used directly as display
-axes. The five percussive measures share one weight (the *percussion* block), so in *all* the drums
-count as much as the eight dynamics measures together, not three times as much; they make the
-*percussion* space, and walks and the shadow also add them to any space's coordinates ([the shadow voice](shadow-voice.md), [walks](walks.md)). A segment "has notes" when
+Spectral shape, harmony, pitch, bass, timbre, groove, percussive timbre and modulation are
+**vector measures**; the sixteen others are **scalar measures**, which can also be used directly as
+display axes. The five percussive measures share one weight (the *percussion* block), so in *all*
+the drums count as much as the eight dynamics measures together, not three times as much; they make
+the *percussion* space, and walks and the shadow also add them to any space's coordinates ([the shadow voice](shadow-voice.md), [walks](walks.md)).
+The three modulation measures likewise share one weight (the *modulation* block) and make the
+*modulation* space. A segment "has notes" when
 their total reaches 2 % of the song's 90th percentile; register and spread of a segment without
 notes (a drum break, noise, silence) take the song's median, so they do not jump to some arbitrary
 pitch.
@@ -740,7 +837,33 @@ floor so that silence gives a finite value:
 The loudness floor is −100 dB. Logarithms make equal ratios count equally: a step of 6 dB is a
 doubling of amplitude at any level, one unit of brightness an octave at any register. Percussive
 loudness is $`20 \log_{10} \max(\bar p_i, 10^{-5})`$ in the same way. Rhythmic activity, the four
-variations, the percussive share and activity, and the groove are used as stored.
+variations, the percussive share and activity, the groove and the modulation spectrum are used as
+stored.
+
+**Modulation depth and rate.** From the modulation spectrum $`M_i(b, q)`$ ([Features](#the-modulation-spectrum)),
+with $`P_i(b, q) = 10^{M_i(b, q)}`$ its power, over the three middle bands $`b \in \{3, 4, 5\}`$
+(400 Hz–6 kHz, where voices and most instruments are; the bass and treble stay in the spectrum):
+
+```math
+\text{depth}_i = \tfrac12 \log_{10}\left(\frac13 \sum_{b=3}^{5} \sum_{q} P_i(b, q)\right),
+\qquad
+\text{rate}_i = \frac13 \sum_{b=3}^{5} \frac{\sum_q \rho_q\, P_i(b, q)}{\sum_q P_i(b, q)},
+```
+
+with $`\rho_q = \log_2 \sqrt{R_q R_{q+1}}`$ the centre of rate band $`q`$ in octaves. The depth is
+the logarithm of an rms depth (shown in percent, $`100 \cdot 10^{\text{depth}}`$: a 50 % sinusoidal
+tremolo in all three bands reads 35 %); the rate is a centre of mass in octaves, like brightness
+(shown in hertz, $`2^{\text{rate}}`$). They answer *how much* and *how fast*, as loudness and
+brightness do for the spectrum. Single rate bands make poorer measures: in the spike, the middle
+bands' power at 1.5–6, 3–12, 6–24 and 24–48 Hz correlated with each other at Spearman ρ 0.39–0.89,
+all led by the same songs, since a sound that flickers strongly does so at many rates; depth and
+rate correlate at ρ −0.62 (deep flicker tends to be slow). The 11 other scalars predict the depth
+at R² 0.51 and the rate at only 0.18. Over songs, the rate runs from the syllables of chant and song
+(Deya Dova's *The Basket Makers* 3.6 Hz; Melody Gardot 5.1 Hz by artist) to the shimmer of drones and
+ambient pieces (Aindulmedir's *Silvery Fields* 12.8 Hz; Nils Frahm 10.2 Hz by artist); the depth is
+greatest in Wes Montgomery's recordings (59 % by artist) and least in organ voluntaries and drones
+(about 18 %). With no modulation at all (a steady tone, silence) the floor is flat over the rates,
+and the rate reads the middle of its range, about 8.5 Hz.
 
 ### Weighting the measures: blocks
 
@@ -768,7 +891,8 @@ total variance
 ```
 
 the same for every block, whatever its size. Each vector measure is a block of its own, except
-that the two percussive vectors share a block with the percussive scalars; the scalars are grouped
+that the two percussive vectors share a block with the percussive scalars, and the modulation
+spectrum one with its depth and rate; the scalars are grouped
 as the table below shows. Grouping matters: when each scalar had its own share, four 1-number
 measures dominated the first three components.
 
@@ -782,6 +906,7 @@ measures dominated the first three components.
 | dynamics | Loudness, Brightness, Noisiness, Rhythmic activity and their four variations | 8 | 0.354 |
 | register | Register, Pitch spread | 2 | 0.707 |
 | percussion | Groove, Percussive timbre, loudness, share and activity | 23 | 0.209 |
+| modulation | Modulation, Modulation depth and rate | 32 | 0.177 |
 
 The first column is the block's name, the second the measures it holds, the third how many columns
 it has in the *all* space (which holds every measure), and the fourth the resulting weight

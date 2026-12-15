@@ -32,7 +32,8 @@ SCALAR_WORDS = {"loudness": ("quiet", "loud"), "brightness": ("dark", "bright"),
                 "onset": ("smooth", "percussive"), "loudness_var": ("steady", "pulsing"),
                 "brightness_var": ("even tone", "shifting tone"), "noisiness_var": ("even texture", "shifting texture"),
                 "onset_var": ("even rhythm", "uneven rhythm"),
-                "register": ("low register", "high register"), "pitch_spread": ("narrow range", "wide range")}
+                "register": ("low register", "high register"), "pitch_spread": ("narrow range", "wide range"),
+                "mod_depth": ("steady sound", "flickering"), "mod_rate": ("slow flicker", "fast flicker")}
 
 PITCHES = ["C", "C♯", "D", "E♭", "E", "F", "F♯", "G", "A♭", "A", "B♭", "B"]
 
@@ -138,6 +139,11 @@ def state_words(model, centers: np.ndarray, shares: np.ndarray, n_mels: int = 64
             descriptors.append((*SCALAR_WORDS["register"], reg))
             descriptors.append((*SCALAR_WORDS["pitch_spread"],
                                 np.sqrt(np.maximum(notes @ midi ** 2 - reg ** 2, 0))))
+        elif name == "modulation":
+            from ..embedding.measures import modulation_depth, modulation_rate
+
+            descriptors.append((*SCALAR_WORDS["mod_depth"], modulation_depth(raw[:, cols])[:, 0]))
+            descriptors.append((*SCALAR_WORDS["mod_rate"], modulation_rate(raw[:, cols])[:, 0]))
         elif name == "bass":
             bass = np.maximum(raw[:, cols], 0)
             amount = bass.sum(axis=1)

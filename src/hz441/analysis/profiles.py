@@ -34,7 +34,7 @@ import numpy as np
 from ..config import FeatureConfig
 from ..embedding.measures import MEASURES, SCALARS, loudness_db, measure_values
 from ..embedding.model import DEFAULT_SILENCE_DB
-from ..features.extract import TrackFeatures
+from ..features.extract import TrackFeatures, modulation_rows
 from ..features.pitch import N_OCTAVES, bass_classes, has_notes, tonnetz
 from ..features.store import FeatureStore
 from ..progress import Progress, report
@@ -46,7 +46,7 @@ Q_LABELS = ("10th percentile", "median", "90th percentile")
 PITCHES = ("C", "C♯", "D", "E♭", "E", "F", "F♯", "G", "A♭", "A", "B♭", "B")
 INTERVALS = ("unison", "minor second", "major second", "minor third", "major third", "fourth", "tritone", "fifth",
              "minor sixth", "major sixth", "minor seventh", "major seventh")
-VERSION = 3      # bump when the summary changes: stored summaries are then recomputed
+VERSION = 4      # bump when the summary changes: stored summaries are then recomputed (4: modulation)
 
 
 def _fmt_num(v: float) -> str:
@@ -59,6 +59,11 @@ def _fmt_share(v: float) -> str:
 
 def _fmt_bpm(v: float) -> str:
     return f"{v:.0f} BPM" if np.isfinite(v) and v > 0 else "–"
+
+
+def _fmt_depth(v: float) -> str:
+    """A modulation power (log10) as the rms depth it amounts to."""
+    return f"{100 * np.sqrt(10 ** v):.1f} %" if np.isfinite(v) else "–"
 
 
 def _fmt_duration(v: float) -> str:
@@ -100,6 +105,8 @@ def stat_columns(cfg: FeatureConfig) -> list[Stat]:
     stats.append(Stat("bass.amount", "Bass, share of the notes", "bass", _fmt_share))
     for p in range(12):
         stats.append(Stat(f"bass.{p}", f"Bass on {PITCHES[p]}", "bass", _fmt_share))
+    for i, row in enumerate(modulation_rows()):
+        stats.append(Stat(f"modulation.{i}", f"Modulation, {row}", "modulation", _fmt_depth))
     stats.append(Stat("tempo", "Tempo", "tempo", _fmt_bpm))
     stats.append(Stat("duration", "Duration", "duration", _fmt_duration))
     return stats
@@ -168,6 +175,7 @@ def summarise(feats: TrackFeatures, silence_db: float = DEFAULT_SILENCE_DB) -> n
         parts += [octaves, [amount], bass / amount if amount > 0 else np.full(12, np.nan)]
     else:
         parts += [np.full(N_OCTAVES, np.nan), [np.nan], np.full(12, np.nan)]
+    parts.append(mean(measure_values(feats, "modulation")))
     parts.append([feats.tempo if feats.tempo > 0 else np.nan, feats.duration])
     return np.concatenate([np.asarray(p, dtype=np.float64) for p in parts]).astype(np.float32)
 

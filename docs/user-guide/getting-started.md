@@ -37,12 +37,15 @@ varies within the beat, and two more for the notes: their **register** (mean pit
 name) and **pitch spread** (how widely they spread, in semitones), and **harmonic change** (how
 far the harmony moved since the previous beat). From the percussive part of the sound (drums and
 other hits, separated from what is sustained): the **groove** (where in the beat the hits fall),
-their timbre, loudness, share of the sound and activity. See [the measures](../how-it-works/analysis.md#measures).
+their timbre, loudness, share of the sound and activity. And how the sound **flickers**: the
+**modulation** of each band's loudness within about a second, by rate (the pulse of the beat,
+tremolo and vibrato, the shimmer of cymbals, roughness), with two single numbers drawn from it,
+its **depth** (how much) and its **rate** (how fast). See [the measures](../how-it-works/analysis.md#measures).
 
 **Space.** A choice of measures, condensed into 16 *components* (principal component analysis).
 The **all** space uses every measure; **harmony**, **timbre**, **spectrum**, **pitch** (pitch,
-bass, register and spread), **dynamics** and **percussion** (the groove and the drums) use one
-aspect each, so "sounds similar" can mean "same chords" or "same instruments". You choose the
+bass, register and spread), **dynamics**, **percussion** (the groove and the drums) and
+**modulation** (how the sound flickers) use one aspect each, so "sounds similar" can mean "same chords" or "same instruments". You choose the
 space in the toolbar; every panel works in it. You can fit your own spaces.
 
 **Selection.** A named set of your songs: a few music folders, songs matching rules (artist,

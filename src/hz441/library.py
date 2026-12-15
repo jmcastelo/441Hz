@@ -328,7 +328,7 @@ class Selection:
     name: str
     kind: str                 # 'all', 'folders', 'rules', 'manual'
     definition: dict
-    standard: str = "five"    # standard spaces fitted automatically: 'five' (all of them: the name is older than the sixth and seventh) or 'all'
+    standard: str = "five"    # standard spaces fitted automatically: 'five' (all of them: the name is older than the sixth, seventh and eighth) or 'all'
 
     @property
     def builtin(self) -> bool:

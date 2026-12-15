@@ -24,7 +24,8 @@ from dataclasses import dataclass, field
 import numpy as np
 from scipy.ndimage import uniform_filter1d
 
-from ..embedding.measures import DYNAMICS, MEASURES, PERCUSSIVE, PITCH, measure_values, space_matrix
+from ..embedding.measures import DYNAMICS, MEASURES, MODULATION, PERCUSSIVE, PITCH, measure_values, space_matrix
+from ..features.extract import modulation_rows
 from ..embedding.model import Embedding, EmbeddingModel
 from ..features.frames import FrameFeatures
 from ..features.pitch import note_labels
@@ -122,6 +123,7 @@ def track_keys(spaces: list[str], n_components: int = 4) -> list[tuple[str, list
         ("Pitch", [(MEASURES[m].label, f"measure:{m}") for m in PITCH]),
         ("Dynamics and texture", [(MEASURES[s].label, f"measure:{s}") for s in DYNAMICS]),
         ("Percussion", [(MEASURES[m].label, f"measure:{m}") for m in PERCUSSIVE]),
+        ("Modulation", [(MEASURES[m].label, f"measure:{m}") for m in MODULATION]),
         ("Current space", [(f"PC{k + 1}", f"pc:@:{k}") for k in range(n_components)] +
          [("Sound states", "states"), ("Form (labelled parts)", "form"), ("Novelty", "novelty"),
           ("Speed", "speed")]),
@@ -166,6 +168,7 @@ def song_series(key: str, ctx: SongContext, per_frame: bool = False) -> Series:
             return Series("curve", times, values[:, 0], ctx.duration, label, per_frame=per_frame)
         rows = (PITCH_CLASSES if name in ("harmony", "bass") else note_labels() if name == "pitch"
                 else [f"{i}/{values.shape[1]}" for i in range(values.shape[1])] if name == "groove"
+                else modulation_rows() if name == "modulation"
                 else [f"{name} {i + 1}" for i in range(values.shape[1])])
         return Series("image", times, values, ctx.duration, label, rows=rows, per_frame=per_frame)
     if kind == "pc":

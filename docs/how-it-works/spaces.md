@@ -3,12 +3,12 @@
 # Spaces, axes and layouts
 
 The analysis describes every segment of every song (a beat, usually) by a set of
-[measures](analysis.md#measures): 225 numbers in all, from the 64 values of the spectral shape to
+[measures](analysis.md#measures): 257 numbers in all, from the 64 values of the spectral shape to
 single numbers such as loudness. These numbers are what the program knows about a sound, but they
 are not yet a place where sounds can be compared. They come in different units (decibels, octaves,
 shares, cepstral coefficients), in blocks of very different sizes (from 1 to 84 columns), and many
 of them say nearly the same thing (neighbouring mel bands rise and fall together). Measuring how
-different two beats sound by the plain distance between their 225 numbers would let the largest
+different two beats sound by the plain distance between their 257 numbers would let the largest
 units and the largest blocks decide everything.
 
 This page describes how the program turns the measures into a **space**: a coordinate system of
@@ -31,7 +31,7 @@ The columns of all the chosen measures are first concatenated, in the registry's
 row per segment. For the *all* space this gives
 
 ```math
-\underbrace{64}_{\text{spectral shape}} + \underbrace{12}_{\text{harmony}} + \underbrace{84}_{\text{pitch}} + \underbrace{12}_{\text{bass}} + \underbrace{19}_{\text{timbre}} + \underbrace{8}_{\text{dynamics}} + \underbrace{2}_{\text{register, spread}} + \underbrace{1}_{\text{harmonic change}} + \underbrace{8 + 12 + 3}_{\text{percussion}} = 225
+\underbrace{64}_{\text{spectral shape}} + \underbrace{12}_{\text{harmony}} + \underbrace{84}_{\text{pitch}} + \underbrace{12}_{\text{bass}} + \underbrace{19}_{\text{timbre}} + \underbrace{8}_{\text{dynamics}} + \underbrace{2}_{\text{register, spread}} + \underbrace{1}_{\text{harmonic change}} + \underbrace{8 + 12 + 3}_{\text{percussion}} + \underbrace{30 + 2}_{\text{modulation}} = 257
 ```
 
 columns. Write $`x_{ij}`$ for the value of column $`j`$ in segment $`i`$. Each column is then
@@ -55,7 +55,8 @@ space merely by its size. The columns are therefore grouped into **blocks**, and
 the eight scalar measures of dynamics and texture together form one "dynamics" block; register and
 pitch spread form a "register" block; harmonic change joins harmony's block; and the five
 percussive measures (groove, percussive timbre, loudness, share and activity) form one "percussion"
-block (`space_weights`).
+block, and the three modulation measures (the modulation spectrum, its depth and its rate) one
+"modulation" block (`space_weights`).
 
 A block $`b`$ with $`n_b`$ columns in the space gives each of its columns the weight
 
@@ -83,6 +84,7 @@ weights are:
 | dynamics | loudness, brightness, noisiness, rhythmic activity and their four variations | 8 | 0.354 |
 | register | register, pitch spread | 2 | 0.707 |
 | percussion | groove (8), percussive timbre (12), percussive loudness, share and activity | 23 | 0.209 |
+| modulation | modulation spectrum (30), modulation depth and rate | 32 | 0.177 |
 
 (The columns: how many numbers the block holds in *all*; the weight: the factor each of its
 standardised columns is multiplied by.) The weights depend only on which measures the space holds:
@@ -92,7 +94,7 @@ as a whole and changes neither its components nor their shares of the variance.
 
 Why blocks, and not one share per measure? With one block per scalar measure, four 1-number
 measures would together weigh as much as four whole vector measures, and they dominated the first
-components. Grouping the scalars keeps the drums, for example, at 1 of the 8 blocks of *all*, as
+components. Grouping the scalars keeps the drums, for example, at 1 of the 9 blocks of *all*, as
 much as the eight dynamics measures together, rather than 3 of 10. Weighting blocks of variables
 before a joint PCA is the idea of multiple factor analysis (Escofier & Pagès 1994; Abdi, Williams &
 Valentin 2013), which divides each block by its own largest singular value; here each block's
@@ -184,18 +186,19 @@ of the states, searches and layouts that follow.
 
 ### Standard spaces
 
-Seven spaces are fitted automatically for every selection (or *all* only: see
+Eight spaces are fitted automatically for every selection (or *all* only: see
 [Selections](#selections)):
 
 | Space | Measures | Columns | Blocks |
 |---|---|---|---|
-| all | every measure (harmonic change with harmony's weight, the percussion one block) | 225 | 8 |
+| all | every measure (harmonic change with harmony's weight, the percussion one block, the modulation one block) | 257 | 9 |
 | harmony | harmony | 12 | 1 |
 | timbre | timbre | 19 | 1 |
 | spectrum | spectral shape | 64 | 1 |
 | pitch | pitch, bass, register and pitch spread | 98 | 3 |
 | dynamics | the eight scalar measures of dynamics and texture | 8 | 1 |
 | percussion | groove, percussive timbre, loudness, share and activity | 23 | 1 |
+| modulation | the modulation spectrum, its depth and its rate | 32 | 1 |
 
 (Columns: the length of the row a segment contributes; blocks: how many equal shares of variance
 those columns are divided into.) *all* is the general-purpose space; each of the others isolates
@@ -217,7 +220,7 @@ the other standard spaces (or *all* only, a per-selection setting).
 
 ## Reading the components
 
-A component is a direction in a space of up to 225 dimensions: a vector of 225 loadings, one per
+A component is a direction in a space of up to 257 dimensions: a vector of 257 loadings, one per
 weighted column. That vector is exact but unreadable. The Components panel therefore summarises
 each component in two complementary ways: what it is **built from**, and what it **follows**.
 
@@ -236,7 +239,7 @@ the block weights.
 
 **Correlation with the scalar measures.** The composition says which measures a component is made
 of, but not what it means in terms one can hear: a component made from the spectral shape can rise
-and fall with loudness. So each component's coordinate is also compared with each of the fourteen
+and fall with loudness. So each component's coordinate is also compared with each of the sixteen
 scalar measures $`s`$ (loudness in dB, brightness in octaves, and so on, in their own units) by the
 Pearson correlation over all non-silent segments of the selection (not only the fitting sample):
 

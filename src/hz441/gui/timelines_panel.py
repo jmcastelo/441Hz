@@ -35,6 +35,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDoubleS
                                QSizePolicy, QSpinBox, QSplitter, QToolButton, QVBoxLayout, QWidget)
 
 from ..analysis.align import Alignment, align
+from ..analysis.meters import format_value
 from ..analysis.similarity import time_grid
 from ..analysis.timeline import (Series, SongContext, needs_frames, resample, smooth, song_series,
                                  track_keys, track_label)
@@ -68,6 +69,7 @@ PRESETS: dict[str, list[str]] = {
     "Pitch": ["pitch_energy", "notes", "measure:bass", "measure:register"],
     "Harmony": ["measure:harmony", "pc:harmony:0", "pc:harmony:1"],
     "Timbre": ["measure:timbre", "pc:timbre:0", "pc:timbre:1"],
+    "Modulation": ["measure:modulation", "measure:mod_depth", "measure:mod_rate"],
     "Components": ["pc:@:0", "pc:@:1", "pc:@:2", "pc:@:3", "states"],
     "Walk": WALK_PRESET,
 }
@@ -80,11 +82,50 @@ COLORMAPS = {"spectrogram": "magma", "measure:spectrum": "magma", "pitch_energy"
 BAR_LABELS = {"spectrogram": "level (dB)", "measure:spectrum": "dB vs. the average band",
               "measure:harmony": "pitch-class strength (0–1)", "measure:timbre": "MFCC value",
               "pitch_energy": "dB", "notes": "strength (√)", "measure:pitch": "√ share",
-              "measure:bass": "share of notes"}
+              "measure:bass": "share of notes", "measure:modulation": "log10 power of the depth"}
 # The 3D surface's caption across the bands, per track (others: frequency).
 BAND_CAPTIONS = {"measure:harmony": "pitch class →", "measure:timbre": "timbre coefficient →",
                  "measure:bass": "pitch class →", "measure:pitch": "note →", "pitch_energy": "note →",
-                 "notes": "note →"}
+                 "notes": "note →", "measure:modulation": "band and rate →"}
+
+
+# Curves of measures stored as logarithms: their axis is labelled in their units at round values
+# (base of the logarithm, the values).
+LOG_TICKS = {
+    "measure:brightness": (2.0, (100, 200, 500, 1000, 2000, 5000, 10000)),
+    "measure:mod_rate": (2.0, (2, 3, 4, 6, 8, 12, 16, 24, 32)),
+    "measure:mod_depth": (10.0, (0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1.0, 2.0)),
+}
+
+
+def unit_ticks(key: str, lo: float, hi: float) -> list[list[tuple[float, str]]] | None:
+    """Axis ticks of a logarithmic measure in its units ("2000 Hz", "20 %"), at the round values
+    between lo and hi, at least a quarter of the range apart; None when fewer than two fall there
+    (the plain numbers are kept)."""
+    base, values = LOG_TICKS[key]
+    name = key.partition(":")[2]
+    ticks = [(float(np.log(v) / np.log(base)), format_value(name, float(np.log(v) / np.log(base))))
+             for v in values]
+    kept: list[tuple[float, str]] = []
+    for t, label in sorted(ticks, reverse=True):        # from the top, at least a quarter of the range apart
+        if lo <= t <= hi and (not kept or kept[-1][0] - t >= (hi - lo) / 4):
+            kept.append((t, label))
+    return [kept] if len(kept) >= 2 else None
+
+
+def _label_axis(plot, key: str, values: np.ndarray) -> None:
+    """Units on the left axis of a curve track: note names for the register, round values in hertz
+    or percent for the logarithmic measures."""
+    finite = values[np.isfinite(values)]
+    if not finite.size:
+        return
+    lo, hi = float(finite.min()), float(finite.max())
+    if key == "measure:register":
+        plot.getAxis("left").setTicks(note_ticks(lo - 2, hi + 2))
+    elif key in LOG_TICKS:
+        ticks = unit_ticks(key, lo, hi)
+        if ticks:
+            plot.getAxis("left").setTicks(ticks)
 
 
 def note_ticks(lo: float, hi: float) -> list[list[tuple[float, str]]]:
@@ -680,10 +721,7 @@ class TimelinesPanel(QWidget):
             return
         if s.kind == "curve":
             p.plot(s.times, s.values, pen=pg.mkPen("#3dd6d0", width=1.2), connect="finite")
-            if key == "measure:register":
-                finite = s.values[np.isfinite(s.values)]
-                if finite.size:
-                    p.getAxis("left").setTicks(note_ticks(float(finite.min()) - 2, float(finite.max()) + 2))
+            _label_axis(p, key, s.values)
             return
         if s.kind == "strip":
             colors = state_palette(max(int(s.values.max()) + 1, 1))[np.maximum(s.values, 0)]
@@ -788,10 +826,8 @@ class TimelinesPanel(QWidget):
                 x = self._x_of[tid][0](s.times)
                 pen = pg.mkPen(self.state.color(tid), width=2.0 if tid == ref else 1.2)
                 p.plot(x, s.values, pen=pen, connect="finite", name=self.state.label(tid))
-            if key == "measure:register":
-                finite = np.concatenate([series[t].values[np.isfinite(series[t].values)] for t in self._x_of])
-                if finite.size:
-                    p.getAxis("left").setTicks(note_ticks(float(finite.min()) - 2, float(finite.max()) + 2))
+            if self._x_of:
+                _label_axis(p, key, np.concatenate([series[t].values for t in self._x_of]))
         notes = []
         if waiting:
             notes.append(f"analysing {waiting} songs for per-frame values…")

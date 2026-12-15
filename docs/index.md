@@ -18,7 +18,8 @@ across the library, the structure inside a song, songs made of the same sounds.
 
 1. **Analysis.** Every song is decoded, cut into beats, and each beat described by its spectral
    shape, harmony, the notes sounding over seven octaves (with their register and the bass line),
-   timbre, loudness, brightness, noisiness, rhythmic activity and how much the harmony changes.
+   timbre, loudness, brightness, noisiness, rhythmic activity, how much the harmony changes, the
+   drums, and how the sound flickers (its modulation: tremolo, syllables, shimmer, roughness).
 2. **Spaces.** These descriptions are condensed by principal component analysis into a few
    components per beat, in one space shared by all songs of a **selection** (all your music, some
    folders, songs matching tags, or picked by hand). Different spaces weigh different aspects

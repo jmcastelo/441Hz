@@ -46,7 +46,7 @@ The summary holds, for each aspect of the sound:
 
 | Item | Statistics | Columns |
 |---|---|---|
-| The fourteen scalar measures (the eight of dynamics and texture, register, pitch spread, harmonic change, and percussive loudness, share and activity) | 10th percentile, median and 90th percentile, in the measure's units | 14 × 3 = 42 |
+| The sixteen scalar measures (the eight of dynamics and texture, register, pitch spread, harmonic change, percussive loudness, share and activity, and modulation depth and rate) | 10th percentile, median and 90th percentile, in the measure's units | 16 × 3 = 48 |
 | Spectral shape | the mean of each of the 64 mel bands, each beat's average level removed (as in the spaces) | 64 |
 | Timbre | mean and spread of MFCC 1–19 | 2 × 19 = 38 |
 | Key | the mean chroma, normalised to sum 1 (12 pitch-class shares) | 12 |
@@ -54,9 +54,10 @@ The summary holds, for each aspect of the sound:
 | Fifths | the song's mean position on the circle of fifths | 2 |
 | Pitch | the share of the notes in each octave (C1–B1 … C7–B7) | 7 |
 | Bass | the share of the notes below C3 (how much bass), and how the bass shares out among the 12 pitch classes | 1 + 12 |
+| Modulation | the mean of each of its 30 values (the log power of the depth, per band and rate; shown as the rms depth it amounts to) | 30 |
 | Tempo, duration | BPM, and seconds | 1 + 1 |
 
-That is **193** numbers a song, about 2 ms to compute; they are computed when first needed and kept
+That is **229** numbers a song, about 2 ms to compute; they are computed when first needed and kept
 (see [Storage](storage-and-cost.md#storage-and-caching)), and recomputed when a song's features
 change.
 

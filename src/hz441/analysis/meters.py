@@ -53,6 +53,10 @@ def format_value(name: str, v: float) -> str:
         return note_name(v)
     if name == "pitch_spread":
         return f"±{v:.0f} st"
+    if name == "mod_depth":
+        return f"{100 * 10 ** v:.0f} %"
+    if name == "mod_rate":
+        return f"{2 ** v:.1f} Hz"
     return f"{v:.2f}"
 
 

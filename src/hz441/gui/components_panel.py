@@ -24,6 +24,7 @@ MEASURE_COLORS = {
     "spectrum": "#4e9cf5", "harmony": "#f5a623", "timbre": "#5fd068",
     "loudness": "#f25f5c", "brightness": "#f7d046", "noisiness": "#b78af7", "onset": "#3dd6d0",
     "loudness_var": "#ff9f9d", "brightness_var": "#fbe79a", "noisiness_var": "#d9c6fb", "onset_var": "#9debe7",
+    "modulation": "#e86fb0", "mod_depth": "#f29ccb", "mod_rate": "#c45a94",
 }
 
 

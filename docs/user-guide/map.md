@@ -13,7 +13,7 @@ there are many, and is kept for later.
 ## Perspective
 
 **Perspective** lists presets (*Everything*, *Dynamics*, *Pitch*, *Spectrum*, *Timbre*, *Harmony*,
-*Key*, *Circle of fifths*, *Sound states*, *Form*) and a tick box for every measure, plus:
+*Key*, *Circle of fifths*, *Sound states*, *Form*, *Modulation*) and a tick box for every measure, plus:
 
 - **Key (pitch classes)**: which pitch classes sound, by key, so songs in the same key gather;
 - **Harmony (key-free)**: the same, shifted so that every song's strongest pitch class comes first,
@@ -47,7 +47,7 @@ bass it has and on which pitch classes.
   43 % of how these 109 songs differ"); when that is low, two songs close on the map can still
   differ in something not shown, so check the nearest songs (below), which use everything.
 - **Axes**: X and Y (and Z in 3D) are measures you choose, in their units: the median, 10th or 90th
-  percentile of any of the eleven single measures (register on a note-name axis), tonal clarity, the share of the strongest pitch
+  percentile of any of the sixteen single measures (register on a note-name axis), tonal clarity, the share of the strongest pitch
   class, tempo, duration, year, or a form measure in the current space (repetition, sounds used,
   parts a minute). **Ranges** draw each song's 10th to 90th percentile (short: the
   song stays put; long: it travels); **Medians** draw the selection's medians. The status line

@@ -45,6 +45,12 @@
 - A long *DJ* walk with **Anchor** at 50 % on the starting song wanders off and comes home.
 - In Timelines, choose the *Pitch* preset and **Per frame** for a solo piano or harp piece: runs
   and arpeggios show note by note.
+- In the Map's **Axes** layout, put **modulation rate** on X and **modulation depth** on Y: chant
+  and song at the rate of syllables, slow and deep, against drones and cymbals, fast and shallow.
+  Then play a song with the Timelines' *Modulation* preset: a tremolo, a Leslie organ or a vibrato
+  lights up the 3–12 Hz rows of its band.
+- Switch the toolbar's space to **modulation** and colour the cloud by **Modulation rate**: the
+  same notes and chords, told apart by how they move.
 
 ---
 

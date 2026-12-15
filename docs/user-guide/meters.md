@@ -9,9 +9,10 @@ walk only the pieces are analysed (a fraction of a second each), the next ones w
 plays, so the meters follow the walk without a pause. When paused they hold the values at the
 playhead, so clicking around in a paused song shows each moment.
 
-- **Levels**: the fourteen single measures (loudness, brightness, noisiness, rhythmic activity and
+- **Levels**: the sixteen single measures (loudness, brightness, noisiness, rhythmic activity and
   their variations, register as a note name, pitch spread in semitones, harmonic change, from the
-  last beat to the one before, and percussive loudness, share and activity). Each bar shows a **percentile of the selection**: half-way means a typical
+  last beat to the one before, percussive loudness, share and activity, and modulation depth, as
+  an rms depth in percent, and rate, in hertz). Each bar shows a **percentile of the selection**: half-way means a typical
   moment, near the end louder (brighter, …) than nine moments in ten, so measures with different
   units compare at a glance. The real value is on the right; ticks mark 10, 50 and 90 % and, when
   the panel is tall enough, are labelled with the real values there. Bars rise fast and fall in

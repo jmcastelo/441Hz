@@ -15,8 +15,8 @@ every beat in a sound space shared by the whole library, and lets you:
 - see a song's **structure**: self-similarity, sections, sound states, and its **form**, the parts
   that come back (A B A B C B), with how much it repeats, how many sounds it uses and how often it
   changes section;
-- follow any of 21 measures (spectrum, harmony, notes over seven octaves, bass, timbre, loudness,
-  brightness, harmonic change, the groove and the percussion…) **over time**, per beat or per frame, for one song or several
+- follow any of 24 measures (spectrum, harmony, notes over seven octaves, bass, timbre, loudness,
+  brightness, harmonic change, the groove and the percussion, how the sound flickers…) **over time**, per beat or per frame, for one song or several
   aligned songs, or read them at the playing instant on **meters**;
 - **align two songs** and jump between matching moments;
 - see the whole selection on a **map**, one point per song, from the perspective you choose

@@ -58,7 +58,8 @@ class FeatureConfig:
     # 4: the song-wide values of the per-frame analysis stored (`frame_song`: tuning, level of notes…).
     # 5: the percussive groups (groove, p_rms, p_share, p_onset, p_mfcc; harmonic–percussive separation).
     # 6: the variable-Q grid moved by the whole tuning offset (it moved by a third of it: pitch, notes, chroma).
-    version: int = 6
+    # 7: the modulation spectrum (features/extract.py: `modulation`).
+    version: int = 7
 
     @property
     def key(self) -> str:

@@ -19,6 +19,8 @@ several feature groups, stored separately so analyses can pick which notion of
     p_share   percussive share of the energy    drums against sustained sound
     p_onset   percussive onset strength         rhythmic activity of the hits
     p_mfcc    percussive MFCC (13)              the timbre of the hits (kit, claps, shakers…)
+    modulation  modulation spectrum (6 × 5)     how each band's loudness flickers within about
+                                                a second: tremolo, syllables, shimmer, roughness
 
 For the four scalar measures, the within-segment standard deviation is stored too
 (`*_std`, computed on the same scale the measures are used on: dB, log2 Hz, log10, raw).
@@ -28,6 +30,13 @@ The percussive groups come from a harmonic–percussive separation (median filte
 `hpss`) of a mel spectrogram with three times the bands of `mel` (`PERC_SPLIT`), so it costs about
 as much again as the rest of the analysis (the full STFT took seven times as long and agreed with it
 at 0.93–0.99 per value). The percussive part is folded into `mel`'s bands for its onsets and MFCC.
+
+`modulation` is, per segment, a modulation spectrum (`modulation_at`): six bands of the signal
+(`MOD_BANDS`), each band's amplitude envelope about 170 times a second, and over a 1.5 s window
+centred on the segment the envelope's depth (divided by its mean, less 1) analysed into five octave
+bands of rate from 1.5 to 48 Hz (`MOD_RATES`): the log10 power, band by band (30 values, rates
+fastest last). It is independent of loudness; silent windows, and bands far below the window's
+loudest (`MOD_RANGE_DB`), read `MOD_FLOOR`.
 
 `pitch`, `notes` and `chroma` come from a variable-Q transform (see `pitch.py`); chroma is the
 notes folded into one octave, so its bass is clean and overtones do not count as pitch classes.
@@ -39,16 +48,29 @@ from dataclasses import dataclass, field
 
 import librosa
 import numpy as np
+from scipy.fft import rfft, rfftfreq
+from scipy.signal import get_window
 
 from ..config import FeatureConfig
 from .pitch import estimate_tuning, pitch_groups, song_stats
 
 FEATURE_GROUPS = ("mel", "pitch", "notes", "chroma", "mfcc", "rms", "centroid", "flatness", "onset",
                   "rms_std", "centroid_std", "flatness_std", "onset_std",
-                  "groove", "p_rms", "p_share", "p_onset", "p_mfcc")
+                  "groove", "p_rms", "p_share", "p_onset", "p_mfcc", "modulation")
 PERC_SPLIT = 3            # the separation's mel bands: this many per band of `mel`
 PERC_KERNEL = (31, 17)    # its median filters: frames (harmonic), bands (percussive)
 GROOVE_STEPS = 8          # places across a beat where the groove reads the percussive onsets
+MOD_BANDS = (30.0, 150.0, 400.0, 1000.0, 2500.0, 6000.0, 11000.0)   # Hz: the modulation's six bands
+MOD_RATES = (1.5, 3.0, 6.0, 12.0, 24.0, 48.0)       # Hz: its five octave bands of rate
+MOD_HOP = 128             # samples between envelope values: 172 a second at 22 050 Hz (rates to 86 Hz);
+                          # a quarter of the frames' hop, so an excerpt, cut on the frame grid, has
+                          # its envelope values where the whole song has them
+MOD_WINDOW = 1.5          # s: the window centred on each segment (or frame)
+MOD_FFTS = ((512, 400.0), (256, MOD_BANDS[-1]))     # STFT window for the bands up to each edge (Hz)
+MOD_SILENT = 1e-5         # rms amplitude of a band (-100 dB) below which a window is silent
+MOD_RANGE_DB = 50.0       # …or this far below the window's loudest band (masked; a pure tone's
+                          # neighbouring bands hold only the 256-sample window's leakage, -30 to -60 dB)
+MOD_FLOOR = -5.0          # log10 power: silence, and the least modulation stored
 
 
 @dataclass
@@ -111,6 +133,78 @@ def _segment_std(frames: np.ndarray, starts: np.ndarray) -> np.ndarray:
     mean = np.add.reduceat(frames, starts, axis=1) / lengths
     mean_sq = np.add.reduceat(frames ** 2, starts, axis=1) / lengths
     return np.sqrt(np.maximum(mean_sq - mean ** 2, 0.0)).T.astype(np.float32)
+
+
+def _hz(f: float) -> str:
+    return f"{f / 1000:g}k" if f >= 1000 else f"{f:g}"
+
+
+def modulation_rows() -> list[str]:
+    """Names of the modulation spectrum's 30 values: band, then rate (fastest last in each band)."""
+    return [f"{_hz(lo)}–{_hz(hi)} Hz · {_hz(a)}–{_hz(b)} Hz"
+            for lo, hi in zip(MOD_BANDS[:-1], MOD_BANDS[1:]) for a, b in zip(MOD_RATES[:-1], MOD_RATES[1:])]
+
+
+def modulation_envelopes(signal: np.ndarray, sr: int) -> tuple[np.ndarray, float]:
+    """The six bands' amplitude envelopes (6, m), the rms amplitude of each band, and their rate (values
+    a second). From short STFTs at a hop of `MOD_HOP` samples, their power summed over each band's bins
+    (Parseval: the band's mean square); a 512-sample window for the bands below 400 Hz, which a
+    256-sample one resolves into too few bins, 256 above, whose time resolution keeps rates to 48 Hz."""
+    hop = MOD_HOP
+    signal = np.asarray(signal, dtype=np.float32)
+    bands = list(zip(MOD_BANDS[:-1], MOD_BANDS[1:]))
+    out: list[np.ndarray | None] = [None] * len(bands)
+    low = 0.0
+    for n_fft, edge in MOD_FFTS:
+        power = np.abs(librosa.stft(signal, n_fft=n_fft, hop_length=hop, center=True)) ** 2
+        freqs = librosa.fft_frequencies(sr=sr, n_fft=n_fft)
+        scale = 2.0 / (n_fft * (get_window("hann", n_fft, fftbins=True) ** 2).sum())
+        for i, (lo, hi) in enumerate(bands):
+            if low < hi <= edge:
+                sel = (freqs >= lo) & (freqs < hi)
+                out[i] = np.sqrt(power[sel].sum(axis=0) * scale)
+        low = edge
+    return np.array(out, dtype=np.float64), sr / hop
+
+
+def modulation_at(envelopes: np.ndarray, rate: float, centres: np.ndarray, chunk: int = 1024) -> np.ndarray:
+    """The modulation spectrum around each time in `centres` (s): per band, over a `MOD_WINDOW` Hann
+    window, the envelope over its weighted mean less 1 (the modulation depth), its power spectrum
+    summed over the octave bands of `MOD_RATES`; log10, floored at `MOD_FLOOR` (silent, or
+    `MOD_RANGE_DB` below the loudest band of the window: the floor).
+    (n, bands × rates), the rates of a band together."""
+    n_bands, m = envelopes.shape
+    n_rates = len(MOD_RATES) - 1
+    width = int(round(MOD_WINDOW * rate)) | 1
+    half = width // 2
+    pad = np.pad(envelopes, ((0, 0), (half, half)), mode="reflect" if m > half else "edge")
+    hann = np.hanning(width)
+    freqs = rfftfreq(width, 1.0 / rate)
+    pool = np.stack([(freqs >= a) & (freqs < b) for a, b in zip(MOD_RATES[:-1], MOD_RATES[1:])], axis=1)
+    at = np.clip(np.round(np.asarray(centres, dtype=np.float64) * rate).astype(int), 0, max(m - 1, 0))
+    out = np.empty((len(at), n_bands, n_rates), dtype=np.float32)
+    floor = 10.0 ** MOD_FLOOR
+    for s in range(0, len(at), chunk):
+        idx = at[s:s + chunk, None] + np.arange(width)[None, :]
+        seg = pad[:, idx]                                             # (bands, k, width)
+        mean = (seg * hann).sum(axis=-1) / hann.sum()
+        depth = seg / np.maximum(mean, 1e-12)[..., None] - 1.0
+        # One-sided power, scaled so that its sum over all rates is the window-weighted mean square
+        # of the depth (Parseval): a 50 % sinusoidal tremolo puts 0.125 (rms 35 %) in its rate band.
+        spec = 2.0 * np.abs(rfft(depth * hann, axis=-1)) ** 2 / (width * (hann ** 2).sum())
+        logp = np.log10(spec @ pool + floor)
+        quiet = (mean < MOD_SILENT) | (mean < mean.max(axis=0) * 10 ** (-MOD_RANGE_DB / 20))
+        logp[quiet] = MOD_FLOOR
+        out[s:s + chunk] = logp.transpose(1, 0, 2)
+    return out.reshape(len(at), n_bands * n_rates)
+
+
+def modulation_segments(signal: np.ndarray, sr: int, starts: np.ndarray, n_frames: int,
+                        frame_rate: float) -> np.ndarray:
+    """The modulation spectrum of each segment, over a window centred on it."""
+    lengths = np.diff(np.append(starts, n_frames))
+    env, rate = modulation_envelopes(signal, sr)
+    return modulation_at(env, rate, (starts + lengths / 2.0) / frame_rate)
 
 
 def percussive_groups(power: np.ndarray, rms: np.ndarray, cfg: FeatureConfig) -> dict[str, np.ndarray]:
@@ -228,6 +322,7 @@ def extract_features(signal: np.ndarray, cfg: FeatureConfig) -> TrackFeatures:
     for name, scale in _STD_SCALES.items():
         groups[f"{name}_std"] = _segment_std(scale(frames[name]), starts)
     groups["groove"] = groove_segments(frames["p_onset"][0], starts)
+    groups["modulation"] = modulation_segments(signal, sr, starts, n_frames, frame_rate)
 
     times = starts / frame_rate
     durations = np.diff(np.append(starts, n_frames)) / frame_rate
