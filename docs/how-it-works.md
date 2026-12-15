@@ -11,7 +11,9 @@ flowchart TB
     file --> pitch["Pitch<br/>notes C1–B7 (variable-Q)"]
     frames --> segments["Segments<br/>one per beat (librosa)"]
     pitch --> segments
-    segments --> measures["Measures<br/>spectrum, harmony, pitch, bass,<br/>timbre, dynamics, register"]
+    frames --> perc["Percussive part<br/>groove, drums' timbre and level"]
+    perc --> segments
+    segments --> measures["Measures<br/>spectrum, harmony, pitch, bass,<br/>timbre, dynamics, register, percussion"]
     measures -.->|"below −50 dB"| silence["Silence<br/>left out of fits and searches"]
     measures --> space["Space<br/>weighted PCA of chosen measures"]
     measures --> summaries["Song summaries"]
@@ -21,7 +23,9 @@ flowchart TB
     coords --> layouts["3D layouts<br/>UMAP, densMAP, PaCMAP, t-SNE"]
     coords --> compare["Similarity, novelty,<br/>passages, alignment"]
     coords --> shadow["Shadow voice"]
-    coords --> walks["Walks"]
+    coords --> walks["Walks and song walks"]
+    coords --> structure["Labelled structure<br/>(A B A B C B)"]
+    structure --> walks
 ```
 
 1. [Decoding](#1-decoding)
@@ -1027,6 +1031,7 @@ Measured on the development machine (20 cores):
   shadow about a second;
 - walks: planning a minute takes 0.1–0.3 s; the map of joins about 10 s for 316 songs (once per
   space and look back / ahead; under 10 MB), a journey then 0.2–2.6 s; stretching a 2-second piece
-  about 50 ms;
+  about 50 ms; a song's labelled structure 0.2 s; a whole song walk (2–3 minutes) 0.1–1 s, plus
+  the outro's journey when it ends at a song's end;
 - song summaries: about 2 ms a song (a few seconds for a library of thousands, once); a map of
   thousands of songs then takes milliseconds; the distance matrix of 1 500 songs under half a second.

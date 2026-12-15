@@ -13,8 +13,8 @@ every beat in a sound space shared by the whole library, and lets you:
   **context spaces** place each beat by the states around it, so the sections of songs gather;
 - find **passages that sound alike** anywhere in the library and switch between them (A/B);
 - see a song's **structure**: self-similarity, sections, sound states;
-- follow any of 16 measures (spectrum, harmony, notes over seven octaves, bass, timbre, loudness,
-  brightness, harmonic change…) **over time**, per beat or per frame, for one song or several
+- follow any of 21 measures (spectrum, harmony, notes over seven octaves, bass, timbre, loudness,
+  brightness, harmonic change, the groove and the percussion…) **over time**, per beat or per frame, for one song or several
   aligned songs, or read them at the playing instant on **meters**;
 - **align two songs** and jump between matching moments;
 - see the whole selection on a **map**, one point per song, from the perspective you choose
@@ -24,7 +24,9 @@ every beat in a sound space shared by the whole library, and lets you:
 - play a song with a **shadow voice**: stretches of other songs close to it in a space, switching
   as it goes, from a choppy collage to long DJ-like passages, live or exported to a WAV file;
 - **walk** through the library: new music stitched from pieces of its songs, each jump joining what
-  was playing, endless or as a journey to a chosen song; kept as a WAV, a recipe or a playlist;
+  was playing, endless or as a journey to a chosen song, or as a **song walk** with a form (parts
+  that come back, a few sounds, a steady groove, an intro and an ending); kept as a WAV, a recipe
+  or a playlist;
 - do all of this within **selections**: some folders, songs matching tags, or songs picked by hand.
 
 A PySide6 desktop program, successor of the C++/Qt5 *PitchExplorer*: librosa for analysis,

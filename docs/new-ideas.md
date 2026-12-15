@@ -6,7 +6,7 @@ This document outlines a comprehensive technical specification for extending the
 
 ## 1. System Context & Baseline Architecture
 
-The core processing pipeline of 441Hz standardizes raw audio inputs (mono, 22,050 Hz) and executes beat-synchronous feature extraction via `librosa.beat.beat_track`. For every detected beat pulse $`b_t`$, the system computes 16 measures (5 vector measures and 11 scalar ones):
+The core processing pipeline of 441Hz standardizes raw audio inputs (mono, 22,050 Hz) and executes beat-synchronous feature extraction via `librosa.beat.beat_track`. For every detected beat pulse $`b_t`$, the system computes 21 measures (7 vector measures and 14 scalar ones):
 
 * **Spectral Shape**: 64-band Mel-frequency energy representation.
 * **Harmony / Chromagram**: 12 pitch classes ($`C, C\sharp, \dots, B`$).
@@ -21,7 +21,7 @@ Feature vectors across the library are standardized ($`\mu=0, \sigma=1`$) and bl
 
 ## Status and Priorities
 
-Each proposal below was checked against the code as of 2026-12-14, and the table kept up to date as milestones were built (M17–M20). Each section ends with an **Assessment** note, and the ideas that were tried with a **Spike** on the user's library; in short:
+Each proposal below was checked against the code as of 2026-12-14, and the table kept up to date as milestones were built (M17–M21). Each section ends with an **Assessment** note, and the ideas that were tried with a **Spike** on the user's library; in short:
 
 | § | Proposal | Verdict | Why |
 |---|---|---|---|
@@ -31,10 +31,10 @@ Each proposal below was checked against the code as of 2026-12-14, and the table
 | 10.2 | Context space (states around each beat) | **Built** (M19) | Spike: paths 6 times smoother; hard state shares beat soft shares and a moving mean of the sound; ±8 beats |
 | 5 | Tonnetz and harmonic change | **Built** (M20; reframed) | Spike: no new information for the spaces (the harmony space holds it, R² 0.93), but axes no space shows (its PC1–3: R² ≤ 0.19); harmonic change ≈ Speed in the harmony space (ρ 0.84), new as a measure |
 | 8.3 | Attractor-guided walks | Already built (M16) | Anchor, tether, waypoints and journeys, in the space's full coordinates |
-| 7 | Structural complexity of a song | **Do** (reformulated) | Small; per-song state counts exist; a per-song 64×64 matrix is too sparse, so simpler measures |
+| 6 | Harmonic / percussive analysis | **Built** (M21; reframed) | Percussive measures (groove, drums' timbre, loudness, share, activity) on a cheaper separation, a *percussion* space, and the groove kept across walks' and the shadow's jumps; no second set of spaces |
+| 7 | Structural complexity of a song | **Do** (reformulated) | Small; per-song state counts exist; a per-song 64×64 matrix is too sparse, so simpler measures. Vocabulary (2^entropy of states) measured in M21: songs use about 12 sounds, free walks 17–33; song walks report it per part |
 | 2 | Section space | **Do** (larger) | Sections as points; boundaries, state histograms and Hellinger distances exist; context spaces (M19) are its moving-window form, so the open question is the UI for sections as points |
 | 8.1 | A/B from the self-similarity matrix | Later | Click-to-decks is useful and fits the 2D matrix of the Song panel; a 3D terrain adds little |
-| 6 | Harmonic / percussive spaces | Later | Needs a new feature group and re-analysis of every song (about twice the extraction) |
 | 3.5 | MDS / UMAP layout of songs | Later | One more layout option in the Map panel (UMAP and PaCMAP are installed now) |
 | 10.2 | Probability space (state posteriors) | Later (measured) | Half the beats or more are near-certain (the State map again); 64 numbers a beat to store; a second state per beat would show the confusion for 2 |
 | 3.2 | Isomap | No | Shortest paths between all pairs of ~150k beats; self-intersections are real returns |
@@ -256,6 +256,8 @@ where $`M_H`$ and $`M_P`$ are median-filtered spectrograms along time and freque
 
 Users can toggle a **Split 3D Viewport** to analyze the **Melodic/Harmonic Trajectory** side-by-side with the **Rhythmic/Percussive Trajectory**, or query the library for tracks that match in rhythm while differing in key and harmony.
 
+> **Built (M21, gui-plan.md; How it works §4, §5, §17)**, as the first step suggested below: a harmonic–percussive split of a 192-band mel spectrogram (0.7 s a song, against 5 s for the full STFT, agreeing 0.93–0.98 with it), five percussive measures in one *percussion* block (in *all* and a *percussion* space), and a groove share in walks' and the shadow's jumps. No split view.
+>
 > **Assessment: later.** It needs new feature groups and the analysis of every song again (about twice the extraction time: the separation itself, then the features on two signals), plus spaces built from them. The notes already use the harmonic part (a harmonic–percussive mask before the template fit), so pitch, chroma and the Tonnetz would gain little. The gain is on the other side: timbre, onsets and rhythmic activity of the percussive part alone. A first step could be those few percussive measures, rather than a second set of spaces and a split view. "Same rhythm, different key" can already be approached with two spaces (dynamics and harmony) on two axes.
 
 ---

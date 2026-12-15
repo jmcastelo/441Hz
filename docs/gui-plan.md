@@ -1679,7 +1679,7 @@ column.
   Timelines per beat and per frame (none from A3 to A5, a step from A to E); the presets and
   pickers.
 
-### M21 – Song walks: walks with a form, a palette and a groove (planned)
+### M21 – Song walks: walks with a form, a palette and a groove (done)
 A walk joins pieces well but does not sound like a song. Measured on the library, a walk is as
 smooth from beat to beat as a song, but **nothing comes back** and it **uses too many sounds**:
 over minutes it becomes a medley of sound worlds. A **song walk** keeps what walks do well (each
@@ -2054,13 +2054,18 @@ focused song* → End *At the focused song*; *Waypoints, then the focused song* 
   beginning to another's end: planned in 1.2 s, played; re-roll; *From the start's song*;
   screenshot; exit 0, no warnings at closing).
 
+**Step 7 as built** (docs): the user guide's *Song walks* (Walks), with the percussive measures in
+*Measures*, Timelines, Meters and the Fit dialog (steps 3 and the standard spaces); How it works
+§4 (the percussive part), §5 (the measures), §7 (the spaces), §12 (labelled structure), §17
+(groove, palette, start and end, song walks), §19 (cost) and its diagram; the README; new-ideas.md
+(§6 built, §7's vocabulary measured).
+
 **Open**
-- Returns are the weakest joins (worst in a song about 1.6, the walk's own about 1.1). If they show,
-  try: a longer search for the cut (the part before walked on a little), or a returning part entered
-  a few beats before its stretch (the beats that led into it the first time).
+- Returns are the weakest joins (as built: about 1.15–1.3 × the walk's own jumps, median; the worst
+  in a song about 1.75 ×; fixed forms worse). If they show, try a longer search for the cut (the part
+  before walked on a little); landing up to 2 beats before a part's stretch is built.
 - Song length: more parts, longer parts, or a part coming back longer at the end.
 - Varied returns (the second half of a part walked anew, as choruses change before a bridge).
-- A groove-only space (the percussive measures as a space of their own), for the 3D view.
 
 ## Open
 
