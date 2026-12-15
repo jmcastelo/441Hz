@@ -111,4 +111,4 @@ script must guard its top level with `if __name__ == "__main__":`, or workers re
 
 ---
 
-[Contents](index.md) · [M1–M7 – The first milestones (done)](m01-m07.md) →
+[Contents](index.md) · [M1 – Explore the space (done)](m01.md) →
