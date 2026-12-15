@@ -45,6 +45,14 @@ set), a jump costs more the more of its candidate's next `PALETTE_AHEAD` beats a
 not played (a song in the "all" space uses about 27 of its 48 states; a free walk
 two or three times as many, a medley of sound worlds).
 
+**Key** (`analysis.keys`: each beat's place on the circle of fifths, a major key with its relative
+minor, and how clear it is): a walk that holds its key ends each piece before its key breaks (a
+clear beat more than one step round the circle from where the piece started; `keys.holds`), and a
+landing costs, times the strength, one unit per step beyond one from the key the piece held (times
+the landing's clarity), plus up to one for landing where the key will not hold for a shortest
+piece. Journeys' and endings' pieces hold too; their routes know no keys. Needs the space's pitch
+classes (`Embedding.pitch_classes`); without them the option does nothing.
+
 **Journeys** (`goals`: sets of beats, a song or the beats around a waypoint) route the walk through
 them in order, with the walk's own pieces (a Collage journey jumps every beat, a DJ one every 16–64
 beats). The route search is guided by a map of the space (`walk_map.WalkMap`, built once per look
@@ -76,6 +84,7 @@ from pathlib import Path
 
 import numpy as np
 
+from .analysis import keys as K
 from .matching import DECAY, GROOVE_SHARE, Corpus, pick
 from .shadow import Piece, ShadowPlan, _meta
 
@@ -125,6 +134,7 @@ class WalkOptions:
     anchor: float = 0.0          # 0–1: prefer jumps near the anchor (the starting song by default)
     palette: float = 0.0         # 0–1: prefer jumps into sound states the walk has played already
     palette_size: int = 0        # sound states played freely before new ones cost; 0: as the space's songs
+    key: float = 0.0             # 0–1: hold the key (pieces end before it breaks; landings away from it cost)
     groove: float = GROOVE_SHARE  # the percussive block's share in judging jumps (the Walker is made with it)
 
 
@@ -133,7 +143,8 @@ PRESETS: dict[str, WalkOptions] = {
     "Patchwork": WalkOptions(pieces="fixed", every=4, look_back=0, look_ahead=2, crossfade=0.02),
     "Drift": WalkOptions(pieces="adaptive", min_piece=4, max_piece=16, look_back=4, look_ahead=2, crossfade=0.04),
     "Wander": WalkOptions(pieces="adaptive", min_piece=2, max_piece=8, look_back=1, look_ahead=2, crossfade=0.04),
-    "DJ": WalkOptions(pieces="adaptive", min_piece=16, max_piece=64, look_back=8, look_ahead=4, crossfade_beats=1.0),
+    "DJ": WalkOptions(pieces="adaptive", min_piece=16, max_piece=64, look_back=8, look_ahead=4, crossfade_beats=1.0,
+                      key=1.0),
 }
 
 
@@ -194,6 +205,21 @@ class Walker:
         self.loud = emb.scalar("loudness")
         self._maps: dict[tuple[int, int], object] = {}
         self.song_states = song_states(emb)
+        self._keys: tuple[np.ndarray, np.ndarray, np.ndarray] | None = None
+
+    @property
+    def has_keys(self) -> bool:
+        """Whether walks can hold their key (the space has its beats' pitch classes)."""
+        return self._keys is not None or getattr(self.emb, "pitch_classes", None) is not None
+
+    def keys(self) -> tuple[np.ndarray, np.ndarray, np.ndarray] | None:
+        """Each beat's place on the circle of fifths, its clarity and its hold (`analysis.keys`),
+        computed on first use (about a second for 300 000 beats); None without pitch classes."""
+        if self._keys is None and self.has_keys:
+            emb = self.emb
+            places, clarity = K.key_track(emb.pitch_classes, emb.offsets, emb.silent)
+            self._keys = (places, clarity, K.holds(places, clarity, emb.offsets, emb.silent))
+        return self._keys
 
     def palette_size(self, options: WalkOptions) -> int:
         """Sound states a walk plays freely before new ones cost: the option, or the space's songs'."""
@@ -535,6 +561,9 @@ class Walk:
         r = s
         while r + 1 < cp.end[s] and cp.audible[r + 1] and not played[r + 1]:
             r += 1
+        keys = self.walker.keys() if self.options.key > 0 else None
+        if keys is not None:                          # holding the key: before it breaks
+            r = min(r, s + max(1, int(keys[2][s])) - 1)
         return r
 
     def _windows(self, s: int, last: int, carry: bool = True) -> list[list[int]]:
@@ -722,7 +751,8 @@ class Walk:
         """Scores with momentum, anchor and palette added: each a cost from 0 to 1 times its
         strength, in units of the cut's typical candidate score."""
         o = self.options
-        if (o.momentum <= 0 and o.anchor <= 0 and o.palette <= 0) or not len(c):
+        keys = self.walker.keys() if o.key > 0 else None
+        if (o.momentum <= 0 and o.anchor <= 0 and o.palette <= 0 and keys is None) or not len(c):
             return sc
         cp, X = self.walker.corpus, self.walker.corpus.X
         ahead = np.minimum(c[:, None] + np.arange(4), cp.end[c][:, None] - 1)
@@ -741,7 +771,18 @@ class Walk:
             cost += o.anchor * self._tether()[self.walker.journey_map(o).region[c]]
         if o.palette > 0:
             cost += o.palette * self._palette_cost(c)
+        if keys is not None:
+            cost += o.key * self._key_cost(s, c, keys)
         return sc + float(np.median(sc)) * cost
+
+    def _key_cost(self, s: int, c: np.ndarray, keys) -> np.ndarray:
+        """Per candidate: a step beyond one from the key the piece from s held, times the landing's
+        clarity, each; plus up to one for a landing whose key holds less than a shortest piece."""
+        places, clarity, hold = keys
+        shortest = max(1, self.options.every if self.options.pieces == "fixed" else self.options.min_piece)
+        away = np.maximum(K.steps(places[s], places[c]) - 1, 0) * clarity[c]
+        short = np.maximum(shortest - hold[c].astype(np.int64), 0) / shortest
+        return away + short
 
     def _count_states(self, rows: np.ndarray) -> None:
         if not len(self.state_counts):

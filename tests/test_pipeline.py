@@ -2252,6 +2252,69 @@ def test_walk_steering(project, monkeypatch):
 
 
 
+def test_walk_holds_its_key(project):
+    """Held, a walk's pieces end before their key breaks and its jumps land within a step of the key
+    the piece held; off, or without pitch classes, walks are as before."""
+    import dataclasses
+
+    from hz441.analysis.keys import holds, steps
+    from hz441.walk import PRESETS, Walker, WalkOptions
+
+    emb = project.load_embedding("all")
+    assert emb.pitch_classes is not None
+    walker = Walker(emb, project.tracks())
+    assert walker.has_keys
+    places, clarity, hold = walker.keys()                 # from the space's pitch classes
+    assert len(places) == len(clarity) == len(hold) == emb.n_segments and hold.min() >= 1
+    assert walker.keys()[0] is places                     # computed once
+    # An artificial key track: runs of 3–9 beats in four places (two pairs of neighbours a tritone
+    # apart), all clear, so that holding and landing both matter.
+    rng = np.random.default_rng(5)
+    art = np.zeros(emb.n_segments, np.int8)
+    i = 0
+    while i < len(art):
+        n = int(rng.integers(3, 10))
+        art[i:i + n] = rng.choice([0, 1, 6, 7])
+        i += n
+    clear = np.ones(emb.n_segments, np.float32)
+    walker._keys = (art, clear, holds(art, clear, emb.offsets, emb.silent))
+    o = WalkOptions(pieces="adaptive", min_piece=2, max_piece=8, variety=1, no_repeat=1)
+
+    def walks(options):
+        out = []
+        for seed in range(6):
+            start = int(rng.integers(0, emb.n_segments - 50))
+            while emb.silent[start]:
+                start += 1
+            out.append(walker.walk(start, dataclasses.replace(options, seed=seed), 60.0).pieces)
+        return out
+
+    def measure(options):
+        held, landed = [], []
+        for ps in walks(options):
+            for p in ps:
+                rows = np.arange(p.row, p.row + p.beats)
+                held.append(steps(art[rows], art[p.row]).max() <= 1)
+            landed += [steps(art[a.row], art[b.row]) <= 1 for a, b in zip(ps, ps[1:])]
+        return np.mean(held), np.mean(landed)
+
+    held_off, landed_off = measure(o)
+    held_on, landed_on = measure(dataclasses.replace(o, key=1.0))
+    assert held_on == 1.0 and held_off < 1.0
+    assert landed_on >= 0.9 and landed_on > landed_off
+    # Off, the key track is never asked for; without pitch classes the option does nothing.
+    bare = Walker(dataclasses.replace(emb, pitch_classes=None), project.tracks())
+    assert not bare.has_keys and bare.keys() is None
+    start = int(np.flatnonzero(~emb.silent)[3])
+    plain = bare.walk(start, o, 60.0).pieces
+    keyed = bare.walk(start, dataclasses.replace(o, key=1.0), 60.0).pieces
+    assert [(p.row, p.beats) for p in plain] == [(p.row, p.beats) for p in keyed]
+    fresh = Walker(emb, project.tracks())
+    fresh.walk(start, o, 30.0)
+    assert fresh._keys is None
+    assert PRESETS["DJ"].key == 1.0 and all(p.key == 0 for n, p in PRESETS.items() if n != "DJ")
+
+
 def test_walk_start_and_end(project):
     """A walk from a song's very beginning plays its lead-in; an ending is journeyed to from its time
     on and played to its song's real end, at the level it is entered at; resumed walks agree."""
@@ -2951,6 +3014,13 @@ def test_new_walk_button_and_passage_markers_switch(project, monkeypatch):
     assert walks.options().palette == 0.5 and walks.preset.currentData() == "Drift"
     walks.preset.setCurrentIndex(walks.preset.findData("DJ"))
     assert walks.options().palette == 0.5 and walks.preset.currentData() == "DJ"
+    # The key: DJ holds it; another strength is no longer DJ.
+    assert walks.groups["Steering"].isAncestorOf(walks.key) and walks.key.isEnabled()
+    assert walks.key.value() == 100 and walks.options().key == 1.0
+    walks.key.setValue(50)
+    assert walks.options().key == 0.5 and walks.preset.currentData() != "DJ"
+    walks.preset.setCurrentIndex(walks.preset.findData("DJ"))
+    assert walks.key.value() == 100 and walks.preset.currentData() == "DJ"
     # The strip on the left, the options on the right in groups (newspaper columns); the splitter
     # remembered.
     assert walks.splitter.widget(0).isAncestorOf(walks.strip) and walks.splitter.widget(1).isAncestorOf(walks.preset)
@@ -3001,6 +3071,15 @@ def test_new_walk_button_and_passage_markers_switch(project, monkeypatch):
     assert walks.options().groove == 0.4 and walks.preset.currentData() == "DJ"
     walker = walks.planner._walker_for(emb, project.tracks(), None, walks.planner.gen, walks.options())
     assert walker.corpus.groove == 0.4
+    # A piece's rows name its key once the walker's key track is known.
+    from types import SimpleNamespace
+    keep_walk = walks.walk
+    walks.walk = SimpleNamespace(walker=walker)
+    row = int(np.flatnonzero(~emb.silent)[5])
+    assert walks._key_text(SimpleNamespace(row=row)) == ""            # not computed: nothing said
+    walker.keys()
+    assert walks._key_text(SimpleNamespace(row=row)).startswith("Key: ")
+    walks.walk = keep_walk
     walks.groove.setValue(25)
     walks.palette_size.setValue(9)
     walks.preset.setCurrentIndex(walks.preset.findData("Drift"))

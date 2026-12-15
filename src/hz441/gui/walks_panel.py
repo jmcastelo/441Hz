@@ -17,8 +17,9 @@ A walk may start at the focused song's very beginning, and end anywhere, at the 
 journey there) or at a song's end (an `Ending`: routed to its last beats from half a minute before
 the length, then played to its real end).
 
-Steering: *momentum*, a *palette* (a song's few sounds) and an *anchor* (the starting or focused
-song, a sound state or the waypoints) weigh each jump; a *journey* routes the walk through the
+Steering: *momentum*, the *key* (pieces end before their key changes and jumps land within a step
+of it round the circle of fifths), a *palette* (a song's few sounds) and an *anchor* (the starting
+or focused song, a sound state or the waypoints) weigh each jump; a *journey* routes the walk through the
 waypoints (Ctrl+Shift+click in a 3D view), then to the End's song if any, and ends there.
 
 A **song walk** has a form (the Form group: named forms, the start's song's own form, or typed):
@@ -48,6 +49,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDoubleS
                                QScrollArea, QSpinBox, QSplitter, QStyle, QTableWidget, QTableWidgetItem,
                                QVBoxLayout, QWidget)
 
+from ..analysis.keys import CLEAR, place_name
 from ..audition import MAX_DECKS, SR, DeckSpec, typical_moment
 from ..shadow import ShadowStream, render_alone, write_wav
 from ..song import (INTRO, NAMED_FORMS, OUTRO, SongWalk, form_from_structure, parse_form, part_label, reroll,
@@ -68,13 +70,17 @@ PLAN_CHUNK = 30.0      # s planned at a time
 PREFETCH_MS = 250
 JOURNEY_MAX = 1800.0   # s: a journey is planned at once, up to this long
 CUSTOM = "Custom"
+KEY_TIP = ("Hold the key: each piece ends before its key changes, and jumps land at most one step round the "
+           "circle of fifths from the key the piece held (a major key and its relative minor count as one), so "
+           "the walk modulates to neighbouring keys instead of cutting across. Passages with no clear key "
+           "(drums, noise) join anything")
 GROUP_TIPS = {                       # the option groups beside the strip
     "Songs": "Where the walk goes: the space it is judged in and the songs it may use",
     "Walk": "Where it starts, how long it lasts, the waypoints it passes and how it ends",
     "Form": "A song walk: parts that come back, as songs have (or a free walk)",
     "Pieces": "How the walk is cut and joined (what presets set)",
     "Sound": "Tempo, beat, crossfade, and how much jumps keep the groove",
-    "Steering": "Momentum, palette and anchor: costs that weigh each jump",
+    "Steering": "Momentum, key, palette and anchor: what weighs each jump",
 }
 LENGTHS = [(0, "Endless"), (60, "1 min"), (120, "2 min"), (300, "5 min"), (600, "10 min"), (1800, "30 min")]
 STARTS = {"now": "The playing moment", "focus": "The focused song", "beginning": "The focused song's beginning",
@@ -94,7 +100,7 @@ PRESET_TIPS = {
     "Patchwork": "A jump every 4 beats, each a continuation of what would have come next",
     "Drift": "Pieces of 4–16 beats cut at the best jump, judged on 4 beats back and 2 ahead",
     "Wander": "Shorter pieces (2–8 beats), lightly smoothed: moves around more",
-    "DJ": "Long pieces (16–64 beats) joined at the best place, crossfaded over a beat",
+    "DJ": "Long pieces (16–64 beats) joined at the best place, crossfaded over a beat, holding the key",
 }
 
 
@@ -467,6 +473,8 @@ class WalksPanel(QWidget):
         self.momentum = QSpinBox(minimum=0, maximum=100, singleStep=10, suffix=" %", specialValueText="off")
         self.momentum.setToolTip("Prefer jumps that carry on in the direction the walk has been heading in the "
                                  "space, so it travels rather than circles")
+        self.key = QSpinBox(minimum=0, maximum=100, singleStep=25, suffix=" %", specialValueText="off")
+        self.key.setToolTip(KEY_TIP)
         self.palette_box = QSpinBox(minimum=0, maximum=100, singleStep=10, suffix=" %", specialValueText="off")
         self.palette_box.setToolTip("Keep the walk to a song's few sounds: once it has played the palette's size "
                                     "in sound states, jumps into states it has not played cost more, so it sounds "
@@ -552,7 +560,7 @@ class WalksPanel(QWidget):
             "Pieces": _group("Pieces", [("Preset:", self.preset)], rows, nested=[cuts, jumps]),
             "Sound": _group("Sound", [("Tempo:", self.tempo), ("Beat:", self.bpm), ("Crossfade:", crossfade),
                                       ("Groove:", self.groove)], rows),
-            "Steering": _group("Steering", [("Momentum:", self.momentum)], rows,
+            "Steering": _group("Steering", [("Momentum:", self.momentum), ("Key:", self.key)], rows,
                                nested=[palette, anchor]),
         }
         for name, tip in GROUP_TIPS.items():
@@ -605,7 +613,7 @@ class WalksPanel(QWidget):
         for w in (self.pieces, self.tempo):
             w.currentIndexChanged.connect(self._on_option)
         for w in (self.every, self.min_piece, self.max_piece, self.threshold, self.look_back, self.look_ahead,
-                  self.variety, self.seed, self.no_repeat, self.bpm, self.crossfade, self.momentum, self.anchor,
+                  self.variety, self.seed, self.no_repeat, self.bpm, self.crossfade, self.momentum, self.key, self.anchor,
                   self.palette_box, self.palette_size, self.groove):
             w.valueChanged.connect(self._on_option)
         self.other_songs.toggled.connect(self._on_option)
@@ -642,7 +650,7 @@ class WalksPanel(QWidget):
             crossfade=0.04 if beats else self.crossfade.value() / 1000.0,
             crossfade_beats=self.crossfade.value() if beats else 0.0,
             tempo=self.tempo.currentData(), beat=60.0 / self.bpm.value() if self.bpm.value() else 0.0,
-            momentum=self.momentum.value() / 100.0, anchor=self.anchor.value() / 100.0,
+            momentum=self.momentum.value() / 100.0, anchor=self.anchor.value() / 100.0, key=self.key.value() / 100.0,
             palette=self.palette_box.value() / 100.0, palette_size=self.palette_size.value(),
             groove=self.groove.value() / 100.0)
 
@@ -664,6 +672,7 @@ class WalksPanel(QWidget):
             self.bpm.setValue(int(round(60.0 / o.beat)) if o.beat > 0 else 0)
             self.momentum.setValue(int(round(o.momentum * 100)))
             self.anchor.setValue(int(round(o.anchor * 100)))
+            self.key.setValue(int(round(o.key * 100)))
             self.palette_box.setValue(int(round(o.palette * 100)))
             self.palette_size.setValue(o.palette_size)
             self.groove.setValue(int(round(o.groove * 100)))
@@ -811,6 +820,10 @@ class WalksPanel(QWidget):
             current = QSettings().value("walks/start_state", None)
         info = self.state.state_info(emb) if emb is not None else None
         self.palette_size.setSpecialValueText(f"auto ({song_states(emb)})" if emb is not None else "auto")
+        keys = emb is None or getattr(emb, "pitch_classes", None) is not None
+        self.key.setEnabled(keys)
+        self.key.setToolTip(KEY_TIP if keys else KEY_TIP + " (this space has no pitch classes: open it again "
+                            "to read them from the analysis)")
         anchor = self.anchor_state.currentData()
         if anchor is None:
             anchor = QSettings().value("walks/anchor_state", None)
@@ -1088,6 +1101,15 @@ class WalksPanel(QWidget):
         if pieces and self.walk is not None:
             self.state.set_walk_pieces(self.walk.plan.pieces)
 
+    def _key_text(self, p) -> str:
+        """The key a piece starts in, when the walk's key track is known (a walk holding its key)."""
+        walker = getattr(self.walk, "walker", None)
+        keys = getattr(walker, "_keys", None)
+        if keys is None or not 0 <= p.row < len(keys[0]):
+            return ""
+        places, clarity, _ = keys
+        return f"Key: {place_name(int(places[p.row]))}" if clarity[p.row] >= CLEAR else "Key: no clear key"
+
     def _add_rows(self, pieces) -> None:
         for p in pieces:
             r = self.strip.rowCount()
@@ -1096,8 +1118,11 @@ class WalksPanel(QWidget):
             beats = f"{p.beats}" + (" ↔" if p.source_length else "")
             part = getattr(p, "part", "")
             texts = [_clock(p.at), part, self.state.label(p.track_id), _clock(p.start), beats, junction]
+            key = self._key_text(p)
             for c, text in enumerate(texts):
                 item = QTableWidgetItem(text)
+                if key:
+                    item.setToolTip(key)
                 if c == SONG_COL:
                     item.setForeground(self.state.color(p.track_id))
                 if c == PART_COL and r > 0 and part == self.walk.plan.pieces[r - 1].part:
