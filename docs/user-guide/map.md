@@ -7,7 +7,7 @@ point**. Songs that sound alike lie close together. What "alike" means is the **
 the measures you tick. Open it with **Songs map** (Ctrl+8) or *View → Panels → Map*.
 
 The first time, every song is summarised (its typical level and range of each measure, its average
-spectrum, timbre and harmony, its tempo); this takes about 2 ms a song, in the background when
+spectrum, timbre and harmony, its tempo); this takes about 4 ms of one processor core a song, in the background when
 there are many, and is kept for later.
 
 ## Perspective

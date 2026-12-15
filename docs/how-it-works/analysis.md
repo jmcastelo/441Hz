@@ -440,8 +440,9 @@ from it, against 8 from the STFT chroma used before (`chroma_stft`), and fitted 
 clearly in most songs (in *Here Comes Your Man*, a correlation of 0.95 with the best key's profile
 against 0.83).
 
-The pitch analysis costs about 0.4 s per 4-minute song, of the roughly 1 s of processor time that
-the whole analysis took when it was introduced (feature version 3).
+The pitch analysis, tuning estimate included, costs about 0.27 s of one processor core per minute
+of audio, some 40 % of the whole analysis (about 0.7 s a minute; times are given on one core of a
+reference processor, see [Cost](storage-and-cost.md#cost)).
 
 ## Segments
 
@@ -601,9 +602,10 @@ but within one beat, since bars cannot be read reliably here. Per frame (Meters,
 read over the beat-long stretch from each frame (the song's typical beat).
 
 **Accuracy and cost.** The cheaper separation of a mel spectrogram was chosen against separating
-the full STFT, which took seven times as long (5 s a song) and agreed with this to
-0.98 (groove), 0.97 (loudness), 0.93 (share), 0.98 (onsets) and 0.93 (timbre); this costs about as
-much again as the rest of the analysis (0.7 s a song, against 0.8). The 192 bands, three times 64,
+the full STFT, which took seven times as long and agreed with this to
+0.98 (groove), 0.97 (loudness), 0.93 (share), 0.98 (onsets) and 0.93 (timbre); this costs about
+0.27 s of one core per minute of audio, some 40 % of the whole analysis (see
+[Cost](storage-and-cost.md#cost)). The 192 bands, three times 64,
 are what lets the percussive part fold into the bands of the log-mel spectrum, three fine bands to
 each.
 
@@ -684,8 +686,9 @@ reading as modulated.
 
 **Accuracy and cost.** In the spike (M24), the same quantity was computed the textbook way, with
 band-pass filters (fourth-order Butterworth) and the Hilbert envelope of each band over the whole
-song: 7.3 s a song on one core. The short STFTs give the same values, correlation 0.93–0.98 per
-value up to 48 Hz, for about 0.3 s for a five-minute song, some 5 % of the rest of the analysis.
+song: about 1.7 s of one core per minute of audio. The short STFTs give the same values,
+correlation 0.93–0.98 per value up to 48 Hz, for about 0.05 s a minute, some 7 % of the whole
+analysis (see [Cost](storage-and-cost.md#cost)).
 Above 48 Hz the two methods agreed less (0.74–0.93), and there the measure changes meaning: in a
 band a few hundred hertz wide, the harmonics of a low note lie one fundamental apart, so the
 band's envelope beats at the note's pitch (a note at 80 Hz flickers at 80 Hz). That rate band would
@@ -702,6 +705,9 @@ with both.
 
 `features/batch.py`. Songs are analysed in worker processes, one per processor core but one, each
 using a single thread for its numerical libraries (parallelism comes from running many processes).
+The work thus divides among the physical cores: on the reference processor of
+[Cost](storage-and-cost.md#cost) (4 cores, 8 threads), its 7 workers analysed the library 3.1 times as
+fast as one, since the second thread of each core adds little.
 librosa compiles parts of its code with numba the first time they run and caches the result on
 disk; since several processes writing that cache at once can corrupt it, songs are analysed one at
 a time until the first one succeeds, and only then by all the workers. If that first process
@@ -983,8 +989,8 @@ so per-frame values have the per-beat scale: with $`\ell`$ the typical beat in f
 $`\bar{\boldsymbol\zeta}(t)`$ the mean of the frames' Tonnetz over the $`\ell`$ frames ending at
 $`t`$, the value at frame $`t`$ is $`\lVert \bar{\boldsymbol\zeta}(t) - \bar{\boldsymbol\zeta}(t - \ell) \rVert`$
 (0 where either beat mostly lacks notes). Spaces fitted before it existed get its values, and the
-Tonnetz, from the stored notes when first loaded (about 4 s for a million segments), saved with
-the space.
+Tonnetz, from the stored notes when first loaded (about 0.4 s of one core for a million segments,
+plus reading the notes), saved with the space.
 
 ## Silence
 

@@ -165,7 +165,7 @@ r_{\text{folded}} = r \cdot 2^{-k}, \qquad k = \operatorname{round}(\log_2 r),
 and the piece plays for $`r_{\text{folded}} L`$ seconds, unless $`|r_{\text{folded}} - 1| < 0.001`$.
 In a Drift walk from *Here Comes Your Man* the ratios ranged over 0.74–1.35. Stretching is the
 shadow's [phase vocoder](shadow-voice.md#fitting-a-passage-into-its-block) (Laroche & Dolson 1999):
-about 50 ms for a 2-second piece. A crossfade set in beats follows the common beat.
+about 6 ms of one processor core for a 2-second piece. A crossfade set in beats follows the common beat.
 
 ## Endless walks
 
@@ -173,7 +173,8 @@ A walk keeps its state: the beats played, the last 64 beats (its history, for th
 recent songs, its random generator, the sound states it has played, and where the next piece
 starts. It can therefore be planned on and on (`Walk.more`): live, it is planned in 30-second chunks
 in a background thread, more whenever less than 20 s is planned ahead of where it plays. A walk
-planned in chunks is the same walk as one planned at once. Planning a minute takes 0.1–0.3 s.
+planned in chunks is the same walk as one planned at once. Planning a minute takes about 0.25 s of
+one processor core (see [Cost](storage-and-cost.md#cost)).
 
 ## Keeping a walk
 
@@ -340,7 +341,8 @@ songs). From cuts every 8 beats (those whose look-back beats and next beat are a
 jumps each are found and scored as the walk scores them (those to other songs are kept), the cut's history being its
 own song's preceding beats. Each gives an **edge** from the cut's region to the landing's region,
 and the best edge per pair of regions is kept: about 700 000 for 316 songs. The map is built once per
-space, pool, groove share and look back / ahead (about 10 s for 316 songs), then kept in memory.
+space, pool, groove share and look back / ahead (about 7.5 s of one core for 161 songs), then kept
+in memory.
 
 **Two layers.** A walk does not leave a region the moment it lands there: it plays on into the next
 regions of its song and leaves only after it has landed. The graph therefore has two nodes per
@@ -408,7 +410,7 @@ each jump:
 The search stops when routes 30 s longer than when it last improved find nothing better
 (`STALL_SECONDS`), after 96 jumps at most, or when no route is left; variety picks among the best
 routes found. The walk then plays the route's cuts and ends 32 beats into the last goal. A goal with
-no route is given up (and counted). Planning a journey takes 0.2–2.6 s.
+no route is given up (and counted). Planning a journey takes 0.3–2 s of one core.
 
 Worst junction of the journey, from *Here Comes Your Man* unless noted, with a first beam search
 that tried only a few songs between (left) and with the map (right):
@@ -443,10 +445,10 @@ beat.
 last goal, after any waypoints left (reaching a waypoint does not end the walk then). The piece
 landing in it plays to the song's last beat, fade and trailing silence included. Its gain is set on
 its first 8 audible beats, so the song's own fade-out is not lifted by the loudness correction. In
-the development measurements (16 pairs of songs, about 60 s free first, the map built once in
-11–12 s) every ending was reached: the way there took 33 s (Drift) or 51 s (DJ), its worst junction
-1.39 or 1.57 (against free jumps of 1.09 and 1.27), planned in 1–2 s, landing 18–26 beats before the
-song's end.
+the development measurements (16 pairs of songs, about 60 s free first, the map built once) every
+ending was reached: the way there took 33 s (Drift) or 51 s (DJ), its worst junction 1.39 or 1.57
+(against free jumps of 1.09 and 1.27), planned in 1–2 s of one core, landing 18–26 beats before
+the song's end.
 
 ## Song walks
 
@@ -571,8 +573,8 @@ its old beats avoided), keeps the other parts' stretches, and plans every later 
 landings) and the outro again. A song walk's recipe is a walk recipe with a `song` entry: the form,
 the parts as played, each part's stretch, and the song it ends with.
 
-On the library ("all" space, groove 25 %, palette 100 %), a song walk is planned in 0.1–1 s without an
-ending (plus the outro's journey with one), and the flexible form gives forms like
+On the library ("all" space, groove 25 %, palette 100 %), a song walk is planned in about 0.2 s of one
+core without an ending, and up to about 4 s with the outro's journey to one, and the flexible form gives forms like
 *A B C C B C C B*, with returns about 1.15 times the walk's own jumps.
 
 ---

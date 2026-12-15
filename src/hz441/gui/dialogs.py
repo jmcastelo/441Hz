@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 from PySide6.QtCore import Qt
@@ -167,9 +168,12 @@ class LayoutChoice(QWidget):
             self.estimate.setText("Display only: their axes have no meaning. The first run of each compiles "
                                   "code for about a minute.")
         else:
-            seconds = estimate_seconds(names, *self.size, tsne_dof=self.dof.value())
+            threads = os.cpu_count() or 1
+            seconds = estimate_seconds(names, *self.size, tsne_dof=self.dof.value(), threads=threads)
             self.estimate.setText(f"Display only: their axes have no meaning. {_duration(seconds).capitalize()} "
-                                  "on 8 cores (the first run of each compiles code for about a minute longer).")
+                                  f"on this computer's {threads} processor threads, if each is as fast as a "
+                                  "2020 desktop processor's (the first run of each compiles code for about a "
+                                  "minute longer).")
 
 
 def _space_size(project: Project, name: str, sel: int) -> tuple[int, int] | None:

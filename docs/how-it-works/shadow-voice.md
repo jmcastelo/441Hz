@@ -242,8 +242,9 @@ Stretching uses librosa's **phase vocoder** (`librosa.effects.time_stretch`; Fla
 Laroche & Dolson 1999): the short-time spectrum is resampled in time and the phases are advanced
 consistently, so the duration changes while the pitch does not. A stretched piece is decoded at its
 own length, crossfade margins included (scaled by $`\rho`$), and stretched as a whole; this takes
-about 50 ms for a 2-second piece. Phase vocoders smear sharp attacks a little (Driedger & Müller
-2016), which is why *cut and fill* stays the default.
+about 6 ms of one processor core for a 2-second piece (see [Cost](storage-and-cost.md#cost)).
+Phase vocoders smear sharp attacks a little (Driedger & Müller 2016), which is why *cut and fill*
+stays the default.
 
 ## Loudness
 
@@ -327,7 +328,8 @@ groove share 25 %). Measured when the presets were introduced (before the groove
 177 pieces from 77 songs; Patchwork 48 from 28; Drift 22 from 14 (5 of them continuations); Sections
 41 from 23 (8 continued); DJ 3 pieces of about 22 s from 3 songs. Drift without look back gives 21
 pieces from 18 songs, none continued: the look back is what lets the shadow stay with a passage.
-Every preset plans a whole song in under a second.
+Every preset plans a whole song in a median 0.3–0.9 s of one processor core (see
+[Cost](storage-and-cost.md#cost)).
 
 ---
 

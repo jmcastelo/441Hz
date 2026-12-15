@@ -404,8 +404,11 @@ def test_layouts(project, monkeypatch):
     assert np.median(gap) < 0.5 * np.median(np.linalg.norm(mean[placement.rest] - nearest, axis=1))
     with pytest.raises(ValueError):
         fit_layouts(dataclasses.replace(emb, silent=np.ones(emb.n_segments, bool), layouts={}), ["umap"])
-    est = lay.estimate_seconds(["umap", "tsne"], 1_100_000, 1_060_000)
-    assert 200 < est < 260 and lay.estimate_seconds(["tsne"], 1_100_000, 1_060_000, tsne_dof=0.5) > est
+    # Estimates: the reference's times with its 8 threads, longer on fewer (Amdahl), dof ≠ 1 slower.
+    est = lay.estimate_seconds(["umap", "tsne"], 1_100_000, 1_060_000, threads=8)
+    assert 150 < est < 200 and lay.estimate_seconds(["tsne"], 1_100_000, 1_060_000, tsne_dof=0.5, threads=8) > est
+    assert lay.scaled(10.0, 50.0, 8) == pytest.approx(10.0) and lay.scaled(10.0, 50.0, 1) == pytest.approx(50.0)
+    assert est < lay.estimate_seconds(["umap", "tsne"], 1_100_000, 1_060_000, threads=2) < 4 * est
     # Saved and loaded under their names.
     emb.save(project.space_dir() / "layouts_test.npz")
     back = type(emb).load(project.space_dir() / "layouts_test.npz")

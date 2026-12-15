@@ -73,8 +73,8 @@ its own, in the background (a few seconds for a song walk; "analysing the pieces
 shows meanwhile): until then a piece shows its per-beat values, and is blank in images.
 
 **Resolution**: *Per beat* uses the stored values (one per beat, instant). *Per frame* gives about
-43 values a second: the song's audio is analysed again in the background (about a second per
-song; "analysing the audio for per-frame values…" shows meanwhile). Spectrograms then show 128 bands instead of 64,
+43 values a second: the song's audio is analysed again in the background (about 0.8 s of one
+processor core per minute of music, a few seconds a song; "analysing the audio for per-frame values…" shows meanwhile). Spectrograms then show 128 bands instead of 64,
 and pitch energy and notes show every note, however short.
 States, form and novelty stay per beat.
 

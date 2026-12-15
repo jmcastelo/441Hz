@@ -15,9 +15,15 @@
      `Artist - Title.mp3`. These are kept in the library only, never written into your files, and
      the song's tooltip in **Songs** says which were guessed. Real tags always win;
    - **Extracting features**: listens to every song, using all processor cores but one (the very
-     first songs one at a time, while the analysis code is compiled). Expect about 30 songs per
-     second on a 20-core machine, so a 10,000-song library takes a few minutes;
-   - **Fitting**: builds the standard sound spaces (seconds to a minute).
+     first songs one at a time, while the analysis code is compiled). It takes about 0.7 s of one
+     core per minute of music, measured on a 2020 desktop processor (an Intel Core i3-10105; a newer
+     core is faster), shared among the cores: divide by the number of physical cores (the extra
+     threads of hyperthreading add little). A 10,000-song library, some 650 hours of music, is
+     about 8 hours of one core: about 2½ hours on 4 cores, about an hour on 8. Only new or changed
+     files are analysed afterwards;
+   - **Fitting**: builds the eight standard sound spaces, and labels every song's parts in each:
+     about 5 s of one core a space, plus about 0.5 s a song for the parts in all eight, so about
+     two minutes for 160 songs, a quarter of an hour for 2 000.
 3. When it finishes, the 3D view shows a cloud of points: every point is a moment of some song.
    Tick a song in the **Songs** panel to see its path, double-click its name to play it.
 

@@ -8,7 +8,7 @@ moment, in a space you choose, switching to new matches as the song goes on. You
 long ones, something like a DJ moving between records.
 
 Turn it on with the **Shadow** button, here or in the player bar, and play a song. The whole song's
-shadow is planned in the background (about a second); then the voice plays along, pausing, seeking
+shadow is planned in the background (about a second of one processor core); then the voice plays along, pausing, seeking
 and stopping with the player. Any change of song, space, songs or option plans it again; the old
 shadow plays until the new one is ready. The status line says how many pieces from how many songs
 were found.

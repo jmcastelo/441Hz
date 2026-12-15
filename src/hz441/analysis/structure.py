@@ -194,7 +194,7 @@ def beat_labels(st: Structure, n: int) -> np.ndarray:
 def label_songs(emb, progress=None) -> np.ndarray:
     """(N,) int8: every song's parts in a space, a letter per beat (A = 0), to store as
     `Embedding.parts`. One BLAS thread: on matrices of a song's size, several threads cost more than
-    they save (0.16 s a song with 8 threads, 0.024 s with one)."""
+    they save (six times as long with 8 threads as with one)."""
     from threadpoolctl import threadpool_limits
 
     from ..progress import report

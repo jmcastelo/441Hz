@@ -515,8 +515,8 @@ Up to a constant this is an attraction between neighbours and a repulsion betwee
   of the older SNE. Below 1 the tails are heavier: moderately distant points repel less, and
   clusters split into finer islands; above 1 they merge towards one crowded ball. On 10 000
   segments of 96 songs, all fitted, neighbours kept were 19 % at dof 0.1, 27 % at 0.2, 33 % at 0.3,
-  41 % at 0.5, 44 % at 1, 45 % at 1.5, 38 % at 3 and 25 % at 10. dof 1 has a fast path: the fit took
-  27 s at 1, and any other value takes 1.6–2.4 times as long.
+  41 % at 0.5, 44 % at 1, 45 % at 1.5, 38 % at 3 and 25 % at 10. dof 1 has a fast path: any other
+  value takes 1.6–2.4 times as long.
 
 The repulsion involves every pair of points. It is approximated by the **Barnes–Hut** method
 (van der Maaten 2014), which groups distant points in an octree and costs $`O(n \log n)`$ per
@@ -528,7 +528,8 @@ dimensions only. Settings: **perplexity 30**, exaggeration and dof as chosen.
 Only the sample is laid out; every other segment (the rest of the library, and the silent
 segments) is then **placed** from its **8 nearest sampled segments** in the space's coordinates
 (the same first 16 components). These neighbours are found once for all the layouts fitted
-together (27 s for a million segments). Write $`n_1, \dots, n_8`$ for the neighbours of segment
+together (about 11 s for a million segments with the 8 threads of the reference processor of
+[Cost](storage-and-cost.md#cost), 40 s on one). Write $`n_1, \dots, n_8`$ for the neighbours of segment
 $`i`$, $`d_m`$ for their distances to it, and $`Y_{n_m}`$ for their places in the layout. Two
 placements are used:
 
@@ -611,9 +612,11 @@ first three components carry 41–44 % of the variance held by all 16):
 | | t-SNE | 16 % | 0.52 | 0.28 | about 190 s (dof 0.5: 350 s) |
 
 (Columns: the selection and how many of its segments the layouts were fitted on; the layout; the
-three measures above; the time to fit the layout on its sample. 8 cores, t-SNE at exaggeration 1
-and dof 1; on the large library, placing the other million segments adds about 30 s, once for all
-the layouts fitted together; the first UMAP or PaCMAP run also compiles code, about a minute. A
+three measures above; the time to fit the layout on its sample, with 8 threads of the
+development machine. t-SNE at exaggeration 1 and dof 1; on the large library, placing the other
+million segments comes on top, once for all the layouts fitted together; the first UMAP or PaCMAP
+run also compiles code, about a minute. The times on the reference processor, with its 8 threads
+and on one, are in [Cost](storage-and-cost.md#cost). A
 layout built from the state centres was measured too and did no better: see
 [New ideas §9.4–9.5](../new-ideas/trustworthy-layouts.md).)
 

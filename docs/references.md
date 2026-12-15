@@ -434,6 +434,13 @@ come back, a palette of a song's few sounds, and the groove kept across jumps.
 
 The libraries 441Hz is built on (see `pyproject.toml`), with the papers to cite them by.
 
+**Estimating times**
+
+- **Amdahl, G. M. (1967).** Validity of the single processor approach to achieving large scale
+  computing capabilities. *Proc. AFIPS Spring Joint Computer Conference*, 30. A task's serial part
+  limits what more processors gain: how the layouts' times are scaled to a machine's threads
+  ([Cost](how-it-works/storage-and-cost.md#cost)).
+
 **Analysis and computation**
 
 - **NumPy**, <https://numpy.org/>. Harris, C. R., et al. (2020). Array programming with NumPy.

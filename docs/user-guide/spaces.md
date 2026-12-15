@@ -16,7 +16,7 @@
 | State model | **k-means**: fast. **Gaussian mixture**: softer, and gives each moment a confidence. **Hidden Markov model**: like the Gaussian mixture, but a moment tends to stay in the same state as the previous one, so state timelines are smoother and less flickery. |
 | Number of states | Size of the sound vocabulary (default 64; not reduced for small selections, unlike automatic fits). **Suggest…** compares several sizes with Gaussian mixtures and proposes one, for the space as set in the dialog: the saved space if its measures, components and silence match, otherwise the space is built first in the background (a new name, or changed settings), without saving it. |
 | Stay probability | Hidden Markov model only (default 0.9): how strongly states persist from beat to beat. Higher = longer, steadier states. |
-| 3D layouts | Which layouts to fit for viewing: UMAP, densMAP, PaCMAP, t-SNE (see [Layouts](3d-view.md#layouts)), with t-SNE's exaggeration and dof; the dialog estimates the time (on a million beats about 40 s each for the first three, 3½ minutes for t-SNE). None for a new space; a saved space's own when refitting. |
+| 3D layouts | Which layouts to fit for viewing: UMAP, densMAP, PaCMAP, t-SNE (see [Layouts](3d-view.md#layouts)), with t-SNE's exaggeration and dof; the dialog estimates the time for this computer's processor threads (on a million beats, with the 8 threads of a 2020 desktop processor, about half a minute each for the first three and 3 minutes for t-SNE; on one thread, 1–2 minutes each and 11 minutes; see [Cost](../how-it-works/storage-and-cost.md#cost)). None for a new space; a saved space's own when refitting. |
 | Silence below | Loudness below which a segment counts as silence (default −50 dB). |
 
 Ideas: *harmony + timbre* ("same chords on the same instruments"), *timbre + dynamics* (sound
@@ -60,8 +60,8 @@ spaces that no longer match the selection's songs. The status bar lists what is 
 Pixies/all, …"). **Music → Music folders…** adds or removes folders. **Music → Retry failed
 files** tries the files that could not be decoded again.
 
-Fitting a space also labels every song's parts in it and measures its form (about 8 s a space for
-160 songs). Spaces fitted before this get their song forms once, in the background, when the
+Fitting a space also labels every song's parts in it and measures its form (about 0.06 s of one
+processor core a song, so about 9 s a space for 160 songs). Spaces fitted before this get their song forms once, in the background, when the
 program starts (a *Song forms* job; Update library does it too); until then the Song panel and
 Timelines label the song they show as they show it, and the Map's form item and sections wait.
 

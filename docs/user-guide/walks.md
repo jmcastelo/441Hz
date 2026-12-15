@@ -125,8 +125,8 @@ section is played once as an **intro**. **End**: *Anywhere* fades the last 8 bea
 focused song* and *End of a song* finish with an **outro** that goes to that song's end and plays
 it to its real end.
 
-The walk is planned whole (about a second; with an end song, the first time takes 10–20 s more
-while the map of joins is prepared). The strip's **Part** column names each piece's part: *B2* is
+The walk is planned whole (a fraction of a second of one processor core; with an end song, a few
+seconds more, and the first time longer, while the map of joins is prepared). The strip's **Part** column names each piece's part: *B2* is
 part B's second time, in grey while the part goes on; *intro* and *outro* are not parts.
 Right-click a piece and choose **Re-roll part B** to walk that part anew: everything before its
 first time stays, and it changes wherever it comes back (*Re-roll from here* and *Remove* are off in
@@ -136,8 +136,8 @@ uses (about 25 % in real songs). Recipes keep the form and the parts: a loaded s
 have its parts re-rolled.
 
 Journeys, endings and the anchor use a map of how the space's songs join. It is prepared the first time it
-is needed, for each space and look back / ahead (about 10 s for 300 songs; the status line says
-so), and kept until you quit.
+is needed, for each space and look back / ahead (about 7.5 s of one processor core for 160 songs,
+more for larger libraries; the status line says so), and kept until you quit.
 
 **The strip** lists the pieces: where each starts in the walk, its song, where in the song, its
 beats (↔ when stretched) and its **junction** (how well it joins the piece before; lower is

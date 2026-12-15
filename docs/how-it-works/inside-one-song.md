@@ -185,12 +185,13 @@ little faster than the original is a diagonal of another slope. Here the rows an
 *beats*, so a tempo change is already absorbed by the beat tracking, and a repeat is a diagonal of
 slope 1 whatever its tempo. Only that filter is applied (it is librosa's filter of slope 1 exactly),
 as a sum of 15 shifted copies of the matrix rather than a two-dimensional convolution. On the
-user's library (161 songs, M23's spike) this takes a median **0.027 s** a song instead of **0.31 s**
-(8 s for the 161 songs instead of 76), and the forms agree with the seven-slope ones: adjusted Rand
+user's library (161 songs, M23's spike) this takes about a twelfth of the time: a median
+**0.027 s** a song instead of **0.31 s** on the development machine (today about 0.05 s of one core
+of the reference processor, see [Cost](storage-and-cost.md#cost)), and the forms agree with the seven-slope ones: adjusted Rand
 index between the two labellings a median **0.96** (25th percentile 0.88), 73 % of songs at 0.9 or
 above. The time is spent in the eigen-decomposition and the clustering below, on matrices the size
-of one song; with several BLAS threads, their start-up costs more than the work (0.16 s a song with
-8 threads), so the library is labelled with one.
+of one song; with several BLAS threads, their start-up costs more than the work (six times as long
+with 8 threads), so the library is labelled with one.
 
 ### Joining with the sequence links
 
@@ -252,8 +253,10 @@ included, and stored with it as one number per beat, the letter of its part (`Em
 A = 0); the parts are read back as the runs of equal letters. A space fitted before song forms
 gets them from Update library, or at start-up in the background (`Project.add_forms`); its
 description records how its forms were made (`"forms": 1`), so a change of method can redo them.
-For 161 songs a space takes about 8 s (59 s for the seven standard spaces of the time, about 67 s
-for today's eight), so about 14 minutes for the eight spaces of 2 000 songs, once.
+A song takes about 0.06 s of one core a space (0.05 s for its parts, 0.005 s for its form
+measures, on the reference processor of [Cost](storage-and-cost.md#cost)), and the songs are
+labelled one after another on one core: about 9 s a space for 161 songs, 70 s for the eight
+standard spaces, and about 15 minutes for the eight spaces of 2 000 songs, once.
 
 A form is a form **in a space**: each space has its own notion of sounding alike, so the same song
 is split differently in each. Against the forms in *all* (M23's spike, median over the songs;
@@ -395,7 +398,7 @@ register and spread that frames without notes take (the song's medians); and the
 meter is scaled to. The beat analysis computes them on the song's frames and stores them with its
 features (`frame_song`, stored since feature version 4), and an excerpt uses them, so its frames
 read exactly as the whole song's would: identical spectra and loudness, the same notes, register
-and bass. A 16-beat piece of a 9-minute song takes 0.2 s instead of 2.7 s. The Walks panel asks for
+and bass. A 16-beat piece of a 9-minute song takes about a thirteenth of the time of the whole song. The Walks panel asks for
 the current piece and the next three while the Meters show; the last 32 excerpts are kept.
 
 ## Timelines of several songs
@@ -478,8 +481,8 @@ Some tracks only a walk has:
 - the **tempo** each piece plays at, 60 × its beats / its played length (in BPM), and its **gain**
   (dB).
 
-Per frame, each piece is an excerpt (above), analysed in the background (28 pieces of a 2½-minute
-song walk: about 5 s). Until a piece's excerpt is ready, its curves show the per-beat values and its
+Per frame, each piece is an excerpt (above), analysed in the background (about 0.8 s of one core per minute
+of music, as for a whole song, so a few seconds for a 2½-minute song walk of 28 pieces). Until a piece's excerpt is ready, its curves show the per-beat values and its
 images are blank (per-frame spectrograms have finer bands, so the per-beat rows would not fit).
 Timelines keeps the latest 240 excerpts of the walk it shows.
 

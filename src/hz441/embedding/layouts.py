@@ -25,6 +25,7 @@ No Qt here.
 from __future__ import annotations
 
 import logging
+import os
 import time
 from dataclasses import dataclass
 
@@ -46,17 +47,23 @@ class LayoutKind:
     name: str
     label: str
     placement: str     # "mean" or "nearest"
-    fit_seconds: float  # typical fit on SAMPLE segments, 8 cores (placing comes on top), for estimates
+    fit_seconds: float  # fit on SAMPLE segments with the reference's REFERENCE_THREADS (placing on top)
+    one_thread: float   # the same on one thread: with fit_seconds, how the fit shrinks with threads
     about: str          # one line for tooltips
 
 
 LAYOUTS: dict[str, LayoutKind] = {k.name: k for k in (
-    LayoutKind("umap", "UMAP", "mean", 13, "the clearest clumps, evenly sized and spaced"),
-    LayoutKind("densmap", "densMAP", "mean", 18, "clumps with faithful sizes and distances"),
-    LayoutKind("pacmap", "PaCMAP", "mean", 18, "a rounder body with arms"),
-    LayoutKind("tsne", "t-SNE", "nearest", 190, "the finest local structure; dof below 1: many islands"),
+    LayoutKind("umap", "UMAP", "mean", 7, 36, "the clearest clumps, evenly sized and spaced"),
+    LayoutKind("densmap", "densMAP", "mean", 15, 73, "clumps with faithful sizes and distances"),
+    LayoutKind("pacmap", "PaCMAP", "mean", 17, 21, "a rounder body with arms"),
+    LayoutKind("tsne", "t-SNE", "nearest", 158, 640, "the finest local structure; dof below 1: many islands"),
 )}
-PLACE_SECONDS = 25.0   # placing a million segments (finding their neighbours once, for all layouts)
+# Placing a million segments (their neighbours are found once, for all the layouts fitted together):
+# seconds with the reference's threads, and on one.
+PLACE_SECONDS = (11.0, 40.0)
+# The times above were measured on the reference processor of How it works, Cost (Intel Core
+# i3-10105, 4 cores, 8 threads): estimates scale them to this computer's threads (`scaled`).
+REFERENCE_THREADS = 8
 
 
 def label(name: str) -> str:
@@ -69,12 +76,25 @@ def ordered(names) -> list[str]:
     return [n for n in LAYOUTS if n in wanted]
 
 
-def estimate_seconds(names, segments: int, audible: int, tsne_dof: float = 1.0) -> float:
-    """Rough time to fit `names` on a space of `segments` (`audible` of them non-silent)."""
+def scaled(seconds: float, one_thread: float, threads: int) -> float:
+    """A time measured with the reference's threads (`seconds`) and on one (`one_thread`), for
+    `threads`: Amdahl's law, t = s + p / n, with the serial part s and the parallel part p solved
+    from the two measurements (the threads beyond a core's first are folded into p)."""
+    p = max(one_thread - seconds, 0.0) / (1 - 1 / REFERENCE_THREADS)
+    return one_thread - p + p / max(threads, 1)
+
+
+def estimate_seconds(names, segments: int, audible: int, tsne_dof: float = 1.0,
+                     threads: int | None = None) -> float:
+    """Rough time to fit `names` on a space of `segments` (`audible` of them non-silent), on
+    `threads` processor threads (this computer's by default), at the reference processor's speed
+    per thread."""
+    threads = threads or os.cpu_count() or 1
     scale = min(audible, SAMPLE) / SAMPLE
-    fit = sum(LAYOUTS[n].fit_seconds * (1.8 if n == "tsne" and tsne_dof != 1.0 else 1.0) for n in ordered(names))
+    fit = sum(scaled(LAYOUTS[n].fit_seconds, LAYOUTS[n].one_thread, threads)
+              * (1.8 if n == "tsne" and tsne_dof != 1.0 else 1.0) for n in ordered(names))
     rest = max(segments - min(audible, SAMPLE), 0)
-    return fit * scale + (PLACE_SECONDS * rest / 1e6 if names else 0.0)
+    return fit * scale + (scaled(*PLACE_SECONDS, threads) * rest / 1e6 if names else 0.0)
 
 
 def sample_rows(silent: np.ndarray, n: int = SAMPLE, seed: int = 0) -> np.ndarray:

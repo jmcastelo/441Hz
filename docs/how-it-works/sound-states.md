@@ -218,7 +218,7 @@ s_{ik} = \frac{\sum_{j \in W_i} \tau_j \, [z_j = k]}{\sum_{j \in W_i} \tau_j},
 
 where $`[z_j = k]`$ is 1 when segment $`j`$ is in state $`k`$ and 0 otherwise. (The sums over each
 window are computed for a whole song at once from cumulative sums, which is why a context space
-takes under a second.) A beat in the middle of a chorus is thus described by something like "40 %
+takes about a second of one processor core for a million segments.) A beat in the middle of a chorus is thus described by something like "40 %
 state 3, 35 % state 12, 25 % state 7", the mixture of sounds around it.
 
 These shares are then **square-rooted**. The reason is the distance it gives: for two
@@ -283,7 +283,8 @@ coordinates exist only for the analysed beats. Per-frame views (the Meters' comp
 per frame) therefore show its values per beat. Its description records its source, its window and a
 **signature of the source's states**. When the source is refitted, its states change, the signature
 no longer matches, and *Update library* refits the context space after its source. Computing a
-context space takes under a second, even for a million segments.
+context space takes about a second of one core for a million segments (see
+[Cost](storage-and-cost.md#cost)).
 
 ---
 

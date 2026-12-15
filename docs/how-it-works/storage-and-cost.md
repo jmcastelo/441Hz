@@ -87,7 +87,7 @@ A space saved before song forms gets them at start-up, in the background, or fro
 The **song summaries** of the [Map](songs-as-points.md) are kept in one file for the whole catalog,
 `features/<config>/profiles.npz`, one row per song. Each row is **stamped** with its feature file's
 modification time: a missing song, or one whose feature file has a different time (it was analysed
-again), is summarised again when the Map next needs it, which is cheap enough (about 2 ms a song)
+again), is summarised again when the Map next needs it, which is cheap enough (about 4 ms of one core a song)
 that no separate step is needed. The file also keeps a signature of the summary rules: a version
 number (now 4, since the modulation spectrum joined), the silence threshold and the list of columns. A change of any of them recomputes
 every summary.
@@ -103,62 +103,118 @@ expensive to build is kept **in memory** until the program quits:
 
 ## Cost
 
-Measured on the development machine (20 cores). Where a figure was measured on the development
-library, that library had 316 songs, about 150 000 beats.
+Times depend on the processor, so they are given as **processor time on one core** of a reference
+processor: an Intel Core i3-10105 (a desktop processor of 2020: 4 cores, 8 threads, 3.7–4.4 GHz),
+measured on a library of 161 songs (705 minutes of music, 88 513 beats). To estimate them on
+another machine:
+
+- **One core's work** (the song forms, the song summaries, the shadow, the walks) takes about as
+  stated: these run on one core whatever the machine has. A recent desktop core is up to about
+  twice as fast, an older or a laptop's power-saving core slower.
+- **The analysis** runs in parallel processes, one per processor thread but one, so its time
+  divides by about the number of **physical** cores: on the reference processor, 7 workers on its
+  4 cores ran 3.1 times as fast as one, since the second thread of each core adds little. The
+  wall-clock time is then, roughly,
+
+  ```math
+  t \approx \frac{c \cdot M}{P},
+  ```
+
+  for $`M`$ minutes of music, $`c`$ the seconds of one core per minute of music, and $`P`$ the
+  physical cores (less a little, for the core the program keeps free and for the shared memory).
+- **The 3D layouts and placing the segments** use all threads at once, but not all of their work
+  divides: each is given both with the reference's 8 threads and on one, and the Fit dialog's
+  estimate scales them to the machine's threads by Amdahl's law (Amdahl 1967). With $`t_1`$ the time
+  on one thread and $`t_8`$ with eight, the parallel part is
+  $`p = (t_1 - t_8) / (1 - 1/8)`$, the serial part $`t_1 - p`$, and on $`n`$ threads
+
+  ```math
+  t_n = (t_1 - p) + \frac{p}{n} .
+  ```
+
+  The second thread of a core is counted as a thread, as on the reference, whose 8 threads are
+  4 cores.
 
 ### Analysis and spaces
 
-- **Analysis**: about 1.9 s of processor time per 4-minute song (0.6 s before pitch across octaves
-  was added, 1 s before the percussive part, 1.7 s before the modulation spectrum, which takes
-  about 0.25 s of it), about 12 songs per second in parallel. The feature files grew by 11 % with
-  the modulation spectrum (84 to 93 MB for 161 songs). A library of
-  thousands of songs is thus analysed in minutes, once; afterwards only new or changed files are.
-- **Fitting a space**: seconds for thousands of songs. The standardisation and the PCA are fitted
-  out of core, on a sample of non-silent segments from each song streamed through them, and the
-  sampling keeps the time nearly independent of the library's size. Gaussian-mixture and
-  hidden-Markov states take longer (about 12 s for 64 states on 20 000 segments): with full
-  covariances, each step of their fit costs $`O(K d^2)`$ per segment for $`K`$ states in $`d`$
-  dimensions, against $`O(K d)`$ for k-means. 3D layouts take the longest (t-SNE about 3½ minutes for a million
-  segments).
+- **Analysis**: about **0.7 s of one core per minute of music** (0.68–0.72 s measured), so about 3 s
+  for a 4-minute song. Of each minute, the percussive part takes 0.27 s, pitch across octaves
+  0.27 s (with the tuning estimate), the STFT, mel bands, cepstrum and scalars 0.06 s, the
+  modulation spectrum 0.05 s, and onsets and beats 0.02 s; decoding by ffmpeg adds about 0.06 s,
+  in its own process. On the reference processor the 705 minutes took 166 s with 7 workers (508 s of
+  one core): a library of 10 000 songs, some 650 hours of music, is thus about 8 hours of one core,
+  about 2½ hours on 4 cores and an hour on 8, once; afterwards only new or changed files are
+  analysed. The feature files grew by 11 % with the modulation spectrum (84 to 93 MB for 161
+  songs). The per-frame analysis of Meters and Timelines takes about 0.8 s of one core per minute
+  of music.
+- **Fitting a space**: about 5 s of one core with k-means states (on the 88 513 beats). The
+  standardisation and the PCA are fitted out of core, on a sample of non-silent segments from each
+  song streamed through them, and the sampling keeps the time nearly independent of the library's
+  size. Gaussian-mixture and hidden-Markov states take longer, about 60 s of one core on the same
+  beats for 64 states: with full covariances, each step of their fit costs $`O(K d^2)`$ per segment
+  for $`K`$ states in $`d`$ dimensions, against $`O(K d)`$ for k-means.
+- **3D layouts** take the longest. Each is fitted on a sample of 50 000 beats, then every other
+  beat is placed from its neighbours:
+
+  | Layout | 8 threads | one thread |
+  |---|---|---|
+  | UMAP | 7 s | 36 s |
+  | densMAP | 15 s | 73 s |
+  | PaCMAP | 17 s | 21 s |
+  | t-SNE | 158 s | 640 s |
+  | Placing a million beats (once for all) | 11 s | 40 s |
+
+  PaCMAP gains little from more threads (its serial part is about 16 s of the 21), densMAP and
+  t-SNE gain most. A million beats on the reference's 8 threads thus take about half a minute each
+  for UMAP, densMAP or PaCMAP and 3 minutes for t-SNE; on one thread, 1–2 minutes each and
+  11 minutes. (t-SNE at any dof other than 1 takes about 1.8 times as long; the first run of UMAP
+  or PaCMAP also compiles code, about a minute.)
+- **Context spaces**: about 1 s of one core for a million beats, since the state shares over each
+  window are computed from cumulative sums (see [Context spaces](sound-states.md#context-spaces)).
 - **Song forms**: every song's [labelled parts](inside-one-song.md#labelled-structure) and form
-  measures, when a space is fitted: about 8 s a space for 161 songs (0.024 s a song for the parts,
-  with one BLAS thread, and 0.005 s for the measures), so about 14 minutes for the eight standard
-  spaces of 2 000 songs.
-- **Drawing**: the 3D view renders a 1-million-point cloud in about 3 ms per frame.
+  measures, when a space is fitted: about 0.06 s of one core a song a space (0.05 s for the parts,
+  with one BLAS thread, and 0.005 s for the measures), labelled one song after another: about 9 s
+  a space for 161 songs, and about 15 minutes for the eight standard spaces of 2 000 songs.
+- **Drawing**: the 3D view renders a 1-million-point cloud in about 3 ms per frame (measured on the
+  development machine; this is the graphics card's work, not the processor's).
 
 ### The shadow voice
 
-Planning a whole song takes under a second on a library of 316 songs (about 150 000 beats), every
-preset included. Memory is dominated by the search tables. A table holds one descriptor per window,
-$`Q \cdot d`$ float32 numbers ($`Q = 4`$ sub-windows of $`d`$ columns), so for $`N`$ windows it takes
+Planning a whole song takes a median 0.3–0.9 s of one core, depending on the preset (Patchwork and
+Sections the fastest, Drift and DJ the slowest), and up to about 2 s for a long song. Memory is dominated by the
+search tables. A table holds one descriptor per window, $`Q \cdot d`$ float32 numbers
+($`Q = 4`$ sub-windows of $`d`$ columns), so for $`N`$ windows it takes
 
 ```math
 N \cdot Q \cdot d \cdot 4 \ \text{bytes} \approx 150\,000 \times 4 \times 16 \times 4 \ \text{bytes} \approx 38 \ \text{MB}
 ```
 
-for a 16-component space: the "about 40 MB each" measured. With the percussive block appended
-($`d = 16 + 23 = 39`$), the same formula gives about 94 MB a table. The search tables took up to about
-220 MB at the peak, as measured before the block was added (a peak of about 410 MB for the whole
-process, of which 190 MB were Python, the libraries and the space). Rendering a minute of the song
-with its shadow takes about a second.
+for a 16-component space on a library of 150 000 beats: the "about 40 MB each" measured. With the
+percussive block appended ($`d = 16 + 23 = 39`$), the same formula gives about 94 MB a table. The
+search tables took up to about 220 MB at the peak, as measured before the block was added (a peak
+of about 410 MB for the whole process, of which 190 MB were Python, the libraries and the space).
+Rendering a minute of the song with its shadow takes about 0.15 s of one core, plus decoding the
+pieces with ffmpeg (about half a second in all).
 
 ### Walks
 
-- **Planning**: a minute of walk takes 0.1–0.3 s, so an endless walk planned 30 s at a time keeps far
-  ahead of what plays.
-- **The map of joins**: about 10 s for 316 songs (9–13 s measured), once per space and look back /
-  ahead. It is small, under 10 MB: about 700 000 edges, each two region numbers and a score (three
-  4-byte numbers, about 8.4 MB in all).
-- **Journeys**: once the map exists, a journey takes 0.2–2.6 s to plan.
-- **Stretching**: a 2-second piece takes about 50 ms, well within what the live voice needs.
-- **Song walks**: a song's labelled structure takes 0.2 s; a whole song walk (2–3 minutes) 0.1–1 s,
-  plus the outro's journey when it ends at a song's end.
+- **Planning**: a minute of walk takes about 0.25 s of one core, so an endless walk planned 30 s at
+  a time keeps far ahead of what plays.
+- **The map of joins**: about 7.5 s of one core for 161 songs, more for a larger library, once per
+  space and look back / ahead. It is
+  small, under 10 MB: on a library of 316 songs, about 700 000 edges, each two region numbers and a
+  score (three 4-byte numbers, about 8.4 MB in all).
+- **Journeys**: once the map exists, a journey takes 0.3–2 s of one core to plan.
+- **Stretching**: a 2-second piece takes about 6 ms of one core, well within what the live voice
+  needs.
+- **Song walks**: a song's labelled structure takes about 0.04 s of one core; a whole song walk (2–3
+  minutes) about 0.2 s, or up to about 4 s with the outro's journey when it ends at a song's end.
 
 ### Song summaries
 
-About 2 ms a song (a few seconds for a library of thousands, once). A map of thousands of songs then
-takes milliseconds, and the distance matrix of 1 500 songs, about 1.1 million pairs
-($`1500 \times 1499 / 2`$), under half a second.
+About 4 ms of one core a song (under a minute for 10 000 songs, once). A map of thousands of songs
+then takes milliseconds, and the distance matrix of 1 500 songs, about 1.1 million pairs
+($`1500 \times 1499 / 2`$), under a tenth of a second.
 
 ---
 
