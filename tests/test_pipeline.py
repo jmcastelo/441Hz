@@ -3351,10 +3351,18 @@ def test_3d_rotation_trackball_or_orbit(project):
     def roll(camera):                        # height of the camera's right-hand direction
         return abs(la.vec_transform_quat((1, 0, 0), camera.world.rotation)[2])
 
+    def centred(camera, target):             # same distance from the target, still looking at it
+        pos = np.asarray(camera.world.position)
+        ahead = la.vec_transform_quat((0, 0, -1), camera.world.rotation)
+        to = np.asarray(target) - pos
+        return abs(np.linalg.norm(to) - dist) < 1e-4 and np.dot(ahead, to / np.linalg.norm(to)) > 1 - 1e-6
+
     t = view.controller
     t.target = (0.1, 0.2, 0.0)
+    dist = np.linalg.norm(np.asarray(view.camera.world.position) - (0.1, 0.2, 0.0))
     for _ in range(3):
         t.active.rotate((0.4, 0.3), (0, 0, 400, 300))
+        assert centred(view.camera, (0.1, 0.2, 0.0))   # turns about the scene's centre
     assert roll(view.camera) > 0.05          # the trackball rolls the scene over
 
     w.rotation_actions["orbit"].trigger()
@@ -3363,6 +3371,7 @@ def test_3d_rotation_trackball_or_orbit(project):
     assert tuple(t.target) == (0.1, 0.2, 0.0) and roll(view.camera) < 1e-6   # levelled, same target
     for _ in range(3):
         t.active.rotate((0.4, 0.3), (0, 0, 400, 300))
+        assert centred(view.camera, (0.1, 0.2, 0.0))
     assert roll(view.camera) < 1e-6          # orbiting keeps Z up
     w.close(); shiboken6.delete(w); del w, view, surface, turnings, t
 

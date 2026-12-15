@@ -17,6 +17,7 @@ import weakref
 
 import numpy as np
 import pygfx as gfx
+import pylinalg as la
 from PySide6.QtCore import QRectF, QSettings, Signal
 from PySide6.QtWidgets import QVBoxLayout, QWidget
 
@@ -66,6 +67,29 @@ def set_rotation(mode: str) -> None:
         turning.use(mode)
 
 
+class _Trackball(gfx.TrackballController):
+    """pygfx's trackball, turning about the target. pygfx 0.18 ignores a set target when the
+    trackball rotates: it pivots about a point in front of the camera at a distance worked out
+    from the frustum's size, far from the centre of our small scenes, so the scene swings away.
+
+    A drag of (dx, dy) radians turns the camera by q = q_y q_x in its own frame (about its up and
+    right axes), so its rotation goes from R1 to R2 = R1 q. The target stays put on screen when
+    the camera-to-target vector turns with it: p2 = c - (R2 R1^-1)(c - p1)."""
+
+    def _update_rotate(self, delta):
+        if self._custom_target is None:
+            return super()._update_rotate(delta)
+        dx, dy = delta
+        state = self._get_camera_state()
+        rot1, pos1 = state["rotation"], state["position"]
+        turn = la.quat_mul(la.quat_from_axis_angle((0, 1, 0), -dx), la.quat_from_axis_angle((1, 0, 0), -dy))
+        rot2 = la.quat_mul(rot1, turn)
+        world = la.quat_mul(rot2, la.quat_inv(rot1))
+        centre = self._custom_target
+        pos2 = centre - la.vec_transform_quat(centre - pos1, world)
+        self._set_camera_state({"position": pos2, "rotation": rot2})
+
+
 def _controller(kind, camera: gfx.Camera, renderer: gfx.Renderer, target):
     controller = kind(camera, register_events=renderer, target=target)
     # Quick zoom towards the pointer on the middle button: pygfx puts it on the back button only,
@@ -83,13 +107,14 @@ class Turning:
       looked at from any side, upside down included;
     - orbit: the drag turns it about the up axis and tilts it, short of the poles; Z stays up.
 
-    pygfx's two controllers both sit on the camera and only the chosen one is enabled. Switching
-    passes the target over; switching to orbit also levels the camera again (Z up)."""
+    The two controllers (pygfx's orbit, our `_Trackball`) both sit on the camera, only the chosen
+    one enabled. Switching passes the target over; switching to orbit also levels the camera again
+    (Z up)."""
 
     def __init__(self, camera: gfx.Camera, renderer: gfx.Renderer, target):
         self.camera = camera
         self.renderer = renderer
-        self._all = {"trackball": _controller(gfx.TrackballController, camera, renderer, target),
+        self._all = {"trackball": _controller(_Trackball, camera, renderer, target),
                      "orbit": _controller(gfx.OrbitController, camera, renderer, target)}
         self.mode = ""
         self.use(rotation())
