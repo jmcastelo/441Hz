@@ -1883,6 +1883,11 @@ closeness), was spiked and dropped: it sounded like a medley of excerpts.
   frame; the block stored, filled in, scaled to its share; walks with and without the groove keep
   the rules; the panel's option.
 - The user analyses the library again (a new feature cache) and fits the spaces again.
+- *Then the standard spaces* (decided with the user, as every space is refitted anyway): **all**
+  takes every measure (harmonic change with harmony's weight; the five percussive measures as one
+  **percussion** block, so the drums weigh 1 of 8 blocks, not 3 of 10); a seventh standard space,
+  **percussion** (the groove space left open below). Walks' and the shadow's groove share then adds
+  to the groove already in *all*.
 
 **The panel's arrangement** (before step 2; the panel had about 30 options in one wrapping flow,
 with End, Form and the groove share to come): a **main bar** with what is chosen for each walk

@@ -69,7 +69,8 @@ their timbre, loudness, share of the sound and activity. See [the measures](how-
 
 **Space.** A choice of measures, condensed into 16 *components* (principal component analysis).
 The **all** space uses every measure; **harmony**, **timbre**, **spectrum**, **pitch** (pitch,
-bass, register and spread) and **dynamics** use one aspect each, so "sounds similar" can mean "same chords" or "same instruments". You choose the
+bass, register and spread), **dynamics** and **percussion** (the groove and the drums) use one
+aspect each, so "sounds similar" can mean "same chords" or "same instruments". You choose the
 space in the toolbar; every panel works in it. You can fit your own spaces.
 
 **Selection.** A named set of your songs: a few music folders, songs matching rules (artist,
@@ -329,7 +330,7 @@ the kind (folders, rules, by hand) is fixed once the selection exists. Folder an
 added to a folder, or newly matching a rule, join at the next update.
 
 When a selection is created, its **all** space is fitted first and the window switches to it as
-soon as it is ready (usually seconds); the other five standard spaces follow in the background.
+soon as it is ready (usually seconds); the other six standard spaces follow in the background.
 For very large selections, *Fit automatically: only the 'all' space* saves time; you can fit more
 later with **Spaces → Fit a space…**. Small selections get fewer sound states (about one per 50
 non-silent beats, at least 8), so a handful of songs is not split into 64 states.
@@ -979,7 +980,7 @@ board and a walk never play together, and Space pauses whichever plays.
 |---|---|
 | Space | Its name; an existing name refits that space. |
 | Kind | **Sound**: a space of the measures you tick (below). **Context**: a [context space](#context-spaces) of another space; then *States of* and *Window* replace *Measures* and *Silence below*. |
-| Measures | Which aspects of the sound count. Vector measures: spectral shape, harmony, pitch, bass, timbre, and harmonic change (a single number sharing harmony's weight; in no automatic space). Dynamics and texture: the eight single measures (one shared weight). Register of the notes: register and pitch spread (one shared weight). Percussion: the groove, the percussive timbre, and percussive loudness, share and activity (one shared weight); in no automatic space. |
+| Measures | Which aspects of the sound count. Vector measures: spectral shape, harmony, pitch, bass, timbre, and harmonic change (a single number sharing harmony's weight). Dynamics and texture: the eight single measures (one shared weight). Register of the notes: register and pitch spread (one shared weight). Percussion: the groove, the percussive timbre, and percussive loudness, share and activity (one shared weight). |
 | Components | How many components to keep (default 16). More keeps finer detail; the 3D view shows three at a time anyway. |
 | State model | **k-means**: fast. **Gaussian mixture**: softer, and gives each moment a confidence. **Hidden Markov model**: like the Gaussian mixture, but a moment tends to stay in the same state as the previous one, so state timelines are smoother and less flickery. |
 | Number of states | Size of the sound vocabulary (default 64; not reduced for small selections, unlike automatic fits). **Suggest…** compares several sizes with Gaussian mixtures and proposes one, for the space as set in the dialog: the saved space if its measures, components and silence match, otherwise the space is built first in the background (a new name, or changed settings), without saving it. |

@@ -216,7 +216,7 @@ built from:
 | Loudness / Brightness / Noisiness / Rhythmic variation | within-segment standard deviations (section 4) | — | 1 each |
 | Register | notes | the mean pitch of the notes (MIDI number, shown as a note name), each weighted by its magnitude, notes weaker than a tenth of the strongest left out | 1 |
 | Pitch spread | notes | the standard deviation of the notes' pitch around the register, in semitones | 1 |
-| Harmonic change | notes | how far the segment's Tonnetz (below) moved from the previous segment's (Euclidean distance); 0 at a song's start and next to a segment without notes; in no standard space | 1 |
+| Harmonic change | notes | how far the segment's Tonnetz (below) moved from the previous segment's (Euclidean distance); 0 at a song's start and next to a segment without notes; in *all*, sharing harmony's weight | 1 |
 | Groove (rhythm in the beat) | groove (section 4) | — | 8 |
 | Percussive timbre (MFCC) | percussive MFCC | first coefficient dropped | 12 |
 | Percussive loudness | percussive RMS | 20 log₁₀, in dB | 1 |
@@ -225,9 +225,9 @@ built from:
 
 Spectral shape, harmony, pitch, bass, timbre, groove and percussive timbre are **vector
 measures**; the fourteen others are **scalar measures**, which can also be used directly as display
-axes. The five percussive measures are in no standard space (the groove, its timbre, and the three
-scalars sharing one "percussive" weight, in a space of your own); walks and the shadow add them to a
-space's coordinates instead (§16, §17). A segment "has notes" when
+axes. The five percussive measures share one weight (the *percussion* block), so in *all* the drums
+count as much as the eight dynamics measures together, not three times as much; they make the
+*percussion* space, and walks and the shadow also add them to any space's coordinates (§16, §17). A segment "has notes" when
 their total reaches 2 % of the song's 90th percentile; register and spread of a segment without
 notes (a drum break, noise, silence) take the song's median, so they do not jump to some arbitrary
 pitch.
@@ -248,8 +248,9 @@ axes** (§9) instead.
 
 **Harmonic change** follows the change of the harmony: on the same songs its rank correlation
 with the *Speed* colour in the harmony space was 0.84 (0.61 in *all*). As a measure it can be an
-axis, a Meters reading, a Timelines curve and a song statistic. It is kept out of the standard
-spaces, so adding it refitted none. Per frame (Meters, Timelines) it compares the mean Tonnetz of
+axis, a Meters reading, a Timelines curve and a song statistic. It was kept out of the standard
+spaces at first, so adding it refitted none; since the percussive analysis (which refits every
+space anyway) it is in *all*, with harmony's weight. Per frame (Meters, Timelines) it compares the mean Tonnetz of
 the beat ending at each frame with the beat before it (the song's typical beat), so per-frame
 values have the per-beat scale. Spaces fitted before it existed get its values, and the Tonnetz,
 from the stored notes when first loaded (about 4 s for a million segments), saved with the space.
@@ -295,12 +296,13 @@ your music" and a direction is a way of departing from it.
 
 | Space | Measures |
 |---|---|
-| all | every measure |
+| all | every measure (harmonic change with harmony's weight, the percussion one block) |
 | harmony | harmony |
 | timbre | timbre |
 | spectrum | spectral shape |
 | pitch | pitch, bass, register and pitch spread |
 | dynamics | the eight scalar measures of dynamics and texture |
+| percussion | groove, percussive timbre, loudness, share and activity |
 
 All spaces of a selection describe the same segments in the same order, so their components can
 be mixed on the display axes.

@@ -10,7 +10,7 @@ import soundfile as sf
 from hz441 import FeatureConfig, Project
 from hz441.analysis import (PassageIndex, novelty, run_lengths, self_similarity, similar_songs,
                                     state_histogram, transition_matrix)
-from hz441.embedding import SCALARS, STANDARD_SPACES, fit_layouts, fit_states, suggest_n_states
+from hz441.embedding import MEASURES, SCALARS, STANDARD_SPACES, fit_layouts, fit_states, suggest_n_states
 from hz441.embedding.measures import PERCUSSIVE, space_weights
 from hz441.features import extract_features
 from hz441.features.batch import CRASHED, extract_library, process_track
@@ -208,14 +208,16 @@ def test_silence_is_marked_and_excluded(project):
 def test_blocks_share_equal_weight(project):
     feats = project.store.load(next(iter(project.tracks())))
     w = space_weights(feats, STANDARD_SPACES["all"])
-    # 64 spectral + 12 chroma + 84 notes + 12 bass + 19 mfcc + 8 dynamics + 2 register columns;
-    # each block sums to 1 in variance.
-    # Harmonic change and the percussive measures (three of them scalars) are in no standard space.
-    assert len(w) == 64 + 12 + 84 + 12 + 19 + 10 and len(SCALARS) == 14 and "harmonic_change" not in STANDARD_SPACES["all"]
-    assert not set(PERCUSSIVE) & set().union(*STANDARD_SPACES.values())
-    assert np.allclose(w[-10:-2] ** 2, 1 / 8) and np.allclose(w[-2:] ** 2, 1 / 2)
-    for a, b in ((0, 64), (64, 76), (76, 160), (160, 172), (172, 191)):
-        assert np.isclose((w[a:b] ** 2).sum(), 1.0)
+    # "all" has every measure: 64 spectral + 12 chroma + 84 notes + 12 bass + 19 mfcc + 8 dynamics +
+    # 2 register + 1 harmonic change + 8 groove + 12 percussive timbre + 3 percussive scalars columns;
+    # each block sums to 1 in variance: harmonic change shares harmony's, the percussion one block.
+    assert STANDARD_SPACES["all"] == tuple(MEASURES) and STANDARD_SPACES["percussion"] == PERCUSSIVE
+    assert len(w) == 64 + 12 + 84 + 12 + 19 + 8 + 2 + 1 + 23 and len(SCALARS) == 14
+    blocks = {"spectrum": np.r_[0:64], "harmony": np.r_[64:76, 201], "pitch": np.r_[76:160],
+              "bass": np.r_[160:172], "timbre": np.r_[172:191], "dynamics": np.r_[191:199],
+              "register": np.r_[199:201], "percussion": np.r_[202:225]}
+    for name, cols in blocks.items():
+        assert np.isclose((w[cols] ** 2).sum(), 1.0), name
 
 
 
@@ -977,11 +979,11 @@ def test_selection_spaces_all_first_and_capped(project):
     lib = project.library
     sid = lib.add_selection("lows", "rules", {"match": "all", "rules": [
         {"field": "path", "op": "contains", "value": "low"}]}, standard="five")
-    assert project.spaces_to_fit(sid)[0] == "all" and len(project.spaces_to_fit(sid)) == 6
+    assert project.spaces_to_fit(sid)[0] == "all" and len(project.spaces_to_fit(sid)) == len(STANDARD_SPACES) == 7
     done = project.update_spaces(sel=sid, only=["all"])
     assert done == ["lows/all"]
     assert project.embeddings(sid) == ["all"] and project.spaces_to_fit(sid) == [
-        "harmony", "timbre", "spectrum", "pitch", "dynamics"]
+        "harmony", "timbre", "spectrum", "pitch", "dynamics", "percussion"]
     emb = project.load_embedding("all", sel=sid)
     assert len(emb.track_ids) == 2
     audible = int((~emb.silent).sum())

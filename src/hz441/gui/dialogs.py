@@ -254,8 +254,7 @@ class FitDialog(QDialog):
         for col, (title, names_) in enumerate((("Vector measures", vectors),
                                                ("Dynamics and texture (one shared weight)", DYNAMICS),
                                                ("Register of the notes (one shared weight)", register),
-                                               ("Percussion (groove, its timbre, the rest one shared weight)",
-                                                PERCUSSIVE))):
+                                               ("Percussion (one shared weight)", PERCUSSIVE))):
             group = QGroupBox(title)
             v = QVBoxLayout(group)
             for m in names_:
@@ -576,7 +575,7 @@ class SelectionDialog(QDialog):
         self.pages.addWidget(self.manual_note)
 
         self.standard = QComboBox()
-        self.standard.addItem("All six standard spaces", "five")
+        self.standard.addItem(f"All {len(STANDARD_SPACES)} standard spaces", "five")
         self.standard.addItem("Only the 'all' space (faster for large selections)", "all")
         self.standard.setToolTip("Spaces fitted automatically for this selection. 'all' comes first, so the "
                                  "selection opens as soon as it is ready; the others follow in the background.")

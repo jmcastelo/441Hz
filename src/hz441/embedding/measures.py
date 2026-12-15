@@ -7,7 +7,9 @@ all chosen measures are simply concatenated, standardised and weighted, then pro
 
 Weighting: measures belong to *blocks*, and every block present in a space gets the same total
 variance. The vector measures are a block each; the eight dynamics/texture scalars share one
-"dynamics" block, register and pitch spread a "register" block. (Giving each scalar its own share
+"dynamics" block, register and pitch spread a "register" block, harmonic change joins harmony's, and
+the five percussive measures (groove, percussive timbre, loudness, share, activity) share one
+"percussion" block. (Giving each scalar its own share
 let four 1-number measures dominate PC1–PC3.)
 """
 
@@ -58,13 +60,14 @@ _MEASURES = [
     Measure("pitch_spread", "Pitch spread (semitones)", "notes", pitch.spread, "register", True),
     # In no standard space: the harmony space already holds it (How it works §5).
     Measure("harmonic_change", "Harmonic change", "notes", pitch.harmonic_change, "harmony", True),
-    # From the harmonic–percussive separation (features v5); in no standard space at first: walks and
-    # the shadow add them to a space's coordinates (their groove share).
-    Measure("groove", "Groove (rhythm in the beat)", "groove", _same, "groove"),
-    Measure("perc_timbre", "Percussive timbre (MFCC)", "p_mfcc", lambda v: v[:, 1:], "percussive_timbre"),
-    Measure("perc_loudness", "Percussive loudness (dB)", "p_rms", _db, "percussive", True),
-    Measure("perc_share", "Percussive share", "p_share", _same, "percussive", True),
-    Measure("perc_onset", "Percussive activity", "p_onset", _same, "percussive", True),
+    # From the harmonic–percussive separation (features v5): one block, so in "all" the drums weigh as
+    # much as the dynamics; walks and the shadow also add them to a space's coordinates (their groove
+    # share).
+    Measure("groove", "Groove (rhythm in the beat)", "groove", _same, "percussion"),
+    Measure("perc_timbre", "Percussive timbre (MFCC)", "p_mfcc", lambda v: v[:, 1:], "percussion"),
+    Measure("perc_loudness", "Percussive loudness (dB)", "p_rms", _db, "percussion", True),
+    Measure("perc_share", "Percussive share", "p_share", _same, "percussion", True),
+    Measure("perc_onset", "Percussive activity", "p_onset", _same, "percussion", True),
 ]
 MEASURES: dict[str, Measure] = {m.name: m for m in _MEASURES}
 SCALARS: tuple[str, ...] = tuple(m.name for m in _MEASURES if m.scalar)
@@ -73,15 +76,16 @@ DYNAMICS: tuple[str, ...] = tuple(m.name for m in _MEASURES if m.block == "dynam
 PITCH: tuple[str, ...] = ("pitch", "bass", "register", "pitch_spread")
 PERCUSSIVE: tuple[str, ...] = ("groove", "perc_timbre", "perc_loudness", "perc_share", "perc_onset")
 
-# Built automatically by "fit": the combined space, harmony, timbre, spectrum, pitch (notes, bass,
-# register and spread) and the dynamics block. Harmonic change and the percussive measures join none.
+# Built automatically by "fit": the combined space (every measure), harmony, timbre, spectrum, pitch
+# (notes, bass, register and spread), the dynamics block and the percussion block.
 STANDARD_SPACES: dict[str, tuple[str, ...]] = {
-    "all": tuple(m for m in MEASURES if m != "harmonic_change" and m not in PERCUSSIVE),
+    "all": tuple(MEASURES),
     "harmony": ("harmony",),
     "timbre": ("timbre",),
     "spectrum": ("spectrum",),
     "pitch": PITCH,
     "dynamics": DYNAMICS,
+    "percussion": PERCUSSIVE,
 }
 
 

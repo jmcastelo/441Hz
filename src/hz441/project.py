@@ -342,7 +342,7 @@ class Project:
         return model, embed_tracks(model, self.store, ids, name, silence_db=silence_db, progress=progress)
 
     def standard_spaces(self, sel: int = ALL_MUSIC) -> list[str]:
-        """The standard spaces a selection gets automatically ('all' only, or all six)."""
+        """The standard spaces a selection gets automatically ('all' only, or all of them)."""
         s = self.selection(sel)
         return ["all"] if s is not None and s.standard == "all" else list(STANDARD_SPACES)
 
