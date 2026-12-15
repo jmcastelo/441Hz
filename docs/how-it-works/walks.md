@@ -2,149 +2,577 @@
 
 # Walks
 
+The shadow voice follows a song; a **walk** has no song to follow. From a starting beat it plays on
+in that song for a while, then **jumps** to a beat of another song (or elsewhere in the same one)
+that continues what was playing, plays on there, jumps again, and so on, so that a new piece of
+music is stitched together from consecutive pieces of the library's songs. The idea belongs to the
+family of concatenative synthesis (Schwarz 2006, 2007) and of resynthesis from beat-synchronous
+segments (Jehan 2005); its closest ancestor is *The Infinite Jukebox* (Lamere 2012), which plays one
+song endlessly by jumping between beats that sound alike. A walk does the same across a whole
+library, and can be steered through the space.
+
 A walk (`walk.py`) is a list of **pieces**, each a run of consecutive beats of one song, played one
-after another on the walk's own timeline; between two pieces the walk **jumps**. Pieces are the
-shadow's pieces ([the shadow voice](shadow-voice.md)), so the same code decodes, stretches, crossfades and mixes them, live or
-offline; the walk's own clock is the master (there is no song to follow).
+after another on the walk's own timeline; between two pieces the walk jumps. Pieces are the
+shadow's pieces ([the shadow voice](shadow-voice.md)), so the same code decodes, stretches,
+crossfades and mixes them, live or offline; the walk's own clock is the master (there is no song to
+follow). Candidates are found by the shadow's window search and scored with the same distances.
 
-**Judging a jump.** After a cut at beat q, a candidate beat c (of another song, or elsewhere in the
-same one) is scored as a weighted mean of distances in the space's full coordinates:
+**Continuation, not resemblance.** The obvious rule, jumping to the beat most similar to the
+*current* one, does not work: it circles inside a cluster of near-identical beats (A → B → A) and
+loses any sense of moving on. A walk instead jumps to a beat that resembles **what would have come
+next** in the song being left, and whose own past resembles **what has just been played**. A jump
+then sounds like a continuation from both sides.
 
-- **look ahead** (a beats): the beats that would have come next in the song being left (q+1 …
-  q+a) against c and its next beats, beat by beat;
-- **look back** (b beats): the last beats played (across pieces and songs) against the beats
-  preceding c in its own song, as the shadow's junction.
+## Judging a jump
 
-Each beat further from the cut weighs 0.75 times less. Candidates are found by the window search of
-[the shadow voice](shadow-voice.md) on the whole context around the cut (the b beats before it and the a after it, as one window),
-60 per cut, then scored exactly. The score is the **junction** the strip shows.
+Suppose the walk is playing a piece and considers cutting it after beat $`q`$. A candidate beat
+$`c`$ (the first beat of the next piece, in another song or elsewhere in the same one) is judged on
+both sides of the cut:
 
-**Pieces.** *Fixed*: a cut every N beats. *Adaptive*: every cut between *min* and *max* beats from
-the piece's start is judged, and the walk cuts where the best jump is best. With a **threshold**
-(a share s), a window whose best jump is not within the best s of the windows this walk has seen so
-far (a quantile of its own history, after its first 8 windows) lets the piece carry on into the
-next window, for at most 8 windows. The threshold calibrates itself on the walk because jumps
-judged after other jumps (the look back spanning several songs) score worse than jumps sampled from
-songs as they are. **Variety** picks among the best k jumps as in [the shadow voice](shadow-voice.md), seeded.
+- **look ahead** ($`a`$ beats, 1, 2 or 4 in the presets): the beats that would have come next in
+  the song being left, $`q+1, \dots, q+a`$, against $`c`$ and its next beats, beat by beat;
+- **look back** ($`b`$ beats, 0 to 8): the last beats played, across pieces and songs, against the
+  beats preceding $`c`$ in its own song: the shadow's [junction](shadow-voice.md#closeness-and-junction)
+  $`J(c)`$.
 
-**Guard rails.** No beat is played twice; a piece ends at its song's end, before silence or before
-a beat already played; a song is not jumped to within the last *no repeats* pieces (the song
-playing counts, so repeats of a chorus, which would join too well, are not used); *other songs
-only* also excludes other versions (titles compared without "(Live)", "- Remastered" and the like).
-With nowhere new to go, recent songs are allowed again.
+In both, each beat further from the cut weighs $`\lambda = 0.75`$ times less. Only the next beats of
+the song being left that exist and are audible are used; call their number $`a' \le a`$. Of the look
+back, at most as many beats as have been played count, $`b' \le b`$ (and when no next beat exists at
+all, $`a' = 0`$, at least one beat of look back is used). With the weights
 
-**Sound.** Each piece is brought to the loudness of the walk's first 8 audible beats, within ±12 dB.
-*Stretch*: a piece of n beats lasting L seconds is stretched by r = beat × n / L, folded by
-factors of two into [1/√2, √2] (a song felt at double tempo keeps its feel), unless |r − 1| < 0.001.
+```math
+W_a = \sum_{k=0}^{a'-1} \lambda^k, \qquad W_b = \sum_{i=0}^{b'-1} \lambda^i ,
+```
 
-**Endless walks.** A walk keeps its state (beats played, the last 64 beats, recent songs, its random
-generator, where the next piece starts), so it is planned in 30-second chunks in a background
-thread, more whenever less than 20 s is planned ahead of where it plays; a walk planned in chunks
-is the same walk as one planned at once. Planning a minute takes 0.1–0.3 s.
+the **jump score** is the weighted mean of the two sides (`Walker._score`):
 
-**Keeping.** A re-roll or a removal rebuilds the walk from the pieces kept (re-timed from 0, their
-beats marked played, their songs recent), then picks the jump after the last one again, with a
-seed of its own and never to a beat already tried there. A **recipe** is JSON: the options, the
-space and pool, and per piece its song (id, file path and label), start, length, stretched length,
-gain, junction and beats; loading finds each song by id, or by path when the id no longer matches,
-and its beats again in the space.
+```math
+S(c) = \frac{\displaystyle\sum_{k=0}^{a'-1} \lambda^k \,\bigl\lVert \mathbf{x}_{c+k} - \mathbf{x}_{q+1+k} \bigr\rVert \;+\; W_b\, J(c)}{W_a + W_b} .
+```
 
-**The groove.** Jumps (and the shadow's matches) are judged on the space's coordinates with the
+Lower is better: a score of 0 would be a seamless continuation. The two sides weigh in proportion to
+their lengths; with Drift's look back 4 and look ahead 2, $`W_b = 2.73`$ and $`W_a = 1.75`$, so the
+past counts for about 61 % of the score. The coordinates are the space's full coordinates with the
+percussive block appended ([the groove](#the-groove)). The score is the **junction** the strip
+shows. For scale, on the development library ("all" space, 16 dimensions) the best jump from a cut
+scores about 0.94 and a cut's typical candidate about 1.5.
+
+**Candidates.** The geometry of the score suggests the search: the $`b'`$ beats before the cut and
+the $`a'`$ after it form one window of $`b' + a'`$ beats, starting at $`q - b' + 1`$, and a good
+candidate is one whose own surroundings (its $`b'`$ preceding beats and itself with its next
+$`a' - 1`$) form a similar window. The shadow's [window search](shadow-voice.md#window-search) is
+therefore run on that whole context, so one search covers both sides of the junction; the 60
+nearest windows per cut (`CANDIDATES`) give the candidates, which are then scored exactly by
+$`S(c)`$. A candidate must lie inside its song, be audible and not played already, and may not be
+$`q + 1`$ itself (carrying on is not a jump).
+
+## Pieces
+
+Where to cut is as important as where to go: a cut in the middle of a phrase, into a good candidate,
+can still sound worse than a cut a few beats later into a merely decent one. Two kinds of pieces are
+offered:
+
+- **Fixed**: a cut every $`N`$ beats, whatever the junction.
+- **Adaptive**: every cut between *min* and *max* beats from the piece's start is judged, and the
+  walk cuts where the best jump is best.
+
+For the adaptive kind, a piece starting at beat $`s`$ may be cut after any $`q`$ in the window
+$`s + n_{\min} - 1 \le q \le s + n_{\max} - 1`$. Each cut gets its candidates and their scores
+$`S_q(c)`$ (with the steering costs added, see [Steering](#steering)), and the walk takes the pair
+
+```math
+(q^*, c^*) = \operatorname*{arg\,min}_{q,\; c} S_q(c),
+```
+
+then picks the jump after $`q^*`$ with variety (below). In development, cutting at the best junction
+within the window sounded better than cutting at the first junction good enough.
+
+### The threshold
+
+Even the best cut of a window may be a poor one. With a **threshold** (a share $`p`$, e.g. 0.3), the
+walk jumps only where it joins well: it remembers the best score of every window it has seen,
+$`\beta_1, \beta_2, \dots`$, and once it has seen 8 windows (`THRESHOLD_WARMUP`) a window passes
+only if its best score is within the best share $`p`$ of them,
+
+```math
+\min_{q,\,c} S_q(c) \;\le\; \tau = \operatorname{quantile}_p\bigl(\beta_1, \beta_2, \dots\bigr).
+```
+
+A window that does not pass lets the piece carry on into the next window (each of
+$`n_{\max} - n_{\min} + 1`$ further cuts), for at most 8 windows (`CARRY_LIMIT`) and as long as its
+song lasts; if none passes, the walk cuts at the best cut of all the windows seen. The threshold
+**calibrates itself** on the walk because jumps judged after other jumps (the look back then spans
+several songs) score worse than jumps sampled from songs as they are: a threshold sampled once from
+the songs was too strict, and pieces carried on for 65–115 beats.
+
+### Variety
+
+Variety picks among the best $`k`$ jumps of the chosen cut exactly as in
+[the shadow voice](shadow-voice.md#variety), with probabilities proportional to
+$`\exp(-(S - S_{\text{best}})/0.1)`$ and a seeded random generator (3 by default; 1 always takes
+the best).
+
+### Presets
+
+| Preset | Pieces | Look back / ahead | Crossfade |
+|---|---|---|---|
+| Collage | fixed, 1 beat | 0 / 1 | 8 ms |
+| Patchwork | fixed, 4 beats | 0 / 2 | 20 ms |
+| Drift | adaptive, 4–16 | 4 / 2 | 40 ms |
+| Wander | adaptive, 2–8 | 1 / 2 | 40 ms |
+| DJ | adaptive, 16–64 | 8 / 4 | 1 beat |
+
+The other options keep their defaults (variety 3, no repeats 6, free tempo, no threshold, groove
+share 25 %). Measured before the groove share existed, on 60 s from *Here Comes Your Man* and from *Slippery People* (DJ 90 s), they
+gave: Collage 125 / 127 pieces from 90 / 89 songs; Patchwork 32 / 33; Drift 14 / 14 (median 9
+beats); Wander 28 / 26; DJ 4 / 6 (median 46 / 30 beats). Drift's median junction was 1.14 / 0.94.
+
+## Guard rails
+
+A few rules keep a walk from going round in circles:
+
+- **No beat is played twice.** A piece ends at its song's end, before silence or before a beat
+  already played; the walk then jumps. A jump never lands back in the piece just played.
+- **No repeats.** A song is not jumped to within the last *no repeats* pieces (6 by default). The
+  song playing counts, so with no repeats the walk never jumps within it: in a first try it did, to
+  a repeat of the same chorus, which joins better than anything else.
+- **Other songs only** also excludes the playing song and its other versions (titles compared
+  without "(Live)", "- Remastered" and the like, as for the shadow).
+- With nowhere new to go, recent songs are allowed again.
+
+## Sound
+
+**Loudness.** Each piece is brought to the loudness of the walk's start: with $`\ell_i`$ the stored
+per-beat loudness (dB), $`\ell_{\text{ref}}`$ the mean over the first 8 audible beats from the
+starting beat (`REF_BEATS`), and $`\mathcal{A}`$ the audible beats of the piece, its gain is
+
+```math
+g = \operatorname{clip}\Bigl( \ell_{\text{ref}} - \tfrac{1}{|\mathcal{A}|} \textstyle\sum_{i \in \mathcal{A}} \ell_i ,\; -12,\; +12 \Bigr) \ \mathrm{dB}.
+```
+
+**Tempo.** Beats play at their own lengths (*free*, the default, preferred by ear: stretching short
+beats smears them), or every piece is **stretched**, pitch kept, so that its beats last the walk's
+beat $`\theta`$ (set as a BPM, or the starting song's median beat). A piece of $`n`$ beats lasting
+$`L`$ seconds in its song would need the ratio $`r = \theta n / L`$. Songs are often felt at double
+or half the tempo of their beat track, though, and stretching a song felt at double tempo to twice
+its length would not keep its feel; the ratio is therefore **folded** by factors of two into
+$`[1/\sqrt{2}, \sqrt{2}]`$ (`fold`):
+
+```math
+r_{\text{folded}} = r \cdot 2^{-k}, \qquad k = \operatorname{round}(\log_2 r),
+```
+
+and the piece plays for $`r_{\text{folded}} L`$ seconds, unless $`|r_{\text{folded}} - 1| < 0.001`$.
+In a Drift walk from *Here Comes Your Man* the ratios ranged over 0.74–1.35. Stretching is the
+shadow's [phase vocoder](shadow-voice.md#fitting-a-passage-into-its-block) (Laroche & Dolson 1999):
+about 50 ms for a 2-second piece. A crossfade set in beats follows the common beat.
+
+## Endless walks
+
+A walk keeps its state: the beats played, the last 64 beats (its history, for the look back), the
+recent songs, its random generator, the sound states it has played, and where the next piece
+starts. It can therefore be planned on and on (`Walk.more`): live, it is planned in 30-second chunks
+in a background thread, more whenever less than 20 s is planned ahead of where it plays. A walk
+planned in chunks is the same walk as one planned at once. Planning a minute takes 0.1–0.3 s.
+
+## Keeping a walk
+
+**Re-rolling and removing.** A re-roll or a removal rebuilds the walk from the pieces kept
+(`Walker.resume`): they are re-timed from 0, their beats marked played, their songs recent, their
+states counted. The jump after the last kept piece is then picked again, with a random generator
+seeded by the seed, the number of pieces kept and the attempt, and never to a beat already tried
+there. After a removal, the piece that followed the removed one joins another piece now, so its
+junction is unknown (shown as "—").
+
+**Recipes.** A **recipe** is JSON (`to_recipe`): the options, the space and pool, and per piece its
+song (id, file path and label), where it starts in its song, its length on the walk's timeline, its
+length in its own song when stretched, its gain, junction and number of beats (and a song walk's
+part and fade, below). Loading one finds each song by id, or by path when the id no longer matches
+(the library may have been rescanned), and its beats again in the space; songs no longer there are
+left out and named.
+
+## The groove
+
+A space describes how a beat sounds, but few spaces describe its **groove**, the rhythm inside the
+beat. Measured on the development library, the "all" space explains only $`R^2 = 0.10`$ of the
+groove, and walk jumps broke it: the groove changed across a jump by 1.57 (Drift) to 1.87
+(Patchwork), against 1.41 from one 4 beats to the next within a song (and 2.26 between random
+places). Jumps (and the shadow's matches) are therefore judged on the space's coordinates with the
 **percussive block** appended (`matching.groove_coords`): the groove, the percussive timbre,
-loudness, share and activity of each beat (23 numbers, kept with the space), each standardised on
-the audible beats, the block scaled so its total variance is a share of the coordinates' (the
-**Groove** option, 25 % by default; off: the coordinates alone). In the M21 spike (the "all" space,
-which explains only R² 0.10 of the groove), jumps changed the groove by 1.57 (Drift) to 1.87
-(Patchwork), against 1.41 from one 4 beats to the next within a song; at 25 % by 1.22 and 1.56,
-for 6–8 % more distance in the sound alone.
+loudness, share and activity of each beat (8 + 12 + 1 + 1 + 1 = 23 numbers, kept with the space;
+see [Features](analysis.md#features) for the percussive part, Fitzgerald 2010).
 
-**Steering.** Each costs, for every candidate, between 0 and its strength (0–1) times the cut's
-median candidate score, added before the cut and the jump are chosen (the junction shown stays
-the plain one):
+The block's columns have different units, and the block should weigh a chosen share of the
+distances, whatever the space. Let $`\mathbf{X}`$ be the space's coordinates and $`\mathbf{P}`$ the
+raw percussive block. Each column of $`\mathbf{P}`$ is standardised on the audible beats,
 
-- **momentum**: (1 − cos θ) / 2, with θ the angle between the walk's heading (the previous piece's
-  mean place → the playing piece's) and the step to the mean of the candidate's next four beats;
-- **anchor**: the distance from those beats to the nearest anchor beat (up to 256 kept), over a
-  typical beat's distance (the median over 512 beats of the space), clipped to 0–2 and halved;
-  plus the **tether**: how much worse than usual the way back to the anchor is from where the
-  candidate lands (the map's `reach`, below), (back − median) / 0.5, clipped to 0–1.
-- **palette**: once the walk has played the palette's size in sound states (counted on every
-  audible beat played, not only the look back; by default the median number of states the space's
-  songs play), the share of the candidate's next eight beats (within its song) whose
-  states it has not played; 0 before that.
+```math
+\mathbf{Z} = \frac{\mathbf{P} - \boldsymbol{\mu}}{\boldsymbol{\sigma}} ,
+```
 
-Drift from *Here Comes Your Man*, 90–120 s, three seeds: anchor 100 % brings the median distance to
-the starting song from 1.14 to 0.84, and the share of pieces in hard-to-return places from 12 % to
-0 %, with no worse junctions; momentum 100 % takes the net travel from 1.40 to 1.74.
-In the M21 spike (five presets, 60 s), palette 100 % cut the states a walk uses from 17–33 to
-11–14, for a small rise in the junctions.
+($`\boldsymbol{\mu}`$, $`\boldsymbol{\sigma}`$ the columns' means and standard deviations over the
+audible beats; a constant column is left unscaled), and the block is scaled so that its **total
+variance** (the sum of its columns' variances) is a share $`\gamma`$ of the coordinates' total
+variance. With $`V_X = \sum_j \operatorname{Var}(\mathbf{X}_{\cdot j})`$ and
+$`V_Z = \sum_j \operatorname{Var}(\mathbf{Z}_{\cdot j})`$, both over the audible beats,
 
-**The map of joins** (`walk_map.py`). Songs are cut into regions of 16 beats. From cuts every 8
-beats, the 60 best jumps each (scored as the walk scores them, with the cut's own song as its
-history) give edges between regions; the best per pair of regions is kept (about 700 000 for 316
-songs). Nodes come in two layers, *landed* and *may leave*: a walk plays on from a region into the
-next ones of its song and leaves only after it has landed. **reach(goal)**: for 60 caps (quantiles
-of the edges' scores up to their median), one breadth-first search backwards from the goal over
-the edges within the cap; each region gets the lowest cap from which the goal is reachable after
-landing there: the best possible worst junction on the way. It is optimistic (a route may wait in
-a song for as long as it likes), so it guides and never decides. In this library every region is
-2–4 good jumps from any song, and most return to a song with the same worst junction (the entry
+```math
+\tilde{\mathbf{X}} = \Bigl[\, \mathbf{X},\; \alpha \mathbf{Z} \,\Bigr], \qquad \alpha = \sqrt{\gamma\, \frac{V_X}{V_Z}} ,
+```
+
+so that $`\operatorname{Var}(\alpha \mathbf{Z})`$ sums to $`\gamma V_X`$. The share $`\gamma`$ is
+the **Groove** option, 25 % by default; at 0 (or for a space without the block) the coordinates
+are used alone. Since squared distances add over columns, at $`\gamma = 0.25`$ the groove makes up
+on average a fifth of the squared distance between two random beats ($`0.25 / 1.25`$).
+
+Measured on the development library (the groove change at jumps, and the look-ahead distance in
+the sound alone, for Patchwork / Drift):
+
+| Groove share | Groove change at jumps | Sound look-ahead distance |
+|---|---|---|
+| 0 | 1.87 / 1.57 | 0.99 / 1.08 |
+| **0.25** | **1.56 / 1.22** | 1.05 / 1.17 |
+| 0.5 | 1.41 / 1.20 | 1.11 / 1.22 |
+| 1 | 1.30 / 1.08 | 1.20 / 1.34 |
+
+At 25 %, a Drift jump keeps the groove better than a song does from one 4 beats to the next (1.22
+against 1.41), for 6–8 % more distance in the sound alone.
+
+## Steering
+
+Left to itself, a walk goes wherever the best jumps lead. Three options steer it, each a **cost**
+added to every candidate's score before the cut and the jump are chosen (`Walk._steer`); the
+junction shown stays the plain one. The costs are measured in units of the cut's **typical
+candidate score**, the median $`\tilde S_q`$ of the scores of the cut's candidates, so that a
+strength means the same thing in any space and with any look back. With strengths $`\mu`$
+(momentum), $`\alpha`$ (anchor) and $`\pi`$ (palette), all 0–1, the steered score is
+
+```math
+S'_q(c) = S_q(c) + \tilde S_q \,\Bigl[ \mu\, C_{\text{mom}}(c) + \alpha \bigl( C_{\text{anc}}(c) + C_{\text{teth}}(c) \bigr) + \pi\, C_{\text{pal}}(c) \Bigr],
+```
+
+each cost $`C`$ lying between 0 and 1. Where a candidate goes is described by the mean of its next
+four beats in its song, $`\bar{\mathbf{y}}_c`$ (beats past its song's end replaced by its last).
+
+### Momentum
+
+**Momentum** prefers jumps that carry on in the direction the walk is heading, so that it travels
+rather than jitters. The heading $`\mathbf{h}`$ goes from the previous piece's mean place to the
+playing piece's, $`\bar{\mathbf{x}}_{\text{here}}`$, and the step from the playing piece to the
+candidate's next beats is $`\boldsymbol{\Delta}_c = \bar{\mathbf{y}}_c - \bar{\mathbf{x}}_{\text{here}}`$.
+With $`\theta`$ the angle between them,
+
+```math
+C_{\text{mom}}(c) = \frac{1 - \cos\theta}{2}, \qquad \cos\theta = \frac{\mathbf{h} \cdot \boldsymbol{\Delta}_c}{\lVert \mathbf{h} \rVert \, \lVert \boldsymbol{\Delta}_c \rVert},
+```
+
+0 straight ahead, 1 straight back. On Drift from *Here Comes Your Man* (90 s, three seeds), momentum
+100 % took the net travel from 1.40 to 1.74, for junctions 1.09 → 1.23.
+
+### Anchor and tether
+
+The **anchor** keeps the walk from drifting away for good: it pulls towards a set of beats
+$`\mathcal{A}`$ (the starting song by default, or the focused song, a sound state or the waypoints;
+up to 256 of them kept, evenly spaced). The distance from a candidate's next beats to the anchor is
+taken to its nearest anchor beat, $`d_{\mathcal{A}}(\mathbf{y}) = \min_{i \in \mathcal{A}} \lVert \mathbf{y} - \mathbf{x}_i \rVert`$, and compared with a typical beat's: the median
+$`\sigma_{\mathcal{A}}`$ of $`d_{\mathcal{A}}`$ over 512 beats spread evenly over the space. Then
+
+```math
+C_{\text{anc}}(c) = \tfrac{1}{2} \operatorname{clip}\Bigl( \frac{d_{\mathcal{A}}(\bar{\mathbf{y}}_c)}{\sigma_{\mathcal{A}}},\; 0,\; 2 \Bigr).
+```
+
+Closeness alone is not everything: some places are near the anchor but hard to come back from
+smoothly. The **tether** adds a cost for landing where the way back to the anchor is much worse
+than usual, read from the [map of joins](#the-map-of-joins) below: with $`R(r)`$ the best worst
+junction with which the anchor can be reached from region $`r`$ (`WalkMap.reach`), and
+$`\operatorname{median}(R)`$ its median over all regions,
+
+```math
+C_{\text{teth}}(c) = \operatorname{clip}\Bigl( \frac{R(r_c) - \operatorname{median}(R)}{0.5},\; 0,\; 1 \Bigr),
+```
+
+where $`r_c`$ is the candidate's region: a way back worse than usual by 0.5 (`TETHER_SPAN`) or more
+costs the most. The anchor's two costs together reach up to twice its strength. On Drift (120 s,
+three seeds, anchor 100 %):
+
+| From | Anchor | Distance to the start song | Pieces in hard-to-return places | Junction |
+|---|---|---|---|---|
+| *Here Comes Your Man* | off | 1.14 | 12 % | 1.09 |
+| | distance | 0.86 | 5 % | 1.04 |
+| | distance + tether | 0.84 | 0 % | 1.02 |
+| *Slippery People* | off | 1.65 | 3 % | 1.03 |
+| | distance | 1.28 | 3 % | 1.04 |
+| | distance + tether | 1.31 | 0 % | 1.03 |
+
+An anchored walk therefore needs the map, which is prepared on its first use.
+
+### Palette
+
+A song uses few sounds; a free walk uses two or three times as many, and over minutes it becomes a
+medley of sound worlds. Measured on 360 beats of each, songs use about 12 sounds (2 to the entropy of
+their [sound states](sound-states.md); Shannon 1948), Collage, Patchwork and Wander walks 29–33,
+Drift 24 and DJ 17. The **palette** keeps a walk to a song's few sounds. The walk counts the states
+of every audible beat it plays (not only those of the look back). Once it has played $`P`$ distinct
+states, the palette's size, a jump costs more the more of its candidate's next 8 beats
+(`PALETTE_AHEAD`, within its song) are in states it has not played:
+
+```math
+C_{\text{pal}}(c) = \omega \cdot \frac{\#\{\, k < 8 : z_{c+k} \ge 0,\ z_{c+k} \text{ not played} \,\}}{\#\{\, k < 8 : z_{c+k} \ge 0 \,\}},
+```
+
+with $`\omega = 1`$ once $`P`$ states have been played and $`\omega = 0`$ before (song walks use a
+small $`\omega`$ before too, see [sharing sounds](#sharing-sounds)). By default $`P`$ is the median
+number of distinct states the space's songs play (`song_states`; 27 of 48 in the "all" space), or
+a size set by hand. In the development measurements (five presets, 60 s), palette 100 % cut the
+states a walk uses from 17–33 to 11–14, for a small rise in the junctions (Patchwork median
+0.97 → 1.00, Drift 1.10 → 1.15); stronger costs changed little.
+
+## The map of joins
+
+Momentum and the anchor look one jump ahead. Getting somewhere, to a chosen song for instance,
+needs a view of the whole library: which places lead, in a few good jumps, to the goal. Distance in
+the space barely helps (a random beat is about 1.55 from the nearest beat of *any* song, as far as a
+typical candidate), so the walk uses a **map of joins** (`walk_map.py`), a graph of where good jumps
+exist.
+
+**Regions and edges.** Every song is cut into **regions** of 16 beats (about 9 500 regions for 316
+songs). From cuts every 8 beats (those whose look-back beats and next beat are audible), the 60 best
+jumps each are found and scored as the walk scores them (those to other songs are kept), the cut's history being its
+own song's preceding beats. Each gives an **edge** from the cut's region to the landing's region,
+and the best edge per pair of regions is kept: about 700 000 for 316 songs. The map is built once per
+space, pool, groove share and look back / ahead (about 10 s for 316 songs), then kept in memory.
+
+**Two layers.** A walk does not leave a region the moment it lands there: it plays on into the next
+regions of its song and leaves only after it has landed. The graph therefore has two nodes per
+region $`r`$: *landed* $`\mathrm{L}_r`$ and *may leave* $`\mathrm{M}_r`$, with arcs
+
+```math
+\mathrm{L}_r \to \mathrm{M}_{r+1}, \qquad \mathrm{M}_r \to \mathrm{M}_{r+1} \quad \text{(playing on in the song)}, \qquad \mathrm{M}_u \to \mathrm{L}_v \quad \text{(a jump, scored } s_{uv}\text{)}.
+```
+
+**Reach.** For a goal (a set of beats, hence of regions $`G`$), the quantity wanted for each region is
+the **best worst junction** with which the goal can be reached after landing there: over all paths,
+the smallest possible value of the path's worst jump,
+
+```math
+R(r) = \min_{\text{paths } \mathrm{L}_r \rightsquigarrow G} \;\max_{(u, v) \in \text{path}} s_{uv} ,
+```
+
+with $`R = 0`$ in the goal. This is a **bottleneck** (or widest-path) problem (Pollack 1960): a route
+is as good as its worst join, as a chain is as strong as its weakest link. `reach` solves it by
+thresholds: for 60 caps $`\kappa_1 < \dots < \kappa_{60}`$ (quantiles of the edges' scores, from the
+0.05 % quantile up to the median; worse jumps are no way to go), one breadth-first search backwards
+from the goal over the edges with $`s_{uv} \le \kappa_k`$ finds every region from which the goal is
+reachable within that cap, and each region keeps the lowest such cap:
+
+```math
+R(r) \approx \min \{\, \kappa_k : G \text{ reachable from } \mathrm{L}_r \text{ using edges with } s_{uv} \le \kappa_k \,\}.
+```
+
+Regions from which even the highest cap does not reach the goal get that cap plus 1. Each search is
+linear in the size of the graph, so a goal's 60 searches take little time once the map exists.
+
+**What it tells.** $`R`$ is optimistic: a route on the map may wait in a song for as long as it likes,
+which the walk's pieces may not. It therefore guides and never decides. In this library every region
+is 2–4 good jumps from any song, and most return to a song with the same worst junction (the entry
 into that song): the map says little about direction, which is why momentum does not use it, but it
 does flag the 10–25 % of places from which getting back is much worse.
 
-**Journeys.** The goals are sets of beats: a song's audible beats, or a waypoint's ±16 beats in
-its song. The route to the next goal is searched with the walk's own pieces (a Collage journey
-jumps every beat):
+## Journeys
 
-- at each jump, the 16 most promising routes go on, ordered by max(their worst junction so far,
-  the map's value where they land) + 0.004 per second they take; each tries the 4 best songs to
-  jump to (from up to 8 cuts of its piece's window);
-- the jump into the goal is scored exactly from every cut of every route at once (all goal beats,
-  distances by `cdist`, the same scores as one cut at a time), and may wait up to 3 windows of a
-  piece for its best moment;
-- a route costs its worst junction + 0.004 per second (about 0.03 per 16 beats); the search stops
-  when routes 30 s longer than when it last improved find nothing better; variety picks among the
-  best routes found.
+A **journey** routes the walk through goals in order: a song's audible beats (a journey to a song), or
+a waypoint's ±16 beats in its song (`rows_near`). The route to the next goal is searched with the
+walk's own pieces, so a Collage journey jumps every beat and a DJ one every 16–64 beats
+(`Walk._find_route`). The search is a **beam search** guided by the map. Each route under
+consideration has its worst junction so far $`W`$, the region where it last landed, and the time
+$`t`$ it has taken; it is ordered by
 
-The walk then plays the route's cuts and ends 32 beats into the last goal; a goal with no route is
-given up. Worst junction from *Here Comes Your Man* to *Tiger Rag* (a solo piano piece), Drift: straight
-there 2.7; with a first search that tried only a few songs between, 2.08 (Collage) to 2.45 (DJ);
-with the map, 1.53 (Collage, 46 one-beat pieces) to 1.76 (DJ). Planning a journey takes
-0.2–2.6 s.
+```math
+\kappa(\text{route}) = \max\bigl(W,\; R(r_{\text{landing}})\bigr) + 0.004\, t ,
+```
 
-Two other routings were tried and left: an exact shortest path over a graph of *songs* (the best
-junction between each pair) promised much better routes than could be walked, because it did not
-know where in a song the walk lands and can leave; exact routes over the *regions* were walked as
-predicted but waited minutes in some songs, whatever the walk's pieces.
+that is, by the worst junction it would have if the map's optimism were right, plus a small cost per
+second (`TIME_COST`; about 0.03 per 16 beats) so that short routes are preferred among equals. At
+each jump:
 
-**A natural start and end.** A walk from a song's *beginning* plays its first piece from the song's
-first beat (beats cover each song from 0 s to the end of its audio), its quiet lead-in included; the
-cut is chosen on the audible beats as usual. An **ending** (`Ending`) is a song's last 32 audible
-beats: from 30 s before the walk's length (at once if endless) it is the journey's last goal (after
-any waypoints left; reaching a waypoint does not end the walk then), and the piece landing in it
-plays to the song's last beat, fade and trailing silence included. Its gain is set on its first
-8 audible beats, so the fade is not lifted. In the M21 spike (16 pairs of songs, 60 s free first)
-every ending was reached: the way there took 33 s (Drift) or 51 s (DJ), its worst junction 1.39 or
-1.57, planned in 1–2 s, landing 18–26 beats before the song's end.
+- the 16 most promising routes go on (`BEAM`); each tries the 4 best songs to jump to (`BRANCH`),
+  from up to 8 cuts of its piece's window (`BRIDGE_CUTS`), a song's value being
+  $`\max(W, S, R(r_c))`$ for its best candidate; the goal's songs are not used as bridges;
+- the jump **into the goal** is scored exactly from every cut of every route at once (all the goal's
+  audible beats not yet played, distances by SciPy's `cdist`, the same scores as one cut at a time;
+  `Walker.jumps_into_many`), and may wait up to 3 windows of a piece (`INTO_WINDOWS`) for its best
+  moment;
+- a finished route costs $`\max(W, S_{\text{into}}) + 0.004\, T`$, $`T`$ its whole duration; routes
+  whose ordering value is already no better than the best finished route are dropped.
 
-**Song walks** (`song.py`). A walk with a **form**: slots of parts (letters) and `x`, "the earlier
-part that joins best" (`A32 B32 x x C24 x x x`; a length in beats and a tempo after a letter). A
-part's first time is the walk going on for its length; after, it replays that stretch exactly,
-except the cut before it and its landing: the cut among the last 16 beats of the part just played
-(at least 8 beats, or half, of it kept), the landing among the returning part's first 12 beats (or
-2 before), the pair with the best junction (scored as walks score jumps), each beat cut from the
-parts costing 1 % more. In `x` slots no part comes three times running; a return worse than 1.4 ×
-the walk's own jumps (median) brings the next part of the form instead, and that part's own slot
-becomes an `x`. A part with a tempo is stretched to it piece by piece (a gradual one moves in tempo
-over the part), ratios folded by 2 as walks fold them. The palette counts the states of the whole
-song walk, and in later parts a tenth of its cost applies before its size is reached, so parts share
-sounds about as a song's do (on the library: 26–29 % of a part's time in states no other part uses,
-24 % in songs; 31–33 % without it). From a song's beginning, its opening up to its first section
-boundary ([labelled structure](inside-one-song.md), at most 32 beats) is an **intro**, played once; the end is an **outro** (the journey
-to an ending, above) or a fade-out of the last 8 beats (each piece carries the fade's progress at
-its start and end; the sound is scaled by (1 − progress)²). A form can also come from a song's own
-structure ([labelled structure](inside-one-song.md): its labels in order, parts clipped to 12–64 beats). Re-rolling a part keeps
-everything before its first time, walks it anew and plans every later return again.
+The search stops when routes 30 s longer than when it last improved find nothing better
+(`STALL_SECONDS`), after 96 jumps at most, or when no route is left; variety picks among the best
+routes found. The walk then plays the route's cuts and ends 32 beats into the last goal. A goal with
+no route is given up (and counted). Planning a journey takes 0.2–2.6 s.
+
+Worst junction of the journey, from *Here Comes Your Man* unless noted, with a first beam search
+that tried only a few songs between (left) and with the map (right):
+
+| To | Collage | Patchwork | Drift | DJ |
+|---|---|---|---|---|
+| *Bohemian Rhapsody* | 0.98 → 0.91 | 1.20 → 1.25 | 1.42 → 1.34 | 1.41 → 1.52 |
+| *Tiger Rag* | 2.08 → 1.53 | 2.38 → 2.01 | 2.31 → 1.72 | 2.45 → 1.76 |
+| *Slippery People* | 0.92 → 0.91 | 1.23 → 1.23 | 1.58 → 1.45 | 1.56 → 1.64 |
+| *Tiger Rag* → *Here Comes Your Man* | 1.98 → 0.99 | 2.05 → 1.15 | 2.01 → 1.26 | 2.46 → 1.66 |
+
+*Tiger Rag* is a solo piano piece, far from the rest; going straight there with Drift costs a
+junction of 2.7. With the map, Collage gets there with a worst junction of 1.53 (in 46 one-beat
+pieces), DJ with 1.76. The first beam's DJ journeys waited minutes in a song (pieces of 186–328
+beats); with the map their pieces stay within 16–64 beats.
+
+Two other routings were tried and left. An exact shortest path over a graph of *songs* (the best
+junction between each pair) promised much better routes than could be walked, because it did not know
+where in a song the walk lands and can leave. Exact routes over the *regions* were walked as
+predicted but waited minutes in some songs, whatever the walk's pieces; used as a map for a search
+with the preset's pieces, the region graph keeps most of the gain.
+
+## A natural start and end
+
+**A natural start.** A walk from a song's *beginning* plays its first piece from the song's first beat
+(beats cover each song from 0 s to the end of its audio), its quiet lead-in included; the cut is
+chosen on the audible beats as usual, so the walk then goes on as one started at the first audible
+beat.
+
+**A natural end.** An **ending** (`Ending`) is a song's last 32 audible beats (`ENDING_BEATS`). From
+30 s before the walk's length (`ENDING_LEAD`; at once if the walk is endless) it is the journey's
+last goal, after any waypoints left (reaching a waypoint does not end the walk then). The piece
+landing in it plays to the song's last beat, fade and trailing silence included. Its gain is set on
+its first 8 audible beats, so the song's own fade-out is not lifted by the loudness correction. In
+the development measurements (16 pairs of songs, about 60 s free first, the map built once in
+11–12 s) every ending was reached: the way there took 33 s (Drift) or 51 s (DJ), its worst junction
+1.39 or 1.57 (against free jumps of 1.09 and 1.27), planned in 1–2 s, landing 18–26 beats before the
+song's end.
+
+## Song walks
+
+A walk joins pieces well but does not sound like a song. Measured on the library, a walk is as
+smooth from beat to beat as a song, but **nothing comes back** (0–2 % of a Collage, Patchwork, Wander
+or Drift walk's 16-beat stretches recur in it, against 53 % in songs) and it **uses too many sounds**.
+A **song walk** (`song.py`) keeps what walks do well, each part being the walk going on and blending
+its songs, and adds what songs have: a **form** of parts that come back, a palette, and a steady
+groove. A first version, with parts taken whole from other songs' sections, was tried and dropped: it
+sounded like a medley of excerpts.
+
+### Forms
+
+A **form** is a row of slots: a letter is a part, and `x` means "the earlier part that joins best".
+After a letter, its first time, may come a length in beats (4–128; 32 by default) and a tempo
+(below), for example `A32 B32 x x C24 x x x`. Named forms are *Flexible* (`A B x x C x x x`, the
+default), *Verse–chorus* (`A B A B C B`), *AABA* (`A A B A`) and *Rondo* (`A B A C A`). A form can
+also come from a song's own structure ([labelled structure](inside-one-song.md), McFee & Ellis 2014):
+its labels in order, at most 16 slots, each part's length that of its label's first section clipped
+to 12–64 beats. Bars cannot be read reliably from the beats (a downbeat estimate agreed between a
+song's two halves for only 43 % of songs, against 25 % by chance), so parts are counted in beats.
+
+### Parts and returns
+
+A part's **first time** is the walk going on for its length, with the walk's own pieces (resumed from
+the pieces so far, and cut at exactly the part's length). After that, a part **returns** by replaying
+that stretch exactly, except for two things: the **cut** before it and its **landing**. These are
+searched together, so the return joins as well as it can:
+
+- the cut is among the last beats of the part just played: with $`\ell`$ its length in beats, up to
+  $`n_{\text{cut}} = \max\bigl(1, \min(16,\ \ell - \min(8, \lfloor \ell/2 \rfloor) + 1)\bigr)`$
+  positions, so at least 8 beats of it (or half, if shorter) are kept;
+- the landing is among the returning part's first 12 beats (within its first piece), or up to 2
+  beats before them in their song (`HEAD`, `LAND_BEFORE`).
+
+Each pair (cut $`j`$ beats back, landing $`g`$) is scored exactly as a walk's jump,
+$`S(j, g)`$ (`jumps_into_many`, the history being what was played up to the cut). Cutting beats
+from the parts shortens them, so each beat cut costs 1 % more (`TRIM_COST`): with $`r_0`$ the
+part's first beat, the pair chosen minimises
+
+```math
+\mathrm{cost}(j, g) = S(j, g)\,\Bigl(1 + 0.01\,\bigl(j + \max(g - r_0, 0)\bigr)\Bigr).
+```
+
+Measured on the library, this 1 % made the worst tenth of returning parts keep 66 % of their length
+instead of 59 %, with returns as good (1.31 times the walk's own jumps, median, against 1.28); 2 %
+kept 78 % but worsened the worst return in a song (1.83 against 1.75).
+
+### Flexible slots
+
+In an `x` slot, every part already played is a candidate and the best return is taken, but no part
+comes three times running. Fixed forms have no such freedom, and their returns join worse (in the
+development measurements, median return joins of 1.53 for a fixed *A B A B C B C B* against 1.15 for
+the flexible form). When even the best return is **poor**, worse than 1.4 times the walk's own jumps
+(their median; `POOR`, judged once the walk has made 4 jumps), and a part of the form is still to
+come, that part comes instead, and its own later slot becomes an `x`. With these rules the worst
+return in a song fell from about 2.3 to 1.60 (median over songs).
+
+### Tempo per part
+
+After a part's length, `@` and a tempo set its tempo: in BPM (30–300, `C24@96`), relative to the
+song's (−50 % to +100 %, `B32@-10%`), or gradual (`O16@>80`, reaching 80 BPM by the part's end, a
+ritardando). The song's beat $`\theta_0`$ is the walk's (set, or the starting song's median beat),
+and a part's target beat is
+
+```math
+\theta^* = \frac{60}{\text{BPM}} \quad \text{or} \quad \theta^* = \frac{\theta_0}{1 + p/100} \ \ (\text{relative, } p \text{ in } \%).
+```
+
+A form with tempos makes the whole walk stretch. A part's pieces are stretched to its beat piece by
+piece, each ratio folded by 2 as walks fold them (so some parts may sound at half or double the tempo
+asked, in beats counted). A gradual tempo moves **linearly in tempo** (not in beat length) from the
+tempo before the part, $`\theta_{\text{before}}`$, to the target, evaluated at each piece's middle: for
+a piece whose middle lies a fraction $`f`$ of the way through the part's beats,
+
+```math
+\theta(f) = \Bigl( \frac{1 - f}{\theta_{\text{before}}} + \frac{f}{\theta^*} \Bigr)^{-1} .
+```
+
+A part coming back replays its stretch, its tempo with it. Phase-vocoder stretching has its limits
+(phasiness, smeared drums; Driedger & Müller 2016): changes of about ±30 % sound natural.
+
+### Sharing sounds
+
+The palette counts the states of the whole song walk. Parts, though, should share sounds about as a
+song's parts do, neither each a world of its own nor all the same. In parts after the first, a tenth
+of the palette's cost (`SHARE`; $`\omega = 0.1`$ in the formula of the [palette](#palette)) already
+applies before the palette's size is reached, drawing later parts to the sounds earlier parts use.
+Measured on 30 songs with palette 100 % (songs: 7.7 sounds a part, 14 a song, 24 % of a part's time
+in states no other part uses):
+
+| Share | Sounds a part, Drift / Patchwork | Unshared | Sounds a song | Return / own jumps |
+|---|---|---|---|---|
+| 0 | 6.0 / 8.4 | 31 / 33 % | 10.8 / 15.8 | 1.15 / 1.20 |
+| **0.1** | 5.6 / 7.7 | 26 / 29 % | 9.2 / 13.9 | 1.16 / 1.17 |
+| 0.25 | 5.1 / 6.3 | 19 / 22 % | 8.5 / 10.6 | 1.11 / 1.15 |
+
+A part's "sounds" are $`2^{H}`$, $`H`$ the entropy (in bits) of its beats' states (Shannon 1948): the
+number of equally used states that would be as varied (`SongWalk.part_sounds`).
+
+### Intro, outro and fade-out
+
+From a song's beginning, its opening up to its first section boundary
+([labelled structure](inside-one-song.md), at most 32 beats, and at least 4) is an **intro**, played
+once before the form (it does not come back with part A). The end is an **outro**, the journey to an
+[ending](#a-natural-start-and-end) played to its song's end (planned for up to 240 s, and kept only if
+the ending is reached), or else a **fade-out** of the last 8 beats. Each piece carries the fade's
+progress $`u`$ at its start and end (0 before the fade, 1 at the end of the last beat, linear in
+time in between), and its sound is scaled by
+
+```math
+(1 - u)^2 ,
+```
+
+which falls smoothly to silence; playing, WAV export and recipes agree on it.
+
+### Re-rolling a part
+
+Re-rolling a part keeps everything before its first time as it is, walks the part anew (another seed,
+its old beats avoided), keeps the other parts' stretches, and plans every later return (cuts and
+landings) and the outro again. A song walk's recipe is a walk recipe with a `song` entry: the form,
+the parts as played, each part's stretch, and the song it ends with.
+
+On the library ("all" space, groove 25 %, palette 100 %), a song walk is planned in 0.1–1 s without an
+ending (plus the outro's journey with one), and the flexible form gives forms like
+*A B C C B C C B*, with returns about 1.15 times the walk's own jumps.
 
 ---
 

@@ -3,7 +3,7 @@
 All values come from the per-frame analysis of the playing song (`features.frames`), so they are the
 same measures, in the same units, as everywhere else in the program:
 
-- the ten scalar measures, each placed as a *percentile of the selection* (from the per-beat values
+- the scalar measures (`SCALARS`), each placed as a *percentile of the selection* (from the per-beat values
   stored with the space: 50 % = typical), with the real value for the scale;
 - the mel spectrum (64 bands, dB on a fixed absolute scale, so songs compare);
 - the chroma (12 pitch classes, 0–1 per frame);

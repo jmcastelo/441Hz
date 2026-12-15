@@ -2,81 +2,294 @@
 
 # Songs as points
 
-The Map panel shows each song as one point. Three steps: summarise every song, turn the summaries
-chosen by the perspective into one vector per song, and place the vectors.
+The spaces place beats; the Map panel places **songs**, each as one point, so that a whole library
+can be seen at once and songs that are alike lie together. A song is thousands of beats, though,
+and there is no single right way to reduce it to one point: two songs may be alike in tempo and
+loudness and unlike in harmony. The Map therefore works in three steps. First every song is
+**summarised** by a fixed set of statistics (its *profile*). Then a **perspective**, the set of
+aspects the user ticks, selects some of those statistics and turns them into one vector per song,
+standardised and weighted so that each aspect counts fairly. Finally the vectors are **placed**,
+either by a principal component analysis that shows the main ways the songs differ (*Map* layout),
+or directly on chosen statistics (*Axes* layout). Distances between the same vectors give the
+nearest songs and the distance matrix.
 
-**Summaries** (`analysis/profiles.py`). From the song's stored per-beat features, each beat
-weighted by its duration and silent beats left out (the rule of [Silence](analysis.md#silence); a song that
-is all silence keeps every beat):
+Describing songs by statistics of their frames and comparing them is an old idea in music
+information retrieval (Logan & Salomon 2001; Pampalk 2006, who also studies which summaries make
+similarity work), and so is drawing a library as a map on which similar songs lie together (Pampalk
+2001; *Every Noise at Once*, McDonald, maps genres in the same spirit).
 
-- the eleven single-number measures (the eight of dynamics and texture, register, pitch spread and
-  harmonic change: how harmonically busy the song is):
-  10th percentile, median and 90th percentile, in the measure's units (the median is the song's
-  typical value, the percentiles its range);
-- spectral shape: the mean of the 64 mel bands, each beat's average level removed (as in the
-  spaces);
-- timbre: mean and spread of MFCC 1–19;
-- key: the mean chroma, normalised to sum 1 (12 pitch-class shares);
-- harmony: the same shares rotated so the strongest comes first (key-free), and **tonal clarity**,
-  the length of the chroma's mean direction on the circle of fifths (0 for all twelve equally, 1
-  for a single pitch class or a few close fifths apart; as the Meters key wheel);
-- fifths: the song's mean position on the circle of fifths (the Tonnetz's first two numbers, over
-  the beats with notes);
-- pitch: the share of the notes in each octave (C1–B1 … C7–B7), over the beats with notes;
-- bass: the share of the notes below C3 (how much bass), and how the bass shares out among the
-  12 pitch classes;
-- tempo (BPM) and duration.
+## Summaries
 
-That is 184 numbers a song, about 2 ms to compute; they are computed when first needed and kept
-(see [Storage](storage-and-cost.md#storage-and-caching)).
+`analysis/profiles.py`.
 
-**Perspective** (`analysis/songmap.py`). The ticked items select columns: a measure brings its
-statistics, *key* the 12 shares, *circle of fifths* its two columns (standardised with one
-spread for both, so the circle stays round), *tempo* one column, *sound states* the share of the song's time in
-each state of the current space. Then:
+A song's **summary** is computed from its stored per-beat features. Each beat is weighted by its
+duration $`\tau_i`$, so a song's statistics describe its time rather than its count of beats, and
+silent beats are left out (the rule of [Silence](analysis.md#silence), with the default threshold;
+a song that is all silence keeps every beat). With $`S`$ the song's audible beats and
+$`W = \sum_{i \in S} \tau_i`$, a mean is
 
-1. a missing value (a song without a year, a failed tempo) takes the column's median;
-2. every column is standardised across the selection's songs (mean 0, spread 1) and capped at ±4
-   spreads, so one odd song cannot take an axis alone;
-3. columns are weighted by **block**, as in the spaces: every block present gets the same total
-   variance. The eight single measures of dynamics and texture and tempo form one block,
-   *dynamics*; register and pitch spread form *register*; every other item is a block of its own.
-   So the 64 spectrum bands weigh as much as loudness, brightness, noisiness, rhythmic activity,
-   their variations and tempo together;
-4. sound states: the square root of each share (so that Euclidean distance becomes the Hellinger
-   distance between the two songs' state distributions, close to the Jensen–Shannon comparison of
-   *Similar songs*), centred but not standardised, then weighted as a block.
+```math
+\langle v \rangle = \frac{1}{W} \sum_{i \in S} \tau_i \, v_i ,
+```
 
-**Placing.** *Map* layout: PCA of those vectors (by singular value decomposition), three axes, the
-sign of each fixed so its strongest column increases along it. Each axis's percentage is its share
-of the total variance, and the status line gives the share of the shown axes together. For every
-column the **correlation** with each axis is computed: the arrows of the biplot are those
-correlations (an arrow of length 1 means the axes shown carry that column fully). The longest
-arrows are drawn (up to ten in 2D, six in 3D, none shorter than 0.3), one per measure (its
-percentiles usually point the same way), spectrum region, timbre coefficient or the timbre spreads
-together, leaving out any whose tip nearly coincides with a longer one's. An axis is named after
-the columns most correlated with it, in words for each end: a measure's name with *high/low*, a spectrum band's
-region (*deep bass* below 80 Hz, *bass*, *low mids*, *mids*, *upper mids*, *highs* above 6 kHz),
-a key-free harmony share as the interval above the strongest pitch class (*fifth*, *minor third*…),
-a timbre spread as *changing/steady timbre*.
+and a **weighted quantile** $`Q(q)`$ is read from the sorted values $`v_{(1)} \le \dots \le v_{(N)}`$, placing each value at the middle of its share of the total weight and interpolating
+linearly between these points:
 
-*Axes* layout: the chosen statistics directly, in their units; no PCA.
+```math
+c_j = \frac{1}{W}\Bigl(\sum_{l \le j} \tau_{(l)} - \tfrac12 \tau_{(j)}\Bigr),
+\qquad
+Q(q) = \text{the linear interpolation of the points } (c_j, v_{(j)}) \text{ at } q .
+```
 
-**Nearest songs**: Euclidean distance between the full vectors (all ticked items, not only the axes
-shown).
+The summary holds, for each aspect of the sound:
 
-**Groups.** Artist, album and decade (from the year tag) are read from the tags; genre tags are
-split at `;`, `/` and `,` and compared ignoring case, so a song can be in several genres.
-*Selection* groups are your other selections (not *All music*). Songs without the tag form a group
-of their own, listed last. A group's **outline** is the convex hull of its songs (`scipy.spatial`,
-Qhull): in 2D a polygon (a segment for two songs or songs in a line); in 3D a surface, drawn with
-the edges between faces that do not lie in one plane. Groups with exactly the same songs share one
-outline.
+| Item | Statistics | Columns |
+|---|---|---|
+| The fourteen scalar measures (the eight of dynamics and texture, register, pitch spread, harmonic change, and percussive loudness, share and activity) | 10th percentile, median and 90th percentile, in the measure's units | 14 × 3 = 42 |
+| Spectral shape | the mean of each of the 64 mel bands, each beat's average level removed (as in the spaces) | 64 |
+| Timbre | mean and spread of MFCC 1–19 | 2 × 19 = 38 |
+| Key | the mean chroma, normalised to sum 1 (12 pitch-class shares) | 12 |
+| Harmony | the same shares rotated so the strongest comes first (key-free), and tonal clarity | 12 + 1 |
+| Fifths | the song's mean position on the circle of fifths | 2 |
+| Pitch | the share of the notes in each octave (C1–B1 … C7–B7) | 7 |
+| Bass | the share of the notes below C3 (how much bass), and how the bass shares out among the 12 pitch classes | 1 + 12 |
+| Tempo, duration | BPM, and seconds | 1 + 1 |
 
-**Distance matrix**: the distances between all songs in the perspective, ordered by hierarchical
-clustering (average linkage, with the optimal leaf order, which puts neighbouring leaves as close as
-possible), so groups of similar songs show as bright square blocks on the diagonal. It is limited to
-1 500 songs (2 million cells, and the ordering grows with the cube of the number of songs).
+That is **193** numbers a song, about 2 ms to compute; they are computed when first needed and kept
+(see [Storage](storage-and-cost.md#storage-and-caching)), and recomputed when a song's features
+change.
+
+Some of these deserve a word of explanation.
+
+- For a scalar measure, the **median** is the song's typical value and the 10th and 90th
+  percentiles its range: a song that is mostly quiet with a few loud bursts and one that is
+  evenly moderate may share their mean, but not these three numbers. The **spread** of an MFCC is
+  its weighted standard deviation, $`\sqrt{\langle v^2 \rangle - \langle v \rangle^2}`$, which says
+  how much the timbre changes during the song.
+- The **key** shares depend on the key a song is in; the **harmony** shares do not: rotated so that
+  the strongest pitch class comes first, the second share is that of the pitch class a minor second
+  above it, and so on, which describes the *kind* of harmony (how much of a fifth, of a minor third)
+  whatever the key.
+- **Tonal clarity** is the length of the mean direction of the chroma on the circle of fifths, as in
+  the Meters key wheel ([Inside one song](inside-one-song.md)): with the mean shares $`c`$ placed on
+  the circle, pitch class $`7m \bmod 12`$ at angle $`2\pi m / 12`$,
+  $`\bigl| \sum_m c_{7m \bmod 12} \, e^{2\pi i m/12} \bigr| / \sum_m c_m`$. It is 0 for all twelve
+  equally, and 1 for a single pitch class; a few pitch classes close together on the circle (a
+  few fifths apart, as in a scale) give a high value.
+- **Fifths** is the song's mean position on the circle of fifths, the first two numbers of the
+  Tonnetz (see [Measures](analysis.md#measures)), averaged over the beats with notes. Its two
+  columns point towards C (against F♯) and towards A (against E♭), and the angle orders songs by key
+  around the circle.
+- **Pitch** and **bass** are averaged over the beats with notes. The bass shares are the bass's
+  pitch classes as shares of *all* the notes, so their sum is how much bass there is; divided by
+  that sum, they say on which pitch classes the bass plays.
+
+A statistic that cannot be computed is missing: the pitch, bass and fifths of a song without notes,
+the tempo of a song whose tempo was not found.
+
+## Perspective
+
+`analysis/songmap.py`.
+
+The ticked items of the perspective select columns: a scalar measure brings its three statistics,
+*spectral shape* its 64, *key* the 12 shares, *harmony* the 12 key-free shares and tonal clarity,
+*circle of fifths* its two columns, *tempo* one column, and *sound states* the share of the song's
+time in each state of the current space (its [state histogram](across-songs.md#across-songs)). The
+groove and percussive timbre, vector measures of the spaces, have no summary statistics, so they add
+nothing here. Raw statistics cannot be put together as they are: they come in different units (dB,
+Hz, BPM, shares), and some aspects have many columns and others one. The selected columns of a
+matrix $`X`$, one row per song of the selection, are therefore prepared in four steps.
+
+### Missing values, standardising and capping
+
+**Step 1.** A **missing value** (a song without notes, a failed tempo) takes the median of its
+column over the selection's songs, a neutral value that puts the song in the middle of that column.
+
+**Step 2.** Every column $`j`$ is **standardised** across the selection's songs, to mean 0 and
+spread 1, and **capped** at ±4 spreads:
+
+```math
+x'_{sj} = \operatorname{clip}\Bigl( \frac{x_{sj} - m_j}{\sigma_j},\; -4,\; 4 \Bigr),
+```
+
+where $`m_j`$ and $`\sigma_j`$ are the column's mean and standard deviation over the songs $`s`$ (a
+column that is the same for every song is set to 0). Standardising puts all units on one footing.
+The cap is there because a PCA, the next step, follows variance: one odd song, ten spreads away on a
+single statistic (a forty-minute recording, a track of noise), would otherwise take a whole axis to
+itself. The two **circle of fifths** columns are standardised with *one* spread for both,
+$`\sigma = \sqrt{(\sigma_x^2 + \sigma_y^2)/2}`$, so that the circle stays round and the angle keeps
+its meaning.
+
+### Block weights
+
+**Step 3.** Columns are **weighted by block**, as in the [spaces](spaces.md#spaces), so that every
+block present gets the same total variance (in the spirit of multiple factor analysis: Escofier &
+Pagès 1994; Abdi, Williams & Valentin 2013). Each block $`B`$ is divided by the square root of its
+total variance after the previous steps,
+
+```math
+\tilde{\mathbf{x}}_{B} = \frac{\mathbf{x}'_{B}}{\sqrt{\sum_{j \in B} \operatorname{Var}(x'_j)}},
+\qquad \text{so that} \qquad \sum_{j \in B} \operatorname{Var}(\tilde x_j) = 1 .
+```
+
+For a block of $`n`$ standardised columns this is the spaces' weight $`1/\sqrt{n}`$; dividing by
+the actual variance also accounts for the cap and for the state shares, which are not standardised.
+The blocks are those of the spaces, with tempo added to the first:
+
+| Block | Items |
+|---|---|
+| dynamics | the eight scalar measures of dynamics and texture, and tempo |
+| register | register and pitch spread |
+| harmony | harmony (key-free shares and tonal clarity) and harmonic change |
+| percussion | percussive loudness, share and activity |
+| one block each | spectral shape, timbre, key, circle of fifths, pitch, bass, sound states |
+
+So the 64 spectrum bands weigh as much as loudness, brightness, noisiness, rhythmic activity, their
+variations and tempo together, and as much as the two circle-of-fifths columns. Without the
+weights, a perspective with the spectrum would be a map of the spectrum, just by its number of
+columns.
+
+### Sound states and the Hellinger distance
+
+**Step 4.** The **sound states** block is treated differently. Its columns are the shares
+$`h_s(k)`$ of each song's time in each state, a probability distribution per song. Instead of
+steps 1 and 2, they are **square-rooted** and centred (not standardised); they are then weighted as
+a block as in step 3.
+
+The square root makes Euclidean distance meaningful for distributions: for two songs with state
+shares $`p`$ and $`q`$,
+
+```math
+\Bigl\lVert \sqrt{p} - \sqrt{q} \Bigr\rVert = \sqrt{\sum_k \bigl(\sqrt{p_k} - \sqrt{q_k}\bigr)^2} = \sqrt 2 \, H(p, q),
+```
+
+where $`H`$ is the **Hellinger distance** (Hellinger 1909; see also
+[context spaces](sound-states.md#context-spaces)), bounded between 0 and 1. Like the Jensen–Shannon
+distance of *Similar songs* ([Across songs](across-songs.md#across-songs)) it compares the two
+distributions as wholes, gives weight to small shares, and reaches its maximum for songs with no
+state in common, so the Map's distances in this block are close to that comparison. Standardising the shares would
+undo this, blowing up rarely used states to the same spread as the common ones, which is why they
+are only centred.
+
+## Placing
+
+### The Map layout: PCA
+
+The *Map* layout places the songs by a **principal component analysis** (Pearson 1901; Hotelling
+1933; Jolliffe 2002) of the perspective vectors. With $`\tilde X`$ the $`n \times p`$ matrix of the
+vectors (one row per song), centred column by column, the singular value decomposition
+
+```math
+\tilde X = U \Sigma V^{\top},
+\qquad \Sigma = \operatorname{diag}(s_1 \ge s_2 \ge \dots),
+```
+
+gives the **axes**, the columns of $`V`$: orthogonal directions in the space of statistics, in
+order of decreasing variance of the songs along them. Song $`i`$ is placed at its first three
+coordinates $`y_{ik} = U_{ik} s_k`$ ($`k = 1, 2, 3`$), its projection on the first three axes. Each
+axis's percentage is its share of the total variance,
+
+```math
+e_k = \frac{s_k^2}{\sum_l s_l^2},
+```
+
+and the status line gives the share of the shown axes together ($`e_1 + e_2`$ in 2D, $`e_1 + e_2 + e_3`$ in 3D): how much of the way the songs differ (in this perspective) the map can show. A PCA
+axis has no inherent sign, so the sign of each is fixed so that its most correlated column (below)
+increases along it. With fewer than four songs, or fewer than three columns, the axes that cannot
+be computed are zero.
+
+### Correlations and the biplot arrows
+
+To read the map, every column $`j`$ is correlated with every axis $`k`$ over the songs:
+
+```math
+r_{jk} = \frac{\frac1n \sum_i \tilde x_{ij} \, y_{ik}}{\operatorname{sd}(\tilde x_j) \, \operatorname{sd}(y_k)},
+```
+
+(both centred). The arrows of the **biplot** (Gabriel 1971) are those correlations: column $`j`$ is
+drawn as an arrow from the centre to $`(r_{j1}, r_{j2})`$ in 2D, $`(r_{j1}, r_{j2}, r_{j3})`$ in 3D.
+Because the axes are uncorrelated with each other, the squared length of the arrow,
+$`r_{j1}^2 + r_{j2}^2`$, is the share of that column's variance carried by the axes shown (the
+$`R^2`$ of predicting the column from them); an arrow of length 1 means the axes shown carry that
+column fully, a short arrow that the column varies along directions the map does not show. Songs
+lying in the direction of an arrow tend to have high values of that statistic.
+
+Not every arrow is drawn: the longest are, up to ten in 2D and six in 3D, none shorter than 0.3.
+They are chosen one per **group**, so that one measure does not fill the map with near-identical
+arrows: a scalar measure (its three percentiles usually point the same way), a spectrum region, a
+timbre coefficient, or the timbre spreads together, each give one arrow; and an arrow is left out if
+its tip lies within 0.07 (in correlation units) of a longer one's.
+
+### Axis names
+
+An axis is named after the columns most correlated with it, in words for each end ("1st (41 %):
+louder, brighter ↔ quieter, darker"). The columns are taken in order of $`|r_{jk}|`$, as long as it
+is at least 0.4, and each gives a word for the end it points to and its opposite for the other, up
+to two distinct words for each end ("mixed" when no column reaches 0.4). The words are a measure's
+name with *high/low* (*louder*, *brighter*, *faster*…), a spectrum band's region (*deep bass* below
+80 Hz, *bass*, *low mids*, *mids*, *upper mids*, *highs* above 6 kHz), a key-free harmony share as
+the interval above the strongest pitch class (*fifth*, *minor third*…), a timbre spread as
+*changing/steady timbre*.
+
+On a spike of 45 songs from four albums (19 629 beats; with an earlier, shorter summary), how well
+albums separated in the perspective (mean distance to the album's centre ÷ mean distance between
+album centres; lower is better) was 0.35 for dynamics, 0.40 for all measures, 0.55 for timbre, 0.84
+for the spectrum and 1.84 for key-free harmony (no separation: these albums do not differ in kind
+of harmony); the Axes layout of brightness against loudness alone gave 0.31. The Map layout showed
+39–74 % of the variance in 2D and 51–83 % in 3D, lowest for harmony and all measures, which is why
+the coverage is shown and 3D is offered.
+
+## Axes layout
+
+The *Axes* layout places the songs on chosen statistics directly, in their units, with no PCA: any
+scalar measure's median, 10th or 90th percentile, tonal clarity, the strongest pitch class's share,
+tempo, duration, or the year from the tags. It answers a precise question (are the faster songs
+also the louder ones?) where the Map layout shows the main ways the songs differ.
+
+## Nearest songs
+
+The **nearest songs** to a song are those at the smallest Euclidean distance between the full
+perspective vectors $`\tilde{\mathbf{x}}`$, with all ticked items and not only the axes shown:
+the map is a projection that may put far-apart songs side by side, the distance is not.
+
+## Groups
+
+Artist, album and decade (from the year tag) are read from the tags; genre tags are split at `;`,
+`/` and `,` and compared ignoring case, so a song can be in several genres. *Selection* groups are
+your other selections (not *All music*). Songs without the tag form a group of their own, listed
+last. A group's **outline** is the convex hull of its songs (`scipy.spatial`, Qhull), the smallest
+convex shape that contains them all: in 2D a polygon (a segment for two songs or songs in a line);
+in 3D a surface, drawn with the edges between faces that do not lie in one plane. Groups with
+exactly the same songs share one outline. A hull follows the extreme songs, so one atypical song can
+stretch its group's outline a long way.
+
+## Distance matrix
+
+The **distance matrix** shows the distances between all songs in the perspective, $`d_{ab} = \lVert \tilde{\mathbf{x}}_a - \tilde{\mathbf{x}}_b \rVert`$, as an image. In an arbitrary order it
+would be noise; the songs are therefore **ordered** so that groups of similar songs are adjacent and
+show as bright square blocks on the diagonal.
+
+The order comes from **hierarchical clustering** with **average linkage** (UPGMA; Sokal &
+Michener 1958). Starting with every song as its own cluster, the two closest clusters are merged
+repeatedly, the distance between two clusters $`A`$ and $`B`$ being the mean distance between their
+members,
+
+```math
+d(A, B) = \frac{1}{|A|\,|B|} \sum_{a \in A} \sum_{b \in B} d_{ab},
+```
+
+until one cluster remains: a binary tree whose leaves are the songs. Any order of the leaves in which
+each cluster's songs are contiguous is consistent with the tree, and there are $`2^{n-1}`$ of them
+(each merge can put either side first). The **optimal leaf ordering** (Bar-Joseph, Gifford &
+Jaakkola 2001) chooses, among those, the one that puts neighbouring leaves as close as possible,
+minimising
+
+```math
+\sum_{l=1}^{n-1} d_{o_l \, o_{l+1}}
+```
+
+over the orders $`o_1, \dots, o_n`$ allowed by the tree. The matrix is limited to 1 500 songs (2
+million cells, and the ordering grows with the cube of the number of songs).
 
 ---
 

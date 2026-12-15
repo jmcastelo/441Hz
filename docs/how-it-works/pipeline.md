@@ -2,8 +2,23 @@
 
 # The pipeline at a glance
 
-From an audio file to what the program shows: each box is explained on the pages of
-[How it works](index.md).
+The diagram follows a song from its audio file to what the program shows. Read it from the top.
+The file is decoded and cut into **frames**, short overlapping slices of a few hundredths of a
+second, each described by its spectrum; in parallel, a variable-Q transform estimates the notes
+sounding, and a harmonic–percussive separation isolates the drums and other hits. The frames are
+then grouped into **segments**, one per beat, and each segment receives its **measures**: its
+spectral shape, harmony, pitch, bass, timbre, dynamics, register and percussion. Segments too quiet
+to be heard are marked as silence and left out of fitting and searching.
+
+The measures of every song in a selection feed a **space**, a weighted principal component
+analysis that gives every segment a few coordinates; it is the common ground of almost everything
+that follows: sound states, 3D layouts, similarity and alignment, the shadow voice, walks and the
+labelled structure of a song (which in turn gives song walks their form). The measures also feed
+**song summaries**, one vector of statistics per song, from which the Map places whole songs.
+
+Each box is explained on the pages of [How it works](index.md): the left half of the diagram in
+[Analysis](analysis.md), the space in [Spaces, axes and layouts](spaces.md), and each reader of the
+coordinates on its own page.
 
 ```mermaid
 flowchart TB

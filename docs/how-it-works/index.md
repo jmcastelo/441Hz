@@ -1,8 +1,34 @@
 # How it works
 
-What 441Hz computes, step by step, with the parameters it uses. The
-[user guide](../user-guide/index.md) explains how to use the results; this page explains where they come
-from. File names point to the code (under `src/hz441/`).
+These pages describe what 441Hz computes, step by step, and why. The
+[user guide](../user-guide/index.md) explains how to use the program; these pages explain where its
+results come from: how a song is turned into numbers, how those numbers are condensed into a space
+shared by the whole library, and how the views, searches, the shadow voice and the walks read that
+space. Each step is motivated first (what problem it solves), then described with the parameters it
+uses, the formulas behind it and, where they exist, the measurements on a real library that led to
+the choices made. The methods come from the music information retrieval and machine learning
+literature; the papers are named in the text and listed, by topic, in the
+[references](../references.md). File names in `code` point to the source (under `src/hz441/`).
+
+The pages follow the order of the computation: start with [the pipeline at a glance](pipeline.md)
+for the overall picture, then [analysis](analysis.md) (from audio to per-beat measures) and
+[spaces](spaces.md) (from measures to coordinates). The later pages each build on those two and
+can be read in any order.
+
+## Notation
+
+A few conventions are shared by all the pages.
+
+- A **frame** is a short slice of audio (2 048 samples, hopped every 512, about 23 ms at
+  22 050 Hz), the unit of the spectral analysis. A **segment** is the stretch between two
+  consecutive beats, the unit of everything else: most pages simply say *beat*.
+- Segment $`i`$ of the library has duration $`\tau_i`$ and, in a given space, coordinates
+  $`\mathbf{x}_i \in \mathbb{R}^d`$ (its $`d`$ components, 16 by default).
+- $`K`$ is the number of sound states, and $`z_i \in \{0, \dots, K-1\}`$ the state of segment $`i`$
+  ($`-1`$ for silence).
+- $`\lVert \cdot \rVert`$ is the Euclidean norm; "distance" means Euclidean distance in a space's full
+  coordinates unless said otherwise.
+- Decibels are $`20 \log_{10}`$ of an amplitude (or $`10 \log_{10}`$ of a power).
 
 ## Contents
 
@@ -11,24 +37,143 @@ from. File names point to the code (under `src/hz441/`).
   - [Decoding](analysis.md#decoding)
   - [Frames](analysis.md#frames)
     - [The STFT, mel bands and the cepstrum](analysis.md#the-stft-mel-bands-and-the-cepstrum)
+    - [Loudness, brightness, noisiness and onsets](analysis.md#loudness-brightness-noisiness-and-onsets)
+    - [Pitch across octaves](analysis.md#pitch-across-octaves)
   - [Segments](analysis.md#segments)
   - [Features](analysis.md#features)
+    - [The percussive part and the groove](analysis.md#the-percussive-part-and-the-groove)
+    - [Running the analysis](analysis.md#running-the-analysis)
   - [Measures](analysis.md#measures)
+    - [The transforms in formulas](analysis.md#the-transforms-in-formulas)
+    - [Weighting the measures: blocks](analysis.md#weighting-the-measures-blocks)
+    - [The Tonnetz and harmonic change](analysis.md#the-tonnetz-and-harmonic-change)
   - [Silence](analysis.md#silence)
 - [Spaces, axes and layouts](spaces.md)
   - [Spaces](spaces.md#spaces)
+    - [Columns and standardisation](spaces.md#columns-and-standardisation)
+    - [Block weights](spaces.md#block-weights)
+    - [Principal components](spaces.md#principal-components)
+    - [Fitting on a sample, incrementally](spaces.md#fitting-on-a-sample-incrementally)
+    - [Standard spaces](spaces.md#standard-spaces)
+    - [Selections](spaces.md#selections)
   - [Reading the components](spaces.md#reading-the-components)
   - [Display axes](spaces.md#display-axes)
+    - [Trajectories, speed and similar sounds](spaces.md#trajectories-speed-and-similar-sounds)
   - [3D layouts](spaces.md#3d-layouts)
+    - [One sample, and a PCA start](spaces.md#one-sample-and-a-pca-start)
+    - [UMAP](spaces.md#umap)
+    - [densMAP](spaces.md#densmap)
+    - [PaCMAP](spaces.md#pacmap)
+    - [t-SNE](spaces.md#t-sne)
+    - [Placing the other segments](spaces.md#placing-the-other-segments)
+    - [How faithful a layout is](spaces.md#how-faithful-a-layout-is)
 - [Sound states](sound-states.md)
+  - [Three ways to form the states](sound-states.md#three-ways-to-form-the-states)
+    - [k-means](sound-states.md#k-means)
+    - [Gaussian mixture](sound-states.md#gaussian-mixture)
+    - [Sticky hidden Markov model](sound-states.md#sticky-hidden-markov-model)
   - [Context spaces](sound-states.md#context-spaces)
 - [Inside one song](inside-one-song.md)
+  - [Self-similarity](inside-one-song.md#self-similarity)
+  - [Novelty](inside-one-song.md#novelty)
+  - [Sections](inside-one-song.md#sections)
+  - [Labelled structure](inside-one-song.md#labelled-structure)
+    - [The recurrence matrix](inside-one-song.md#the-recurrence-matrix)
+    - [Sharpening along diagonals](inside-one-song.md#sharpening-along-diagonals)
+    - [Joining with the sequence links](inside-one-song.md#joining-with-the-sequence-links)
+    - [Spectral clustering](inside-one-song.md#spectral-clustering)
+    - [From labels to parts](inside-one-song.md#from-labels-to-parts)
+    - [On the library](inside-one-song.md#on-the-library)
+  - [Per-frame values](inside-one-song.md#per-frame-values)
+  - [Excerpts](inside-one-song.md#excerpts)
+  - [Timelines of several songs](inside-one-song.md#timelines-of-several-songs)
+  - [A walk's timeline](inside-one-song.md#a-walks-timeline)
+  - [Time as an axis](inside-one-song.md#time-as-an-axis)
+  - [Meters](inside-one-song.md#meters)
+    - [Reading the instant](inside-one-song.md#reading-the-instant)
+    - [Scaling](inside-one-song.md#scaling)
+    - [Meter motion](inside-one-song.md#meter-motion)
 - [Across songs and state statistics](across-songs.md)
   - [Across songs](across-songs.md#across-songs)
+    - [Similar passages](across-songs.md#similar-passages)
+    - [Compare two songs](across-songs.md#compare-two-songs)
+    - [Similar songs](across-songs.md#similar-songs)
+    - [Listening side by side](across-songs.md#listening-side-by-side)
   - [State statistics](across-songs.md#state-statistics)
+    - [Share](across-songs.md#share)
+    - [Profile](across-songs.md#profile)
+    - [Stays and moves on to](across-songs.md#stays-and-moves-on-to)
+    - [Name](across-songs.md#name)
+    - [State map positions](across-songs.md#state-map-positions)
+    - [Hearing a state](across-songs.md#hearing-a-state)
 - [Songs as points](songs-as-points.md)
+  - [Summaries](songs-as-points.md#summaries)
+  - [Perspective](songs-as-points.md#perspective)
+    - [Missing values, standardising and capping](songs-as-points.md#missing-values-standardising-and-capping)
+    - [Block weights](songs-as-points.md#block-weights)
+    - [Sound states and the Hellinger distance](songs-as-points.md#sound-states-and-the-hellinger-distance)
+  - [Placing](songs-as-points.md#placing)
+    - [The Map layout: PCA](songs-as-points.md#the-map-layout-pca)
+    - [Correlations and the biplot arrows](songs-as-points.md#correlations-and-the-biplot-arrows)
+    - [Axis names](songs-as-points.md#axis-names)
+  - [Axes layout](songs-as-points.md#axes-layout)
+  - [Nearest songs](songs-as-points.md#nearest-songs)
+  - [Groups](songs-as-points.md#groups)
+  - [Distance matrix](songs-as-points.md#distance-matrix)
 - [The shadow voice](shadow-voice.md)
+  - [Aligned passages](shadow-voice.md#aligned-passages)
+  - [Window search](shadow-voice.md#window-search)
+    - [Window descriptors](shadow-voice.md#window-descriptors)
+    - [The tables and the search](shadow-voice.md#the-tables-and-the-search)
+    - [Exact scores](shadow-voice.md#exact-scores)
+  - [Blocks](shadow-voice.md#blocks)
+  - [Scoring a candidate](shadow-voice.md#scoring-a-candidate)
+    - [Closeness and junction](shadow-voice.md#closeness-and-junction)
+    - [No repeats](shadow-voice.md#no-repeats)
+    - [Variety](shadow-voice.md#variety)
+  - [Fitting a passage into its block](shadow-voice.md#fitting-a-passage-into-its-block)
+  - [Loudness](shadow-voice.md#loudness)
+  - [Sound](shadow-voice.md#sound)
+    - [Crossfades](shadow-voice.md#crossfades)
+    - [The live voice](shadow-voice.md#the-live-voice)
+    - [Balance](shadow-voice.md#balance)
+    - [Export](shadow-voice.md#export)
+  - [Presets](shadow-voice.md#presets)
 - [Walks](walks.md)
+  - [Judging a jump](walks.md#judging-a-jump)
+  - [Pieces](walks.md#pieces)
+    - [The threshold](walks.md#the-threshold)
+    - [Variety](walks.md#variety)
+    - [Presets](walks.md#presets)
+  - [Guard rails](walks.md#guard-rails)
+  - [Sound](walks.md#sound)
+  - [Endless walks](walks.md#endless-walks)
+  - [Keeping a walk](walks.md#keeping-a-walk)
+  - [The groove](walks.md#the-groove)
+  - [Steering](walks.md#steering)
+    - [Momentum](walks.md#momentum)
+    - [Anchor and tether](walks.md#anchor-and-tether)
+    - [Palette](walks.md#palette)
+  - [The map of joins](walks.md#the-map-of-joins)
+  - [Journeys](walks.md#journeys)
+  - [A natural start and end](walks.md#a-natural-start-and-end)
+  - [Song walks](walks.md#song-walks)
+    - [Forms](walks.md#forms)
+    - [Parts and returns](walks.md#parts-and-returns)
+    - [Flexible slots](walks.md#flexible-slots)
+    - [Tempo per part](walks.md#tempo-per-part)
+    - [Sharing sounds](walks.md#sharing-sounds)
+    - [Intro, outro and fade-out](walks.md#intro-outro-and-fade-out)
+    - [Re-rolling a part](walks.md#re-rolling-a-part)
 - [Storage, caching and cost](storage-and-cost.md)
   - [Storage and caching](storage-and-cost.md#storage-and-caching)
+    - [The catalog](storage-and-cost.md#the-catalog)
+    - [Features](storage-and-cost.md#features)
+    - [Spaces](storage-and-cost.md#spaces)
+    - [Song summaries](storage-and-cost.md#song-summaries)
+    - [Walks and the shadow](storage-and-cost.md#walks-and-the-shadow)
   - [Cost](storage-and-cost.md#cost)
+    - [Analysis and spaces](storage-and-cost.md#analysis-and-spaces)
+    - [The shadow voice](storage-and-cost.md#the-shadow-voice)
+    - [Walks](storage-and-cost.md#walks)
+    - [Song summaries](storage-and-cost.md#song-summaries-1)

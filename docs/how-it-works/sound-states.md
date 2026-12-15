@@ -2,60 +2,260 @@
 
 # Sound states
 
-`embedding/model.py`. The non-silent segments are grouped into a vocabulary of **K states**
-(default 64), using all the space's components. States are numbered by population (state 0 is the most
-common sound). Three models (k-means unless chosen otherwise):
+A space places every beat of the library at a point among many dimensions (16 components by
+default). That is precise, but hard to talk about: no two beats are ever at exactly the same
+point, so "this song keeps coming back to the same sound" cannot be said directly. **Sound states**
+make the space discrete. The library's beats are grouped into a vocabulary of *K* typical sounds
+(64 by default), and every beat is labelled with the state it belongs to. A song then becomes a
+sequence of labels, such as 3 3 3 17 17 3 …, which can be counted, compared and drawn as a timeline.
+Two songs made of the same states sound alike in the sense of the space, even if their beats
+never meet exactly.
 
-Standard spaces fitted automatically (when first created) cap K by the selection's size: at most one state per 50
-non-silent segments, at least 8 (`n_states_used` in the space's description). A few songs thus
-get a vocabulary they can fill, instead of 64 states for 1,500 beats.
+The grouping is done in `embedding/model.py` (`fit_states`). It uses all the space's components,
+not only the three shown in a 3D view, and it leaves out the silent segments (see
+[Silence](analysis.md#silence)), which get no state (−1). Once fitted, the states are renumbered
+by how many beats they hold, so state 0 is the most common sound of the selection, state 1 the next,
+and so on. The numbers carry no other meaning: state 5 is not "between" states 4 and 6.
 
-**k-means** (mini-batch). Each state is a centre; each segment belongs to the nearest one. Fast,
-but beat-to-beat noise makes timelines flicker between neighbouring states.
+**How many states.** 64 states suit a large library. A small selection, though, cannot fill such a
+vocabulary: with 1 500 beats, 64 states would leave many of them with a handful of beats each, and
+the labels would say more about chance than about the music. Standard spaces fitted
+automatically, when a selection is first prepared, therefore cap *K* by the selection's size: at
+most one state per 50 non-silent segments, and at least 8. The number actually used is recorded
+as `n_states_used` in the space's description. Spaces fitted by hand use the number set in the
+Fit dialog.
 
-**Gaussian mixture.** Each state is a Gaussian with its own full covariance (an ellipsoid of any
-shape and orientation), fitted by expectation–maximisation on a sample of up to 200 000 segments.
-Each segment gets the most probable state and that probability, the **confidence**.
-**Suggest…** fits mixtures of 8 to 128 states on 30 000 segments and proposes the size with the
-lowest BIC (Bayesian information criterion: fit quality penalised by the number of parameters),
-on the space as the dialog sets it: the saved one if it matches, else one built for the purpose
-(`Project.preview_space`: the fit's model and coordinates, nothing saved).
+## Three ways to form the states
 
-**Sticky hidden Markov model.** Music stays in a sound for a while, so the state of a beat depends
-on its neighbours. The model:
+The Fit dialog offers three models. They differ in what a state is and in whether a beat's
+neighbours in time have a say in its label. k-means is used unless another is chosen.
 
-- *emissions*: the Gaussian mixture above (how well each state explains each segment);
-- *transitions*: from one beat to the next, stay in the same state with probability
-  **p_stay** (default 0.9), else move to any other state with probability (1 − p_stay)/(K − 1).
+### k-means
 
-The most probable state sequence is found with the **Viterbi** algorithm, separately for every run
-of consecutive non-silent segments, and the **confidence** of each segment is the posterior
-probability of its state from the **forward–backward** algorithm. Because all "move" transitions
-are equal, each step costs O(K) instead of O(K²) (`embedding/_sticky.py`, compiled with numba).
-On the development library it cut state changes about threefold compared with k-means. Raising
-p_stay gives longer, steadier states.
+The simplest model: each state is a **centre**, a point in the space, and each beat belongs to the
+nearest centre. Write $`\mathbf{x}_i \in \mathbb{R}^d`$ for the coordinates of beat $`i`$ (its
+$`d`$ components), $`\boldsymbol{\mu}_1, \dots, \boldsymbol{\mu}_K`$ for the centres and $`z_i`$
+for the state of beat $`i`$. k-means (Lloyd 1982) places the centres so as to make the beats as
+close as possible to their own centre, minimising the within-state sum of squared distances
 
-Transition probabilities between different states are then counted from the decoded timelines.
+```math
+J = \sum_{i} \lVert \mathbf{x}_i - \boldsymbol{\mu}_{z_i} \rVert^2,
+\qquad z_i = \arg\min_k \lVert \mathbf{x}_i - \boldsymbol{\mu}_k \rVert .
+```
+
+The classic algorithm alternates two steps until nothing changes: assign every beat to its nearest
+centre, then move every centre to the mean of its beats. Each step can only lower $`J`$, so it
+converges, though to a local minimum that depends on the starting centres (chosen by k-means++,
+Arthur & Vassilvitskii 2007). The fit used here is **mini-batch k-means** (scikit-learn's
+`MiniBatchKMeans`; Sculley 2010): instead of passing over every beat at each step, it moves the
+centres using random batches of 4 096 beats, each centre by a step that shrinks as it gathers more
+beats, which makes it fast enough for a million beats. It is started three times, and the best
+result kept.
+
+k-means is fast and its states are easy to read, but it judges every beat on its own. Music
+rarely changes its sound from one beat to the next, yet a beat lying near the border between
+two states may fall on either side of it, so a song's timeline can **flicker** between neighbouring
+states where a listener would hear one continuous passage.
+
+### Gaussian mixture
+
+Here each state is a **Gaussian distribution**: a centre plus a covariance matrix, which describes
+how the state's beats spread around their centre. The covariance is *full*, so a state can be an
+ellipsoid of any shape and orientation: long and thin along one direction, for example, where
+k-means can only form roughly round regions. The mixture is fitted by
+**expectation–maximisation** (EM; Dempster, Laird & Rubin 1977) on a random sample of up to
+200 000 non-silent segments, and then applied to all of them. The model says that a beat's
+coordinates are drawn by first picking a state $`k`$ with probability $`\pi_k`$ (the state's
+weight), then a point from that state's Gaussian:
+
+```math
+p(\mathbf{x}) = \sum_{k=1}^{K} \pi_k \, \mathcal{N}(\mathbf{x} \mid \boldsymbol{\mu}_k, \boldsymbol{\Sigma}_k),
+\qquad
+\mathcal{N}(\mathbf{x} \mid \boldsymbol{\mu}, \boldsymbol{\Sigma}) =
+\frac{\exp\!\left(-\tfrac12 (\mathbf{x}-\boldsymbol{\mu})^{\top} \boldsymbol{\Sigma}^{-1} (\mathbf{x}-\boldsymbol{\mu})\right)}
+{\sqrt{(2\pi)^d \det \boldsymbol{\Sigma}}} .
+```
+
+EM alternates two steps. The *E-step* computes, for every beat, the probability that each state
+produced it (its *responsibility*); the *M-step* re-estimates each state's weight, mean and
+covariance as averages over the beats, weighted by those responsibilities. Each round cannot
+lower the likelihood of the beats, and the fit stops when it no longer improves (or after 200
+rounds). A small constant, 10⁻⁴, is added to the covariances' diagonals so that no state collapses
+onto a few nearly identical beats, which would make its covariance singular.
+
+Because the model is probabilistic, it gives each beat not only its most probable state but also
+**how probable** that state is, by Bayes' rule:
+
+```math
+P(z_i = k \mid \mathbf{x}_i) =
+\frac{\pi_k \, \mathcal{N}(\mathbf{x}_i \mid \boldsymbol{\mu}_k, \boldsymbol{\Sigma}_k)}
+{\sum_{j} \pi_j \, \mathcal{N}(\mathbf{x}_i \mid \boldsymbol{\mu}_j, \boldsymbol{\Sigma}_j)} .
+```
+
+The beat takes the state with the highest probability, and that probability is the beat's
+**confidence**: close to 1 when the beat lies well inside one state, lower when two or more states
+could explain it. The 3D view can colour
+beats by it, and the Meters show it for the playing beat.
+
+**Choosing the number of states (Suggest…).** For the Gaussian mixture the number of states can
+be judged by the **Bayesian information criterion** (BIC; Schwarz 1978). More states always fit the
+beats better, so the fit alone would always ask for more; the BIC weighs the quality of the fit
+(the likelihood of the beats under the mixture) against the number of parameters it needs:
+
+```math
+\mathrm{BIC} = p \ln n - 2 \ln \hat L,
+```
+
+where $`n`$ is the number of beats, $`\hat L`$ the maximised likelihood and $`p`$ the number of
+free parameters. For $`K`$ full-covariance Gaussians in $`d`$ dimensions,
+
+```math
+p = \underbrace{(K - 1)}_{\text{weights}} + \underbrace{K d}_{\text{means}}
+  + \underbrace{K \tfrac{d(d+1)}{2}}_{\text{covariances}},
+```
+
+which for 16 components is 153 parameters a state (1 + 16 + 136), so every added state must explain the beats
+markedly better to be worth it. Lower BIC is better. *Suggest…* fits mixtures of 8 to 128 states on a sample of
+30 000 segments and proposes the size with the lowest BIC. It works on the space as the dialog
+currently sets it: the saved space if the settings match it, otherwise a space computed for the
+purpose and not saved (`Project.preview_space`).
+
+### Sticky hidden Markov model
+
+The third model addresses the flicker directly. A **hidden Markov model** (HMM; Rabiner 1989)
+treats a song as a sequence of hidden states, one per beat, which we do not observe; what we observe
+is each beat's sound. It has two ingredients:
+
+- **Emissions**: how likely each state is to produce a given sound. These are the Gaussians of
+  the mixture above, fitted in the same way.
+- **Transitions**: how likely the song is to move from one state to another between consecutive
+  beats. Here they are fixed rather than learnt, and *sticky* (Fox et al. 2011): a beat stays in
+  the state of the beat before with probability **p_stay** (0.9 by default), and otherwise moves to
+  any of the other *K* − 1 states with equal probability, (1 − p_stay)/(*K* − 1) each.
+
+With these transitions, changing state has a cost: a beat is relabelled only when its sound
+fits another state clearly better, or when several beats in a row do. Isolated ambiguous beats
+keep the label of their surroundings.
+
+In symbols: the run of beats $`1, \dots, T`$ has sounds $`\mathbf{x}_1, \dots, \mathbf{x}_T`$ and
+hidden states $`z_1, \dots, z_T`$. The emission term of beat $`t`$ in state $`k`$ is
+$`e_t(k) = \pi_k \, \mathcal{N}(\mathbf{x}_t \mid \boldsymbol{\mu}_k, \boldsymbol{\Sigma}_k)`$, the transition
+probabilities are
+
+```math
+a_{jk} = P(z_t = k \mid z_{t-1} = j) =
+\begin{cases} p_{\text{stay}} & k = j, \\[2pt] \dfrac{1 - p_{\text{stay}}}{K - 1} & k \ne j, \end{cases}
+```
+
+and the first beat may be in any state, with probability $`1/K`$ each.
+
+Two classic algorithms read the model. The **Viterbi** algorithm (Viterbi 1967) finds the single
+most probable sequence of states for the run. It works forward, keeping for every state $`k`$ the
+log-probability $`\delta_t(k)`$ of the best sequence that ends in $`k`$ at beat $`t`$,
+
+```math
+\delta_1(k) = \ln e_1(k) - \ln K, \qquad
+\delta_t(k) = \ln e_t(k) + \max_j \bigl[\delta_{t-1}(j) + \ln a_{jk}\bigr],
+```
+
+remembers which $`j`$ achieved each maximum, and at the end traces the best sequence back from the
+best final state. The **forward–backward** algorithm computes instead, for every beat, the
+probability of each state given the *whole* run, before and after it. The forward variable
+$`\alpha_t(k)`$ is the probability of the sounds up to $`t`$ with $`z_t = k`$, the backward variable
+$`\beta_t(k)`$ that of the sounds after $`t`$ given $`z_t = k`$:
+
+```math
+\alpha_t(k) = e_t(k) \sum_j \alpha_{t-1}(j)\, a_{jk}, \qquad
+\beta_t(j) = \sum_k a_{jk}\, e_{t+1}(k)\, \beta_{t+1}(k), \qquad
+P(z_t = k \mid \mathbf{x}_{1:T}) = \frac{\alpha_t(k)\,\beta_t(k)}{\sum_j \alpha_t(j)\,\beta_t(j)} .
+```
+
+The posterior probability of the state Viterbi chose is the beat's **confidence**. (Everything is
+computed with logarithms, sums becoming log-sum-exp, so that products of many small probabilities do
+not underflow.) Both are run separately on every run of consecutive non-silent segments within a song, so a
+silence, or the end of a song, breaks the chain.
+
+In general both algorithms cost $`O(K^2)`$ operations per beat, since every state can be reached
+from every other. Because all the "move" transitions are equal here, the inner maximum (or sum)
+splits into staying and moving:
+
+```math
+\max_j \bigl[\delta_{t-1}(j) + \ln a_{jk}\bigr] =
+\max\Bigl( \delta_{t-1}(k) + \ln p_{\text{stay}},\;
+\max_{j \ne k} \delta_{t-1}(j) + \ln \tfrac{1 - p_{\text{stay}}}{K - 1} \Bigr),
+```
+
+and $`\max_{j \ne k}`$ is the overall best unless $`k`$ itself is the best, in which case it is the
+second best. Both are found once per beat. For forward–backward, likewise,
+$`\sum_{j \ne k} \alpha_{t-1}(j)`$ is the total minus $`\alpha_{t-1}(k)`$. Each step then costs $`O(K)`$. The kernels are compiled with numba
+(`embedding/_sticky.py`). On the development library, the sticky model cut the number of state
+changes about threefold compared with k-means. Raising p_stay makes states longer and steadier;
+lowering it brings the model closer to the mixture alone.
+
+Once the songs are decoded, the probabilities of moving between *different* states are counted
+from the timelines (how often state *i* is followed by state *j*), for the views that show which
+states follow which. Note that the model is not trained as a full HMM (there is no Baum–Welch
+re-estimation): the emissions come from the mixture and the transitions are set by p_stay.
 
 ## Context spaces
 
-`embedding/context.py`. A space of the same segments as another space with states (its *source*),
-in the same order, so it mixes with it on the display axes. Each segment is described by **the
-share of each of the source's states among the audible segments within ±w segments of it** in the
-same song (w = 8 by default, 2–32), each weighted by its duration, square-rooted (so Euclidean
-distance is the Hellinger distance between two shares, as for [song summaries](songs-as-points.md)), then reduced
-by a **PCA** to 16 components (fitted on up to 200 000 audible segments). A segment whose window
-holds no audible segment sits at the centre; silent segments keep the source's silence flag, and
-get the context of the audible segments around them.
+A sound state describes one beat. Often, though, what matters is the **passage** a beat belongs
+to: a verse, a solo, a quiet bridge. Two beats can sound alike while belonging to very different
+passages, and a passage is made of many beats that do not all sound alike. A **context space**
+(`embedding/context.py`) describes each beat by its surroundings instead of by its own sound.
 
-A segment's place then says **what passage it is in**, not only how it sounds: paths are smooth
-(the step from one beat to the next is about a sixth of the sound space's), a song wanders from
-region to region, and passages that use the same states meet across songs. Its own states, fitted
-as for any space, are *kinds of passage*. Components are labelled by their strongest states
-("states 12, 40").
+**Construction.** A context space is built from another space that has states, its *source*. For
+each segment, the program looks at the audible segments of the same song within ±*w* segments of
+it (*w* = 8 by default, from 2 to 32), and computes **the share of each of the source's states**
+among them, each segment weighted by its duration. Writing $`W_i`$ for the audible segments of
+the song within ±*w* of segment $`i`$, $`\tau_j`$ for the duration of segment $`j`$ and $`z_j`$ for its
+state in the source, the share of state $`k`$ is
 
-Measured on 96 songs (40 099 segments; "all" space, 64 k-means states), with the 10 nearest
-neighbours of 2 000 segments, leaving out those of the same song within ±16 segments:
+```math
+s_{ik} = \frac{\sum_{j \in W_i} \tau_j \, [z_j = k]}{\sum_{j \in W_i} \tau_j},
+\qquad \sum_k s_{ik} = 1,
+```
+
+where $`[z_j = k]`$ is 1 when segment $`j`$ is in state $`k`$ and 0 otherwise. (The sums over each
+window are computed for a whole song at once from cumulative sums, which is why a context space
+takes under a second.) A beat in the middle of a chorus is thus described by something like "40 %
+state 3, 35 % state 12, 25 % state 7", the mixture of sounds around it.
+
+These shares are then **square-rooted**. The reason is the distance it gives: for two
+distributions $`p`$ and $`q`$ over the states, the **Hellinger distance** (Hellinger 1909) is
+
+```math
+H(p, q) = \frac{1}{\sqrt 2} \sqrt{\sum_k \bigl(\sqrt{p_k} - \sqrt{q_k}\bigr)^2}
+        = \frac{1}{\sqrt 2} \bigl\lVert \sqrt{p} - \sqrt{q} \bigr\rVert ,
+```
+
+so the ordinary Euclidean distance between the square-rooted shares is the Hellinger distance, up to
+the factor $`\sqrt 2`$, and every tool that works with Euclidean distances (PCA, nearest neighbours,
+layouts, states) then measures how different two mixtures of states are. Compared with the plain
+Euclidean distance between shares, it gives more weight to differences in small shares (a state at
+1 % against 0 % matters more than one at 41 % against 40 %), and it is bounded: $`0 \le H \le 1`$,
+with 1 for two windows that share no state at all. The same distance is used for the
+[song summaries](songs-as-points.md).
+Finally, a **PCA** reduces the *K* square-rooted shares to 16 components, fitted on up to 200 000
+audible segments, as for a sound space.
+
+A segment whose window holds no audible segment is placed at the centre. Silent segments keep the
+source's silence flag, but receive the context of the audible segments around them, so a pause
+within a passage sits with that passage. The context space contains the same segments as its source,
+in the same order, so the two can be combined on the display axes (context on one axis, a sound
+measure on another, for instance).
+
+**What it shows.** A segment's place now says **what passage it is in**, not only how it sounds.
+Paths become smooth: the step from one beat to the next is about a sixth of the step in the sound
+space. A song wanders from region to region, one region per kind of passage, and passages that use
+the same states meet across songs. The context space can have its own states, fitted as for any
+space; these are then *kinds of passage* rather than kinds of sound. Its components are labelled by
+the source states that weigh most in them ("states 12, 40").
+
+**Why hard shares.** Other ways of describing a beat's surroundings were tried before this one was
+chosen. They were measured on 96 songs (40 099 segments; the "all" space with 64 k-means states),
+taking the 10 nearest neighbours of 2 000 segments and leaving out the neighbours from the same song
+within ±16 segments, which would trivially be near:
 
 | ±8 segments unless said | Neighbours from the same song | Step (median, over the median distance) |
 |---|---|---|
@@ -66,16 +266,24 @@ neighbours of 2 000 segments, leaving out those of the same song within ±16 seg
 | Soft state shares (Gaussian on the distance to each centre) | 60–64 % | 0.07 |
 | Moving mean of the sound coordinates | 80 % | 0.07 |
 
-A moving mean of the sound gives each song its own average and isolates it; hard shares let windows
-meet wherever songs use the same states. With 64 sparse shares the first three components carry
-little of the variance, so a [3D layout](spaces.md#3d-layouts) shows a context space better than its PCA: sections
-become places, and a song alternating two sections jumps between two places.
+The first column says how much each representation isolates songs from one another; the second, how
+smooth paths are. A moving mean of the sound is just as smooth, but it gives each song its own
+average sound, so a song's beats end up near one another and far from other songs (80 % of
+neighbours from the same song). Hard state shares are almost as smooth while letting windows of
+different songs meet wherever those songs use the same states. A wider window smooths more but
+isolates songs more; ±8 is the compromise.
 
-A context space has **no model**: nothing places a new song's frames in it, so per-frame views
-(the Meters' components, Timelines per frame) use its values per beat. Its description records its
-source, window and a **signature of the source's states**; when the source is refitted the
-signature no longer matches, and *Update library* refits the context space after its source.
-Computing it takes under a second, also for a million segments.
+**Viewing it.** With 64 sparse shares, the first three components carry little of the variance, so a
+plain PCA view shows a context space poorly. A [3D layout](spaces.md#3d-layouts) shows it better:
+sections become places, and a song alternating between two sections jumps back and forth between
+two places.
+
+**Limits and upkeep.** A context space has **no model** that could place new material in it: its
+coordinates exist only for the analysed beats. Per-frame views (the Meters' components, Timelines
+per frame) therefore show its values per beat. Its description records its source, its window and a
+**signature of the source's states**. When the source is refitted, its states change, the signature
+no longer matches, and *Update library* refits the context space after its source. Computing a
+context space takes under a second, even for a million segments.
 
 ---
 

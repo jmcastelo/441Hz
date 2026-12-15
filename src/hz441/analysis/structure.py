@@ -9,7 +9,8 @@ Runs shorter than `MIN_PART` beats join the part before them. Parts are lettered
 appearance: the first is always A.
 
 On the user's library (the "all" space, 3 labels) the forms are believable (*Cut My Hair* ABABABCB,
-*Fight* ABCABCAC), parts of 15–64 beats (median 29); with 4–5 labels forms fragment. No Qt.
+*Fight* ABCABCAC); on 40 songs of the refitted "all" (with the percussion), 8 parts a song of 10–102
+beats (median 30). With 4–5 labels forms fragment. No Qt.
 """
 
 from __future__ import annotations
