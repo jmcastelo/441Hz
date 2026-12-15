@@ -1,7 +1,7 @@
 # References
 
 The papers, books, websites and software behind 441Hz. Each entry says **where it is used**,
-and the headings point to the section of [How it works](how-it-works.md) that explains that
+and the headings point to the section of [How it works](how-it-works/index.md) that explains that
 step in this program's own terms. Start with [the general introductions](#1-where-to-start) if
 the field is new to you. Then read the papers for the steps you want to understand in depth.
 
@@ -42,7 +42,7 @@ Books and courses that cover most of what 441Hz does.
 
 ## 2. Decoding, frames and spectra
 
-[How it works §1–2](how-it-works.md#1-decoding), [the STFT, mel bands and the cepstrum](how-it-works.md#the-stft-mel-bands-and-the-cepstrum).
+[How it works §1–2](how-it-works/analysis.md#1-decoding), [the STFT, mel bands and the cepstrum](how-it-works/analysis.md#the-stft-mel-bands-and-the-cepstrum).
 
 - **FFmpeg**, <https://ffmpeg.org/>. Decodes every audio format to mono 22,050 Hz.
 - **Harris, F. J. (1978).** On the use of windows for harmonic analysis with the discrete Fourier
@@ -60,7 +60,7 @@ Books and courses that cover most of what 441Hz does.
 
 ## 3. Loudness, brightness, noisiness, rhythm
 
-[How it works §4–5](how-it-works.md#4-features) (the scalar measures).
+[How it works §4–5](how-it-works/analysis.md#4-features) (the scalar measures).
 
 - **Peeters, G. (2004).** *A large set of audio features for sound description (similarity and
   classification) in the CUIDADO project*. IRCAM technical report. Standard definitions of the
@@ -79,11 +79,11 @@ Books and courses that cover most of what 441Hz does.
 - **EBU R 128** (loudness normalisation) and **ITU-R BS.1770** (the loudness measure and its
   gating), <https://tech.ebu.ch/publications/r128>. The audition decks' loudness matching uses
   their 0.4 s blocks and gating, without the K-weighting filter
-  ([§13](how-it-works.md#13-across-songs)).
+  ([§13](how-it-works/across-songs.md#13-across-songs)).
 
 ## 4. Pitch over octaves: the variable-Q transform and notes
 
-[How it works §4](how-it-works.md#4-features) and the module notes of `features/pitch.py`.
+[How it works §4](how-it-works/analysis.md#4-features) and the module notes of `features/pitch.py`.
 
 - **Brown, J. C. (1991).** Calculation of a constant Q spectral transform. *Journal of the
   Acoustical Society of America*, 89(1). The constant-Q transform: frequency bins spaced like
@@ -118,9 +118,9 @@ Books and courses that cover most of what 441Hz does.
 
 ## 5. Harmony: chroma, keys, the circle of fifths
 
-[How it works §4–5](how-it-works.md#5-measures), [§9 display axes](how-it-works.md#9-display-axes),
-[§14 state statistics](how-it-works.md#14-state-statistics),
-[§15 songs as points](how-it-works.md#15-songs-as-points).
+[How it works §4–5](how-it-works/analysis.md#5-measures), [§9 display axes](how-it-works/spaces.md#9-display-axes),
+[§14 state statistics](how-it-works/across-songs.md#14-state-statistics),
+[§15 songs as points](how-it-works/songs-as-points.md#15-songs-as-points).
 
 - **Fujishima, T. (1999).** Realtime chord recognition of musical sound: a system using Common
   Lisp Music. *Proc. ICMC*. The pitch class profile, origin of chroma features.
@@ -148,7 +148,7 @@ Books and courses that cover most of what 441Hz does.
 
 ## 6. Beats, self-similarity, sections
 
-[How it works §3](how-it-works.md#3-segments), [§12 inside one song](how-it-works.md#12-inside-one-song).
+[How it works §3](how-it-works/analysis.md#3-segments), [§12 inside one song](how-it-works/inside-one-song.md#12-inside-one-song).
 
 - **Ellis, D. P. W. (2007).** Beat tracking by dynamic programming. *Journal of New Music
   Research*, 36(1). The beat tracker (`librosa.beat.beat_track`); its beats are the program's
@@ -163,11 +163,11 @@ Books and courses that cover most of what 441Hz does.
   (2020).** Audio-based music structure analysis: current trends, open challenges, and
   applications. *Transactions of the ISMIR*, 3(1). The newer survey.
 - **McFee, B., & Ellis, D. P. W. (2014).** Learning to segment songs with ordinal linear
-  discriminant analysis. *Proc. IEEE ICASSP*. Discussed in [new ideas §3.4](new-ideas.md).
+  discriminant analysis. *Proc. IEEE ICASSP*. Discussed in [new ideas §3.4](new-ideas/index.md).
 
 ## 7. Comparing and aligning songs
 
-[How it works §13](how-it-works.md#13-across-songs).
+[How it works §13](how-it-works/across-songs.md#13-across-songs).
 
 - **Sakoe, H., & Chiba, S. (1978).** Dynamic programming algorithm optimization for spoken word
   recognition. *IEEE Transactions on Acoustics, Speech, and Signal Processing*, 26(1). Dynamic
@@ -182,7 +182,7 @@ Books and courses that cover most of what 441Hz does.
 
 ## 8. Spaces: PCA and block weights
 
-[How it works §7–8](how-it-works.md#7-spaces).
+[How it works §7–8](how-it-works/spaces.md#7-spaces).
 
 - **Pearson, K. (1901).** On lines and planes of closest fit to systems of points in space.
   *Philosophical Magazine*, 2(11).
@@ -206,7 +206,7 @@ Books and courses that cover most of what 441Hz does.
 
 ## 9. Sound states: clustering and hidden Markov models
 
-[How it works §11](how-it-works.md#11-sound-states), [§14](how-it-works.md#14-state-statistics).
+[How it works §11](how-it-works/sound-states.md#11-sound-states), [§14](how-it-works/across-songs.md#14-state-statistics).
 
 - **Lloyd, S. P. (1982).** Least squares quantization in PCM. *IEEE Transactions on Information
   Theory*, 28(2). k-means.
@@ -236,11 +236,11 @@ Books and courses that cover most of what 441Hz does.
 - **Levy, M., & Sandler, M. (2008).** Structural segmentation of musical audio by constrained
   clustering. *IEEE Transactions on Audio, Speech, and Language Processing*, 16(2). Describes
   each beat by the histogram of HMM states around it, which is the idea behind
-  [context spaces](how-it-works.md#context-spaces).
+  [context spaces](how-it-works/sound-states.md#context-spaces).
 
 ## 10. Distances between distributions
 
-[How it works §13–15](how-it-works.md#13-across-songs) (similar songs, state shares, the Map).
+[How it works §13–15](how-it-works/across-songs.md#13-across-songs) (similar songs, state shares, the Map).
 
 - **Lin, J. (1991).** Divergence measures based on the Shannon entropy. *IEEE Transactions on
   Information Theory*, 37(1). The Jensen–Shannon divergence between songs' state shares.
@@ -260,7 +260,7 @@ Books and courses that cover most of what 441Hz does.
 
 ## 11. 3D layouts: UMAP, densMAP, PaCMAP, t-SNE
 
-[How it works §10](how-it-works.md#10-3d-layouts), [new ideas §9](new-ideas.md).
+[How it works §10](how-it-works/spaces.md#10-3d-layouts), [new ideas §9](new-ideas/index.md).
 
 - **McInnes, L., Healy, J., & Melville, J. (2018).** UMAP: Uniform Manifold Approximation and
   Projection for dimension reduction. *arXiv:1802.03426*. The UMAP layout.
@@ -305,7 +305,7 @@ Books and courses that cover most of what 441Hz does.
 
 ## 12. How far to trust a layout
 
-[How it works §10](how-it-works.md#10-3d-layouts) (neighbours kept, ρ, ρ far).
+[How it works §10](how-it-works/spaces.md#10-3d-layouts) (neighbours kept, ρ, ρ far).
 
 - **Venna, J., & Kaski, S. (2001).** Neighborhood preservation in nonlinear projection methods: an
   experimental study. *Proc. ICANN*. Trustworthiness and continuity.
@@ -324,7 +324,7 @@ Books and courses that cover most of what 441Hz does.
 
 ## 13. Songs as points: maps of a music library
 
-[How it works §15](how-it-works.md#15-songs-as-points).
+[How it works §15](how-it-works/songs-as-points.md#15-songs-as-points).
 
 - **Logan, B., & Salomon, A. (2001).** A music similarity function based on signal analysis.
   *Proc. IEEE ICME*. Songs summarised by their frame distributions and compared.
@@ -339,7 +339,7 @@ Books and courses that cover most of what 441Hz does.
 
 ## 14. Shadow voice and walks: playing pieces of other songs
 
-[How it works §16](how-it-works.md#16-the-shadow-voice), [§17](how-it-works.md#17-walks).
+[How it works §16](how-it-works/shadow-voice.md#16-the-shadow-voice), [§17](how-it-works/walks.md#17-walks).
 
 - **Schwarz, D. (2006).** Concatenative sound synthesis: the early years. *Journal of New Music
   Research*, 35(1).

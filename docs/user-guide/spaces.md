@@ -1,0 +1,65 @@
+[User guide](index.md) › Spaces and the library
+
+# Spaces and the library
+
+## Spaces: fitting your own
+
+**Spaces → Fit a space…** builds a new space in the current selection, or refits an existing one
+(pick its name).
+
+| Option | What it does |
+|---|---|
+| Space | Its name; an existing name refits that space. |
+| Kind | **Sound**: a space of the measures you tick (below). **Context**: a [context space](#context-spaces) of another space; then *States of* and *Window* replace *Measures* and *Silence below*. |
+| Measures | Which aspects of the sound count. Vector measures: spectral shape, harmony, pitch, bass, timbre, and harmonic change (a single number sharing harmony's weight). Dynamics and texture: the eight single measures (one shared weight). Register of the notes: register and pitch spread (one shared weight). Percussion: the groove, the percussive timbre, and percussive loudness, share and activity (one shared weight). |
+| Components | How many components to keep (default 16). More keeps finer detail; the 3D view shows three at a time anyway. |
+| State model | **k-means**: fast. **Gaussian mixture**: softer, and gives each moment a confidence. **Hidden Markov model**: like the Gaussian mixture, but a moment tends to stay in the same state as the previous one, so state timelines are smoother and less flickery. |
+| Number of states | Size of the sound vocabulary (default 64; not reduced for small selections, unlike automatic fits). **Suggest…** compares several sizes with Gaussian mixtures and proposes one, for the space as set in the dialog: the saved space if its measures, components and silence match, otherwise the space is built first in the background (a new name, or changed settings), without saving it. |
+| Stay probability | Hidden Markov model only (default 0.9): how strongly states persist from beat to beat. Higher = longer, steadier states. |
+| 3D layouts | Which layouts to fit for viewing: UMAP, densMAP, PaCMAP, t-SNE (see [Layouts](3d-view.md#layouts)), with t-SNE's exaggeration and dof; the dialog estimates the time (on a million beats about 40 s each for the first three, 3½ minutes for t-SNE). None for a new space; a saved space's own when refitting. |
+| Silence below | Loudness below which a segment counts as silence (default −50 dB). |
+
+Ideas: *harmony + timbre* ("same chords on the same instruments"), *timbre + dynamics* (sound
+texture without harmony), *harmony* alone with a hidden Markov model (smooth chord-colour
+timelines).
+
+**Spaces → Refit all spaces** refits every space of the current selection with its own settings;
+**Compute layouts of current space…** gives the current space layouts (or new ones: those already
+fitted are marked, with their measures in the tooltip) without refitting it, so its components,
+states and other layouts stay as they are; **Delete current space** removes one (the selection's automatic spaces come back on the next
+update).
+
+### Context spaces
+
+A context space describes each moment by **the states around it**: the share of each sound state of
+another space (*States of*, e.g. *all*) among the beats within the **window** (default 8 beats
+either side, 2–32). Two moments are then close when they sit in similar passages, even if they
+sound different themselves. In the 3D view:
+
+- **paths are smooth**: a song moves slowly, region by region, instead of jumping beat by beat;
+- **passages meet across songs**: a verse of one song lies near verses of others that use the
+  same states;
+- with a **layout** (densMAP or UMAP) each section becomes a place, and a song alternating verse and
+  chorus jumps between two places: its structure at a glance. Its first three components hold
+  little of its variation, so a layout shows it better than PC1–3.
+
+A short window (4) keeps more of each beat's own sound; a long one (16 and more) makes every passage
+its own strand, and songs drift apart. Its states are *kinds of passage*; its components are named
+by their strongest states ("states 12, 40"). Fit one with **Spaces → Fit a space…**, kind
+**Context**: its name follows the source and window ("all context ±8") until you type another.
+
+A context space has no per-frame values: Timelines and Meters show its components per beat. When its
+source space is refitted (new states), the context space is out of date and **Update library**
+refits it right after its source; if the source is deleted it stays as it is.
+
+## Keeping the library up to date
+
+**Music → Update library** (Ctrl+U) scans the music folders again, analyses new and changed
+files, forgets removed ones, and, in every selection, fits missing standard spaces and refits the
+spaces that no longer match the selection's songs. The status bar lists what is due ("to fit:
+Pixies/all, …"). **Music → Music folders…** adds or removes folders. **Music → Retry failed
+files** tries the files that could not be decoded again.
+
+---
+
+← [States](states.md) · [Contents](index.md) · [Saving and shortcuts](saving-and-shortcuts.md) →

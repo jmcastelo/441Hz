@@ -1,0 +1,61 @@
+# Architectural Extensions, Advanced Manifold Learning, and Novel Exploratory Features for 441Hz
+
+This document outlines a comprehensive technical specification for extending the **441Hz** music exploration software. Built upon beat-synchronous extraction, multi-measure vector spaces, 64-state quantization models (GMM / Sticky HMM), and interactive 3D viewports (`pygfx` / `pyqtgraph`), these proposals introduce novel manifold learning algorithms, generative latent spaces, macroscopic structural mappings, and advanced 3D visual interaction paradigms.
+
+---
+
+## 1. System Context & Baseline Architecture
+
+The core processing pipeline of 441Hz standardizes raw audio inputs (mono, 22,050 Hz) and executes beat-synchronous feature extraction via `librosa.beat.beat_track`. For every detected beat pulse $`b_t`$, the system computes 21 measures (7 vector measures and 14 scalar ones):
+
+* **Spectral Shape**: 64-band Mel-frequency energy representation.
+* **Harmony / Chromagram**: 12 pitch classes ($`C, C\sharp, \dots, B`$).
+* **Pitch Distribution**: 84-note representation spanning 7 octaves.
+* **Bass Profile**: 12 pitch classes strictly below $`C_3`$ (130.81 Hz).
+* **Timbre**: 19 Mel-Frequency Cepstral Coefficients (MFCCs).
+* **Scalar Metrics (11 features)**: Loudness, brightness, noisiness, rhythmic activity, their 4 internal variance indicators (`*_var`), pitch register, pitch spread, and harmonic change (M20; in no standard space).
+
+Feature vectors across the library are standardized ($`\mu=0, \sigma=1`$) and block-weighted by $`1/\sqrt{n_c}`$ (where $`n_c`$ is the column count of the measure block; the eight dynamics scalars share one block, register and pitch spread another) to prevent high-dimensional features like the 64-band Mel spectra from suppressing scalar dynamics. The standardized cloud is projected by Principal Component Analysis (PCA) into a shared space of 16 components by default (2 to 64 per space); four 3D layouts (UMAP, densMAP, PaCMAP, t-SNE) are optional, for viewing only, as are six Tonnetz axes (the circle of fifths) and *context spaces* (each beat by the states around it). Quantization over non-silent beats ($`\ge -50\text{ dB}`$) assigns each pulse to one of $`K`$ discrete **Sound States** ($`K = 64`$ by default, capped at one state per 50 non-silent beats, at least 8, in automatically fitted spaces) using k-means (the default), Gaussian Mixture Models (GMM) or Sticky Hidden Markov Models (Sticky HMM) with Viterbi decoding and a stay probability $`p_{\text{stay}}=0.9`$ by default.
+
+---
+
+## Status and Priorities
+
+Each proposal below was checked against the code as of 2026-12-14, and the table kept up to date as milestones were built (M17–M21). Each section ends with an **Assessment** note, and the ideas that were tried with a **Spike** on the user's library; in short:
+
+| § | Proposal | Verdict | Why |
+|---|---|---|---|
+| 9.2 | UMAP started from PCA (+ densMAP) | **Built** (M17) | densMAP keeps distances far better (ρ far 0.26 → 0.54 on 2 000 songs); PCA start; no dependency |
+| 9.3 | Distortion measures of a layout | **Built** (M17) | Says how far each view can be trusted, and picks between layouts on the real library |
+| 9.5, 3.1 | PaCMAP and t-SNE (exaggeration, dof) as layouts | **Built** (M18) | Four named layouts per space (UMAP, densMAP, PaCMAP, t-SNE), one sample and one placement shared; parametric t-SNE and TriMap: no (PyTorch) |
+| 10.2 | Context space (states around each beat) | **Built** (M19) | Spike: paths 6 times smoother; hard state shares beat soft shares and a moving mean of the sound; ±8 beats |
+| 5 | Tonnetz and harmonic change | **Built** (M20; reframed) | Spike: no new information for the spaces (the harmony space holds it, R² 0.93), but axes no space shows (its PC1–3: R² ≤ 0.19); harmonic change ≈ Speed in the harmony space (ρ 0.84), new as a measure |
+| 8.3 | Attractor-guided walks | Already built (M16) | Anchor, tether, waypoints and journeys, in the space's full coordinates |
+| 6 | Harmonic / percussive analysis | **Built** (M21; reframed) | Percussive measures (groove, drums' timbre, loudness, share, activity) on a cheaper separation, a *percussion* space, and the groove kept across walks' and the shadow's jumps; no second set of spaces |
+| 7 | Structural complexity of a song | **Do** (reformulated) | Small; per-song state counts exist; a per-song 64×64 matrix is too sparse, so simpler measures. Vocabulary (2^entropy of states) measured in M21: songs use about 12 sounds, free walks 17–33; song walks report it per part |
+| 2 | Section space | **Do** (larger) | Sections as points; boundaries, state histograms and Hellinger distances exist; context spaces (M19) are its moving-window form, so the open question is the UI for sections as points |
+| 8.1 | A/B from the self-similarity matrix | Later | Click-to-decks is useful and fits the 2D matrix of the Song panel; a 3D terrain adds little |
+| 3.5 | MDS / UMAP layout of songs | Later | One more layout option in the Map panel (UMAP and PaCMAP are installed now) |
+| 10.2 | Probability space (state posteriors) | Later (measured) | Half the beats or more are near-certain (the State map again); 64 numbers a beat to store; a second state per beat would show the confusion for 2 |
+| 3.2 | Isomap | No | Shortest paths between all pairs of ~150k beats; self-intersections are real returns |
+| 3.3 | Kernel PCA | No | Memory grows with the square of the beats; the Tonnetz axes (M20) show the circle of fifths directly |
+| 3.4 | OLDA | No | Needs labelled sections, which the library does not have |
+| 4.1 | β-VAE | No | Needs PyTorch; beat features cannot be turned back into audio; axis meanings are not guaranteed |
+| 4.2 | NMF stems | No | NMF does not separate vocals or drums reliably; stems need a separation model and an analysis each |
+| 8.2 | Trajectory tubes | No | Confidence colouring exists; wide translucent tubes would hide the cloud and cost a lot to draw |
+| 9.4 | Two-level layout (MDS of state centres + offsets) | **No** (tested) | Spike: 64 blobs (the State map again); distances below densMAP's; centres fit 3D poorly (stress 0.18) |
+| 10.2 | Transition layout (which states follow which) | **No** (tested) | Spike: transitions mostly go to states that sound alike (ρ 0.66–0.78), the graph is dense and has no 3D shape; the state links already draw it |
+| 10.2 | One-hot states | No | Already the State map of the 3D view |
+
+## Contents
+
+- [2. Macroscopic Structural Section Mapping (64D State Vectors)](section-space.md)
+- [3. Advanced Manifold Learning & Topology-Preserving Projections](manifold-learning.md)
+- [4. Generative Latent Models & Unsupervised Feature Factorization](generative-models.md)
+- [5. Harmonic Tension & 6D Tonnetz Space Integration](tonnetz.md)
+- [6. Dual Harmonic-Percussive Separated Spaces (HPSS)](hpss.md)
+- [7. Markov Transition Entropy & Structural Complexity Metrics](complexity.md)
+- [8. Advanced 3D Rendering & Interactive Trajectory Paradigms](rendering.md)
+- [9. Layouts with Both Clear Clusters and Trustworthy Distances](trustworthy-layouts.md)
+- [10. Beats in a Space of Sound States](beats-in-state-space.md)
+- [11. References](references.md)

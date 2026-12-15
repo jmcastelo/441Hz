@@ -1,0 +1,169 @@
+[User guide](index.md) › Walks
+
+# Walks
+
+A walk is new music stitched from the library: it plays on from a moment of one song, then
+**jumps** to a moment of another song that carries on what was playing, plays on there, jumps
+again, and so on, for as long as you like. With short pieces it is a collage; with long ones,
+something like a DJ moving between records. A **journey** walks to a chosen song, or through
+points you click in the 3D view. A **song walk** has a form, as songs do: parts that come back.
+
+Press **Play** for a walk from the chosen start (or **New walk** for another one). It is planned in
+the background, half a minute ahead of where it plays; pausing, playing on and Space work as in the
+player. The walk, the player and the Audition board never play together: starting one pauses the
+others. While a walk plays, its piece is the program's playing song, so the 3D views, Timelines and
+Meters follow it.
+
+The walk's pieces are listed on the left and the controls are on the right; drag the divider
+between them to share the width (the panel remembers it). Above the controls are **Play**, **New
+walk** and **Keep**; the options are in groups: **Songs**, **Walk** (start, length, journey and
+waypoints, end), **Form** (song walks), **Pieces** (the preset, with *Cuts* and *Jumps*), **Sound** and **Steering** (momentum,
+with *Palette* and *Anchor*). The groups fill a column from top to bottom, then the next one, as in
+a newspaper, so a wide, short panel shows them side by side; they scroll when they do not fit.
+
+**Start**: *the playing moment* (in the player, on the decks or in a walk), *the focused song* (its
+most typical moment), *the focused song's beginning* (from its very start, so the walk opens as a
+song does), or *a sound state* (a long stretch of it). **Ctrl+click** in a 3D view starts a walk at
+the moment clicked, or at the moment drawn nearest to the click. **Length**: endless (it goes on
+while it plays) or 1 to 30 minutes.
+
+**End**: *Anywhere* (where the length runs out), *At the focused song* (the walk is routed there
+and ends a little after it arrives, whatever the length), or *End of a song* (chosen beside it; the
+focused song by default): the walk goes on freely until about half a minute before its length (at
+once if endless), is then routed to the song's last 32 beats and plays on to the song's real end,
+its fade included, as a song ends. The walk may last up to a minute longer than its length.
+
+**Preset** sets the piece options at once (changing one makes it *Custom*):
+
+| Preset | Sounds like |
+|---|---|
+| Collage | a jump every beat: a collage of many songs |
+| Patchwork | a jump every 4 beats, each a continuation of what would have come next |
+| Drift (default) | pieces of 4–16 beats, cut where the jump joins best |
+| Wander | shorter pieces (2–8 beats), lightly smoothed: it moves around more |
+| DJ | long pieces (16–64 beats) joined at the best place, crossfaded over a beat |
+
+**Where it goes**: **Space** (the toolbar's or another: in *timbre* a walk stays with the
+instruments, in *harmony* with the chords) and **Songs** (all songs, the checked ones, an artist or
+an album).
+
+**Pieces** (group; *Space*, *Songs* and *Other songs only* are in **Songs**):
+
+- **Pieces**: *Fixed*, a jump every N beats; or *Adaptive*, pieces between *Min* and *Max* beats,
+  cut where the jump joins best. **Threshold** (adaptive): jump only where the join is among the
+  best share of this walk's own jumps so far; otherwise the piece carries on (as long as its song
+  lasts).
+- A jump is judged on both sides of the cut: **Look ahead**, what would have come next in the song
+  being left against the candidate and its next beats; **Look back**, the beats just played
+  against what precedes the candidate in its own song. More beats, smoother jumps.
+- **Variety** picks among the best N jumps, weighted towards the best; **Seed** (with **New**)
+  gives another walk, the same seed the same walk. **No repeats**: a song is not jumped to again
+  within this many pieces (the song playing counts). A beat is never played twice, and a piece ends
+  at its song's end or before silence. **Other songs only** never jumps within the song playing nor
+  to another version of it.
+
+**Sound** (group):
+
+- **Tempo**: *Free*, every beat at its own length; or *Stretch*, every piece stretched (pitch kept)
+  so its beats last the walk's **Beat** (by default the starting song's), folded by factors of two
+  so a song felt at double tempo is not stretched twice as much. **Crossfade** at each jump, in
+  milliseconds or in beats.
+- **Groove** (25 % by default): how much jumps also keep the groove, the rhythm inside the beat and
+  the percussion, as a share of the sound. *off* judges jumps on the sound alone; higher keeps the
+  beat's feel across jumps at some cost in how close the sound is. Presets leave it as it is.
+
+**Steering** (group; **Journey** and **Waypoints** are in **Walk**):
+
+- **Momentum** prefers jumps that carry on in the direction the walk has been heading in the
+  space, so it travels rather than circles.
+- **Palette** keeps the walk to a few sounds, as a song does: once it has played its **Size** in
+  sound states, jumps into beats whose sounds it has not played yet cost more. *off* by default; at
+  100 % a walk comes back to its sounds rather than collecting new ones. Size *auto* (the default)
+  is as many states as the space's songs play (their median, shown beside it): about half of a
+  space's states in most spaces, a quarter in a context space. Presets leave both as they are.
+- **Anchor** prefers jumps near *the starting song*, *the focused song*, *a sound state* or *the
+  waypoints*, so the walk does not drift away for good; it also keeps away from places it could not
+  come back from smoothly.
+- **Journey**: *None* or *Through the waypoints* (in order), then to the End's song if there is
+  one. The walk is routed there with its own pieces (a Collage journey jumps every beat,
+  a DJ one every 16–64 beats), through other songs where that joins better than going straight
+  there, and ends a little after it arrives (unless an End comes after), whatever the length. It is
+  planned whole, so the strip
+  shows the route at once; the status line counts the goals reached (and any given up: no way
+  there).
+- **Waypoints**: **Ctrl+Shift+click** in a 3D view adds one (the moment clicked, or the one drawn
+  nearest); the views mark them with yellow diamonds joined in order. **Clear** forgets them. A
+  journey passes within a few beats of each.
+
+## Song walks
+
+A free walk joins its pieces well, but nothing in it comes back, so after a minute or two it sounds
+like a medley. A **song walk** has a **form**: parts that come back, as verses and choruses do.
+Each part is the walk going on the first time it comes; when it comes back it replays what it
+played, joined at the best place near its start. Choose the form in the **Form** group:
+
+- **Free walk**: no form (an ordinary walk).
+- **Flexible** (*A B x x C x x x*): A, then B, then twice whichever earlier part joins best, then C,
+  then three more of the best. A return that would join badly brings the next new part early
+  instead. This joins best.
+- **Verse–chorus** (*A B A B C B*), **AABA**, **Rondo** (*A B A C A*): fixed forms. Some returns
+  join less well, because the part must come when the form says.
+- **From the start's song**: the form of the song the walk starts in (its sections found by the
+  analysis), part lengths kept between 12 and 64 beats.
+- **Custom…**: type the form in **Parts**: capital letters for parts (the same letter, the same
+  part) and `x` for whichever earlier part joins best. After a letter you can give its length in
+  beats (32 by default) and a tempo: `@96` (BPM), `@-10%` or `@+15%` (relative to the song's
+  tempo), `@>80` (changing gradually over the part, here slowing to 80). Example:
+  `A32 B24 x x C16@>90 x`. Mistakes are shown in red, and the status line says what is wrong.
+  Tempos stretch the part's pieces (pitch kept), so a form with tempos makes the walk stretch.
+
+The form sets the length (**Length** and **Journey** are off for song walks). Choosing a form turns
+the **Palette** on (100 %) if it was off, since a song keeps to a few sounds; later parts are also
+drawn a little to the sounds earlier parts use, so the parts share sounds as a song's do. **Start**
+works as for walks: from *the focused song's beginning*, the song's opening up to its first
+section is played once as an **intro**. **End**: *Anywhere* fades the last 8 beats out; *At the
+focused song* and *End of a song* finish with an **outro** that goes to that song's end and plays
+it to its real end.
+
+The walk is planned whole (about a second; with an end song, the first time takes 10–20 s more
+while the map of joins is prepared). The strip's **Part** column names each piece's part: *B2* is
+part B's second time, in grey while the part goes on; *intro* and *outro* are not parts.
+Right-click a piece and choose **Re-roll part B** to walk that part anew: everything before its
+first time stays, and it changes wherever it comes back (*Re-roll from here* and *Remove* are off in
+a song walk). The status line gives the form as it came out, the length, the worst return (a
+junction) and the sounds each part uses, plus the share of a part's time in sounds no other part
+uses (about 25 % in real songs). Recipes keep the form and the parts: a loaded song walk can still
+have its parts re-rolled.
+
+Journeys, endings and the anchor use a map of how the space's songs join. It is prepared the first time it
+is needed, for each space and look back / ahead (about 10 s for 300 songs; the status line says
+so), and kept until you quit.
+
+**The strip** lists the pieces: where each starts in the walk, its song, where in the song, its
+beats (↔ when stretched) and its **junction** (how well it joins the piece before; lower is
+closer). The playing piece is in bold; **Now** names it. Double-click a piece to hear its song
+from there in the player. Select pieces and right-click:
+
+- **Re-roll from here**: another jump into this piece (never one tried there already), and the
+  walk planned on from there; the pieces before it stay.
+- **Remove**: the selected pieces go, the rest moves up (the junction after a removed piece shows
+  "—", as that join was never judged).
+- **Send to the decks**: the pieces on the Audition decks (up to six), cued at their starts.
+- **Hear the original**: as double-click.
+
+The sound stays on the playing piece if it is kept, else moves to what replaces it.
+
+**Keep**:
+
+- **Export as WAV…**: the walk as planned so far.
+- **Save the recipe…** / **Load a recipe…**: a small file with the walk's pieces and options. A
+  loaded walk plays exactly as it was (it is not planned on, unless you re-roll it). Songs are found
+  again by their file even if the library was rebuilt; missing ones are left out and named.
+- **Save a playlist of its songs…**: an M3U playlist of the songs used, in order.
+
+The 3D views draw the walk as it plays: each piece along its song's path in that song's colour, a
+dot where it starts, thin white links for its jumps (each view's **Walk** switch hides it).
+
+---
+
+← [Shadow](shadow.md) · [Contents](index.md) · [Map](map.md) →

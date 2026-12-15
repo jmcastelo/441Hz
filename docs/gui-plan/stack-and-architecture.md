@@ -1,0 +1,114 @@
+[Development notes (GUI plan)](index.md) › Stack and architecture
+
+# Stack and architecture
+
+## Stack
+
+- **PySide6** (Qt 6): windows, docks, widgets, settings; audio playback through `QMediaPlayer`
+  (ffmpeg backend, so every format plays).
+- **pygfx** (wgpu → Vulkan): the 3D view. Chosen over `pyqtgraph.opengl` after a side-by-side test
+  (2026-12-08) because it has built-in GPU picking (object + vertex index under the pointer, ~0.1 ms),
+  order-independent additive blending for the dense cloud, screen-space lines and markers, and
+  headroom (1M cloud points ≈ 3 ms/frame, 3M ≈ 9 ms on the dev machine). It also renders
+  off-screen, which makes screenshot tests possible. The API is still 0.x, so the version is
+  pinned in `pyproject.toml` and upgraded deliberately.
+- **QtAds** (`PySide6-QtAds`, Qt Advanced Docking System) for the panels: drag anywhere with drop
+  targets, tabs in any group, floating windows, panels pinned to the window edges (auto-hide),
+  named layouts. Its wheels are built against one exact PySide6 version, so both are pinned
+  together in pyproject.toml (5.1.1.1 ↔ 6.12.0); upgrade them together.
+- **pyqtgraph**: all 2D panels (similarity matrices, timelines, spectrograms, curves) — fast numpy
+  drawing with axes, zoom and ROIs for free.
+
+## Architecture
+
+The library code has no Qt and is tested on its own:
+
+```
+config.py          FeatureConfig (extraction parameters, cache key), data directory
+library.py         catalog (SQLite): music folders, files, tags, analysis status, selections
+audio.py           decoding with ffmpeg (libsndfile as fallback)
+features/          per-beat extraction (extract.py), the parallel batch (batch.py), the per-song
+                   feature cache (store.py), per-frame analysis of one song (frames.py)
+embedding/         measures and spaces (measures.py), PCA model, embeddings, states, UMAP (model.py),
+                   sticky HMM decoding (_sticky.py), display axes (axes.py)
+analysis/          self-similarity and novelty, passage search, DTW alignment, state statistics,
+                   timelines, meters, song summaries (profiles.py) and the song map (songmap.py)
+audition.py        decks, excerpts, loudness matching and the mixer of the Audition panel
+playlist.py        M3U8 playlists of songs or passages
+project.py         Project: catalog, feature cache and spaces per selection, in one entry point
+```
+
+The GUI is a layer on top:
+
+```
+gui/
+  app.py           MainWindow: panels, player bar, menus, toolbar and status bar
+  layout.py        QtAds docking: built-in and saved layouts, extra views and maps, session restore
+  state.py         AppState (QObject): the single source of truth, broadcast via signals
+  player.py        Player: QMediaPlayer wrapper emitting smooth position updates (~30 Hz)
+  transport.py     play/pause, seek slider, time, volume, current song (fixed bar, not a panel)
+  jobs.py          JobRunner: one background job at a time, progress, cooperative cancel
+  job_bar.py       status-bar progress, ETA and Cancel
+  dialogs.py       music folders, selections, fit a space, failed files
+  frames.py        FrameCache: per-frame analyses of songs in background threads, shared by panels
+  state_info.py    StateInfo: per-state shares, profiles, transitions, descriptions (cached in AppState)
+  library_panel.py Songs: the selection's songs, a list or grouped in a tree; checkboxes = shown songs, click = focus
+  space_view.py    a 3D view (pygfx; one per panel): its space, axes, cloud, trajectories, playhead,
+                   state map, picking
+  scene3d.py       Scene3D: a pygfx widget with camera, orbit, picking and rectangle selection (Map)
+  labels3d.py      text labels of the 3D views, painted by Qt over each frame (pygfx's screen-space
+                   text draws nothing on wgpu's OpenGL backend); optional labels that would overlap
+                   are left out, so names stay readable
+  components_panel.py  composition and scalar correlations of the current space's components
+  song_panel.py    inside one song: self-similarity, state strip, novelty, sections
+  timelines_panel.py   measures, components and states against time, one song or several
+  spectrogram3d.py a vector measure over time as a pygfx surface (3D surface panel)
+  meters_panel.py  the measures at the playing instant (levels, spectrum, harmony, space)
+  audition_panel.py    decks and the audio engine (QAudioSink in its own thread)
+  across_panel.py  across songs: similar passages (A/B), compare two songs (DTW), similar songs
+  states_panel.py  selection-wide states: usage per song, transition matrix
+  map_panel.py     Map: every song as one point (Map/Axes layouts, 2D, 3D, distance matrix)
+  colorbar.py, plot_style.py, plot_names.py, flow_layout.py   shared widgets and plot helpers
+  style.py         FitStyle on Fusion: drop-downs as wide as their longest entry, buttons and spin boxes as their text,
+                   form fields at their natural width (text fields still stretch); long tooltips wrapped
+  picker.py        PickerCombo: a drop-down for long lists, opening a search field over its entries in a tree;
+                   it may narrow to about 14 characters rather than widen its panel
+```
+
+Panels never talk to each other directly. They read from and write to `AppState`, which emits:
+
+| signal                         | emitted when                                          |
+|--------------------------------|-------------------------------------------------------|
+| `selectionChanged(int)`        | another selection of songs is explored                |
+| `embeddingChanged(Embedding)`  | a different space is loaded                           |
+| `shownChanged(list[int])`      | the songs checked in the Songs list change            |
+| `focusChanged(int)`            | the focused song changes (the one-song panels follow) |
+| `currentTrackChanged(int)`     | the song loaded in the player changes                 |
+| `positionChanged(float)`       | playback position (s) moves                           |
+| `seekRequested(int, float)`    | any view asks to play (track, time)                   |
+| `axisRequested(int, str)`      | a panel asks to show a source on X, Y or Z            |
+| `markersChanged(object)`       | passages to point out (source and matches)            |
+| `deckRequested(object, bool)`  | songs are sent to the Audition decks                  |
+| `decksChanged(object)`         | where the decks are and which one sounds              |
+| `newSelectionRequested()`      | a panel asks for a selection of the checked songs     |
+
+Adding a panel means connecting it to `AppState`, not to every other panel, and registering it
+with `Docking` (`layout.py`), which makes it arrangeable and saves the arrangement between
+sessions. Derived facts shared by several panels are computed once and cached in `AppState`
+(e.g. `state_info()`).
+
+Heavy work (scanning, extraction, fitting) never runs on the GUI thread: `JobRunner` runs one job
+at a time in a worker thread with its own `Project` (SQLite connections are per thread; the
+catalog uses WAL so the GUI can read meanwhile). Extraction fans out to a process pool. Jobs
+report through `progress(stage, done, total)`, and cancelling makes the next progress call raise
+`Cancelled`; finished work is kept. Extraction starts with one process, so numba's on-disk cache
+(librosa) is written once, before the other workers read it; a song that crashes its worker is
+recorded as failed and the run goes on (`features/batch.py`). Results are written to the data
+directory and the GUI reloads what changed.
+
+Python 3.14 starts worker processes with *forkserver*, which re-imports `__main__`: every entry
+script must guard its top level with `if __name__ == "__main__":`, or workers re-run it.
+
+---
+
+[Contents](index.md) · [M1–M7 – The first milestones (done)](m01-m07.md) →

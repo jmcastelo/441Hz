@@ -1,0 +1,84 @@
+[User guide](index.md) › Selections and the Songs panel
+
+# Selections and the Songs panel
+
+## Selections
+
+The **Selection** chooser in the toolbar switches between sets of songs. Everything follows: the
+song list, the 3D views, states, similar passages and similar songs all work within the current
+selection. *All music* holds every analysed song and cannot be deleted.
+
+**Selections → New selection…** makes one:
+
+- **Music folders**: tick some of your music folders;
+- **Rules on the tags** (artist, album, title, genre, year, file path): e.g. *artist contains
+  pixies*, *year is between 1985 and 1995*, *genre is jazz*; songs must match all rules or any of
+  them. Text comparisons ignore case;
+- **By hand**: starts with the songs checked in the Songs panel. **Selections → New selection from
+  checked songs…** does the same in one step.
+
+A live count shows how many songs match and how many of them are analysed. Names must be unique;
+the kind (folders, rules, by hand) is fixed once the selection exists. Folder and rule selections follow your music: songs
+added to a folder, or newly matching a rule, join at the next update.
+
+When a selection is created, its **all** space is fitted first and the window switches to it as
+soon as it is ready (usually seconds); the other six standard spaces follow in the background.
+For very large selections, *Fit automatically: only the 'all' space* saves time; you can fit more
+later with **Spaces → Fit a space…**. Small selections get fewer sound states (about one per 50
+non-silent beats, at least 8), so a handful of songs is not split into 64 states.
+
+- **Edit current selection…** changes the name, folders, rules or automatic spaces; spaces that
+  no longer match the songs are refitted.
+- **Add checked songs to** adds the songs checked in the Songs panel to a hand-made selection (or
+  a new one); **Remove checked songs from the current selection** takes them out (when the current
+  selection is hand-made). The selection's spaces are refitted.
+- **Delete current selection** removes the selection and its spaces; songs and their analysis are
+  kept.
+
+Choosing a selection that has no spaces yet (e.g. after deleting them) fits them in the same way. A selection with no
+analysed songs at all (say, its folder was deleted from the disk) cannot be chosen; choosing it
+offers to **edit** or **delete** it instead.
+
+## Songs
+
+The songs of the current selection (those its space was fitted on), searchable by artist, title,
+album, year or file path. Hover a song to see them.
+
+**Group** arranges them in a tree, to browse without knowing what to search for: by **Artist**
+(the default), **Artist › Album** (albums by year, songs by track number), **Album**, **Genre** (a
+song with several genres is in each), **Decade**, or **Sound state** (each song under the state it
+spends most time in, in the current space, named as in [States](states.md#states)), or **Nothing** for a
+plain list. Songs without the tag are in a last group ("Unknown artist", "No year"…). Artists sort
+without a leading "The". Searching opens every group with a match (a group whose name matches shows
+all its songs) and closes them again as they were when the search is cleared. The group holding the
+focused song opens when the focus moves; the playing song's group is in bold.
+
+Two different things are chosen here:
+
+- **Checked** songs (the checkboxes) are drawn and compared: their paths in the 3D views, the rows
+  of *several songs* timelines, the States usage rows. A checked song shows its colour.
+- The **focused** song (click its name; it is highlighted) is the one you are looking at: the Song
+  panel, one-song Timelines, the 3D surface and Similar songs show it, and **Play** (or Space)
+  plays it from its start. Clicking another song does not interrupt playback: Play pauses the
+  playing song, and pressed again plays the focused one. Playing a song from anywhere (a passage,
+  a similar song…) focuses it.
+
+| Action | Effect |
+|---|---|
+| click a checkbox | check or uncheck that song; a group's: check all its songs (the search leaves visible), or uncheck them if all were checked |
+| double-click a checkbox | only that song (or group) checked; if nothing else was checked: all songs the search leaves visible (type "pixies" first to check every Pixies song) |
+| click a name | focus that song |
+| double-click a name | play it |
+| double-click a group | open or close it |
+| ↑ / ↓, ← / → | move the focus; close or open a group |
+| Enter | check or uncheck the focused song or group |
+| right-click a group | check only its songs, add them to the checked ones, or send them to the decks; open or close all groups |
+| **All** | check every song the search leaves visible (asks first above 300) |
+| **None** | uncheck every song |
+
+The song loaded in the player is in bold. Checking more than 300 songs at once asks first, since
+drawing that many paths slows the 3D view down.
+
+---
+
+← [The 3D view](3d-view.md) · [Contents](index.md) · [Components and Song](components-and-song.md) →

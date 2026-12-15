@@ -1,0 +1,44 @@
+[User guide](index.md) › Things to try
+
+# Things to try
+
+- Fit a **context space** of *all* (Spaces → Fit a space…, kind *Context*) with a densMAP layout,
+  and play a song with a clear verse–chorus form: watch it jump between its sections' places.
+- Choose the preset **Circle of fifths over time** and play a song that changes key: its path turns
+  around the axis. Then colour by **Harmonic change** and find the busy passages.
+- Check every song of one album and colour by **Track**: do the songs share a region, or does
+  each have its own?
+- Play a song with **Similar sounds** on, and the cloud restricted to one artist.
+- Turn on the **State map**, colour by **Sound state**, and follow a song's ring hopping from
+  state to state.
+- In the **harmony** space, compare two cover versions of the same song in *Compare two songs*;
+  then do the same in the **timbre** space.
+- Open *Inside a song* (Ctrl+3) and change **Section scale** to see the structure at different
+  sizes.
+- Open *Songs map* (Ctrl+8), group by **album** and try each perspective: which albums stay apart
+  in *Timbre*, which in *Dynamics*? Then switch to **Matrix** and look for the albums' blocks.
+- In the Map's **Axes** layout, put **year** on X and **loudness** on Y.
+- Focus a song and play its **nearest** songs in the *Harmony* perspective, then in *Sound states*.
+- In the Map's **Axes** layout, put **register** on X and **pitch spread** on Y: high and narrow
+  (a solo voice or flute) against low and wide (a full band with bass).
+- Play a song with the Meters' Harmony in **Octaves: grid** and *Notes*: follow the bass line in
+  the bottom rows while the chords sit above it. Switch to *Energy* to see the overtones the notes
+  explain away.
+- Turn on the **Shadow** and play a song with the *Collage* preset, then *DJ*. Then switch the
+  shadow's space from *timbre* to *harmony*: the same song finds other company.
+- With the shadow on, raise **Look back** and **Join** step by step: the cuts become harder to
+  hear. Watch the triangle in the 3D view follow the playhead from song to song.
+- Shadow a song with **Songs: Artist: …** set to another artist: "what would this sound like by
+  them?"
+- Start a **walk** with *Drift* from a song you know, then the same with *Collage*: the same
+  library, two kinds of new music. Watch the walk hop between songs in the 3D view.
+- Focus a song far from the one playing and set **End: At the focused song**: try it with
+  *Collage*, then *DJ*. Re-roll a jump you do not like from the strip, and save the recipe of the
+  one you keep.
+- A long *DJ* walk with **Anchor** at 50 % on the starting song wanders off and comes home.
+- In Timelines, choose the *Pitch* preset and **Per frame** for a solo piano or harp piece: runs
+  and arpeggios show note by note.
+
+---
+
+← [Saving and shortcuts](saving-and-shortcuts.md) · [Contents](index.md)

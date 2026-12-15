@@ -7,7 +7,7 @@ weighted by its duration, square-rooted, so that Euclidean distance between two 
 Hellinger distance (as for the Map's song summaries). A PCA of these shares gives the coordinates.
 
 A segment's place then says what passage it is in, not only how it sounds: paths are smooth and
-structural (How it works §11, Context spaces; new-ideas.md §10, with the spike that chose hard shares over soft ones
+structural (How it works §11, Context spaces; New ideas §10, with the spike that chose hard shares over soft ones
 and over a moving mean of the sound).
 
 No Qt here.

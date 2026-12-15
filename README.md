@@ -50,10 +50,10 @@ on 20 cores).
 ## Documentation
 
 - [Installing](docs/install.md): requirements, data location, troubleshooting
-- [User guide](docs/user-guide.md): the window, every panel, fitting spaces, shortcuts
-- [How it works](docs/how-it-works.md): features, spaces, states, similarity and alignment, in detail
-- [Development notes](docs/gui-plan.md): architecture, milestones done and planned
-- [New ideas](docs/new-ideas.md): proposals for further work, with what was built, measured or
+- [User guide](docs/user-guide/index.md): the window, every panel, fitting spaces, shortcuts
+- [How it works](docs/how-it-works/index.md): features, spaces, states, similarity and alignment, in detail
+- [Development notes](docs/gui-plan/index.md): architecture, milestones done and planned
+- [New ideas](docs/new-ideas/index.md): proposals for further work, with what was built, measured or
   set aside
 - [References](docs/references.md): the papers, books and software behind each step
 

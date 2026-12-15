@@ -52,7 +52,7 @@ For running the tests, install the development extra and run pytest:
 ```
 
 (or `.venv/bin/python -m hz441`). On the first start you are asked for your music
-folders; then continue with the [user guide](user-guide.md#first-start).
+folders; then continue with the [user guide](user-guide/getting-started.md#first-start).
 
 ## Where data is kept
 
