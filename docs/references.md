@@ -58,9 +58,10 @@ Books and courses that cover most of what 441Hz does.
 - **Logan, B. (2000).** Mel frequency cepstral coefficients for music modeling. *Proc. ISMIR*.
   Why MFCCs work for music too.
 
-## 3. Loudness, brightness, noisiness, rhythm
+## 3. Loudness, brightness, noisiness, rhythm, percussion
 
-[How it works §4–5](how-it-works/analysis.md#4-features) (the scalar measures).
+[How it works §4–5](how-it-works/analysis.md#4-features) (the scalar measures, the percussive part
+and the groove).
 
 - **Peeters, G. (2004).** *A large set of audio features for sound description (similarity and
   classification) in the CUIDADO project*. IRCAM technical report. Standard definitions of the
@@ -80,6 +81,19 @@ Books and courses that cover most of what 441Hz does.
   gating), <https://tech.ebu.ch/publications/r128>. The audition decks' loudness matching uses
   their 0.4 s blocks and gating, without the K-weighting filter
   ([§13](how-it-works/across-songs.md#13-across-songs)).
+- **Fitzgerald, D. (2010)**, above in [§4](#4-pitch-over-octaves-the-variable-q-transform-and-notes).
+  The same median-filtering separation (librosa's `hpss`, on a mel spectrogram of 192 bands) gives
+  the percussive part, from which come the percussive loudness, share, activity and timbre
+  (feature version 5).
+- **Gouyon, F., & Dixon, S. (2005).** A review of automatic rhythm description systems. *Computer
+  Music Journal*, 29(1). Onsets, tempo, metre and rhythmic patterns: the background of the
+  groove measure.
+- **Paulus, J., & Klapuri, A. (2002).** Measuring the similarity of rhythmic patterns. *Proc.
+  ISMIR*. Comparing rhythms by their patterns of accents within a bar.
+- **Dixon, S., Gouyon, F., & Widmer, G. (2004).** Towards characterisation of music via rhythmic
+  patterns. *Proc. ISMIR*. Bar-length patterns of onset energy as a description of a song's
+  rhythm. The groove does the same within one beat: the percussive onsets at 8 places across it,
+  over their mean (bars cannot be read reliably here, so it stays within the beat).
 
 ## 4. Pitch over octaves: the variable-Q transform and notes
 
@@ -97,7 +111,8 @@ Books and courses that cover most of what 441Hz does.
 - **Glasberg, B. R., & Moore, B. C. J. (1990).** Derivation of auditory filter shapes from
   notched-noise data. *Hearing Research*, 47. The ERB scale behind the VQT's bandwidths.
 - **Fitzgerald, D. (2010).** Harmonic/percussive separation using median filtering. *Proc. DAFx*.
-  The harmonic–percussive mask applied before note fitting, so drum hits do not become notes.
+  The harmonic–percussive mask applied before note fitting, so drum hits do not become notes
+  (and the percussive part of [§3](#3-loudness-brightness-noisiness-rhythm-percussion)).
 - **Driedger, J., Müller, M., & Disch, S. (2014).** Extending harmonic–percussive separation of
   audio signals. *Proc. ISMIR*. The separation margins that librosa's `hpss` offers.
 - **Lee, D. D., & Seung, H. S. (1999).** Learning the parts of objects by non-negative matrix
@@ -164,6 +179,24 @@ Books and courses that cover most of what 441Hz does.
   applications. *Transactions of the ISMIR*, 3(1). The newer survey.
 - **McFee, B., & Ellis, D. P. W. (2014).** Learning to segment songs with ordinal linear
   discriminant analysis. *Proc. IEEE ICASSP*. Discussed in [new ideas §3.4](new-ideas/index.md).
+
+**Labelled structure** ([How it works §12](how-it-works/inside-one-song.md#12-inside-one-song),
+`analysis/structure.py`): sections named by what comes back, as in A B A B C B, for song walks.
+
+- **McFee, B., & Ellis, D. P. W. (2014).** Analyzing song structure with spectral clustering.
+  *Proc. ISMIR*. The method followed (as in librosa's example): a recurrence matrix joined with
+  links between consecutive beats, the first eigenvectors of its normalised Laplacian, clustered
+  into labels.
+- **Müller, M., & Kurth, F. (2006).** Enhancing similarity matrices for music audio analysis.
+  *Proc. IEEE ICASSP*. Smoothing a similarity matrix along its diagonals so repeated passages stand
+  out: `librosa.segment.path_enhance`.
+- **Shi, J., & Malik, J. (2000).** Normalized cuts and image segmentation. *IEEE Transactions on
+  Pattern Analysis and Machine Intelligence*, 22(8).
+- **Ng, A. Y., Jordan, M. I., & Weiss, Y. (2002).** On spectral clustering: analysis and an
+  algorithm. *Advances in Neural Information Processing Systems 14*.
+- **von Luxburg, U. (2007).** A tutorial on spectral clustering. *Statistics and Computing*,
+  17(4). Why the eigenvectors of a graph's Laplacian separate its groups; the clearest
+  introduction.
 
 ## 7. Comparing and aligning songs
 
@@ -363,7 +396,20 @@ Books and courses that cover most of what 441Hz does.
   *IEEE Transactions on Speech and Audio Processing*, 7(3). The phase-vocoder time-stretching
   (`librosa.effects.time_stretch`) that brings pieces to a walk's tempo, pitch kept.
 - **Driedger, J., & Müller, M. (2016).** A review of time-scale modification of music signals.
-  *Applied Sciences*, 6(2). The trade-offs of time-stretching (phasiness, smeared drums).
+  *Applied Sciences*, 6(2). The trade-offs of time-stretching (phasiness, smeared drums), and so
+  of song walks' tempos per part.
+
+**Song walks** ([How it works §17](how-it-works/walks.md#17-walks), `song.py`): a form whose parts
+come back, a palette of a song's few sounds, and the groove kept across jumps.
+
+- **McFee & Ellis (2014)**, *Analyzing song structure with spectral clustering*, above in
+  [§6](#6-beats-self-similarity-sections): the starting song's own form (*From the start's song*).
+- **Shannon, C. E. (1948).** A mathematical theory of communication. *Bell System Technical
+  Journal*, 27. Entropy: the "sounds used" of a song or a part is 2 to the entropy of its states,
+  the number of equally used states that would be as varied.
+- **Schwarz (2007)** and **Jehan (2005)**, above: target and concatenation costs, here the jump's
+  closeness and join; the palette, the groove share and the returns are further costs of the same
+  kind.
 
 ## 15. Software
 
