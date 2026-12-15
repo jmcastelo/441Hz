@@ -389,7 +389,9 @@ class MapPanel(QWidget):
         self.hulls: list = []                  # outline items and their labels
         self.groups: dict[str, list[int]] = {}
         self.group_colors: dict[str, QColor] = {}
-        self.outlined: set[str] = set()
+        self.outlined: set[str] = set()        # ticked groups: the user's and the focused song's
+        self._by_focus: set[str] = set()       # … those ticked for the focused song (not saved)
+        self._focus_synced = (None, -1)        # (ids, row) the focus ticks were last set for
         self.arrow_labels: list[pg.TextItem] = []
         self._small = QFont()
         self._small.setPointSizeF(8)
@@ -1184,6 +1186,8 @@ class MapPanel(QWidget):
         """The focused song changed: its ring and name, its groups' outlines, the nearest songs."""
         if self.profiles is None or len(self.pos) != len(self.ids):
             return
+        if self._sync_focus_ticks():
+            self._show_ticks()
         if self._dims() == 2:
             self._draw_hulls()
         elif self._dims() == 3:
@@ -1275,6 +1279,8 @@ class MapPanel(QWidget):
                 n += 1
         saved = QSettings().value(f"{self.key}/outlined/{by}") if by else None
         self.outlined = set(str_list(saved)) & set(self.groups)
+        self._by_focus, self._focus_synced = set(), (None, -1)
+        self._sync_focus_ticks()
         self._fill_legend()
 
     def _fill_legend(self) -> None:
@@ -1288,14 +1294,45 @@ class MapPanel(QWidget):
             what = self._what() if len(rows) != 1 else self._what()[:-1]
             item.setToolTip(f"{name}: {len(rows)} {what}\nTick to outline; double-click to show its songs")
             item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
-            item.setCheckState(Qt.CheckState.Checked if name in self.outlined else Qt.CheckState.Unchecked)
             self.legend.addItem(item)
         self.legend.blockSignals(False)
+        self._show_ticks()
         self.legend_box.setVisible(bool(self.groups))
+
+    def _show_ticks(self) -> None:
+        """The list's ticks from `outlined`; the focused song's groups say so in their tooltips."""
+        self.legend.blockSignals(True)
+        first = None
+        for i in range(self.legend.count()):
+            item = self.legend.item(i)
+            name = item.data(Qt.ItemDataRole.UserRole)
+            item.setCheckState(Qt.CheckState.Checked if name in self.outlined else Qt.CheckState.Unchecked)
+            tip = item.toolTip().split("\n(")[0]
+            if name in self._by_focus:
+                tip += "\n(ticked for the focused song: untick to hide its outline)"
+                first = first or item
+            item.setToolTip(tip)
+        self.legend.blockSignals(False)
+        if first is not None:
+            self.legend.scrollToItem(first)
+
+    def _sync_focus_ticks(self) -> bool:
+        """Tick the focused song's groups (outlined, listed as ticked), untick those of the song focused
+        before unless ticked by hand. Only when the focused point changed, so a group unticked for the
+        focused song stays unticked. True if the ticks changed."""
+        row = self._row(self.state.focus) if self.state.focus is not None and len(self.ids) else -1
+        if self._focus_synced[0] is self.ids and self._focus_synced[1] == row:
+            return False
+        self._focus_synced = (self.ids, row)
+        own = self.outlined - self._by_focus
+        focus = {name for name, rows in self.groups.items() if row >= 0 and row in rows} - own
+        changed = focus != self._by_focus
+        self.outlined, self._by_focus = own | focus, focus
+        return changed
 
     def _save_outlined(self) -> None:
         if self._grouping():
-            QSettings().setValue(f"{self.key}/outlined/{self._grouping()}", sorted(self.outlined))
+            QSettings().setValue(f"{self.key}/outlined/{self._grouping()}", sorted(self.outlined - self._by_focus))
 
     def _on_legend_tick(self, item: QListWidgetItem) -> None:
         name = item.data(Qt.ItemDataRole.UserRole)
@@ -1303,11 +1340,14 @@ class MapPanel(QWidget):
             self.outlined.add(name)
         else:
             self.outlined.discard(name)
+        self._by_focus.discard(name)           # ticked or unticked by hand: the user's now
         self._save_outlined()
+        self._show_ticks()
         self._outlines_changed()
 
     def _outline_all(self, on: bool) -> None:
         self.outlined = set(self.groups) if on else set()
+        self._by_focus = set()
         self._save_outlined()
         self._fill_legend()
         self._outlines_changed()
@@ -1360,9 +1400,7 @@ class MapPanel(QWidget):
         self.hulls.clear()
         if not self.groups:
             return
-        focus_row = self._row(self.state.focus)
-        names = [name for name, rows in self.groups.items()
-                 if name in self.outlined or (focus_row >= 0 and focus_row in rows)]
+        names = [name for name in self.groups if name in self.outlined]
         merged: dict[frozenset, list[str]] = {}     # groups with the same songs share one outline
         for name in names:
             merged.setdefault(frozenset(self.groups[name]), []).append(name)
@@ -1743,10 +1781,9 @@ class MapPanel(QWidget):
         group.clear()
         self._hull_labels = []
         ok = np.isfinite(self.xyz).all(axis=1)
-        focus_row = self._row(self.state.focus)
         merged: dict[frozenset, list[str]] = {}
         for name, rows in self.groups.items():
-            if name in self.outlined or (focus_row >= 0 and focus_row in rows):
+            if name in self.outlined:
                 merged.setdefault(frozenset(rows), []).append(name)
         for same in merged.values():
             rows = [r for r in self.groups[same[0]] if ok[r]]

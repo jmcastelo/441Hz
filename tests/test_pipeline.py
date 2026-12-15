@@ -3439,6 +3439,66 @@ def test_map_point_size(project):
     w.close(); shiboken6.delete(w); del w
     QSettings().clear()
 
+
+def test_map_focus_ticks_its_groups(project):
+    """Focusing a song ticks its groups in the Map's list (outlined); unticking one hides its outline;
+    focusing another song unticks the first one's unless ticked by hand; focus ticks are not saved."""
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    import shiboken6
+    from PySide6.QtCore import QSettings, Qt
+    from PySide6.QtWidgets import QApplication
+
+    from hz441.gui.app import MainWindow
+
+    app = QApplication.instance() or QApplication([])
+    app.setOrganizationName("441hz-tests")
+    QSettings().clear()
+    ids = sorted(t.id for t in project.library.tracks())
+    pair = project.library.add_selection("pair", "manual", track_ids=ids[:2])   # two groups: in it or not
+    w = MainWindow(project)
+    for _ in range(10):
+        app.processEvents()
+    w.state.load_embedding("all")
+    m = w.map_panel
+    m._refresh()
+    m.group_box.setCurrentIndex(m.group_box.findData("selection"))
+    assert len(m.groups) == 2 and not m.outlined
+
+    def item(name):
+        return next(m.legend.item(i) for i in range(m.legend.count())
+                    if m.legend.item(i).data(Qt.ItemDataRole.UserRole) == name)
+
+    def group_of(r):
+        return next(n for n, rows in m.groups.items() if r in rows)
+
+    rows = {group_of(r): r for r in range(len(m.ids))}
+    (g1, r1), (g2, r2) = list(rows.items())[:2]
+    m._focus_row(r1)
+    assert m.outlined == {g1} and item(g1).checkState() == Qt.CheckState.Checked
+    assert len(m.hulls) == 2                                           # its outline and label
+    assert "focused song" in item(g1).toolTip()
+    assert not str_list_of(QSettings().value(f"map/outlined/{m._grouping()}"))   # not saved
+
+    item(g1).setCheckState(Qt.CheckState.Unchecked)                    # untick: the outline goes
+    assert not m.outlined and not m.hulls
+    m._on_focus()                                                      # the same focus: stays hidden
+    assert not m.outlined and not m.hulls
+
+    item(g1).setCheckState(Qt.CheckState.Checked)                      # ticked by hand: the user's
+    m._focus_row(r2)
+    assert m.outlined == {g1, g2} and m._by_focus == {g2}
+    assert str_list_of(QSettings().value(f"map/outlined/{m._grouping()}")) == [g1]
+    m._focus_row(r1)
+    assert m.outlined == {g1} and item(g2).checkState() == Qt.CheckState.Unchecked
+    w.close(); shiboken6.delete(w); del w, m
+    project.library.delete_selection(pair)
+    QSettings().clear()
+
+
+def str_list_of(value):
+    from hz441.gui.layout import str_list
+    return str_list(value) if value is not None else []
+
 def test_song_form_in_the_gui(project):
     """The Song panel's Form strip and the form measures, the Timelines' Form track, the Map's Form
     perspective and statistics, and sections as points (M23)."""

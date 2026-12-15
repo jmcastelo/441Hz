@@ -124,8 +124,10 @@ for long names; its width is remembered):
 
 - tick a group to **outline** it (its convex hull: the smallest region containing all its songs;
   in 3D a see-through, lit surface); **All** and **None** tick or untick every group; **Fill**
-  sets how opaque the outlines are (0 %: edges only); the focused song's groups are always
-  outlined; groups with exactly the same songs share one outline;
+  sets how opaque the outlines are (0 %: edges only). Focusing a song ticks its groups, scrolled
+  into view: untick one to hide its outline. Focusing another song unticks them again, unless you
+  ticked them yourself (only your own ticks are remembered). Groups with exactly the same songs share
+  one outline;
 - double-click a group, or its outline in 2D, to make its songs the checked ones in the Songs list.
 
 An outline follows its most unusual songs: one odd song stretches its group's outline.
