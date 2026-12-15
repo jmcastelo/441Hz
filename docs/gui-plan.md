@@ -2067,6 +2067,65 @@ focused song* → End *At the focused song*; *Waypoints, then the focused song* 
 - Song length: more parts, longer parts, or a part coming back longer at the end.
 - Varied returns (the second half of a part walked anew, as choruses change before a bridge).
 
+### M22 – A walk's timeline (in progress)
+Timelines shows songs; a walk is made of many. A third mode of the Timelines panel, **The walk**,
+shows a walk (or song walk) on its own clock: every song track (measures, spectrogram, notes,
+components, states) is the pieces' stretches of their songs laid end to end (a stretched piece
+squeezed to the time it plays), and tracks only a walk has show how it is made. The playhead follows
+the walk; clicking seeks it.
+
+**Decisions**:
+- **Song tracks on the walk's clock** (`analysis/walk_timeline.py`, no Qt): each piece takes its
+  song's values from its start for its length in its own song (`source_length` when stretched),
+  placed at its time in the walk. Novelty and speed are computed on the walk's own coordinates (they
+  show how much the sound moves at each jump), not per song.
+- **Walk tracks**: *Songs* (a band per piece in its song's colour), *Parts* (song walks: A/B/C
+  bands, B2 = part B's second time), *Junctions* (a stem at each jump, its height the junction;
+  returns marked apart), *Groove change* (at each jump, how much the groove changes from the beats
+  before to the beats after), *Palette* (distinct sound states played so far), *Tempo* (the BPM
+  each piece plays at) and *Gain* (its loudness correction).
+- **The panel**: the mode beside *One song* and *Several songs*, its own track list (default: Songs,
+  Parts, Junctions, spectrogram, states, novelty) and a *Walk* group in *Add track*; a *Walk*
+  preset. The Walks panel publishes its pieces and its position on the walk's clock (`AppState`);
+  Timelines redraws at most every second or two as an endless walk grows; hovering names the
+  piece's song, the time in it and its part; a click seeks the walk. The 3D surface shows the
+  walk's image tracks too.
+- Per beat first (the stored values: instant). **Per frame** later: the frame analysis already
+  analyses just a piece's stretch (as for the Meters); a 3-minute walk is 30–60 stretches.
+
+**Steps**
+1. `walk_timeline.py` (song tracks on the walk's clock, walk-only tracks), `AppState` (the walk's
+   pieces, position, seek requests), the Walks panel publishing them; tests.
+2. Timelines' *The walk* mode (tracks, presets, playhead, hover, click to seek, the surface); test
+   and off-screen smoke.
+3. Per frame; docs (user guide, How it works).
+
+**Steps 1–2 as built** (`analysis/walk_timeline.py`, `gui/timelines_panel.py`, `gui/state.py`,
+`gui/walks_panel.py`):
+- `walk_series(key, pieces, context, emb, per_frame, cache)`: song tracks cut piece by piece
+  (values whose times fall in the piece's stretch of its song, placed at `at + (t − start) ×
+  length / source_length`); novelty and speed on the walk's coordinates; the walk tracks as above
+  (`Series` kinds *bands* and *stems*, `Series.marks` for returns; groove change: the mean groove of
+  the 4 beats before a jump against the 4 after). `piece_at`, `song_time` for the cursor;
+  smoothing leaves bands and stems alone. Song series are cached per track, so a growing walk only
+  loads its new songs.
+- `AppState.walk_pieces` / `walkPlanChanged` (a copy of the plan's pieces, published as the walk is
+  planned, rebuilt or cleared), `walk_time` / `walkTimeChanged` (from the Walks panel's clock),
+  `walkSeekRequested` (Timelines → `WalksPanel.seek`).
+- Timelines: *The walk* mode with its own tracks (`timelines/walk_tracks`; default `WALK_PRESET`),
+  a *Walk* group first in *Add track* and a *Walk* preset; redrawn at once when a walk starts or
+  ends, else at most every 1.2 s; playhead on the walk's clock; the cursor names song, song time,
+  part and piece; a click seeks the walk; the 3D surface takes the walk's image tracks. A walk not
+  in the toolbar's space is said so; Per frame shows per beat for now (said in the info line).
+- Tests: on the synthetic project, every beat of a stretched walk at its place with its song's
+  value, states, an image, novelty and speed, and each walk track (bands, junctions with the song
+  walk's returns marked, groove change, palette non-decreasing to the distinct states, tempo and
+  gain steps), `piece_at` and `song_time`; in the panel test, the pieces published, the walk mode's
+  tracks and title, the playhead following `seek`, the cursor text, a click seeking, each mode
+  keeping its own tracks, the redraw for a new walk and *No walk* after clearing. Off-screen smoke
+  on the scratch library (a Flexible song walk with every walk track, an endless free walk growing;
+  screenshots; exit 0).
+
 ## Open
 
 Left for later, from the milestones above:

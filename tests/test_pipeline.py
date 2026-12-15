@@ -2270,6 +2270,79 @@ def test_song_walk(project, monkeypatch):
     assert S.song_from_recipe(plain_recipe, emb, project.tracks())[0] is None
 
 
+def test_walk_timeline(project):
+    """A walk's tracks: each piece's stretch of its song on the walk's clock (stretched pieces
+    squeezed), novelty and speed on the walk itself, and the walk-only tracks."""
+    import dataclasses
+
+    from hz441 import song as S
+    from hz441.analysis import walk_timeline as WT
+    from hz441.analysis.timeline import SongContext, song_series
+    from hz441.walk import Walker, WalkOptions
+
+    emb = project.load_embedding("all")
+    ids = ids_by_label(project, emb)
+    walker = Walker(emb, project.tracks())
+
+    def context(tid):
+        return SongContext(tid, emb, lambda name: emb, lambda name: None, project.store)
+
+    o = WalkOptions(pieces="adaptive", min_piece=2, max_piece=4, variety=1, no_repeat=1, tempo="stretch")
+    w = walker.start(emb.rows(ids["low"]).start + 2, o)
+    w.more(20.0)
+    ps = w.plan.pieces
+    assert any(p.source_length for p in ps)
+    cache = {}
+    loud = WT.walk_series("measure:loudness", ps, context, emb, cache=cache)
+    assert loud.kind == "curve" and len(loud.values) == sum(p.beats for p in ps)
+    assert loud.duration == pytest.approx(WT.walk_length(ps)) and np.all(np.diff(loud.times) > 0)
+    rows = S.rows_of(ps)
+    for p in ps:                                          # each beat at its place on the walk's clock
+        k = p.length / (p.source_length or p.length)
+        own = song_series("measure:loudness", context(p.track_id))
+        i = np.flatnonzero((loud.times >= p.at - 1e-9) & (loud.times < p.at + p.length - 1e-9))
+        assert len(i) == p.beats
+        j = np.arange(p.row, p.row + p.beats) - emb.rows(p.track_id).start
+        assert np.allclose(loud.values[i], own.values[j])
+        assert np.allclose(loud.times[i], p.at + (own.times[j] - p.start) * k)
+    states = WT.walk_series("states", ps, context, emb, cache=cache)
+    assert states.kind == "strip" and np.array_equal(states.values, emb.states[rows])
+    img = WT.walk_series("spectrogram", ps, context, emb, cache=cache)
+    assert img.kind == "image" and img.values.shape[0] == len(rows) and img.rows
+    for key in ("novelty", "speed"):
+        s = WT.walk_series(key, ps, context, emb, cache=cache)
+        assert s.kind == "curve" and len(s.values) and np.all(np.isfinite(s.values))
+    # The walk's own tracks.
+    songs = WT.walk_series("walk:songs", ps, context, emb)
+    assert songs.kind == "bands" and list(songs.values) == [p.track_id for p in ps]
+    junction = WT.walk_series("walk:junction", ps, context, emb)
+    assert junction.kind == "stems" and np.isnan(junction.values[0])
+    assert np.allclose(junction.values[1:], [p.distance for p in ps[1:]]) and not junction.marks.any()
+    groove = WT.walk_series("walk:groove", ps, context, emb, cache=cache)
+    assert np.isnan(groove.values[0]) and np.all(np.isfinite(groove.values[1:])) and np.all(groove.values[1:] >= 0)
+    palette = WT.walk_series("walk:palette", ps, context, emb, cache=cache)
+    assert np.all(np.diff(palette.values) >= 0) and palette.values[-1] == len(set(emb.states[rows]) - {-1})
+    tempo = WT.walk_series("walk:tempo", ps, context, emb)
+    assert len(tempo.values) == 2 * len(ps)
+    assert np.allclose(tempo.values[::2], [60 * p.beats / p.length for p in ps])
+    gain = WT.walk_series("walk:gain", ps, context, emb)
+    assert np.allclose(gain.values[::2], [p.gain_db for p in ps]) and gain.unit == "dB"
+    # Where a walk time falls: its piece and the time in its song.
+    p = ps[2]
+    t = p.at + p.length / 2
+    assert WT.piece_at(ps, t) == 2 and WT.piece_at(ps, WT.walk_length(ps) + 1) == -1
+    k = p.length / (p.source_length or p.length)
+    assert WT.song_time(p, t) == pytest.approx(p.start + p.length / 2 / k)
+    # A song walk: its parts as bands, its returns marked among the junctions.
+    sw = S.song_walk(walker, emb.rows(ids["low"]).start + 2, "A6 B6 x C6 x",
+                     dataclasses.replace(o, tempo="free"))
+    parts = WT.walk_series("walk:parts", sw.plan.pieces, context, emb)
+    assert parts.rows == [p.part for p in sw.plan.pieces] and set(parts.values) == {0, 1, 2}
+    marks = WT.walk_series("walk:junction", sw.plan.pieces, context, emb).marks
+    assert marks.sum() == len(sw.returns)
+    assert WT.walk_series("walk:parts", ps, context, emb).values.max() == -1     # a walk has no parts
+
+
 def test_stretch(project):
     """Stretching keeps the pitch and gives exact lengths; the shadow's Stretch fit fills every block
     with one passage; stretched walks keep a common beat."""
@@ -2687,11 +2760,44 @@ def test_new_walk_button_and_passage_markers_switch(project, monkeypatch):
     loaded = walks.walk
     assert isinstance(loaded, SongWalk) and loaded.order == again.order and walks.form.currentData() == "custom"
     assert walks.form_text.text() == "A6 B6 x C6 x" and walks.strip.rowCount() == len(again.plan.pieces)
+    # The walk in Timelines: published by the Walks panel, drawn on its own clock, its own tracks;
+    # the playhead follows the walk, a click seeks it.
+    assert len(w.state.walk_pieces) == len(loaded.plan.pieces)
+    tl = w.docking.docks["timelines"].widget()
+    song_tracks = tl.keys()
+    tl.mode.setCurrentIndex(tl.mode.findData("walk"))
+    app.processEvents()
+    assert tl.keys()[:3] == ["walk:songs", "walk:parts", "walk:junction"] and tl.list_box.isVisibleTo(tl)
+    assert len(tl.plots) == len(tl.keys()) and tl.title.text().startswith("Song walk")
+    assert tl.duration == pytest.approx(loaded.length)
+    tl._add_track("walk:palette")
+    assert QSettings().value("timelines/walk_tracks")[-1] == "walk:palette"
+    walks.seek(loaded.length / 2)
+    app.processEvents()
+    assert w.state.walk_time == pytest.approx(loaded.length / 2)
+    assert tl.playheads[0].isVisible() and tl.playheads[0].value() == pytest.approx(loaded.length / 2)
+    text = tl._describe_x(loaded.length / 2, 0.5)
+    assert "piece" in text and any(p.part in text for p in loaded.plan.pieces)
+    tl._seek_at(1.0, 0.5)
+    app.processEvents()
+    assert w.state.walk_time == pytest.approx(1.0)
+    walks.pause()
+    tl.mode.setCurrentIndex(tl.mode.findData("song"))     # each mode keeps its own tracks
+    assert tl.keys() == song_tracks
+    tl.mode.setCurrentIndex(tl.mode.findData("walk"))
+    assert tl.keys()[-1] == "walk:palette"
     walks.form.setCurrentIndex(walks.form.findData("free"))
     walks.new_walk()
     wait_planned()
     assert not isinstance(walks.walk, SongWalk) and walks.strip.isColumnHidden(PART_COL)
     walks.pause()
+    for _ in range(5):
+        app.processEvents()
+    assert tl.title.text().startswith("Walk ·")                # redrawn for the new walk
+    walks._clear()
+    app.processEvents()
+    assert tl.title.text().startswith("No walk") and not tl.plots
+    tl.mode.setCurrentIndex(tl.mode.findData("song"))
 
     view = w.docking.docks["view1"].widget()
     w.state.set_markers((0, [5, 9]))

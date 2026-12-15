@@ -16,6 +16,7 @@ from `features.frames`, analysed when needed). States and novelty are per beat o
 
 from __future__ import annotations
 
+import dataclasses
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
@@ -41,9 +42,10 @@ class Series:
     values: np.ndarray              # curve (n,), image (n, d), strip (n,) state numbers (-1 = silent)
     duration: float                 # song duration, seconds
     label: str
-    rows: list[str] | None = None   # image: label of each row (bottom to top)
+    rows: list[str] | None = None   # image: label of each row (bottom to top); walk bands: of each band
     unit: str = ""
     per_frame: bool = False
+    marks: np.ndarray | None = None  # walk stems: which are marked (a song walk's returns)
 
 
 @dataclass
@@ -202,7 +204,7 @@ def song_speed(coords: np.ndarray, times: np.ndarray) -> np.ndarray:
 
 def smooth(series: Series, seconds: float) -> Series:
     """Moving average over about `seconds` (curves and images; strips are left as they are)."""
-    if seconds <= 0 or series.kind == "strip" or len(series.times) < 3:
+    if seconds <= 0 or series.kind not in ("curve", "image") or len(series.times) < 3:
         return series
     step = float(np.median(np.diff(series.times)))
     size = int(round(seconds / max(step, 1e-3)))
@@ -210,8 +212,7 @@ def smooth(series: Series, seconds: float) -> Series:
         return series
     values = np.nan_to_num(series.values.astype(np.float64))
     out = uniform_filter1d(values, size, axis=0, mode="nearest").astype(np.float32)
-    return Series(series.kind, series.times, out, series.duration, series.label, series.rows, series.unit,
-                  series.per_frame)
+    return dataclasses.replace(series, values=out)
 
 
 def _band_labels(n: int, fmin: float = 30.0, fmax: float = 11000.0) -> list[str]:

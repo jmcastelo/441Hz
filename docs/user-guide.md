@@ -463,6 +463,24 @@ PC1–4 of the current space, the sound states or speed:
 - Clicking a row plays that song at the matching moment; in *Overlay*, a click plays the playing
   song if it is among them, else the reference.
 
+**The walk** shows the walk (or song walk) of the [Walks](#walks) panel on its own clock, as it is
+planned (an endless walk's timeline grows as it plays). It has its own track list, kept apart from
+*One song*'s:
+
+- every song track: each piece's stretch of its song, laid end to end (a stretched piece squeezed
+  to the time it plays); **novelty** and **speed** are computed on the walk itself, so they show
+  how much the sound moves at each jump;
+- tracks only a walk has (the *Walk* group of **Add track**): **Songs** (a band per piece in its
+  song's colour), **Parts** (a song walk's parts: *B2* is part B's second time), **Junctions** (a
+  stem at each jump, as tall as its junction: lower joins better; a song walk's returns in orange),
+  **Groove change** (how much the rhythm inside the beat changes across each jump), **Palette**
+  (how many sound states the walk has played so far: it flattens when the palette holds), **Tempo**
+  (the beats per minute each piece plays at) and **Gain** (each piece's loudness correction).
+
+The *Walk* preset puts in Songs, Parts, Junctions, the spectrogram, states and novelty. The playhead
+follows the walk; the cursor names the piece's song, the time in it and its part; a click plays the
+walk from there. The walk must be in the toolbar's space. For now, walks are shown per beat only.
+
 **Resolution**: *Per beat* uses the stored values (one per beat, instant). *Per frame* gives about
 43 values a second: the song's audio is analysed again in the background (about a second per
 song; "analysing the audio for per-frame values…" shows meanwhile). Spectrograms then show 128 bands instead of 64,

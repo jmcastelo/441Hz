@@ -620,6 +620,7 @@ class WalksPanel(QWidget):
         player.others.append(self)
         state.soundStarted.connect(lambda source: source != "walk" and self.pause())
         state.walkRequested.connect(lambda tid, t: self.new_walk(start=(tid, t)))
+        state.walkSeekRequested.connect(self.seek)
         state.waypointsChanged.connect(self._on_waypoints)
         self._on_waypoints()
         player.volumeChanged.connect(self.engine.set_volume)
@@ -1030,6 +1031,8 @@ class WalksPanel(QWidget):
         self.now.setVisible(False)                    # (no gap above the strip when nothing plays)
         self._moments = []
         self.state.set_walk(self._moments, -1)
+        self.state.set_walk_pieces([])
+        self.state.set_walk_time(0.0)
 
     def _on_preparing(self, gen: int) -> None:
         if gen == self.planner.gen and not self._closed:
@@ -1077,10 +1080,13 @@ class WalksPanel(QWidget):
         self._update_play()
 
     def _extend_shown(self, pieces) -> None:
-        """Pieces added to the walk: in the strip and the moments the 3D views draw."""
+        """Pieces added to the walk: in the strip, the moments the 3D views draw and the pieces
+        Timelines shows."""
         self._moments.extend((p.track_id, p.start, p.start + (p.source_length or p.length)) for p in pieces)
         self._add_rows(pieces)
         self._prefetch()
+        if pieces and self.walk is not None:
+            self.state.set_walk_pieces(self.walk.plan.pieces)
 
     def _add_rows(self, pieces) -> None:
         for p in pieces:
@@ -1120,6 +1126,16 @@ class WalksPanel(QWidget):
         self.timer.start()
         self.prefetch_timer.start()
         self._update_play()
+
+    def seek(self, seconds: float) -> None:
+        """Play the walk from this time on its clock (playing on if it plays; a walk over plays again)."""
+        if self.walk is None or not self.walk.plan.pieces or self._planning_new():
+            return
+        end = self.walk.plan.pieces[-1].at + self.walk.plan.pieces[-1].length
+        t = float(np.clip(seconds, 0.0, max(end - 0.05, 0.0)))
+        self._over = False
+        self.stream.seek(t)
+        self._tick_now(t)
 
     def pause(self) -> None:
         self._play_when_planned = False
@@ -1162,6 +1178,7 @@ class WalksPanel(QWidget):
         plan = self.walk.plan
         if t is None:
             t = max(0.0, self.stream.position - LATENCY)
+        self.state.set_walk_time(t)
         piece = plan.piece_at(t)
         if piece is None:
             return

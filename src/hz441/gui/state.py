@@ -31,6 +31,9 @@ class AppState(QObject):
     soundStarted = Signal(str)             # a sound source started ("player", "board", "walk"): the others pause
     walkChanged = Signal()                 # the walk drawn in the 3D views (walk, walk_index) changed
     walkRequested = Signal(int, float)     # (track_id, seconds): start a walk from this moment
+    walkPlanChanged = Signal()             # the walk's pieces (walk_pieces) changed: grown, rebuilt or gone
+    walkTimeChanged = Signal(float)        # where the walk plays, on its own clock (s)
+    walkSeekRequested = Signal(float)      # play the walk from this time on its clock (Timelines)
     waypointsChanged = Signal()            # the walk's waypoints (Ctrl+Shift+click in a 3D view) changed
     shadowChanged = Signal(object)         # (track_id, seconds) the shadow voice plays now, or None
     newSelectionRequested = Signal()       # make a hand-made selection of the checked songs (asks for a name)
@@ -51,6 +54,8 @@ class AppState(QObject):
         self.shadow: tuple[int, float] | None = None
         self.walk: list[tuple[int, float, float]] = []   # the walk's pieces: (track_id, start, end) in song time
         self.walk_index = -1                              # the piece playing (those before it have played)
+        self.walk_pieces: list = []                       # the walk's pieces as planned (shadow.Piece, walk times)
+        self.walk_time: float = 0.0                       # where the walk plays, on its clock (s)
         self.waypoints: list[tuple[int, float]] = []      # (track_id, seconds): journeys go through them
         self._colors: dict[int, QColor] = {}
         self._spaces: dict[str, Embedding] = {}
@@ -181,6 +186,19 @@ class AppState(QObject):
         playing; the views draw the pieces up to it."""
         self.walk, self.walk_index = pieces, index
         self.walkChanged.emit()
+
+    def set_walk_pieces(self, pieces: list) -> None:
+        """The walk's pieces as planned (a copy of the list: the Walks panel extends its own)."""
+        self.walk_pieces = list(pieces)
+        self.walkPlanChanged.emit()
+
+    def set_walk_time(self, seconds: float) -> None:
+        if seconds != self.walk_time:
+            self.walk_time = float(seconds)
+            self.walkTimeChanged.emit(self.walk_time)
+
+    def request_walk_seek(self, seconds: float) -> None:
+        self.walkSeekRequested.emit(float(seconds))
 
     def request_walk(self, track_id: int, seconds: float) -> None:
         self.walkRequested.emit(int(track_id), float(seconds))

@@ -9,6 +9,11 @@ Two modes:
   (dynamic time warping in the current space, as in Compare two songs), to compare versions at
   matching moments.
 
+- *The walk*: the walk playing in the Walks panel (or a song walk) on its own clock: song tracks
+  made of its pieces' stretches, and tracks only a walk has (its songs, parts, junctions, groove
+  change, palette, tempo, gain; `analysis/walk_timeline.py`). The playhead follows the walk; a click
+  plays the walk from there. Per beat only (for now).
+
 Resolution: per beat (stored, instant) or per frame (about 43 values a second, from an analysis of
 the audio made in the background; see `gui/frames.py`). Clicking anywhere plays from that moment.
 """
@@ -29,6 +34,8 @@ from ..analysis.align import Alignment, align
 from ..analysis.similarity import time_grid
 from ..analysis.timeline import (Series, SongContext, needs_frames, resample, smooth, song_series,
                                  track_keys, track_label)
+from ..analysis.walk_timeline import (WALK_PRESET, WALK_TRACKS, piece_at, song_time, walk_label, walk_length,
+                                      walk_series)
 from ..embedding.measures import MEASURES, SCALARS
 from ..features.pitch import N_NOTES, note_name
 from .colorbar import image_bar, set_levels
@@ -54,7 +61,11 @@ PRESETS: dict[str, list[str]] = {
     "Harmony": ["measure:harmony", "pc:harmony:0", "pc:harmony:1"],
     "Timbre": ["measure:timbre", "pc:timbre:0", "pc:timbre:1"],
     "Components": ["pc:@:0", "pc:@:1", "pc:@:2", "pc:@:3", "states"],
+    "Walk": WALK_PRESET,
 }
+WALK_REDRAW_MS = 1200   # The walk: redraw at most this often as the walk grows
+STEM = "#3dd6d0"
+RETURN = "#f5a623"      # a song walk's returns among the junctions
 COLORMAPS = {"spectrogram": "magma", "measure:spectrum": "magma", "pitch_energy": "magma", "notes": "inferno"}
 # What the colours of an image track measure (others: the track's name and unit).
 BAR_LABELS = {"spectrogram": "level (dB)", "measure:spectrum": "dB vs. the average band",
@@ -129,12 +140,19 @@ class TimelinesPanel(QWidget):
         self._aligner.done.connect(self._aligned)
         self._redraw = QTimer(self, singleShot=True, interval=200)   # batches analyses finishing together
         self._redraw.timeout.connect(self._draw)
+        self._walk_redraw = QTimer(self, singleShot=True, interval=WALK_REDRAW_MS)   # the walk grows
+        self._walk_redraw.timeout.connect(lambda: self.mode.currentData() == "walk" and self._draw())
+        self._walk_cache: dict = {}           # the walk's songs' series (key, track, per frame) and coordinates
+        self._walk_shown = 0                  # pieces drawn
         settings = QSettings()
 
         # --- controls ---
         self.mode = QComboBox()
         self.mode.addItem("One song, several tracks", "song")
         self.mode.addItem("One track, several songs", "songs")
+        self.mode.addItem("The walk", "walk")
+        self.mode.setToolTip("One song with several tracks; one track across the checked songs; or the walk "
+                             "playing in the Walks panel, on its own clock, with tracks only a walk has")
         self.resolution = QComboBox()
         self.resolution.addItem("Per beat", "beat")
         self.resolution.addItem("Per frame", "frame")
@@ -237,8 +255,9 @@ class TimelinesPanel(QWidget):
 
         # --- restore and connect ---
         self._fill_presets()
-        keys = settings.value("timelines/tracks")
-        self._set_tracks(list(keys) if keys else PRESETS["Song"])
+        mode = settings.value("timelines/mode")
+        keys = settings.value(self._tracks_setting(mode))
+        self._set_tracks(list(keys) if keys else self._default_tracks(mode))
         for box, key in ((self.mode, "mode"), (self.resolution, "resolution"), (self.time_mode, "time"),
                          (self.display, "display")):
             i = box.findData(settings.value(f"timelines/{key}"))
@@ -263,6 +282,8 @@ class TimelinesPanel(QWidget):
         state.shownChanged.connect(lambda _ids: self._choose())
         state.positionChanged.connect(self._move_playhead)
         state.frames.ready.connect(self._frames_ready)
+        state.walkPlanChanged.connect(self._on_walk_plan)
+        state.walkTimeChanged.connect(lambda t: self.mode.currentData() == "walk" and self._move_playhead(t))
         state.frames.failed.connect(lambda tid, msg: self.info.setText(f"Could not analyse the audio: {msg}"))
 
     # --- tracks and presets -----------------------------------------------------------
@@ -270,27 +291,39 @@ class TimelinesPanel(QWidget):
     def keys(self) -> list[str]:
         return [self.list.item(i).data(Qt.ItemDataRole.UserRole) for i in range(self.list.count())]
 
+    @staticmethod
+    def _tracks_setting(mode) -> str:
+        """The tracks of the one-song mode and of the walk mode are kept apart."""
+        return "timelines/walk_tracks" if mode == "walk" else "timelines/tracks"
+
+    @staticmethod
+    def _default_tracks(mode) -> list[str]:
+        return list(WALK_PRESET if mode == "walk" else PRESETS["Song"])
+
     def _set_tracks(self, keys: list[str]) -> None:
         self.list.clear()
         for key in keys:
-            item = QListWidgetItem(track_label(key, self.state.embedding))
+            item = QListWidgetItem(walk_label(key, self.state.embedding))
             item.setData(Qt.ItemDataRole.UserRole, key)
             self.list.addItem(item)
 
     def _relabel(self) -> None:
         for i in range(self.list.count()):
             item = self.list.item(i)
-            item.setText(track_label(item.data(Qt.ItemDataRole.UserRole), self.state.embedding))
+            item.setText(walk_label(item.data(Qt.ItemDataRole.UserRole), self.state.embedding))
 
     def _tracks_changed(self) -> None:
-        QSettings().setValue("timelines/tracks", self.keys())
+        QSettings().setValue(self._tracks_setting(self.mode.currentData()), self.keys())
         self._draw()
 
     def _fill_add_menu(self) -> None:
         self.add_menu.clear()
         emb = self.state.embedding
         others = [n for n in self.state.space_names() if emb is None or n != emb.name]
-        for group, entries in track_keys(others):
+        groups = track_keys(others)
+        if self.mode.currentData() == "walk":
+            groups = [("Walk", [(label, key) for key, label in WALK_TRACKS.items()])] + groups
+        for group, entries in groups:
             sub = self.add_menu.addMenu(group)
             for label, key in entries:
                 sub.addAction(label, lambda key=key: self._add_track(key))
@@ -343,13 +376,16 @@ class TimelinesPanel(QWidget):
     def _option_changed(self, key: str, box: QComboBox) -> None:
         QSettings().setValue(f"timelines/{key}", box.currentData())
         if key == "mode":
+            mode = box.currentData()
+            keys = QSettings().value(self._tracks_setting(mode))
+            self._set_tracks(list(keys) if keys else self._default_tracks(mode))
             self._show_mode_controls()
             self._choose(force=True)
         else:
             self._draw()
 
     def _show_mode_controls(self) -> None:
-        one = self.mode.currentData() == "song"
+        one = self.mode.currentData() in ("song", "walk")
         for w in self.song_controls:
             w.setVisible(one)
         for w in self.songs_controls:
@@ -375,6 +411,7 @@ class TimelinesPanel(QWidget):
 
     def _on_embedding(self, _emb) -> None:
         self._alignments.clear()
+        self._walk_cache.clear()
         self._relabel()
         self._fill_sources()
         self._choose(force=True)
@@ -382,6 +419,10 @@ class TimelinesPanel(QWidget):
     def _choose(self, force: bool = False) -> None:
         emb = self.state.embedding
         if emb is None:
+            return
+        if self.mode.currentData() == "walk":
+            if force:
+                self._draw()
             return
         if self.mode.currentData() == "song":
             tid = self.state.focused_song()
@@ -444,13 +485,17 @@ class TimelinesPanel(QWidget):
 
     def _draw(self) -> None:
         self._redraw.stop()
+        self._walk_redraw.stop()
         self._clear()
-        songs = [self.track] if self.mode.currentData() == "song" else self.songs
+        mode = self.mode.currentData()
+        songs = [self.track] if mode == "song" else [] if mode == "walk" else self.songs
         per_frame = self.resolution.currentData() == "frame"
         self.state.frames.want("timelines", [t for t in songs if t >= 0] if per_frame else [])
         if self.state.embedding is None:
             return
-        if self.mode.currentData() == "song":
+        if mode == "walk":
+            self._draw_walk()
+        elif mode == "song":
             self._draw_song()
         else:
             self._draw_songs()
@@ -492,7 +537,108 @@ class TimelinesPanel(QWidget):
                           (" · analysing the audio for per-frame values…" if waiting else "") +
                           (f" · per-frame analysis failed ({error})" if error else ""))
 
+    # --- the walk -----------------------------------------------------------------------
+
+    def _on_walk_plan(self) -> None:
+        """The walk grew, was rebuilt or is gone: redrawn soon (at once when it starts or ends)."""
+        if self.mode.currentData() != "walk":
+            return
+        n = len(self.state.walk_pieces)
+        if not n or not self._walk_shown or n < self._walk_shown:
+            self._draw()
+        elif not self._walk_redraw.isActive():
+            self._walk_redraw.start()
+
+    def _walk_context(self, tid: int) -> SongContext:
+        return self._context(tid, False)
+
+    def _draw_walk(self) -> None:
+        pieces = self.state.walk_pieces
+        self._walk_shown = len(pieces)
+        if not pieces:
+            self.title.setText("No walk: start one in the Walks panel")
+            self.info.setText("")
+            self.duration = 0.0
+            return
+        emb = self.state.embedding
+        if any(p.track_id not in emb for p in pieces):
+            self.title.setText("The walk is not in the current space: choose its space in the toolbar")
+            self.info.setText("")
+            return
+        song = any(getattr(p, "part", "") for p in pieces)
+        songs = len({p.track_id for p in pieces})
+        self.title.setText(f"{'Song walk' if song else 'Walk'} · {len(pieces)} pieces from {songs} songs")
+        self.duration = walk_length(pieces)
+        self.images = []
+        for i, key in enumerate(self.keys()):
+            p = self._new_plot(i, walk_label(key, emb))
+            try:
+                series = walk_series(key, pieces, self._walk_context, emb, cache=self._walk_cache)
+                s = smooth(series, self.smoothing.value())
+            except Exception as exc:  # noqa: BLE001 - e.g. a space that is not fitted in this selection
+                p.addItem(pg.TextItem(f"{walk_label(key, emb)}: {exc}", color="#d9822b"))
+                continue
+            self._draw_series(p, s, key, i)
+            stretch = {"image": 3, "curve": 2, "strip": 1, "bands": 1, "stems": 2}[s.kind]
+            self.glw.ci.layout.setRowStretchFactor(i, stretch)
+        if self.plots:
+            self.plots[-1].setLabel("bottom", "time in the walk (s)")
+        frame_note = " (per frame for walks is still to come)" if self.resolution.currentData() == "frame" else ""
+        self.info.setText(f"{_fmt_time(self.duration)} · per beat{frame_note}")
+
+    def _draw_bands(self, p: pg.PlotItem, s: Series, key: str) -> None:
+        """A band per piece: its song's colour, or its part's (with the part named where it begins)."""
+        if key == "walk:parts" and (not len(s.values) or s.values.max() < 0):
+            note = pg.TextItem("(song walks only)", color="#808088", anchor=(0, 0.5))
+            note.setPos(0.0, 0.5)
+            p.addItem(note)
+            p.setXRange(0, s.duration, padding=0)
+            p.setYRange(0, 1, padding=0)
+            p.getAxis("left").setTicks([[]])
+            return
+        if key == "walk:songs":
+            colors = np.array([self.state.color(int(t)).getRgbF() for t in s.values], np.float32)
+        else:
+            palette = state_palette(max(int(s.values.max()) + 1, 1))
+            colors = palette[np.maximum(s.values, 0)].astype(np.float32)
+            colors[s.values < 0] = SILENT_RGBA
+        idx, _ = time_grid(s.times, s.duration, MAX_COLUMNS)
+        img = pg.ImageItem((colors[idx][:, None, :] * 255).astype(np.uint8))
+        img.setRect(0, 0, s.duration, 1)
+        p.addItem(img)
+        p.getAxis("left").setTicks([[]])
+        if key == "walk:parts" and s.rows:
+            for i, name in enumerate(s.rows):
+                if name and (i == 0 or s.rows[i - 1] != name):
+                    text = pg.TextItem(name, color="#ffffff", anchor=(0, 0.5))
+                    text.setPos(float(s.times[i]), 0.5)
+                    p.addItem(text)
+
+    def _draw_stems(self, p: pg.PlotItem, s: Series) -> None:
+        """A stem at each jump, as tall as its value; marked ones (returns) in another colour."""
+        ok = np.isfinite(s.values)
+        marks = s.marks if s.marks is not None else np.zeros(len(s.values), bool)
+        for sel, color in ((ok & ~marks, STEM), (ok & marks, RETURN)):
+            t, v = s.times[sel], s.values[sel]
+            if not len(t):
+                continue
+            x = np.column_stack([t, t, np.full(len(t), np.nan)]).reshape(-1)
+            y = np.column_stack([np.zeros(len(v)), v, np.full(len(v), np.nan)]).reshape(-1)
+            p.plot(x, y, pen=pg.mkPen(color, width=1.2), connect="finite")
+            p.plot(t, v, pen=None, symbol="o", symbolSize=4, symbolBrush=color, symbolPen=None)
+        if (ok & marks).any():
+            note = pg.TextItem("● returns", color=RETURN, anchor=(1, 0))
+            note.setPos(s.duration, float(np.nanmax(s.values)))
+            p.addItem(note, ignoreBounds=True)
+        p.setYRange(0, float(np.nanmax(s.values)) * 1.05 if ok.any() else 1.0, padding=0)
+
     def _draw_series(self, p: pg.PlotItem, s: Series, key: str, row: int) -> None:
+        if s.kind == "bands":
+            self._draw_bands(p, s, key)
+            return
+        if s.kind == "stems":
+            self._draw_stems(p, s)
+            return
         if s.kind == "curve":
             p.plot(s.times, s.values, pen=pg.mkPen("#3dd6d0", width=1.2), connect="finite")
             if key == "measure:register":
@@ -712,6 +858,8 @@ class TimelinesPanel(QWidget):
 
     def _playhead_x(self, seconds: float) -> float | None:
         cur = self.state.current_track
+        if self.mode.currentData() == "walk":
+            return self.state.walk_time if self._walk_shown else None
         if self.mode.currentData() == "song":
             return seconds if cur >= 0 and cur == self.track else None
         if cur in self._x_of:
@@ -727,9 +875,12 @@ class TimelinesPanel(QWidget):
                 line.setValue(x)
         if x is not None and self.follow.isChecked() and self.plots:
             self._fit_x()
-        if self._surface is not None and self._surface.isVisible() \
-                and getattr(self, "_surface_track", -1) == self.state.current_track:
-            self._surface.set_playhead(seconds)
+        if self._surface is not None and self._surface.isVisible():
+            if self.mode.currentData() == "walk":
+                if getattr(self, "_surface_track", -1) == "walk" and x is not None:
+                    self._surface.set_playhead(x)
+            elif getattr(self, "_surface_track", -1) == self.state.current_track:
+                self._surface.set_playhead(seconds)
 
     def _hover(self, scene_pos) -> None:
         """A dashed line across all tracks at the mouse, and what is there."""
@@ -755,6 +906,15 @@ class TimelinesPanel(QWidget):
         return super().eventFilter(obj, event)
 
     def _describe_x(self, x: float, y: float) -> str:
+        if self.mode.currentData() == "walk":
+            pieces = self.state.walk_pieces
+            i = piece_at(pieces, x) if pieces else -1
+            if i < 0:
+                return ""
+            p = pieces[i]
+            part = getattr(p, "part", "")
+            return (f"▸ {_fmt_precise(x)} · {self.state.label(p.track_id)} at {_fmt_precise(song_time(p, x))}"
+                    + (f" · {part}" if part else "") + f" · piece {i + 1}")
         if self.mode.currentData() == "song":
             return f"▸ {_fmt_precise(x)}" if 0 <= x <= self.duration else ""
         mode = self.time_mode.currentData()
@@ -780,6 +940,10 @@ class TimelinesPanel(QWidget):
                 return
 
     def _seek_at(self, x: float, y: float) -> None:
+        if self.mode.currentData() == "walk":
+            if self.state.walk_pieces:
+                self.state.request_walk_seek(max(float(x), 0.0))
+            return
         if self.mode.currentData() == "song":
             if self.track >= 0:
                 self.state.request_seek(self.track, float(np.clip(x, 0, max(self.duration - 0.1, 0))))
@@ -814,6 +978,9 @@ class TimelinesPanel(QWidget):
     def feed_surface(self) -> None:
         if self._surface is None or self.state.embedding is None:
             return
+        if self.mode.currentData() == "walk":
+            self._feed_surface_walk()
+            return
         tid = self._surface_song()
         if tid < 0 or tid not in self.state.embedding:
             self._surface.clear("No song: click one in the song list")
@@ -831,6 +998,23 @@ class TimelinesPanel(QWidget):
             self._surface.set_playhead(self.state.position)
         else:
             self._surface.playhead.visible = False
+
+    def _feed_surface_walk(self) -> None:
+        pieces = self.state.walk_pieces
+        if not pieces or any(p.track_id not in self.state.embedding for p in pieces):
+            self._surface.clear("No walk in this space: start one in the Walks panel")
+            return
+        key = self._surface.what_key()
+        s = walk_series(key, pieces, self._walk_context, self.state.embedding, cache=self._walk_cache)
+        if s.kind != "image":
+            self._surface.clear(f"{s.label} is not an image track")
+            return
+        ticks = [(i, s.rows[i]) for i in range(0, len(s.rows), 12)] if is_note_rows(s.rows) else None
+        self._surface_track = "walk"
+        self._surface.set_data(self._uniform(s), s.duration, f"The walk · {s.label}",
+                               bands=BAND_CAPTIONS.get(key, "frequency →"), colormap=COLORMAPS.get(key, "viridis"),
+                               measure=bar_label(key, s), ticks=ticks)
+        self._surface.set_playhead(self.state.walk_time)
 
     def _open_surface(self) -> None:
         if self._surface is not None:
