@@ -13,7 +13,8 @@ to be heard are marked as silence and left out of fitting and searching.
 The measures of every song in a selection feed a **space**, a weighted principal component
 analysis that gives every segment a few coordinates; it is the common ground of almost everything
 that follows: sound states, 3D layouts, similarity and alignment, the shadow voice, walks and the
-labelled structure of a song (which in turn gives song walks their form). The measures also feed
+labelled structure of a song (which in turn gives song walks their form, the songs' form measures
+and sections of songs as points of their own). The measures also feed
 **song summaries**, one vector of statistics per song, from which the Map places whole songs.
 
 Each box is explained on the pages of [How it works](index.md): the left half of the diagram in
@@ -42,6 +43,8 @@ flowchart TB
     coords --> walks["Walks and song walks"]
     coords --> structure["Labelled structure<br/>(A B A B C B)"]
     structure --> walks
+    structure --> form["Form measures,<br/>sections as points"]
+    form --> map
 ```
 
 ---

@@ -23,6 +23,18 @@ seen from inside.
   moments x and y sound alike. Repeated sections show as bright squares and diagonal stripes
   parallel to the main diagonal.
 - **State strip**: the sound state of every moment, in the state colours.
+- **Form**: the song's parts that come back, as lettered bands (A B A B C B), in the current space:
+  the same letter where the song sounds alike, each letter in its own colour (A blue, B orange, C
+  green, as everywhere). They mark blocks of similar sound, not literal repeats, and each space
+  splits a song its own way (harmony most finely). **Hover** a part to see its letter, which time
+  it plays (*2nd of 3*), its times and length in the line above; **Shift+click** two parts to put
+  them on the [Audition](audition.md#audition) decks, to hear a part beside its return or beside
+  another part.
+- **The line above** gives the song's form (*form ABABCB*) and its **form measures** in the current
+  space: **repetition** (the share of its 16-beat stretches that come back elsewhere in it, from 0
+  to 1; a sound that stays counts too, so ambient pieces score high), **sounds used** (how many
+  sound states it uses: 1 for a song in one state; most songs 4–20) and **parts a minute** (how
+  often it changes section). See [How it works](../how-it-works/inside-one-song.md#form-measures).
 - **Novelty**: how much the sound changes around each moment. Its peaks, marked by dashed orange
   lines across all strips, are the boundaries between sections. **Section scale** (default 10 s)
   sets how long a passage must be to count as a section (2 to 60 s): smaller finds more, shorter

@@ -23,6 +23,8 @@ $`H(P)`$ serves as a single scalar metric for compositional complexity:
 > - **predictability**: the conditional entropy of the next *different* state, estimated with the selection's transition matrix as a prior, or a compressibility measure (Lempel–Ziv) of the state sequence (how much it repeats itself).
 >
 > Shown as columns of the Songs list, items of the Map's perspective and song summaries. They depend on the space's states, so they belong with the space, not with the stored features.
+>
+> **Built (M23, GUI plan; How it works: [Form measures](../how-it-works/inside-one-song.md#form-measures), [Songs as points](../how-it-works/songs-as-points.md#form))**, reformulated again after a spike on the library: three measures of how a song is built, nearly independent of one another and not predictable from its sound. **Repetition** (the share of its 16-beat stretches that come back, nearer than half its typical distance between stretches) stands for predictability; **sounds used** is the vocabulary (2^H states); **parts a minute** (from its labelled structure) stands for the change rate, which under sticky states would mostly measure the stay probability. Stored with each space; shown in the Song panel, as the Map's *Form* item and preset, and as Axes statistics; not in the Songs list (its tooltip is what its search filters on).
 
 ---
 

@@ -197,6 +197,8 @@ class MainWindow(QMainWindow):
         self._refresh_summary()
         if not project.sources():
             QTimer.singleShot(0, lambda: self._edit_sources(first_run=True))
+        else:
+            QTimer.singleShot(0, self._add_missing_forms)
 
     # --- library pipeline -------------------------------------------------------------
 
@@ -255,6 +257,25 @@ class MainWindow(QMainWindow):
             prefix = f"{s.name}/" if len(selections) > 1 else ""
             todo += [prefix + n for n in self.project.spaces_to_fit(s.id)]
         return todo
+
+    def _add_missing_forms(self) -> None:
+        """Spaces fitted before song forms (M23) get them in the background: every song's labelled
+        parts and form measures (Update library would add them too). Until then the Song panel and
+        Timelines label the songs they show as they show them."""
+        todo = [(s.id, n) for s in self.project.selections() for n in self.project.spaces_without_forms(s.id)]
+        if not todo:
+            return
+
+        def job(project, progress):
+            for sel, name in todo:
+                project.add_forms(name, sel, progress)
+            return len(todo)
+
+        def done(n):
+            self.statusBar().showMessage(f"Song forms added to {n} space{'s' * (n != 1)}", 8000)
+            self._after_change(self.state.embedding_name)
+
+        self.jobs.submit("Song forms", job, done)
 
     def _on_selection_chosen(self, i: int) -> None:
         sel = self.sel_box.itemData(i)

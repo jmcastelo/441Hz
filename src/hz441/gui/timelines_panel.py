@@ -14,6 +14,10 @@ Two modes:
   change, palette, tempo, gain; `analysis/walk_timeline.py`). The playhead follows the walk; a click
   plays the walk from there. Per frame, each piece is analysed on its own (an excerpt of its song).
 
+The *Form* track shows the song's labelled parts in the current space (`analysis.structure`), in
+fixed colours per letter (as a song walk's Parts track): hovering names the part (one song), and
+Shift+click on two parts puts them on the Audition decks.
+
 Resolution: per beat (stored, instant) or per frame (about 43 values a second, from an analysis of
 the audio made in the background; see `gui/frames.py`). Clicking anywhere plays from that moment.
 """
@@ -38,7 +42,10 @@ from ..analysis.walk_timeline import (WALK_PRESET, WALK_TRACKS, piece_at, song_t
                                       walk_length, walk_series)
 from ..embedding.measures import MEASURES, SCALARS
 from ..features.pitch import N_NOTES, note_name
+from ..analysis.structure import track_structure
+from ..audition import DeckSpec
 from .colorbar import image_bar, set_levels
+from .form_strip import describe_part, draw_form, form_rgba, part_at, part_bounds
 from .flow_layout import FlowLayout, pair
 from .plot_names import label_rows
 from .space_view import SILENT_RGBA, state_palette
@@ -55,7 +62,7 @@ GRID = 1200             # common time grid of the "rows" display
 LABEL_WIDTH = 110       # column of track names
 
 PRESETS: dict[str, list[str]] = {
-    "Song": ["spectrogram", "states", "novelty"],
+    "Song": ["spectrogram", "states", "form", "novelty"],
     "Dynamics": [f"measure:{s}" for s in ("loudness", "brightness", "noisiness", "onset")],
     "Variation": [f"measure:{s}" for s in ("loudness_var", "brightness_var", "noisiness_var", "onset_var")],
     "Pitch": ["pitch_energy", "notes", "measure:bass", "measure:register"],
@@ -131,6 +138,8 @@ class TimelinesPanel(QWidget):
         self.images: list = []
         self.songs: list[int] = []            # several-songs mode: the songs shown, reference first
         self.plots: list[pg.PlotItem] = []
+        self._form_cache: tuple = (None, None)  # ((space, song), its structure): the Form track's hover
+        self._picked_part: int | None = None    # a part Shift+clicked on the Form track, waiting for a second
         self.playheads: list[pg.InfiniteLine] = []
         self.cursors: list[pg.InfiniteLine] = []    # dashed lines following the mouse
         self._rows: list[int] = []            # several songs, rows display: track id of each row
@@ -466,6 +475,7 @@ class TimelinesPanel(QWidget):
         self.glw.clear()
         self.plots, self.playheads, self.cursors = [], [], []
         self.cursor_text.setText("")
+        self._picked_part = None
 
     def _new_plot(self, row: int, label: str | None) -> pg.PlotItem:
         if label is not None:     # track name in a column of its own (None: the title says it)
@@ -539,7 +549,7 @@ class TimelinesPanel(QWidget):
                 p.addItem(text)
                 continue
             self._draw_series(p, s, key, i)
-            stretch = {"image": 3, "curve": 2, "strip": 1}[s.kind]
+            stretch = {"image": 3, "curve": 2, "strip": 1, "form": 1}[s.kind]
             self.glw.ci.layout.setRowStretchFactor(i, stretch)
         if self.plots:
             self.plots[-1].setLabel("bottom", "time (s)")
@@ -601,7 +611,7 @@ class TimelinesPanel(QWidget):
                 p.addItem(pg.TextItem(f"{walk_label(key, emb)}: {exc}", color="#d9822b"))
                 continue
             self._draw_series(p, s, key, i)
-            stretch = {"image": 3, "curve": 2, "strip": 1, "bands": 1, "stems": 2}[s.kind]
+            stretch = {"image": 3, "curve": 2, "strip": 1, "form": 1, "bands": 1, "stems": 2}[s.kind]
             self.glw.ci.layout.setRowStretchFactor(i, stretch)
         if self.plots:
             self.plots[-1].setLabel("bottom", "time in the walk (s)")
@@ -624,10 +634,10 @@ class TimelinesPanel(QWidget):
             return
         if key == "walk:songs":
             colors = np.array([self.state.color(int(t)).getRgbF() for t in s.values], np.float32)
-        else:
-            palette = state_palette(max(int(s.values.max()) + 1, 1))
-            colors = palette[np.maximum(s.values, 0)].astype(np.float32)
-            colors[s.values < 0] = SILENT_RGBA
+        else:                     # parts: a letter's colour, as in the Form track (A = 0 …)
+            letters = sorted({n[:1] for n in (s.rows or []) if n[:1].isupper()})
+            values = np.array([ord(letters[v]) - ord("A") if v >= 0 else -1 for v in s.values], np.int64)
+            colors = form_rgba(values).astype(np.float32)
         idx, _ = time_grid(s.times, s.duration, MAX_COLUMNS)
         img = pg.ImageItem((colors[idx][:, None, :] * 255).astype(np.uint8))
         img.setRect(0, 0, s.duration, 1)
@@ -664,6 +674,9 @@ class TimelinesPanel(QWidget):
             return
         if s.kind == "stems":
             self._draw_stems(p, s)
+            return
+        if s.kind == "form":
+            draw_form(p, s.times, s.values, s.duration)
             return
         if s.kind == "curve":
             p.plot(s.times, s.values, pen=pg.mkPen("#3dd6d0", width=1.2), connect="finite")
@@ -844,6 +857,10 @@ class TimelinesPanel(QWidget):
                 rgba[i] = palette[np.maximum(v, 0)]
                 rgba[i][v == -1] = SILENT_RGBA
                 rgba[i][v == -2] = (0, 0, 0, 0)
+        elif first.kind == "form":
+            rgba = np.zeros((len(rows), GRID, 4), np.float32)
+            for i, tid in enumerate(rows):
+                rgba[i] = form_rgba(resample(series[tid], grid, self._x_of[tid][1](grid)))
         else:
             vals = np.vstack([resample(series[tid], grid, self._x_of[tid][1](grid)) for tid in rows])
             finite = vals[np.isfinite(vals)]
@@ -947,7 +964,16 @@ class TimelinesPanel(QWidget):
             return (f"▸ {_fmt_precise(x)} · {self.state.label(p.track_id)} at {_fmt_precise(song_time(p, x))}"
                     + (f" · {part}" if part else "") + f" · piece {i + 1}")
         if self.mode.currentData() == "song":
-            return f"▸ {_fmt_precise(x)}" if 0 <= x <= self.duration else ""
+            if not 0 <= x <= self.duration:
+                return ""
+            text = f"▸ {_fmt_precise(x)}"
+            part = self._song_part(x) if "form" in self.keys() else None
+            if part is not None:
+                st, i, times, durations = part
+                text += " · " + describe_part(st, times, durations, i)
+                if self._picked_part is not None:
+                    text += f" · Shift+click to put it on the decks beside part {st.parts[self._picked_part].label}"
+            return text
         mode = self.time_mode.currentData()
         text = {"seconds": f"▸ {_fmt_precise(x)}", "percent": f"▸ {x:.1f} %",
                 "aligned": f"▸ reference at {_fmt_precise(x)}"}[mode]
@@ -961,9 +987,44 @@ class TimelinesPanel(QWidget):
             text += f" · {self.state.label(self._rows[int(np.floor(y))])}"
         return text
 
+    def _song_part(self, x: float):
+        """(structure, the part at time x, beat times, durations) of the song shown, or None."""
+        emb = self.state.embedding
+        if emb is None or self.track < 0 or self.track not in emb:
+            return None
+        key = (id(emb), self.track)
+        if self._form_cache[0] != key:
+            self._form_cache = (key, track_structure(emb, self.track))
+        st = self._form_cache[1]
+        rows = emb.rows(self.track)
+        i = part_at(st, emb.times[rows], x)
+        return (st, i, emb.times[rows], emb.durations[rows]) if i >= 0 else None
+
+    def _pick_part(self, x: float) -> None:
+        """Shift+click on the Form track (one song): the first part is remembered, the second puts both
+        on the Audition decks."""
+        part = self._song_part(x)
+        if part is None:
+            return
+        st, i, times, durations = part
+        if self._picked_part is None or self._picked_part == i:
+            self._picked_part = i
+            self.cursor_text.setText(f"part {st.parts[i].label} picked: Shift+click another part to put both on "
+                                     "the decks")
+            return
+        cues = [part_bounds(st, times, durations, j)[0] for j in (self._picked_part, i)]
+        self._picked_part = None
+        self.state.send_to_decks([DeckSpec(self.track, c) for c in cues], replace=True)
+
     def _click(self, event) -> None:
         if event.button() != Qt.MouseButton.LeftButton:
             return
+        if (event.modifiers() & Qt.KeyboardModifier.ShiftModifier and self.mode.currentData() == "song"
+                and "form" in self.keys()):
+            p = self.plots[self.keys().index("form")] if len(self.plots) == len(self.keys()) else None
+            if p is not None and p.sceneBoundingRect().contains(event.scenePos()):
+                self._pick_part(p.vb.mapSceneToView(event.scenePos()).x())
+                return
         for p in self.plots:
             if p.sceneBoundingRect().contains(event.scenePos()):
                 pos = p.vb.mapSceneToView(event.scenePos())

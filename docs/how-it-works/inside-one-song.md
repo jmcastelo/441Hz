@@ -129,7 +129,9 @@ largest change. A song with $`b`$ boundaries is shown as $`b + 1`$ sections.
 
 ## Labelled structure
 
-`analysis/structure.py`; used by song walks ([Walks](walks.md)).
+`analysis/structure.py`; stored with every space, and shown by the Song panel's Form strip and the
+Timelines' Form track; used by song walks ([Walks](walks.md)), the [form measures](#form-measures)
+and [sections as points](songs-as-points.md#sections-as-points).
 
 Sections are boundaries only: they say where the sound changes, not *what* comes after. A song's
 form also says which parts are **the same section coming back**, as in A B A B C B (verse, chorus,
@@ -143,8 +145,9 @@ groups by spectral clustering. It works on the beats' coordinates in a space.
 ### The recurrence matrix
 
 Each beat is linked to the beats elsewhere in the song that sound most like it. With
-$`d_{ij} = \lVert \mathbf{x}_i - \mathbf{x}_j \rVert`$, the **recurrence matrix**
-(`librosa.segment.recurrence_matrix`, in affinity mode) is
+$`d_{ij} = \lVert \mathbf{x}_i - \mathbf{x}_j \rVert`$, the **recurrence matrix** (as
+`librosa.segment.recurrence_matrix` makes it in affinity mode; built here as a dense matrix, with
+the same links and affinities) is
 
 ```math
 R_{ij} = \begin{cases}
@@ -172,10 +175,22 @@ beats: in essence,
 \tilde R_{ij} = \sum_{l} w_l \, R_{i + l,\; j + l},
 ```
 
-with Hann-window weights $`w_l`$ over 15 beats. Isolated links fade, and links that belong to a
-repeated passage reinforce each other. To allow the repeat to be a little faster or slower than
-the original, librosa applies the same filter along seven slopes, for tempo ratios from ½ to 2, and
-keeps the largest response at each cell (negative values are clipped to 0).
+with Hann-window weights $`w_l`$ over 15 beats (a symmetric window, normalised to sum 1), the matrix
+reflected at its edges as `scipy.ndimage.convolve` does. Isolated links fade, and links that belong
+to a repeated passage reinforce each other.
+
+librosa's `path_enhance` applies the same filter along **seven** slopes, for tempo ratios from ½
+to 2, and keeps the largest response at each cell: in a matrix of *frames*, a repeat played a
+little faster than the original is a diagonal of another slope. Here the rows and columns are
+*beats*, so a tempo change is already absorbed by the beat tracking, and a repeat is a diagonal of
+slope 1 whatever its tempo. Only that filter is applied (it is librosa's filter of slope 1 exactly),
+as a sum of 15 shifted copies of the matrix rather than a two-dimensional convolution. On the
+user's library (161 songs, M23's spike) this takes a median **0.027 s** a song instead of **0.31 s**
+(8 s for the 161 songs instead of 76), and the forms agree with the seven-slope ones: adjusted Rand
+index between the two labellings a median **0.96** (25th percentile 0.88), 73 % of songs at 0.9 or
+above. The time is spent in the eigen-decomposition and the clustering below, on matrices the size
+of one song; with several BLAS threads, their start-up costs more than the work (0.16 s a song with
+8 threads), so the library is labelled with one.
 
 ### Joining with the sequence links
 
@@ -230,14 +245,109 @@ neighbouring runs that end up with the same label merge. The resulting **parts**
 first appearance, so the first is always A. Songs under **24** beats are one part, and so is a song
 whose beats are too alike for the eigenvectors to be computed.
 
+### Stored with the space
+
+Every song's parts are computed when a space is fitted (after its states), context spaces
+included, and stored with it as one number per beat, the letter of its part (`Embedding.parts`,
+A = 0); the parts are read back as the runs of equal letters. A space fitted before song forms
+gets them from Update library, or at start-up in the background (`Project.add_forms`); its
+description records how its forms were made (`"forms": 1`), so a change of method can redo them.
+For 161 songs a space takes about 8 s (59 s for the seven standard spaces), so about 12 minutes
+for the seven spaces of 2 000 songs, once.
+
+A form is a form **in a space**: each space has its own notion of sounding alike, so the same song
+is split differently in each. Against the forms in *all* (M23's spike, median over the songs;
+label agreement by the adjusted Rand index, boundaries within ±4 beats by the F-measure):
+
+| Space | Label agreement | Boundaries agree | Parts a minute (median) | Songs over 4 parts a minute |
+|---|---|---|---|---|
+| all, another k-means seed | 1.00 | 1.00 | 2.3 | 14 % |
+| harmony | 0.31 | 0.36 | 3.9 | 47 % |
+| timbre | 0.37 | 0.40 | 1.9 | 14 % |
+| context ±8 | 0.37 | 0.29 | 1.9 | 2 % |
+
+The labelling is deterministic (another seed gives the same form for every song), harmony splits
+songs most finely, and a context space, whose beats already summarise their surroundings, least.
+
 ### On the library
 
-On 40 songs of the library in *all*: 8 parts a song (median), parts of 10–102 beats (10th–90th
-percentile, median 30), 96 % of a song in parts that come back; 0.2 s a song (0.7 s for 1 250
-beats). For example *Drowned* gives ABABCBABABC, *The Fool On The Hill* ABABCBCBC, *Wave of
-Mutilation* ABCBCBAB. A song alternating two short sections (*The Ballad of Ira Hayes*) fragments
-into dozens of parts, since its sections are shorter than the smoothing can hold together. With 4–5
-labels forms fragment more, which is why three are used.
+In *all* (161 songs): **9** parts a song (median; 90th percentile 16), parts of a median **31**
+beats (10th percentile 11, 90th 115), **2.3** parts a minute. *Hell on Wheels* gives ABACBACACACA.
+The most fragmented songs are short ones (*Medac*: 7 parts in a minute) and a few that alternate
+sounds quickly (*Horse Tears*: 30 parts in 5 minutes). On the earlier, larger library: *Drowned*
+ABABCBABABC, *The Fool On The Hill* ABABCBCBC, *Wave of Mutilation* ABCBCBAB, and a song alternating
+two short sections (*The Ballad of Ira Hayes*) fragmenting into dozens of parts, since its sections
+are shorter than the smoothing can hold together. With 4–5 labels forms fragment more, which is why
+three are used.
+
+The labels mark **blocks of similar sound**, not literal repeats: the share of a song in parts
+whose letter comes back is a median 0.98 (0 for about 10 % of songs), and it hardly follows how
+much of the song actually recurs (Spearman ρ 0.14 with the repetition below).
+
+## Form measures
+
+`analysis/form.py`; per song in a space, computed with its parts and stored with it
+(`Embedding.form`); shown in the Song panel's line, and in the Map as a perspective item and as
+statistics ([Songs as points](songs-as-points.md#form)).
+
+New ideas proposed measuring how a song is *built* (§7). Most of the obvious candidates turned out
+to say nothing on the library (M23's spike, 161 songs): the number of labels used is always 3; the
+share of a song in parts that come back saturates at a median 0.98; and a share of 16-beat
+stretches that have a near stretch elsewhere in the song, *near* meaning closer than the closest 5 %
+of distances between stretches of two different songs, is a median 1.00 (10th percentile 0.93),
+since nearly every stretch has a near one within its own song. Three measures remain.
+
+**Repetition.** Let the song have $`n`$ beats with coordinates
+$`\mathbf{x}_1, \dots, \mathbf{x}_n`$. A **stretch** is $`W = 16`$ consecutive beats, one starting every 2 beats, at
+$`a \in S = \{0, 2, 4, \dots\}`$. The distance between the stretches starting at $`a`$ and
+$`b`$ is the mean distance of their beats in step,
+
+```math
+\delta(a, b) = \frac{1}{W} \sum_{t=0}^{W-1} \lVert \mathbf{x}_{a+t} - \mathbf{x}_{b+t} \rVert ,
+```
+
+computed for all pairs at once from cumulative sums along the diagonals of the distance matrix.
+Only pairs at least $`W`$ beats apart count (two overlapping stretches are alike trivially). With
+the song's **typical distance** $`\tilde\delta`$, the median of $`\delta(a, b)`$ over those pairs,
+and each stretch's closest other stretch $`\delta^*(a) = \min_{|a-b| \ge W} \delta(a, b)`$,
+
+```math
+\text{repetition} = \frac{1}{|S|} \, \Bigl|\bigl\{ a \in S : \delta^*(a) < \tfrac{1}{2} \, \tilde\delta \bigr\}\Bigr| ,
+```
+
+the share of stretches that come back, nearer than half the song's own typical distance. 0: nothing
+returns; 1: everything does. A song too short for two stretches 16 beats apart has none (a song
+over 3 000 beats is sampled at about 1 500 stretches). Since it is relative to the song's own
+spread, a sound that **stays**, or drifts slowly, for longer than a stretch counts as coming back:
+a steady drift scores 1, random walks 0.4–0.9, and Aindulmedir's ambient pieces, the most
+repetitive songs of the library, 0.91–0.99. Median **0.27** (10th percentile 0, 90th 0.75); by
+artist, Carl Orff 0.58, Goldfrapp 0.57, Björk 0.48, The Lemon Twigs 0.45, The Who 0.44, Nils Frahm
+0.22, Queen 0.15, Wes Montgomery 0.07, Melody Gardot 0.05, Henry Purcell 0; the least repetitive
+songs are Muriel Grossmann's improvisations, Nils Frahm's *Sonar*, *God Save The Queen* and *Lazing
+On A Sunday Afternoon* (all 0). The threshold ½ is where the measure spreads the songs best: at 0.3
+its median is 0, at 0.6 it is 0.58.
+
+**Sounds used.** With $`p_s`$ the share of the song's audible beats in state $`s`$, and
+$`H = -\sum_s p_s \log_2 p_s`$ its entropy in bits,
+
+```math
+\text{sounds used} = 2^{H} ,
+```
+
+the number of equally used states that would be as varied (a song in one state uses 1; one spread
+evenly over four, 4). Median **12.4** (10th percentile 4.3, 90th 20.4), from 1–2 (Aindulmedir,
+*Sonar*) to 31 (*Bohemian Rhapsody*). It is the vocabulary song walks report per part
+([Walks](walks.md)).
+
+**Parts a minute.** The number of labelled parts over the song's length in minutes: how often it
+changes section. Median **2.3**.
+
+The three are nearly independent of one another (Spearman $`|\rho| \le 0.04`$ between every two),
+and they are new information: a ridge regression (5-fold cross-validated) from 73 numbers describing
+the song's sound (the mean and spread of its beats on the 16 components, the median and 10–90 %
+range of each scalar measure, and its length) predicts them with $`R^2`$ of −0.20 (repetition),
+0.26 (sounds used) and −0.47 (parts a minute): they describe how a song is built, not how it
+sounds. They depend on the space, so they are stored with it, not with the song summaries.
 
 ## Per-frame values
 

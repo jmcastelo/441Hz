@@ -1,9 +1,15 @@
-"""Inside one song: self-similarity, sound-state timeline, novelty and sections.
+"""Inside one song: self-similarity, sound-state timeline, form, novelty and sections.
 
 Shows the focused song (clicked in the song list, or played; else the first checked one) in the
 current space.
 Every view follows the playhead; clicking any of them plays from that moment. (Spectrograms and
 other measures over time are in the Timelines panel.)
+
+The *form* strip shows the song's labelled parts in the current space (A B A B C B:
+`analysis.structure`, stored with the space): hovering names the part, its times and how often its
+letter comes back; Shift+click on two parts puts them on the Audition decks, to hear a part beside
+its return (or beside another part). The song's form measures (`analysis.form`) are in the line
+above.
 """
 
 from __future__ import annotations
@@ -13,7 +19,11 @@ import pyqtgraph as pg
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QDoubleSpinBox, QHBoxLayout, QLabel, QSplitter, QVBoxLayout, QWidget
 
+from ..analysis.form import FORM_LABELS, FORM_MEASURES
 from ..analysis.similarity import novelty, pool, section_boundaries, self_similarity, time_grid
+from ..analysis.structure import track_structure
+from ..audition import DeckSpec
+from .form_strip import describe_part, draw_form, part_at, part_bounds
 from .space_view import SILENT_RGBA, state_palette
 from .colorbar import attach, image_bar, set_levels
 from .plot_style import frame, limit
@@ -82,9 +92,17 @@ class SongPanel(QWidget):
         self.kernel.valueChanged.connect(lambda _v: self._analyse())
         self.info = QLabel()
         self.info.setStyleSheet("color: gray;")
+        self.form_info = QLabel()
+        self.form_info.setStyleSheet("color: gray;")
+        self.form_info.setToolTip("The song's form in the current space (its labelled parts in order) and its form "
+                                  "measures:\nrepetition: the share of its 16-beat stretches that come back "
+                                  "elsewhere in it (a sound that stays counts too);\nsounds used: how many sound "
+                                  "states it uses (equally used ones that would be as varied);\nparts a minute: "
+                                  "how often it changes section")
         top = QHBoxLayout()
         for w in (self.title, self.kernel):
             top.addWidget(w)
+        top.addWidget(self.form_info)
         top.addStretch(1)
         top.addWidget(self.info)
 
@@ -121,7 +139,16 @@ class SongPanel(QWidget):
         _title(self.state_plot, "Sound states over time",
                "The sound state of every moment, in the state colours of the current space (grey: "
                "silence).\nDashed lines: section boundaries. Click to play from that moment.")
-        self.nov_plot = _plot(self.strips, 1, "novelty")
+        self.form_plot = _plot(self.strips, 1, "form")
+        _title(self.form_plot, "Form: parts that come back",
+               "The song's labelled parts in the current space: the same letter where it sounds alike "
+               "(A B A B C B).\nBlocks of similar sound, not literal repeats; each space has its own "
+               "forms.\nHover to name a part; click to play from that moment; Shift+click two parts to "
+               "put them on the Audition decks.")
+        self.form_items: list = []
+        self.structure = None
+        self._picked: int | None = None           # a part Shift+clicked, waiting for a second
+        self.nov_plot = _plot(self.strips, 2, "novelty")
         self.nov_plot.setLabel("bottom", "time (s)")
         self.nov_curve = self.nov_plot.plot(pen=pg.mkPen("#3dd6d0", width=1.5))
         _title(self.nov_plot, "Novelty: how much the sound changes",
@@ -129,9 +156,10 @@ class SongPanel(QWidget):
                "at the section scale).\nThe strongest peaks become section boundaries (dashed lines). "
                "Click to play from that moment.")
         self.strips.ci.layout.setRowStretchFactor(0, 1)
-        self.strips.ci.layout.setRowStretchFactor(1, 3)
+        self.strips.ci.layout.setRowStretchFactor(1, 1)
+        self.strips.ci.layout.setRowStretchFactor(2, 3)
         self.playheads = []
-        for p in (self.state_plot, self.nov_plot):
+        for p in (self.state_plot, self.form_plot, self.nov_plot):
             if p is not self.state_plot:
                 p.setXLink(self.state_plot)
             line = pg.InfiniteLine(angle=90, pen=PLAYHEAD)
@@ -153,6 +181,7 @@ class SongPanel(QWidget):
 
         self.ssm_plot.scene().sigMouseClicked.connect(lambda ev: self._click(self.ssm_plot.plotItem, ev))
         self.strips.scene().sigMouseClicked.connect(self._click_strips)
+        self.strips.scene().sigMouseMoved.connect(self._hover_strips)
         state.embeddingChanged.connect(lambda _e: self._choose_track(force=True))
         state.focusChanged.connect(lambda _t: self._choose_track())
         state.currentTrackChanged.connect(lambda _t: self._move_playhead(self.state.position))
@@ -177,11 +206,15 @@ class SongPanel(QWidget):
         for plot, line in self.boundary_lines:
             plot.removeItem(line)
         self.boundary_lines = []
+        for item in self.form_items:
+            self.form_plot.removeItem(item)
+        self.form_items, self.structure, self._picked = [], None, None
         if emb is None or tid < 0:
             self.title.setText("No song: click one in the song list")
             for img in (self.ssm_img, self.state_img):
                 img.clear()
             self.nov_curve.clear()
+            self.form_info.setText("")
             return
         rows = emb.rows(tid)
         times = emb.times[rows]
@@ -223,13 +256,37 @@ class SongPanel(QWidget):
         else:
             self.state_img.clear()
 
+        # Form: the labelled parts (stored with the space; labelled now if the space has none yet).
+        self.structure = track_structure(emb, tid)
+        labels = np.zeros(len(times), np.int64)
+        for p in self.structure.parts:
+            labels[p.start:p.end] = ord(p.label) - ord("A")
+        self.form_items = draw_form(self.form_plot, times, labels, self.duration)
+        self._show_form(emb, tid)
+
         model = emb.settings.get("state_model", "?")
         self.info.setText(f"{len(bounds) + 1} sections · {len(times)} segments · space '{emb.name}' · "
                           f"states: {model}")
-        for p in (self.state_plot, self.nov_plot):
+        for p in (self.state_plot, self.form_plot, self.nov_plot):
             limit(p, (0, self.duration))
         self.state_plot.setXRange(0, self.duration, padding=0)
         self._move_playhead(self.state.position)
+
+    def _show_form(self, emb, tid: int, hovered: str = "") -> None:
+        """The line above the strips: the form and its measures, or the part under the mouse."""
+        if self.structure is None:
+            self.form_info.setText("")
+            return
+        if hovered:
+            self.form_info.setText(hovered)
+            return
+        text = f"form {self.structure.form}"
+        if emb.form is not None and tid in emb:
+            values = emb.form[emb._index[int(tid)]]
+            fmt = {"repetition": "{:.2f}", "sounds": "{:.1f}", "parts_per_minute": "{:.1f}"}
+            text += "".join(f" · {FORM_LABELS[k].lower()} {fmt[k].format(v)}"
+                            for k, v in zip(FORM_MEASURES, values) if np.isfinite(v))
+        self.form_info.setText(text)
 
     def _move_playhead(self, seconds: float) -> None:
         here = self.track >= 0 and self.track == self.state.current_track
@@ -249,7 +306,47 @@ class SongPanel(QWidget):
         self._seek(plot.vb.mapSceneToView(event.scenePos()).x())
 
     def _click_strips(self, event) -> None:
-        for p in (self.state_plot, self.nov_plot):
+        if (event.modifiers() & Qt.KeyboardModifier.ShiftModifier and event.button() == Qt.MouseButton.LeftButton
+                and self.form_plot.sceneBoundingRect().contains(event.scenePos())):
+            self._pick_part(self.form_plot.vb.mapSceneToView(event.scenePos()).x())
+            return
+        for p in (self.state_plot, self.form_plot, self.nov_plot):
             if p.sceneBoundingRect().contains(event.scenePos()):
                 self._click(p, event)
                 return
+
+    def _part_at(self, seconds: float) -> int:
+        emb = self.state.embedding
+        if self.structure is None or emb is None or self.track < 0:
+            return -1
+        return part_at(self.structure, emb.times[emb.rows(self.track)], seconds)
+
+    def _hover_strips(self, scene_pos) -> None:
+        emb = self.state.embedding
+        if emb is None or self.track < 0 or self.structure is None:
+            return
+        text = ""
+        if self.form_plot.sceneBoundingRect().contains(scene_pos):
+            i = self._part_at(self.form_plot.vb.mapSceneToView(scene_pos).x())
+            if i >= 0:
+                rows = emb.rows(self.track)
+                text = describe_part(self.structure, emb.times[rows], emb.durations[rows], i)
+                if self._picked is not None:
+                    text += f" · Shift+click to put it on the decks beside part {self.structure.parts[self._picked].label}"
+        self._show_form(emb, self.track, text)
+
+    def _pick_part(self, seconds: float) -> None:
+        """Shift+click on the form: the first part is remembered, the second puts both on the decks."""
+        i = self._part_at(seconds)
+        if i < 0:
+            return
+        if self._picked is None or self._picked == i:
+            self._picked = i
+            self.form_info.setText(f"part {self.structure.parts[i].label} picked: Shift+click another part to "
+                                   "put both on the decks")
+            return
+        emb = self.state.embedding
+        rows = emb.rows(self.track)
+        cues = [part_bounds(self.structure, emb.times[rows], emb.durations[rows], j)[0] for j in (self._picked, i)]
+        self._picked = None
+        self.state.send_to_decks([DeckSpec(self.track, c) for c in cues], replace=True)

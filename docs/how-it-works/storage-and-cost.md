@@ -65,8 +65,9 @@ incompatible features, and the old cache stays usable if the parameters are set 
 selection. Each space has three files:
 
 - `.npz`: for every segment, the coordinates, times, durations, silence flags, states (with their
-  centres, confidences and transitions), the scalar measures, the Tonnetz, the percussive block and
-  the 3D layouts, plus the space's description of its components;
+  centres, confidences and transitions), the scalar measures, the Tonnetz, the percussive block, the
+  letter of its song's part (one byte) and the 3D layouts; for every song, its three
+  [form measures](inside-one-song.md#form-measures); plus the space's description of its components;
 - `.model.pkl`: the fitted model (the standardisation, the block weights and the PCA), which
   places new material in the space (the per-frame views use it; a context space has none);
 - `.json`: a description with the settings and a **signature** of the songs it was fitted on.
@@ -78,6 +79,8 @@ cases make a space out of date: a standard space fitted as the standard whose de
 since (it follows the definition as it is now), and a [context space](sound-states.md#context-spaces)
 whose source's states have changed since (the description keeps a signature of the source's states).
 Spaces saved before selections existed are moved into *All music* (`s1`) when the program starts.
+A space saved before song forms gets them at start-up, in the background, or from *Update library*
+(the description records the way its forms were made: `"forms": 1`), without being refitted.
 
 ### Song summaries
 
@@ -115,6 +118,10 @@ library, that library had 316 songs, about 150 000 beats.
   covariances, each step of their fit costs $`O(K d^2)`$ per segment for $`K`$ states in $`d`$
   dimensions, against $`O(K d)`$ for k-means. 3D layouts take the longest (t-SNE about 3½ minutes for a million
   segments).
+- **Song forms**: every song's [labelled parts](inside-one-song.md#labelled-structure) and form
+  measures, when a space is fitted: about 8 s a space for 161 songs (0.024 s a song for the parts,
+  with one BLAS thread, and 0.005 s for the measures), so about 12 minutes for the seven standard
+  spaces of 2 000 songs.
 - **Drawing**: the 3D view renders a 1-million-point cloud in about 3 ms per frame.
 
 ### The shadow voice

@@ -41,7 +41,7 @@ view of whole songs.
   - [M20 – The circle of fifths and harmonic change (done)](m20.md)
   - [M21 – Song walks: walks with a form, a palette and a groove (done)](m21.md)
   - [M22 – A walk's timeline (done)](m22.md)
-  - [M23 – Song form (planned)](m23.md)
+  - [M23 – Song form (done)](m23.md)
 - [Remembered controls (done)](remembered-controls.md)
 - [Open, decided and scale notes](open.md)
   - [Open](open.md#open)

@@ -13,7 +13,7 @@ there are many, and is kept for later.
 ## Perspective
 
 **Perspective** lists presets (*Everything*, *Dynamics*, *Pitch*, *Spectrum*, *Timbre*, *Harmony*,
-*Key*, *Circle of fifths*, *Sound states*) and a tick box for every measure, plus:
+*Key*, *Circle of fifths*, *Sound states*, *Form*) and a tick box for every measure, plus:
 
 - **Key (pitch classes)**: which pitch classes sound, by key, so songs in the same key gather;
 - **Harmony (key-free)**: the same, shifted so that every song's strongest pitch class comes first,
@@ -23,7 +23,12 @@ there are many, and is kept for later.
   key around a circle, related keys (a fifth apart) side by side;
 - **Tempo**;
 - **Sound states (current space)**: how each song shares its time among the space's sound states
-  (the comparison of *Similar songs*).
+  (the comparison of *Similar songs*);
+- **Form (current space)**: how each song is built: its **repetition**, **sounds used** and **parts
+  a minute** (as in the [Song panel](components-and-song.md#song)), so repetitive songs gather apart
+  from through-composed ones, and songs that change section often apart from those that hold one.
+  These follow the toolbar's space (each space has its own forms); while a space's forms are being
+  added (after an update, in the background) the item is unavailable.
 
 Every block of measures counts equally, however many numbers describe it, as in the spaces: the
 64 bands of the spectrum count as much as timbre, or as the eight single measures of dynamics and
@@ -43,7 +48,8 @@ bass it has and on which pitch classes.
   differ in something not shown, so check the nearest songs (below), which use everything.
 - **Axes**: X and Y (and Z in 3D) are measures you choose, in their units: the median, 10th or 90th
   percentile of any of the eleven single measures (register on a note-name axis), tonal clarity, the share of the strongest pitch
-  class, tempo, duration or year. **Ranges** draw each song's 10th to 90th percentile (short: the
+  class, tempo, duration, year, or a form measure in the current space (repetition, sounds used,
+  parts a minute). **Ranges** draw each song's 10th to 90th percentile (short: the
   song stays put; long: it travels); **Medians** draw the selection's medians. The status line
   gives the correlation of X and Y, and how many songs have no value (missing year…) and are left
   out. The perspective then decides only the nearest songs and the matrix.
@@ -61,6 +67,28 @@ The menu beside the layout chooses **2D**, **3D** or **Matrix**:
   songs are coloured by a measure, another for the strip. Hover a cell for the two songs and their distance; click to
   focus the row's song, double-click to play it, Shift+click to send both to the decks. Names show
   when the rows are tall enough (up to 120 songs); drawn for up to 1 500 songs.
+
+## Sections as points
+
+**Points** chooses what the points are: **Songs** (the default), or **sections**: every part of the
+selection's songs in the current space (the lettered parts of the [Song panel's form](components-and-song.md#song))
+with at least 8 audible beats, named "Song [B2]" (B2: part B's second time). The perspective is not
+used: sections are placed by their sound in the current space, with the Map layout only (2D, 3D or
+the matrix; axes and arrows are the space's components). Two ways to place them:
+
+- **Sections (sound)**: by how they sound, so a song's sections gather with each other and with the
+  same artist's (a ballad's verses near another ballad's);
+- **Sections (role)**: by how they sound **beside the rest of their song**: louder, brighter,
+  busier than their song's average, or quieter, darker, sparser. The song's own sound is taken out,
+  so the loud choruses of very different songs lie together, and the breakdowns elsewhere.
+
+Groups and colours work as for songs (a section takes its song's artist, album, colour…), with two
+more groupings: **Song** (a song's sections together) and **Part letter** (all A parts, all B
+parts…). Hover a section for its song, part, times and length; **click** to focus it (its song
+becomes the focused one); **double-click** plays it from its start; **Shift+click** puts it on the
+decks at its start; **Ctrl+drag** picks sections (*Send these sections to the decks*, or show their
+songs). **Nearest to** lists the focused section's nearest sections; the playing section has the
+yellow triangle. The matrix is drawn for up to 1 500 sections (a selection of about 150 songs).
 
 ## Groups and colours
 

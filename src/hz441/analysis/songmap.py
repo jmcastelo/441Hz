@@ -1,8 +1,9 @@
 """The song map: songs as points, placed by a perspective (M13).
 
 A *perspective* is a set of items: any of the measures (as for spaces), plus "key" (pitch classes
-by key), "fifths" (the song's mean place on the circle of fifths), "tempo" and "states" (time per
-sound state in a space). Each song becomes one vector:
+by key), "fifths" (the song's mean place on the circle of fifths), "tempo", "states" (time per
+sound state in a space) and "form" (how the song is built in a space: repetition, sounds used,
+parts a minute; `form.py`). Each song becomes one vector:
 
 1. the summary statistics of the chosen items (`profiles.py`); a missing value takes the column's
    median;
@@ -10,7 +11,7 @@ sound state in a space). Each song becomes one vector:
    cannot take an axis; constant columns are zero;
 3. weighted by block, as the spaces are: every block present has the same total variance (the
    dynamics and texture scalars and tempo share the "dynamics" block, register and pitch spread the
-   "register" block; every other item is a block of its own),
+   "register" block; every other item, form too, is a block of its own),
    so 64 spectrum bands do not outvote three loudness values;
 4. sound states: the square root of each song's state shares (Hellinger distance, close to the
    Jensen–Shannon distance of the Songs tab), centred, not standardised, then weighted as a block.
@@ -32,10 +33,10 @@ from ..embedding.measures import DYNAMICS, MEASURES, PITCH, SCALARS
 from .profiles import Profiles
 
 CAP = 4.0
-ITEMS: tuple[str, ...] = tuple(MEASURES) + ("key", "fifths", "tempo", "states")
+ITEMS: tuple[str, ...] = tuple(MEASURES) + ("key", "fifths", "tempo", "states", "form")
 ITEM_LABELS = {**{m: MEASURES[m].label.split(" (")[0] for m in MEASURES},
                "harmony": "Harmony (key-free)", "key": "Key (pitch classes)", "fifths": "Circle of fifths (key)", "tempo": "Tempo",
-               "states": "Sound states (current space)"}
+               "states": "Sound states (current space)", "form": "Form (current space)"}
 DEFAULT_ITEMS: tuple[str, ...] = tuple(MEASURES) + ("tempo",)
 PRESETS: dict[str, tuple[str, ...]] = {
     "Everything": DEFAULT_ITEMS,
@@ -47,6 +48,7 @@ PRESETS: dict[str, tuple[str, ...]] = {
     "Key": ("key",),
     "Circle of fifths": ("fifths",),
     "Sound states": ("states",),
+    "Form": ("form",),
 }
 # What a high / low value of a scalar measure sounds like (for axis names).
 WORDS = {
@@ -62,6 +64,9 @@ WORDS = {
     "register": ("higher", "lower"),
     "pitch_spread": ("wider range", "narrower range"),
     "harmonic_change": ("harmonically busier", "harmonically steadier"),
+    "form.repetition": ("more repetitive", "less repetitive"),
+    "form.sounds": ("more sounds", "fewer sounds"),
+    "form.parts_per_minute": ("more sections", "fewer sections"),
 }
 ORDINALS = ("1st", "2nd", "3rd")
 # Spectrum regions (upper edge in Hz, name), so neighbouring bands share one word.
@@ -142,13 +147,18 @@ def _standardise(x: np.ndarray, together: bool = False) -> np.ndarray:
     return np.clip(x, -CAP, CAP)
 
 
-def perspective_matrix(profiles: Profiles, items: Sequence[str],
-                       histograms: np.ndarray | None = None) -> tuple[np.ndarray, list[Column]]:
+def perspective_matrix(profiles: Profiles, items: Sequence[str], histograms: np.ndarray | None = None,
+                       form: np.ndarray | None = None) -> tuple[np.ndarray, list[Column]]:
     """(songs × columns) weighted vectors and their columns, for `items` (in `ITEMS` order).
-    `histograms`: (songs × states) state shares in `profiles.track_ids` order, needed for "states"."""
+    `histograms`: (songs × states) state shares in `profiles.track_ids` order, needed for "states";
+    `form`: (songs × 3) the form measures (`form.FORM_MEASURES`), in that order, needed for "form"."""
+    from .form import FORM_LABELS, FORM_MEASURES
+
     items = [i for i in ITEMS if i in set(items)]
     if "states" in items and histograms is None:
         items.remove("states")
+    if "form" in items and form is None:
+        items.remove("form")
     blocks: dict[str, tuple[list[np.ndarray], list[Column]]] = {}
     for item in items:
         if item == "states":
@@ -156,6 +166,9 @@ def perspective_matrix(profiles: Profiles, items: Sequence[str],
             part = h - h.mean(axis=0)
             cols = [Column(f"state.{s}", f"State {s}", "states", f"more state {s}", f"less state {s}")
                     for s in range(h.shape[1])]
+        elif item == "form":
+            part = _standardise(np.asarray(form, np.float64))
+            cols = [Column(f"form.{k}", FORM_LABELS[k], "form", *WORDS[f"form.{k}"]) for k in FORM_MEASURES]
         else:
             idx = profiles.columns_of(item)
             part = _standardise(profiles.values[:, idx], together=item == "fifths")

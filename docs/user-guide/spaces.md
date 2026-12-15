@@ -60,6 +60,11 @@ spaces that no longer match the selection's songs. The status bar lists what is 
 Pixies/all, …"). **Music → Music folders…** adds or removes folders. **Music → Retry failed
 files** tries the files that could not be decoded again.
 
+Fitting a space also labels every song's parts in it and measures its form (about 8 s a space for
+160 songs). Spaces fitted before this get their song forms once, in the background, when the
+program starts (a *Song forms* job; Update library does it too); until then the Song panel and
+Timelines label the song they show as they show it, and the Map's form item and sections wait.
+
 ---
 
 ← [States](states.md) · [Contents](index.md) · [Saving and shortcuts](saving-and-shortcuts.md) →

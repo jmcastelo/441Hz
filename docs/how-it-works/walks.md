@@ -464,7 +464,8 @@ A **form** is a row of slots: a letter is a part, and `x` means "the earlier par
 After a letter, its first time, may come a length in beats (4–128; 32 by default) and a tempo
 (below), for example `A32 B32 x x C24 x x x`. Named forms are *Flexible* (`A B x x C x x x`, the
 default), *Verse–chorus* (`A B A B C B`), *AABA* (`A A B A`) and *Rondo* (`A B A C A`). A form can
-also come from a song's own structure ([labelled structure](inside-one-song.md), McFee & Ellis 2014):
+also come from a song's own structure ([labelled structure](inside-one-song.md#labelled-structure), McFee & Ellis 2014,
+as stored with the space):
 its labels in order, at most 16 slots, each part's length that of its label's first section clipped
 to 12–64 beats. Bars cannot be read reliably from the beats (a downbeat estimate agreed between a
 song's two halves for only 43 % of songs, against 25 % by chance), so parts are counted in beats.
@@ -550,7 +551,7 @@ number of equally used states that would be as varied (`SongWalk.part_sounds`).
 ### Intro, outro and fade-out
 
 From a song's beginning, its opening up to its first section boundary
-([labelled structure](inside-one-song.md), at most 32 beats, and at least 4) is an **intro**, played
+([labelled structure](inside-one-song.md#labelled-structure), at most 32 beats, and at least 4) is an **intro**, played
 once before the form (it does not come back with part A). The end is an **outro**, the journey to an
 [ending](#a-natural-start-and-end) played to its song's end (planned for up to 240 s, and kept only if
 the ending is reached), or else a **fade-out** of the last 8 beats. Each piece carries the fade's

@@ -29,10 +29,10 @@ across the library, the structure inside a song, songs made of the same sounds.
 4. **Views.** A 3D view of the space with song trajectories and the library as a cloud, on its
    components, on chosen axes (the circle of fifths among them) or on a 3D layout (UMAP, densMAP,
    PaCMAP, t-SNE); inside one
-   song (self-similarity, sections, timelines of any measure per beat or per frame, meters at the playing
-   instant); across songs (similar passages, aligned
+   song (self-similarity, sections, its form of parts that come back and how it is built, timelines of
+   any measure per beat or per frame, meters at the playing instant); across songs (similar passages, aligned
    comparison of two songs, similar songs); listening side by side (decks switched, sequenced or mixed, loudness-matched); a shadow voice
    playing stretches of other songs that sound like the playing one, along with it; walks
    stitching new music from consecutive pieces of the library's songs, endless or as journeys; the states of the whole library;
    and a map of the songs, each one point, placed by the measures you choose, in 2D, in 3D or as a
-   distance matrix, with groups by artist, album, genre or decade.
+   distance matrix, with groups by artist, album, genre or decade, or a map of the songs' sections.

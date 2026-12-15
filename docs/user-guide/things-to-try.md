@@ -18,6 +18,13 @@
 - Open *Songs map* (Ctrl+8), group by **album** and try each perspective: which albums stay apart
   in *Timbre*, which in *Dynamics*? Then switch to **Matrix** and look for the albums' blocks.
 - In the Map's **Axes** layout, put **year** on X and **loudness** on Y.
+- Choose the **Form** perspective and group by **artist**: which artists repeat themselves, which
+  use many sounds, which change section often? Then put **Repetition** on X and **Sounds used** on Y
+  in the Axes layout.
+- Set the Map's **Points** to **Sections (role)** and group by **Part letter**: find a loud chorus,
+  then play its nearest sections, the parts that stand out the same way in other songs.
+- In the Song panel, **Shift+click** a part of the form and then its return: compare them on the
+  Audition decks. Change the toolbar's space to *harmony*, then *timbre*: the form changes.
 - Focus a song and play its **nearest** songs in the *Harmony* perspective, then in *Sound states*.
 - In the Map's **Axes** layout, put **register** on X and **pitch spread** on Y: high and narrow
   (a solo voice or flute) against low and wide (a full band with bass).

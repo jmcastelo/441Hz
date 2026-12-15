@@ -7,11 +7,12 @@ A *track* is named by a key:
     spectrogram        the level per mel band in dB (an image; finer bands per frame)
     pc:<space>:<k>     component k of a space ("@" = the current space)
     states             the sound states of the current space (a colour strip)
+    form               the song's labelled parts in the current space (A B A B C B; bands)
     novelty            how much the sound changes around each moment (current space)
     speed              how fast the song moves through the current space
 
 Values come per beat (the stored features and spaces: instant) or per frame (about 43 a second,
-from `features.frames`, analysed when needed). States and novelty are per beat only.
+from `features.frames`, analysed when needed). States, form and novelty are per beat only.
 """
 
 from __future__ import annotations
@@ -37,9 +38,10 @@ MAX_NOVELTY_SEGMENTS = 2000
 
 @dataclass
 class Series:
-    kind: str                       # "curve", "image" or "strip"
+    kind: str                       # "curve", "image", "strip" or "form" (walks: also "bands", "stems")
     times: np.ndarray               # (n,) start time of each value, seconds
-    values: np.ndarray              # curve (n,), image (n, d), strip (n,) state numbers (-1 = silent)
+    values: np.ndarray              # curve (n,), image (n, d), strip (n,) state numbers (-1 = silent),
+                                    # form (n,) each beat's part letter as a number (A = 0)
     duration: float                 # song duration, seconds
     label: str
     rows: list[str] | None = None   # image: label of each row (bottom to top); walk bands: of each band
@@ -90,13 +92,13 @@ class SongContext:
         return self._cache[key]
 
 
-BEAT_ONLY = ("states", "novelty")
+BEAT_ONLY = ("states", "form", "novelty")
 # Image tracks of pitch over octaves (C1–B7, one row per semitone): key → stored feature group.
 PITCH_IMAGES = {"pitch_energy": "pitch", "notes": "notes"}
 
 
 def needs_frames(key: str) -> bool:
-    """Whether a track can use the per-frame analysis (states and novelty are per beat only)."""
+    """Whether a track can use the per-frame analysis (states, form and novelty are per beat only)."""
     return key not in BEAT_ONLY
 
 
@@ -109,7 +111,7 @@ def track_label(key: str, emb: Embedding | None = None) -> str:
         space = emb.name if space == "@" and emb is not None else space
         return f"{space} PC{int(k) + 1}"
     return {"spectrogram": "Spectrogram", "pitch_energy": "Pitch energy", "notes": "Notes",
-            "states": "Sound states", "novelty": "Novelty", "speed": "Speed"}.get(key, key)
+            "states": "Sound states", "form": "Form", "novelty": "Novelty", "speed": "Speed"}.get(key, key)
 
 
 def track_keys(spaces: list[str], n_components: int = 4) -> list[tuple[str, list[tuple[str, str]]]]:
@@ -121,7 +123,8 @@ def track_keys(spaces: list[str], n_components: int = 4) -> list[tuple[str, list
         ("Dynamics and texture", [(MEASURES[s].label, f"measure:{s}") for s in DYNAMICS]),
         ("Percussion", [(MEASURES[m].label, f"measure:{m}") for m in PERCUSSIVE]),
         ("Current space", [(f"PC{k + 1}", f"pc:@:{k}") for k in range(n_components)] +
-         [("Sound states", "states"), ("Novelty", "novelty"), ("Speed", "speed")]),
+         [("Sound states", "states"), ("Form (labelled parts)", "form"), ("Novelty", "novelty"),
+          ("Speed", "speed")]),
     ]
     for space in spaces:
         groups.append((f"Space '{space}'", [(f"PC{k + 1}", f"pc:{space}:{k}") for k in range(n_components)]))
@@ -175,6 +178,12 @@ def song_series(key: str, ctx: SongContext, per_frame: bool = False) -> Series:
         emb = ctx.emb
         states = emb.states[ctx.rows] if emb.states is not None else np.full(len(ctx.beat_times), -1)
         return Series("strip", ctx.beat_times, states.astype(np.int32), ctx.duration, label)
+    if key == "form":
+        from .structure import beat_labels, track_structure
+
+        n = len(ctx.beat_times)
+        return Series("form", ctx.beat_times, beat_labels(track_structure(ctx.emb, ctx.track_id), n).astype(np.int32),
+                      ctx.duration, label)
     if key == "novelty":
         times, c = ctx.coords(ctx.emb.name, False)
         return Series("curve", *song_novelty(c, times), ctx.duration, label)
@@ -226,14 +235,14 @@ def _band_labels(n: int, fmin: float = 30.0, fmax: float = 11000.0) -> list[str]
 
 def resample(series: Series, grid: np.ndarray, song_times: np.ndarray) -> np.ndarray:
     """Values at `song_times` (seconds in this song; NaN = none), e.g. a common grid mapped back
-    into the song. Curves are interpolated, strips and images take the value in force."""
+    into the song. Curves are interpolated, strips, forms and images take the value in force."""
     ok = np.isfinite(song_times) & (song_times >= 0) & (song_times <= series.duration)
     if series.kind == "curve":
         out = np.full(len(grid), np.nan, np.float32)
         out[ok] = np.interp(song_times[ok], series.times, series.values)
         return out
     idx = np.clip(np.searchsorted(series.times, song_times[ok], side="right") - 1, 0, len(series.times) - 1)
-    if series.kind == "strip":
+    if series.kind in ("strip", "form"):
         out = np.full(len(grid), -2, np.int32)           # -2: outside the song
         out[ok] = series.values[idx]
         return out

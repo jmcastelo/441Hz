@@ -13,6 +13,13 @@ drop lines to the floor and buttons to look down each axis.
 
 Hover a song for its name and values; click to focus it, double-click to play it, Shift+click to
 send it to the Audition decks. Summaries are computed in a background job when many are missing.
+
+**Points** (M23): songs, or *sections*: every labelled part of at least 8 audible beats of the
+selection's songs in the current space (`analysis.form`), named "Song [B]", placed by the mean of
+its beats' coordinates (*sound*) or by that mean minus its song's (*role*: louder, brighter… than
+the rest of its song), laid out as songs are (Map layout: PCA; 2D, 3D, the distance matrix),
+coloured and grouped as songs are, also by song or by part letter. Double-click plays a section,
+Shift+click puts it on a deck; the nearest sections are listed.
 """
 
 from __future__ import annotations
@@ -26,9 +33,12 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QGraphicsPolygonItem, QHBox
                                QListWidget, QListWidgetItem, QMenu, QPushButton, QSpinBox, QSplitter, QStackedWidget,
                                QToolButton, QToolTip, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
 
+from ..analysis.form import FORM_LABELS, FORM_MEASURES, FORM_TIPS, form_values
 from ..analysis.profiles import Profiles
 from ..audition import MAX_DECKS
-from ..analysis.songmap import (GROUPINGS, ITEM_LABELS, ITEMS, MAX_MATRIX, MISSING, PRESETS, SongMap, distance_matrix,
+from ..analysis.form import song_sections
+from ..analysis.songmap import (GROUPINGS, ITEM_LABELS, ITEMS, MAX_MATRIX, MISSING, PRESETS, Column, SongMap,
+                                distance_matrix,
                                 group_songs, histograms_for, nearest, outline, outline3d, perspective_matrix,
                                 song_map)
 from ..analysis.states import state_histograms
@@ -44,12 +54,15 @@ from .state import TRACK_COLORS, AppState
 MAX_DIRECT = 100        # more missing summaries than this: compute them in a background job
 BASE_COLOR = "#8aa4c8"
 PAD = 0.06              # margin around the songs, as a share of their extent
-EXTRA_AXES = ("harmony.clarity", "harmony.0", "tempo", "duration", "year")
+FORM_KEYS = tuple(f"form.{k}" for k in FORM_MEASURES)   # per song in the current space (`analysis.form`)
+EXTRA_AXES = ("harmony.clarity", "harmony.0", "tempo", "duration", "year") + FORM_KEYS
 MISSING_COLOR = "#77777f"
 STAT_CMAP = "viridis"
 NEAREST = 12            # songs in the nearest list
 MAX_NAMED = 120         # the matrix names its rows up to this many songs
 BG_RGB = np.array([0x12, 0x12, 0x16]) / 255
+POINTS = {"songs": "Songs", "sections": "Sections (sound)", "roles": "Sections (role)"}
+SECTION_GROUPS = {"song": "Song", "label": "Part letter"}     # groupings of sections only
 
 
 def _axis_keys() -> list[str]:
@@ -165,6 +178,10 @@ class MapPanel(QWidget):
         self.pos = np.zeros((0, 2))
         self.map: SongMap | None = None
         self._x: np.ndarray | None = None
+        self._sections = None                   # analysis.form.Sections in a sections mode, else None
+        self._song_rows = np.zeros(0, np.int64)   # each point's row in the summaries (sections)
+        self._focused_row = -1                  # the section clicked last (its song is the focus)
+        self._playing = -1                      # the section marked as playing
         self._loading = False
         self._dirty = True
         self._hover = -1
@@ -174,6 +191,16 @@ class MapPanel(QWidget):
 
         # --- controls ---
         row = FlowLayout()
+        self.points_box = QComboBox()
+        for k, label in POINTS.items():
+            self.points_box.addItem(label, k)
+        self.points_box.setToolTip("What the points are: songs, or sections of songs (their labelled parts in the "
+                                   "current space, A B A B C B).\nSections (sound): placed by how they sound.\n"
+                                   "Sections (role): by how they sound beside the rest of their song (louder, "
+                                   "brighter…), so the same role in different songs lies together.")
+        self.points_box.setCurrentIndex(max(0, self.points_box.findData(s.value(f"{self.key}/points", "songs"))))
+        self.points_box.currentIndexChanged.connect(self._on_points)
+        row.addWidget(pair("Points:", self.points_box))
         self.layout_box = QComboBox()
         self.layout_box.addItem("Map", "map")
         self.layout_box.addItem("Axes", "axes")
@@ -254,9 +281,10 @@ class MapPanel(QWidget):
 
         self.group_box = QComboBox()
         self.group_box.addItem("None", "")
-        for key, label in GROUPINGS.items():
+        for key, label in {**GROUPINGS, **SECTION_GROUPS}.items():
             self.group_box.addItem(label, key)
-        self.group_box.setToolTip("Groups of songs: coloured alike, listed beside the map, outlined when ticked")
+        self.group_box.setToolTip("Groups of songs: coloured alike, listed beside the map, outlined when ticked "
+                                  "(Song and Part letter: sections only)")
         self.group_box.setCurrentIndex(max(0, self.group_box.findData(s.value(f"{self.key}/group", "album"))))
         self.group_box.currentIndexChanged.connect(self._on_grouping)
         row.addWidget(pair("Groups:", self.group_box))
@@ -354,7 +382,7 @@ class MapPanel(QWidget):
         self.near.header().setStretchLastSection(False)
         self.near.setToolTip("Songs nearest the focused one in the perspective's full vectors (not only the axes "
                              "shown). Double-click to play.")
-        self.near.itemDoubleClicked.connect(lambda item: self.state.request_seek(item.data(0, Qt.ItemDataRole.UserRole)))
+        self.near.itemDoubleClicked.connect(lambda item: self._play_row(item.data(0, Qt.ItemDataRole.UserRole + 1)))
         play, decks = QPushButton("Play"), QPushButton("Send to decks")
         play.clicked.connect(self._play_nearest)
         decks.setToolTip(f"The focused song and its {MAX_DECKS - 1} nearest on the Audition decks")
@@ -411,6 +439,7 @@ class MapPanel(QWidget):
         state.shownChanged.connect(self._restyle)
         state.focusChanged.connect(self._on_focus)
         state.currentTrackChanged.connect(self._draw_marks)
+        state.positionChanged.connect(self._on_position)
         self._update_persp_text()
         self._on_layout(save=False)
 
@@ -476,18 +505,38 @@ class MapPanel(QWidget):
     def _stat_label(self, key: str) -> str:
         if key == "year":
             return "Year"
+        if key in FORM_KEYS:
+            return f"{FORM_LABELS[key[5:]]} (current space)"
         return self.profiles.stat(key).label if self.profiles is not None else key
 
     def _values(self, key: str) -> np.ndarray:
         if key == "year":
             tracks = self.state.project.tracks()
             return np.array([tracks[int(t)].year or np.nan for t in self.ids], dtype=float)
-        return self.profiles.column(key).astype(float)
+        if key in FORM_KEYS:
+            emb = self.state.embedding
+            return form_values(emb, self.ids, key[5:]).astype(float) if emb is not None else \
+                np.full(len(self.ids), np.nan)
+        v = self.profiles.column(key).astype(float)
+        if self._sections is not None:          # each section takes its song's value
+            return np.where(self._song_rows >= 0, v[np.maximum(self._song_rows, 0)], np.nan)
+        return v
 
     def _fmt(self, key: str):
         if key == "year":
             return lambda v: f"{v:.0f}" if np.isfinite(v) else "–"
+        if key in FORM_KEYS:
+            digits = 2 if key == "form.repetition" else 1
+            return lambda v: f"{v:.{digits}f}" if np.isfinite(v) else "–"
         return self.profiles.stat(key).fmt
+
+    def _form(self) -> np.ndarray | None:
+        """(songs × 3) the form measures in the current space, in `self.ids` order; None without them
+        (a space whose song forms are still being added)."""
+        emb = self.state.embedding
+        if emb is None or emb.form is None:
+            return None
+        return np.column_stack([form_values(emb, self.ids, k) for k in FORM_MEASURES])
 
     def _histograms(self) -> np.ndarray | None:
         emb = self.state.embedding
@@ -499,14 +548,122 @@ class MapPanel(QWidget):
         """Perspective vectors and the map (Map layout), then draw."""
         if self.profiles is None:
             return
-        self._x, columns = perspective_matrix(self.profiles, self.items, self._histograms())
+        if self._points() != "songs":
+            self._compute_sections(keep_view)
+            return
+        if self._sections is not None or self.ids is not self.profiles.track_ids:
+            self._sections, self.ids = None, self.profiles.track_ids
+            self._regroup()
+        self._x, columns = perspective_matrix(self.profiles, self.items, self._histograms(), self._form())
         self.map = song_map(self._x, self.ids, columns)
         self._redraw(keep_view=keep_view)
+
+    # --- sections as points ----------------------------------------------------------------
+
+    def _points(self) -> str:
+        return self.points_box.currentData()
+
+    def _on_points(self, *_args) -> None:
+        QSettings().setValue(f"{self.key}/points", self._points())
+        self._focused_row = self._playing = -1
+        self._on_layout(save=False)
+        self._compute(keep_view=False)
+
+    def _what(self) -> str:
+        return "songs" if self._sections is None else "sections"
+
+    def _compute_sections(self, keep_view: bool) -> None:
+        """Every section of the selection's songs as a point: the mean of its beats in the current space
+        (or that minus its song's mean), centred; the map is their PCA, the axes named after the
+        space's components."""
+        emb = self.state.embedding
+        if emb is None or emb.parts is None:
+            self._sections, self.ids, self._song_rows = None, np.zeros(0, np.int64), np.zeros(0, np.int64)
+            self._x = np.zeros((0, 0))
+            self.map = song_map(self._x, self.ids, [])
+            self._regroup()
+            self._redraw(keep_view=keep_view)
+            self.status.setText("The current space has no song forms yet: they are being added in the background")
+            return
+        sec = song_sections(emb, track_ids=self.profiles.track_ids)
+        x = sec.points(role=self._points() == "roles").astype(np.float64)
+        x = x - x.mean(axis=0) if len(x) else x
+        columns = []
+        for k in range(x.shape[1]):
+            name = emb.component_label(k)
+            columns.append(Column(f"pc.{k}", f"PC{k + 1}: {name}", "pc", f"more {name}", f"less {name}"))
+        row_of = {int(t): i for i, t in enumerate(self.profiles.track_ids)}
+        self._sections, self.ids = sec, sec.track_ids
+        self._song_rows = np.array([row_of.get(int(t), -1) for t in sec.track_ids], np.int64)
+        self._x = x
+        self.map = song_map(x, self.ids, columns)
+        self._focused_row = self._focused_row if 0 <= self._focused_row < len(self.ids) else -1
+        self._regroup()
+        self._redraw(keep_view=keep_view)
+
+    def _section_span(self, r: int) -> tuple[float, float]:
+        """(start, end) in seconds of section r in its song."""
+        emb, sec = self.state.embedding, self._sections
+        a, b = int(sec.starts[r]), int(sec.ends[r])
+        return float(emb.times[a]), float(emb.times[b - 1] + emb.durations[b - 1])
+
+    def _point_name(self, r: int) -> str:
+        tid = int(self.ids[r])
+        if self._sections is None:
+            return self._short(tid)
+        return f"{self._short(tid)} [{self._sections.part_name(r)}]"
+
+    def _point_cue(self, r: int) -> float:
+        """Where a point's song starts on a deck: a section's start, a song's typical moment."""
+        from ..audition import typical_moment
+
+        tid = int(self.ids[r])
+        if self._sections is not None:
+            return self._section_span(r)[0]
+        emb = self.state.embedding
+        return typical_moment(emb, tid) if emb is not None and tid in emb else 0.0
+
+    def _play_row(self, r) -> None:
+        if r is None or not 0 <= int(r) < len(self.ids):
+            return
+        r = int(r)
+        self.state.request_seek(int(self.ids[r]), self._section_span(r)[0] if self._sections is not None else 0.0)
+
+    def _focus_row(self, r: int) -> None:
+        tid = int(self.ids[r])
+        self._focused_row = r
+        if tid == self.state.focus:
+            self._on_focus()               # another section of the focused song
+        else:
+            self.state.set_focus(tid)
+
+    def _rows_to_decks(self, rows: list[int], replace: bool = True) -> None:
+        from ..audition import DeckSpec
+
+        self.state.send_to_decks([DeckSpec(int(self.ids[r]), self._point_cue(r)) for r in rows[:MAX_DECKS]],
+                                 replace=replace)
+
+    def _playing_row(self) -> int:
+        """The point of the playing song: in sections, the section playing now."""
+        tid = self.state.current_track
+        if self._sections is None:
+            return self._row(tid)
+        rows = np.flatnonzero(self.ids == int(tid))
+        for r in rows:
+            a, b = self._section_span(int(r))
+            if a <= self.state.position < b:
+                return int(r)
+        return -1
+
+    def _on_position(self, _seconds: float) -> None:
+        if self._sections is not None and self.isVisible() and self._playing_row() != self._playing:
+            self._draw_marks()
 
     # --- perspective ----------------------------------------------------------------------
 
     def _sync_item_actions(self) -> None:
         has_states = self.state.embedding is not None and self.state.embedding.states is not None
+        has_form = self.state.embedding is not None and self.state.embedding.form is not None
         for item, a in self.item_actions.items():
             a.blockSignals(True)
             a.setChecked(item in self.items)
@@ -514,6 +671,12 @@ class MapPanel(QWidget):
             if item == "states":
                 a.setEnabled(has_states)
                 a.setToolTip("" if has_states else "The current space has no sound states")
+            elif item == "form":
+                a.setEnabled(has_form)
+                a.setToolTip("How each song is built in the current space: "
+                             + "; ".join(f"{FORM_LABELS[k].lower()}: {FORM_TIPS[k][0].lower()}{FORM_TIPS[k][1:]}"
+                                         for k in FORM_MEASURES) if has_form else
+                             "The current space has no song forms yet (they are being added)")
 
     def _set_items(self, items: set[str]) -> None:
         self.items = items
@@ -532,7 +695,8 @@ class MapPanel(QWidget):
     # --- drawing ----------------------------------------------------------------------------
 
     def _mode(self) -> str:
-        return self.layout_box.currentData()
+        """"map" or "axes" (sections: always the map; their songs' statistics would stack them)."""
+        return "map" if self._points() != "songs" else self.layout_box.currentData()
 
     def _dims(self) -> int:
         """2, 3, or 0 for the distance matrix."""
@@ -552,7 +716,9 @@ class MapPanel(QWidget):
             w.setVisible(three)
         self.arrows.setVisible(not axes and not matrix)
         self.names.setVisible(not matrix)          # the matrix names its rows when they are tall enough
-        self.layout_box.parentWidget().setVisible(not matrix)
+        sections = self._points() != "songs"
+        self.layout_box.parentWidget().setVisible(not matrix and not sections)
+        self.persp.parentWidget().setVisible(not sections)      # sections: placed in the current space
         if not matrix:
             self.matrix_bar.hide()
         if three and self.scene3d is None:
@@ -602,7 +768,15 @@ class MapPanel(QWidget):
             else:
                 self.arrow_lines.setData([], [])
                 self.arrow_heads.setData(x=[], y=[])
-            if not self._x.shape[1]:
+            if self._sections is not None:
+                shown = m.coverage[2] if self._dims() == 3 else m.coverage[1]
+                songs = len(set(self.ids.tolist()))
+                by = ("how they sound beside the rest of their song" if self._points() == "roles"
+                      else "how they sound")
+                self.status.setText(f"{len(self.ids)} sections of {songs} songs (labelled parts of at least 8 audible "
+                                    f"beats in the space '{self.state.embedding.name}'), placed by {by}; this map shows "
+                                    f"{100 * shown:.0f} % of how they differ.")
+            elif not self._x.shape[1]:
                 self.status.setText("Tick some measures in Perspective")
             else:
                 shown, other = (m.coverage[2], m.coverage[1]) if self._dims() == 3 else (m.coverage[1], m.coverage[2])
@@ -747,8 +921,8 @@ class MapPanel(QWidget):
             self._marks3d()
             return
         ok = np.isfinite(self.pos).all(axis=1)
-        for item, tid in ((self.ring, self.state.focus), (self.playing, self.state.current_track)):
-            i = self._row(tid)
+        self._playing = self._playing_row()
+        for item, i in ((self.ring, self._row(self.state.focus)), (self.playing, self._playing)):
             if i >= 0 and ok[i]:
                 item.setData(x=[self.pos[i, 0]], y=[self.pos[i, 1]])
             else:
@@ -765,7 +939,7 @@ class MapPanel(QWidget):
             tid = int(self.ids[r])
             focused = r == focus
             p = pos[r]
-            labels.append(Label((float(p[0]), float(p[1]), float(p[2]) if len(p) > 2 else 0.0), self._short(tid),
+            labels.append(Label((float(p[0]), float(p[1]), float(p[2]) if len(p) > 2 else 0.0), self._point_name(r),
                                 "#ffffff" if focused else "#c0c0cc" if tid in shown else "#9a9aa8", size,
                                 "bottom-left", 3 if focused else 2 if tid in shown else 0, optional=not focused))
         return labels
@@ -797,7 +971,14 @@ class MapPanel(QWidget):
         """Groups of the current songs, their colours and the legend."""
         by = self._grouping()
         self.groups = {}
-        if by and self.profiles is not None:
+        if by in SECTION_GROUPS:                       # sections only: by song, or by part letter
+            if self._sections is not None:
+                keys = ([self.state.label(int(t)) for t in self.ids] if by == "song"
+                        else [f"Part {c}" for c in self._sections.labels])
+                for r, k in enumerate(keys):
+                    self.groups.setdefault(k, []).append(r)
+                self.groups = dict(sorted(self.groups.items(), key=lambda kv: (by == "song" and -len(kv[1]), kv[0])))
+        elif by and self.profiles is not None:
             memberships = None
             if by == "selection":
                 project = self.state.project
@@ -825,8 +1006,8 @@ class MapPanel(QWidget):
             pix.fill(self.group_colors[name])
             item = QListWidgetItem(QIcon(pix), f"{name} ({len(rows)})")
             item.setData(Qt.ItemDataRole.UserRole, name)
-            item.setToolTip(f"{name}: {len(rows)} song{'s' if len(rows) != 1 else ''}\n"
-                            "Tick to outline; double-click to show its songs")
+            what = self._what() if len(rows) != 1 else self._what()[:-1]
+            item.setToolTip(f"{name}: {len(rows)} {what}\nTick to outline; double-click to show its songs")
             item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
             item.setCheckState(Qt.CheckState.Checked if name in self.outlined else Qt.CheckState.Unchecked)
             self.legend.addItem(item)
@@ -865,7 +1046,7 @@ class MapPanel(QWidget):
     def _show_group(self, name: str) -> None:
         rows = self.groups.get(name, [])
         if rows:
-            self.state.set_shown([int(self.ids[r]) for r in rows])
+            self.state.set_shown(list(dict.fromkeys(int(self.ids[r]) for r in rows)))
 
     def _point_colors(self) -> list[QColor]:
         """Each song's colour for the colour mode; also sets up the colour bar."""
@@ -921,8 +1102,8 @@ class MapPanel(QWidget):
                 item = _Hull(QPolygonF([QPointF(x, y) for x, y in pts]), color,
                              lambda name=same[0]: self._show_group(name), self._fill())
             item.setZValue(-5)
-            item.setToolTip(f"{name}: {len(rows)} song{'s' if len(rows) != 1 else ''}\n"
-                            "Double-click to show its songs")
+            what = self._what() if len(rows) != 1 else self._what()[:-1]
+            item.setToolTip(f"{name}: {len(rows)} {what}\nDouble-click to show its songs")
             self.plot.addItem(item)
             self.hulls.append(item)
             top = pts[int(np.argmax(pts[:, 1]))]
@@ -938,6 +1119,10 @@ class MapPanel(QWidget):
         return (t.title or self.state.label(tid)) if t else self.state.label(tid)
 
     def _row(self, tid: int) -> int:
+        """The point of a song: in sections, the one clicked last if it is that song's, else its first."""
+        if self._sections is not None and 0 <= self._focused_row < len(self.ids) \
+                and int(self.ids[self._focused_row]) == int(tid):
+            return self._focused_row
         hit = np.flatnonzero(self.ids == int(tid))
         return int(hit[0]) if len(hit) else -1
 
@@ -959,13 +1144,19 @@ class MapPanel(QWidget):
         tid = int(self.ids[i])
         t = self.state.project.tracks().get(tid)
         lines = [self.state.label(tid)]
+        if self._sections is not None:
+            a, b = self._section_span(i)
+            beats = int(self._sections.ends[i] - self._sections.starts[i])
+            lines[0] += f" [{self._sections.part_name(i)}]"
+            lines.append(f"part {self._sections.part_name(i)}: {int(a) // 60}:{int(a) % 60:02d}–"
+                         f"{int(b) // 60}:{int(b) % 60:02d} · {beats} beats")
         if t is not None:
             lines.append(" · ".join(str(v) for v in (t.album, t.year, t.genre) if v))
         if self._mode() == "axes":
             for box in self.axis_boxes[:self._dims()]:
                 k = box.currentData()
                 lines.append(f"{self._stat_label(k)}: {self._fmt(k)(self._values(k)[i])}")
-        lines.append("Click: focus · double-click: play · Shift+click: to the decks · Ctrl+drag: pick songs")
+        lines.append(f"Click: focus · double-click: play · Shift+click: to the decks · Ctrl+drag: pick {self._what()}")
         return "\n".join(lines)
 
     def _on_hover(self, _item, points, _ev) -> None:
@@ -981,17 +1172,13 @@ class MapPanel(QWidget):
     def _on_click(self, _item, points, ev) -> None:
         if not len(points):
             return
-        tid = int(self.ids[int(points[0].data())])
+        r = int(points[0].data())
         if ev.double():
-            self.state.request_seek(tid, 0.0)
+            self._play_row(r)
         elif ev.modifiers() & Qt.KeyboardModifier.ShiftModifier:
-            from ..audition import DeckSpec, typical_moment
-
-            emb = self.state.embedding
-            cue = typical_moment(emb, tid) if emb is not None and tid in emb else 0.0
-            self.state.send_to_decks([DeckSpec(tid, cue)])     # added to the board
+            self._rows_to_decks([r], replace=False)              # added to the board
         else:
-            self.state.set_focus(tid)
+            self._focus_row(r)
         ev.accept()
 
     def _on_picked(self, rect: QRectF) -> None:
@@ -1009,7 +1196,7 @@ class MapPanel(QWidget):
         centre = np.array([rect.center().x(), rect.center().y()])
         scale = np.array([max(rect.width(), 1e-12), max(rect.height(), 1e-12)])
         rows = rows[np.argsort(np.linalg.norm((pos[rows] - centre) / scale, axis=1))]   # central first
-        picked = [int(t) for t in self.ids[rows]]
+        picked = list(dict.fromkeys(int(t) for t in self.ids[rows]))     # songs (a section: its song)
         if not picked:
             return
         n = len(picked)
@@ -1020,8 +1207,13 @@ class MapPanel(QWidget):
                        lambda: self.state.set_shown(list(dict.fromkeys(self.state.shown + picked))))
         menu.addAction(f"New selection from these {songs}…",
                        lambda: (self.state.set_shown(picked), self.state.newSelectionRequested.emit()))
-        menu.addAction("Send to the decks" + (f" (the first {MAX_DECKS})" if n > MAX_DECKS else ""),
-                       lambda: self._to_decks(picked))
+        if self._sections is not None:
+            menu.addAction(f"Send these {len(rows)} sections to the decks"
+                           + (f" (the first {MAX_DECKS})" if len(rows) > MAX_DECKS else ""),
+                           lambda: self._rows_to_decks([int(r) for r in rows]))
+        else:
+            menu.addAction("Send to the decks" + (f" (the first {MAX_DECKS})" if n > MAX_DECKS else ""),
+                           lambda: self._to_decks(picked))
         self._exec_menu(menu)
 
     def _exec_menu(self, menu: QMenu) -> None:
@@ -1197,9 +1389,9 @@ class MapPanel(QWidget):
             return
         group.clear()
         ok = np.isfinite(self.xyz).all(axis=1)
-        for tid, marker, color, size in ((self.state.focus, "ring", "#ffffff", 22),
-                                         (self.state.current_track, "triangle_up", "#ffd75e", 16)):
-            r = self._row(tid)
+        self._playing = self._playing_row()
+        for r, marker, color, size in ((self._row(self.state.focus), "ring", "#ffffff", 22),
+                                       (self._playing, "triangle_up", "#ffd75e", 16)):
             if r >= 0 and ok[r]:
                 group.add(gfx.Points(gfx.Geometry(positions=self.xyz[[r]].astype(np.float32)),
                                      gfx.PointsMarkerMaterial(marker=marker, size=size, color=color, aa=True,
@@ -1324,20 +1516,15 @@ class MapPanel(QWidget):
         r = self._row3d(info)
         if r < 0:
             return
-        tid = int(self.ids[r])
         if "Shift" in mods:
-            from ..audition import DeckSpec, typical_moment
-
-            emb = self.state.embedding
-            self.state.send_to_decks([DeckSpec(tid, typical_moment(emb, tid) if emb is not None and tid in emb
-                                               else 0.0)])
+            self._rows_to_decks([r], replace=False)
         else:
-            self.state.set_focus(tid)
+            self._focus_row(r)
 
     def _on_double3d(self, info) -> None:
         r = self._row3d(info)
         if r >= 0:
-            self.state.request_seek(int(self.ids[r]), 0.0)
+            self._play_row(r)
 
     def _on_rect3d(self, rect: QRectF) -> None:
         """Ctrl+drag in 3D: every song whose screen position falls in the rectangle, hidden ones included."""
@@ -1361,27 +1548,28 @@ class MapPanel(QWidget):
         r, near = self._nearest_rows()
         self.near.clear()
         if r < 0:
-            self.near_title.setText("Nearest songs: focus a song (click it) to list them")
+            self.near_title.setText(f"Nearest {self._what()}: focus a song (click it) to list them")
             return
-        self.near_title.setText(f"Nearest to <b>{self._short(int(self.ids[r]))}</b>")
+        self.near_title.setText(f"Nearest to <b>{self._point_name(r)}</b>")
         if not near:
             self.near_title.setText(self.near_title.text() + " (tick some measures)")
         for j, d in near:
             tid = int(self.ids[j])
-            item = QTreeWidgetItem([self._short(tid), f"{d:.2f}"])
+            item = QTreeWidgetItem([self._point_name(j), f"{d:.2f}"])
             item.setData(0, Qt.ItemDataRole.UserRole, tid)
+            item.setData(0, Qt.ItemDataRole.UserRole + 1, j)
             item.setToolTip(0, self.state.label(tid))
             self.near.addTopLevelItem(item)
 
     def _play_nearest(self) -> None:
         item = self.near.currentItem() or self.near.topLevelItem(0)
         if item is not None:
-            self.state.request_seek(item.data(0, Qt.ItemDataRole.UserRole))
+            self._play_row(item.data(0, Qt.ItemDataRole.UserRole + 1))
 
     def _nearest_to_decks(self) -> None:
         r, near = self._nearest_rows()
         if r >= 0:
-            self._to_decks([int(self.ids[r])] + [int(self.ids[j]) for j, _ in near[:MAX_DECKS - 1]])
+            self._rows_to_decks([r] + [j for j, _ in near[:MAX_DECKS - 1]])
 
     # --- distance matrix --------------------------------------------------------------------
 
@@ -1394,7 +1582,7 @@ class MapPanel(QWidget):
             self.matrix_bar.hide()
             self.matrix_image.clear()
             self.matrix_strip.clear()
-            self.status.setText(f"The distance matrix is drawn for up to {MAX_MATRIX} songs (this selection has "
+            self.status.setText(f"The distance matrix is drawn for up to {MAX_MATRIX} {self._what()} (there are "
                                 f"{n}); use a smaller selection.")
             return
         if not self._x.shape[1]:
@@ -1423,7 +1611,7 @@ class MapPanel(QWidget):
         left = self.matrix.getAxis("left")
         row_px = self.matrix.getViewBox().height() / n if n else 0
         if n <= MAX_NAMED and row_px >= 11:      # names only when rows are tall enough to read them
-            label_rows(left, [self._short(int(self.ids[i])) for i in order], self.font(), max_width=200)
+            label_rows(left, [self._point_name(int(i)) for i in order], self.font(), max_width=200)
             left.setStyle(showValues=True)
         else:
             left.setTicks([[]])
@@ -1435,9 +1623,11 @@ class MapPanel(QWidget):
             QTimer.singleShot(0, fit)           # again once the page has its final size
         self.matrix_bar.set_scale(cmap, 0, hi, "distance in the perspective (bright = alike)", lambda v: f"{v:.2f}")
         self.matrix_bar.show()
-        self.status.setText(f"{n} songs, ordered so that songs alike in {self._items_text()} sit together: "
-                            "bright blocks are groups of similar songs. Hover for a pair; click to focus a song; "
-                            "Shift+click to send the pair to the decks.")
+        what = self._what()
+        alike = f"alike in {self._items_text()}" if self._sections is None else "alike"
+        self.status.setText(f"{n} {what}, ordered so that {what} {alike} sit together: bright blocks are groups of "
+                            f"similar {what}. Hover for a pair; click to focus; Shift+click to send the pair to the "
+                            "decks.")
 
     def _matrix_cell(self, scene_pos) -> tuple[int, int] | None:
         if self._matrix is None or self._dims() != 0:
@@ -1457,8 +1647,8 @@ class MapPanel(QWidget):
             return
         a, b = cell
         d = self._matrix[1][a, b]
-        QToolTip.showText(QCursor.pos(), f"{self.state.label(int(self.ids[a]))}\n↔ {self.state.label(int(self.ids[b]))}"
-                          f"\ndistance {d:.2f}", self.matrix)
+        QToolTip.showText(QCursor.pos(), f"{self._point_name(a)}\n↔ {self._point_name(b)}\ndistance {d:.2f}",
+                          self.matrix)
 
     def _on_matrix_click(self, ev) -> None:
         cell = self._matrix_cell(ev.scenePos())
@@ -1466,8 +1656,8 @@ class MapPanel(QWidget):
             return
         a, b = cell
         if ev.modifiers() & Qt.KeyboardModifier.ShiftModifier:
-            self._to_decks([int(self.ids[a]), int(self.ids[b])] if a != b else [int(self.ids[a])])
+            self._rows_to_decks([a, b] if a != b else [a])
         elif ev.double():
-            self.state.request_seek(int(self.ids[a]))
+            self._play_row(a)
         else:
-            self.state.set_focus(int(self.ids[a]))
+            self._focus_row(a)

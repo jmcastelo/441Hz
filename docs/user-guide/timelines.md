@@ -20,23 +20,25 @@ Tracks are stacked under each other:
   to B7 (like a piano roll): **pitch energy** (the level of each semitone, overtones included) and
   **notes** (the notes estimated from it; see [How it works](../how-it-works/analysis.md#frames)), plus the
   **pitch** measure (each note's share of the beat's notes) and **bass** (one row per pitch class);
-- the **sound states** strip.
+- the **sound states** strip, and the **form**: the song's parts that come back as lettered bands, as
+  in the [Song panel](components-and-song.md#song) (hover names the part and which time it plays;
+  **Shift+click** two parts to put them on the Audition decks).
 
 **Add track** adds one, from the groups *Sound*, *Pitch*, *Dynamics and texture*, *Percussion* (the
 groove as an image, a row per eighth of the beat; the percussive timbre; loudness, share and
 activity), *Current space*
 and one per space; drag tracks in the list to reorder them; **Remove** or Delete takes one
-away. **Preset** puts in a ready arrangement (*Song*: spectrogram, states, novelty; *Dynamics*;
+away. **Preset** puts in a ready arrangement (*Song*: spectrogram, states, form, novelty; *Dynamics*;
 *Variation*; *Pitch*: pitch energy, notes, bass, register; *Harmony*; *Timbre*; *Components*); **Save…** keeps the current one under a name.
 Tracks added from *Current space* follow the toolbar's space (the list names the space in use).
 The tracks and every setting of the panel are kept between sessions.
 
 **One track, several songs** compares the songs checked in the Songs panel (up to 12; the focused
 one, if checked, comes first and is the *reference*). The track is one of the eleven single measures,
-PC1–4 of the current space, the sound states or speed:
+PC1–4 of the current space, the sound states, the form or speed:
 
 - **Display**: *Overlay* draws one curve per song, in the song colours (the reference thicker, with
-  a legend); *Rows* stacks the songs as rows of an image (states are always shown as rows).
+  a legend); *Rows* stacks the songs as rows of an image (states and forms are always shown as rows).
 - **Time**: *Seconds*; *% of each song*, so beginnings and endings line up; or *Aligned to the
   reference*: every song's time is mapped onto the reference song's by the same alignment as
   [Compare two songs](across-songs.md#compare-two-songs), so matching moments line up, e.g. the choruses of two
@@ -50,9 +52,11 @@ planned (an endless walk's timeline grows as it plays). It has its own track lis
 
 - every song track: each piece's stretch of its song, laid end to end (a stretched piece squeezed
   to the time it plays); **novelty** and **speed** are computed on the walk itself, so they show
-  how much the sound moves at each jump;
+  how much the sound moves at each jump; **form** shows where in its song's form each piece comes
+  from;
 - tracks only a walk has (the *Walk* group of **Add track**): **Songs** (a band per piece in its
-  song's colour), **Parts** (a song walk's parts: *B2* is part B's second time), **Junctions** (a
+  song's colour), **Parts** (a song walk's parts: *B2* is part B's second time; a letter's colour as in
+  the form), **Junctions** (a
   stem at each jump, as tall as its junction: lower joins better; a song walk's returns in orange),
   **Groove change** (how much the rhythm inside the beat changes across each jump), **Palette**
   (how many sound states the walk has played so far: it flattens when the palette holds), **Tempo**
@@ -68,9 +72,9 @@ shows meanwhile): until then a piece shows its per-beat values, and is blank in 
 43 values a second: the song's audio is analysed again in the background (about a second per
 song; "analysing the audio for per-frame values…" shows meanwhile). Spectrograms then show 128 bands instead of 64,
 and pitch energy and notes show every note, however short.
-States and novelty stay per beat.
+States, form and novelty stay per beat.
 
-**Smoothing** averages over the given number of seconds (not the states). **Follow playhead** keeps
+**Smoothing** averages over the given number of seconds (not the states or the form). **Follow playhead** keeps
 a window of the chosen width (default 30 s) centred on the playhead.
 
 **3D surface** opens the *3D surface* panel: the song as a landscape you can orbit, with the

@@ -12,14 +12,17 @@ every beat in a sound space shared by the whole library, and lets you:
 - describe the library as a **vocabulary of sound states**, and find songs made of the same sounds;
   **context spaces** place each beat by the states around it, so the sections of songs gather;
 - find **passages that sound alike** anywhere in the library and switch between them (A/B);
-- see a song's **structure**: self-similarity, sections, sound states;
+- see a song's **structure**: self-similarity, sections, sound states, and its **form**, the parts
+  that come back (A B A B C B), with how much it repeats, how many sounds it uses and how often it
+  changes section;
 - follow any of 21 measures (spectrum, harmony, notes over seven octaves, bass, timbre, loudness,
   brightness, harmonic change, the groove and the percussion…) **over time**, per beat or per frame, for one song or several
   aligned songs, or read them at the playing instant on **meters**;
 - **align two songs** and jump between matching moments;
 - see the whole selection on a **map**, one point per song, from the perspective you choose
-  (everything, dynamics, timbre, key, circle of fifths, sound states…), in 2D, in 3D or as a
-  distance matrix, grouped by artist, album, genre or decade;
+  (everything, dynamics, timbre, key, circle of fifths, sound states, form…), in 2D, in 3D or as a
+  distance matrix, grouped by artist, album, genre or decade; or one point per **section** of a
+  song, so the choruses of different songs can be found side by side;
 - compare songs **by ear** on up to six audition decks, each with its own cue and loop;
 - play a song with a **shadow voice**: stretches of other songs close to it in a space, switching
   as it goes, from a choppy collage to long DJ-like passages, live or exported to a WAV file;

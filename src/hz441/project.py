@@ -30,12 +30,18 @@ from .embedding.measures import (MEASURES, PERCUSSIVE_GROUPS, SCALARS, STANDARD_
                                  percussive_block)
 from .embedding.model import (DEFAULT_SILENCE_DB, Embedding, embed_tracks, embedding_dir, fit_model, fit_states,
                               load_model, save_model, write_info)
+from .analysis.form import form_measures
 from .analysis.profiles import Profiles, ProfileStore
+from .analysis.structure import label_songs
 from .features.batch import extract_library
 from .features.pitch import tonnetz as pitch_tonnetz
 from .features.store import FeatureStore
 from .library import ALL_MUSIC, Library, ScanResult, Selection, Track
 from .progress import Progress, report
+
+
+FORMS_VERSION = 1      # how song forms are made (`analysis.structure`, `analysis.form`); a space whose
+                       # description records another (or none) gets them again (`add_forms`)
 
 
 def space_measures(name: str, info: dict) -> tuple[str, ...]:
@@ -87,6 +93,12 @@ def _correlations(coords: np.ndarray, values: np.ndarray, silent: np.ndarray) ->
     a, y = a - a.mean(0), y - y.mean(0)
     sd = np.outer(np.sqrt((a ** 2).sum(0)), np.sqrt((y ** 2).sum(0)))
     return np.clip((a.T @ y) / np.maximum(sd, 1e-12), -1, 1).astype(np.float32)
+
+
+def _add_forms(emb: Embedding, progress: Progress | None) -> None:
+    """Every song's labelled parts and form measures in a space (after its states), in place."""
+    emb.parts = label_songs(emb, progress)
+    emb.form = form_measures(emb, progress)
 
 
 def _prefixed(progress: Progress | None, prefix: str) -> Progress | None:
@@ -240,6 +252,7 @@ class Project:
             "n_components": int(emb.coords.shape[1]),
             "n_states_used": int(emb.n_states),
             "states_signature": states_signature(emb),
+            "forms": FORMS_VERSION,
             "explained_variance_ratio": [round(float(v), 4) for v in emb.explained_variance_ratio],
             "components": [emb.component_label(k) for k in range(emb.coords.shape[1])],
             "layouts": measured,
@@ -261,6 +274,7 @@ class Project:
             used_states = int(min(n_states, max(MIN_STATES, audible // SEGMENTS_PER_STATE)))
         if used_states > 0:
             fit_states(emb, n_states=used_states, method=state_model, p_stay=p_stay, progress=progress)
+        _add_forms(emb, progress)
         fit_layouts(emb, layouts, tsne_exaggeration=tsne_exaggeration, tsne_dof=tsne_dof, progress=progress)
         report(progress, "Measuring the layouts", 0, 0)
         return measure_layouts(emb)
@@ -305,6 +319,7 @@ class Project:
             "silent_segments": int(emb.silent.sum()),
             "n_components": int(emb.coords.shape[1]),
             "n_states_used": int(emb.n_states),
+            "forms": FORMS_VERSION,
             "explained_variance_ratio": [round(float(v), 4) for v in emb.explained_variance_ratio],
             "components": [emb.component_label(k) for k in range(emb.coords.shape[1])],
             "layouts": measured,
@@ -398,7 +413,28 @@ class Project:
                 self.fit(name, measures, sel=selection.id, progress=_prefixed(progress, f"{selection.name}: "),
                          **settings)
                 done.append(f"{selection.name}/{name}")
+            for name in self.spaces_without_forms(selection.id):
+                if only is None or name in only:
+                    self.add_forms(name, selection.id, _prefixed(progress, f"{selection.name}: "))
         return done
+
+    def spaces_without_forms(self, sel: int = ALL_MUSIC) -> list[str]:
+        """Spaces of a selection fitted before song forms (or with forms made another way)."""
+        infos = {n: self.space_info(n, sel) for n in self.embeddings(sel)}
+        return [n for n, info in infos.items() if info and info.get("forms") != FORMS_VERSION]
+
+    def add_forms(self, name: str, sel: int = ALL_MUSIC, progress: Progress | None = None) -> Embedding:
+        """Every song's labelled parts and form measures in a saved space, leaving the rest of it as it
+        is (a space fitted before them; `update_spaces` does it)."""
+        emb = self.load_embedding(name, sel)
+        _add_forms(emb, _prefixed(progress, f"[{name}] "))
+        out = self.space_dir(sel)
+        emb.save(out / f"{name}.npz")
+        info = self.space_info(name, sel)
+        if info:
+            info["forms"] = FORMS_VERSION
+            write_info(out / f"{name}.json", info)
+        return emb
 
     def refresh(self) -> None:
         """Forget cached catalog data (after another connection changed it)."""

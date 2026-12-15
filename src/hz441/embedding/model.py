@@ -4,7 +4,8 @@ A space is defined by a set of measures (see `measures.py`). Fitting is out-of-c
 to large libraries: a sample of non-silent segments from each track is streamed through a
 StandardScaler and an IncrementalPCA. All segments are then projected and stored as one
 `Embedding`, together with which segments are silent, what each component is made of, sound
-states (k-means, GMM or a sticky HMM) and optionally 3D layouts for display (`layouts.py`).
+states (k-means, GMM or a sticky HMM), every song's labelled parts and form measures
+(`analysis.structure`, `analysis.form`) and optionally 3D layouts for display (`layouts.py`).
 """
 
 from __future__ import annotations
@@ -81,6 +82,9 @@ class Embedding:
     scalars: np.ndarray | None = None           # (N, len(SCALARS)) scalar measure values per segment
     tonnetz: np.ndarray | None = None           # (N, 6) pitch classes on the circles of fifths and thirds
     percussive: np.ndarray | None = None        # (N, 23) the percussive measures (`measures.percussive_block`)
+    parts: np.ndarray | None = None             # (N,) int8 each beat's part letter in its song's form (A = 0;
+                                                # `analysis.structure.label_songs`)
+    form: np.ndarray | None = None              # (T, 3) each song's form measures (`analysis.form`)
     _index: dict[int, int] = field(default_factory=dict, repr=False)
 
     def __post_init__(self):
@@ -141,7 +145,7 @@ class Embedding:
     # --- persistence ------------------------------------------------------------------
 
     _OPTIONAL = ("states", "state_centers", "state_confidence", "state_transitions", "scalars", "tonnetz",
-                 "percussive")
+                 "percussive", "parts", "form")
 
     def scalar(self, name: str) -> np.ndarray:
         """Values (N,) of one scalar measure (loudness, brightness, ...) for every segment."""

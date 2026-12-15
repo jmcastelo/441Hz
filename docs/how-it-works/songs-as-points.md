@@ -11,7 +11,8 @@ aspects the user ticks, selects some of those statistics and turns them into one
 standardised and weighted so that each aspect counts fairly. Finally the vectors are **placed**,
 either by a principal component analysis that shows the main ways the songs differ (*Map* layout),
 or directly on chosen statistics (*Axes* layout). Distances between the same vectors give the
-nearest songs and the distance matrix.
+nearest songs and the distance matrix. The same placing also serves for **sections** of songs, each
+labelled part as a point of its own ([Sections as points](#sections-as-points)).
 
 Describing songs by statistics of their frames and comparing them is an old idea in music
 information retrieval (Logan & Salomon 2001; Pampalk 2006, who also studies which summaries make
@@ -93,8 +94,9 @@ the tempo of a song whose tempo was not found.
 
 The ticked items of the perspective select columns: a scalar measure brings its three statistics,
 *spectral shape* its 64, *key* the 12 shares, *harmony* the 12 key-free shares and tonal clarity,
-*circle of fifths* its two columns, *tempo* one column, and *sound states* the share of the song's
-time in each state of the current space (its [state histogram](across-songs.md#across-songs)). The
+*circle of fifths* its two columns, *tempo* one column, *sound states* the share of the song's
+time in each state of the current space (its [state histogram](across-songs.md#across-songs)), and
+*form* the song's three [form measures](inside-one-song.md#form-measures) in the current space. The
 groove and percussive timbre, vector measures of the spaces, have no summary statistics, so they add
 nothing here. Raw statistics cannot be put together as they are: they come in different units (dB,
 Hz, BPM, shares), and some aspects have many columns and others one. The selected columns of a
@@ -142,7 +144,7 @@ The blocks are those of the spaces, with tempo added to the first:
 | register | register and pitch spread |
 | harmony | harmony (key-free shares and tonal clarity) and harmonic change |
 | percussion | percussive loudness, share and activity |
-| one block each | spectral shape, timbre, key, circle of fifths, pitch, bass, sound states |
+| one block each | spectral shape, timbre, key, circle of fifths, pitch, bass, sound states, form |
 
 So the 64 spectrum bands weigh as much as loudness, brightness, noisiness, rhythmic activity, their
 variations and tempo together, and as much as the two circle-of-fifths columns. Without the
@@ -170,6 +172,18 @@ distributions as wholes, gives weight to small shares, and reaches its maximum f
 state in common, so the Map's distances in this block are close to that comparison. Standardising the shares would
 undo this, blowing up rarely used states to the same spread as the common ones, which is why they
 are only centred.
+
+### Form
+
+The **form** item brings three columns, the song's repetition, sounds used and parts a minute in the
+current space ([form measures](inside-one-song.md#form-measures)), standardised and capped as in
+step 2 and weighted as a block of their own. Since the three are nearly independent, a map of form
+alone spreads the songs in three directions of about equal weight: on the library its first two
+axes show 69 % of how the songs differ (100 % with three), the first *more repetitive, fewer sounds*
+↔ *less repetitive, more sounds*, the second *more sections* ↔ *fewer sections*. The measures belong
+to the current space, so the item follows the space chosen in the toolbar (and is unavailable while
+a space's forms are being added); the same three are offered as statistics of the Axes layout and
+as colours.
 
 ## Placing
 
@@ -243,7 +257,7 @@ the coverage is shown and 3D is offered.
 
 The *Axes* layout places the songs on chosen statistics directly, in their units, with no PCA: any
 scalar measure's median, 10th or 90th percentile, tonal clarity, the strongest pitch class's share,
-tempo, duration, or the year from the tags. It answers a precise question (are the faster songs
+tempo, duration, the year from the tags, or a form measure in the current space. It answers a precise question (are the faster songs
 also the louder ones?) where the Map layout shows the main ways the songs differ.
 
 ## Nearest songs
@@ -290,6 +304,63 @@ minimising
 
 over the orders $`o_1, \dots, o_n`$ allowed by the tree. The matrix is limited to 1 500 songs (2
 million cells, and the ordering grows with the cube of the number of songs).
+
+## Sections as points
+
+`analysis/form.py: song_sections`; the Map's *Points* choice.
+
+A song's summary blurs its parts together: a song with a quiet verse and a loud chorus is, on
+average, moderately loud. New ideas proposed placing **sections** of songs instead (§2), so that a
+chorus can be found near another song's chorus even when the two songs differ as wholes. The
+sections are the song's [labelled parts](inside-one-song.md#labelled-structure) in the current
+space, each with at least **8** audible beats (1 622 sections of the 161 songs in *all*, about 10 a
+song). A section is named "Song [B2]": its song, its letter, and, for a letter that comes back, the
+time it plays (B2 is part B's second time), as in song walks.
+
+A section is described in one of two ways. Its **sound** is the mean of its audible beats'
+coordinates in the space,
+
+```math
+\mathbf{m}_P = \frac{1}{|P|} \sum_{i \in P} \mathbf{x}_i ,
+```
+
+over the audible beats $`i`$ of part $`P`$. Its **role** is that sound relative to its song's, the
+mean $`\bar{\mathbf{x}}`$ of all the song's audible beats,
+
+```math
+\mathbf{r}_P = \mathbf{m}_P - \bar{\mathbf{x}} ,
+```
+
+which says how the section stands out from the rest of its song (louder, brighter, busier…)
+whatever the song sounds like. The points are centred and placed as songs are in the Map layout
+(PCA, in 2D, 3D or the distance matrix), with no further standardising or weighting: the space's
+coordinates are already standardised and weighted by block ([Spaces](spaces.md#spaces)), so
+distances between sections are distances in the space. The axes are named from the space's
+components, the arrows are its components, and the nearest sections are the nearest in the space's
+16 coordinates. The Axes layout is not offered for sections: its statistics are per song, and would
+stack a song's sections on one point. Sections take their song's groups (artist, album…), and two
+groupings are added: by song and by part letter.
+
+Other descriptions were compared in M23's spike: for each section, its 10 nearest sections, the
+share from the same song (by chance 0.8 %), the share of those with the same letter, and among the
+others the share from the same artist (by chance 7.1 %):
+
+| Description of a section | Same song | …of which same letter | Same artist (other songs) | First section of another song (median rank) |
+|---|---|---|---|---|
+| Mean of its beats' coordinates (*sound*) | 35 % | 75 % | 47 % | 2 |
+| Mean and spread | 35 % | 75 % | 49 % | 2 |
+| √ shares of its states | 28 % | 74 % | 42 % | 1 |
+| Mean of its context coordinates | 29 % | 64 % | 45 % | 1 |
+| Mean minus its song's mean (*role*) | 14 % | 97 % | 18 % | 1 |
+
+Adding the spread, or describing a section by its states or its context, changes little, so the
+mean is kept. Sections do not form islands of their own songs: the nearest section of another song
+is usually the first or second neighbour. By their sound, sections gather by artist, 6–7 times
+chance (Wes Montgomery's *Besame Mucho* with its second take and with *Canadian Sunset*, Purcell's
+anthems with each other and with *Carmina Burana 03*). By their role they gather far less by artist
+(18 %, 2.5 times chance), since the song's own sound is taken out, while the same song's sections
+with the same letter still find each other (97 %): the role is a property of the section within its
+song, shared across songs and artists.
 
 ---
 

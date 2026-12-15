@@ -1172,6 +1172,9 @@ def test_timeline_series(project):
             assert len(s.times) == n            # per beat: one value per segment
     assert kinds["spectrogram"] == kinds["measure:harmony"] == "image"
     assert kinds["states"] == "strip" and kinds["measure:loudness"] == kinds["pc:@:0"] == "curve"
+    form = song_series("form", ctx)                                  # each beat's part letter (A = 0)
+    assert kinds["form"] == "form" and np.array_equal(form.values, emb.parts[emb.rows(tid)])
+    assert resample(form, np.zeros(1), np.array([-1.0]))[0] == -2  # outside the song
     assert song_series("measure:harmony", ctx).rows[0] == "C"
 
     ctx.frames = analyse_file(project.tracks()[tid].path, project.cfg)
@@ -2146,6 +2149,81 @@ def test_song_structure(project):
         assert st.parts[0].start == 0 and st.parts[-1].end == rows.stop - rows.start
         assert all(a.end == b.start for a, b in zip(st.parts, st.parts[1:]))
         assert st.form[0] == "A" and all(p.beats >= 8 for p in st.parts[1:-1])
+        assert st == song_structure(emb.coords[rows])                # stored with the space as computed
+
+
+def test_fast_structure_matches_librosa():
+    """The dense recurrence links the same beats as librosa's, with the same affinities, and the one
+    diagonal filter is librosa's of slope 1."""
+    import librosa
+
+    from hz441.analysis.structure import PATH_WIDTH, REC_WIDTH, _diagonal_smooth, _recurrence
+
+    rng = np.random.default_rng(1)
+    x = np.cumsum(rng.normal(size=(120, 6)), axis=0)
+    ours = _recurrence(x)
+    theirs = librosa.segment.recurrence_matrix(x.T, width=REC_WIDTH, mode="affinity", sym=True)
+    theirs = theirs.toarray() if hasattr(theirs, "toarray") else theirs
+    assert np.array_equal(ours > 0, theirs > 0) and np.abs(ours - theirs).max() < 1e-3
+    one = librosa.segment.path_enhance(ours, PATH_WIDTH, n_filters=1, max_ratio=1.0, min_ratio=1.0)
+    assert np.allclose(_diagonal_smooth(ours), one, atol=1e-9)
+
+
+def test_song_forms(project):
+    """Every song's parts and form measures are kept with its space; a space fitted before them gets
+    them from Update library; the measures read as they should on made-up songs; sections."""
+    from hz441.analysis.form import (FORM_MEASURES, form_values, nearest_sections, repetition, song_sections,
+                                     sounds_used)
+    from hz441.analysis.structure import beat_labels, structure_of, track_structure
+    from hz441.project import FORMS_VERSION
+
+    emb = project.load_embedding("all")
+    assert emb.parts is not None and emb.parts.shape == (emb.n_segments,)
+    assert emb.form is not None and emb.form.shape == (len(emb.track_ids), len(FORM_MEASURES))
+    assert project.space_info("all")["forms"] == FORMS_VERSION and not project.spaces_without_forms()
+    st = track_structure(emb, int(emb.track_ids[0]))
+    assert structure_of(beat_labels(st, sum(p.beats for p in st.parts))) == st
+    tid = int(emb.track_ids[0])
+    assert np.allclose(form_values(emb, [tid, -5], "sounds"), [emb.form[0, 1], np.nan], equal_nan=True)
+
+    # A space fitted before song forms: Update library adds them, and only them.
+    path = project.space_dir() / "all.npz"
+    parts, form, coords = emb.parts.copy(), emb.form.copy(), emb.coords.copy()
+    emb.parts = emb.form = None
+    emb.save(path)
+    info = project.space_info("all")
+    info.pop("forms")
+    (project.space_dir() / "all.json").write_text(__import__("json").dumps(info))
+    assert project.spaces_without_forms() == ["all"]
+    assert project.update_spaces(only=["all"]) == []          # nothing refitted
+    again = project.load_embedding("all")
+    assert np.array_equal(again.parts, parts) and np.allclose(again.form, form, equal_nan=True)
+    assert np.array_equal(again.coords, coords) and not project.spaces_without_forms()
+
+    # Repetition: a song of one stretch played over and over repeats throughout, and so does A B A B A B;
+    # beats that never come back do not; but a sound that drifts slowly counts too (its stretches near in
+    # time are near in sound: "comes back" includes "stays"); too short a song has none. Sounds used:
+    # one state is 1, four equal ones 4.
+    rng = np.random.default_rng(0)
+    loop = np.tile(rng.normal(size=(24, 4)), (8, 1)) + 0.01 * rng.normal(size=(192, 4))
+    assert repetition(loop) == 1.0
+    ab = np.vstack([c + 0.1 * rng.normal(size=(32, 4)) for c in (rng.normal(size=(2, 4)) * 3)[[0, 1, 0, 1, 0, 1]]])
+    assert repetition(ab) == 1.0 and repetition(rng.normal(size=(192, 4))) == 0.0
+    assert repetition(np.outer(np.arange(192.0), np.ones(4))) == 1.0          # a steady drift
+    assert np.isnan(repetition(loop[:20]))
+    assert sounds_used(np.array([3, 3, -1, 3])) == 1.0 and abs(sounds_used(np.repeat([0, 1, 2, 3], 5)) - 4) < 1e-9
+    assert np.isnan(sounds_used(np.array([-1, -1])))
+
+    # Sections: parts with enough audible beats, inside their song, their role relative to it.
+    s = song_sections(again)
+    assert len(s) >= len(again.track_ids) - 1
+    for k in range(len(s)):
+        sl = again.rows(int(s.track_ids[k]))
+        assert sl.start <= s.starts[k] < s.ends[k] <= sl.stop and (~again.silent[s.starts[k]:s.ends[k]]).sum() >= 8
+    assert np.allclose(s.points(role=True), s.means - s.song_means)
+    near = nearest_sections(s, 0, n=3)
+    assert 0 not in [j for j, _ in near] and [d for _, d in near] == sorted(d for _, d in near)
+    assert song_sections(again, track_ids=[tid]).track_ids.tolist() == [tid] * int((s.track_ids == tid).sum())
 
 
 def test_song_walk(project, monkeypatch):
@@ -2322,6 +2400,8 @@ def test_walk_timeline(project):
         assert np.allclose(loud.times[i], p.at + (own.times[j] - p.start) * k)
     states = WT.walk_series("states", ps, context, emb, cache=cache)
     assert states.kind == "strip" and np.array_equal(states.values, emb.states[rows])
+    form = WT.walk_series("form", ps, context, emb, cache=cache)      # each piece's stretch of its song's form
+    assert form.kind == "form" and np.array_equal(form.values, emb.parts[rows])
     img = WT.walk_series("spectrogram", ps, context, emb, cache=cache)
     assert img.kind == "image" and img.values.shape[0] == len(rows) and img.rows
     for key in ("novelty", "speed"):
@@ -3098,3 +3178,86 @@ def test_controls_remembered_between_sessions(project):
     assert w.transport.volume.value() == 55 and abs(w.player.volume - 0.55) < 1e-9
     w.close()
     QSettings().clear()
+
+
+def test_song_form_in_the_gui(project):
+    """The Song panel's Form strip and the form measures, the Timelines' Form track, the Map's Form
+    perspective and statistics, and sections as points (M23)."""
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtCore import QSettings
+    from PySide6.QtWidgets import QApplication
+
+    from hz441.analysis.form import song_sections
+    from hz441.analysis.songmap import perspective_matrix
+    from hz441.analysis.structure import track_structure
+    from hz441.gui.app import MainWindow
+
+    app = QApplication.instance() or QApplication([])
+    app.setOrganizationName("441hz-tests")
+    QSettings().clear()
+    w = MainWindow(project)
+    for _ in range(10):
+        app.processEvents()
+    w.state.load_embedding("all")
+    emb = w.state.embedding
+    sent = []
+    w.state.deckRequested.connect(lambda specs, replace: sent.append((specs, replace)))
+    tid = max((int(t) for t in emb.track_ids), key=lambda t: len(track_structure(emb, t).parts))
+    st = track_structure(emb, tid)
+    times = emb.times[emb.rows(tid)]
+
+    # Song panel: the strip, the form and its measures; Shift+click two parts: both on the decks.
+    w.state.set_focus(tid)
+    song = w.docking.docks["song"].widget()
+    song._choose_track(force=True)
+    assert song.structure == st and song.form_items and song.form_info.text().startswith(f"form {st.form}")
+    assert "repetition" in song.form_info.text()
+    if len(st.parts) > 1:
+        mid = [float(times[p.start] + 0.01) for p in st.parts[:2]]
+        song._pick_part(mid[0])
+        assert "picked" in song.form_info.text() and not sent
+        song._pick_part(mid[1])
+        assert [s.cue for s in sent[-1][0]] == pytest.approx([float(times[p.start]) for p in st.parts[:2]])
+        assert sent[-1][1] and all(s.track_id == tid for s in sent[-1][0])
+
+    # Timelines: the Form track (one song: hover names the part), and several songs as rows.
+    tl = w.docking.docks["timelines"].widget()
+    tl.mode.setCurrentIndex(tl.mode.findData("song"))
+    tl._set_tracks(["states", "form"])
+    tl.track = tid
+    tl._draw()
+    assert len(tl.plots) == 2
+    assert "part A" in tl._describe_x(float(times[0]) + 0.01, 0.5)
+
+    # The Map: the Form perspective and statistics in the current space.
+    m = w.map_panel
+    m._refresh()
+    assert m.profiles is not None
+    x, cols = perspective_matrix(m.profiles, ["form"], form=m._form())
+    assert [c.key for c in cols] == ["form.repetition", "form.sounds", "form.parts_per_minute"]
+    assert np.isfinite(m._values("form.sounds")).sum() == len(emb.track_ids)
+    m._set_items({"form"})
+    assert m._x.shape[1] == 3 and m.map is not None
+    # Sections as points: one per section of the space's songs, named "Song [B]", playing from its start.
+    m.points_box.setCurrentIndex(m.points_box.findData("sections"))
+    sec = song_sections(emb, track_ids=m.profiles.track_ids)
+    assert len(m.ids) == len(sec) and m._mode() == "map" and m.pos.shape == (len(sec), 2)
+    assert m._point_name(0).endswith(f"[{sec.part_name(0)}]") and "part " in m._describe(0)
+    assert all(sec.part_name(s)[0] == sec.labels[s] and 1 <= sec.nth[s] <= sec.repeats[s] for s in range(len(sec)))
+    seeks = []
+    w.state.seekRequested.connect(lambda t, s: seeks.append((t, s)))
+    m._play_row(1)
+    assert seeks[-1] == (int(sec.track_ids[1]), pytest.approx(float(emb.times[sec.starts[1]])))
+    m._focus_row(1)
+    assert m._row(int(sec.track_ids[1])) == 1 and m._nearest_rows()[1]
+    m.group_box.setCurrentIndex(m.group_box.findData("label"))
+    assert set(m.groups) <= {"Part A", "Part B", "Part C"} and sum(map(len, m.groups.values())) == len(sec)
+    m._rows_to_decks([0, 1])
+    assert [s.cue for s in sent[-1][0]] == pytest.approx([float(emb.times[sec.starts[r]]) for r in (0, 1)])
+    m.points_box.setCurrentIndex(m.points_box.findData("roles"))
+    assert np.allclose(m._x + sec.points(role=True).mean(axis=0), sec.points(role=True), atol=1e-5)
+    m.dims_box.setCurrentIndex(m.dims_box.findData(0))           # the distance matrix of sections
+    m.points_box.setCurrentIndex(m.points_box.findData("songs"))
+    assert len(m.ids) == len(m.profiles.track_ids) and not m.groups
+    m.dims_box.setCurrentIndex(m.dims_box.findData(2))
+    w.close()
