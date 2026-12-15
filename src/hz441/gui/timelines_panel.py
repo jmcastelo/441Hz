@@ -12,7 +12,7 @@ Two modes:
 - *The walk*: the walk playing in the Walks panel (or a song walk) on its own clock: song tracks
   made of its pieces' stretches, and tracks only a walk has (its songs, parts, junctions, groove
   change, palette, tempo, gain; `analysis/walk_timeline.py`). The playhead follows the walk; a click
-  plays the walk from there. Per beat only (for now).
+  plays the walk from there. Per frame, each piece is analysed on its own (an excerpt of its song).
 
 Resolution: per beat (stored, instant) or per frame (about 43 values a second, from an analysis of
 the audio made in the background; see `gui/frames.py`). Clicking anywhere plays from that moment.
@@ -34,8 +34,8 @@ from ..analysis.align import Alignment, align
 from ..analysis.similarity import time_grid
 from ..analysis.timeline import (Series, SongContext, needs_frames, resample, smooth, song_series,
                                  track_keys, track_label)
-from ..analysis.walk_timeline import (WALK_PRESET, WALK_TRACKS, piece_at, song_time, walk_label, walk_length,
-                                      walk_series)
+from ..analysis.walk_timeline import (WALK_PRESET, WALK_TRACKS, piece_at, song_time, span_of, walk_label,
+                                      walk_length, walk_series)
 from ..embedding.measures import MEASURES, SCALARS
 from ..features.pitch import N_NOTES, note_name
 from .colorbar import image_bar, set_levels
@@ -63,7 +63,8 @@ PRESETS: dict[str, list[str]] = {
     "Components": ["pc:@:0", "pc:@:1", "pc:@:2", "pc:@:3", "states"],
     "Walk": WALK_PRESET,
 }
-WALK_REDRAW_MS = 1200   # The walk: redraw at most this often as the walk grows
+WALK_REDRAW_MS = 1200   # The walk: redraw at most this often as the walk grows (or its pieces are analysed)
+FRAME_SECONDS = 512 / 22050   # a frame (per-frame walk images: columns no finer)
 STEM = "#3dd6d0"
 RETURN = "#f5a623"      # a song walk's returns among the junctions
 COLORMAPS = {"spectrogram": "magma", "measure:spectrum": "magma", "pitch_energy": "magma", "notes": "inferno"}
@@ -448,7 +449,12 @@ class TimelinesPanel(QWidget):
                            frames)
 
     def _frames_ready(self, tid: int) -> None:
-        if self.resolution.currentData() == "frame" and (tid == self.track or tid in self.songs):
+        if self.resolution.currentData() != "frame":
+            return
+        if self.mode.currentData() == "walk":
+            if any(p.track_id == tid for p in self.state.walk_pieces) and not self._walk_redraw.isActive():
+                self._walk_redraw.start()
+        elif tid == self.track or tid in self.songs:
             self._redraw.start()
 
     # --- drawing ----------------------------------------------------------------------
@@ -493,6 +499,8 @@ class TimelinesPanel(QWidget):
         self.state.frames.want("timelines", [t for t in songs if t >= 0] if per_frame else [])
         if self.state.embedding is None:
             return
+        if mode != "walk":
+            self.state.frames.excerpts("timelines-walk", [])    # the walk's excerpts are not shown
         if mode == "walk":
             self._draw_walk()
         elif mode == "song":
@@ -552,6 +560,13 @@ class TimelinesPanel(QWidget):
     def _walk_context(self, tid: int) -> SongContext:
         return self._context(tid, False)
 
+    def _walk_frames(self, pieces) -> tuple[object, int]:
+        """Per frame: a function giving each piece's analysis (None until it is ready), and how many
+        pieces have one; the others are analysed in the background."""
+        spans = [span_of(p) for p in pieces]
+        got = self.state.frames.excerpts("timelines-walk", spans, self.state.embedding)
+        return (lambda p: got.get(span_of(p))), sum(s in got for s in spans)
+
     def _draw_walk(self) -> None:
         pieces = self.state.walk_pieces
         self._walk_shown = len(pieces)
@@ -570,10 +585,14 @@ class TimelinesPanel(QWidget):
         self.title.setText(f"{'Song walk' if song else 'Walk'} · {len(pieces)} pieces from {songs} songs")
         self.duration = walk_length(pieces)
         self.images = []
+        per_frame = self.resolution.currentData() == "frame" and any(needs_frames(k) for k in self.keys())
+        frames_for, ready = self._walk_frames(pieces) if per_frame else (None, 0)
+        if not per_frame:
+            self.state.frames.excerpts("timelines-walk", [])
         for i, key in enumerate(self.keys()):
             p = self._new_plot(i, walk_label(key, emb))
             try:
-                series = walk_series(key, pieces, self._walk_context, emb, cache=self._walk_cache)
+                series = walk_series(key, pieces, self._walk_context, emb, per_frame, self._walk_cache, frames_for)
                 s = smooth(series, self.smoothing.value())
             except Exception as exc:  # noqa: BLE001 - e.g. a space that is not fitted in this selection
                 p.addItem(pg.TextItem(f"{walk_label(key, emb)}: {exc}", color="#d9822b"))
@@ -583,8 +602,12 @@ class TimelinesPanel(QWidget):
             self.glw.ci.layout.setRowStretchFactor(i, stretch)
         if self.plots:
             self.plots[-1].setLabel("bottom", "time in the walk (s)")
-        frame_note = " (per frame for walks is still to come)" if self.resolution.currentData() == "frame" else ""
-        self.info.setText(f"{_fmt_time(self.duration)} · per beat{frame_note}")
+        if per_frame:
+            res = "per frame" + (f" · analysing the pieces ({ready} of {len(pieces)} ready)…"
+                                 if ready < len(pieces) else "")
+        else:
+            res = "per beat"
+        self.info.setText(f"{_fmt_time(self.duration)} · {res}")
 
     def _draw_bands(self, p: pg.PlotItem, s: Series, key: str) -> None:
         """A band per piece: its song's colour, or its part's (with the part named where it begins)."""
@@ -682,6 +705,11 @@ class TimelinesPanel(QWidget):
 
     def _uniform(self, s: Series) -> np.ndarray:
         """An image (time, rows) on a uniform time grid (beats are not evenly spaced)."""
+        if s.per_frame and self.mode.currentData() == "walk":   # frames of many pieces, some stretched
+            bins = int(min(MAX_COLUMNS, max(1, np.ceil(s.duration / FRAME_SECONDS))))
+            centres = (np.arange(bins) + 0.5) * s.duration / bins
+            idx = np.clip(np.searchsorted(s.times, centres, side="right") - 1, 0, len(s.times) - 1)
+            return s.values[idx].astype(np.float32)
         if s.per_frame:
             v = s.values
             f = int(np.ceil(len(v) / MAX_COLUMNS))
@@ -1005,7 +1033,10 @@ class TimelinesPanel(QWidget):
             self._surface.clear("No walk in this space: start one in the Walks panel")
             return
         key = self._surface.what_key()
-        s = walk_series(key, pieces, self._walk_context, self.state.embedding, cache=self._walk_cache)
+        per_frame = self.resolution.currentData() == "frame"
+        frames_for = self._walk_frames(pieces)[0] if per_frame else None
+        s = walk_series(key, pieces, self._walk_context, self.state.embedding, per_frame, self._walk_cache,
+                        frames_for)
         if s.kind != "image":
             self._surface.clear(f"{s.label} is not an image track")
             return

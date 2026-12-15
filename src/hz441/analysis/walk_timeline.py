@@ -7,6 +7,11 @@ song's values over its stretch and placing them at the piece's time in the walk 
 squeezed to the time it plays). Novelty and speed are computed on the walk's own coordinates: they
 show how much the sound moves at each jump.
 
+Per frame, each piece's values come from an analysis of its stretch (`frames_for(piece)`: an excerpt
+of its song, or the whole song's analysis); a piece whose analysis is not ready yet keeps its
+per-beat values (curves) or is left blank (images, whose per-frame rows may be finer). States and
+novelty stay per beat.
+
 Tracks only a walk has (`WALK_TRACKS`):
 
     walk:songs      a band per piece, in its song's colour        (kind "bands", values: track ids)
@@ -70,33 +75,49 @@ def song_time(p, t: float) -> float:
     return start + (t - p.at) / k
 
 
+def span_of(p) -> tuple[int, float, float]:
+    """A piece's stretch of its song: (track id, start, end) in song seconds."""
+    start, src, _k = _span(p)
+    return int(p.track_id), start, start + src
+
+
 def walk_series(key: str, pieces: Sequence, context: Callable[[int], SongContext], emb=None,
-                per_frame: bool = False, cache: dict | None = None) -> Series:
+                per_frame: bool = False, cache: dict | None = None,
+                frames_for: Callable[[object], object] | None = None) -> Series:
     """One track of a walk: `context(track_id)` gives each song's `SongContext`; `cache` keeps
-    song series between calls (key, track id, per frame -> Series)."""
+    song series between calls; per frame, `frames_for(piece)` gives the analysis covering a piece
+    (`features.frames.FrameFeatures`), or None while it is not ready."""
     cache = {} if cache is None else cache
+    per_frame = per_frame and frames_for is not None
     label = walk_label(key, emb)
     duration = walk_length(pieces)
     if key in WALK_TRACKS:
         return _walk_track(key, pieces, context, emb, cache, label, duration)
     if key in ("novelty", "speed"):
-        times, coords, _owner = _walk_coords(pieces, context, emb.name if emb is not None else "", cache)
+        times, coords, _owner = _walk_coords(pieces, context, emb.name if emb is not None else "", cache,
+                                             frames_for if per_frame and key == "speed" else None)
         if not len(times):
             return Series("curve", times, np.zeros(0, np.float32), duration, label)
         if key == "novelty":
             return Series("curve", *song_novelty(coords, times), duration, label)
         return Series("curve", times, song_speed(coords, times), duration, label, unit="/s")
-    parts_t, parts_v, first = [], [], None
+    cut = []                                           # (times, values, per frame) per piece
     for p in pieces:
-        s = _song(key, p.track_id, context, per_frame, cache)
-        first = first or s
+        ff = frames_for(p) if per_frame else None
+        s = _song(key, p.track_id, context, False, cache) if ff is None else _song_frames(key, p, ff, context, cache)
         i, t = _cut(s.times, p)
-        parts_t.append(t)
-        parts_v.append(s.values[i])
-    if first is None:
+        cut.append((t, s.values[i], s, s.per_frame))
+    if not cut:
         return Series("curve", np.zeros(0), np.zeros(0, np.float32), duration, label)
-    return dataclasses.replace(first, times=np.concatenate(parts_t), values=np.concatenate(parts_v),
-                               duration=duration, label=label)
+    fine = next((s for _t, _v, s, f in cut if f), None)
+    first = fine or cut[0][2]
+    values = []
+    for _t, v, _s, _f in cut:
+        if v.ndim == 2 and fine is not None and v.shape[1] != fine.values.shape[1]:
+            v = np.full((len(v), fine.values.shape[1]), np.nan, np.float32)   # finer rows: blank until analysed
+        values.append(v)
+    return dataclasses.replace(first, times=np.concatenate([t for t, *_ in cut]), values=np.concatenate(values),
+                               duration=duration, label=label, per_frame=fine is not None)
 
 
 def _song(key: str, tid: int, context, per_frame: bool, cache: dict) -> Series:
@@ -106,13 +127,27 @@ def _song(key: str, tid: int, context, per_frame: bool, cache: dict) -> Series:
     return cache[k]
 
 
-def _walk_coords(pieces, context, space: str, cache: dict):
-    """(times, coordinates, piece index) of the walk's beats in a space."""
+def _song_frames(key: str, p, ff, context, cache: dict) -> Series:
+    """A song track from the analysis `ff` covering piece p (an excerpt, or the whole song's)."""
+    k = (key, "frames", int(p.track_id), getattr(ff, "span", None))     # (None: the whole song's)
+    if k not in cache:
+        cache[k] = song_series(key, dataclasses.replace(context(int(p.track_id)), frames=ff, _cache={}), True)
+    return cache[k]
+
+
+def _walk_coords(pieces, context, space: str, cache: dict, frames_for=None):
+    """(times, coordinates, piece index) of the walk in a space: per beat, or per frame for the
+    pieces `frames_for` has an analysis of (and the space a model)."""
     ts, cs, owner = [], [], []
     for n, p in enumerate(pieces):
-        k = ("coords", space, int(p.track_id))
+        ff = frames_for(p) if frames_for is not None else None
+        k = ("coords", space, int(p.track_id), ("frames", getattr(ff, "span", None)) if ff is not None else None)
         if k not in cache:
-            cache[k] = context(int(p.track_id)).coords(space, False)
+            ctx = context(int(p.track_id))
+            if ff is not None and ctx.model(space) is not None:
+                cache[k] = dataclasses.replace(ctx, frames=ff, _cache={}).coords(space, True)
+            else:
+                cache[k] = ctx.coords(space, False)
         times, coords = cache[k]
         i, t = _cut(times, p)
         ts.append(t)

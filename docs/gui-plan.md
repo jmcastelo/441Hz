@@ -2067,7 +2067,7 @@ focused song* → End *At the focused song*; *Waypoints, then the focused song* 
 - Song length: more parts, longer parts, or a part coming back longer at the end.
 - Varied returns (the second half of a part walked anew, as choruses change before a bridge).
 
-### M22 – A walk's timeline (in progress)
+### M22 – A walk's timeline (done)
 Timelines shows songs; a walk is made of many. A third mode of the Timelines panel, **The walk**,
 shows a walk (or song walk) on its own clock: every song track (measures, spectrogram, notes,
 components, states) is the pieces' stretches of their songs laid end to end (a stretched piece
@@ -2125,6 +2125,23 @@ the walk; clicking seeks it.
   keeping its own tracks, the redraw for a new walk and *No walk* after clearing. Off-screen smoke
   on the scratch library (a Flexible song walk with every walk track, an endless free walk growing;
   screenshots; exit 0).
+
+**Step 3 as built** (`gui/frames.py`, `analysis/walk_timeline.py`, `gui/timelines_panel.py`):
+- `FrameCache.excerpts(owner, spans)`: the analyses ready for these spans (an excerpt covering the
+  span, or the whole song's), the others started; kept while the owner shows them (its last call's
+  spans, the latest `WANT_EXCERPTS` = 240), beside the 32 the Meters' prefetch keeps. Timelines
+  releases them when it leaves the walk mode or per frame.
+- `walk_series(..., per_frame, frames_for)`: each piece from its analysis (`span_of(piece)`),
+  cached by span; a piece without one keeps its per-beat values, or is blank in images whose
+  per-frame rows are finer (spectrogram 128 bands against 64); speed from per-frame coordinates
+  (the space's model), novelty and states per beat.
+- Timelines: per frame in the walk mode asks for every piece, redraws (at most every 1.2 s) as they
+  come, says how many are ready; per-frame images on a grid of frames (up to 4 000 columns), since
+  stretched pieces make the frames uneven; the 3D surface too.
+- Measured on the scratch library: the 28 pieces of a 2:33 song walk analysed in 4.8 s.
+- Tests: per frame with three pieces analysed (frames there, beats elsewhere; blank image rows for
+  the others; states unchanged); in the panel test, per frame until every piece is ready.
+- Docs: How it works §12 (*A walk's timeline*), the user guide (Timelines: *The walk*).
 
 ## Open
 

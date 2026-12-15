@@ -579,6 +579,21 @@ value. *Rows* resamples every song on a grid of 1200 points along that axis. *Sp
 distance between consecutive coordinates divided by the time between them; *smoothing* is a moving
 average over the given number of seconds.
 
+**A walk's timeline** (`analysis/walk_timeline.py`). A walk is a row of pieces, each a stretch of
+a song placed at a time in the walk. Any song track becomes a walk track by taking, for each piece,
+the song's values whose times fall in its stretch (from its start, for its length in its own song)
+and placing them at `piece time + (song time − piece start) × played length / length in its song`,
+so a stretched piece is squeezed or spread to the time it plays. Novelty (a 10 s checkerboard over
+the walk's self-similarity) and speed are computed on the walk's own coordinates, so a jump that
+changes the sound shows as a peak. Tracks only a walk has: each piece's song and part; its junction
+(the jump's score, §17); the **groove change** across each jump (the distance between the mean
+groove of the 4 beats before it and of the 4 after it); the **palette** (distinct sound states among
+the beats played so far); the tempo each piece plays at (60 × its beats / its played length) and its
+gain. Per frame, each piece is an excerpt (above), analysed in the background (28 pieces of a
+2½-minute song walk: about 5 s); until a piece's excerpt is ready, its curves show the per-beat
+values and its images are blank (per-frame spectrograms have finer bands). Timelines keeps the
+latest 240 excerpts of the walk it shows.
+
 **Time as an axis** (`embedding/axes.py`): a segment's start time, or that time divided by the
 song's duration.
 

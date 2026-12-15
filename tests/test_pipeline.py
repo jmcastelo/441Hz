@@ -2333,6 +2333,27 @@ def test_walk_timeline(project):
     assert WT.piece_at(ps, t) == 2 and WT.piece_at(ps, WT.walk_length(ps) + 1) == -1
     k = p.length / (p.source_length or p.length)
     assert WT.song_time(p, t) == pytest.approx(p.start + p.length / 2 / k)
+    # Per frame: each piece from an analysis of its stretch; a piece not analysed yet keeps its
+    # per-beat values (curves) or is blank (images, whose per-frame rows are finer).
+    from hz441.features.frames import analyse_file
+
+    tracks = project.tracks()
+    excerpts = {}
+    for p in ps[:3]:
+        tid, a, b = WT.span_of(p)
+        excerpts[(tid, a, b)] = analyse_file(tracks[tid].path, project.cfg, 0.5, span=(a, b),
+                                             song=project.store.frame_song(tid))
+    frames_for = lambda p: excerpts.get(WT.span_of(p))     # noqa: E731
+    fine = WT.walk_series("measure:loudness", ps, context, emb, True, {}, frames_for)
+    assert fine.per_frame and np.all(np.diff(fine.times) > 0) and np.all(np.isfinite(fine.values))
+    first3 = ps[2].at + ps[2].length
+    n_fine = np.sum(fine.times < first3 - 1e-9)
+    assert n_fine > 4 * sum(p.beats for p in ps[:3])               # frames, not beats
+    assert np.sum(fine.times >= first3 - 1e-9) == sum(p.beats for p in ps[3:])   # the rest per beat
+    spec = WT.walk_series("spectrogram", ps, context, emb, True, {}, frames_for)
+    early, late = spec.values[spec.times < first3 - 1e-9], spec.values[spec.times >= first3 - 1e-9]
+    assert np.isfinite(early).all() and np.isnan(late).all() and spec.values.shape[1] >= img.values.shape[1]
+    assert WT.walk_series("states", ps, context, emb, True, {}, frames_for).values.shape == states.values.shape
     # A song walk: its parts as bands, its returns marked among the junctions.
     sw = S.song_walk(walker, emb.rows(ids["low"]).start + 2, "A6 B6 x C6 x",
                      dataclasses.replace(o, tempo="free"))
@@ -2782,6 +2803,18 @@ def test_new_walk_button_and_passage_markers_switch(project, monkeypatch):
     app.processEvents()
     assert w.state.walk_time == pytest.approx(1.0)
     walks.pause()
+    # Per frame: every piece analysed on its own (excerpts), redrawn as they come.
+    tl.resolution.setCurrentIndex(tl.resolution.findData("frame"))
+    app.processEvents()
+    deadline = time.monotonic() + 90
+    while time.monotonic() < deadline and "analysing" in tl.info.text():
+        app.processEvents()
+        time.sleep(0.02)
+    for _ in range(5):
+        app.processEvents()
+    assert "per frame" in tl.info.text() and "analysing" not in tl.info.text(), tl.info.text()
+    assert not errors, errors
+    tl.resolution.setCurrentIndex(tl.resolution.findData("beat"))
     tl.mode.setCurrentIndex(tl.mode.findData("song"))     # each mode keeps its own tracks
     assert tl.keys() == song_tracks
     tl.mode.setCurrentIndex(tl.mode.findData("walk"))

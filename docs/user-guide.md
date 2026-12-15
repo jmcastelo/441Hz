@@ -479,7 +479,9 @@ planned (an endless walk's timeline grows as it plays). It has its own track lis
 
 The *Walk* preset puts in Songs, Parts, Junctions, the spectrogram, states and novelty. The playhead
 follows the walk; the cursor names the piece's song, the time in it and its part; a click plays the
-walk from there. The walk must be in the toolbar's space. For now, walks are shown per beat only.
+walk from there. The walk must be in the toolbar's space. **Per frame**, each piece is analysed on
+its own, in the background (a few seconds for a song walk; "analysing the pieces (n of m ready)…"
+shows meanwhile): until then a piece shows its per-beat values, and is blank in images.
 
 **Resolution**: *Per beat* uses the stored values (one per beat, instant). *Per frame* gives about
 43 values a second: the song's audio is analysed again in the background (about a second per
