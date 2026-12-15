@@ -965,6 +965,25 @@ plays to the song's last beat, fade and trailing silence included. Its gain is s
 every ending was reached: the way there took 33 s (Drift) or 51 s (DJ), its worst junction 1.39 or
 1.57, planned in 1–2 s, landing 18–26 beats before the song's end.
 
+**Song walks** (`song.py`). A walk with a **form**: slots of parts (letters) and `x`, "the earlier
+part that joins best" (`A32 B32 x x C24 x x x`; a length in beats and a tempo after a letter). A
+part's first time is the walk going on for its length; after, it replays that stretch exactly,
+except the cut before it and its landing: the cut among the last 16 beats of the part just played
+(at least 8 beats, or half, of it kept), the landing among the returning part's first 12 beats (or
+2 before), the pair with the best junction (scored as walks score jumps), each beat cut from the
+parts costing 1 % more. In `x` slots no part comes three times running; a return worse than 1.4 ×
+the walk's own jumps (median) brings the next part of the form instead, and that part's own slot
+becomes an `x`. A part with a tempo is stretched to it piece by piece (a gradual one moves in tempo
+over the part), ratios folded by 2 as walks fold them. The palette counts the states of the whole
+song walk, and in later parts a tenth of its cost applies before its size is reached, so parts share
+sounds about as a song's do (on the library: 26–29 % of a part's time in states no other part uses,
+24 % in songs; 31–33 % without it). From a song's beginning, its opening up to its first section
+boundary (§12, at most 32 beats) is an **intro**, played once; the end is an **outro** (the journey
+to an ending, above) or a fade-out of the last 8 beats (each piece carries the fade's progress at
+its start and end; the sound is scaled by (1 − progress)²). A form can also come from a song's own
+structure (§12: its labels in order, parts clipped to 12–64 beats). Re-rolling a part keeps
+everything before its first time, walks it anew and plans every later return again.
+
 ## 18. Storage and caching
 
 - **Catalog** (`library.py`, SQLite): music folders, files with size, modification time and tags

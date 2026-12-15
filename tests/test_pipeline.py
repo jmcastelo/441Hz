@@ -2133,6 +2133,143 @@ def test_song_structure(project):
         assert st.form[0] == "A" and all(p.beats >= 8 for p in st.parts[1:-1])
 
 
+def test_song_walk(project, monkeypatch):
+    """Song walks: forms typed, named and from a structure; parts walked the first time and replayed
+    after (cut within the part before, landing near the part's start); flexible slots; a poor return
+    brings the next part; tempo per part; intro, outro or fade-out; re-roll; recipes."""
+    import dataclasses
+    import json
+
+    from hz441 import song as S
+    from hz441.analysis.structure import Part, Structure
+    from hz441.shadow import piece_audio
+    from hz441.walk import Walker, WalkOptions, fold, song_end_rows
+
+    # Forms.
+    f = S.parse_form("A32 B24@-10% x x C16@>96 x")
+    assert f.slots == ("A", "B", "x", "x", "C", "x") and f.labels == ("A", "B", "C")
+    assert (f.length("A"), f.length("B"), f.length("C")) == (32, 24, 16)
+    assert f.tempo("A") is None and f.tempo("B") == S.Tempo(-10.0, relative=True)
+    assert f.tempo("C") == S.Tempo(96.0, gradual=True)
+    assert S.parse_form(f.text) == f and f.text == "A B24@-10% x x C16@>96 x"
+    assert S.parse_form("AB  xA").slots == ("A", "B", "x", "A")
+    assert S.Tempo(-20, relative=True).beat(0.5) == pytest.approx(0.625) and S.Tempo(120).beat(0.4) == 0.5
+    for name, text in S.NAMED_FORMS.items():
+        assert S.parse_form(text).slots[0] == "A", name
+    for bad in ("", "x A", "A y", "A x8", "A8 B A16", "A B A@90", "A@+10", "A@500", "A2", "A@-80%"):
+        with pytest.raises(ValueError):
+            S.parse_form(bad)
+    st = Structure((Part("A", 0, 8), Part("B", 8, 100), Part("A", 108, 30), Part("C", 138, 40)))
+    g = S.form_from_structure(st)
+    assert g.slots == ("A", "B", "A", "C") and (g.length("A"), g.length("B"), g.length("C")) == (12, 64, 40)
+
+    emb = project.load_embedding("all")
+    ids = ids_by_label(project, emb)
+    walker = Walker(emb, project.tracks())
+    o = WalkOptions(pieces="adaptive", min_piece=2, max_piece=4, variety=1, no_repeat=1)
+    form = "A8 B8 x x C6 x"
+    low = emb.rows(ids["low"])
+
+    def parts(sw):                                     # the parts as they come, from the pieces' tags
+        out = []
+        for p in sw.plan.pieces:
+            if not out or out[-1] != p.part:
+                out.append(p.part)
+        return out
+
+    sw = S.song_walk(walker, low.start + 2, form, o)
+    tags = parts(sw)
+    assert [S.part_label(t) for t in tags] == sw.order and sw.order[:2] == ["A", "B"]
+    assert len(sw.order) == len(S.parse_form(form).slots)
+    for k, t in enumerate(tags):                       # times counted per part
+        assert int(t[1:]) == sum(1 for u in tags[:k + 1] if u[0] == t[0])
+    xs = sw.order[2:4] + sw.order[5:]
+    assert all(not (a == b == c) for a, b, c in zip(sw.order, sw.order[1:], sw.order[2:]))
+    assert set(xs) <= {"A", "B", "C"} and len(sw.returns) == len(sw.order) - 3
+    ps = sw.plan.pieces
+    assert all(abs(a.at + a.length - b.at) < 1e-9 for a, b in zip(ps, ps[1:]))
+    for t in tags:                                     # a return replays its part's stretch
+        if t.endswith("1"):
+            continue
+        body = sw.bodies[t[0]]
+        got = [p for p in ps if p.part == t]
+        assert [(p.row, p.beats) for p in got[1:]] == [(p.row, p.beats) for p in body[1:]]
+        assert body[0].row - S.LAND_BEFORE <= got[0].row < body[0].row + S.HEAD
+        assert got[0].row + got[0].beats == body[0].row + body[0].beats
+    for a, b in zip(tags, tags[1:]):                   # the part before a return keeps some of itself
+        kept = sum(p.beats for p in ps if p.part == a)
+        assert kept >= min(S.KEEP_BEATS, S.parse_form(form).length(a[0]) // 2)
+    beats = sum(p.beats for p in ps)
+    assert ps[-1].fade[1] == 1.0 and all(p.fade == (0.0, 0.0) for p in ps if p.at + p.length < sw.length - 8 * 1.0)
+    faded = [p for p in ps if p.fade != (0.0, 0.0)]
+    assert sum(p.beats for p in faded) >= S.FADE_BEATS and beats > S.FADE_BEATS
+    snd = sw.part_sounds(emb)
+    assert set(snd) == {"A", "B", "C"} and all(n >= 1 and 0 <= u <= 1 for n, u in snd.values())
+    assert sw.worst_return == max(v for _, v in sw.returns)
+    # The fade-out in the sound: a piece half way through it, its end silent.
+    p0 = ps[0]
+    path = project.tracks()[p0.track_id].path
+    _, plain = piece_audio(p0, path, 0.0)
+    _, half = piece_audio(dataclasses.replace(p0, fade=(0.5, 1.0)), path, 0.0)
+    m = len(plain) // 2
+    assert np.abs(half[-10:]).max() < 1e-4
+    assert np.abs(half[m - 50:m + 50]).sum() == pytest.approx(0.0625 * np.abs(plain[m - 50:m + 50]).sum(), rel=0.05)
+    # A poor return (every one, here): the next part comes instead, and its own slot is an x.
+    monkeypatch.setattr(S, "POOR", 0.0)
+    monkeypatch.setattr(S, "POOR_AFTER", 0)
+    early = S.song_walk(walker, low.start + 2, "A6 B6 x C6 x", o)
+    assert early.order[:3] == ["A", "B", "C"] and parts(early)[2] == "C1" and early.order[3] != "C1"
+    monkeypatch.undo()
+    # Tempo: a part stretched to its own (the walk made to stretch).
+    tf = S.song_walk(walker, low.start + 2, "A6 B6@+20% A", o)
+    assert tf.options.tempo == "stretch"
+    base = float(np.median(emb.durations[low]))
+    for label, body in tf.bodies.items():              # (pieces untrimmed: a trimmed one keeps its ratio)
+        for p in body[:-1]:
+            src = p.source_length or p.length
+            want = fold((base / 1.2 if label == "B" else base) * p.beats / src)
+            assert p.length / src == pytest.approx(want, rel=1e-6)
+    assert len(tf.bodies["B"]) > 1
+    # Intro and outro: from the song's first beat; to another song's end, played to its last beat.
+    quiet = emb.rows(ids["quiet_intro"])
+    io = S.song_walk(walker, quiet.start + 4, "A6 B6 x", o, lead_in=True, ending=song_end_rows(emb, ids["high"]))
+    first, last = io.plan.pieces[0], io.plan.pieces[-1]
+    assert first.row == quiet.start and first.part in (S.INTRO, "A1")
+    assert io.order[-1] == S.OUTRO and last.part == S.OUTRO and last.track_id == ids["high"]
+    assert last.row + last.beats == emb.rows(ids["high"]).stop and all(p.fade == (0.0, 0.0) for p in io.plan.pieces)
+    if S.INTRO in io.order:
+        assert first.part == S.INTRO and io.order[0] == S.INTRO and first.beats <= S.INTRO_MAX
+    # Sharing: a later part's new states cost a little before the palette's size is reached.
+    pal = dataclasses.replace(o, palette=1.0, palette_size=99)
+    w = walker.resume(sw.plan.pieces[:4], pal)
+    cand = np.flatnonzero(~np.isin(emb.states, emb.states[S.rows_of(sw.plan.pieces[:4])]) & (emb.states >= 0))[:5]
+    assert not w._palette_cost(cand).any()
+    w.palette_early = S.SHARE
+    assert np.all(w._palette_cost(cand) > 0) and np.all(w._palette_cost(cand) <= S.SHARE)
+    # Re-roll: the part walked again, everything before it kept, the other parts' stretches kept.
+    rr = S.reroll(walker, sw, "B")
+    assert rr.order[:2] == ["A", "B"] and rr.rerolls == 1
+    assert [(p.row, p.beats) for p in rr.bodies["A"]] == [(p.row, p.beats) for p in sw.bodies["A"]]
+    assert [p.row for p in rr.bodies["B"]] != [p.row for p in sw.bodies["B"]]
+    n = next(k for k, p in enumerate(sw.plan.pieces) if p.part == "B1")
+    assert [(p.row, p.beats) for p in rr.plan.pieces[:n]] == [(p.row, p.beats) for p in sw.plan.pieces[:n]]
+    with pytest.raises(ValueError):
+        S.reroll(walker, sw, "Z")
+    # Recipes keep the form, the parts, each part's stretch, the fade and the ending.
+    for song in (sw, io):
+        data = json.loads(json.dumps(S.to_song_recipe(song, emb, project.tracks(), "all")))
+        back, missing = S.song_from_recipe(data, emb, project.tracks())
+        assert not missing and back.form == song.form and back.order == song.order
+        assert [(p.part, p.row, p.beats, p.fade) for p in back.plan.pieces] == \
+            [(p.part, p.row, p.beats, tuple(p.fade)) for p in song.plan.pieces]
+        assert {k: [p.row for p in v] for k, v in back.bodies.items()} == \
+            {k: [p.row for p in v] for k, v in song.bodies.items()}
+        assert back.ending_track(emb) == song.ending_track(emb)
+    assert io.ending_track(emb) == ids["high"] and sw.ending_track(emb) == -1
+    plain_recipe = {**S.to_song_recipe(sw, emb, project.tracks()), "song": None}
+    assert S.song_from_recipe(plain_recipe, emb, project.tracks())[0] is None
+
+
 def test_stretch(project):
     """Stretching keeps the pitch and gives exact lengths; the shadow's Stretch fit fills every block
     with one passage; stretched walks keep a common beat."""

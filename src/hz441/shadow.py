@@ -110,6 +110,7 @@ class Piece:
     fill: bool = False   # fills the gap left by a shorter passage
     continued: bool = False   # continues the previous passage
     source_length: float = 0.0   # s it lasts in its own song, if stretched to `length` (0: not stretched)
+    fade: tuple[float, float] = (0.0, 0.0)   # a fade-out's progress at its start and end (1: silent)
 
 
 @dataclass
@@ -368,7 +369,7 @@ def piece_audio(p: Piece, path: str, crossfade: float) -> tuple[int, np.ndarray]
     """A piece's sound, float32 stereo at SR, gain applied, decoded with half a crossfade on each
     side and faded in and out over it (equal power); and the sample of the playing song's time at
     which it starts. A stretched piece (`source_length`) is decoded at its own length, margins
-    included, and stretched to `length`."""
+    included, and stretched to `length`. A piece in a fade-out (`fade`) is faded along it."""
     xf = max(1, int(crossfade * SR))
     k = p.source_length / p.length if p.source_length > 0 and p.length > 0 else 1.0
     lead = min(crossfade / 2, p.start / k)
@@ -382,6 +383,11 @@ def piece_audio(p: Piece, path: str, crossfade: float) -> tuple[int, np.ndarray]
     if m:
         x[:m] *= _ramp(m)
         x[-m:] *= _ramp(m)[::-1]
+    if p.fade != (0.0, 0.0) and p.length > 0:
+        a, b = p.fade
+        t = np.arange(len(x)) / SR - lead              # s from the piece's start
+        u = a + (b - a) * np.clip(t / p.length, 0.0, 1.0)
+        x *= ((1 - np.clip(u, 0.0, 1.0)) ** 2).astype(np.float32)[:, None]
     return int(round((p.at - lead) * SR)), x
 
 

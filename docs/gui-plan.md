@@ -1966,6 +1966,67 @@ focused song* → End *At the focused song*; *Waypoints, then the focused song* 
   squeezed and its last line overlaps the open section: the strip's minimum height wins. Left as
   it is.
 
+**Step 5 as built** (`song.py`, no Qt; small additions to `walk.py` and `shadow.py`):
+- **Forms**: `parse_form` reads typed forms (`A32 B24@-10% x x C16@>96 x`: capital letters for
+  parts, `x` for the part that joins best, spaces optional; a length of 4–128 beats and a tempo,
+  30–300 BPM or −50 % to +100 %, `>` gradual, both at a part's first slot), with errors that say what
+  is wrong; `Form.text` writes it back. `NAMED_FORMS` (Flexible, Verse–chorus, AABA, Rondo);
+  `form_from_structure` (a song's labels in order, lengths of each label's first part clipped to
+  12–64 beats, at most 16 slots).
+- **Planner** (`song_walk(walker, row, form, options, lead_in, ending, cancelled)` → `SongWalk`): a
+  new part is the walk resumed for its length (`cut_after`); a return replays the part's stretch
+  (`bodies`), cutting what comes before among its last `CUTS` = 16 beats and landing among the part's
+  first `HEAD` = 12 beats (or 2 before), both scored exactly (`jumps_into_many`, landing by landing).
+  Changes from the spike, both measured on the library (12 songs × Drift/Patchwork × flexible and
+  verse–chorus):
+  - A return cuts **only the part just played**, keeping at least 8 beats of it (or half): with
+    short parts the spike's cut could remove the part before entirely (the test fixture showed it).
+  - Each beat a return cuts from the parts (the cut, plus a landing past the part's start) costs
+    1 % (`TRIM_COST`): the worst tenth of returning parts keeps 66 % of its length instead of 59 %,
+    the returns as good (1.31 × the walk's own jumps, median, against 1.28); 2 % keeps 78 %
+    but worsens the worst return a song (1.83 against 1.75).
+  - A poor return (over `POOR` = 1.4 × the walk's own jumps, median, after 4 jumps) brings the next
+    part; its own later slot becomes `x` (the spike's *C C C* runs gone). In `x` slots no part
+    comes three times running.
+- **Sharing**: in parts after the first, a share `SHARE` = 0.1 of the palette's cost applies
+  before the palette's size is reached (`Walk.palette_early`). Without it a part spends 31–33 % of
+  its time in states no other part uses; with all of the cost (the palette counted full), 10–12 %
+  and the whole song falls to 6–9 sounds. Measured on 30 songs, palette 100 % (songs: 7.7 sounds a
+  part, 14 a song, 24 % unshared):
+
+  | Share | Sounds a part, Drift / Patchwork | Unshared | Sounds a song | Return / own jumps |
+  |---|---|---|---|---|
+  | 0 | 6.0 / 8.4 | 31 / 33 % | 10.8 / 15.8 | 1.15 / 1.20 |
+  | **0.1** | 5.6 / 7.7 | 26 / 29 % | 9.2 / 13.9 | 1.16 / 1.17 |
+  | 0.25 | 5.1 / 6.3 | 19 / 22 % | 8.5 / 10.6 | 1.11 / 1.15 |
+
+- **Tempo**: a form with tempos makes the walk stretch; a part's pieces are stretched to its beat,
+  piece by piece, the ratio folded (`walk.fold`); a gradual one moves linearly in tempo from the
+  tempo before it, by each piece's middle. A part coming back replays its stretch, its tempo with it.
+  Folding makes some parts sound at half or double the asked tempo in beats counted, as walks do.
+- **Intro, outro, fade**: with `lead_in` the start's song from its first beat to its first section
+  boundary (`track_structure`; 4–32 beats, else no intro and part A starts at the song's first beat)
+  is the intro (`Walk.play_to`); with `ending` (rows, `song_end_rows`) the outro is the journey
+  there played to the song's end (the journey map built on first use, 10–20 s); without one, or if
+  it is not reached, the last 8 beats fade out: `Piece.fade` (a fade's progress at the piece's start
+  and end), applied by `piece_audio`, so playing, WAV and recipes agree.
+- Each piece has its part and time (`WalkPiece.part`: "B2", "intro", "outro"); `SongWalk` keeps
+  `order`, `bodies`, `returns` (part, junction), `worst_return`, `form_played`, `part_sounds(emb)`
+  (sounds and unshared share per part).
+- **Re-roll** (`reroll(walker, song, label)`): everything before the part's first time is kept as
+  it is; the part is walked anew (another seed, its old beats avoided); the other parts keep their
+  stretches and every later return and the outro are planned again.
+- **Recipes**: `to_song_recipe` is a walk recipe with a `song` entry (the form, the order, the
+  bodies, the ending's song); `song_from_recipe` reads it back (None for a plain walk's). Pieces in
+  walk recipes keep `part` and `fade` when they have them (`walk.piece_data`, `pieces_from_data`).
+- On the library ("all", groove 0.25, palette 100 %): planned in 0.1–1 s without an ending; forms
+  like *A B C C B C C B* from the flexible form; returns about 1.15 × the walk's own jumps (fixed
+  forms worse: verse–chorus returns up to 2–3 × in some songs). Renders in scratchpad `song5/renders/`.
+- Tests: forms (parsing, text round trip, errors, from a structure); parts as the order, returns
+  replaying their stretch, cuts within the part before, no part three times running, the fade (and
+  its sound: silent at the end, (1 − u)² in the middle); a poor return bringing the next part; tempo
+  stretching; intro and outro; the sharing cost; re-roll; recipes round trip.
+
 **Open**
 - Returns are the weakest joins (worst in a song about 1.6, the walk's own about 1.1). If they show,
   try: a longer search for the cut (the part before walked on a little), or a returning part entered

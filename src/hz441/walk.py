@@ -141,6 +141,7 @@ PRESETS: dict[str, WalkOptions] = {
 class WalkPiece(Piece):
     row: int = -1        # its first beat (a row of the space)
     beats: int = 0
+    part: str = ""       # a song walk's part and its time ("B2"), "intro" or "outro"; "" in a walk
 
 
 @dataclass
@@ -473,6 +474,7 @@ class Walk:
         self.positions: list[np.ndarray] = []  # each piece's mean place in the space (momentum)
         n_states = int(emb.states.max()) + 1 if emb.states is not None and len(emb.states) else 0
         self.state_counts = np.zeros(n_states, int)   # beats played in each sound state (palette)
+        self.palette_early = 0.0              # share of the palette's cost before its size is reached (song walks)
         # Journeys.
         self.goals = [np.unique(np.asarray(g, int)) for g in goals if len(g)]
         self.reached = 0                      # goals reached so far
@@ -669,6 +671,14 @@ class Walk:
         self.time += length
         return piece
 
+    def play_to(self, q: int) -> WalkPiece:
+        """The next piece, played to row q (its song's), with no jump after it: the walk ends there
+        (a song walk's intro, resumed from)."""
+        piece = self._piece(self.next_row, q)
+        self.plan.extend([piece])
+        self.next_row = -1
+        return piece
+
     def _jump(self, c: int, score: float) -> None:
         """The next piece starts at row c (a jump of that score); a goal landed in is reached."""
         self.next_row, self.next_score = int(c), float(score)
@@ -742,10 +752,14 @@ class Walk:
 
     def _palette_cost(self, c: np.ndarray) -> np.ndarray:
         """0–1 per candidate: the share of its next beats (audible, in its song) in sound states the
-        walk has not played, once it has played the palette's size of them (0 before)."""
+        walk has not played, once it has played the palette's size of them (before: that times
+        `palette_early`, 0 in a walk)."""
         used = self.state_counts > 0
+        weight = 1.0
         if used.sum() < self.walker.palette_size(self.options):
-            return np.zeros(len(c))
+            weight = self.palette_early
+            if weight <= 0:
+                return np.zeros(len(c))
         cp, states = self.walker.corpus, self.walker.emb.states
         ahead = c[:, None] + np.arange(PALETTE_AHEAD)
         inside = ahead < cp.end[c][:, None]
@@ -753,7 +767,7 @@ class Walk:
         st = states[ahead]
         known = inside & (st >= 0)
         new = known & ~used[np.maximum(st, 0)]
-        return new.sum(axis=1) / np.maximum(known.sum(axis=1), 1)
+        return weight * new.sum(axis=1) / np.maximum(known.sum(axis=1), 1)
 
     def _tether(self) -> np.ndarray:
         """Per region of the map, 0–1: how much harder than usual it is to get back to the anchor
@@ -922,11 +936,20 @@ def to_recipe(plan: ShadowPlan, options: WalkOptions, tracks: Mapping[int, objec
     return {
         "441hz": "walk", "version": RECIPE_VERSION, "space": space, "pool": pool,
         "options": dataclasses.asdict(options),
-        "pieces": [{**song(p.track_id), "start": p.start, "length": p.length,
-                    "source_length": p.source_length, "gain_db": p.gain_db, "junction": p.distance,
-                    "beats": getattr(p, "beats", 0)}
-                   for p in plan.pieces],
+        "pieces": [{**song(p.track_id), **piece_data(p)} for p in plan.pieces],
     }
+
+
+def piece_data(p: Piece) -> dict:
+    """A piece as JSON-ready data (its song apart): where it plays from, how, its junction; a song
+    walk's part and a fade-out when it has them."""
+    d = {"start": p.start, "length": p.length, "source_length": p.source_length, "gain_db": p.gain_db,
+         "junction": p.distance, "beats": getattr(p, "beats", 0)}
+    if getattr(p, "part", ""):
+        d["part"] = p.part
+    if p.fade != (0.0, 0.0):
+        d["fade"] = list(p.fade)
+    return d
 
 
 def recipe_options(data: dict) -> WalkOptions:
@@ -942,11 +965,16 @@ def from_recipe(data: dict, emb, tracks: Mapping[int, object]) -> tuple[list[Wal
     found again in the space; and the labels of the pieces' songs that are missing (not in the
     library or not in the space: those pieces are left out)."""
     recipe_options(data)
+    return pieces_from_data(data.get("pieces", []), emb, tracks)
+
+
+def pieces_from_data(items: Iterable[dict], emb, tracks: Mapping[int, object]) -> tuple[list[WalkPiece], list[str]]:
+    """Pieces from `to_recipe`'s data, as `from_recipe`."""
     by_path = {str(Path(getattr(t, "path", ""))): tid for tid, t in tracks.items()}
     pieces: list[WalkPiece] = []
     missing: list[str] = []
     at = 0.0
-    for d in data.get("pieces", []):
+    for d in items:
         tid = int(d.get("track_id", -1))
         path = str(Path(d.get("path", "")))
         t = tracks.get(tid)
@@ -961,7 +989,9 @@ def from_recipe(data: dict, emb, tracks: Mapping[int, object]) -> tuple[list[Wal
         junction = float(d.get("junction", 0.0))
         pieces.append(WalkPiece(at, length, tid, start, float(d.get("gain_db", 0.0)), junction, junction,
                                 source_length=float(d.get("source_length", 0.0)),
-                                row=emb.segment_at(tid, start + 1e-6), beats=int(d.get("beats", 1)) or 1))
+                                fade=tuple(float(v) for v in d.get("fade", (0.0, 0.0)))[:2],
+                                row=emb.segment_at(tid, start + 1e-6), beats=int(d.get("beats", 1)) or 1,
+                                part=str(d.get("part", ""))))
         at += length
     return pieces, missing
 
