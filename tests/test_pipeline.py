@@ -3404,3 +3404,79 @@ def test_song_form_in_the_gui(project):
     assert len(m.ids) == len(m.profiles.track_ids) and not m.groups
     m.dims_box.setCurrentIndex(m.dims_box.findData(2))
     w.close()
+
+
+def test_song_layouts_in_the_map(project, monkeypatch):
+    """M25: the Map's neighbour layouts: too few songs → the PCA map with a note; placed at once or in a
+    background job (the PCA map meanwhile), then kept; titled axes, measures in the status line, 3D,
+    sections (no Axes for them), the choice remembered."""
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    import time
+
+    from PySide6.QtCore import QSettings
+    from PySide6.QtWidgets import QApplication
+
+    import hz441.analysis.songmap as songmap
+    import hz441.gui.map_panel as map_panel
+    from hz441.gui.app import MainWindow
+
+    app = QApplication.instance() or QApplication([])
+    app.setOrganizationName("441hz-tests")
+    QSettings().clear()
+    w = MainWindow(project)
+    for _ in range(10):
+        app.processEvents()
+    w.state.load_embedding("all")
+    m = w.map_panel
+    m._refresh()
+    n = len(m.ids)
+    assert n == 5
+    m.layout_box.setCurrentIndex(m.layout_box.findData("tsne"))      # 5 songs: too few
+    assert m.map is m._pca_map and "too few songs for t-SNE" in m.status.text()
+    assert "neighbours kept" in m.status.text()                       # the PCA map's measures
+    assert QSettings().value("map/layout") == "tsne"
+
+    monkeypatch.setattr(songmap, "MIN_POINTS", 4)
+    monkeypatch.setattr(map_panel, "MIN_POINTS", 4)
+    m._place(keep_view=False)                                          # placed at once (few points)
+    assert m.map.title == "t-SNE" and m.map.coords.shape == (n, 3) and not m.map.coords[:, 2].any()
+    assert m.quality is not None and "t-SNE map of these 5 songs" in m.status.text()
+    assert m.plot.getAxis("bottom").labelText.startswith("t-SNE 1")
+    assert not m.map.explained.any()
+
+    # In the background: the PCA map meanwhile, then the layout, kept: no second job when asked again.
+    monkeypatch.setattr(map_panel, "BACKGROUND_POINTS", 0)
+    m.layout_box.setCurrentIndex(m.layout_box.findData("umap"))
+    assert m.map is m._pca_map and "placing them by UMAP in the background" in m.status.text()
+    deadline = time.monotonic() + 60
+    while (m._pending or w.jobs.busy) and time.monotonic() < deadline:
+        app.processEvents()
+        time.sleep(0.01)
+    app.processEvents()
+    assert m.map.title == "UMAP" and m.quality is not None and not m._pending
+    m.layout_box.setCurrentIndex(m.layout_box.findData("map"))
+    while w.jobs.busy and time.monotonic() < deadline:                 # the PCA map's measures
+        app.processEvents()
+        time.sleep(0.01)
+    app.processEvents()
+    assert m.map is m._pca_map and m.quality is not None
+    m.layout_box.setCurrentIndex(m.layout_box.findData("umap"))       # from the cache, at once
+    assert m.map.title == "UMAP" and not m._pending and not w.jobs.busy
+    monkeypatch.setattr(map_panel, "BACKGROUND_POINTS", 1_000)
+
+    # 3D: a layout of its own, in three dimensions.
+    m.dims_box.setCurrentIndex(m.dims_box.findData(3))
+    assert m.map.title == "UMAP" and m.map.coords[:, 2].any()
+    m.dims_box.setCurrentIndex(m.dims_box.findData(2))
+
+    # Sections: the layouts apply, Axes does not.
+    m.points_box.setCurrentIndex(m.points_box.findData("sections"))
+    axes = m.layout_box.model().item(m.layout_box.findData("axes"))
+    assert not axes.isEnabled() and m.layout_box.parentWidget().isVisibleTo(m)
+    if len(m.ids) >= 4:
+        assert m.map.title == "UMAP" and m.map.coords.shape[0] == len(m.ids) and "by UMAP" in m.status.text()
+    m.points_box.setCurrentIndex(m.points_box.findData("songs"))
+    assert axes.isEnabled()
+    m.layout_box.setCurrentIndex(m.layout_box.findData("axes"))
+    assert m._mode() == "axes" and m.map is m._pca_map
+    w.close()

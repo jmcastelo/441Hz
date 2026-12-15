@@ -206,6 +206,7 @@ class SongMap:
     explained: np.ndarray   # (k,) share of the songs' total variation along each axis
     corr: np.ndarray        # (C, k) correlation of each column with each axis
     columns: list[Column]
+    title: str = ""         # a neighbour layout's name ("t-SNE"): its axes have no order nor variance share
 
     @property
     def coverage(self) -> np.ndarray:
@@ -229,10 +230,16 @@ class SongMap:
                 neg.append(lo)
         return pos, neg
 
+    def axis_head(self, k: int) -> str:
+        """'1st (41 %)' for the PCA map; 't-SNE 1' for a neighbour layout."""
+        if self.title:
+            return f"{self.title} {k + 1}"
+        return f"{ORDINALS[k] if k < len(ORDINALS) else f'{k + 1}th'} ({100 * self.explained[k]:.0f} %)"
+
     def axis_name(self, k: int) -> str:
         """E.g. '1st (41 %): louder, brighter ↔ quieter, darker'."""
         pos, neg = self.axis_words(k)
-        head = f"{ORDINALS[k] if k < len(ORDINALS) else f'{k + 1}th'} ({100 * self.explained[k]:.0f} %)"
+        head = self.axis_head(k)
         if not pos:
             return f"{head}: mixed"
         return f"{head}: {', '.join(pos)} ↔ {', '.join(neg)}"
@@ -385,15 +392,17 @@ def layout_points(x: np.ndarray, method: str, dims: int, reference: np.ndarray |
     return align(np.asarray(y, np.float64), ref)
 
 
-def placed_map(x: np.ndarray, track_ids: Sequence[int], columns: list[Column], coords: np.ndarray) -> SongMap:
-    """A `SongMap` of points placed otherwise (`coords`, (n, 2 or 3)): each column's correlation with
-    each coordinate (a linear summary of a non-linear map) and no variance shares (zero)."""
+def placed_map(x: np.ndarray, track_ids: Sequence[int], columns: list[Column], coords: np.ndarray,
+               title: str = "") -> SongMap:
+    """A `SongMap` of points placed otherwise (`coords`, (n, 2 or 3)), titled by the layout's name: each
+    column's correlation with each coordinate (a linear summary of a non-linear map) and no variance
+    shares (zero)."""
     n = len(x)
     coords = np.asarray(coords, np.float64)
     if coords.shape[1] < 3:
         coords = np.hstack([coords, np.zeros((n, 3 - coords.shape[1]))])
     corr = _correlations(x - x.mean(axis=0), coords) if n > 1 and x.shape[1] else np.zeros((len(columns), 3))
-    return SongMap(np.asarray(track_ids, np.int64), coords, np.zeros(3), corr, columns)
+    return SongMap(np.asarray(track_ids, np.int64), coords, np.zeros(3), corr, columns, title)
 
 
 def map_quality(x: np.ndarray, coords: np.ndarray) -> dict[str, float]:

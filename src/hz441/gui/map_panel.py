@@ -4,6 +4,12 @@
   song summaries, `analysis/songmap.py`); axes named from their strongest statistics; optional
   arrows (each statistic points where songs high in it lie; length = how well the map shows it);
   the status line gives the coverage.
+- **UMAP, densMAP, PaCMAP, t-SNE** (M25): the songs placed so that each keeps its nearest songs
+  (`songmap.layout_points`), fitted on the full perspective, started from and turned onto the PCA
+  map; the status line says how faithful the map is (neighbours kept, distance correlations), for
+  the PCA map too. Placed at once up to `BACKGROUND_POINTS` points, in a background job above (and
+  the session's first UMAP or densMAP, while umap-learn compiles); the last few maps are kept
+  (`CACHE`), keyed by their content.
 - **Axes** layout: x and y are statistics chosen by the user, in real units (ticks in Hz, dB…),
   with optional 10th–90th percentile ranges and lines at the selection's medians.
 
@@ -17,12 +23,15 @@ send it to the Audition decks. Summaries are computed in a background job when m
 **Points** (M23): songs, or *sections*: every labelled part of at least 8 audible beats of the
 selection's songs in the current space (`analysis.form`), named "Song [B]", placed by the mean of
 its beats' coordinates (*sound*) or by that mean minus its song's (*role*: louder, brighter… than
-the rest of its song), laid out as songs are (Map layout: PCA; 2D, 3D, the distance matrix),
+the rest of its song), laid out as songs are (the PCA map or a neighbour layout; 2D, 3D, the distance matrix),
 coloured and grouped as songs are, also by song or by part letter. Double-click plays a section,
 Shift+click puts it on a deck; the nearest sections are listed.
 """
 
 from __future__ import annotations
+
+import hashlib
+from collections import OrderedDict
 
 import numpy as np
 import pygfx as gfx
@@ -37,10 +46,13 @@ from ..analysis.form import FORM_LABELS, FORM_MEASURES, FORM_TIPS, form_values
 from ..analysis.profiles import Profiles
 from ..audition import MAX_DECKS
 from ..analysis.form import song_sections
-from ..analysis.songmap import (GROUPINGS, ITEM_LABELS, ITEMS, MAX_MATRIX, MISSING, PRESETS, Column, SongMap,
-                                distance_matrix,
-                                group_songs, histograms_for, nearest, outline, outline3d, perspective_matrix,
-                                song_map)
+from ..analysis.songmap import (GROUPINGS, ITEM_LABELS, ITEMS, MAX_MATRIX, MIN_POINTS, MISSING, PRESETS,
+                                SONG_LAYOUTS, Column, SongMap, distance_matrix, group_songs, histograms_for,
+                                layout_points, map_quality, nearest, outline, outline3d, perspective_matrix,
+                                placed_map, song_map)
+from ..embedding.layout_quality import describe as describe_quality
+from ..embedding.layouts import LAYOUTS
+from ..progress import report
 from ..analysis.states import state_histograms
 from ..embedding.measures import SCALARS
 from .colorbar import ColorBar
@@ -63,6 +75,9 @@ MAX_NAMED = 120         # the matrix names its rows up to this many songs
 BG_RGB = np.array([0x12, 0x12, 0x16]) / 255
 POINTS = {"songs": "Songs", "sections": "Sections (sound)", "roles": "Sections (role)"}
 SECTION_GROUPS = {"song": "Song", "label": "Part letter"}     # groupings of sections only
+BACKGROUND_POINTS = 1_000   # more points than this: a layout (and its measures) is computed in a background job
+CACHE = 8                   # layouts kept in memory, keyed by their content
+ARROWS_TIP = "Each statistic points to where songs high in it lie; the longer the arrow, the better the map shows it"
 
 
 def _axis_keys() -> list[str]:
@@ -168,6 +183,8 @@ class _NameLayer(pg.GraphicsObject):
 
 
 class MapPanel(QWidget):
+    _umap_ready = False     # umap-learn compiles its code on first use (about 5 s): that first fit goes to a job
+
     def __init__(self, state: AppState, jobs, key: str = "map", parent=None):
         super().__init__(parent)
         self.key = key                          # settings group of this panel ("map", "map2", …)
@@ -176,7 +193,13 @@ class MapPanel(QWidget):
         self.profiles: Profiles | None = None
         self.ids = np.zeros(0, np.int64)
         self.pos = np.zeros((0, 2))
-        self.map: SongMap | None = None
+        self.map: SongMap | None = None         # the map shown (the PCA map, or a neighbour layout's)
+        self._pca_map: SongMap | None = None
+        self.quality: dict | None = None        # how faithful the map shown is (`map_quality`)
+        self._layouts: OrderedDict = OrderedDict()   # (method, dims, shape, digest) -> (coords, quality)
+        self._pending: set = set()              # keys being computed in a background job
+        self._want = None                       # the key the panel waits for
+        self._note = ""                         # why the map shown is not the one asked for
         self._x: np.ndarray | None = None
         self._sections = None                   # analysis.form.Sections in a sections mode, else None
         self._song_rows = np.zeros(0, np.int64)   # each point's row in the summaries (sections)
@@ -202,10 +225,15 @@ class MapPanel(QWidget):
         self.points_box.currentIndexChanged.connect(self._on_points)
         row.addWidget(pair("Points:", self.points_box))
         self.layout_box = QComboBox()
-        self.layout_box.addItem("Map", "map")
+        self.layout_box.addItem("Map (PCA)", "map")
+        for name in SONG_LAYOUTS:
+            self.layout_box.addItem(LAYOUTS[name].label, name)
         self.layout_box.addItem("Axes", "axes")
-        self.layout_box.setToolTip("Map: the main directions in which the songs differ, for the ticked measures.\n"
-                                   "Axes: two statistics of your choice, in their units.")
+        self.layout_box.setToolTip(
+            "Map (PCA): the main directions in which the songs differ, for the ticked measures; keeps the large "
+            "distances.\nUMAP, densMAP, PaCMAP, t-SNE: each song placed beside its nearest songs (far fewer are "
+            "lost than on the PCA map), large distances less faithful; densMAP keeps them best, t-SNE the most "
+            "neighbours.\nAxes: two statistics of your choice, in their units.")
         self.layout_box.setCurrentIndex(max(0, self.layout_box.findData(s.value(f"{self.key}/layout", "map"))))
         self.layout_box.currentIndexChanged.connect(self._on_layout)
         row.addWidget(pair("Layout:", self.layout_box))
@@ -257,8 +285,7 @@ class MapPanel(QWidget):
             row.addWidget(box)
             return box
 
-        self.arrows = check("Arrows", "arrows", True, "Each statistic points to where songs high in it lie; "
-                                                      "the longer the arrow, the better the map shows it")
+        self.arrows = check("Arrows", "arrows", True, ARROWS_TIP)
         self.ranges = check("Ranges", "ranges", False, "Each song's 10th to 90th percentile of the measures on "
                                                        "the axes: short = steady, long = it travels")
         self.medians = check("Medians", "medians", True, "Lines at the selection's medians")
@@ -555,8 +582,8 @@ class MapPanel(QWidget):
             self._sections, self.ids = None, self.profiles.track_ids
             self._regroup()
         self._x, columns = perspective_matrix(self.profiles, self.items, self._histograms(), self._form())
-        self.map = song_map(self._x, self.ids, columns)
-        self._redraw(keep_view=keep_view)
+        self._pca_map = song_map(self._x, self.ids, columns)
+        self._place(keep_view=keep_view)
 
     # --- sections as points ----------------------------------------------------------------
 
@@ -580,9 +607,9 @@ class MapPanel(QWidget):
         if emb is None or emb.parts is None:
             self._sections, self.ids, self._song_rows = None, np.zeros(0, np.int64), np.zeros(0, np.int64)
             self._x = np.zeros((0, 0))
-            self.map = song_map(self._x, self.ids, [])
+            self._pca_map = song_map(self._x, self.ids, [])
             self._regroup()
-            self._redraw(keep_view=keep_view)
+            self._place(keep_view=keep_view)
             self.status.setText("The current space has no song forms yet: they are being added in the background")
             return
         sec = song_sections(emb, track_ids=self.profiles.track_ids)
@@ -596,10 +623,87 @@ class MapPanel(QWidget):
         self._sections, self.ids = sec, sec.track_ids
         self._song_rows = np.array([row_of.get(int(t), -1) for t in sec.track_ids], np.int64)
         self._x = x
-        self.map = song_map(x, self.ids, columns)
+        self._pca_map = song_map(x, self.ids, columns)
         self._focused_row = self._focused_row if 0 <= self._focused_row < len(self.ids) else -1
         self._regroup()
+        self._place(keep_view=keep_view)
+
+    # --- placing: the PCA map or a neighbour layout --------------------------------------------
+
+    def _method(self) -> str:
+        """"pca" or a neighbour layout's name (the Axes layout and sections asked for Axes: "pca")."""
+        chosen = self.layout_box.currentData()
+        return chosen if chosen in SONG_LAYOUTS else "pca"
+
+    @staticmethod
+    def _layout(x: np.ndarray, method: str, dims: int, reference: np.ndarray) -> tuple[np.ndarray, dict]:
+        """(coords (n, dims), quality): no Qt, so it can run in a job."""
+        coords = layout_points(x, method, dims, reference=reference)
+        return coords, map_quality(x, coords[:, :dims])
+
+    def _place(self, keep_view: bool = True) -> None:
+        """The map to show: the PCA map, or the chosen neighbour layout (cached; computed at once, or in a
+        background job for many points, the PCA map shown meanwhile), and its measures; then draw."""
+        pca, x, dims = self._pca_map, self._x, self._dims()
+        self.map, self.quality, self._want, self._note = pca, None, None, ""
+        if pca is None or x is None:
+            return
+        if dims and self._mode() != "axes" and x.shape[1] and len(x) > 2:
+            method = self._method()
+            if method != "pca" and len(x) < MIN_POINTS:
+                self._note = f"too few {self._what()} for {LAYOUTS[method].label}: the PCA map is shown"
+                method = "pca"
+            digest = hashlib.blake2b(np.ascontiguousarray(x).tobytes(), digest_size=16).hexdigest()
+            key = (method, dims, x.shape, digest)
+            self._want = key
+            hit = self._layouts.get(key)
+            compiling = method in ("umap", "densmap") and not MapPanel._umap_ready
+            if hit is None and len(x) <= BACKGROUND_POINTS and not compiling:
+                hit = self._layout(x, method, dims, pca.coords)
+                self._keep(key, hit)
+            elif hit is None:
+                self._submit_layout(key, x, method, dims, pca.coords)
+            else:
+                self._layouts.move_to_end(key)
+            if hit is not None:
+                coords, self.quality = hit
+                if method != "pca":
+                    self.map = placed_map(x, self.ids, pca.columns, coords, title=LAYOUTS[method].label)
         self._redraw(keep_view=keep_view)
+
+    def _keep(self, key, value) -> None:
+        self._layouts[key] = value
+        while len(self._layouts) > CACHE:
+            self._layouts.popitem(last=False)
+
+    def _placing(self) -> str:
+        """The layout being computed for the map asked for ("" if none)."""
+        key = self._want
+        if key is None or key not in self._pending:
+            return ""
+        return LAYOUTS[key[0]].label if key[0] in LAYOUTS else "PCA"
+
+    def _submit_layout(self, key, x: np.ndarray, method: str, dims: int, reference: np.ndarray) -> None:
+        if key in self._pending and self.jobs.busy:
+            return                                      # already on its way
+        self._pending.add(key)
+        label = LAYOUTS[method].label if method in LAYOUTS else "the PCA map's measures"
+        title = f"Placing {len(x)} {self._what()} ({label})"
+        x, reference = x.copy(), np.array(reference, copy=True)
+
+        def job(_project, progress, x=x, method=method, dims=dims, reference=reference):
+            report(progress, title, 0, 0)
+            return self._layout(x, method, dims, reference)
+
+        self.jobs.submit(title, job, lambda result, key=key: self._layout_done(key, result))
+
+    def _layout_done(self, key, result) -> None:
+        if key[0] in ("umap", "densmap"):
+            MapPanel._umap_ready = True
+        self._pending.discard(key)
+        self._keep(key, result)
+        if key == self._want:
+            self._place(keep_view=key[0] == "pca")
 
     def _section_span(self, r: int) -> tuple[float, float]:
         """(start, end) in seconds of section r in its song."""
@@ -695,8 +799,9 @@ class MapPanel(QWidget):
     # --- drawing ----------------------------------------------------------------------------
 
     def _mode(self) -> str:
-        """"map" or "axes" (sections: always the map; their songs' statistics would stack them)."""
-        return "map" if self._points() != "songs" else self.layout_box.currentData()
+        """"map" (the PCA map or a neighbour layout) or "axes" (sections: never; their songs' statistics would
+        stack them)."""
+        return "axes" if self._points() == "songs" and self.layout_box.currentData() == "axes" else "map"
 
     def _dims(self) -> int:
         """2, 3, or 0 for the distance matrix."""
@@ -707,7 +812,7 @@ class MapPanel(QWidget):
         axes = self._mode() == "axes" and not matrix
         three = self._dims() == 3
         if save:
-            QSettings().setValue(f"{self.key}/layout", self._mode())
+            QSettings().setValue(f"{self.key}/layout", self.layout_box.currentData())
             QSettings().setValue(f"{self.key}/dims", self._dims())
         for w in (self.x_pair, self.y_pair, self.ranges, self.medians):
             w.setVisible(axes)
@@ -717,7 +822,11 @@ class MapPanel(QWidget):
         self.arrows.setVisible(not axes and not matrix)
         self.names.setVisible(not matrix)          # the matrix names its rows when they are tall enough
         sections = self._points() != "songs"
-        self.layout_box.parentWidget().setVisible(not matrix and not sections)
+        self.layout_box.parentWidget().setVisible(not matrix)
+        axes_item = self.layout_box.model().item(self.layout_box.findData("axes"))
+        axes_item.setEnabled(not sections)
+        axes_item.setToolTip("Not for sections: their songs' statistics would stack a song's sections on one "
+                             "point" if sections else "")
         self.persp.parentWidget().setVisible(not sections)      # sections: placed in the current space
         if not matrix:
             self.matrix_bar.hide()
@@ -726,7 +835,7 @@ class MapPanel(QWidget):
         self.stack.setCurrentWidget(self.matrix if matrix else self.scene3d if three else self.plot)
         self.persp.parentWidget().setToolTip("" if not axes else
                                              "In the Axes layout the perspective decides the nearest songs only")
-        self._redraw(keep_view=False)
+        self._place(keep_view=False)
 
     def _redraw(self, *_args, keep_view: bool = True) -> None:
         if self.profiles is None or self.map is None:
@@ -768,21 +877,30 @@ class MapPanel(QWidget):
             else:
                 self.arrow_lines.setData([], [])
                 self.arrow_heads.setData(x=[], y=[])
+            self.arrows.setToolTip(ARROWS_TIP if not m.title else
+                                   ARROWS_TIP + ".\nOn a neighbour layout the arrows are the statistics' correlations "
+                                   "with its coordinates: a linear summary of a map that is not linear.")
+            faithful = self._faithful_text()
             if self._sections is not None:
                 shown = m.coverage[2] if self._dims() == 3 else m.coverage[1]
                 songs = len(set(self.ids.tolist()))
                 by = ("how they sound beside the rest of their song" if self._points() == "roles"
                       else "how they sound")
+                how = f"by {m.title}" if m.title else f"this map shows {100 * shown:.0f} % of how they differ"
                 self.status.setText(f"{len(self.ids)} sections of {songs} songs (labelled parts of at least 8 audible "
-                                    f"beats in the space '{self.state.embedding.name}'), placed by {by}; this map shows "
-                                    f"{100 * shown:.0f} % of how they differ.")
+                                    f"beats in the space '{self.state.embedding.name}'), placed by {by}; {how}"
+                                    f"{faithful}.")
             elif not self._x.shape[1]:
                 self.status.setText("Tick some measures in Perspective")
+            elif m.title:
+                self.status.setText(f"{m.title} map of these {len(self.ids)} songs: each lies near the songs nearest "
+                                    f"to it, and its axes have no meaning of their own{faithful}. Nearby songs sound "
+                                    f"alike in: {self._items_text()}.")
             else:
                 shown, other = (m.coverage[2], m.coverage[1]) if self._dims() == 3 else (m.coverage[1], m.coverage[2])
                 self.status.setText(f"This map shows {100 * shown:.0f} % of how these {len(self.ids)} songs differ "
-                                    f"({100 * other:.0f} % with {'two' if self._dims() == 3 else 'three'} axes). "
-                                    f"Nearby songs sound alike in: {self._items_text()}.")
+                                    f"({100 * other:.0f} % with {'two' if self._dims() == 3 else 'three'} axes)"
+                                    f"{faithful}. Nearby songs sound alike in: {self._items_text()}.")
         if self._dims() == 3 and self.scene3d is not None:
             self._compute_xyz()
             self._build3d()
@@ -794,6 +912,17 @@ class MapPanel(QWidget):
         if self._dims() == 3 and self.scene3d is not None and not keep_view:
             self._home3d()
         QTimer.singleShot(0, self._place_arrow_labels)     # again once the view has its final geometry
+
+    def _faithful_text(self) -> str:
+        """' · neighbours kept 45 % · distances ρ 0.71, far 0.49', the layout being placed, or why the PCA
+        map is shown."""
+        parts = [self._note] if self._note else []
+        placing = self._placing()
+        if placing and placing != "PCA":
+            parts.append(f"placing them by {placing} in the background (the PCA map meanwhile)")
+        elif self.quality is not None:
+            parts.append(describe_quality(self.quality))
+        return "".join(f" · {p}" for p in parts if p)
 
     def _items_text(self) -> str:
         return ", ".join(ITEM_LABELS[i].lower() for i in ITEMS if i in self.items)
@@ -1331,7 +1460,7 @@ class MapPanel(QWidget):
                 self._segments3d(np.array([-end, end]), "#55555f")
                 if self._x.shape[1]:
                     pos, neg = self.map.axis_words(k)
-                    head = f"{('1st', '2nd', '3rd')[k]} ({100 * self.map.explained[k]:.0f} %)"
+                    head = self.map.axis_head(k)
                     self._text3d(f"{head}: {', '.join(pos) or 'mixed'}", end, "#c8c8d0", 12)
                     if neg:
                         self._text3d(", ".join(neg), -end, "#8a8a96", 11, "top-right")
