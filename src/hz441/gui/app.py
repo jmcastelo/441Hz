@@ -38,6 +38,7 @@ from .shadow_panel import ShadowPanel
 from .walks_panel import WalksPanel
 from .song_panel import SongPanel
 from .states_panel import StatesPanel
+from .stats_panel import StatsPanel
 from .meters_panel import MetersPanel
 from .timelines_panel import TimelinesPanel
 from .space_view import SpaceView
@@ -104,6 +105,8 @@ class MainWindow(QMainWindow):
         self.map_panel = MapPanel(self.state, self.jobs)
         self.docking.add("map", "Map", self.map_panel)
         self.maps: dict[str, MapPanel] = {"map": self.map_panel}
+        self.stats_panel = StatsPanel(self.state, self.jobs)
+        self.docking.add("stats", "Statistics", self.stats_panel)
         for key in Docking.saved_extras():
             if key.startswith("map") and key[3:].isdigit():
                 self._new_map(key)

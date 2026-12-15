@@ -3662,6 +3662,95 @@ def test_map_point_size(project):
     QSettings().clear()
 
 
+def test_statistics_panel(project, monkeypatch, tmp_path):
+    """The Statistics panel: a row per song of the space with the home key and every statistic,
+    sortable, clicking focuses and double-clicking plays, the checked songs alone, the Distribution
+    view (the comparison behind, the focused song's line), right-click check and CSV export;
+    computed only while visible; its choices remembered."""
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    import pyqtgraph as pg
+    import shiboken6
+    from PySide6.QtCore import QSettings, Qt
+    from PySide6.QtWidgets import QApplication
+
+    from hz441.analysis.song_stats import KEYS, STATS
+    from hz441.gui import stats_panel
+    from hz441.gui.app import MainWindow
+    from hz441.gui.stats_panel import FIXED, StatsModel, histogram_edges
+
+    assert list(histogram_edges(np.array([1.0, 2, 2, 4]), whole=True)) == [0.5, 1.5, 2.5, 3.5, 4.5]
+    assert len(histogram_edges(np.linspace(0, 1, 100))) == stats_panel.BINS + 1
+
+    app = QApplication.instance() or QApplication([])
+    app.setOrganizationName("441hz-tests")
+    QSettings().clear()
+    w = MainWindow(project)
+    w.resize(1400, 900)
+    w.show()
+    for _ in range(10):
+        app.processEvents()
+    w.state.load_embedding("all")
+    p = w.stats_panel
+    assert p.stats is None or not p.isVisible()                       # pinned away: nothing computed
+    w.docking.docks["stats"].toggleView(True)
+    for _ in range(10):
+        app.processEvents()
+    if p.stats is None:
+        p._refresh()
+    ids = list(w.state.embedding.track_ids)
+    assert p.stats is not None and p.model.rowCount() == len(ids)
+    assert p.model.columnCount() == len(FIXED) + len(STATS)
+    assert "Key:" in p.model.headerData(len(FIXED), Qt.Orientation.Horizontal, Qt.ItemDataRole.ToolTipRole)
+    dur = len(FIXED) + KEYS.index("duration")
+    p.table.sortByColumn(dur, Qt.SortOrder.DescendingOrder)
+    durations = [p.proxy.data(p.proxy.index(r, dur), StatsModel.SORT) for r in range(p.proxy.rowCount())]
+    assert durations == sorted(durations, reverse=True)
+
+    seeks = []
+    w.state.seekRequested.connect(lambda t, s: seeks.append((t, s)))
+    first = p._tid(p.proxy.index(0, 0))
+    p._on_click(p.proxy.index(0, 0))
+    assert w.state.focus == first and not seeks
+    p._on_double(p.proxy.index(0, 0))
+    assert seeks == [(first, 0.0)]
+
+    p._on_header(dur)                                                  # a column clicked: shown in the view
+    assert p.statistic.currentData() == "duration"
+    items = p.dist.getPlotItem().items
+    assert any(isinstance(i, pg.BarGraphItem) for i in items)
+    assert not any(isinstance(i, pg.PlotDataItem) for i in items)      # all songs: nothing to compare with
+    assert any(isinstance(i, pg.InfiniteLine) and i.pen.color().name() == "#ffd75e" for i in items)
+    assert "median" in p.dist_text.text()
+
+    w.state.set_shown(ids[:2])                                         # the checked songs alone
+    p.pool.pool.setCurrentIndex(p.pool.pool.findData("checked"))
+    for _ in range(5):
+        app.processEvents()
+    assert p.model.rowCount() == 2
+    assert any(isinstance(i, pg.PlotDataItem) for i in p.dist.getPlotItem().items)   # all music behind
+    assert "all music" in p.dist_text.text()
+    p.compare.setCurrentIndex(p.compare.findData("none"))
+    assert not any(isinstance(i, pg.PlotDataItem) for i in p.dist.getPlotItem().items)
+    text = p.table_text()
+    assert text.count("\n") == 3 and text.startswith("Artist,Title,Home key,")
+    assert p.table_text([ids[0]]).count("\n") == 2
+
+    out = tmp_path / "s.csv"
+    monkeypatch.setattr(stats_panel.QFileDialog, "getSaveFileName", lambda *a, **k: (str(out), ""))
+    p._export()
+    assert out.read_text().count("\n") == 3
+    p.table.sortByColumn(dur, Qt.SortOrder.AscendingOrder)
+    w.close(); shiboken6.delete(w); del w, p
+
+    w = MainWindow(project)                                            # remembered
+    p = w.stats_panel
+    assert p.statistic.currentData() == "duration" and p.compare.currentData() == "none"
+    assert p.pool.pool.currentData() == "checked"
+    assert QSettings().value("stats/sort") == f"{dur}:0"
+    w.close(); shiboken6.delete(w); del w, p
+    QSettings().clear()
+
+
 def test_map_focus_ticks_its_groups(project):
     """Focusing a song ticks its groups in the Map's list (outlined); unticking one hides its outline;
     focusing another song unticks the first one's unless ticked by hand; focus ticks are not saved;
