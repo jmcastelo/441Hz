@@ -60,6 +60,7 @@ from .colorbar import ColorBar
 from .flow_layout import FlowLayout, pair
 from .labels3d import Label, _Prepared, paint_labels
 from .layout import str_list
+from .persist import remember
 from .plot_names import label_rows
 from .plot_style import frame, limit
 from .state import TRACK_COLORS, AppState
@@ -80,6 +81,7 @@ BACKGROUND_POINTS = 300     # more points than this: a neighbour layout is compu
                             # takes about 1 s for 500 songs in 3D on a fast core, twice that on a slower one)
 PCA_BACKGROUND = 2_000      # … and the PCA map's measures (milliseconds for a few hundred points)
 CACHE = 8                   # layouts kept in memory, keyed by their content
+SIDE_WIDTH = 230            # starting width of the side column (groups, nearest songs)
 ARROWS_TIP = "Each statistic points to where songs high in it lie; the longer the arrow, the better the map shows it"
 
 
@@ -429,9 +431,9 @@ class MapPanel(QWidget):
         self.side = QSplitter(Qt.Orientation.Vertical)
         self.side.addWidget(self.legend_box)
         self.side.addWidget(near_box)
-        self.side.setFixedWidth(230)
+        self.side.setMinimumWidth(160)
+        remember(self.side, f"{self.key}/side")
 
-        middle = QHBoxLayout()
         self.stack = QStackedWidget()
         self.stack.addWidget(self.plot)
         self.matrix = pg.PlotWidget(background="#121216")
@@ -449,18 +451,33 @@ class MapPanel(QWidget):
         self.matrix.scene().sigMouseClicked.connect(self._on_matrix_click)
         self._matrix: tuple | None = None        # (x it was computed from, distances, order)
         self.stack.addWidget(self.matrix)
+        self.waiting = QLabel()               # an empty map while a layout of new points is placed
+        self.waiting.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.waiting.setWordWrap(True)
+        self.waiting.setStyleSheet("background: #121216; color: gray;")
+        self.stack.addWidget(self.waiting)
+        self._drawn = None                    # (what, dims, mode, ids) of the picture on screen
         self.scene3d = None                   # created the first time 3D is shown
         self.xyz = np.zeros((0, 3))
-        left_col = QVBoxLayout()
+        left = QWidget()
+        left_col = QVBoxLayout(left)
+        left_col.setContentsMargins(0, 0, 0, 0)
         left_col.addWidget(self.stack, 1)
         left_col.addWidget(self.matrix_bar)
         left_col.addWidget(self.bar)
-        middle.addLayout(left_col, 1)
-        middle.addWidget(self.side)
+        # The map and the side column (groups, nearest songs), the divider dragged to share the width.
+        self.split = QSplitter(Qt.Orientation.Horizontal)
+        self.split.addWidget(left)
+        self.split.addWidget(self.side)
+        self.split.setStretchFactor(0, 1)
+        self.split.setStretchFactor(1, 0)
+        self.split.setCollapsible(0, False)
+        self.split.setSizes([800, SIDE_WIDTH])
+        remember(self.split, f"{self.key}/split")
         layout = QVBoxLayout(self)
         layout.setContentsMargins(4, 4, 4, 4)
         layout.addLayout(row)
-        layout.addLayout(middle, 1)
+        layout.addWidget(self.split, 1)
         layout.addWidget(self.status)
 
         state.selectionChanged.connect(self._on_selection)
@@ -471,7 +488,7 @@ class MapPanel(QWidget):
         state.currentTrackChanged.connect(self._draw_marks)
         state.positionChanged.connect(self._on_position)
         self._update_persp_text()
-        self._on_layout(save=False)
+        self._show_controls()
 
     # --- data ---------------------------------------------------------------------------
 
@@ -596,7 +613,7 @@ class MapPanel(QWidget):
     def _on_points(self, *_args) -> None:
         QSettings().setValue(f"{self.key}/points", self._points())
         self._focused_row = self._playing = -1
-        self._on_layout(save=False)
+        self._show_controls()                # not _on_layout: it would place the old points again first
         self._compute(keep_view=False)
 
     def _what(self) -> str:
@@ -646,8 +663,10 @@ class MapPanel(QWidget):
 
     def _place(self, keep_view: bool = True) -> None:
         """The map to show: the PCA map, or the chosen neighbour layout (cached; computed at once, or in a
-        background job for many points, the PCA map shown meanwhile), and its measures; then draw."""
+        background job for many points), and its measures; then draw. While a job places the points, the
+        last picture stays if it showed the same points (`_waiting`), else the map is empty."""
         pca, x, dims = self._pca_map, self._x, self._dims()
+        shown = self.map, self.quality
         self.map, self.quality, self._want, self._note = pca, None, None, ""
         if pca is None or x is None:
             return
@@ -673,7 +692,29 @@ class MapPanel(QWidget):
                 coords, self.quality = hit
                 if method != "pca":
                     self.map = placed_map(x, self.ids, pca.columns, coords, title=LAYOUTS[method].label)
+            elif method != "pca":
+                self._waiting(shown, LAYOUTS[method].label)
+                return
         self._redraw(keep_view=keep_view)
+
+    def _waiting(self, shown: tuple, label: str) -> None:
+        """A neighbour layout is being placed in the background. The same points as last drawn, in the
+        same view (a new perspective, layout or space): keep that picture until the layout arrives. Other
+        points (songs ↔ sections, another selection) or another view: an empty map saying so. Either way
+        the panel stays consistent with the points (`self.map` is the old map of the same points, or the
+        PCA map of the new ones, not drawn)."""
+        text = f"Placing {len(self.ids)} {self._what()} by {label} in the background…"
+        last = self._drawn
+        same = (last is not None and shown[0] is not None and last[:3] == (self._what(), self._dims(), "map")
+                and np.array_equal(last[3], self.ids))
+        if same:
+            self.map, self.quality = shown
+            self.status.setText(f"{text} The map shows the last picture until then.")
+        else:
+            self._drawn = None
+            self.waiting.setText(text)
+            self.stack.setCurrentWidget(self.waiting)
+            self.status.setText(text)
 
     def _keep(self, key, value) -> None:
         self._layouts[key] = value
@@ -811,13 +852,17 @@ class MapPanel(QWidget):
         """2, 3, or 0 for the distance matrix."""
         return int(self.dims_box.currentData())
 
-    def _on_layout(self, *_args, save: bool = True) -> None:
+    def _on_layout(self, *_args) -> None:
+        QSettings().setValue(f"{self.key}/layout", self.layout_box.currentData())
+        QSettings().setValue(f"{self.key}/dims", self._dims())
+        self._show_controls()
+        self._place(keep_view=False)
+
+    def _show_controls(self) -> None:
+        """The controls, plot or scene that suit the layout, the dimensions and the points."""
         matrix = self._dims() == 0
         axes = self._mode() == "axes" and not matrix
         three = self._dims() == 3
-        if save:
-            QSettings().setValue(f"{self.key}/layout", self.layout_box.currentData())
-            QSettings().setValue(f"{self.key}/dims", self._dims())
         for w in (self.x_pair, self.y_pair, self.ranges, self.medians):
             w.setVisible(axes)
         self.z_pair.setVisible(axes and three)
@@ -836,14 +881,23 @@ class MapPanel(QWidget):
             self.matrix_bar.hide()
         if three and self.scene3d is None:
             self._make_scene3d()
-        self.stack.setCurrentWidget(self.matrix if matrix else self.scene3d if three else self.plot)
+        self.stack.setCurrentWidget(self._view_widget())
         self.persp.parentWidget().setToolTip("" if not axes else
                                              "In the Axes layout the perspective decides the nearest songs only")
-        self._place(keep_view=False)
+
+    def _view_widget(self) -> QWidget:
+        dims = self._dims()
+        return self.matrix if dims == 0 else self.scene3d if dims == 3 and self.scene3d is not None else self.plot
 
     def _redraw(self, *_args, keep_view: bool = True) -> None:
         if self.profiles is None or self.map is None:
             return
+        if self.stack.currentWidget() is self.waiting:
+            if self._placing() not in ("", "PCA"):
+                return                        # the map stays empty until the layout arrives
+            self.stack.setCurrentWidget(self._view_widget())
+            keep_view = False
+        self._drawn = (self._what(), self._dims(), self._mode(), self.ids)
         for key, box in zip(("x", "y", "z"), self.axis_boxes):
             QSettings().setValue(f"{self.key}/{key}", box.currentData())
         bottom, left = self.plot.getAxis("bottom"), self.plot.getAxis("left")
@@ -918,13 +972,9 @@ class MapPanel(QWidget):
         QTimer.singleShot(0, self._place_arrow_labels)     # again once the view has its final geometry
 
     def _faithful_text(self) -> str:
-        """' · neighbours kept 45 % · distances ρ 0.71, far 0.49', the layout being placed, or why the PCA
-        map is shown."""
+        """' · neighbours kept 45 % · distances ρ 0.71, far 0.49', or why the PCA map is shown."""
         parts = [self._note] if self._note else []
-        placing = self._placing()
-        if placing and placing != "PCA":
-            parts.append(f"placing them by {placing} in the background (the PCA map meanwhile)")
-        elif self.quality is not None:
+        if self.quality is not None:
             parts.append(describe_quality(self.quality))
         return "".join(f" · {p}" for p in parts if p)
 

@@ -3466,8 +3466,9 @@ def test_song_form_in_the_gui(project):
 
 def test_song_layouts_in_the_map(project, monkeypatch):
     """M25: the Map's neighbour layouts: too few songs → the PCA map with a note; placed at once or in a
-    background job (the PCA map meanwhile), then kept; titled axes, measures in the status line, 3D,
-    sections (no Axes for them), the choice remembered."""
+    background job (the last picture kept meanwhile for the same points, an empty map for new ones),
+    then kept; titled axes, measures in the status line, 3D, sections (no Axes for them), one redraw per
+    change of points, the choice and the side column's width remembered."""
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     import time
 
@@ -3502,15 +3503,20 @@ def test_song_layouts_in_the_map(project, monkeypatch):
     assert m.plot.getAxis("bottom").labelText.startswith("t-SNE 1")
     assert not m.map.explained.any()
 
-    # In the background: the PCA map meanwhile, then the layout, kept: no second job when asked again.
+    def wait():
+        deadline = time.monotonic() + 60
+        while (m._pending or w.jobs.busy) and time.monotonic() < deadline:
+            app.processEvents()
+            time.sleep(0.01)
+        app.processEvents()
+
+    # In the background: the same points keep their last picture meanwhile; then the layout, kept: no
+    # second job when asked again.
     monkeypatch.setattr(map_panel, "BACKGROUND_POINTS", 0)
     m.layout_box.setCurrentIndex(m.layout_box.findData("umap"))
-    assert m.map is m._pca_map and "placing them by UMAP in the background" in m.status.text()
-    deadline = time.monotonic() + 60
-    while (m._pending or w.jobs.busy) and time.monotonic() < deadline:
-        app.processEvents()
-        time.sleep(0.01)
-    app.processEvents()
+    assert m.map.title == "t-SNE" and m.stack.currentWidget() is m.plot
+    assert "Placing 5 songs by UMAP in the background… The map shows the last picture" in m.status.text()
+    wait()
     assert m.map.title == "UMAP" and m.quality is not None and not m._pending
     m.layout_box.setCurrentIndex(m.layout_box.findData("map"))       # its measures: at once, few points
     assert m.map is m._pca_map and m.quality is not None and not w.jobs.busy
@@ -3523,14 +3529,35 @@ def test_song_layouts_in_the_map(project, monkeypatch):
     assert m.map.title == "UMAP" and m.map.coords[:, 2].any()
     m.dims_box.setCurrentIndex(m.dims_box.findData(2))
 
-    # Sections: the layouts apply, Axes does not.
+    # Sections: the layouts apply, Axes does not. Changing the points draws once (not the old points
+    # again first); placed in the background, the map is empty until the layout arrives.
+    drawn = []
+    redraw = m._redraw
+    m._redraw = lambda *a, keep_view=True: (drawn.append(m._what()), redraw(*a, keep_view=keep_view))
+    monkeypatch.setattr(map_panel, "BACKGROUND_POINTS", 0)
     m.points_box.setCurrentIndex(m.points_box.findData("sections"))
     axes = m.layout_box.model().item(m.layout_box.findData("axes"))
     assert not axes.isEnabled() and m.layout_box.parentWidget().isVisibleTo(m)
     if len(m.ids) >= 4:
+        assert m.stack.currentWidget() is m.waiting and drawn == []
+        assert m.status.text() == f"Placing {len(m.ids)} sections by UMAP in the background…"
+        m._restyle()                                                   # other redraws keep it empty
+        m._redraw(keep_view=True)
+        assert m.stack.currentWidget() is m.waiting
+        wait()
+        assert m.stack.currentWidget() is m.plot and drawn[-1] == "sections"
         assert m.map.title == "UMAP" and m.map.coords.shape[0] == len(m.ids) and "by UMAP" in m.status.text()
+    monkeypatch.setattr(map_panel, "BACKGROUND_POINTS", 300)
+    drawn.clear()
     m.points_box.setCurrentIndex(m.points_box.findData("songs"))
+    assert drawn == ["songs"] and m.map.title == "UMAP"
+    m._redraw = redraw
     assert axes.isEnabled()
     m.layout_box.setCurrentIndex(m.layout_box.findData("axes"))
     assert m._mode() == "axes" and m.map is m._pca_map
+
+    # The side column (groups, nearest songs) takes the width it is given, remembered.
+    m.split.setSizes([500, 300])
+    m.split.splitterMoved.emit(500, 1)
+    assert QSettings().value("map/split") is not None
     w.close()

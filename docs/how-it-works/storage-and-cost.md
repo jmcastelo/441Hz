@@ -234,7 +234,8 @@ expect up to about twice these times. For the 517 songs of its library, 2D / 3D:
 The time grows a little faster than the number of points ($`O(n \log n)`$ per iteration for
 t-SNE's Barnes–Hut, about linear for the others). t-SNE runs on one thread below 2 000 points:
 with all 20 threads the 517 songs took 3 s, the threads costing more than they save. Up to 300
-points a layout is placed at once; above, in a background job (the PCA map is shown meanwhile),
+points a layout is placed at once; above, in a background job (meanwhile the map keeps its last picture of the same points, or is
+empty for new ones),
 and so is the session's first UMAP or densMAP, while umap-learn compiles its code (about 5 s). The
 last 8 layouts are kept in memory. The measures of the status line take milliseconds for a few
 hundred points (the PCA map's are computed at once up to 2 000).

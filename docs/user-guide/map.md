@@ -57,7 +57,9 @@ bass it has and on which pitch classes.
   percentage), and the arrows only roughly show where each measure grows: to read a measure on
   these maps, **colour** by it. The maps are turned to match the PCA map, so the songs stay on about
   the same side when you switch. A few hundred songs are placed at once; more (or sections) in the
-  background, showing the PCA map meanwhile; switching back to a layout already made is instant.
+  background: meanwhile the map keeps its last picture if it showed the same songs (another layout or
+  perspective), or stays empty, saying what is being placed, if the points changed (songs and
+  sections, another selection); switching back to a layout already made is instant.
   With fewer than 10 songs the PCA map is shown. With few songs (a few dozen) the PCA map keeps
   neighbours as well or better; the status line tells you.
 - **Axes**: X and Y (and Z in 3D) are measures you choose, in their units: the median, 10th or 90th
@@ -117,7 +119,8 @@ yellow triangle. The matrix is drawn for up to 1 500 sections (a selection of ab
 **Groups** gathers songs by **artist**, **album** (the default), **genre**, **decade** or
 **selection** (your other selections), or **none**. A song with several genres in its tag ("Soft Rock; Pop") is in each; songs
 without the tag form a grey group of their own ("No genre"). The list beside the map shows the
-groups with their colours and sizes:
+groups with their colours and sizes (drag the divider between the map and this column to widen it
+for long names; its width is remembered):
 
 - tick a group to **outline** it (its convex hull: the smallest region containing all its songs;
   in 3D a see-through, lit surface); **All** and **None** tick or untick every group; **Fill**
