@@ -401,14 +401,124 @@ songs would take about 13 s of one core, and over 2 000 songs about 2.5 minutes,
 library-wide table of all pairs is a background job, but one song against the rest is interactive
 on a few cores.
 
+### 12.3.6 Checks on a second library
+
+M28's choices rested on the reference machine's library, where each of the 15 artists had one
+album. They were checked on the development PC's (scratchpad `m28/`; *All music*, 535 songs, 519 of
+them by the 26 artists with at least 8 songs, most with several albums; the *all* space, feature
+version 7; read only), with the settings of 12.3.
+
+**Loops apart from blocks.** A held sound draws a filled block, and a filled block is full of
+diagonals, so DET counts held sounds as determinism (12.2.1 says so) and rises with LAM. A measure
+of loops alone keeps the recurrences on diagonal lines that are not also on a vertical or a
+horizontal line: with $`\mathcal{D}`$ the recurrent points of the upper triangle on diagonal lines
+of at least $`l_{\min}`$ and $`\mathcal{V}`$ those on vertical lines of at least $`v_{\min}`$ or on
+horizontal ones,
+
+```math
+\mathrm{REP} = \frac{|\mathcal{D} \setminus \mathcal{V}|}{\tfrac12 \sum_{i,j} R_{ij}} .
+```
+
+| Series | DET | LAM | REP |
+|---|---|---|---|
+| a loop (16 states repeated, with noise) | 0.85 | 0.00 | 0.85 |
+| five held sounds, per-song 5 % | 0.06 | 0.17 | 0.04 |
+| five held sounds, fixed $`\varepsilon`$ | 0.98 | 0.97 | 0.00 |
+| a random walk | 0.90 | 0.94 | 0.00 |
+| noise | 0.00 | 0.01 | 0.00 |
+
+| Measure | 10th / median / 90th | Artist $`\eta^2`$ | Most like (existing) |
+|---|---|---|---|
+| DET | 0.04 / 0.12 / 0.25 | 0.39 | repetition, 0.65 |
+| LAM | 0.02 / 0.12 / 0.32 | 0.31 | harmonic change, 0.45 |
+| $`L`$ (beats) | 4.7 / 5.5 / 6.9 | 0.31 | repetition, 0.59 |
+| REP | 0.02 / 0.06 / 0.15 | 0.47 | repetition, 0.68 |
+| $`L`$ over REP's lines | 4.4 / 5.3 / 6.7 | 0.29 | repetition, 0.51 |
+
+DET and LAM correlate at only 0.45 here (0.70 on the first library); REP runs against LAM (−0.51).
+On ranks, *repetition* follows REP and LAM with weights of the same sign (0.85 and 0.51, $`R^2`$
+0.55): it counts loops and stays alike, which REP and LAM now tell apart. REP's top songs are loops:
+The Doors' *L'america* (0.49), Bob Dylan's *Sarah Jane* and Summoning's *Soul Wandering* (0.39),
+The Black Keys' *Money Maker* (0.35), Talking Heads' *Once in a Lifetime* (0.30). The songs whose DET
+is high but REP near 0 are held sounds: Orff's *Carmina Burana* 14 (DET 0.62, LAM 0.68, REP 0.03),
+Miles Davis's *Yellow*, Holst's *Neptune*. By artist (medians), Pixies (0.15), The Doors (0.10) and
+Talking Heads (0.08) loop most; Art Tatum, Henry Purcell and Queen least (0.01). $`L`$ over every
+diagonal is independent of LAM (ρ 0.01), $`L`$ over REP's lines less so (−0.21), so the usual $`L`$
+is kept. Three songs have more than 2 000 audible beats (the longest 3 934); a full matrix is
+affordable for all of them. The 535 songs take 9.6 s together with partly looped code.
+
+**Scaling exponents on short and long scales.** DFA was run on every song's audio (decoded again,
+6 processes, 40 s in all), with 40 scales from 8 frames to a quarter of the song.
+
+- A single line fits $`\log F(s)`$ against $`\log s`$ with a median error of 0.163 (loudness),
+  two lines with a breakpoint 0.098; the breakpoint lies anywhere from 1.2 to 19 s (10th–90th
+  percentile, median 6 s). Over the library the median local slope is close to 1 at every scale from
+  0.5 s to 95 s, but within one song the slopes below 2 s and above 4 s are **unrelated** (ρ −0.01
+  for loudness, −0.01 for brightness). A single exponent mixes two numbers.
+- Below 0.37 s the local slope is steep (1.27 at 0.19 s, 1.18 at 0.26 s): the 2 048-sample window,
+  four hops long, smooths neighbouring frames.
+- Reliability (the exponents of a song's two halves, Spearman ρ) and distinctiveness:
+
+| Scales | Loudness: halves ρ | $`\eta^2`$ | Brightness: halves ρ | $`\eta^2`$ |
+|---|---|---|---|---|
+| 8 frames (0.19 s) to a quarter of the song (the first plan) | 0.61 | 0.30 | 0.66 | 0.30 |
+| 0.37–2 s | **0.66** | **0.40** | **0.75** | **0.38** |
+| 0.37–4 s | 0.61 | 0.38 | 0.73 | 0.38 |
+| 0.37–8 s | 0.61 | 0.36 | 0.70 | 0.37 |
+| 4 s to a quarter | 0.29 | 0.20 | 0.31 | 0.18 |
+| 8 s to a quarter | 0.20 | 0.19 | 0.18 | 0.14 |
+
+- The short-scale exponent (0.37–2 s) runs 0.77 / 0.97 / 1.24 for loudness and 0.75 / 0.95 / 1.15
+  for brightness. Highest for smooth swells: Purcell's *Thou knowest, Lord* and Kala Ramnath's
+  alaps (*Rageshri*, *Bihagada*), 1.48–1.58; lowest for choppy, punchy songs: Pixies' *Vamos* and
+  *Dead*, Goldfrapp's *Ride A White Horse* and *Number 1*, 0.59–0.65. Its closest existing columns
+  are the dynamic range (0.63) among the song statistics and, among the song summaries, the
+  percussive share (0.62) and the modulation spectrum (0.65 for brightness): new information.
+- Rests barely matter: silent frames are 0.2 % of a song's frames (median; 2.7 % at the 90th
+  percentile), and clipping the loudness at −50 dB or dropping them changes the exponents' ranks
+  little (ρ 0.99 and 0.96).
+
+**Walks** (the scratch library of 30 songs, six starts each, as 12.3.2):
+
+| | Beats | DET | LAM | REP | $`L`$ |
+|---|---|---|---|---|---|
+| Songs (median) | | 0.13 | 0.12 | 0.03 | 5.5 |
+| Drift walk | 363 | 0.15 (60th) | 0.32 (83rd) | 0.01 (23rd) | 4.9 (17th) |
+| DJ walk | 385 | 0.17 (70th) | 0.32 (83rd) | 0.01 (23rd) | 5.3 (43rd) |
+| Song walk, Verse–chorus | 180 | 0.31 (93rd) | 0.40 (97th) | 0.08 (87th) | 9.7 (97th) |
+| Song walk, Flexible | 230 | 0.31 (93rd) | 0.40 (97th) | 0.07 (80th) | 13.2 (100th) |
+
+Free walks stay in a region (LAM) without looping (REP); song walks' copied returns show most in the
+length of their repeats.
+
+**Cross-recurrence of versions** (12.3.5's cover, *all*, $`d = 4`$; each song against all 534
+others, 152 s on 6 processes for 20 songs). Ten pairs matched by title:
+
+| Pair | Cover | Partner's rank |
+|---|---|---|
+| Queen, *Liar* and its 1991 remix | 0.957 | 1, 1 |
+| Carl Orff, *Carmina Burana* 01 and 15 | 0.737 | 1, 1 |
+| Queen, *Keep Yourself Alive* and its re-take | 0.671 | 1, 1 |
+| Art Tatum, *Sweet Emalina, My Gal*, takes A and B | 0.253 | 1, 1 |
+| The Beatles, *Sgt. Pepper's Lonely Hearts Club Band* and its reprise | 0.201 | 1, 1 |
+| Art Tatum, two *Poor Butterfly* | 0.139 | 1, 1 |
+| Henry Purcell, the funeral march (procession, recession) | 0.100 | 1, 2 |
+| Purcell, *Thou knowest, Lord*, 1st and 2nd settings (control) | 0.175 | 8, 1 |
+| The Black Keys, *Remember When* (side A, side B) | 0.024 | 244, 240 |
+| Art Tatum, two *Hallelujah* | 0.000 | 109, 173 |
+
+Over the songs' pairs, cover's median is 0.00 and its 99th percentile 0.16. Every pair that shares
+music is found first (the march once second); the last two share none by this measure (to be
+checked by ear). The control behaves as on the first library.
+
 ## 12.4 Verdicts
 
 | Tool | Verdict |
 |---|---|
 | Recurrence plot (per-song 5 %, coloured by part) in the Song panel | **M28** |
-| DET, LAM and mean repeat length as song statistics | **M28** |
-| Windowed DET and LAM as a Timelines track | **M28** |
-| DFA exponents of loudness and brightness, from the audio at analysis time | **M28** (feature version 8) |
+| DET, LAM and mean repeat length as song statistics | **M28**, with REP (loops apart from blocks) in place of DET (12.3.6) |
+| Windowed REP and LAM as a Timelines track | **M28** |
+| DFA exponents of loudness and brightness, from the audio at analysis time | **M28** (feature version 8), on the short scales, 0.37–2 s (12.3.6) |
 | RQA of walks against the songs (song-likeness) | **M28** |
 | Cross-recurrence of two songs, cover of shared passages (*all*, $`d = 4`$) | Later, after M28: in Across songs, a "Shares passages with" search and the plot in Compare two songs; spiked (12.3.5), every version found first |
 | The alignment cost as a sign of shared material | No: it does not find versions (12.3.5); [How it works](../how-it-works/across-songs.md#alignment-cost) corrected |
