@@ -511,6 +511,78 @@ Over the songs' pairs, cover's median is 0.00 and its 99th percentile 0.16. Ever
 music is found first (the march once second); the last two share none by this measure (to be
 checked by ear). The control behaves as on the first library.
 
+### 12.3.7 Other spaces and other measures
+
+The same library and settings (scratchpad `m28/`: `spike_spaces.py`, `spike_dfa3.py`, `eval3.py`).
+Reliability is again the agreement (Spearman ρ) between a song's two halves; it also falls when a
+song's halves differ in earnest, so it is a lower bound.
+
+**Recurrence in each space.** REP, LAM and $`L`$ in all eight spaces of the library:
+
+| Space | REP: halves ρ | $`\eta^2`$ | ρ with *all* | LAM: halves ρ | $`\eta^2`$ | ρ with *all* | $`L`$: halves ρ |
+|---|---|---|---|---|---|---|---|
+| all | **0.70** | 0.47 | 1 | 0.66 | 0.31 | 1 | 0.43 |
+| dynamics | 0.50 | 0.45 | 0.59 | 0.51 | 0.27 | 0.65 | 0.37 |
+| harmony | 0.61 | 0.33 | 0.78 | **0.70** | 0.29 | 0.78 | 0.37 |
+| modulation | 0.54 | 0.44 | 0.59 | 0.56 | 0.27 | 0.56 | 0.41 |
+| percussion | 0.56 | **0.48** | 0.60 | 0.61 | **0.35** | 0.65 | 0.31 |
+| pitch | 0.59 | 0.42 | 0.86 | 0.60 | 0.30 | 0.85 | 0.38 |
+| spectrum | 0.58 | 0.43 | 0.74 | 0.59 | 0.29 | 0.62 | 0.40 |
+| timbre | 0.59 | 0.39 | 0.72 | 0.60 | 0.35 | 0.66 | 0.36 |
+
+- The spaces fall into two families. *Harmony* and *pitch* (the notes) follow *all* closely (REP
+  0.78 and 0.86); *dynamics*, *percussion*, *modulation*, *spectrum* and *timbre* (the sound)
+  correlate with each other at 0.6–0.9 and with *harmony* at only 0.42–0.60. *All* is closer to the
+  notes.
+- *All* is the most reliable for REP, as reliable as any for LAM, and the artist explains as much
+  of it as of any space's, so it stays the default; the other spaces add readable views through the
+  Statistics panel's **Space** chooser. In *harmony*, REP finds chord loops (The Black Keys' *Money
+  Maker*, Dorothy Ashby's *Just Had To Tell Somebody*, 0.28) and LAM held harmony (Orff's *Carmina
+  Burana* 14, 0.74; Purcell's *Thou knowest, Lord*, 0.63). In *percussion*, REP finds groove loops
+  (Summoning's *Soul Wandering* 0.30, Meshuggah's *Obsidian*), and Art Tatum's solo piano has none.
+- $`L`$ is the least reliable measure in every space (halves 0.31–0.43): a mean over a song's few
+  long lines is noisy. It is kept for M28 because it shows song walks' copies best (12.3.6).
+
+**Joint recurrence of timbre and harmony** (each at its own 5 %): a median 14 % of a song's timbre
+recurrences are also harmony recurrences (10th–90th percentile 9–24 %, against 5 % if the two were
+unrelated); $`\eta^2`$ 0.31, halves 0.57, most like repetition (0.43). REP on the joint matrix is
+REP in *harmony* again (0.76). The recurrences in only one of the two (chords repeating over
+changing sounds, or sounds over changing chords) are small (median REP 0.01) and unreliable (halves
+0.41–0.43); their extremes read plausibly (*Money Maker* repeats its chords over changing sounds,
+Meshuggah's *Obsidian* its sounds over changing chords) but they are not ready to be statistics.
+Joint recurrence stays later.
+
+**Short-scale DFA of more series** (0.37–2 s, from the program's own frame analysis, decoded again:
+610 s on 6 processes for the 535 songs):
+
+| Series | 10th / median / 90th | $`\eta^2`$ | Halves ρ | Most like (song summaries) | ρ with loudness's, brightness's |
+|---|---|---|---|---|---|
+| loudness | 0.77 / 0.96 / 1.22 | 0.39 | 0.64 | percussive share, 0.65 | 1, 0.61 |
+| brightness | 0.75 / 0.94 / 1.16 | 0.38 | 0.75 | modulation spectrum, 0.66 | 0.61, 1 |
+| noisiness | 0.71 / 0.90 / 1.11 | 0.40 | 0.74 | onset variation, 0.71 | 0.65, **0.91** |
+| onset strength | 0.22 / 0.33 / 0.52 | 0.43 | 0.76 | percussive share, 0.62 | 0.67, 0.66 |
+| percussive loudness | 0.58 / 0.74 / 0.98 | 0.43 | 0.72 | percussive share, 0.63 | **0.86**, 0.66 |
+| percussive share | 0.49 / 0.66 / 0.86 | 0.48 | 0.85 | modulation spectrum, **0.74** | 0.71, 0.62 |
+| percussive onsets | 0.21 / 0.31 / 0.44 | 0.33 | 0.75 | onset variation, 0.58 | 0.59, 0.59 |
+| register | 1.04 / 1.16 / 1.30 | 0.36 | 0.64 | timbre spread, 0.51 | 0.52, 0.52 |
+| pitch spread | 0.99 / 1.09 / 1.18 | 0.22 | 0.50 | percussive share, 0.47 | 0.43, 0.40 |
+| chroma change | 0.48 / 0.57 / 0.67 | 0.31 | 0.66 | harmonic change, 0.49 | 0.22, 0.14 |
+
+- The level and texture series are one family: noisiness repeats brightness (0.91), percussive
+  loudness loudness (0.86), percussive onsets onset strength (0.95), and all of them correlate at
+  0.6–0.9 with loudness's and brightness's exponents. They measure one thing, how choppy or smooth
+  the sound is within a bar or two, which loudness and brightness already cover; the percussive
+  share's exponent, the most reliable (0.85), is close to the modulation spectrum (0.74).
+- Onset strength is anti-persistent (median 0.33): an onset envelope is spiky, a peak followed by a
+  drop. Its exponent is high for music without attacks (Kala Ramnath's alaps 0.88–0.92) and low for
+  the steadiest beats (Summoning's *Orthanc* 0.10, Pixies' *Vamos* 0.15).
+- Only **chroma change** (one minus the cosine of consecutive frames' chroma) is a different axis
+  (at most 0.27 with the others), anti-persistent too (0.57); but its extremes do not read as
+  anything yet (Orff's *Carmina Burana* 07 and Kala Ramnath's *Rageshri* high, Hiromi and Purcell's
+  *Canzona* low). Register and pitch spread add little.
+
+So M28 keeps loudness and brightness, and its recurrence statistics follow the panel's space.
+
 ## 12.4 Verdicts
 
 | Tool | Verdict |
@@ -519,10 +591,12 @@ checked by ear). The control behaves as on the first library.
 | DET, LAM and mean repeat length as song statistics | **M28**, with REP (loops apart from blocks) in place of DET (12.3.6) |
 | Windowed REP and LAM as a Timelines track | **M28** |
 | DFA exponents of loudness and brightness, from the audio at analysis time | **M28** (feature version 8), on the short scales, 0.37–2 s (12.3.6) |
+| DFA of other frame series (noisiness, onsets, the percussive part, register, chroma change) | No: they repeat loudness's and brightness's (12.3.7); chroma change differs but does not read yet |
+| Recurrence measures in spaces other than *all* | Through the Statistics panel's Space chooser (M28 needs nothing more); *all* is the most reliable (12.3.7) |
 | RQA of walks against the songs (song-likeness) | **M28** |
 | Cross-recurrence of two songs, cover of shared passages (*all*, $`d = 4`$) | Later, after M28: in Across songs, a "Shares passages with" search and the plot in Compare two songs; spiked (12.3.5), every version found first |
 | The alignment cost as a sign of shared material | No: it does not find versions (12.3.5); [How it works](../how-it-works/across-songs.md#alignment-cost) corrected |
-| Joint recurrence of two blocks (timbre and harmony) | Later: the spike's 0.52 between timbre's and harmony's DET says there is something to see |
+| Joint recurrence of two blocks (timbre and harmony) | Later: the spike's 0.52 between timbre's and harmony's DET says there is something to see, but the recurrences in only one of the two are small and unreliable (12.3.7) |
 | Entropy rate and LZ complexity of the state changes | Later: some new information (entropy rate ρ 0.70 with sounds used), not enough to add now |
 | Loudness return maps | Later, perhaps as a small view; the windowed curves say most of it |
 | Using RQA to tune song walks' returns (§11) | Later, with §11 |
