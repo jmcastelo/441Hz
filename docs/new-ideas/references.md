@@ -54,6 +54,12 @@
 41. Zbilut, J. P., Giuliani, A., & Webber, C. L. (1998). *Detecting deterministic signals in exceptionally noisy environments using cross-recurrence quantification*. Physics Letters A, 246(1–2), 122–128.
 42. Marwan, N., & Kurths, J. (2002). *Nonlinear analysis of bivariate data with cross recurrence plots*. Physics Letters A, 302(5–6), 299–307.
 43. Lin, J. (1991). *Divergence measures based on the Shannon entropy*. IEEE Transactions on Information Theory, 37(1), 145–151.
+44. Rosso, O. A., Larrondo, H. A., Martin, M. T., Plastino, A., & Fuentes, M. A. (2007). *Distinguishing noise from chaos*. Physical Review Letters, 99(15), 154102.
+45. Kantelhardt, J. W., Zschiegner, S. A., Koscielny-Bunde, E., Havlin, S., Bunde, A., & Stanley, H. E. (2002). *Multifractal detrended fluctuation analysis of nonstationary time series*. Physica A, 316(1–4), 87–114.
+46. Little, M. A., McSharry, P. E., Roberts, S. J., Costello, D. A. E., & Moroz, I. M. (2007). *Exploiting nonlinear recurrence and fractal scaling properties for voice disorder detection*. BioMedical Engineering OnLine, 6, 23 (recurrence period density entropy).
+47. Schreiber, T. (2000). *Measuring information transfer*. Physical Review Letters, 85(2), 461–464.
+48. Perea, J. A., & Harer, J. (2015). *Sliding windows and persistence: an application of topological methods to signal analysis*. Foundations of Computational Mathematics, 15(3), 799–838.
+49. Strogatz, S. H. (2015). *Nonlinear dynamics and chaos*, 2nd edition. Westview Press (Poincaré maps, §8.7).
 
 ---
 

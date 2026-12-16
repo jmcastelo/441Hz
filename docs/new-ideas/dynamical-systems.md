@@ -87,7 +87,8 @@ points along the diagonal and a fade a tail below it. For music:
 - **novelty or a component**: how a song moves between calm and change.
 
 A **Poincaré section** of the trajectory (the points where it crosses a plane in the space) is the
-other classic construction; for music it is hard to say which plane would mean anything.
+other classic construction; for music it is hard to say which plane would mean anything (but see
+12.5.3).
 
 ### 12.2.3 Predictability and entropy
 
@@ -583,6 +584,67 @@ Joint recurrence stays later.
 
 So M28 keeps loudness and brightness, and its recurrence statistics follow the panel's space.
 
+### 12.3.8 The repeat period and the longest return
+
+Two tools of 12.5.2, checked on the same library in all eight spaces (scratchpad `m28/`:
+`spike_rr.py`, `eval_rr.py`, `eval_rr2.py`; 100 s on 6 processes; read only). The **recurrence
+rate by lag** $`\mathrm{RR}(\tau)`$ (12.5.2) for $`\tau`$ from 4 to 192 beats; the **repeat
+period** $`p`$ its most prominent peak in $`4 \le \tau \le \min(128, n/3)`$, prominence being the
+excess over a running median of 17 lags; and the **periodicity**, that excess relative to the mean
+rate,
+
+```math
+P = \frac{\mathrm{RR}(p) - \tilde{\mathrm{RR}}(p)}{\overline{\mathrm{RR}}} ,
+```
+
+with $`\tilde{\mathrm{RR}}`$ the running median and $`\overline{\mathrm{RR}}`$ the mean over the
+lags searched.
+
+**The bar shows.** Over the library, the median $`\mathrm{RR}(\tau)`$ peaks at the multiples of
+four: 0.171 at 4 beats, 0.160 at 8, 0.143 at 16, 0.103 at 32, against 0.06–0.10 at the lags in
+between. 73 % of the songs' periods are multiples of 4 (a quarter of the lags searched are) and
+half of them are 8, 16, 32 or 64 beats; the commonest are 16 (116 songs), 8 (78) and 32 (52), in
+*all*.
+
+| Space | Period: 10th / median / 90th (beats) | Halves: the same period (±1), or a multiple | Periodicity: $`\eta^2`$ | Halves ρ | ρ with REP, LAM |
+|---|---|---|---|---|---|
+| all | 8 / 24 / 96 | 0.44, 0.64 | **0.52** | **0.76** | 0.78, −0.44 |
+| dynamics | 8 / 16 / 88 | 0.29, 0.52 | 0.42 | 0.61 | 0.58, −0.37 |
+| harmony | 8 / 24 / 96 | 0.39, 0.59 | 0.48 | 0.76 | 0.69, −0.44 |
+| modulation | 8 / 21 / 92 | 0.34, 0.58 | 0.45 | 0.66 | 0.63, −0.32 |
+| percussion | 8 / 16 / 88 | 0.32, 0.54 | 0.40 | 0.62 | 0.52, −0.42 |
+| pitch | 8 / 24 / 96 | 0.39, 0.58 | 0.53 | 0.76 | 0.70, −0.47 |
+| spectrum | 8 / 20 / 88 | 0.41, 0.61 | 0.43 | 0.66 | 0.70, −0.44 |
+| timbre | 8 / 23 / 96 | 0.37, 0.58 | 0.39 | 0.66 | 0.67, −0.42 |
+
+- **The period reads as music**: Talking Heads' *Once in a Lifetime* 8 beats (both halves 8), The
+  Doors' *L'america* and *Light My Fire* 8, The Black Keys' *Money Maker* 16, *Bohemian Rhapsody*
+  32. The spaces hear different periods in the same song (*L'america*: 8 in *all*, 16 in
+  *harmony* and *percussion*), and agree with *all* on 50–71 % of the songs, *harmony* and *pitch*
+  most. A song's two halves give the same period for 44 % of the songs, or one a multiple of the
+  other for 64 %: a reading for one song, which the Song panel can show, rather than a statistic.
+- **The periodicity is the most reliable and distinctive measure yet** (halves 0.76, artist
+  $`\eta^2`$ 0.52, against REP's 0.70 and 0.47): high for songs built on one cycle (Bob Dylan's
+  *Sarah Jane* 10.2, Talking Heads' *Crosseyed and Painless*, Summoning's *Soul Wandering*, Pixies'
+  *Tame*), low for music that does not cycle (Miles Davis's *Yellow* and *Green* 0.2, Holst's
+  *Mars* and *Venus*, Hiromi's *Rhapsody in Blue*). But REP and LAM explain most of it on ranks
+  ($`R^2`$ 0.65; what is left has $`\eta^2`$ 0.27, most like the quietest loudness, 0.36), so it
+  is mostly *Repeats* again, said in another way.
+- **On the loops alone** (RR of the points REP counts) the periods are much the same, but the
+  periodicity is not reliable (halves 0.28–0.46): the loop points are few, and in songs with almost
+  none (Art Tatum's) a single line makes a huge peak.
+
+**The longest return.** The longest diagonal line among the loop points is 6 / 12 / 27 beats
+(10th / median / 90th, *all*), correlated with $`L`$ (0.65) and REP (0.64), $`\eta^2`$ 0.29: as a
+statistic it adds nothing, as 12.5.1 said. As a pointer it needs one change: the longest line is
+often a **vamp**, a riff repeated bar after bar (*Light My Fire*: 73 beats copied 2 s later, the
+organ solo's riff), a line at a short lag that overlaps itself. Counting only the part of a line
+before its copy begins (at most $`\tau`$ beats), the longest **return** is 6 / 12 / 24 beats, with
+its two copies 5 / 31 / 144 s apart: Summoning's *Dor Daedeloth* brings back its opening 70 beats at
+3:53, The Black Keys' *Gold On The Ceiling* 62 beats at 0:50 and 1:57, *Money Maker* 47 beats at
+0:46 and 1:41, *Light My Fire* now 28 beats at 1:52 and 2:22, Hiromi's *Kaleidoscope* 52 beats at
+1:18 and 5:23. Something to name and play.
+
 ## 12.4 Verdicts
 
 | Tool | Verdict |
@@ -603,10 +665,100 @@ So M28 keeps loudness and brightness, and its recurrence statistics follow the p
 | Beat-length return maps, Poincaré SD1 / SD2, DFA of beat lengths | No, until beat lengths are robust to the tracker's double and half tempo |
 | Permutation entropy, sample entropy | No: no spread per beat |
 | Conditional entropy of states, share staying | No: state changes a minute already |
-| Entropy of diagonals, $`L_{\max}`$, TT | No: $`L`$ says the same, or little spread |
+| Entropy of diagonals, $`L_{\max}`$, TT | No as statistics: $`L`$ says the same, or little spread |
+| The longest return (its copies not overlapping) and where it is | **M28**, as a pointer in the Song panel (12.3.8) |
+| The repeat period, from $`\mathrm{RR}(\tau)`$ | **M28**, as a reading in the Song panel (12.3.8); not a statistic (the halves agree on 44 % of the songs) |
+| The periodicity (the period's peak strength) | Not now: the most reliable measure yet, but mostly REP and LAM again ($`R^2`$ 0.65; 12.3.8) |
 | Library-wide $`\varepsilon`$ | No: ρ 0.78–0.80 with the per-song threshold, whose plots all have the same density |
 | Lyapunov exponent, delay embedding, correlation dimension | No: unreliable on a few hundred beats, and the space is the state already |
-| Poincaré sections, recurrence networks | No: no musical reading found |
+| Recurrence networks | No: they restate RQA (12.5.1) |
+| Poincaré sections | Later, speculative: a stroboscopic section a bar, or a plane across a song's main path (12.5.3) |
+| Permutation entropy at 43 Hz, the complexity–entropy plane, multifractal DFA, recurrence-time entropy, transfer entropy | Later, as spikes (12.5.2) |
+
+## 12.5 A second look at the tools
+
+The verdicts above were reached on the first spike. After the checks on the second library
+(12.3.6–12.3.7), each tool that was turned down was looked at again, and the theory was searched
+for tools the brainstorm had missed. None of this is planned; it is kept so that the next spike
+starts from it.
+
+### 12.5.1 The tools turned down, again
+
+| Turned down | The reason given | A second look |
+|---|---|---|
+| Beat-length return maps, Poincaré $`\mathrm{SD1}`$ / $`\mathrm{SD2}`$, DFA of beat lengths | The tracker's double and half tempos; beat lengths on a 23 ms grid | Half right. The tempo errors could be folded away (each ratio of consecutive beat lengths brought into one octave, as `walk.fold` does for tempo ratios), but the grid cannot: one frame, 512 samples at 22 050 Hz, is 23 ms, about 5 % of a beat at 120 bpm, more than expressive timing moves a beat (1–2 %; Hennig et al. 2011). Beat times refined below a frame (from the onset envelope's peak shape) would be needed, and a re-analysis |
+| Permutation entropy, sample entropy | No spread: per-beat series look random at order 4 | Worth one more try in another form. Per beat, with no delay, an ordinal pattern of 4 values spans 4 beats, which neighbouring beats' noise dominates; on the 43 Hz series with a delay of about a quarter beat it would describe the shape of the level within a beat, which the short-scale DFA found to be distinctive. See the complexity–entropy plane below |
+| Conditional entropy of the states, the share staying | The same as *State changes* (ρ 0.83) | Agreed |
+| Entropy of diagonals, $`L_{\max}`$, trapping time | $`L`$ says the same, or there is little spread | Agreed as statistics, but $`L_{\max}`$ has another use: **where** the longest repeat is ("48 beats at 1:20 come back at 3:05") is something to point at and play, in the Song panel's line (12.3.8) |
+| The library-wide threshold | ρ 0.78–0.80 with the per-song one | Agreed |
+| Lyapunov exponent, correlation dimension, delay embedding | Unreliable on a few hundred beats; the space is the state already | Agreed for the first two; delay embedding helped cross-recurrence (12.3.5), where it compares phrases rather than moments |
+| Poincaré sections, recurrence networks | No musical reading found | Recurrence networks: agreed, they restate RQA as graph measures (Donner et al. 2010). Poincaré sections: perhaps, if the section is chosen musically (12.5.3) |
+
+Left for later in the verdicts: the entropy rate and Lempel–Ziv complexity of the state changes,
+joint recurrence (12.3.7), cross-recurrence (12.3.5) and loudness return maps.
+
+### 12.5.2 New tools, most promising first
+
+1. **Recurrence rate by lag** (Marwan et al. 2007, where it is the $`\tau`$-recurrence rate): the
+   share of the pairs of beats $`\tau`$ apart that recur,
+
+   ```math
+   \mathrm{RR}(\tau) = \frac{1}{n - \tau} \sum_{i=1}^{n-\tau} R_{i,\,i+\tau} ,
+   ```
+
+   the space's version of the autocorrelation. Its highest peak gives the song's **repeat period**:
+   an 8-beat riff, a 32-beat verse. It comes almost free from the matrix M28 computes anyway, and it
+   reads as music. Checked in 12.3.8: the bar shows, and the period is a reading for one song.
+2. **The longest repeat and where it is** ($`L_{\max}`$ with its two places), as a pointer rather
+   than a statistic (12.5.1). Checked in 12.3.8: counting returns, not vamps, it finds passages to
+   play.
+3. **The entropy rate of the sound changes**, already left for later: how predictable the next new
+   sound is. It held some new information (ρ 0.70 with *Sounds used*), and it could become a target
+   for song walks, whose sound sequence was far more predictable than any song's (12.3.2).
+4. **The complexity–entropy plane** (Rosso et al. 2007): the permutation entropy of a 43 Hz series
+   against a statistical complexity (the entropy's distance from the uniform distribution times
+   the entropy), which separates noise, chaos and periodic signals in the literature. A speculative
+   spike, the frame-rate form of the permutation entropy above.
+5. **Multifractal DFA** (Kantelhardt et al. 2002): DFA with the windows' fluctuations raised to a
+   range of powers $`q`$, whose exponents $`h(q)`$ differ when a series has bursts; the width
+   $`h(-q) - h(q)`$ would say how bursty the loudness is (sudden hits against even swells). It
+   builds on the one scale range that proved reliable; the risk is reliability on a few minutes of
+   frames.
+6. **Recurrence-time entropy** (RPDE; Little et al. 2007): the entropy of the times between a
+   moment and its returns, regular for strophic songs, spread for through-composed ones. Probably
+   close to RR(τ)'s peak strength.
+7. **Transfer entropy between blocks** (Schreiber 2000): whether one aspect leads another, such as
+   percussion changing before harmony. Interesting, but likely noisy on a few hundred beats a song.
+8. **Sliding-window persistent homology** (Perea & Harer 2015): finds periodic loops in a
+   trajectory from its topology. It overlaps with RR(τ) and is far heavier; not worth it here.
+
+### 12.5.3 Poincaré sections
+
+A **Poincaré section** replaces a flow by a map: it keeps only the moments when the trajectory
+crosses a chosen surface, and studies how each crossing leads to the next (Strogatz 2015, §8.7). A
+periodic orbit crosses at one point (or a few), a quasi-periodic one along a closed curve, a chaotic
+one over a fractal set. The tool is not a musical one, and the first brainstorm found no plane that
+would mean anything (12.2.2); but two choices of section might:
+
+- **A stroboscopic section, one point a bar.** For a system driven by a periodic force, the
+  natural section samples the state once a period of the force. A song is driven by its metre: the
+  state at every bar's first beat, $`\mathbf{x}_{b},\, \mathbf{x}_{b+p},\, \mathbf{x}_{b+2p},
+  \dots`$ with $`p`$ beats a bar (or the repeat period of 12.3.8) and the phase $`b`$ the one that
+  makes the points tightest. A loop locked to the bar collapses onto a few points, a phrase of four
+  bars onto a cycle of four, and music that shifts against the bar (or a wrong $`p`$) smears; the
+  spread of the section, against that at the other phases, would say how bar-locked a song is.
+  The program tracks beats but not downbeats, so the phase has to come from the section itself.
+- **A plane across the song's main path.** The hyperplane through the song's centroid
+  $`\bar{\mathbf{x}}`$ normal to its first principal direction $`\mathbf{u}`$, crossed when
+  $`(\mathbf{x}_t - \bar{\mathbf{x}}) \cdot \mathbf{u}`$ changes sign: often the passage
+  between two regions, such as verse and chorus. The times between crossings are return times;
+  the scatter of the crossing points in the plane says whether the song takes the same way across
+  each time (the same transition every time) or a new one. A user-drawn line in the Map, crossed by
+  the song's path, would be the interactive version: "when, and how, does this song go from here to
+  there?".
+
+Both are untested: something for a spike once M28 is built, with the walks as a check (a song
+walk replays its transitions exactly, so its crossings should cluster; a free walk's should not).
 
 ---
 

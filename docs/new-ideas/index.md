@@ -47,7 +47,7 @@ Each proposal below was checked against the code as of 2026-12-14, and the table
 | 10.2 | Transition layout (which states follow which) | **No** (tested) | Spike: transitions mostly go to states that sound alike (ρ 0.66–0.78), the graph is dense and has no 3D shape; the state links already draw it |
 | 10.2 | One-hot states | No | Already the State map of the 3D view |
 | 11 | Key plans and returns in song walks | **Parked** (spiked after M26) | Spike: key targets per part work (100 % on plan, junctions 8 % worse; judged at a section's scale with long pieces), returns can be copies, shadows or walked anew; but by ear neither short pieces (a collage, parts not recognisable) nor long ones (each source song's own variation) settled it |
-| 12 | Songs as dynamical systems (recurrence plots, RQA, return maps, entropy, DFA) | **Planned** (M28; spiked) | Spike: LAM and REP (DET without held blocks; checked on a second library) tell loops from held sounds (what *repetition* lumps together), loudness and brightness are about 1/f, and their short-scale exponent (0.37–2 s) tells artists apart, song walks' copied returns make their repeats longer than in nearly every song; return maps of beat lengths, permutation entropy and dimension estimates say nothing new or are unreliable |
+| 12 | Songs as dynamical systems (recurrence plots, RQA, return maps, entropy, DFA) | **Planned** (M28; spiked) | Spike: LAM and REP (DET without held blocks; checked on a second library) tell loops from held sounds (what *repetition* lumps together), loudness and brightness are about 1/f, and their short-scale exponent (0.37–2 s) tells artists apart, song walks' copied returns make their repeats longer than in nearly every song; the recurrence rate by lag shows the bar and gives each song a repeat period, and the longest return (not a vamp) a passage to play; every measure works in any space; return maps of beat lengths, permutation entropy and dimension estimates say nothing new or are unreliable |
 
 ## Contents
 
@@ -99,6 +99,7 @@ Each proposal below was checked against the code as of 2026-12-14, and the table
   - [12.2 The Tools](dynamical-systems.md#122-the-tools)
   - [12.3 Spike](dynamical-systems.md#123-spike)
   - [12.4 Verdicts](dynamical-systems.md#124-verdicts)
+  - [12.5 A second look at the tools](dynamical-systems.md#125-a-second-look-at-the-tools)
 - [13. References](references.md)
   - [Music Information Retrieval & Signal Processing](references.md#music-information-retrieval--signal-processing)
   - [Structural Segmentation & Discriminant Models](references.md#structural-segmentation--discriminant-models)
