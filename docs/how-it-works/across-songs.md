@@ -143,10 +143,20 @@ relative to the typical distance between the two songs, the median of the whole 
 \text{cost} = \frac{\frac{1}{L} \sum_{l=1}^{L} c_{i_l j_l}}{\mathrm{median}_{i,j} \, c_{ij}} .
 ```
 
-Since the path is the cheapest one, the cost is below 1 even for unrelated songs: on the development
-library (120 random pairs) the median was 0.9, whether or not the songs shared an artist, with 80 %
-of pairs between about 0.7 and 1. It therefore flags **shared material** (clearly lower values),
-not style.
+Since the path is the cheapest one, the cost is below 1 even for unrelated songs. Over all 12 880
+pairs of a 161-song library (15 artists, the *all* space), its median was 0.88, whether or not the
+songs shared an artist (0.86 and 0.88), with 10 % of pairs below 0.67 and 10 % above 0.96.
+
+The cost says **how closely the path fits**, not whether the songs share material. Only the
+strongest shared material stands out: an opening chorus and its reprise in the same work scored
+0.39, the lowest of all pairs. Alternate takes of three jazz tunes scored 0.67–0.73 and two
+versions of one march 0.69, between the 10th and the 22nd percentile, among unrelated pairs. Asked
+to find each version's partner among the 160 other songs, the cost ranked it between 2nd and 47th.
+A path must cross both songs whole, so a few shared bars are diluted by everything around them,
+and two songs with a narrow range of sounds have a cheap path whatever they play. Cross-recurrence
+(which beats of A are among the nearest of B's and the other way round, and how long those
+matches run along a diagonal) found every one of these versions first; see
+[New ideas §12.3.5](../new-ideas/dynamical-systems.md#1235-cross-recurrence-of-two-songs).
 
 The path is a list of matching times (in A, in B). *Jump to aligned* interpolates it linearly to
 find the moment of the other song matching the current one; outside the aligned stretch (in the

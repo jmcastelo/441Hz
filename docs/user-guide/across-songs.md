@@ -39,9 +39,11 @@ one; the caption says which.
 - Playhead lines follow whichever song is playing; a dashed line marks the matching moment of the
   other song. **Jump to aligned** (key **J**) plays it.
 - **Click** plays A at that time, **Ctrl+click** plays B.
-- The caption gives the alignment cost. Most pairs of songs score between 0.8 and 1, whether
-  or not they are by the same artist; a clearly lower cost means the two share passages (a cover,
-  a remix, a reprise).
+- The caption gives the alignment cost: how closely the path fits, relative to the typical
+  distance between the two songs. Most pairs score between about 0.65 and 0.95, whether or not
+  they are by the same artist. It is not a test of shared passages: only a near copy (a reprise)
+  scores clearly lower, while alternate takes of one tune score like unrelated songs. Shared
+  passages show in the matrix itself, as diagonal stripes.
 
 ## Similar songs
 

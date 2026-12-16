@@ -278,6 +278,129 @@ a space stores (the spike's loops; a vectorised RQA should take a few millisecon
 4-minute song's 11 000 frames, but the 43 Hz series exist only during the analysis (decoding and an
 STFT again: about 0.7 s of one core a song).
 
+### 12.3.5 Cross-recurrence of two songs
+
+Spiked after M28 was planned, on the same library (scratchpad `dyn/`: `cross.py` and `cross2.py`
+compute, `cross_eval.py` evaluates, `cross_pics.py` draws). Each of the 12 880 pairs of songs was
+compared in the *all*, *timbre* and *harmony* spaces, silent beats left out.
+
+**Cross-recurrence.** A fixed threshold suits two songs badly: a quiet song is near everything in
+a loud one, or near nothing. Following Serrà, Serra & Andrzejak (2009), a pair of beats recurs when
+each is among the other's **mutual nearest neighbours**: with $`\mathbf{a}_1, \dots, \mathbf{a}_n`$
+the beats of song A, $`\mathbf{b}_1, \dots, \mathbf{b}_m`$ those of B, and $`\kappa = 5\,\%`$,
+
+```math
+R_{ij} = 1 \iff \mathbf{b}_j \in N_{\kappa m}(\mathbf{a}_i) \ \text{and}\ \mathbf{a}_i \in N_{\kappa n}(\mathbf{b}_j),
+```
+
+where $`N_k(\mathbf{x})`$ is the set of the $`k`$ beats of the other song nearest to $`\mathbf{x}`$.
+There is no Theiler window, since $`i`$ and $`j`$ belong to different songs. A diagonal line of
+$`R`$ is then a passage of A played again in B; its slope is 1 because both songs are counted in
+beats, whatever their tempos.
+
+**Delay embedding.** With each beat alone, two takes of the same jazz tune gave a dotted grid
+instead of diagonals: swung beats alternate (long, short, long…), so beat $`i`$ of one take is near
+every other beat of the other's matching passage, and the mutual neighbours pick the wrong half.
+Stacking each beat with the next $`d - 1`$ (a delay embedding; Takens 1981),
+
+```math
+\tilde{\mathbf{a}}_i = \frac{1}{\sqrt{d}} \left( \mathbf{a}_i, \mathbf{a}_{i+1}, \dots, \mathbf{a}_{i+d-1} \right), \qquad i = 1, \dots, n - d + 1,
+```
+
+compares short phrases instead of beats, which the swing no longer splits. Serrà et al. embed their
+chroma features the same way. The divisor keeps distances on the scale of single beats.
+
+**Measures.** The cross-recurrence RQA of Zbilut, Giuliani & Webber (1998) and Marwan & Kurths
+(2002): DET, the mean diagonal $`L`$ and the longest $`L_{\max}`$ over all diagonals
+$`k = -(n-1), \dots, m-1`$, with $`l_{\min} = 4`$. To these the spike added **cover**: the share of
+A's beats lying on a diagonal at least 8 beats long (two bars), averaged with the same share of B's,
+
+```math
+\mathrm{cover}(A, B) = \tfrac{1}{2} \left( \frac{|\{ i : i \in \text{a diagonal of } R,\ l \ge 8 \}|}{n} + \frac{|\{ j : j \in \text{a diagonal of } R,\ l \ge 8 \}|}{m} \right),
+```
+
+where the second term comes from the cross-recurrence of B against A (mutual neighbours make
+$`R`$ symmetric up to rounding of $`\kappa n`$ and $`\kappa m`$). Cover reads as "how much of the
+two songs they share". The baselines were the alignment cost of
+[Across songs](../how-it-works/across-songs.md#alignment-cost) (the DTW path's mean distance over
+the matrix's median), and the Jensen–Shannon distance between the two songs' state histograms
+(Lin 1991), which compares which sounds the songs use, not in what order.
+
+**Ground truth.** Four pairs are versions of one piece: two takes each of Wes Montgomery's *Besame
+Mucho*, *Fried Pies* and *The Trick Bag*, and Purcell's funeral march for Queen Mary as procession
+and recession. A control pair shares a text but not the music: Purcell's two settings of *Thou
+knowest, Lord, the secrets of our hearts*. For each song of a pair, the rank of its partner among
+the 160 other songs (1 = found first) was taken, and summarised by the mean reciprocal rank
+$`\mathrm{MRR} = \frac{1}{8} \sum 1 / \mathrm{rank}`$ over the eight songs (1 = every partner
+first). To see whether a measure finds shared material or shared style, the
+**same-artist AUC** is the probability that a random pair by one artist scores closer than a random
+pair by two (0.5 = no separation).
+
+| Space, embedding $`d`$ | Measure | Versions MRR | Same-artist AUC |
+|---|---|---|---|
+| all, 1 | DET | 0.48 | 0.56 |
+| all, 1 | $`L_{\max}`$ | 0.59 | 0.57 |
+| all, 1 | cover | 0.92 | 0.51 |
+| timbre, 1 | cover | 0.92 | – |
+| harmony, 1 | cover | 0.92 | 0.51 |
+| all, 4 | DET | 0.40 | 0.59 |
+| all, 4 | $`L_{\max}`$ | 0.72 | 0.61 |
+| **all, 4** | **cover** | **1.00** | 0.65 |
+| all, 8 | cover | 1.00 | 0.72 |
+| harmony, 4 | cover | 0.83 | 0.56 |
+| harmony, 8 | cover | 0.77 | 0.57 |
+| all | alignment cost | **0.13** | 0.55 |
+| – | state histograms (JS) | 1.00 | **0.85** |
+
+- **Cover in the *all* space with $`d = 4`$ finds every version first.** The control pair ranks 1
+  and 8: the two settings share a few passages (the same voices in the same mode), not a piece.
+  DET does poorly throughout: a pair of unrelated songs can have a few short diagonals and
+  nothing else, so a high share of diagonals says little without their extent.
+- **Cover measures shared material, the histograms style.** The state histograms find the versions
+  too, but they separate the artists far more (AUC 0.85 against 0.65): any two Wes Montgomery
+  tracks are close in them. $`d = 8`$ drifts towards style (0.72), since long phrases of one band
+  resemble each other.
+- **Harmony alone confuses.** With $`d = 8`$, its top pairs mix artists: Queen's *The Prophet's
+  Song* with Holst's *Jupiter* (cover 0.85), Purcell's *Jehova, quam multi sunt hostes* with
+  *Jupiter*, *The Prophet's Song* with Björk. Long sustained chords in a few keys recur anywhere.
+- **The alignment cost does not find versions.** It ranks the partners between 2nd and 47th (the control pair 36th and 92nd), and
+  its Spearman correlation with every cross-recurrence measure lies between −0.02 and +0.13 over
+  all pairs. Over the 12 880 pairs its median is 0.88 (same artist 0.86, other artists 0.88), with
+  10 % of pairs below 0.67. The takes score 0.67–0.73 (10th to 22nd percentile), the marches 0.69,
+  the control pair 0.84. Only the strongest shared material stands out: Carmina Burana 01 and 15
+  score 0.39, the lowest of all. A DTW path must cross both songs whole, so a few shared bars are
+  diluted by everything around them, and the median of the matrix makes a cheap path likely
+  between any two songs with a narrow range of sounds.
+
+**Top pairs** by cover ($`d = 4`$, *all*), none of them given to the spike:
+
+| Pair | Cover |
+|---|---|
+| Carl Orff, *Carmina Burana* 01 (*O Fortuna*) and 15 (very likely the reprise of *O Fortuna*) | 0.735 |
+| Wes Montgomery, *Besame Mucho* and its take 2 | 0.714 |
+| Wes Montgomery, *Fried Pies* and its take 1 | 0.515 |
+| Nils Frahm, *A Shine* and *A Shimmer* | 0.453 |
+| The Who, the two versions of *Mary Anne With The Shaky Hand* | 0.444 |
+| Henry Purcell, *Rejoice in the Lord alway* and *My Beloved Spake* | 0.417 |
+| Gustav Holst, *Neptune* and *Venus*; *Venus* and *Saturn*; *Mars* and *Jupiter* | 0.34–0.35 |
+| Queen, *Bohemian Rhapsody* and *The Prophet's Song* | 0.330 |
+
+Over all pairs, cover's median is 0.02, its 99th percentile 0.17 and its 99.9th 0.29: the first
+five pairs are far out. The Trick Bag's takes (0.16) and the marches (0.18) are within the top
+1.5 %, and so is the control pair (0.16).
+
+**Pictures.** The cross-recurrence plots with the DTW path drawn over them show what the numbers
+say. *The Trick Bag*'s takes, without the embedding: blocks where the head is played in and out,
+a dotted grid between them, and a straight DTW path. Queen against Purcell: scattered points
+(DET 0.03).
+
+**Cost.** One pair takes about 0.07–0.08 s of one core of the reference processor (two
+cross-recurrence matrices and their diagonals; 121–163 s wall on 7 cores for each space's 12 880
+pairs), the DTW alignment about 0.17 s. A search "songs sharing passages with this one" over 160
+songs would take about 13 s of one core, and over 2 000 songs about 2.5 minutes, so the
+library-wide table of all pairs is a background job, but one song against the rest is interactive
+on a few cores.
+
 ## 12.4 Verdicts
 
 | Tool | Verdict |
@@ -287,7 +410,8 @@ STFT again: about 0.7 s of one core a song).
 | Windowed DET and LAM as a Timelines track | **M28** |
 | DFA exponents of loudness and brightness, from the audio at analysis time | **M28** (feature version 8) |
 | RQA of walks against the songs (song-likeness) | **M28** |
-| Cross-recurrence of two songs, its RQA | Later: in Across songs, beside the DTW alignment; Serrà et al. found covers with it |
+| Cross-recurrence of two songs, cover of shared passages (*all*, $`d = 4`$) | Later, after M28: in Across songs, a "Shares passages with" search and the plot in Compare two songs; spiked (12.3.5), every version found first |
+| The alignment cost as a sign of shared material | No: it does not find versions (12.3.5); [How it works](../how-it-works/across-songs.md#alignment-cost) corrected |
 | Joint recurrence of two blocks (timbre and harmony) | Later: the spike's 0.52 between timbre's and harmony's DET says there is something to see |
 | Entropy rate and LZ complexity of the state changes | Later: some new information (entropy rate ρ 0.70 with sounds used), not enough to add now |
 | Loudness return maps | Later, perhaps as a small view; the windowed curves say most of it |

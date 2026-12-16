@@ -51,6 +51,9 @@
 38. Rosenstein, M. T., Collins, J. J., & De Luca, C. J. (1993). *A practical method for calculating largest Lyapunov exponents from small data sets*. Physica D, 65(1–2), 117–134.
 39. Takens, F. (1981). *Detecting strange attractors in turbulence*. In Dynamical Systems and Turbulence, Warwick 1980, Lecture Notes in Mathematics 898, pp. 366–381.
 40. Grassberger, P., & Procaccia, I. (1983). *Measuring the strangeness of strange attractors*. Physica D, 9(1–2), 189–208.
+41. Zbilut, J. P., Giuliani, A., & Webber, C. L. (1998). *Detecting deterministic signals in exceptionally noisy environments using cross-recurrence quantification*. Physics Letters A, 246(1–2), 122–128.
+42. Marwan, N., & Kurths, J. (2002). *Nonlinear analysis of bivariate data with cross recurrence plots*. Physics Letters A, 302(5–6), 299–307.
+43. Lin, J. (1991). *Divergence measures based on the Shannon entropy*. IEEE Transactions on Information Theory, 37(1), 145–151.
 
 ---
 
