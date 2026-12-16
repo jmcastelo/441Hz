@@ -183,4 +183,4 @@ depends on the music and on taste, and no one setting was found to serve both.
 
 ---
 
-← [10. Beats in a Space of Sound States](beats-in-state-space.md) · [Contents](index.md) · [12. References](references.md) →
+← [10. Beats in a Space of Sound States](beats-in-state-space.md) · [Contents](index.md) · [12. Songs as dynamical systems](dynamical-systems.md) →

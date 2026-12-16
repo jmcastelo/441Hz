@@ -1,6 +1,6 @@
-[New ideas](index.md) › 12. References
+[New ideas](index.md) › 13. References
 
-# 12. References
+# 13. References
 
 ## Music Information Retrieval & Signal Processing
 1. McFee, B., Raffel, C., Liang, D., Ellis, D. P., McVicar, M., Battenberg, E., & Nieto, O. (2015). *librosa: Audio and music signal analysis in Python*. In Proceedings of the 14th Python in Science Conference (SciPy 2015), pp. 18-25.
@@ -26,6 +26,32 @@
 ## Harmony
 16. Harte, C., Sandler, M., & Gasser, M. (2006). *Detecting harmonic change in musical audio*. Proceedings of the 1st ACM Workshop on Audio and Music Computing Multimedia, pp. 21–26 (the Tonnetz of §5).
 
+## Dynamical systems (§12)
+17. Eckmann, J.-P., Kamphorst, S. O., & Ruelle, D. (1987). *Recurrence plots of dynamical systems*. Europhysics Letters, 4(9), 973–977.
+18. Zbilut, J. P., & Webber, C. L. (1992). *Embeddings and delays as derived from quantification of recurrence plots*. Physics Letters A, 171(3–4), 199–203.
+19. Webber, C. L., & Zbilut, J. P. (1994). *Dynamical assessment of physiological systems and states using recurrence plot strategies*. Journal of Applied Physiology, 76(2), 965–973.
+20. Marwan, N., Romano, M. C., Thiel, M., & Kurths, J. (2007). *Recurrence plots for the analysis of complex systems*. Physics Reports, 438(5–6), 237–329.
+21. Romano, M. C., Thiel, M., Kurths, J., & von Bloh, W. (2004). *Multivariate recurrence plots*. Physics Letters A, 330(3–4), 214–223 (joint recurrence).
+22. Donner, R. V., Zou, Y., Donges, J. F., Marwan, N., & Kurths, J. (2010). *Recurrence networks: a novel paradigm for nonlinear time series analysis*. New Journal of Physics, 12, 033025.
+23. Serrà, J., Serra, X., & Andrzejak, R. G. (2009). *Cross recurrence quantification for cover song identification*. New Journal of Physics, 11, 093017.
+24. Foote, J. (1999). *Visualizing music and audio using self-similarity*. Proceedings of ACM Multimedia '99, pp. 77–80.
+25. Peng, C.-K., Buldyrev, S. V., Havlin, S., Simons, M., Stanley, H. E., & Goldberger, A. L. (1994). *Mosaic organization of DNA nucleotides*. Physical Review E, 49(2), 1685–1689 (detrended fluctuation analysis).
+26. Kantelhardt, J. W., Koscielny-Bunde, E., Rego, H. H. A., Havlin, S., & Bunde, A. (2001). *Detecting long-range correlations with detrended fluctuation analysis*. Physica A, 295(3–4), 441–454.
+27. Voss, R. F., & Clarke, J. (1975). *'1/f noise' in music and speech*. Nature, 258, 317–318.
+28. Hennig, H., Fleischmann, R., Fredebohm, A., Hagmayer, Y., Nagler, J., Witt, A., Theis, F. J., & Geisel, T. (2011). *The nature and perception of fluctuations in human musical rhythms*. PLoS ONE, 6(10), e26457.
+29. Levitin, D. J., Chordia, P., & Menon, V. (2012). *Musical rhythm spectra from Bach to Joplin obey a 1/f power law*. Proceedings of the National Academy of Sciences, 109(10), 3716–3720.
+30. Brennan, M., Palaniswami, M., & Kamen, P. (2001). *Do existing measures of Poincaré plot geometry reflect nonlinear features of heart rate variability?* IEEE Transactions on Biomedical Engineering, 48(11), 1342–1347.
+31. Lempel, A., & Ziv, J. (1976). *On the complexity of finite sequences*. IEEE Transactions on Information Theory, 22(1), 75–81.
+32. Bandt, C., & Pompe, B. (2002). *Permutation entropy: a natural complexity measure for time series*. Physical Review Letters, 88(17), 174102.
+33. Richman, J. S., & Moorman, J. R. (2000). *Physiological time-series analysis using approximate entropy and sample entropy*. American Journal of Physiology – Heart and Circulatory Physiology, 278(6), H2039–H2049.
+34. Crutchfield, J. P., & Feldman, D. P. (2003). *Regularities unseen, randomness observed: levels of entropy convergence*. Chaos, 13(1), 25–54.
+35. Bialek, W., Nemenman, I., & Tishby, N. (2001). *Predictability, complexity, and learning*. Neural Computation, 13(11), 2409–2463.
+36. Abdallah, S., & Plumbley, M. (2009). *Information dynamics: patterns of expectation and surprise in the perception of music*. Connection Science, 21(2–3), 89–117.
+37. Pearce, M. T. (2005). *The construction and evaluation of statistical models of melodic structure in music perception and composition*. PhD thesis, City University London (IDyOM).
+38. Rosenstein, M. T., Collins, J. J., & De Luca, C. J. (1993). *A practical method for calculating largest Lyapunov exponents from small data sets*. Physica D, 65(1–2), 117–134.
+39. Takens, F. (1981). *Detecting strange attractors in turbulence*. In Dynamical Systems and Turbulence, Warwick 1980, Lecture Notes in Mathematics 898, pp. 366–381.
+40. Grassberger, P., & Procaccia, I. (1983). *Measuring the strangeness of strange attractors*. Physica D, 9(1–2), 189–208.
+
 ---
 
-← [11. Key plans and returns in song walks](key-plans.md) · [Contents](index.md)
+← [12. Songs as dynamical systems](dynamical-systems.md) · [Contents](index.md)

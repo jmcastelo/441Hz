@@ -1,0 +1,305 @@
+[New ideas](index.md) › 12. Songs as dynamical systems
+
+# 12. Songs as dynamical systems
+
+> **Status: spiked on 2026-12-16; partly planned as
+> [M28](../gui-plan/m28.md)** (recurrence plots and their measures, the scaling exponents of
+> loudness and brightness, the song-likeness of walks). The rest of the tools below were judged in
+> the same spike and are kept here, with their numbers, for later.
+
+## 12.1 The Idea
+
+Every song in 441Hz is already a **trajectory**. In a space, each beat is a point
+$`\mathbf{x}_t \in \mathbb{R}^{k}`$ ($`k = 16`$ components by default), so a song of $`n`$ audible
+beats is a path of a few hundred to about 1 500 points; alongside it run scalar series (loudness,
+brightness and the other measures, per beat and, in the per-frame analysis, 43 times a second; the
+beat lengths) and a **symbol sequence**, the sound states $`s_t \in \{0, \dots, K-1\}`$. These are
+exactly the objects that the theory of dynamical systems studies: an orbit in a state space, an
+observable along it, and its symbolic dynamics. The question is which of that field's tools say
+something about music that the program does not already say.
+
+Some of it is already in place. The Song panel's **self-similarity matrix** is an unthresholded
+recurrence plot (Foote 1999); the labelled structure starts from a **recurrence matrix** of each
+beat's nearest beats ([How it works: Labelled structure](../how-it-works/inside-one-song.md#labelled-structure));
+and the [form measures](../how-it-works/inside-one-song.md#form-measures) count how much of a song
+comes back. But the *repetition* measure has a known blind spot, written into its own definition: a
+sound that **stays** for longer than a stretch counts as coming back, so a drone and a loop look
+alike. Telling the two apart is the first thing recurrence analysis does.
+
+## 12.2 The Tools
+
+### 12.2.1 Recurrence plots and recurrence quantification
+
+A **recurrence plot** (Eckmann, Kamphorst & Ruelle 1987) marks the pairs of moments at which the
+trajectory comes back near where it was. With a threshold $`\varepsilon`$ and a **Theiler window**
+$`w`$ (pairs closer in time than $`w`$ beats are left out, since a sound that simply continues is
+trivially near itself),
+
+```math
+R_{ij} = \begin{cases} 1 & \lVert \mathbf{x}_i - \mathbf{x}_j \rVert \le \varepsilon \ \text{and}\ |i - j| \ge w \\ 0 & \text{otherwise.} \end{cases}
+```
+
+The threshold is chosen either per song, so that a fixed share of the pairs recur (the
+**recurrence rate** $`\mathrm{RR}`$, here 5 %), or once for the whole library. The plot's texture is
+read by **recurrence quantification analysis** (RQA; Zbilut & Webber 1992; Webber & Zbilut 1994;
+the review of Marwan, Romano, Thiel & Kurths 2007). Let $`P(l)`$ be the number of diagonal lines of
+exactly $`l`$ recurrent points (runs of $`R_{i+m,\, j+m} = 1`$, $`m = 0, \dots, l-1`$) and $`P(v)`$
+that of vertical lines of length $`v`$ (runs of $`R_{i+m,\, j} = 1`$), with minimum lengths
+$`l_{\min}`$ and $`v_{\min}`$:
+
+| Measure | Definition | In a recurrence plot | Musically |
+|---|---|---|---|
+| Determinism | $`\mathrm{DET} = \sum_{l \ge l_{\min}} l\, P(l) \big/ \sum_{i,j} R_{ij}`$ | share of recurrences on diagonal lines | passages that come back *as passages*: loops, choruses |
+| Mean diagonal | $`L = \sum_{l \ge l_{\min}} l\, P(l) \big/ \sum_{l \ge l_{\min}} P(l)`$ | how long diagonals run | how long a repeat stays a repeat before it parts |
+| Longest diagonal | $`L_{\max}`$ | the longest repeat | the longest passage played again |
+| Entropy of diagonals | $`-\sum_l p(l) \log_2 p(l)`$, $`p(l)`$ the share of lines of length $`l`$ | the variety of repeat lengths | riffs and whole sections mixed, or one length only |
+| Laminarity | $`\mathrm{LAM} = \sum_{v \ge v_{\min}} v\, P(v) \big/ \sum_{i,j} R_{ij}`$ | share of recurrences on vertical lines | **staying** in a sound: drones, pedals, held chords |
+| Trapping time | $`\mathrm{TT} = \sum_{v \ge v_{\min}} v\, P(v) \big/ \sum_{v \ge v_{\min}} P(v)`$ | mean vertical length | how long the song lingers in one sound |
+
+A loop draws short parallel diagonals (high DET, low LAM); a held sound draws a filled block whose
+columns are vertical lines (high LAM, and DET too, since a filled block also holds diagonals);
+music that never returns draws scattered points (both low).
+
+Variants:
+- **Windowed RQA** along the song (DET and LAM over, say, 64-beat windows, at the song's
+  $`\varepsilon`$): where a song locks into a loop and where it moves on.
+- **Cross-recurrence** of two songs, $`R_{ij} = 1`$ when beat $`i`$ of one is near beat $`j`$ of the
+  other: its diagonals are shared passages, and its RQA has been used to find cover versions
+  (Serrà, Serra & Andrzejak 2009). A companion to the alignments of
+  [Across songs](../how-it-works/across-songs.md).
+- **Joint recurrence** of two blocks of one song (Romano, Thiel, Kurths & von Bloh 2004): the
+  pairs that recur in timbre *and* in harmony. Does a song repeat its chords over changing sounds,
+  or its sounds over changing chords?
+- **Recurrence networks** (Donner et al. 2010): the recurrence matrix read as a graph, with
+  clustering and path lengths as measures.
+
+### 12.2.2 Return maps
+
+A **return map** plots a scalar series against itself a lag later, $`(s_t, s_{t+\tau})`$. A steady
+quantity sits on the diagonal, an alternation draws a loop, noise a cloud; a crescendo is a run of
+points along the diagonal and a fade a tail below it. For music:
+
+- **loudness or brightness** at lag 1 and at lag 4 (about a bar);
+- **beat lengths**, the classic use in the study of performance timing: metronomic playing is a
+  point, rubato a spread, an accelerando a slide along the diagonal. The spread is measured by the
+  Poincaré plot's axes $`\mathrm{SD1}`$ and $`\mathrm{SD2}`$ (across and along the diagonal;
+  Brennan, Palaniswami & Kamen 2001, from the study of heart rate);
+- **novelty or a component**: how a song moves between calm and change.
+
+A **Poincaré section** of the trajectory (the points where it crosses a plane in the space) is the
+other classic construction; for music it is hard to say which plane would mean anything.
+
+### 12.2.3 Predictability and entropy
+
+On the **state sequence**:
+
+- the **entropy rate**, estimated as $`H(S_{t+1} \mid S_t)`$ in bits, or on the sequence of
+  changes alone (repeats collapsed), which asks how predictable the *next new sound* is. *Sounds
+  used* ($`2^H`$ with $`H`$ the entropy of the state shares) is how many sounds a song uses; the
+  entropy rate is whether it uses them in an order;
+- the **Lempel–Ziv complexity** (Lempel & Ziv 1976): the number of new phrases in an exhaustive
+  parsing of the sequence, $`c(n)`$, normalised as $`c(n) \log_K n / n`$ (about 1 for a random
+  sequence over $`K`$ symbols, near 0 for a periodic one);
+- the **excess entropy** or **predictive information** (Crutchfield & Feldman 2003; Bialek,
+  Nemenman & Tishby 2001): how much of the future the past informs. Music cognition measures
+  expectation and surprise the same way (Abdallah & Plumbley 2009; Pearce's IDyOM).
+
+On **scalar series**: the **permutation entropy** (Bandt & Pompe 2002), the entropy of the ordinal
+patterns of $`m`$ consecutive values over $`\log_2 m!`$, and the **sample entropy** (Richman &
+Moorman 2000). On the **trajectory**: the **largest Lyapunov exponent** (Rosenstein, Collins & De
+Luca 1993), how fast two nearby moments part.
+
+### 12.2.4 Fluctuation scaling
+
+**Detrended fluctuation analysis** (DFA; Peng et al. 1994; Kantelhardt et al. 2001) asks how a
+series' fluctuations grow with the time scale. The series $`x_1, \dots, x_N`$ is integrated into
+its profile $`Y(k) = \sum_{i=1}^{k} (x_i - \bar x)`$, the profile is cut into windows of $`s`$
+values, a straight line is fitted in each and removed, and $`F(s)`$ is the root mean square of what
+is left. When $`F(s) \propto s^{\alpha}`$, the **scaling exponent** $`\alpha`$ says what kind of
+fluctuation it is: 0.5 for white noise (no memory), 1 for $`1/f`$ noise, 1.5 for a random walk
+(Brownian). Music's loudness and pitch fluctuate as $`1/f`$ (Voss & Clarke 1975), and so do the
+timing of human rhythm (Hennig et al. 2011) and the rhythms of composed music (Levitin, Chordia &
+Menon 2012).
+
+### 12.2.5 Phase-space reconstruction
+
+**Delay embedding** (Takens 1981) rebuilds a state space from one series, with the false nearest
+neighbours to choose its dimension, and the **correlation dimension** (Grassberger & Procaccia
+1983) estimates how many dimensions the orbit fills. The spaces already give each beat a
+16-dimensional state, so there is nothing to rebuild; and dimension estimates on a few hundred
+points are not reliable.
+
+### 12.2.6 Beyond describing songs
+
+- **Judging walks**: are walks and song walks dynamically like songs? The same measures on a walk's
+  beats, in play order, against the library's songs.
+- **Song statistics**: the measures that survive join the [Statistics panel](../how-it-works/song-statistics.md)
+  and, through it, the Map.
+
+## 12.3 Spike
+
+Scratchpad `dyn/` (`dyn.py`, the measures; `spike1.py`, per song; `spike_walks.py`, walks;
+`spike2.py`, pictures), on the reference machine's library: 161 songs by 15 artists (one album
+each), feature version 7, the *all* space (and *timbre* and *harmony* for comparison). Settings:
+Theiler window $`w = 4`$ beats, $`l_{\min} = v_{\min} = 4`$ (a bar), $`\mathrm{RR} = 5\,\%`$ per song,
+or a library-wide $`\varepsilon`$ (the median of the songs' own, 1.23); silent beats left out. Each
+candidate was judged as M27 judged the song statistics: its spread, the share of its variation the
+artist explains ($`\eta^2`$ on ranks), and its strongest Spearman correlation with the 22 song
+statistics and the 3 form measures.
+
+**Synthetic checks.** A loop (16 states repeated, with noise) gives DET 0.85 and LAM 0.00; noise
+0.00 and 0.01; a random walk 0.90 and 0.94 (a slow drift is laminar). DFA gives 0.54 for white
+noise and 1.53 for a random walk; the normalised LZ complexity 0.93 for a random sequence and 0.05
+for a periodic one. One lesson: at a fixed 5 % recurrence rate, a song made of five held sounds of
+equal length gave LAM only 0.17, since its plateaus are all equally recurrent and the threshold
+keeps a random 5 % of their pairs. Hence the second, library-wide threshold, under which a static
+song recurs more.
+
+### 12.3.1 Measures per song
+
+| Measure | 10th / median / 90th | Artist $`\eta^2`$ | Most like (existing) | Verdict |
+|---|---|---|---|---|
+| DET | 0.05 / 0.13 / 0.28 | 0.56 | repetition, 0.65 | **kept** |
+| LAM | 0.05 / 0.19 / 0.39 | 0.44 | harmonic change, 0.56 | **kept** |
+| $`L`$ (beats) | 4.7 / 5.4 / 6.9 | 0.38 | repetition, 0.63 | **kept** |
+| $`L_{\max}`$ (beats) | 8 / 18 / 48 | 0.27 | repetition, 0.67 | no ($`L`$ says it) |
+| Entropy of diagonals | 1.5 / 2.1 / 2.8 | 0.41 | repetition, 0.72 ($`L`$: 0.88) | no ($`L`$ says it) |
+| TT (beats) | 4.3 / 5.1 / 6.2 | 0.29 | harmonic change, 0.37 | no (little spread) |
+| DET, LAM at the library-wide $`\varepsilon`$ | 0.03 / 0.14 / 0.40; 0.03 / 0.18 / 0.53 | 0.62; 0.53 | harmonic change, 0.60, 0.67 | no (ρ 0.80 and 0.78 with the per-song ones) |
+| Entropy of the states | 1.9 / 3.6 / 4.4 bits | 0.56 | sounds used, 1.00 | no (it *is* sounds used) |
+| $`H(S_{t+1} \mid S_t)`$ | 1.2 / 2.2 / 2.7 bits | 0.59 | state changes a minute, 0.83 | no |
+| Share of beats staying in their state | 0.27 / 0.41 / 0.65 | 0.64 | state changes a minute, 0.83 | no |
+| Entropy rate of the changes | 1.5 / 2.3 / 2.8 bits | 0.46 | sounds used, 0.70 | later |
+| LZ complexity of the changes | 0.53 / 0.62 / 0.68 | 0.28 | sounds used, 0.49 | later (weak) |
+| Permutation entropy (order 4) of loudness, brightness, PC1 | 0.92–0.95 / 0.96–0.98 / 0.99 | 0.31–0.36 | brightness, 0.42–0.53 | no (no spread: per beat, these series look random at this order) |
+| Lag-1 and lag-4 autocorrelation of loudness | 0.49 / 0.77 / 0.93; 0.21 / 0.54 / 0.84 | 0.36, 0.41 | harmonic change, 0.43 | no (DFA says it: ρ 0.70) |
+| SD1, SD2 of beat lengths (over the median beat) | 0.04 / 0.15 / 1.11 | 0.26 | drift, 0.48 | **no**: the 90th percentile above a whole beat is the beat tracker switching between the tempo and its double or half |
+| Lag-1 autocorrelation, DFA of beat lengths | −0.02 / 0.07 / 0.35; 0.23 / 0.64 / 0.82 | 0.21, 0.24 | 0.32, 0.25 | no (the same tracker errors) |
+| **DFA $`\alpha`$ of loudness** (43 Hz) | 0.84 / 1.06 / 1.19 | 0.51 | dynamic range, 0.57 | **kept** |
+| **DFA $`\alpha`$ of brightness** (43 Hz) | 0.85 / 0.98 / 1.16 | 0.56 | onsets, 0.67 | **kept** |
+
+**DET and LAM.** They correlate at ρ 0.70 (0.79 at the library-wide threshold): a song that returns
+tends also to stay. What sets them apart sorts songs as they sound. *Loops* (DET high in the song,
+LAM low): Aindulmedir's *Hidden Pillars* (0.33 / 0.01) and *Celestial Studies* (0.26 / 0.08), The
+Lemon Twigs' *The One* (0.22 / 0.00), Goldfrapp's *Utopia* (0.17 / 0.03), Björk's *Five Years*
+(0.14 / 0.01). *Stays*: Purcell's anthems, *O, I'm sick of life* (0.05 / 0.21), *O God, thou art my
+God* (0.04 / 0.17), *A double verse in G* (0.11 / 0.31), sustained choral chords whose repetition is
+0.00; Muriel Grossmann's *Gratitude* (0.03 / 0.14), Queen's *Good Company* (0.04 / 0.17).
+*Neither*: Wes Montgomery's *The Breeze And I* (0.03 / 0.03), *Days Of Wine And Roses*, *Besame
+Mucho*, Deya Dova's *The Basket Makers*. The existing *repetition* behaves like DET with a little
+LAM taken off: on ranks, repetition ≈ 0.92 DET − 0.38 LAM, $`R^2`$ 0.50. So the two RQA measures
+do add the distinction repetition lacks, though not independently of it.
+
+**In different spaces.** DET in *all* correlates at 0.81 with DET in *timbre* and 0.67 with DET in
+*harmony*; timbre's and harmony's DET at only 0.52 (LAM in *all* and *harmony*: 0.73). A song can
+repeat its chords without repeating its sounds, which is the case for joint recurrence (12.2.1).
+
+**DFA.** Per frame, loudness and brightness are close to $`1/f`$ (medians 1.06 and 0.98), as Voss and
+Clarke found. The exponent runs from Wes Montgomery's trio, whose loudness varies mostly over short
+spans (*The Trick Bag*, take 6: 0.68; *The Breeze And I* 0.73), to the orchestral swells of Orff's
+*Carmina Burana* (1.27–1.31) and Holst's *Uranus* (1.36). The two exponents correlate at 0.64.
+Computed instead on the per-beat values already stored, the exponents agree with the per-frame ones
+at ρ 0.81 (brightness) but only 0.64 (loudness), with medians 0.95 and 0.99: per beat there are
+only about 1.5 decades of scale.
+
+Per artist (medians; RR 5 %):
+
+| Artist | DET | LAM | $`L`$ | Entropy rate of changes | DFA loudness | Repetition |
+|---|---|---|---|---|---|---|
+| Aindulmedir | 0.30 | 0.37 | 6.5 | 0.69 | 1.07 | 0.92 |
+| Carl Orff | 0.28 | 0.35 | 5.8 | 2.22 | 1.16 | 0.60 |
+| Gustav Holst | 0.26 | 0.44 | 5.5 | 2.50 | 1.25 | 0.21 |
+| Goldfrapp | 0.18 | 0.29 | 5.5 | 2.10 | 1.07 | 0.58 |
+| Nils Frahm | 0.18 | 0.33 | 5.0 | 2.01 | 1.14 | 0.19 |
+| Lambert | 0.16 | 0.08 | 6.3 | 1.79 | 0.99 | 0.37 |
+| Björk | 0.14 | 0.11 | 5.8 | 2.51 | 1.07 | 0.48 |
+| The Who | 0.13 | 0.20 | 5.6 | 2.34 | 0.99 | 0.44 |
+| Deya Dova | 0.12 | 0.10 | 5.5 | 1.93 | 1.01 | 0.54 |
+| Henry Purcell | 0.10 | 0.23 | 4.8 | 2.00 | 1.08 | 0.00 |
+| Queen | 0.10 | 0.21 | 5.1 | 2.62 | 1.10 | 0.17 |
+| The Lemon Twigs | 0.10 | 0.11 | 6.1 | 2.55 | 1.03 | 0.47 |
+| Melody Gardot | 0.07 | 0.12 | 5.0 | 2.54 | 1.04 | 0.05 |
+| Muriel Grossmann | 0.05 | 0.05 | 4.9 | 2.64 | 1.04 | 0.19 |
+| Wes Montgomery | 0.05 | 0.06 | 5.3 | 2.57 | 0.79 | 0.08 |
+
+### 12.3.2 Walks against songs
+
+Twelve starts (random audible beats, seed 4) in *all*; free walks of 3 minutes with the *Drift* and
+*DJ* presets, and song walks in the forms *Verse–chorus* and *Flexible* with the *Drift* and *DJ*
+options; the same measures on each walk's beats in the order played. Song walks are short (about
+180–230 beats), so songs were also measured on random 200-beat stretches of themselves: DET 0.12,
+LAM 0.13, $`L`$ 5.3, LZ 0.67 (400-beat stretches: 0.11, 0.17, 5.3, 0.63), as for whole songs, so the
+differences below are not a matter of length.
+
+| | Beats | DET | LAM | $`L`$ | Entropy of states | Entropy rate of changes | LZ |
+|---|---|---|---|---|---|---|---|
+| Songs (median) | 464 | 0.13 | 0.19 | 5.4 | 3.6 | 2.3 | 0.62 |
+| Drift walk | 386 | 0.23 (81st) | 0.41 (90th) | 5.3 | 4.5 (96th) | 2.0 | 0.66 |
+| DJ walk | 403 | 0.22 (79th) | 0.39 (89th) | 5.7 | 4.3 (88th) | 2.3 | 0.66 |
+| Song walk, Verse–chorus | 179 | 0.41 (98th) | 0.41 (90th) | 7.4 (93rd) | 3.4 | 1.3 (6th) | 0.49 (9th) |
+| the same, DJ | 182 | 0.27 (89th) | 0.26 | 9.3 (98th) | 3.1 | 1.5 (11th) | 0.48 (7th) |
+| Song walk, Flexible | 232 | 0.34 (96th) | 0.39 (89th) | 8.8 (98th) | 3.3 | 1.1 (5th) | 0.42 (4th) |
+| the same, DJ | 233 | 0.29 (91st) | 0.27 | 8.6 (98th) | 3.2 | 1.5 (11th) | 0.42 (4th) |
+
+(Medians; in brackets, the percentile among the songs.) **Song walks are two to three times as
+deterministic as songs**, their repeats half as long again, their sequence of sounds far more
+predictable: a part's return replays its first time exactly, so its diagonals are long, clean and
+one beat wide, which no real song's are (real repeats are approximate). This is a measurable form of
+what [§11](key-plans.md) heard: copied returns are recognisable as copies. **Free walks linger and
+roam**: more laminar than 90 % of songs (they jump to sounds like the one they leave, so they stay in
+a region) and using more sounds than 88–96 % of them.
+
+### 12.3.3 Pictures
+
+Rendered with pyqtgraph (the program's own plotting) for six songs and two walks: the
+self-similarity matrix; the recurrence plot at 5 %, each recurrent point coloured by the part of the
+beat; DET and LAM over 64-beat windows; return maps of loudness at lags 1 and 4 and of beat
+lengths, coloured by time.
+
+- *Hidden Pillars* (Aindulmedir): a lattice of short diagonals, DET about 0.3 along the song, LAM
+  near 0; the return maps a tight cloud with the fade-out as a tail.
+- *O God, thou art my God* (Purcell): horizontal and vertical stripes, no diagonals; LAM above DET
+  throughout, both falling in the second half.
+- *Bohemian Rhapsody*: the windowed curves rise and fall with its sections (a peak of both around
+  beats 250–300, low through the opera section's changes).
+- The *Verse–chorus* song walk: long, clean, single-width diagonals between the parts' blocks: the
+  copies.
+- The *Drift* walk: a dense block (DET and LAM about 0.6) for its first 230 beats, staying in one
+  region of the space, then both low.
+- **Beat-length return maps do not work**: beat lengths are whole numbers of 512-sample frames
+  (23 ms), so the points fall on a grid, and a single tracker error (a 16-second "beat" in the
+  Purcell) squashes the plot. Loudness return maps are readable but say little beyond the
+  windowed curves: most songs are a cloud along the diagonal.
+
+### 12.3.4 Cost
+
+On one core of the reference processor: RQA and the symbolic measures about 0.05 s a song from what
+a space stores (the spike's loops; a vectorised RQA should take a few milliseconds); DFA 1.6 ms for a
+4-minute song's 11 000 frames, but the 43 Hz series exist only during the analysis (decoding and an
+STFT again: about 0.7 s of one core a song).
+
+## 12.4 Verdicts
+
+| Tool | Verdict |
+|---|---|
+| Recurrence plot (per-song 5 %, coloured by part) in the Song panel | **M28** |
+| DET, LAM and mean repeat length as song statistics | **M28** |
+| Windowed DET and LAM as a Timelines track | **M28** |
+| DFA exponents of loudness and brightness, from the audio at analysis time | **M28** (feature version 8) |
+| RQA of walks against the songs (song-likeness) | **M28** |
+| Cross-recurrence of two songs, its RQA | Later: in Across songs, beside the DTW alignment; Serrà et al. found covers with it |
+| Joint recurrence of two blocks (timbre and harmony) | Later: the spike's 0.52 between timbre's and harmony's DET says there is something to see |
+| Entropy rate and LZ complexity of the state changes | Later: some new information (entropy rate ρ 0.70 with sounds used), not enough to add now |
+| Loudness return maps | Later, perhaps as a small view; the windowed curves say most of it |
+| Using RQA to tune song walks' returns (§11) | Later, with §11 |
+| Beat-length return maps, Poincaré SD1 / SD2, DFA of beat lengths | No, until beat lengths are robust to the tracker's double and half tempo |
+| Permutation entropy, sample entropy | No: no spread per beat |
+| Conditional entropy of states, share staying | No: state changes a minute already |
+| Entropy of diagonals, $`L_{\max}`$, TT | No: $`L`$ says the same, or little spread |
+| Library-wide $`\varepsilon`$ | No: ρ 0.78–0.80 with the per-song threshold, whose plots all have the same density |
+| Lyapunov exponent, delay embedding, correlation dimension | No: unreliable on a few hundred beats, and the space is the state already |
+| Poincaré sections, recurrence networks | No: no musical reading found |
+
+---
+
+← [11. Key plans and returns in song walks](key-plans.md) · [Contents](index.md) · [13. References](references.md) →

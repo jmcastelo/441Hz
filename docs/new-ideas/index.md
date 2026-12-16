@@ -21,7 +21,7 @@ Feature vectors across the library are standardized ($`\mu=0, \sigma=1`$) and bl
 
 ## Status and Priorities
 
-Each proposal below was checked against the code as of 2026-12-14, and the table kept up to date as milestones were built (M17–M26; §11 was spiked after M26 and parked). Each section ends with an **Assessment** note, and the ideas that were tried with a **Spike** on the user's library; in short:
+Each proposal below was checked against the code as of 2026-12-14, and the table kept up to date as milestones were built (M17–M26; §11 was spiked after M26 and parked; §12 was spiked after M27 and planned as M28). Each section ends with an **Assessment** note, and the ideas that were tried with a **Spike** on the user's library; in short:
 
 | § | Proposal | Verdict | Why |
 |---|---|---|---|
@@ -47,6 +47,7 @@ Each proposal below was checked against the code as of 2026-12-14, and the table
 | 10.2 | Transition layout (which states follow which) | **No** (tested) | Spike: transitions mostly go to states that sound alike (ρ 0.66–0.78), the graph is dense and has no 3D shape; the state links already draw it |
 | 10.2 | One-hot states | No | Already the State map of the 3D view |
 | 11 | Key plans and returns in song walks | **Parked** (spiked after M26) | Spike: key targets per part work (100 % on plan, junctions 8 % worse; judged at a section's scale with long pieces), returns can be copies, shadows or walked anew; but by ear neither short pieces (a collage, parts not recognisable) nor long ones (each source song's own variation) settled it |
+| 12 | Songs as dynamical systems (recurrence plots, RQA, return maps, entropy, DFA) | **Planned** (M28; spiked) | Spike: DET and LAM tell loops from held sounds (what *repetition* lumps together), loudness and brightness are about 1/f with an exponent that tells artists apart, song walks are two to three times as deterministic as songs; return maps of beat lengths, permutation entropy and dimension estimates say nothing new or are unreliable |
 
 ## Contents
 
@@ -93,8 +94,14 @@ Each proposal below was checked against the code as of 2026-12-14, and the table
   - [11.4 Returns](key-plans.md#114-returns)
   - [11.5 Part Identity and Piece Length](key-plans.md#115-part-identity-and-piece-length)
   - [11.6 Why It Is Parked](key-plans.md#116-why-it-is-parked)
-- [12. References](references.md)
+- [12. Songs as dynamical systems](dynamical-systems.md)
+  - [12.1 The Idea](dynamical-systems.md#121-the-idea)
+  - [12.2 The Tools](dynamical-systems.md#122-the-tools)
+  - [12.3 Spike](dynamical-systems.md#123-spike)
+  - [12.4 Verdicts](dynamical-systems.md#124-verdicts)
+- [13. References](references.md)
   - [Music Information Retrieval & Signal Processing](references.md#music-information-retrieval--signal-processing)
   - [Structural Segmentation & Discriminant Models](references.md#structural-segmentation--discriminant-models)
   - [Manifold Learning & Dimensionality Reduction Literature](references.md#manifold-learning--dimensionality-reduction-literature)
   - [Harmony](references.md#harmony)
+  - [Dynamical systems (§12)](references.md#dynamical-systems-12)

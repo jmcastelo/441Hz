@@ -46,6 +46,7 @@ view of whole songs.
   - [M25 – Song layouts: UMAP, densMAP, PaCMAP and t-SNE in the Map (done)](m25.md)
   - [M26 – Walks that hold their key (done)](m26.md)
   - [M27 – Statistics: a selection of songs in numbers (done)](m27.md)
+  - [M28 – Recurrence: how songs return, stay and fluctuate (planned)](m28.md)
 - [Remembered controls (done)](remembered-controls.md)
 - [Open, decided and scale notes](open.md)
   - [Open](open.md#open)
