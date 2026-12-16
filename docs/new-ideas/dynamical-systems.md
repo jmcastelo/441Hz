@@ -653,7 +653,7 @@ its two copies 5 / 31 / 144 s apart: Summoning's *Dor Daedeloth* brings back its
 | DET, LAM and mean repeat length as song statistics | **M28**, with REP (loops apart from blocks) in place of DET (12.3.6) |
 | Windowed REP and LAM as a Timelines track | **M28** |
 | DFA exponents of loudness and brightness, from the audio at analysis time | **M28** (feature version 8), on the short scales, 0.37–2 s (12.3.6) |
-| DFA of other frame series (noisiness, onsets, the percussive part, register, chroma change) | No: they repeat loudness's and brightness's (12.3.7); chroma change differs but does not read yet |
+| DFA of other frame series (noisiness, onsets, the percussive part, register, chroma change) | Not as statistics: they repeat loudness's and brightness's (12.3.7), and chroma change differs but does not read yet; but **M28** stores all ten exponents and puts them in the song summaries, so that a later choice needs no re-analysis |
 | Recurrence measures in spaces other than *all* | Through the Statistics panel's Space chooser (M28 needs nothing more); *all* is the most reliable (12.3.7) |
 | RQA of walks against the songs (song-likeness) | **M28** |
 | Cross-recurrence of two songs, cover of shared passages (*all*, $`d = 4`$) | Later, after M28: in Across songs, a "Shares passages with" search and the plot in Compare two songs; spiked (12.3.5), every version found first |
