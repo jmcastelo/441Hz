@@ -83,6 +83,8 @@
 66. Tufte, E. R. (1990). *Envisioning Information*. Graphics Press (small multiples).
 67. Wattenberg, M. (2002). *Arc diagrams: visualizing structure in strings*. Proceedings of the IEEE Symposium on Information Visualization (InfoVis 2002), 110–116 (*The Shape of Song*).
 68. Shepard, R. N. (1982). *Geometrical approximations to the structure of musical pitch*. Psychological Review, 89(4), 305–333 (the pitch helix).
+69. Toussaint, G. T. (2013). *The Geometry of Musical Rhythm: What Makes a "Good" Rhythm Good?* CRC Press (rhythms as necklaces on a circle).
+70. London, J. (2012). *Hearing in Time: Psychological Aspects of Musical Meter*, 2nd edition. Oxford University Press (metre as a cycle, drawn as a circle).
 
 ---
 
