@@ -14,7 +14,8 @@ every beat in a sound space shared by the whole library, and lets you:
 - find **passages that sound alike** anywhere in the library and switch between them (A/B);
 - see a song's **structure**: self-similarity, sections, sound states, and its **form**, the parts
   that come back (A B A B C B), with how much it repeats, how many sounds it uses and how often it
-  changes section;
+  changes section, and its **recurrence plot**, which tells loops from sounds that stay and points
+  at the longest passage it plays again;
 - follow any of 24 measures (spectrum, harmony, notes over seven octaves, bass, timbre, loudness,
   brightness, harmonic change, the groove and the percussion, how the sound flickers…) **over time**, per beat or per frame, for one song or several
   aligned songs, or read them at the playing instant on **meters**;
@@ -24,16 +25,16 @@ every beat in a sound space shared by the whole library, and lets you:
   distance matrix, placed by its main directions or by a layout that keeps each song beside its
   nearest (UMAP, densMAP, PaCMAP, t-SNE), grouped by artist, album, genre or decade; or one point per **section** of a
   song, so the choruses of different songs can be found side by side;
-- read a selection **in numbers**: each song's home key and 22 statistics of its key, sections,
-  tempo and sound, sorted in a table, as distributions, by artist or album, on the circle of
+- read a selection **in numbers**: each song's home key and 27 statistics of its key, sections,
+  loops and stays, tempo and sound (down to how smoothly its loudness moves), sorted in a table, as distributions, by artist or album, on the circle of
   fifths, pooled over sections, or as a profile of what sets the selection apart;
 - compare songs **by ear** on up to six audition decks, each with its own cue and loop;
 - play a song with a **shadow voice**: stretches of other songs close to it in a space, switching
   as it goes, from a choppy collage to long DJ-like passages, live or exported to a WAV file;
 - **walk** through the library: new music stitched from pieces of its songs, each jump joining what
   was playing (holding its key if you like, as a song modulates), endless or as a journey to a chosen song, or as a **song walk** with a form (parts
-  that come back, a few sounds, a steady groove, an intro and an ending); kept as a WAV, a recipe
-  or a playlist;
+  that come back, a few sounds, a steady groove, an intro and an ending), each walk read as a song
+  (how much it loops and stays, against the library's songs); kept as a WAV, a recipe or a playlist;
 - do all of this within **selections**: some folders, songs matching tags, or songs picked by hand.
 
 A PySide6 desktop program, successor of the C++/Qt5 *PitchExplorer*: librosa for analysis,

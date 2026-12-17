@@ -9,12 +9,13 @@ and how the selection differs from the whole library. Such questions came up aga
 the walks learnt to hold their key ([Walks](walks.md#holding-the-key)), each answered by a table in
 a scratch script. Some answers are worth having at hand (Bob Dylan holds his home key on 73 % of his
 clear beats, Queen on 48 %), and so is sorting a selection by any of them. The **Statistics** panel
-gives every song of a space 22 numbers and its home key, and shows them as a table, distributions,
+gives every song of a space 27 numbers and its home key, and shows them as a table, distributions,
 groups, the home keys on the circle of fifths, the sections pooled and a profile of what sets the
 selection apart; the Map can place songs by them.
 
-`analysis/song_stats.py` computes the statistics from what a space already stores per beat, so no
-song is analysed again and nothing new is stored; `gui/stats_panel.py` shows them (the
+`analysis/song_stats.py` computes the statistics from what a space already stores per beat, and
+reads three (the bass amount and the two smoothnesses) from the [song summaries](songs-as-points.md#summaries),
+so no song is analysed again and nothing new is stored; `gui/stats_panel.py` shows them (the
 [Statistics panel](../user-guide/statistics.md)), and the Map reads them as a perspective item and
 as axes ([below](#in-the-map)). Silent beats are left out throughout. Let song $`s`$ have the audible
 beats $`t = 1, \dots, n_s`$ with durations $`\tau_t`$ and $`M_s = \sum_t \tau_t / 60`$ its length in
@@ -22,7 +23,9 @@ minutes.
 
 ## The statistics
 
-The statistics come in five groups, and each column header in the panel repeats its definition.
+The statistics come in seven groups, *Key*, *Sections*, *Recurrence*, *Tempo*, *Sound*, *Harmony*
+and *Song* (the last three described together below), and each column header in the panel repeats
+its definition.
 
 ### Key
 
@@ -74,6 +77,31 @@ one label.
 - **Parts a minute**, **repetition** and **sounds used**: the three
   [form measures](inside-one-song.md#form-measures) (`Embedding.form`).
 
+### Recurrence
+
+From the song's [recurrence plot](inside-one-song.md#recurrence-plots) in the space: its audible
+beats, a threshold of its own at which 5 % of the pairs of beats recur, pairs closer than 4 beats
+left out, and lines of at least 4 beats (`analysis/recurrence.py`). A song needs 64 to 5 000
+audible beats for these three.
+
+- **Repeats**: REP, the share of the recurrences on diagonal lines that are not also on a vertical
+  or horizontal line: passages that come back as passages, such as loops and riffs, not counting
+  held sounds.
+- **Stays**: LAM, the share of the recurrences on vertical lines: staying in one sound, such as held
+  chords and drones, relative to the song's own range of sounds.
+- **Repeat length**: $`L`$, the mean length of the diagonal lines in beats, how long a repeat runs
+  before it parts. A rough figure: a mean over a song's few long lines (the two halves of a song
+  agree on it at ρ 0.31–0.43).
+
+*Repetition* counts both repeats and stays: on ranks it follows *Repeats* and *Stays* with weights of
+one sign (0.69 and 0.39, $`R^2`$ 0.53, on the reference library; 0.85 and 0.51, $`R^2`$ 0.55, on the
+development PC's), which tell them apart. On the reference library (*all*) *Repeats* is 0.02 /
+0.05 / 0.12 (10th / median / 90th percentile), *Stays* 0.05 / 0.19 / 0.39 and *Repeat length* 4.7 /
+5.4 / 6.9 beats; *Repeats* and *Stays* correlate at ρ −0.19, *Repeats* is most like *repetition*
+(0.62) and *Stays* like *harmonic change* (0.56). Like the sections, they follow the panel's
+**Space**: in *harmony*, *Repeats* finds chord loops and *Stays* held harmony; in *percussion*, groove
+loops ([On the library](inside-one-song.md#on-the-library-1)).
+
 ### Tempo
 
 From the beat durations $`\tau_t`$ (the beat tracker's; it may find double or half the felt tempo,
@@ -101,8 +129,14 @@ From the per-beat [measures](analysis.md#measures) of the space and its sound st
 
 - **Loudness**: the median loudness (dB); **dynamic range**: its 90th minus its 10th percentile
   (dB), a robust span that ignores the loudest and quietest tenth.
+- **Loudness smoothness**: the short-scale [scaling exponent](analysis.md#scaling-exponents) of the
+  loudness (DFA over 0.37–2 s, from the audio at analysis time, read from the summary): how the level
+  moves within a bar or two, 0.5 at random from moment to moment, 1 for $`1/f`$ noise, 1.5 in smooth
+  swells.
 - **Brightness** and **onsets**: the medians of brightness (spectral centroid on a log scale) and
-  onset strength.
+  onset strength; **brightness smoothness**: the scaling exponent of the brightness, as for the
+  loudness. The two smoothnesses correlate at ρ 0.68 on the reference library, and do not depend on
+  the space.
 - **State changes** a minute: changes of [sound state](sound-states.md) between consecutive
   audible beats, divided by $`M_s`$.
 - **Harmonic change**: the median of how far the [Tonnetz](analysis.md#the-tonnetz-and-harmonic-change)
@@ -112,7 +146,8 @@ From the per-beat [measures](analysis.md#measures) of the space and its sound st
   it).
 - **Duration**: $`M_s`$, without the silence.
 
-A song needs at least **16** audible beats for any statistic.
+A song needs at least **16** audible beats for any statistic (64 for the recurrence statistics, and
+8 s of sound for the smoothnesses).
 
 ## Which statistics say what
 
@@ -135,9 +170,12 @@ songs).
 | Statistics | Artist $`\eta^2`$ | Use |
 |---|---|---|
 | loudness, brightness, bass amount, sounds used, harmonic change | 0.51–0.75 | characterise artists |
-| repetition, onsets, duration, dynamic range, clear beats | 0.32–0.47 | both |
+| repeats, repetition, onsets, duration, loudness and brightness smoothness, dynamic range, clear beats, stays, repeat length | 0.31–0.47 | both |
 | state changes, unsteadiness, hold, sections, section length, parts a minute, drift | 0.18–0.26 | vary from song to song |
 | home share, places used, key changes, major lean, tempo | 0.12–0.17 | vary from song to song |
+
+(*Repeats* 0.47, the two smoothnesses 0.40 and 0.38, *Stays* and *Repeat length* 0.31: these five
+from M28's second spike on the same songs, at feature version 7, the exponents from the audio.)
 
 Sound tells artists apart; key and form vary within an artist's songs, so they are better for
 sorting and finding. Artists' medians show the range: Art Tatum uses 4.4 sound states and Queen
@@ -149,7 +187,12 @@ sound states used against the form measure *sounds used* (ρ 1.00), section leng
 against beats (0.95), and the share of clear beats away from home against the home share
 (−0.85). Key changes on the beat-level track were dropped for the section-scale ones. Two said
 too little: the number of distinct parts (3 for 80 % of songs) and the share of sections whose
-length is a multiple of 4 beats ($`\eta^2`$ 0.07), which the pooled view below shows instead.
+length is a multiple of 4 beats ($`\eta^2`$ 0.07), which the pooled view below shows instead. M28
+judged the recurrence and scaling candidates the same way, and dropped more: DET (it counts held
+sounds, and REP does not), the longest diagonal and the entropy of the diagonals ($`L`$ says the
+same), the repeat period (a song's halves agree on it for 44 % of the songs) and eight more
+scaling exponents (they repeat loudness's and brightness's); see
+[New ideas §12.4](../new-ideas/dynamical-systems.md#124-verdicts).
 
 ## Sections pooled
 
@@ -203,7 +246,7 @@ different, often skewed, distributions, and a percentile reads the same for all 
 
 ## In the Map
 
-The 22 statistics are also a [perspective](songs-as-points.md#perspective) item of the Map, *Song
+The 27 statistics are also a [perspective](songs-as-points.md#perspective) item of the Map, *Song
 statistics (current space)*: each standardised as the other items, a missing value replaced by the
 median so that a song without a clear key sits at the middle of the key statistics
 ([Missing values](songs-as-points.md#missing-values-standardising-and-capping)). On the scratch
@@ -212,10 +255,15 @@ of the [Axes layout](songs-as-points.md#axes-layout), in their units, and the pa
 Map** puts two of them there. The statistics of a space are computed once and kept for the last
 4 spaces (`AppState.song_stats`), shared by the panel and the Map.
 
-**Cost.** On the development PC, all 535 songs take 2.1 s: 1.9 s for the two key tracks, 0.2 s
-for everything else; reading the pitch classes adds 0.7 s for a space stored before they were.
-The panel computes in the background above 200 songs; the Map, the first time it needs a space's
-statistics, at once.
+**Cost.** The recurrence statistics dominate: about 20 ms of one core a song, so 161 songs take
+4.6 s on the reference processor. The rest is small: on the development PC, before M28, all 535
+songs took 2.1 s, 1.9 s of it for the two key tracks; reading the pitch classes adds 0.7 s for a
+space stored before they were. A space of at most **40** songs (`SONG_STATS_DIRECT`, about a
+second), with at most 100 song summaries still to compute, is done at once; a larger one in **one
+background job** (`AppState.song_stats_soon`) that the panel and the Map both wait for, the panel
+saying so, the Map leaving its *Song statistics* item out meanwhile and drawing it when they
+arrive. A job that fails or is cancelled is asked for again the next time either needs it. On the
+reference library the panel's job takes 5.3 s.
 
 ---
 

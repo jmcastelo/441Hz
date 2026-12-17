@@ -14,8 +14,11 @@ The measures of every song in a selection feed a **space**, a weighted principal
 analysis that gives every segment a few coordinates; it is the common ground of almost everything
 that follows: sound states, 3D layouts, similarity and alignment, the shadow voice, walks and the
 labelled structure of a song (which in turn gives song walks their form, the songs' form measures
-and sections of songs as points of their own). The measures also feed
-**song summaries**, one vector of statistics per song, from which the Map places whole songs.
+and sections of songs as points of their own), and the recurrence plot of a song's path, which says
+whether it comes back as loops or by staying in one sound. The measures also feed
+**song summaries**, one vector of statistics per song, from which the Map places whole songs; the
+summaries also carry each song's scaling exponents, how its loudness, brightness and eight other
+frame series fluctuate within a bar or two, computed from the frames at analysis time.
 
 Each box is explained on the pages of [How it works](index.md): the left half of the diagram in
 [Analysis](analysis.md), the space in [Spaces, axes and layouts](spaces.md), and each reader of the
@@ -36,6 +39,8 @@ flowchart TB
     measures -.->|"below −50 dB"| silence["Silence<br/>left out of fits and searches"]
     measures --> space["Space<br/>weighted PCA of chosen measures"]
     measures --> summaries["Song summaries"]
+    frames --> scaling["Scaling exponents<br/>DFA over 0.37–2 s"]
+    scaling --> summaries
     space --> coords(["Coordinates of every segment"])
     summaries --> map["Songs as points (Map)"]
     coords --> states["Sound states"]
@@ -47,6 +52,8 @@ flowchart TB
     structure --> walks
     structure --> form["Form measures,<br/>sections as points"]
     form --> map
+    coords --> recurrence["Recurrence plots<br/>repeats, stays"]
+    recurrence --> map
 ```
 
 ---

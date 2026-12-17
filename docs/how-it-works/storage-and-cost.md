@@ -46,8 +46,9 @@ show which tags are guesses; the files are never written to.
 
 The **features** (`features/store.py`) are kept as one compressed NumPy file (`.npz`) per song: the
 beats' times and durations, the song's duration, tempo and segmentation, the per-beat groups of
-features (`g_<group>`), and the song-wide values its per-frame analysis depends on (`frame_song`,
-see *Excerpts* in [Inside one song](inside-one-song.md)), which walks need to analyse their pieces.
+features (`g_<group>`), the song-wide values its per-frame analysis depends on (`frame_song`,
+see *Excerpts* in [Inside one song](inside-one-song.md)), which walks need to analyse their pieces,
+and the song's ten [scaling exponents](analysis.md#scaling-exponents) (`scaling`, in the metadata).
 Files are spread over sub-folders of a thousand songs each (`0000/`, `0001/`, …, by track id), so that
 no folder holds tens of thousands of files, and each is written to a temporary file first and then
 renamed, so a crash never leaves a half-written one.
@@ -55,7 +56,7 @@ renamed, so a crash never leaves a half-written one.
 **When the analysis has changed.** The files sit under a folder named after a hash of all the
 extraction parameters (`config.py`): the first 10 hexadecimal digits of the SHA-1 of the parameters
 written as JSON, which include a version number bumped whenever the extracted feature set changes
-(now 7, since the modulation spectrum was added). The parameters are also saved beside the files, as
+(now 8, since the scaling exponents were added; 7 brought the modulation spectrum). The parameters are also saved beside the files, as
 `config.json`. Changing any parameter therefore starts a separate cache instead of mixing
 incompatible features, and the old cache stays usable if the parameters are set back.
 
@@ -92,11 +93,12 @@ The **song summaries** of the [Map](songs-as-points.md) are kept in one file for
 modification time: a missing song, or one whose feature file has a different time (it was analysed
 again), is summarised again when the Map next needs it, which is cheap enough (about 4 ms of one core a song)
 that no separate step is needed. The file also keeps a signature of the summary rules: a version
-number (now 4, since the modulation spectrum joined), the silence threshold and the list of columns. A change of any of them recomputes
+number (now 5, since the ten scaling exponents joined as columns, 239 in all), the silence threshold
+and the list of columns. A change of any of them recomputes
 every summary.
 
 The [song statistics](song-statistics.md) are not stored: they are computed from a space's stored
-beats whenever the Statistics panel or the Map first needs them in a session, and kept in memory for
+beats and the song summaries whenever the Statistics panel or the Map first needs them in a session, and kept in memory for
 the last four spaces.
 
 ### Walks and the shadow
@@ -152,7 +154,8 @@ another machine:
   one core): a library of 10 000 songs, some 650 hours of music, is thus about 8 hours of one core,
   about 2½ hours on 4 cores and an hour on 8, once; afterwards only new or changed files are
   analysed. The feature files grew by 11 % with the modulation spectrum (84 to 93 MB for 161
-  songs). The per-frame analysis of Meters and Timelines takes about 0.8 s of one core per minute
+  songs). The ten scaling exponents add about 15 ms of one core a song (and a few numbers to each
+  file); at feature version 8 the 161 songs took 180 s with 7 workers, and refitting every space 93 s. The per-frame analysis of Meters and Timelines takes about 0.8 s of one core per minute
   of music.
 - **Fitting a space**: about 5 s of one core with k-means states (on the 88 513 beats). The
   standardisation and the PCA are fitted out of core, on a sample of non-silent segments from each
@@ -220,6 +223,15 @@ pieces with ffmpeg (about half a second in all).
 - **Song walks**: a song's labelled structure takes about 0.04 s of one core; a whole song walk (2–3
   minutes) about 0.2 s, or up to about 4 s with the outro's journey when it ends at a song's end.
 
+### Recurrence
+
+A song's [recurrence plot](inside-one-song.md#recurrence-plots) with its measures, repeat period and
+longest return takes about 0.13 s of one core for 1 500 audible beats and 1.35 s for 5 000 (the
+distances and the plot grow as the square of the beats: about 100 MB at 5 000, in float32); the
+windowed measures of the Timelines tracks take 0.11 s and 0.31 s more. The Song panel measures the
+focused song in 0.07–0.08 s on the reference library. Nothing is stored; a walk's reading is
+measured again in the background whenever the walk has grown by a chunk.
+
 ### Song summaries
 
 About 4 ms of one core a song (under a minute for 10 000 songs, once). A map of thousands of songs
@@ -228,10 +240,12 @@ then takes milliseconds, and the distance matrix of 1 500 songs, about 1.1 milli
 
 ### Song statistics
 
-On the development PC, the [song statistics](song-statistics.md) of 535 songs (302 212 beats) take
-2.1 s: 1.9 s for the two key tracks (each the evidence and a Viterbi pass over 12 places) and 0.2 s for
-the rest; 0.7 s more to read the pitch classes for a space stored before it kept them. Pooling the
-5 359 sections takes 0.01 s.
+The [song statistics](song-statistics.md) take about 20 ms of one core a song, most of it the three
+recurrence statistics: 4.6 s for the 161 songs of the reference library (5.3 s as the Statistics
+panel's background job). Without them, on the development PC, 535 songs (302 212 beats) took 2.1 s:
+1.9 s for the two key tracks (each the evidence and a Viterbi pass over 12 places) and 0.2 s for the
+rest; 0.7 s more to read the pitch classes for a space stored before it kept them. Above 40 songs the
+statistics are computed in a background job. Pooling the 5 359 sections takes 0.01 s.
 
 ### Song layouts
 

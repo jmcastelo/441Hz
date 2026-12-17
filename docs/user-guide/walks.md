@@ -147,6 +147,16 @@ Journeys, endings and the anchor use a map of how the space's songs join. It is 
 is needed, for each space and look back / ahead (about 7.5 s of one processor core for 160 songs,
 more for larger libraries; the status line says so), and kept until you quit.
 
+**Read as a song.** Once a walk or song walk has 64 audible beats, the status line ends with how it
+reads as a song: its **repeats**, **stays** and **repeat length**, measured as the
+[Statistics](statistics.md) panel measures songs, on the walk's beats in the order they play; and,
+when the space's song statistics have been computed (by the Statistics panel or the Map's *Song
+statistics*), where each falls among the space's songs: *Read as a song: repeats 0.12, more than in
+92 % of the songs; stays 0.14, less than in 60 %; repeats last 33.0 beats, longer than in 100 %.*
+Free walks tend to stay in a region more than most songs, with few repeats; a song walk's returns
+are exact copies of its parts, so its repeats last longer than in nearly any song. It is read again
+as the walk grows. See [How it works](../how-it-works/walks.md#walks-read-as-songs).
+
 **The strip** lists the pieces: where each starts in the walk, its song, where in the song, its
 beats (↔ when stretched) and its **junction** (how well it joins the piece before; lower is
 closer). The playing piece is in bold; **Now** names it. Double-click a piece to hear its song

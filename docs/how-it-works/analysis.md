@@ -21,7 +21,7 @@ A last section explains how **silent** beats are recognised and set aside.
 
 All the analysis parameters are fields of `FeatureConfig` in `config.py`. Every distinct set of
 parameters gets its own cache key (a hash of the fields), so features computed with different
-settings are never mixed. The field `version` (currently 7) is raised whenever the feature set
+settings are never mixed. The field `version` (currently 8) is raised whenever the feature set
 changes; old caches are then ignored and the library must be analysed again.
 
 ## Decoding
@@ -524,7 +524,8 @@ and of the percussive ones below, the four standard deviations (`rms_std`, `cent
 times and durations, the tempo, the grid used (beats or fixed), and the song-wide values the
 per-frame analysis depends on (`frame_song`: the tuning, the song's level of notes, the register
 and spread that beats without notes take, and the tops to which the meters scale pitch energy and
-notes), so that an excerpt can later be analysed frame by frame exactly as the whole song was.
+notes), so that an excerpt can later be analysed frame by frame exactly as the whole song was,
+and the song's ten [scaling exponents](#scaling-exponents) (`scaling`, since feature version 8).
 
 **Per frame.** The Meters and Timelines look at one song more closely. For them the song's audio is
 analysed again with the same code (`features/frames.py`), so every measure is also available per
@@ -700,6 +701,142 @@ bands at 6–48 Hz, where tremolo and roughness sit; the closest single feature,
 its variation, correlates at |r| 0.25–0.49. Song by song, the nearest other song is by the same
 artist for 54 % of songs with the modulation spectrum alone, 66 % with the other features and 70 %
 with both.
+
+### Scaling exponents
+
+**The problem.** The per-beat features say how loud or bright a song is and how much that varies;
+they do not say *how* it varies. Two songs with the same dynamic range may get there differently:
+one in smooth swells, the level drifting over several beats, the other choppily, jumping from
+moment to moment. Physics measures this difference by how a quantity's fluctuations grow with the
+time scale. Voss & Clarke (1975) found that the loudness and pitch of music fluctuate as
+**$`1/f`$ noise**, a power spectrum falling as the inverse of the frequency, between the
+predictability of a slow drift and the randomness of white noise; the timing of human rhythm
+(Hennig et al. 2011) and the rhythms of composed music (Levitin, Chordia & Menon 2012) do too. Each
+song now gets the **scaling exponent** of ten of its frame series.
+
+**What is done** (`features/fluctuation.py`, at analysis time; feature version 8).
+**Detrended fluctuation analysis** of order 1 (DFA; Peng et al. 1994; Kantelhardt et al. 2001)
+of a series $`x_1, \dots, x_N`$ at the analysis's 43 frames a second integrates it into its
+**profile**
+
+```math
+Y(k) = \sum_{i=1}^{k} (x_i - \bar x), \qquad k = 1, \dots, N,
+```
+
+cuts the profile into $`N_s = \lfloor N / s \rfloor`$ non-overlapping windows of $`s`$ frames from
+its start, fits a straight line $`y_\nu(k)`$ to each window $`\nu`$ by least squares, and measures
+what is left:
+
+```math
+F(s) = \sqrt{\frac{1}{N_s\, s} \sum_{\nu=0}^{N_s - 1} \sum_{k=1}^{s} \bigl(Y(\nu s + k) - y_\nu(k)\bigr)^2} .
+```
+
+Removing the line in each window removes slow trends, a crescendo say, that would otherwise
+dominate. When $`F(s) \propto s^{\alpha}`$, the exponent $`\alpha`$ is the slope of $`\log F(s)`$
+against $`\log s`$, fitted by least squares over the scales used. It says what kind of fluctuation
+the series has:
+
+| $`\alpha`$ | Fluctuation | Musically |
+|---|---|---|
+| 0.5 | white noise: each value independent of the last | a level that jumps at random from moment to moment |
+| below 0.5 | anti-persistent: a rise tends to be followed by a fall | spiky series, such as an onset envelope |
+| 1 | $`1/f`$ noise | Voss and Clarke's music |
+| 1.5 | a random walk (Brownian): each value the last plus a step | a level that wanders slowly, in swells |
+
+For a series whose power spectrum falls as $`f^{-\beta}`$, $`\alpha = (1 + \beta)/2`$ (for
+$`0 < \beta < 2`$), so white noise ($`\beta = 0`$), $`1/f`$ noise ($`\beta = 1`$) and a random walk
+($`\beta = 2`$) give 0.5, 1 and 1.5. On synthetic series of each kind the program's exponents are
+0.47–0.52, 0.96–1.01 and 1.45–1.52.
+
+**Why the short scales.** The exponent is fitted over **8 scales** spaced logarithmically from
+**16 frames (0.37 s) to 86 frames (2 s)**, 16, 20, 26, 33, 42, 53, 68 and 86 (`DFA_SCALES`): how
+the level moves within a bar or two. The second spike of M28
+([New ideas §12.3.6](../new-ideas/dynamical-systems.md#1236-checks-on-a-second-library); 535 songs
+on the development PC, DFA at 40 scales from 8 frames to a quarter of the song) found that
+$`\log F(s)`$ is not one straight line: two lines with a breakpoint fit a song with 40 % less error
+than one (median error 0.098 against 0.163), the breakpoint anywhere from 1.2 to 19 s, and within
+a song the slopes below 2 s and above 4 s are **unrelated** (ρ −0.01 for loudness and for
+brightness). A single exponent over all scales mixes two numbers. Which scales to keep was decided
+by **reliability**, the agreement (Spearman ρ) between the exponents of a song's two halves, and by
+how much of the variation the artist explains ($`\eta^2`$ on ranks):
+
+| Scales | Loudness: halves ρ | $`\eta^2`$ | Brightness: halves ρ | $`\eta^2`$ |
+|---|---|---|---|---|
+| 8 frames (0.19 s) to a quarter of the song | 0.61 | 0.30 | 0.66 | 0.30 |
+| **0.37–2 s** | **0.66** | **0.40** | **0.75** | **0.38** |
+| 0.37–4 s | 0.61 | 0.38 | 0.73 | 0.38 |
+| 0.37–8 s | 0.61 | 0.36 | 0.70 | 0.37 |
+| 4 s to a quarter | 0.29 | 0.20 | 0.31 | 0.18 |
+| 8 s to a quarter | 0.20 | 0.19 | 0.18 | 0.14 |
+
+The long scales alone are mostly noise: a song has few windows of them. Below 0.37 s the slope is
+steep (1.27 at 0.19 s, 1.18 at 0.26 s), since the 2 048-sample analysis window, four hops long,
+smooths neighbouring frames. A song needs at least four windows of the longest scale, 344 audible
+frames (8 s; `MIN_FRAMES`), and a series that does not vary has no exponent.
+
+**The ten series.** From the frames the analysis computes anyway, between the song's first and last
+frame at or above the silence level (−50 dB):
+
+- **loudness**: the frame RMS in dB, clipped at −50 dB, so that a rest is a floor rather than a
+  plunge to −100 dB;
+- **brightness**: $`\log_2`$ of the spectral centroid (at least 20 Hz);
+- **noisiness**: $`\log_{10}`$ of the spectral flatness;
+- **onset strength**;
+- the percussive part's **loudness** (clipped as the loudness), **share** and **onset strength**;
+- **register** and **pitch spread**: the mean and spread, in semitones, of the frame's notes
+  (without the faint ones, as the per-beat measures), held through frames without notes;
+- **chroma change**: one minus the cosine of consecutive frames' chroma, the chroma held through
+  frames without notes.
+
+A song without notes has no exponent for the last three. Rests barely matter: silent frames are
+0.2 % of a song's frames (median; 2.7 % at the 90th percentile), and clipping the loudness or
+dropping them changes the exponents' ranks little (ρ 0.99 and 0.96).
+
+**On the library.** The second spike's ten exponents (535 songs; most like: the closest of the song
+summaries' columns; the last column, their correlation with loudness's and brightness's
+exponents):
+
+| Series | 10th / median / 90th | $`\eta^2`$ | Halves ρ | Most like (song summaries) | ρ with loudness's, brightness's |
+|---|---|---|---|---|---|
+| loudness | 0.77 / 0.96 / 1.22 | 0.39 | 0.64 | percussive share, 0.65 | 1, 0.61 |
+| brightness | 0.75 / 0.94 / 1.16 | 0.38 | 0.75 | modulation spectrum, 0.66 | 0.61, 1 |
+| noisiness | 0.71 / 0.90 / 1.11 | 0.40 | 0.74 | onset variation, 0.71 | 0.65, **0.91** |
+| onset strength | 0.22 / 0.33 / 0.52 | 0.43 | 0.76 | percussive share, 0.62 | 0.67, 0.66 |
+| percussive loudness | 0.58 / 0.74 / 0.98 | 0.43 | 0.72 | percussive share, 0.63 | **0.86**, 0.66 |
+| percussive share | 0.49 / 0.66 / 0.86 | 0.48 | 0.85 | modulation spectrum, **0.74** | 0.71, 0.62 |
+| percussive onsets | 0.21 / 0.31 / 0.44 | 0.33 | 0.75 | onset variation, 0.58 | 0.59, 0.59 |
+| register | 1.04 / 1.16 / 1.30 | 0.36 | 0.64 | timbre spread, 0.51 | 0.52, 0.52 |
+| pitch spread | 0.99 / 1.09 / 1.18 | 0.22 | 0.50 | percussive share, 0.47 | 0.43, 0.40 |
+| chroma change | 0.48 / 0.57 / 0.67 | 0.31 | 0.66 | harmonic change, 0.49 | 0.22, 0.14 |
+
+Loudness and brightness are close to $`1/f`$, as Voss and Clarke found, and their exponents are new
+information: their closest existing columns correlate at 0.65–0.66. They are highest for smooth
+swells (Purcell's *Thou knowest, Lord* and Kala Ramnath's alaps, 1.48–1.58) and lowest for choppy,
+punchy songs (Pixies' *Vamos* and *Dead*, Goldfrapp's *Ride A White Horse* and *Number 1*,
+0.59–0.65). The level and texture series are one family (noisiness repeats brightness at 0.91, the
+percussive loudness the loudness at 0.86), measuring how choppy or smooth the sound is within a bar
+or two. Onset strength is anti-persistent (median 0.33): an onset envelope is spiky, a peak followed
+by a drop; its exponent is high for music without attacks (the alaps, 0.88–0.92) and low for the
+steadiest beats (Summoning's *Orthanc* 0.10). Only chroma change is a different axis (at most 0.27
+with the others), but its extremes do not read as anything yet. So only loudness's and brightness's
+exponents become [song statistics](song-statistics.md#sound-and-harmony), *Loudness smoothness* and
+*Brightness smoothness*; all ten are stored and summarised, so that a later choice among them needs
+no second analysis.
+
+On the reference library (161 songs, feature version 8) loudness's exponent is 0.84 / 1.09 / 1.28
+and brightness's 0.81 / 1.03 / 1.22 (10th / median / 90th), the artist explaining 51 % and 54 % of
+their variation, the two correlating at ρ 0.68; onset strength's is 0.27 / 0.40 / 0.59 and chroma
+change's 0.49 / 0.58 / 0.68. The lowest loudness exponents are The Who's *Silas Stingy* and Wes
+Montgomery's *The Trick Bag* (0.68–0.69), the highest Purcell's two settings of *Thou knowest, Lord*
+(1.48–1.51), as on the larger library.
+
+**Stored.** The exponents are stored per song in the feature file's metadata
+(`TrackFeatures.scaling`, a dictionary from the series' names, `SCALING_SERIES`, to their
+exponents, a missing one absent), and the [song summaries](songs-as-points.md#summaries) carry them
+as ten columns. The ten take about 15 ms of one core a song. They are computed from the audio rather
+than from the stored per-beat values: per beat, a song has only about 1.5 decades of scale, and the
+first spike's per-beat exponents agreed with the per-frame ones at only ρ 0.64 (loudness) and 0.81
+(brightness).
 
 ### Running the analysis
 

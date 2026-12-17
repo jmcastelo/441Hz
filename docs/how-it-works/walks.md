@@ -691,6 +691,70 @@ On the library ("all" space, groove 25 %, palette 100 %), a song walk is planned
 core without an ending, and up to about 4 s with the outro's journey to one, and the flexible form gives forms like
 *A B C C B C C B*, with returns about 1.15 times the walk's own jumps.
 
+## Walks read as songs
+
+`analysis/recurrence.py`, `analysis/song_stats.py: song_likeness`; shown in the Walks panel's status
+line.
+
+Is a walk dynamically like a song? A walk's beats in the order played are a trajectory in the space
+like a song's, so the [recurrence plot](inside-one-song.md#recurrence-plots) measures it the same way:
+its audible beats, a threshold of its own at a 5 % recurrence rate, the Theiler window of 4 beats,
+lines from 4 beats. Its *Repeats* (REP), *Stays* (LAM) and *Repeat length* ($`L`$) are then placed
+among the same [statistics](song-statistics.md#recurrence) of the space's songs. With
+$`x_1, \dots, x_N`$ the songs' values and $`v`$ the walk's, the **mid-rank percentile**
+
+```math
+P = \frac{100}{N} \Bigl( \bigl|\{i : x_i < v\}\bigr| + \tfrac{1}{2} \bigl|\{i : x_i = v\}\bigr| \Bigr)
+```
+
+is said as "more than in $`P`$ % of the songs" at or above the middle and "less than in
+$`100 - P`$ %" below it ("longer" and "shorter" for the length); a walk without any diagonal line has
+"no repeats yet" in place of a length. The whole reading, for walks and song walks alike, follows
+the status line: "Read as a song: repeats 0.12, more than in 92 % of the songs; stays 0.14, less
+than in 60 %; repeats last 33.0 beats, longer than in 100 %." It is computed in a worker thread of
+the panel's own once the walk has 64 audible beats (up to 5 000), again whenever the walk has grown
+by a chunk (the last reading of the same walk shown meanwhile). The percentiles appear only when the
+walk's space has its song statistics computed already (by the Statistics panel or the Map); the
+Walks panel does not compute them for this.
+
+**What the spikes found.** The two spikes of M28 measured walks against songs
+([New ideas §12.3.2](../new-ideas/dynamical-systems.md#1232-walks-against-songs) and
+[§12.3.6](../new-ideas/dynamical-systems.md#1236-checks-on-a-second-library)), with the percentile
+among the songs in brackets. On the reference library (twelve starts, *all*; medians; songs measured
+also on random 200-beat stretches of themselves, which gave the same values, so the differences are
+not a matter of length):
+
+| | Beats | DET | LAM | $`L`$ |
+|---|---|---|---|---|
+| Songs (median) | 464 | 0.13 | 0.19 | 5.4 |
+| Drift walk | 386 | 0.23 (81st) | 0.41 (90th) | 5.3 |
+| DJ walk | 403 | 0.22 (79th) | 0.39 (89th) | 5.7 |
+| Song walk, Verse–chorus | 179 | 0.41 (98th) | 0.41 (90th) | 7.4 (93rd) |
+| the same, DJ | 182 | 0.27 (89th) | 0.26 | 9.3 (98th) |
+| Song walk, Flexible | 232 | 0.34 (96th) | 0.39 (89th) | 8.8 (98th) |
+| the same, DJ | 233 | 0.29 (91st) | 0.27 | 8.6 (98th) |
+
+and on a scratch library of 30 songs (six starts each), with REP:
+
+| | Beats | DET | LAM | REP | $`L`$ |
+|---|---|---|---|---|---|
+| Songs (median) | | 0.13 | 0.12 | 0.03 | 5.5 |
+| Drift walk | 363 | 0.15 (60th) | 0.32 (83rd) | 0.01 (23rd) | 4.9 (17th) |
+| DJ walk | 385 | 0.17 (70th) | 0.32 (83rd) | 0.01 (23rd) | 5.3 (43rd) |
+| Song walk, Verse–chorus | 180 | 0.31 (93rd) | 0.40 (97th) | 0.08 (87th) | 9.7 (97th) |
+| Song walk, Flexible | 230 | 0.31 (93rd) | 0.40 (97th) | 0.07 (80th) | 13.2 (100th) |
+
+**Free walks linger without looping**: more laminar than most songs (they jump to sounds like the
+one they leave, so they stay in a region) but with almost no loops. **Song walks' returns are
+copies**: a part's return replays its first time exactly, so its diagonals are long, clean and one
+beat wide, which no real song's are (real repeats are approximate), and their repeats last longer
+than in nearly every song. This is a measurable form of what [New ideas §11](../new-ideas/key-plans.md)
+heard: copied returns are recognisable as copies. On the reference library at version 8 (*The One*
+as the start, statistics computed), a Drift walk at 0:31 has no repeats yet and stays 0.20 (the 53rd
+percentile); a Verse–chorus song walk of 1:30 repeats 0.12 (the 92nd) and its repeats last 33 beats,
+longer than in every song. Using these readings as targets for song walks' returns is left for
+later, with §11.
+
 ---
 
 ← [The shadow voice](shadow-voice.md) · [Contents](index.md) · [Storage, caching and cost](storage-and-cost.md) →

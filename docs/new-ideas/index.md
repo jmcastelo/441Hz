@@ -21,7 +21,7 @@ Feature vectors across the library are standardized ($`\mu=0, \sigma=1`$) and bl
 
 ## Status and Priorities
 
-Each proposal below was checked against the code as of 2026-12-14, and the table kept up to date as milestones were built (M17–M26; §11 was spiked after M26 and parked; §12 was spiked after M27 and planned as M28). Each section ends with an **Assessment** note, and the ideas that were tried with a **Spike** on the user's library; in short:
+Each proposal below was checked against the code as of 2026-12-14, and the table kept up to date as milestones were built (M17–M26; §11 was spiked after M26 and parked; §12 was spiked after M27 and partly built as M28). Each section ends with an **Assessment** note, and the ideas that were tried with a **Spike** on the user's library; in short:
 
 | § | Proposal | Verdict | Why |
 |---|---|---|---|
@@ -47,7 +47,7 @@ Each proposal below was checked against the code as of 2026-12-14, and the table
 | 10.2 | Transition layout (which states follow which) | **No** (tested) | Spike: transitions mostly go to states that sound alike (ρ 0.66–0.78), the graph is dense and has no 3D shape; the state links already draw it |
 | 10.2 | One-hot states | No | Already the State map of the 3D view |
 | 11 | Key plans and returns in song walks | **Parked** (spiked after M26) | Spike: key targets per part work (100 % on plan, junctions 8 % worse; judged at a section's scale with long pieces), returns can be copies, shadows or walked anew; but by ear neither short pieces (a collage, parts not recognisable) nor long ones (each source song's own variation) settled it |
-| 12 | Songs as dynamical systems (recurrence plots, RQA, return maps, entropy, DFA) | **Planned** (M28; spiked) | Spike: LAM and REP (DET without held blocks; checked on a second library) tell loops from held sounds (what *repetition* lumps together), loudness and brightness are about 1/f, and their short-scale exponent (0.37–2 s) tells artists apart, song walks' copied returns make their repeats longer than in nearly every song; the recurrence rate by lag shows the bar and gives each song a repeat period, and the longest return (not a vamp) a passage to play; every measure works in any space; return maps of beat lengths, permutation entropy and dimension estimates say nothing new or are unreliable |
+| 12 | Songs as dynamical systems (recurrence plots, RQA, return maps, entropy, DFA) | **Built in part** (M28; spiked) | Spike: LAM and REP (DET without held blocks; checked on a second library) tell loops from held sounds (what *repetition* lumps together), loudness and brightness are about 1/f, and their short-scale exponent (0.37–2 s) tells artists apart, song walks' copied returns make their repeats longer than in nearly every song; the recurrence rate by lag shows the bar and gives each song a repeat period, and the longest return (not a vamp) a passage to play; every measure works in any space; return maps of beat lengths, permutation entropy and dimension estimates say nothing new or are unreliable |
 
 ## Contents
 

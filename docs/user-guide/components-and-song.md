@@ -22,6 +22,13 @@ seen from inside.
 - **Self-similarity matrix** (left): both axes are time; a bright point at (x, y) means the
   moments x and y sound alike. Repeated sections show as bright squares and diagonal stripes
   parallel to the main diagonal.
+- **Recurrence** (the choice above the matrix, in place of *Self-similarity*; remembered): the
+  song's recurrence plot in the current space, a dot wherever two moments at least 4 beats apart
+  are among the closest 5 % of the song's pairs, in the colour of the part (A, B, C…) of the moment
+  on the horizontal axis (white outside any part). A **loop** draws short diagonal lines, one beside
+  the other; a sound that **stays** (a held chord, a drone) draws filled blocks and stripes; a part
+  that returns draws a long diagonal in its colour. The song's **longest return** is outlined by a
+  dashed white line. A song needs 64 to 5 000 audible beats.
 - **State strip**: the sound state of every moment, in the state colours.
 - **Form**: the song's parts that come back, as lettered bands (A B A B C B), in the current space:
   the same letter where the song sounds alike, each letter in its own colour (A blue, B orange, C
@@ -35,6 +42,14 @@ seen from inside.
   to 1; a sound that stays counts too, so ambient pieces score high), **sounds used** (how many
   sound states it uses: 1 for a song in one state; most songs 4–20) and **parts a minute** (how
   often it changes section). See [How it works](../how-it-works/inside-one-song.md#form-measures).
+- **The second line** reads the recurrence plot: **repeats** (passages that come back as passages,
+  such as loops and riffs, not counting held sounds; most songs 0.02–0.15), **stays** (staying in
+  one sound; most songs 0.02–0.4) and **repeat length** (how long a repeat runs, in beats; a rough
+  figure), as in the [Statistics](statistics.md) panel; the song's **repeat period** (*repeats every
+  16 beats*: the lag at which it comes back most, often 8, 16 or 32 beats) and its **longest
+  return** (*longest return: 31 beats at 1:23 come back at 1:38*): click either time to play from
+  there and hear the passage and its return. Repetition, above, counts repeats and stays alike; these
+  tell them apart. See [How it works](../how-it-works/inside-one-song.md#recurrence-plots).
 - **Novelty**: how much the sound changes around each moment. Its peaks, marked by dashed orange
   lines across all strips, are the boundaries between sections. **Section scale** (default 10 s)
   sets how long a passage must be to count as a section (2 to 60 s): smaller finds more, shorter

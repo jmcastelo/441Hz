@@ -2,10 +2,13 @@
 
 # 12. Songs as dynamical systems
 
-> **Status: spiked on 2026-12-16; partly planned as
-> [M28](../gui-plan/m28.md)** (recurrence plots and their measures, the scaling exponents of
-> loudness and brightness, the song-likeness of walks). The rest of the tools below were judged in
-> the same spike and are kept here, with their numbers, for later.
+> **Status: spiked on 2026-12-16; partly built as
+> [M28](../gui-plan/m28.md)** (recurrence plots and their measures, the repeat period and the longest
+> return, the short-scale scaling exponents of ten frame series, *Repeats*, *Stays*, *Repeat length*
+> and the loudness and brightness smoothness as song statistics, the song-likeness of walks; see
+> [How it works: Recurrence plots](../how-it-works/inside-one-song.md#recurrence-plots) and
+> [Scaling exponents](../how-it-works/analysis.md#scaling-exponents)). The rest of the tools below
+> were judged in the same spikes and are kept here, with their numbers, for later (12.4).
 
 ## 12.1 The Idea
 

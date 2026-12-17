@@ -57,6 +57,7 @@ The summary holds, for each aspect of the sound:
 | Bass | the share of the notes below C3 (how much bass), and how the bass shares out among the 12 pitch classes | 1 + 12 |
 | Modulation | the mean of each of its 30 values (the log power of the depth, per band and rate; shown as the rms depth it amounts to) | 30 |
 | Tempo, duration | BPM, and seconds | 1 + 1 |
+| Scaling | the short-scale [scaling exponents](analysis.md#scaling-exponents) of ten frame series, computed at analysis time (not a perspective item; two are [song statistics](song-statistics.md#sound-and-harmony)) | 10 |
 
 That is **229** numbers a song, about 4 ms of one processor core to compute; they are computed when first needed and kept
 (see [Storage](storage-and-cost.md#storage-and-caching)), and recomputed when a song's features

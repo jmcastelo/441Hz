@@ -2,22 +2,24 @@
 
 # Statistics
 
-The **Statistics** panel puts a selection of songs in numbers: each song's home key and 22
-statistics of its key, sections, tempo, sound and harmony, in a table you can sort, with views of
+The **Statistics** panel puts a selection of songs in numbers: each song's home key and 27
+statistics of its key, sections, recurrence, tempo, sound and harmony, in a table you can sort, with views of
 how they spread, how artists or albums differ, which keys the songs are in, how their sections
 behave and what sets the selection apart from the rest. Open it with *View → Panels → Statistics*;
 it is pinned to the bottom edge in every layout but *Everything* (Ctrl+6), where it is docked below.
 [How it works](../how-it-works/song-statistics.md) defines every statistic.
 
-The statistics of a space are computed the first time the panel shows it (about 2 s for 500 songs,
-in the background above 200 songs) and kept, for the last four spaces. The panel computes nothing
+The statistics of a space are computed the first time the panel shows it (about 20 ms of one
+processor core a song, so about 5 s for 160 songs; in the background above 40 songs, "Computing the
+statistics of … songs…" showing meanwhile) and kept, for the last four spaces; the Map shares them. The panel computes nothing
 while it is hidden.
 
 ## Choosing the songs
 
 - **Space**: the toolbar's (followed as it changes) or another space of the selection. The
-  sections, form measures and sound states come from it; keys, tempo and sound are the same in any
-  space.
+  sections, form measures, recurrence statistics and sound states come from it; keys, tempo and sound
+  are the same in any space. In *harmony*, *Repeats* finds chord loops and *Stays* held harmony; in
+  *percussion*, *Repeats* finds groove loops.
 - **Songs**: all songs of the space, the checked ones, an artist or an album (type to search).
 - **Compare with**: *All music* (all the space's songs) or *Nothing*. The views draw the
   comparison behind the songs, except when the songs are all of the space (there is nothing to
@@ -26,8 +28,13 @@ while it is hidden.
 ## The table
 
 One row per song: **Artist**, **Title**, **Home key** (*G / Em*: a major key with its relative
-minor; hover it for the full name) and the 22 statistics, grouped as *Key*, *Sections*, *Tempo*,
-*Sound*, *Harmony* and *Duration*. Hover a column header for what it measures. Click a header to
+minor; hover it for the full name) and the 27 statistics, grouped as *Key*, *Sections*,
+*Recurrence* (**Repeats**: passages that come back as passages, such as loops and riffs; **Stays**:
+staying in one sound, such as held chords and drones; **Repeat length**: how long a repeat runs, in
+beats), *Tempo*, *Sound* (with **Loudness smoothness** and **Brightness smoothness**: how the level
+moves within a bar or two, about 0.6 for choppy, punchy songs, 1 for most, 1.5 for smooth swells),
+*Harmony* and *Song*. *Repetition* counts repeats and stays alike; *Repeats* and *Stays* tell them
+apart. Songs with fewer than 64 audible beats have no recurrence statistics. Hover a column header for what it measures. Click a header to
 sort (songs without a value go last) and to show that statistic in the view. The status line says
 how many songs there are and how many have no clear key (their key statistics show "–").
 

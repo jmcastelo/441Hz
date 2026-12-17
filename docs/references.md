@@ -227,6 +227,40 @@ How it works: [Segments](how-it-works/analysis.md#segments), [Inside one song](h
   17(4). Why the eigenvectors of a graph's Laplacian separate its groups; the clearest
   introduction.
 
+**Recurrence plots and scaling exponents** (How it works: [Recurrence plots](how-it-works/inside-one-song.md#recurrence-plots),
+`analysis/recurrence.py`; [Scaling exponents](how-it-works/analysis.md#scaling-exponents),
+`features/fluctuation.py`): whether a song comes back as loops or by staying in one sound, and how
+its loudness and brightness fluctuate within a bar or two. The spikes behind them are in
+[new ideas §12](new-ideas/dynamical-systems.md).
+
+- **Eckmann, J.-P., Kamphorst, S. O., & Ruelle, D. (1987).** Recurrence plots of dynamical
+  systems. *Europhysics Letters*, 4(9). The recurrence plot of the Song panel.
+- **Zbilut, J. P., & Webber, C. L. (1992).** Embeddings and delays as derived from quantification
+  of recurrence plots. *Physics Letters A*, 171(3–4). Recurrence quantification analysis.
+- **Webber, C. L., & Zbilut, J. P. (1994).** Dynamical assessment of physiological systems and
+  states using recurrence plot strategies. *Journal of Applied Physiology*, 76(2). Determinism and
+  the lengths of diagonal lines.
+- **Marwan, N., Romano, M. C., Thiel, M., & Kurths, J. (2007).** Recurrence plots for the analysis
+  of complex systems. *Physics Reports*, 438(5–6). The review: the threshold, the Theiler window,
+  DET, $`L`$, LAM, the recurrence rate by lag, windowed measures; REP, *Repeats*, is a variant of
+  DET without the lines of held sounds.
+- **Theiler, J. (1986).** Spurious dimension from correlation algorithms applied to limited
+  time-series data. *Physical Review A*, 34(3). The window that leaves out pairs of moments too
+  close in time.
+- **Peng, C.-K., Buldyrev, S. V., Havlin, S., Simons, M., Stanley, H. E., & Goldberger, A. L.
+  (1994).** Mosaic organization of DNA nucleotides. *Physical Review E*, 49(2). Detrended
+  fluctuation analysis, which gives the scaling exponents.
+- **Kantelhardt, J. W., Koscielny-Bunde, E., Rego, H. H. A., Havlin, S., & Bunde, A. (2001).**
+  Detecting long-range correlations with detrended fluctuation analysis. *Physica A*, 295(3–4).
+  DFA's orders and what its exponents mean.
+- **Voss, R. F., & Clarke, J. (1975).** '1/f noise' in music and speech. *Nature*, 258. The
+  loudness and pitch of music fluctuate as $`1/f`$.
+- **Hennig, H., Fleischmann, R., Fredebohm, A., Hagmayer, Y., Nagler, J., Witt, A., Theis, F. J., &
+  Geisel, T. (2011).** The nature and perception of fluctuations in human musical rhythms. *PLoS
+  ONE*, 6(10). The timing of human playing fluctuates as $`1/f`$, and listeners prefer it.
+- **Levitin, D. J., Chordia, P., & Menon, V. (2012).** Musical rhythm spectra from Bach to Joplin
+  obey a 1/f power law. *Proceedings of the National Academy of Sciences*, 109(10).
+
 ## 7. Comparing and aligning songs
 
 How it works: [Across songs](how-it-works/across-songs.md#across-songs).

@@ -30,6 +30,9 @@ groove as an image, a row per eighth of the beat; the percussive timbre; loudnes
 activity), *Modulation* (the modulation spectrum as an image: six bands from the bass at the bottom
 to the treble at the top, each a stack of five rates, 1.5–3 Hz at its bottom to 24–48 Hz at its
 top; hover names the band and the rate; and its depth and rate as curves), *Current space*
+(its components, novelty, speed, and **Repeats** and **Stays**: how much the song loops and how much
+it stays in one sound over the 64 beats around each moment, on a fixed 0–1 scale, per beat only;
+see [How it works](../how-it-works/inside-one-song.md#along-the-song))
 and one per space; drag tracks in the list to reorder them; **Remove** or Delete takes one
 away. **Preset** puts in a ready arrangement (*Song*: spectrogram, states, form, novelty; *Dynamics*;
 *Variation*; *Pitch*: pitch energy, notes, bass, register; *Harmony*; *Timbre*; *Modulation*:
@@ -55,8 +58,8 @@ planned (an endless walk's timeline grows as it plays). It has its own track lis
 *One song*'s:
 
 - every song track: each piece's stretch of its song, laid end to end (a stretched piece squeezed
-  to the time it plays); **novelty** and **speed** are computed on the walk itself, so they show
-  how much the sound moves at each jump; **form** shows where in its song's form each piece comes
+  to the time it plays); **novelty**, **speed**, **Repeats** and **Stays** are computed on the walk itself, so they show
+  how much the sound moves at each jump and whether the walk loops or lingers; **form** shows where in its song's form each piece comes
   from;
 - tracks only a walk has (the *Walk* group of **Add track**): **Songs** (a band per piece in its
   song's colour), **Parts** (a song walk's parts: *B2* is part B's second time; a letter's colour as in

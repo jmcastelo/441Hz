@@ -7,9 +7,10 @@ the space. That path holds the song's **form**: a verse that returns sounds like
 like itself, and a change of section is a change of sound. This page describes how 441Hz reads that
 form from the coordinates alone, without any knowledge of the lyrics or the score: first by comparing
 every moment of a song with every other (the *self-similarity matrix*), then by finding where the
-sound changes (*novelty* and *sections*), and finally by deciding which parts are the same section
-coming back (*labelled structure*). The second half of the page describes the views that follow a
-song in time: the per-frame analysis behind them, the Timelines of one or several songs and of a
+sound changes (*novelty* and *sections*), by deciding which parts are the same section coming back
+(*labelled structure*), and finally by measuring how much of the song comes back (*form measures*)
+and whether it does so as loops or by staying in one sound (*recurrence plots*). The second half of
+the page describes the views that follow a song in time: the per-frame analysis behind them, the Timelines of one or several songs and of a
 walk, and the Meters.
 
 The methods are those of music structure analysis, surveyed by Paulus, Müller & Klapuri (2010) and
@@ -321,7 +322,8 @@ and each stretch's closest other stretch $`\delta^*(a) = \min_{|a-b| \ge W} \del
 the share of stretches that come back, nearer than half the song's own typical distance. 0: nothing
 returns; 1: everything does. A song too short for two stretches 16 beats apart has none (a song
 over 3 000 beats is sampled at about 1 500 stretches). Since it is relative to the song's own
-spread, a sound that **stays**, or drifts slowly, for longer than a stretch counts as coming back:
+spread, a sound that **stays**, or drifts slowly, for longer than a stretch counts as coming back
+(the [recurrence plots](#recurrence-plots) below tell the two apart):
 a steady drift scores 1, random walks 0.4–0.9, and Aindulmedir's ambient pieces, the most
 repetitive songs of the library, 0.91–0.99. Median **0.27** (10th percentile 0, 90th 0.75); by
 artist, Carl Orff 0.58, Goldfrapp 0.57, Björk 0.48, The Lemon Twigs 0.45, The Who 0.44, Nils Frahm
@@ -351,6 +353,247 @@ the song's sound (the mean and spread of its beats on the 16 components, the med
 range of each scalar measure, and its length) predicts them with $`R^2`$ of −0.20 (repetition),
 0.26 (sounds used) and −0.47 (parts a minute): they describe how a song is built, not how it
 sounds. They depend on the space, so they are stored with it, not with the song summaries.
+
+## Recurrence plots
+
+`analysis/recurrence.py`; per song (or walk) in a space, computed when needed and not stored; shown
+in the Song panel (its *Recurrence* view and line), as the Timelines tracks *Repeats* and *Stays*, as
+three [song statistics](song-statistics.md#recurrence), and on a walk's beats in the Walks panel
+([Walks read as songs](walks.md#walks-read-as-songs)).
+
+The self-similarity matrix shows how alike every two beats are, in shades; *repetition* counts the
+stretches that come back. Neither tells a **loop** from a sound that **stays**: a held chord is
+alike to itself for as long as it lasts, so it lights a square of the matrix and counts as coming
+back, as a riff played four times does. The theory of dynamical systems has a standard way to tell
+the two apart. A song in a space is a **trajectory**, one point a beat; its **recurrence plot**
+(Eckmann, Kamphorst & Ruelle 1987) marks the moments at which it comes back near where it was, and
+**recurrence quantification analysis** (RQA; Zbilut & Webber 1992; Webber & Zbilut 1994; reviewed
+by Marwan, Romano, Thiel & Kurths 2007) reads the plot's texture: a loop draws diagonal lines in it,
+a held sound vertical ones. The choices below were made in two spikes, on the reference library
+(161 songs) and on the development PC's (535 songs), and are argued in
+[New ideas §12](../new-ideas/dynamical-systems.md).
+
+### The plot
+
+For a song's audible beats $`\mathbf{x}_1, \dots, \mathbf{x}_n`$ in order (silent beats left out),
+with $`d_{ij} = \lVert \mathbf{x}_i - \mathbf{x}_j \rVert`$ the Euclidean distance on the space's
+full coordinates, a threshold $`\varepsilon`$ and a **Theiler window** $`w`$,
+
+```math
+R_{ij} = [\, d_{ij} \le \varepsilon \,]\,[\, |i - j| \ge w \,] ,
+```
+
+with $`[\cdot]`$ 1 when the condition holds and 0 otherwise. $`R`$ is symmetric. Pairs closer in
+time than $`w = 4`$ beats (`THEILER`) are never recurrent: a sound that simply continues is near
+itself trivially, which says nothing about returning (Theiler 1986 introduced the window for the
+same reason in dimension estimates).
+
+**The threshold is chosen per song**, as the 5 % quantile (`RATE`) of $`d_{ij}`$ over the pairs
+with $`|i - j| \ge w`$, so that 5 % of those pairs recur: the **recurrence rate**
+
+```math
+\mathrm{RR} = \frac{\sum_{i,j} R_{ij}}{|\{(i, j) : |i - j| \ge w\}|} = 0.05
+```
+
+is the same in every song, every plot has the same density, and the measures below read how the
+recurrences are *arranged*, not how spread out the song is. A threshold fixed for the whole library
+(the median of the songs' own, 1.23 in *all*) was tried too: its measures correlate with the per-song
+ones at ρ 0.78–0.80 but depend on how varied a song's sound is, so the per-song threshold is used.
+Because it adapts to each space's scale, the same parameters serve every space.
+
+This plot is not the [recurrence matrix](#the-recurrence-matrix) of the labelled structure. That
+one links each beat to its mutual nearest neighbours, with affinities, as the graph that spectral
+clustering cuts into parts; this one is a plain threshold at a fixed rate, whose lines are counted.
+
+A song is measured when it has at least **64** audible beats (`MIN_BEATS`; fewer give too few lines
+to count) and at most **5 000** (`MAX_BEATS`). The whole matrix is kept, not a coarser one of pooled
+beats, so that lengths stay in beats; its distances are float32, about 100 MB for 5 000 beats. The
+longest of the development PC's 535 songs has 3 934 audible beats.
+
+### Lines: repeats and stays
+
+A **diagonal line** of length $`l`$ is a maximal run $`R_{i+m,\, j+m} = 1`$ for
+$`m = 0, \dots, l - 1`$, with $`j > i`$ (the upper triangle; the lower one mirrors it): a passage of
+$`l`$ beats that sounds again, beat by beat, $`j - i`$ beats later. A **vertical line** of length
+$`v`$ is a maximal run $`R_{i+m,\, j} = 1`$, $`m = 0, \dots, v - 1`$: $`v`$ consecutive beats all
+near one beat $`j`$, a stretch that stays in a sound heard elsewhere. Lines count from
+$`l_{\min} = v_{\min} = 4`$ beats (`LMIN`, a bar of 4/4). With $`P(l)`$ the number of diagonal
+lines of length $`l`$ in the upper triangle and $`P(v)`$ the number of vertical lines of length
+$`v`$ in the whole matrix, the classical measures are
+
+```math
+\mathrm{DET} = \frac{\sum_{l \ge 4} l\, P(l)}{\tfrac12 \sum_{i,j} R_{ij}}, \qquad
+L = \frac{\sum_{l \ge 4} l\, P(l)}{\sum_{l \ge 4} P(l)}, \qquad
+\mathrm{LAM} = \frac{\sum_{v \ge 4} v\, P(v)}{\sum_{i,j} R_{ij}} :
+```
+
+the **determinism**, the share of the recurrences that lie on diagonal lines; the **mean diagonal
+length**, how long a repeat stays a repeat before the two passages part; and the **laminarity**, the
+share on vertical lines. A loop draws short parallel diagonals, one at each multiple of its period
+(high DET, low LAM); music that never comes back draws scattered points (both low). A held sound
+draws a **filled block**: its columns are vertical lines, but its diagonals are lines too, so DET
+counts held sounds as determinism, and DET rises with LAM.
+
+**REP.** A measure of loops alone keeps the recurrences on diagonal lines that are not also on a
+vertical or a horizontal line. With $`\mathcal{D}`$ the recurrent points of the upper triangle on
+diagonal lines of at least 4 beats, and $`\mathcal{V}`$ those on vertical lines of at least 4 or on
+horizontal ones (the vertical lines of $`R^\top`$),
+
+```math
+\mathrm{REP} = \frac{|\mathcal{D} \setminus \mathcal{V}|}{\tfrac12 \sum_{i,j} R_{ij}} ,
+```
+
+the share of the recurrences on diagonals outside blocks. On synthetic series
+([New ideas §12.3.6](../new-ideas/dynamical-systems.md#1236-checks-on-a-second-library)):
+
+| Series | DET | LAM | REP |
+|---|---|---|---|
+| a loop (16 states repeated, with noise) | 0.85 | 0.00 | 0.85 |
+| five held sounds, per-song 5 % | 0.06 | 0.17 | 0.04 |
+| five held sounds, a fixed $`\varepsilon`$ | 0.98 | 0.97 | 0.00 |
+| a random walk (a slow drift) | 0.90 | 0.94 | 0.00 |
+| noise | 0.00 | 0.01 | 0.00 |
+
+DET calls held sounds and a drift deterministic; REP gives them nothing. On the development PC's
+library DET and LAM correlate at ρ +0.45 while REP runs against LAM (−0.51), and the artist explains
+more of REP than of DET ($`\eta^2`$ 0.47 against 0.39, as defined in
+[Song statistics](song-statistics.md#which-statistics-say-what)). Songs whose DET is high but whose
+REP is near 0 are held sounds: Orff's *Carmina Burana* 14 (DET 0.62, LAM 0.68, REP 0.03), Miles
+Davis's *Yellow*, Holst's *Neptune*. So the program uses **REP** as *Repeats*, **LAM** as *Stays*
+and **$`L`$** as *Repeat length*; DET is computed for the tests and these docs only.
+
+**How REP and LAM split repetition.** The form measure *repetition* counts a stretch that comes back
+and a stretch that stays alike. On ranks it follows REP and LAM with weights of the **same sign**:
+0.85 and 0.51 ($`R^2`$ 0.55) on the development PC's library, 0.69 and 0.39 ($`R^2`$ 0.53) on the
+reference library. Where repetition lumps loops and stays together, REP and LAM tell them apart.
+$`L`$ is the mean over every diagonal line, as classically defined: it is independent of LAM
+(ρ 0.01), whereas the mean over REP's lines alone is not (−0.21). It is the least reliable of the
+three (the two halves of a song agree on it at ρ 0.31–0.43, depending on the space; REP's at 0.70
+in *all*), being a mean over a song's few long lines, but it shows a song walk's copied returns
+best ([Walks read as songs](walks.md#walks-read-as-songs)).
+
+**Computing the lines.** The run lengths come from one vectorised pass, with no loop over lines: the
+matrix is padded with a gap after every column, flattened, and the starts and ends of its runs found
+from the differences of consecutive cells, each cell then given its run's length. Vertical lines run
+along the columns of $`R`$; diagonal lines along the columns of the upper triangle **sheared** by a
+strided view, $`S_{ik} = R_{i,\, i+k}`$, whose column $`k`$ is the diagonal at lag $`k`$.
+
+### The repeat period
+
+The **recurrence rate by lag** is the share of the pairs of beats $`\tau`$ apart that recur,
+
+```math
+\mathrm{RR}(\tau) = \frac{1}{n - \tau} \sum_{i=1}^{n-\tau} R_{i,\, i+\tau} ,
+```
+
+an autocorrelation of the trajectory read through its recurrence plot. A loop of $`p`$ beats makes
+it peak at $`p`$ and its multiples. Each lag's **prominence** is its excess over the running median
+of the 17 lags around it (`PERIOD_MEDIAN`),
+
+```math
+e(\tau) = \mathrm{RR}(\tau) - \mathrm{median}\{\mathrm{RR}(\tau') : |\tau' - \tau| \le 8,\ \tau' \ge 4\} ,
+```
+
+and the **repeat period** is the most prominent lag, $`\tau^* = \arg\max e(\tau)`$ over
+$`4 \le \tau \le \min(128, n/3)`$, or none if no lag stands above its median. A loop recurs equally
+at every multiple of its period, and the plain maximum may land on one of them (an 8-beat loop
+recurs at 8, 16, 24… beats). So, as pitch trackers avoid octave errors, the shortest **divisor**
+$`d \ge 4`$ of $`\tau^*`$ whose prominence is at least 0.9 times as high (`FUNDAMENTAL`),
+$`e(d) \ge 0.9\, e(\tau^*)`$, is the period instead. On drifting synthetic loops of 8 and 16 beats
+it finds the period in 30 runs of 30, where the plain maximum slipped to 32 or 48 beats in 3 of the
+16-beat ones; on the reference library it moves 5 of 161 songs to a shorter period.
+
+**The bar shows.** Over the development PC's library the median $`\mathrm{RR}(\tau)`$ peaks at the
+multiples of four: 0.171 at 4 beats, 0.160 at 8, 0.143 at 16, 0.103 at 32, against 0.06–0.10 at
+the lags between. 73 % of the songs' periods are multiples of 4, and the commonest are 16 beats
+(116 songs), 8 (78) and 32 (52), in *all*; the reference library's classical, ambient and jazz
+pieces return at the bar more often (4 beats for 44 songs, 8 for 19, 16 for 16). The period reads as
+music: Talking Heads' *Once in a Lifetime* 8 beats, The Black Keys' *Money Maker* 16, *Bohemian
+Rhapsody* 32. But a song's two halves give the same period (±1 beat) for only 44 % of the songs, or
+one a multiple of the other for 64 %: it is a **reading** of one song, shown in the Song panel, not
+a statistic. Its peak's strength relative to the mean rate (the *periodicity*) is the most
+reliable measure of the spikes (halves ρ 0.76, artist $`\eta^2`$ 0.52), but REP and LAM explain most
+of it ($`R^2`$ 0.65 on ranks), so it is left out.
+
+### The longest return
+
+The longest diagonal line points at the longest passage the song plays again, but it is often a
+**vamp**, a riff repeated bar after bar: such a line at a short lag overlaps its own copy (*Light My
+Fire*: 73 beats copied 2 s later, the organ solo's riff). The **longest return** therefore takes,
+on each diagonal at lag $`\tau`$, the runs of REP's points (on diagonal lines of at least 4 beats,
+off the blocks) and counts each only up to its lag, $`\min(\text{run}, \tau)`$: the part of the
+passage before its copy begins. The longest such count is the return, with the beats where its two
+copies start. On the development PC's library it is 6 / 12 / 24 beats (10th / median / 90th
+percentile), its two copies 5 / 31 / 144 s apart: *Money Maker* brings back 47 beats of 0:46 at
+1:41, The Black Keys' *Gold On The Ceiling* 62 beats of 0:50 at 1:57, Summoning's *Dor Daedeloth*
+its opening 70 beats at 3:53, and *Light My Fire* now 28 beats of 1:52 at 2:22. As a statistic it
+adds nothing (ρ 0.65 with $`L`$ and 0.64 with REP); as a pointer it finds passages worth playing.
+
+### Along the song
+
+The measures over the whole song say how much it returns and stays; the **windowed** measures say
+where. REP and LAM are computed over 64-beat windows (`WINDOW`) of the song's plot, one starting
+every 4 beats (`WINDOW_STEP`; the last window ends at the song's last beat), each window the square
+$`R_{s..s+63,\; s..s+63}`$ of the whole song's plot, at the song's own threshold. Each value is
+placed at its window's centre and interpolated linearly to every beat; silent beats have none. A
+5 000-beat song's windows take 0.31 s of one core (1 500 beats: 0.11 s). These are the Timelines
+tracks **Repeats** and **Stays**, drawn on a fixed 0–1 scale so the two compare: they follow a
+song's sections (as in *Bohemian Rhapsody*), and a walk lingering in one region.
+
+### In the Song panel
+
+The Song panel's matrix offers **Self-similarity** or **Recurrence**. The recurrence view draws the
+song's plot on the same time grid, each recurrent point in the form strip's colour of the part its
+column's beat belongs to (white for a beat in no part, silent beats empty): a loop shows as a
+lattice of short diagonals in one colour, held chords as stripes, a part's return as a diagonal in
+its colour. The longest return is outlined by a dashed white line on both sides of the main
+diagonal. The panel's line adds the song's measures, its repeat period and its longest return
+("repeats 0.22 · stays 0.00 · repeat length 9.9 beats · repeats every 16 beats · longest return: 31
+beats at 1:23 come back at 1:38", from The Lemon Twigs' *The One*), whose two times play from
+there. The song is measured when it is focused, in 0.07–0.08 s on the reference library, up to about
+1.4 s for a 5 000-beat song.
+
+### On the library
+
+In *all*, 10th / median / 90th percentiles over the songs, and the artist's share of the variation
+($`\eta^2`$ on ranks, over the development PC's 26 artists with at least 8 songs):
+
+| Measure | Reference library (161 songs) | Development PC's (535 songs) | Artist $`\eta^2`$ |
+|---|---|---|---|
+| REP (*Repeats*) | 0.02 / 0.05 / 0.12 | 0.02 / 0.06 / 0.15 | 0.47 |
+| LAM (*Stays*) | 0.05 / 0.19 / 0.39 | 0.02 / 0.12 / 0.32 | 0.31 |
+| $`L`$ (*Repeat length*, beats) | 4.7 / 5.4 / 6.9 | 4.7 / 5.5 / 6.9 | 0.31 |
+| DET | 0.05 / 0.13 / 0.28 | 0.04 / 0.12 / 0.25 | 0.39 |
+
+The extremes sort songs as they sound. **Loops**: The Doors' *L'america* (REP 0.49), Bob Dylan's
+*Sarah Jane* and Summoning's *Soul Wandering* (0.39), *Money Maker* (0.35), *Once in a Lifetime*
+(0.30); on the reference library *The One* (0.22, LAM 0.00) and Aindulmedir's *Hidden Pillars*. By
+artist (medians), Pixies (0.15), The Doors (0.10) and Talking Heads (0.08) loop most; Art Tatum,
+Henry Purcell and Queen least (0.01). **Stays**: Purcell's anthems, sustained choral chords whose
+repetition is 0.00 (*O, I'm sick of life*, *A double verse in G*), Orff's and Holst's held
+orchestral sounds. **Neither**: Wes Montgomery's trio (*The Breeze And I*, *Days Of Wine And
+Roses*). On the reference library REP and LAM correlate at ρ −0.19.
+
+**In each space.** The measures work in whichever space they are given, with the same parameters.
+On the development PC's library ([New ideas §12.3.7](../new-ideas/dynamical-systems.md#1237-other-spaces-and-other-measures);
+reliability is the agreement, Spearman ρ, between the measures of a song's two halves):
+
+| Space | REP: halves ρ | $`\eta^2`$ | ρ with *all* | LAM: halves ρ | $`\eta^2`$ | ρ with *all* |
+|---|---|---|---|---|---|---|
+| all | **0.70** | 0.47 | 1 | 0.66 | 0.31 | 1 |
+| dynamics | 0.50 | 0.45 | 0.59 | 0.51 | 0.27 | 0.65 |
+| harmony | 0.61 | 0.33 | 0.78 | **0.70** | 0.29 | 0.78 |
+| modulation | 0.54 | 0.44 | 0.59 | 0.56 | 0.27 | 0.56 |
+| percussion | 0.56 | **0.48** | 0.60 | 0.61 | **0.35** | 0.65 |
+| pitch | 0.59 | 0.42 | 0.86 | 0.60 | 0.30 | 0.85 |
+| spectrum | 0.58 | 0.43 | 0.74 | 0.59 | 0.29 | 0.62 |
+| timbre | 0.59 | 0.39 | 0.72 | 0.60 | 0.35 | 0.66 |
+
+*All* is the most reliable for REP and follows the notes (*harmony* and *pitch*) more than the sound.
+Each space reads its own aspect: in *harmony*, REP finds chord loops (*Money Maker*, Dorothy Ashby's
+*Just Had To Tell Somebody*, 0.28) and LAM held harmony (*Carmina Burana* 14, 0.74; Purcell's *Thou
+knowest, Lord*, 0.63); in *percussion*, REP finds groove loops (*Soul Wandering* 0.30, Meshuggah's
+*Obsidian*), and Art Tatum's solo piano has none.
 
 ## Per-frame values
 
@@ -434,7 +677,7 @@ ready.
 between its values, a state strip or an image takes the value in force at each point. The colours
 of a curve's rows share one scale, from the 2nd to the 98th percentile of all the values shown.
 
-Two tracks are computed from the coordinates rather than read from the features. **Speed** is the
+Four tracks are computed from the coordinates rather than read from the features. **Speed** is the
 distance between consecutive coordinates divided by the time between them,
 
 ```math
@@ -442,7 +685,8 @@ v_i = \frac{\lVert \mathbf{x}_i - \mathbf{x}_{i-1} \rVert}{\max(t_i - t_{i-1},\;
 ```
 
 (the first value repeats the second), so a sudden change of sound is a peak. **Novelty** is the
-curve described above, per beat, with a fixed 10 s kernel. **Smoothing** is a moving average over
+curve described above, per beat, with a fixed 10 s kernel. **Repeats** and **Stays** are the
+windowed REP and LAM of the [recurrence plot](#along-the-song), per beat. **Smoothing** is a moving average over
 the given number of seconds, converted to values with the track's median spacing (a track is left
 unsmoothed if that is fewer than two values).
 
@@ -465,7 +709,8 @@ t_{\text{walk}} = a_p + (t - s_p) \, \frac{\ell_p}{\lambda_p},
 so a stretched piece is squeezed or spread to the time it plays (`piece time + (song time − piece
 start) × played length / length in its song`).
 
-Novelty (the 10 s checkerboard over the walk's self-similarity) and speed are computed on the walk's
+Novelty (the 10 s checkerboard over the walk's self-similarity), speed, and the windowed Repeats and
+Stays (the recurrence plot of the walk's audible beats in play order) are computed on the walk's
 **own** coordinates, the pieces' coordinates placed end to end, so a jump that changes the sound
 shows as a peak.
 

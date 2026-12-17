@@ -42,6 +42,18 @@
 - In **Statistics**, choose **Tempo** against **Clear beats** and press **Show in the Map**:
   do the clearly tonal songs share a tempo, or spread over all of them? Then tick the Map's
   **Song statistics** perspective on the PCA layout and read its arrows.
+- In the Song panel, switch the matrix to **Recurrence** and focus a song built on a riff, then a
+  choral or ambient piece: a lattice of short diagonals against filled blocks. Click the two times
+  of its **longest return** to hear the passage and its return.
+- In **Statistics**, choose **Repeats** against **Stays** and press **Show in the Map**: loops in
+  one corner, drones and held chords in another, music that neither loops nor stays near the origin.
+  Then change the panel's **Space** to *harmony* and to *percussion*: chord loops and groove loops.
+- Sort the **Statistics** table by **Loudness smoothness** and play the top and the bottom songs:
+  smooth swells against choppy, punchy playing.
+- In Timelines, add **Repeats** and **Stays** from *Current space* and play a song with contrasting
+  sections: the two curves trade places as it moves from a riff to a held passage.
+- Open the Statistics panel once, then play a *Drift* walk and a *Verse–chorus* song walk, and read
+  the end of the Walks panel's status line: how much does each read like a song?
 - Focus a song and play its **nearest** songs in the *Harmony* perspective, then in *Sound states*.
 - In the Map's **Axes** layout, put **register** on X and **pitch spread** on Y: high and narrow
   (a solo voice or flute) against low and wide (a full band with bass).
