@@ -6,7 +6,7 @@ fifths), see `embedding.axes`. The *base* space (toolbar) provides the segment l
 silence and the similarity used for highlighting.
 
 GPU picking: hover a trajectory or the cloud for (track, time, state, colour value); click
-(without dragging) to play from there. 2D panels use pyqtgraph; this is the only pygfx widget.
+(without dragging) to hear that beat, double-click to play on from it. 2D panels use pyqtgraph; this is the only pygfx widget.
 """
 
 from __future__ import annotations
@@ -18,8 +18,8 @@ import pygfx as gfx
 import pyqtgraph as pg
 from PySide6.QtCore import QSettings, Signal
 from PySide6.QtGui import QAction, QColor, QCursor
-from PySide6.QtWidgets import (QCheckBox, QComboBox, QHBoxLayout, QLabel, QMenu, QSpinBox, QToolButton, QToolTip,
-                               QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QHBoxLayout, QLabel, QMenu, QSpinBox, QToolButton,
+                               QToolTip, QVBoxLayout, QWidget)
 from sklearn.neighbors import NearestNeighbors
 
 from ..analysis.meters import format_value
@@ -44,6 +44,7 @@ SIMILAR = 150      # cloud points highlighted as "sounds like now"
 WALK_PIECES = 400  # the walk's last pieces drawn (an endless walk would grow without end)
 FOLLOW = 0.15      # camera easing per frame when following the playhead
 SILENT_RGBA = (0.35, 0.35, 0.38, 0.5)
+HEAD_SIZE = 10     # the playing moment's white dot, px (a beat's dot is about 4)
 
 # Trajectory lines: (thickness px, opacity) of the leading line (the playing song, or the only one
 # shown) and of the others, all faint, thin and see-through; a hovered line is drawn whole and solid,
@@ -52,7 +53,8 @@ SILENT_RGBA = (0.35, 0.35, 0.38, 0.5)
 # (`DOT_WIDER` px, opacity `DOT_ALPHA` + `DOT_GAIN` × the line's), so the beats stand out.
 LINE_STYLES = [("on", "Lines: on"), ("window", "Lines: around playhead"), ("off", "Lines: off")]
 LINE_OTHERS = [("whole", "Others: whole, faint"), ("seconds", "Others: same time (s)"),
-               ("percent", "Others: same point (%)")]
+               ("percent", "Others: same point (%)"), ("off", "Others: off")]
+HIDDEN = -np.inf   # a stretch centre that draws nothing (Others: off)
 LINE_LOOK = ((1.8, 0.5), (1.2, 0.12))      # the leading line, the others
 HOVER = (2.0, 0.9)
 DOT_WIDER = 2.5
@@ -118,6 +120,7 @@ class SpaceView(QWidget):
         self._traj_cache: dict[int, np.ndarray] = {}
         self._track_objs: dict[int, _Trajectory] = {}
         self._hover_tid: int | None = None             # trajectory under the pointer
+        self._last_click: tuple | None = None          # (time, track, seconds) of the last beat clicked
         self._cloud_rows = np.zeros(0, dtype=np.int64)  # embedding row of every cloud point
         self._nn: NearestNeighbors | None = None        # over the cloud rows, in the base space
         self._similar_row = -1
@@ -179,7 +182,7 @@ class SpaceView(QWidget):
         self.lines.setToolTip("How song trajectories are drawn, thin and see-through (the playing song's a "
                               "little stronger), a dot at each beat. On: whole paths. Around playhead: only a "
                               "stretch of the playing song around the playhead (with no song playing, whole "
-                              "paths). Off: no lines. Hover a line to draw its whole path, solid.")
+                              "paths). Off: no lines. Hover a line to highlight what is drawn of it, solid.")
         self.lines.setCurrentIndex(max(self.lines.findData(settings.value("lines", "window")), 0))
         self.lines.currentIndexChanged.connect(self._on_lines_changed)
         self.others = QComboBox()
@@ -187,7 +190,8 @@ class SpaceView(QWidget):
             self.others.addItem(label, key)
         self.others.setToolTip("Around playhead: how the other shown songs are drawn. Whole, faint: their whole "
                                "trajectory, faint. Same time: a stretch at the playhead's time in seconds. "
-                               "Same point: a stretch at the same fraction of each song (half way = half way).")
+                               "Same point: a stretch at the same fraction of each song (half way = half way). Off: "
+                               "only the playing song.")
         self.others.setCurrentIndex(max(self.others.findData(settings.value("lines_others", "whole")), 0))
         self.others.currentIndexChanged.connect(self._on_lines_changed)
         self.window = QSpinBox(prefix="± ", suffix=" s", minimum=1, maximum=120,
@@ -289,7 +293,7 @@ class SpaceView(QWidget):
         # Playhead: a preallocated point, moved in place ~30x per second.
         self.head = gfx.Points(
             gfx.Geometry(positions=np.zeros((1, 3), np.float32)),
-            gfx.PointsMarkerMaterial(size=16, color="#ffffff", marker="circle", edge_width=2,
+            gfx.PointsMarkerMaterial(size=HEAD_SIZE, color="#ffffff", marker="circle", edge_width=1.5,
                                      edge_color="#000000", aa=True, render_queue=3100))
         self.head.visible = False
         self.scene.add(self.head)
@@ -707,6 +711,20 @@ class SpaceView(QWidget):
             row = min(sl.start + int(vi), sl.stop - 1)
         return tid, float(emb.times[row]), row
 
+    def _click_beat(self, hit: tuple[int, float, int]) -> None:
+        """A click plays the beat clicked, alone; a second click on the same song soon after (a
+        double-click) plays the song on from the first click's beat. (pygfx would report a
+        double-click twice, from the canvas and from its own click counting, so it is told here.)"""
+        tid, t, row = hit
+        now = time.monotonic()
+        last, self._last_click = self._last_click, (now, tid, t)
+        if last is not None and last[1] == tid and now - last[0] <= QApplication.doubleClickInterval() / 1000:
+            self._last_click = None
+            self.state.request_seek(tid, last[2])
+            return
+        emb = self.emb
+        self.state.request_excerpts([(tid, t, t + float(emb.durations[row]))])
+
     def _describe_row(self, row: int) -> str:
         emb = self.emb
         parts = []
@@ -772,7 +790,7 @@ class SpaceView(QWidget):
 
                     self.state.send_to_decks([DeckSpec(hit[0], hit[1])])
                 elif hit is not None:
-                    self.state.request_seek(hit[0], hit[1])
+                    self._click_beat(hit)
         elif event.type == "pointer_move" and not event.buttons:
             hit = self._pick(event)
             obj = (getattr(event, "pick_info", None) or {}).get("world_object")
@@ -785,7 +803,8 @@ class SpaceView(QWidget):
                                    if i < len(self._cols))
                 QToolTip.showText(QCursor.pos(), f"{self.state.label(tid)}\n{_fmt_time(t)} · "
                                   f"{self._describe_row(row)}\n{where}\n"
-                                  "(click to play; Shift+click: to an Audition deck; Ctrl+click: "
+                                  "(click to hear this beat; double-click: play on from it; Shift+click: to an "
+                                  "Audition deck; Ctrl+click: "
                                   "start a walk here; Ctrl+Shift+click: a waypoint)", self.canvas)
 
     # --- scene building ---------------------------------------------------------------
@@ -1110,6 +1129,8 @@ class SpaceView(QWidget):
             return pos
         if how == "percent":
             return pos / max(self._track_objs[cur].duration, 1e-6) * self._track_objs[tid].duration
+        if how == "off":
+            return HIDDEN
         return None
 
     def _style_tracks(self) -> None:
@@ -1120,10 +1141,9 @@ class SpaceView(QWidget):
         lead = self._lead()
         half = float(self.window.value())
         for tid, tr in self._track_objs.items():
-            if tid == self._hover_tid:                  # hovered: its whole path, solid
-                look, centre = HOVER, None
-            else:
-                look, centre = LINE_LOOK[0 if tid == lead else 1], self._window_centre(tid)
+            # Hovered: solid, as much of it as is drawn (around the playhead, its stretch only).
+            look = HOVER if tid == self._hover_tid else LINE_LOOK[0 if tid == lead else 1]
+            centre = self._window_centre(tid)
             n = len(tr.x)
             if centre is None:
                 lo, hi = 0, n

@@ -22,5 +22,16 @@ if os.environ.get("PYTEST_XDIST_WORKER"):
         os.environ.setdefault(name, "2")
 
 
+# Workers for `-n auto`: about one a physical core (half the logical processors), at most 8. More gain
+# nothing: the layout tests run together on one worker (about 20 s with their set-up), and every worker
+# first builds its own test library (about 4.5 s). Measured on an i5-14600K (20 logical processors):
+# 4 workers 34 s, 8 28 s, 12 27 s, 16 and 20 32 s.
+MAX_WORKERS = 8
+
+
+def pytest_xdist_auto_num_workers(config):
+    return max(1, min(MAX_WORKERS, (os.cpu_count() or 2) // 2))
+
+
 def pytest_unconfigure(config):
     shutil.rmtree(_CONFIG, ignore_errors=True)

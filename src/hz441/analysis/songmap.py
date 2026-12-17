@@ -147,6 +147,8 @@ def _standardise(x: np.ndarray, together: bool = False) -> np.ndarray:
     """Columns centred and scaled to spread 1 (missing values: the median), capped at ±CAP.
     `together`: one spread for all the columns (a circle stays round)."""
     x = x.astype(np.float64, copy=True)
+    if len(x) == 0:                         # no songs (a library not analysed yet): nothing to scale
+        return x
     for j in range(x.shape[1]):
         bad = ~np.isfinite(x[:, j])
         if bad.any():
@@ -181,7 +183,7 @@ def perspective_matrix(profiles: Profiles, items: Sequence[str], histograms: np.
     for item in items:
         if item == "states":
             h = np.sqrt(np.clip(np.asarray(histograms, np.float64), 0, None))
-            part = h - h.mean(axis=0)
+            part = h - h.mean(axis=0) if len(h) else h
             cols = [Column(f"state.{s}", f"State {s}", "states", f"more state {s}", f"less state {s}")
                     for s in range(h.shape[1])]
         elif item == "form":
@@ -202,7 +204,7 @@ def perspective_matrix(profiles: Profiles, items: Sequence[str], histograms: np.
     xs, columns = [], []
     for parts, cols in blocks.values():
         x = np.hstack(parts)
-        total = x.var(axis=0).sum()
+        total = x.var(axis=0).sum() if len(x) else 0.0
         xs.append(x / np.sqrt(total) if total > 1e-12 else x)
         columns.extend(cols)
     if not xs:

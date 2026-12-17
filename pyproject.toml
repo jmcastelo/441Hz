@@ -39,6 +39,7 @@ where = ["src"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-# In parallel on 4 processes (pytest-xdist), the layout tests kept together (see tests/test_pipeline.py,
-# LAYOUTS); `-n 0` runs them in one process, as before.
-addopts = "-n 4 --dist loadgroup"
+# In parallel (pytest-xdist; `auto`: about one process a physical core, at most 8, see
+# tests/conftest.py), the layout tests kept together (see tests/test_pipeline.py, LAYOUTS);
+# `-n 0` runs them in one process, as before.
+addopts = "-n auto --dist loadgroup"

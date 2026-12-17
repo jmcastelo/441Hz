@@ -1690,6 +1690,23 @@ def test_song_summaries(project):
     assert t in store.get(ids)                                    # and the song is summarised again
 
 
+def test_song_map_of_no_songs(tmp_path):
+    """A library not analysed yet has no song summaries: the Map's vectors and PCA come out empty,
+    without numpy's warnings about empty slices (seen on opening the Statistics panel)."""
+    import warnings
+
+    from hz441.analysis.songmap import ITEMS, perspective_matrix, song_map
+
+    project = Project(tmp_path / "data")
+    profiles = project.song_profiles(1)
+    assert len(profiles) == 0
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        x, columns = perspective_matrix(profiles, list(ITEMS), np.zeros((0, 4)), np.zeros((0, 3)), np.zeros((0, 27)))
+        m = song_map(x, profiles.track_ids, columns)
+    assert x.shape[0] == 0 and columns and m.coords.shape == (0, 3)
+
+
 def test_song_map_perspectives(project):
     from hz441.analysis.songmap import (CAP, PRESETS, _standardise, histograms_for, nearest,
                                                 perspective_matrix, song_map)
@@ -3530,14 +3547,41 @@ def test_new_walk_button_and_passage_markers_switch(project, monkeypatch):
     shown = alpha > 0
     assert (dots.colors.data[shown, 3] > alpha[shown]).all() and (dots.colors.data[~shown, 3] == 0).all()
     assert abs(lead.dots.material.size - (LINE_LOOK[0][0] + DOT_WIDER)) < 1e-6
-    view._set_hover(tids[1])
-    assert other.key == (HOVER, 0, len(other.x)) and abs(other.line.material.thickness - HOVER[0]) < 1e-6
+    stretch = np.isfinite(other.line.geometry.positions.data[:, 0])
+    assert 0 < stretch.sum() < len(other.x)                                     # same time: a stretch
+    view._set_hover(tids[1])                       # hovered around the playhead: its stretch, solid
+    assert other.key[0] == HOVER and abs(other.line.material.thickness - HOVER[0]) < 1e-6
     pos = other.line.geometry.positions.data
-    assert np.array_equal(np.isfinite(pos[:, 0]), np.isfinite(other.x[:, 0]))  # the whole path
-    assert np.allclose(other.line.geometry.colors.data[:, 3], HOVER[1])
+    assert np.array_equal(np.isfinite(pos[:, 0]), stretch)
+    assert other.line.geometry.colors.data[stretch, 3].max() > LINE_LOOK[1][1]
     assert abs(other.dots.material.size - (HOVER[0] + DOT_WIDER)) < 1e-6
     view._set_hover(None)
     assert other.key[0] == LINE_LOOK[1]
+    view.others.setCurrentIndex(view.others.findData("off"))                    # others: off
+    app.processEvents()
+    lead, other = view._track_objs[tids[0]], view._track_objs[tids[1]]
+    assert not np.isfinite(other.line.geometry.positions.data).any()
+    assert 0 < np.isfinite(lead.line.geometry.positions.data[:, 0]).sum() < len(lead.x)
+    view.others.setCurrentIndex(view.others.findData("whole"))
+    view._set_hover(tids[1])                       # others whole: hovered, the whole path, solid
+    assert view._track_objs[tids[1]].key == (HOVER, 0, len(view._track_objs[tids[1]].x))
+    view._set_hover(None)
+    # A click plays the beat alone; a second click on the same song soon after plays on from the first.
+    asked = []
+    w.state.excerptsRequested.connect(lambda ex, key: asked.append(("beat", ex, key)))
+    w.state.seekRequested.connect(lambda tid, t: asked.append(("on", tid, t)))
+    emb = view.emb
+    row = emb.rows(tids[1]).start + 3
+    view._last_click = None
+    view._click_beat((tids[1], float(emb.times[row]), row))
+    assert asked == [("beat", [(tids[1], float(emb.times[row]), float(emb.times[row]) + float(emb.durations[row]))], None)]
+    view._click_beat((tids[1], float(emb.times[row + 1]), row + 1))
+    assert asked[-1] == ("on", tids[1], float(emb.times[row]))
+    view._click_beat((tids[1], float(emb.times[row]), row))                     # a third: a beat again
+    assert asked[-1][0] == "beat"
+    view._last_click = (view._last_click[0] - 10.0,) + view._last_click[1:]     # long after: a beat again
+    view._click_beat((tids[1], float(emb.times[row]), row))
+    assert asked[-1][0] == "beat" and sum(a[0] == "on" for a in asked) == 1
     view.lines.setCurrentIndex(view.lines.findData("on"))                       # whole paths, faint
     app.processEvents()
     assert not view.others.isVisibleTo(view)

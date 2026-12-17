@@ -23,6 +23,7 @@
 | 1 … 6 | switch Audition decks (while the board plays) |
 | ↑ / ↓, Enter | Songs: move the focus, check or uncheck |
 | Delete | Timelines: remove the chosen track |
+| Double-click | in a 3D view: play on from the beat (a click plays the beat alone); in Songs or the Map: play the song |
 | Ctrl+click | Compare two songs: play B; in a 3D view: start a walk there |
 | Shift+click | in a 3D view, the Map or the States panel: send to the Audition decks |
 | Ctrl+Shift+click | in a 3D view: add a waypoint for journeys |

@@ -31,7 +31,8 @@ their defaults.
 - **View → Reset camera** returns to the starting view, level.
 - **Hover** a point or a path: song, time, state, colour value, and its X, Y and Z values in their
   units (e.g. `X −14 dB · Y 1.8 kHz · Z E3`; components as plain numbers). **Click** it (without dragging):
-  play from there. **Shift+click**: send that moment to the [Audition](audition.md#audition) decks.
+  hear that beat alone; **double-click**: play the song on from that beat. (After a beat, **Space**
+  also plays on, from where the beat ended.) **Shift+click**: send that moment to the [Audition](audition.md#audition) decks.
 
 ## Axes
 
@@ -113,11 +114,12 @@ for *Sound state*; it also shows how long the view takes to draw.
     (default 5), fading towards both ends. **Others** says how the other shown songs are drawn: their
     **whole** path; a stretch at the **same time** in seconds; or at the **same point** of each song
     (half way through the playing song = half way through each other song), to compare where several
-    songs are at the same moment. With no song playing, whole paths are drawn;
+    songs are at the same moment; or **off**, only the playing song's stretch. With no song playing,
+    whole paths are drawn;
   - **Off**: no paths.
 
-  **Hover** a path (a line or a beat's dot) to draw its whole length, solid; moving away returns it to the
-  faint style. Each view keeps its own choice.
+  **Hover** a path (a line or a beat's dot) to draw it solid, as much of it as is shown (around the
+  playhead, its stretch only); moving away returns it to the faint style. Each view keeps its own choice.
 - The playing song's path is drawn even when the song is not checked.
 - The playing moment is a white dot.
 - Diamonds mark the passages found by [Similar passages](across-songs.md#similar-passages): white for the
