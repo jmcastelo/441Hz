@@ -71,11 +71,15 @@ class AppState(QObject):
         self.frames = FrameCache(project, self)   # per-frame analyses of songs, shared by panels
         self._state_info: dict = {}
         self._song_stats: dict = {}      # (selection, space name, id) → analysis.song_stats.SongStats
+        self._song_stats_waiting: dict = {}   # key → (job title, callbacks): being computed in a job
+        self._song_stats_runners: list = []   # job runners whose failures and cancels are followed
         self.libraryChanged.connect(self._song_stats.clear)
 
     # --- song statistics (the Statistics panel and the Map) -----------------------------
 
     SONG_STATS_KEPT = 4    # spaces whose song statistics are kept
+    SONG_STATS_DIRECT = 40       # songs computed at once in the GUI thread (about 1 s, mostly recurrence)
+    SONG_STATS_SUMMARIES = 100   # missing song summaries computed at once; more, or more songs: a job
 
     def song_stats_key(self, emb) -> tuple:
         return (self.sel, emb.name, id(emb))
@@ -90,19 +94,58 @@ class AppState(QObject):
             self._song_stats.pop(next(iter(self._song_stats)))
 
     def song_stats(self, emb, profiles=None):
-        """The song statistics of a space (`analysis.song_stats`), computed here if not kept (about 2 s for
-        500 songs); the bass amounts from `profiles` (the song summaries), else read from the project."""
-        from ..analysis.song_stats import bass_amounts, song_stats
+        """The song statistics of a space (`analysis.song_stats`), computed here if not kept (about 20 ms a
+        song, mostly the recurrence measures); the statistics read from the song summaries from
+        `profiles`, else from the project."""
+        from ..analysis.song_stats import song_stats
 
         stats = self.cached_song_stats(emb)
         if stats is None:
-            try:
-                bass = bass_amounts(profiles if profiles is not None else self.project.song_profiles(self.sel))
-            except Exception:  # noqa: BLE001 - summaries unavailable: the statistic is left missing
-                bass = None
-            stats = song_stats(emb, bass)
+            stats = song_stats(emb, _summaries(self.project, self.sel, profiles=profiles))
             self.keep_song_stats(self.song_stats_key(emb), stats)
         return stats
+
+    def song_stats_soon(self, emb, jobs, on_done, profiles=None):
+        """The song statistics of a space if kept, or computed at once when it is small
+        (`SONG_STATS_DIRECT` songs, few summaries missing); else None, and they are computed in a
+        background job of `jobs`, `on_done(stats)` being called when they are ready (once per space,
+        whoever else waits for them)."""
+        from ..analysis.song_stats import song_stats
+
+        stats = self.cached_song_stats(emb)
+        if stats is not None:
+            return stats
+        project, sel = self.project, self.sel
+        stale = project.profile_store.stale(project.selection_ids(sel))
+        if len(emb.track_ids) <= self.SONG_STATS_DIRECT and len(stale) <= self.SONG_STATS_SUMMARIES:
+            return self.song_stats(emb, profiles)
+        key = self.song_stats_key(emb)
+        if key in self._song_stats_waiting:
+            self._song_stats_waiting[key][1].append(on_done)
+            return None
+        title = f"Song statistics of {len(emb.track_ids)} songs ({emb.name})"
+        self._song_stats_waiting[key] = (title, [on_done])
+        if not any(r is jobs for r in self._song_stats_runners):  # a failed or cancelled job: ask again later
+            jobs.failed.connect(lambda t, _msg: self._song_stats_dropped(t))
+            jobs.cancelled.connect(self._song_stats_dropped)
+            self._song_stats_runners.append(jobs)
+
+        def job(project, progress, emb=emb, sel=sel):
+            return song_stats(emb, _summaries(project, sel, progress), progress)
+
+        jobs.submit(title, job, lambda result, key=key: self._song_stats_ready(key, result))
+        return None
+
+    def _song_stats_ready(self, key: tuple, stats) -> None:
+        self.keep_song_stats(key, stats)
+        _, callbacks = self._song_stats_waiting.pop(key, ("", []))
+        for f in callbacks:
+            f(stats)
+
+    def _song_stats_dropped(self, title: str) -> None:
+        for key, (t, _) in list(self._song_stats_waiting.items()):
+            if t == title:
+                del self._song_stats_waiting[key]
 
     # --- spaces -----------------------------------------------------------------------
 
@@ -291,3 +334,14 @@ class AppState(QObject):
         if track_id not in self._colors:
             self._colors[track_id] = QColor(TRACK_COLORS[len(self._colors) % len(TRACK_COLORS)])
         return self._colors[track_id]
+
+
+def _summaries(project, sel: int, progress=None, profiles=None) -> dict | None:
+    """The song statistics read from the song summaries (`analysis.song_stats.summary_values`), computing
+    missing summaries; None when they are unavailable (those statistics are then missing)."""
+    from ..analysis.song_stats import summary_values
+
+    try:
+        return summary_values(profiles if profiles is not None else project.song_profiles(sel, progress))
+    except Exception:  # noqa: BLE001 - summaries unavailable: the statistics are left missing
+        return None

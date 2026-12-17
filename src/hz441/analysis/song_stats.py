@@ -1,7 +1,7 @@
 """Song statistics: a space's songs in numbers, for the Statistics panel (M27).
 
-Each song gets `STATS` (22 numbers in five groups, plus its home key), from what a space stores per
-beat; nothing is analysed again or stored. Silent beats are left out throughout.
+Each song gets `STATS` (27 numbers in seven groups, plus its home key), from what a space stores per
+beat and from the song summaries; nothing is stored. Silent beats are left out throughout.
 
 - **Key**, from the key track (`analysis.keys`: each beat's place on the circle of fifths, a major
   key with its relative minor, and its clarity) and the same track at a section's scale
@@ -13,11 +13,17 @@ beat; nothing is analysed again or stored. Silent beats are left out throughout.
   fewer than `MIN_CLEAR` clear beats, or a space without pitch classes.
 - **Sections**, from the space's parts (`Embedding.parts`; a section is a run of one letter): their
   number and median length (beats), and the three form measures (`analysis.form`).
+- **Recurrence**, from the song's recurrence plot in the space (`analysis.recurrence`): *Repeats*
+  (REP, the share of its recurrences on diagonal lines outside blocks: loops and riffs), *Stays*
+  (LAM, the share on vertical lines: held sounds) and *Repeat length* (the mean diagonal line, in
+  beats). Missing for a song with fewer than `recurrence.MIN_BEATS` or more than
+  `recurrence.MAX_BEATS` audible beats. They take most of the time (about 20 ms a song).
 - **Tempo**: BPM from the median beat; unsteadiness, the interquartile range of the beat lengths
   over their median; drift, the slope of the beat length over the song as % a minute (positive:
   faster), from a straight-line fit of log beat length against time.
 - **Sound**: loudness (median, dB) and its dynamic range (90th minus 10th percentile), brightness
-  and onsets (medians), and state changes a minute.
+  and onsets (medians), state changes a minute, and the **smoothness** of loudness and of brightness
+  (their short-scale DFA exponents, `features.fluctuation`, from the song summaries, if given).
 - **Harmony**: harmonic change (median) and the bass amount (from the song summaries, if given).
 
 `sections` lists one song's sections with their places; `pooled_sections` gathers the offsets from
@@ -32,7 +38,9 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from ..progress import Progress, report
 from . import keys as K
+from . import recurrence as RQ
 from .form import FORM_MEASURES
 
 MIN_CLEAR = 16          # clear beats a song needs for its key statistics
@@ -61,6 +69,10 @@ def _one(v: float) -> str:
     return f"{v:.1f}" if np.isfinite(v) else "–"
 
 
+def _two(v: float) -> str:
+    return f"{v:.2f}" if np.isfinite(v) else "–"
+
+
 @dataclass(frozen=True)
 class SongStat:
     key: str
@@ -75,7 +87,7 @@ class SongStat:
         return f"{t} {self.unit}" if self.unit and t != "–" else t
 
 
-GROUPS = ("Key", "Sections", "Tempo", "Sound", "Harmony", "Song")
+GROUPS = ("Key", "Sections", "Recurrence", "Tempo", "Sound", "Harmony", "Song")
 
 STATS: tuple[SongStat, ...] = (
     SongStat("clear", "Key", "Clear beats", "", "The share of the song's beats whose key is clear (no notes, "
@@ -94,9 +106,19 @@ STATS: tuple[SongStat, ...] = (
     SongStat("section_beats", "Sections", "Section length", "beats", "The median length of its sections", _int),
     SongStat("parts_per_minute", "Sections", "Parts a minute", "", "How often it changes section", _one),
     SongStat("repetition", "Sections", "Repetition", "", "The share of its 16-beat stretches that come back "
-             "elsewhere in it (a sound that stays counts too)", _num),
+             "elsewhere in it: it counts both repeats and stays (a sound that stays counts too), which "
+             "Repeats and Stays tell apart", _num),
     SongStat("sounds", "Sections", "Sounds used", "", "How many sound states it uses (2 to the entropy of "
              "their shares)", _one),
+    SongStat("repeats", "Recurrence", "Repeats", "", "Passages that come back as passages, such as loops and "
+             "riffs, not counting held sounds: the share of its recurrences on diagonal lines outside blocks "
+             "(REP), in the current space", _two),
+    SongStat("stays", "Recurrence", "Stays", "", "Staying in one sound, such as held chords and drones, "
+             "relative to the song's own range of sounds: the share of its recurrences on vertical lines (LAM), "
+             "in the current space", _two),
+    SongStat("repeat_length", "Recurrence", "Repeat length", "beats", "How long a repeat runs before it "
+             "parts: the mean length of the diagonal lines, in the current space (a rough figure, an average "
+             "over few lines)", _one),
     SongStat("bpm", "Tempo", "Tempo", "BPM", "Beats a minute, from the median beat (the beat tracker may find "
              "double or half the felt tempo)", _int),
     SongStat("unsteadiness", "Tempo", "Unsteadiness", "", "How much its beats vary in length: their "
@@ -105,7 +127,13 @@ STATS: tuple[SongStat, ...] = (
              "above 0 it speeds up", _signed),
     SongStat("loudness", "Sound", "Loudness", "dB", "Median loudness", _one),
     SongStat("dynamic_range", "Sound", "Dynamic range", "dB", "90th minus 10th percentile of the loudness", _one),
+    SongStat("loudness_smoothness", "Sound", "Loudness smoothness", "", "How the loudness moves within a bar or "
+             "two (its scaling exponent over 0.37–2 s): 0.5 at random from moment to moment, 1 for 1/f, 1.5 in "
+             "smooth swells", _two),
     SongStat("brightness", "Sound", "Brightness", "", "Median brightness (spectral centroid, log scale)", _num),
+    SongStat("brightness_smoothness", "Sound", "Brightness smoothness", "", "How the brightness moves within a "
+             "bar or two (its scaling exponent over 0.37–2 s): 0.5 at random from moment to moment, 1 for 1/f, "
+             "1.5 in smooth swells", _two),
     SongStat("onsets", "Sound", "Onsets", "", "Median rhythmic activity (onset strength)", _num),
     SongStat("state_changes", "Sound", "State changes", "/ min", "Changes of sound state a minute", _int),
     SongStat("harmonic_change", "Harmony", "Harmonic change", "", "Median harmonic change (how far the "
@@ -145,14 +173,28 @@ class SongStats:
         return np.array([self._row[int(t)] for t in track_ids if int(t) in self._row], dtype=int)
 
 
-def bass_amounts(profiles) -> dict[int, float]:
-    """Each song's bass amount from its song summary (`analysis.profiles.Profiles`), for `song_stats`."""
-    return dict(zip((int(t) for t in profiles.track_ids), profiles.column("bass.amount").astype(float)))
+# The statistics read from the song summaries (`analysis.profiles`): statistic → summary column.
+FROM_SUMMARIES = {"bass": "bass.amount", "loudness_smoothness": "scaling.loudness",
+                  "brightness_smoothness": "scaling.brightness"}
 
 
-def song_stats(emb, bass: dict[int, float] | None = None) -> SongStats:
-    """Every song's statistics in a space; `bass`: each track's bass amount (the song summaries'
-    "bass.amount"), else missing."""
+def summary_values(profiles) -> dict[str, dict[int, float]]:
+    """The statistics `FROM_SUMMARIES` of every song, from the song summaries
+    (`analysis.profiles.Profiles`), for `song_stats`: {statistic: {track id: value}}."""
+    ids = [int(t) for t in profiles.track_ids]
+    out = {}
+    for key, column in FROM_SUMMARIES.items():
+        try:
+            out[key] = dict(zip(ids, profiles.column(column).astype(float)))
+        except KeyError:                     # summaries without the column: missing
+            pass
+    return out
+
+
+def song_stats(emb, summaries: dict[str, dict[int, float]] | None = None,
+               progress: Progress | None = None) -> SongStats:
+    """Every song's statistics in a space; `summaries`: the statistics read from the song summaries
+    (`summary_values`), else missing. `progress` may raise `Cancelled`."""
     from ..embedding.measures import SCALARS
 
     T = len(emb.track_ids)
@@ -175,7 +217,9 @@ def song_stats(emb, bass: dict[int, float] | None = None) -> SongStats:
             return None
         return scal[a:b, s_idx[name]][aud].astype(np.float64)
 
+    summaries = summaries or {}
     for i, tid in enumerate(emb.track_ids):
+        report(progress, "Song statistics", i, T)
         a, b = int(emb.offsets[i]), int(emb.offsets[i + 1])
         aud = ~silent[a:b]
         if aud.sum() < MIN_BEATS:
@@ -233,8 +277,16 @@ def song_stats(emb, bass: dict[int, float] | None = None) -> SongStats:
             s = s[s >= 0]
             if len(s) > 1:
                 values[i, col["state_changes"]] = np.count_nonzero(np.diff(s)) / minutes
-        if bass is not None and int(tid) in bass:
-            values[i, col["bass"]] = bass[int(tid)]
+        for key, by_track in summaries.items():
+            if int(tid) in by_track:
+                values[i, col[key]] = by_track[int(tid)]
+        # Recurrence.
+        rec = RQ.measure(emb.coords[a:b][aud])
+        if rec is not None:
+            values[i, col["repeats"]] = rec.measures.rep
+            values[i, col["stays"]] = rec.measures.lam
+            values[i, col["repeat_length"]] = rec.measures.length
+    report(progress, "Song statistics", T, T)
     return SongStats(np.asarray(emb.track_ids, dtype=np.int64), values, homes, places, clarity, slow, slow_c)
 
 

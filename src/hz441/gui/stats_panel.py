@@ -19,8 +19,9 @@ nothing). Below, side by side (the divider remembered):
   - *Profile*: each statistic's median and 10th–90th percentiles as percentiles among the
     comparison's songs, most unusual first, as many as fit.
 
-The statistics of a space are computed once (about 2 s for 500 songs; in the background above
-`DIRECT` songs) and kept for the last few spaces; the panel computes only while visible.
+The statistics of a space are computed once (about 20 ms a song, mostly its recurrence; in the
+background above `AppState.SONG_STATS_DIRECT` songs, shared with the Map) and kept for the last few
+spaces; the panel computes only while visible.
 """
 
 from __future__ import annotations
@@ -40,16 +41,13 @@ from PySide6.QtWidgets import (QAbstractItemView, QButtonGroup, QComboBox, QFile
                                QWidget)
 
 from ..analysis.keys import PLACES, RELATIVES, TONICS, place_name
-from ..analysis.song_stats import (BY_KEY, KEYS, STATS, SongStats, bass_amounts, pooled_sections, profile,
-                                   song_stats)
+from ..analysis.song_stats import BY_KEY, KEYS, STATS, SongStats, pooled_sections, profile
 from ..analysis.songmap import GROUPINGS, MISSING, group_songs
 from . import plot_style
 from .persist import remember, restore_combo
 from .space_pool import SpacePool
 from .state import AppState
 
-DIRECT = 200            # songs computed at once in the GUI thread; more go to a background job
-MAX_SUMMARIES = 100     # more missing song summaries (for the bass) than this: a background job too
 BINS = 30               # most histogram bins (2√n for n songs; whole numbers one bin each, up to this many)
 FIXED = ("Artist", "Title", "Home key")
 VIEWS = ("Distribution", "Groups", "Keys", "Sections", "Profile")
@@ -161,7 +159,6 @@ class StatsPanel(QWidget):
     def __init__(self, state: AppState, jobs, parent=None):
         super().__init__(parent)
         self.state, self.jobs = state, jobs
-        self._pending: set[tuple] = set()
         self.stats: SongStats | None = None
         self._emb = None
         self._dirty = True
@@ -328,28 +325,13 @@ class StatsPanel(QWidget):
             return
         self._dirty = False
         key = self._key(emb)
-        kept = self.state.cached_song_stats(emb)
-        if kept is not None:
-            self._show(kept)
-            return
-        project, sel = self.state.project, self.state.sel
-        stale = project.profile_store.stale(project.selection_ids(sel))
-        if len(emb.track_ids) <= DIRECT and len(stale) <= MAX_SUMMARIES:
-            self._done(key, song_stats(emb, _bass(project, sel)))
-            return
-        if key in self._pending:
-            return
-        self._pending.add(key)
-        self.status.setText(f"Computing the statistics of {len(emb.track_ids)} songs…")
-
-        def job(project, progress, emb=emb, sel=sel):
-            return song_stats(emb, _bass(project, sel, progress))
-
-        self.jobs.submit("Song statistics", job, lambda result, key=key: self._done(key, result))
+        stats = self.state.song_stats_soon(emb, self.jobs, lambda result, key=key: self._done(key, result))
+        if stats is not None:
+            self._show(stats)
+        else:
+            self.status.setText(f"Computing the statistics of {len(emb.track_ids)} songs…")
 
     def _done(self, key: tuple, stats: SongStats) -> None:
-        self._pending.discard(key)
-        self.state.keep_song_stats(key, stats)
         emb = self.pool.embedding()
         if emb is not None and self._key(emb) == key:
             self._show(stats)
@@ -840,10 +822,3 @@ def histogram_edges(values: np.ndarray, whole: bool = False, bins: int = BINS) -
         lo, hi = lo - 0.5, hi + 0.5
     return np.linspace(lo, hi, bins + 1)
 
-
-def _bass(project, sel: int, progress=None) -> dict[int, float] | None:
-    """Each song's bass amount from the song summaries (computing missing ones), or None."""
-    try:
-        return bass_amounts(project.song_profiles(sel, progress))
-    except Exception:  # noqa: BLE001 - summaries unavailable: the statistic is left missing
-        return None

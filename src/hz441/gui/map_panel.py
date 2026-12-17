@@ -628,16 +628,26 @@ class MapPanel(QWidget):
     def _songstats(self, keys=SONG_STAT_KEYS) -> np.ndarray | None:
         """(songs × keys) the song statistics (`analysis.song_stats`) of the current space in `self.ids`
         order (NaN for a song it lacks); None without a space. Computed once per space, shared with the
-        Statistics panel (`AppState.song_stats`)."""
+        Statistics panel (`AppState.song_stats_soon`; in a background job for a large space, None
+        meanwhile)."""
         emb = self.state.embedding
         if emb is None:
             return None
-        stats = self.state.song_stats(emb, self.profiles)
+        stats = self.state.song_stats_soon(emb, self.jobs, self._song_stats_ready, self.profiles)
+        if stats is None:                       # computed in a job: drawn again when ready
+            self.status.setText(f"Computing the statistics of {len(emb.track_ids)} songs…")
+            return None
         rows = np.array([stats.row(int(t)) for t in self.ids], dtype=int)
         cols = [SONG_STAT_KEYS.index(k) for k in keys]
         out = stats.values[np.maximum(rows, 0)][:, cols].astype(float)
         out[rows < 0] = np.nan
         return out
+
+    def _song_stats_ready(self, _stats) -> None:
+        if self.isVisible():
+            self._compute()
+        else:
+            self._dirty = True
 
     def _histograms(self) -> np.ndarray | None:
         emb = self.state.embedding
@@ -882,8 +892,8 @@ class MapPanel(QWidget):
                 a.setToolTip("" if has_states else "The current space has no sound states")
             elif item == "songstats":
                 a.setEnabled(self.state.embedding is not None)
-                a.setToolTip("The Statistics panel's 22 numbers per song (key, sections, tempo, sound, harmony, "
-                             "duration) in the current space, each standardised; a song without a clear key "
+                a.setToolTip("The Statistics panel's 27 numbers per song (key, sections, recurrence, tempo, sound, "
+                             "harmony, duration) in the current space, each standardised; a song without a clear key "
                              "sits at the middle of the key statistics")
             elif item == "form":
                 a.setEnabled(has_form)

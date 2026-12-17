@@ -744,15 +744,21 @@ def test_song_stats():
     scalars[:, SCALARS.index("loudness")] = np.where(np.arange(n) < 128, np.linspace(-30, -10, n), -20)
     scalars[:, SCALARS.index("brightness")] = 10.0
     form = np.array([[0.5, 2.8, 3.0], [0.4, 2.0, 1.9], [0.0, 1.0, 0.0], [0.0, 1.0, 0.0]], np.float32)   # FORM_MEASURES order
-    emb = Embedding(name="t", measures=("timbre",), coords=np.zeros((n, 2), np.float32),
+    # In the space, song 10 is a loop (16 beats played 8 times) and song 20 four held sounds.
+    g = np.random.default_rng(3)
+    coords = 0.02 * g.normal(size=(n, 2))
+    coords[:128] += np.tile(g.normal(size=(16, 2)) * 3, (8, 1))
+    coords[128:224] += np.repeat(g.normal(size=(4, 2)) * 3, 24, axis=0)
+    coords = coords.astype(np.float32)
+    emb = Embedding(name="t", measures=("timbre",), coords=coords,
                     track_ids=np.array([10, 20, 30, 40]), offsets=offsets, times=times, durations=durations,
                     explained_variance_ratio=np.ones(2, np.float32), silent=np.zeros(n, bool),
                     composition=np.ones((2, 1)), scalar_corr=np.zeros((2, 3)), states=states,
                     state_centers=np.zeros((3, 2)), scalars=scalars, parts=parts, form=form,
                     pitch_classes=pc.astype(np.float16))
-    st = song_stats(emb, bass={10: 0.4})
-    assert len(STATS) == len(set(KEYS)) == 22 and all(s.tip for s in STATS)
-    assert st.values.shape == (4, 22) and st.row(30) == 2 and st.row(99) == -1
+    st = song_stats(emb, {"bass": {10: 0.4}, "loudness_smoothness": {10: 1.25, 20: 0.7}})
+    assert len(STATS) == len(set(KEYS)) == 27 and all(s.tip for s in STATS)
+    assert st.values.shape == (4, 27) and st.row(30) == 2 and st.row(99) == -1
 
     def v(tid, k):
         return st.values[st.row(tid), KEYS.index(k)]
@@ -767,6 +773,18 @@ def test_song_stats():
     assert np.isclose(v(10, "repetition"), 0.5) and np.isclose(v(20, "parts_per_minute"), 1.9)
     assert np.isclose(v(10, "dynamic_range"), np.subtract(*np.percentile(np.linspace(-30, -10, n)[:128], [90, 10])))
     assert v(10, "state_changes") > 0 and np.isclose(v(10, "bass"), 0.4) and np.isnan(v(20, "bass"))
+    assert v(10, "loudness_smoothness") == 1.25 and np.isnan(v(30, "brightness_smoothness"))
+    # Recurrence: the loop repeats and does not stay; the held sounds stay and hardly repeat; song 30 (40
+    # beats) is too short.
+    assert v(10, "repeats") > 0.5 and v(10, "stays") < 0.1 and v(10, "repeat_length") > 4
+    assert v(20, "repeats") < 0.1 and v(20, "stays") > v(10, "stays")
+    assert np.isnan(v(30, "repeats")) and np.isnan(v(30, "stays")) and np.isfinite(v(30, "bpm"))
+    # The same songs in another space (the loop's beats shuffled): other recurrence statistics, the rest alike.
+    other = song_stats(dataclasses_replace(emb, coords=np.vstack([g.permutation(coords[:128]), coords[128:]])))
+    assert other.values[0, KEYS.index("repeats")] < v(10, "repeats") / 2
+    assert np.isclose(other.values[0, KEYS.index("bpm")], v(10, "bpm"))
+    assert BY_KEY["repeats"].group == "Recurrence" and BY_KEY["repeat_length"].text(5.46) == "5.5 beats"
+    assert BY_KEY["loudness_smoothness"].group == "Sound" and BY_KEY["stays"].text(0.123) == "0.12"
     assert v(30, "clear") == 0 and np.isnan(v(30, "home_share")) and np.isnan(v(30, "major"))
     assert np.isfinite(v(30, "bpm")) and np.isnan(st.values[3]).all()   # song 40: too short
     # Sections with their places: song 10's B (G major) one step up from home.
@@ -4006,6 +4024,71 @@ def test_song_statistics_in_the_map(project):
     ok = np.isfinite(want)
     assert np.allclose(mp.pos[ok, 0], want[ok])
     w.close(); shiboken6.delete(w); del w, mp, p
+    QSettings().clear()
+
+
+def test_song_statistics_in_a_job(project, monkeypatch):
+    """A space too large to compute its statistics at once: the Statistics panel and the Map wait for one
+    background job, drawn when it is done; a failed job is asked for again."""
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    import time
+
+    import shiboken6
+    from PySide6.QtCore import QSettings
+    from PySide6.QtWidgets import QApplication
+
+    from hz441.analysis.song_stats import STATS
+    from hz441.gui.app import MainWindow
+    from hz441.gui.state import AppState
+
+    monkeypatch.setattr(AppState, "SONG_STATS_DIRECT", 0)
+    app = QApplication.instance() or QApplication([])
+    app.setOrganizationName("441hz-tests")
+    QSettings().clear()
+    w = MainWindow(project)
+    w.resize(1400, 900)
+    w.show()
+    for _ in range(10):
+        app.processEvents()
+    w.state.load_embedding("all")
+    emb = w.state.embedding
+    titles = []
+    w.jobs.started.connect(titles.append)
+
+    def wait():
+        deadline = time.monotonic() + 60
+        while w.jobs.busy and time.monotonic() < deadline:
+            app.processEvents()
+            time.sleep(0.01)
+        for _ in range(5):
+            app.processEvents()
+
+    # A failed job leaves nothing waiting, so the statistics are asked for again.
+    w.state.song_stats_soon(emb, w.jobs, lambda s: None, profiles=project.song_profiles())
+    w.state._song_stats_dropped(f"Song statistics of {len(emb.track_ids)} songs (all)")     # as on `failed`
+    assert not w.state._song_stats_waiting
+    wait()
+    w.state._song_stats.clear()
+    titles.clear()
+
+    p, mp = w.stats_panel, w.map_panel
+    w.docking.show_beside_views("map")
+    for _ in range(10):
+        app.processEvents()
+    mp._refresh()
+    titles.clear()
+    w.docking.docks["stats"].toggleView(True)        # shown: it asks for them, no events processed yet
+    p._refresh()
+    assert p.stats is None and "Computing" in p.status.text()
+    mp._set_items({"songstats"})
+    assert not any(c.item == "songstats" for c in mp.map.columns)    # not yet: left out meanwhile
+    wait()
+    assert titles == [f"Song statistics of {len(emb.track_ids)} songs (all)"]    # one job for both
+    assert p.stats is not None and p.stats is w.state.cached_song_stats(emb)
+    assert p.stats.values.shape == (len(emb.track_ids), len(STATS))
+    assert [c.item for c in mp.map.columns] == ["songstats"] * len(STATS)
+    w.close()
+    shiboken6.delete(w)
     QSettings().clear()
 
 
