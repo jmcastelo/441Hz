@@ -105,17 +105,17 @@ for *Sound state*; it also shows how long the view takes to draw.
   diamond, its matches diamonds in their songs' colours. The switch hides them (each view keeps its
   own choice).
 - **Follow playhead** keeps the camera centred on the playing moment.
-- **Lines** sets how paths are drawn, so they do not hide the cloud and the marks or tangle together:
+- **Lines** sets how paths are drawn. Every path is thin and see-through, the playing song's a little
+  stronger, so they do not hide the cloud and the marks or tangle together:
   - **Around playhead** (default): only a stretch of the playing song, ± the seconds set beside it
-    (default 5), fading towards both ends. **Others** says how the other shown songs are drawn: their **whole** path,
-    faint; a stretch at the **same time** in seconds; or at the **same point** of each song (half
-    way through the playing song = half way through each other song), to compare where several
-    songs are at the same moment. With no song playing, whole paths are drawn faint;
-  - **Faint**: whole paths, thin and see-through, the playing song's path a little stronger;
-  - **Full**: solid, the other songs' paths lighter than the playing one's;
+    (default 5), fading towards both ends. **Others** says how the other shown songs are drawn: their
+    **whole** path; a stretch at the **same time** in seconds; or at the **same point** of each song
+    (half way through the playing song = half way through each other song), to compare where several
+    songs are at the same moment. With no song playing, whole paths are drawn;
   - **Off**: no paths.
 
-  Hover a path to bring it forward. Each view keeps its own choice.
+  **Hover** a path to draw its whole length, solid; moving away returns it to the
+  faint style. Each view keeps its own choice.
 - The playing song's path is drawn even when the song is not checked.
 - The playing moment is a white dot.
 - Diamonds mark the passages found by [Similar passages](across-songs.md#similar-passages): white for the

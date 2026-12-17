@@ -3495,6 +3495,28 @@ def test_new_walk_button_and_passage_markers_switch(project, monkeypatch):
     view.color_mode.setCurrentIndex(view.color_mode.findData("state"))
     app.processEvents()
     assert not view.colorbar.isVisibleTo(view)
+    # Lines: around the playhead or off, all faint; a hovered path drawn whole and solid.
+    from hz441.gui.space_view import HOVER, LINE_LOOK
+    assert [view.lines.itemData(i) for i in range(view.lines.count())] == ["window", "off"]
+    view.lines.setCurrentIndex(view.lines.findData("window"))
+    view.others.setCurrentIndex(view.others.findData("seconds"))
+    app.processEvents()
+    tids = list(view._track_objs)
+    w.state.set_current_track(tids[0], 1.0)
+    app.processEvents()
+    lead, other = view._track_objs[tids[0]], view._track_objs[tids[1]]
+    assert lead.key[0] == LINE_LOOK[0] and other.key[0] == LINE_LOOK[1]
+    assert abs(lead.line.material.thickness - LINE_LOOK[0][0]) < 1e-6
+    alpha = lead.line.geometry.colors.data[:, 3]
+    assert alpha.max() <= LINE_LOOK[0][1] + 1e-6
+    assert not np.isfinite(lead.line.geometry.positions.data[:, 0]).all()     # only a stretch
+    view._set_hover(tids[1])
+    assert other.key == (HOVER, 0, len(other.x)) and abs(other.line.material.thickness - HOVER[0]) < 1e-6
+    pos = other.line.geometry.positions.data
+    assert np.array_equal(np.isfinite(pos[:, 0]), np.isfinite(other.x[:, 0]))  # the whole path
+    assert np.allclose(other.line.geometry.colors.data[:, 3], HOVER[1])
+    view._set_hover(None)
+    assert other.key[0] == LINE_LOOK[1]
     assert not errors, errors
     w.close()
 

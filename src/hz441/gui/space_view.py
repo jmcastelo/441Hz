@@ -46,15 +46,14 @@ FOLLOW = 0.15      # camera easing per frame when following the playhead
 SILENT_RGBA = (0.35, 0.35, 0.38, 0.5)
 
 # Trajectory lines: (thickness px, opacity) of the leading line (the playing song, or the only one
-# shown) and of the others; a hovered line is drawn as HOVER. Lines blend and leave the depth buffer
-# alone, so the cloud, state map and markers stay visible through them.
-LINE_STYLES = [("window", "Lines: around playhead"), ("faint", "Lines: faint"), ("full", "Lines: full"),
-               ("off", "Lines: off")]
+# shown) and of the others, all faint, thin and see-through; a hovered line is drawn whole and solid,
+# as HOVER. Lines blend and leave the depth buffer alone, so the cloud, state map and markers stay
+# visible through them.
+LINE_STYLES = [("window", "Lines: around playhead"), ("off", "Lines: off")]
 LINE_OTHERS = [("whole", "Others: whole, faint"), ("seconds", "Others: same time (s)"),
                ("percent", "Others: same point (%)")]
-LINE_LOOK = {"full": ((2.5, 0.9), (2.0, 0.4)), "faint": ((1.8, 0.5), (1.2, 0.12)),
-             "window": ((3.0, 0.95), (2.0, 0.75))}
-HOVER = (3.0, 0.95)
+LINE_LOOK = ((1.8, 0.5), (1.2, 0.12))      # the leading line, the others
+HOVER = (2.5, 0.9)
 WINDOW_FADE = 0.8  # opacity in a window falls as (1 - distance / half-width) ** WINDOW_FADE
 
 
@@ -173,10 +172,10 @@ class SpaceView(QWidget):
         self.lines = QComboBox()
         for key, label in LINE_STYLES:
             self.lines.addItem(label, key)
-        self.lines.setToolTip("How song trajectories are drawn. Around playhead: only a stretch of the playing "
-                              "song around the playhead. Faint: whole paths, thin and see-through, the playing "
-                              "song a little stronger. Full: solid. Off: no lines. Hover a line "
-                              "to bring it forward.")
+        self.lines.setToolTip("How song trajectories are drawn, thin and see-through (the playing song's a "
+                              "little stronger). Around playhead: only a stretch of the playing song around the "
+                              "playhead (with no song playing, whole paths). Off: no lines. Hover a line to "
+                              "draw its whole path, solid.")
         self.lines.setCurrentIndex(max(self.lines.findData(settings.value("lines", "window")), 0))
         self.lines.currentIndexChanged.connect(self._on_lines_changed)
         self.others = QComboBox()
@@ -1114,13 +1113,10 @@ class SpaceView(QWidget):
         lead = self._lead()
         half = float(self.window.value())
         for tid, tr in self._track_objs.items():
-            centre = self._window_centre(tid)
-            if style == "window" and centre is None:
-                look = LINE_LOOK["faint"][1]
+            if tid == self._hover_tid:                  # hovered: its whole path, solid
+                look, centre = HOVER, None
             else:
-                look = LINE_LOOK[style][0 if tid == lead else 1]
-            if tid == self._hover_tid:
-                look = HOVER
+                look, centre = LINE_LOOK[0 if tid == lead else 1], self._window_centre(tid)
             n = len(tr.x)
             if centre is None:
                 lo, hi = 0, n
