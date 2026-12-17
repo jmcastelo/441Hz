@@ -375,7 +375,12 @@ def str_list(value) -> list[str]:
 
 
 # Thinner splitters and a clearer focused tab than the QtAds default.
+# QtAds colours an unselected tab's label with the palette's *Text*, meant for text fields. On KDE, labels
+# get a palette of their own (from the desktop's colour scheme) whose *Text* can be dark on a dark window,
+# leaving the label unreadable: the window text colour, as for the selected tab, reads in any scheme.
 _STYLE = """
+ads--CDockWidgetTab QLabel { color: palette(window-text); }
+ads--CDockWidgetTab[focused="true"] QLabel { color: palette(highlighted-text); }
 ads--CDockSplitter::handle { background: palette(mid); }
 ads--CDockSplitter::handle:horizontal { width: 3px; }
 ads--CDockSplitter::handle:vertical { height: 3px; }

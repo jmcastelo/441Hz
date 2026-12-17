@@ -317,3 +317,52 @@ def test_controls_remembered_between_sessions(project):
     assert w.transport.volume.value() == 55 and abs(w.player.volume - 0.55) < 1e-9
     w.close()
     QSettings().clear()
+
+
+def test_unselected_tab_labels_read_on_a_dark_desktop():
+    """KDE gives labels a palette of their own whose Text (a role for text fields) can be dark on a dark
+    window; QtAds coloured unselected tab labels with it, so they could not be read. They now take the
+    window text colour."""
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtGui import QColor, QPalette
+    from PySide6.QtWidgets import QApplication, QLabel, QMainWindow
+
+    from hz441.gui.layout import Docking
+
+    app = QApplication.instance() or QApplication([])
+    before = QPalette(app.palette())
+    before_label = QPalette(app.palette("QLabel"))
+    try:
+        pal = QPalette(before)
+        for role, value in ((QPalette.ColorRole.Window, "#202326"), (QPalette.ColorRole.WindowText, "#fcfcfc"),
+                            (QPalette.ColorRole.Text, "#fcfcfc")):
+            pal.setColor(role, QColor(value))
+        app.setPalette(pal)
+        label_pal = QPalette(pal)
+        label_pal.setColor(QPalette.ColorRole.Text, QColor("#161719"))
+        app.setPalette(label_pal, "QLabel")
+        w = QMainWindow()
+        docking = Docking(w)
+        docks = [docking.add(f"p{i}", f"Panel {i}", QLabel(f"content {i}")) for i in range(3)]
+        for d in docks[1:]:
+            docking.manager.addDockWidgetTabToArea(d, docks[0].dockAreaWidget())
+        w.setCentralWidget(docking.manager)
+        w.resize(500, 120)
+        w.show()
+        for _ in range(20):
+            app.processEvents()
+        docks[0].setAsCurrentTab()
+        for _ in range(20):
+            app.processEvents()
+        img = w.grab().toImage()
+        for d in docks[1:]:
+            tab = d.tabWidget()
+            assert not tab.isActiveTab()
+            origin = tab.mapTo(w, tab.rect().topLeft())
+            brightest = max(QColor(img.pixel(origin.x() + x, origin.y() + y)).lightness()
+                            for x in range(4, tab.width() - 20) for y in range(3, tab.height() - 3))
+            assert brightest > 200, (d.windowTitle(), brightest)            # light text on the dark tab
+        w.close()
+    finally:
+        app.setPalette(before_label, "QLabel")
+        app.setPalette(before)
