@@ -8,7 +8,9 @@ percentiles), so a quiet song looks quiet next to a loud one.
 
 Portrait: a click on a beat plays it, a double-click plays on from there (as in the 3D view); a hand
 marks the playhead while the song plays; repeats are drawn as chords once worked out (in the
-background, 0.3 s). Herbarium: a click focuses a song, a double-click plays it.
+background, 0.3 s). In a context space they are measured in its source space: a context space places
+each beat by the states of the ±w beats around it, so neighbouring beats look alike, most recurrences
+lie on the vertical lines that repeats leave out, and no return is long enough to count. Herbarium: a click focuses a song, a double-click plays it.
 """
 
 from __future__ import annotations
@@ -41,7 +43,7 @@ CHORD_SONGS_KEPT = 64      # songs whose repeat chords are kept
 
 class _Relay(QObject):
     """Brings the background thread's chords to the GUI thread."""
-    chords = Signal(object, object)       # (key, [Chord])
+    chords = Signal(object, object)       # (key, ([Chord], source space name or ""))
 
 
 class PortraitsPanel(QWidget):
@@ -51,7 +53,7 @@ class PortraitsPanel(QWidget):
         self._scales: P.Scales | None = None
         self._scales_of = None
         self._portraits: dict[tuple, P.Portrait] = {}
-        self._chords: dict[tuple, list] = {}
+        self._chords: dict[tuple, tuple] = {}
         self._pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="portrait-chords")
         self._relay = _Relay(self)
         self._relay.chords.connect(self._on_chords)
@@ -209,29 +211,44 @@ class PortraitsPanel(QWidget):
         self._move_playhead()
         self._mark()
 
+    def _chord_space(self, tid: int):
+        """(space, its name if not the current one) to measure the song's repeats in: a context space's
+        source (the same beats, placed by their own sound), else the current space."""
+        emb = self.state.embedding
+        source = (self.state.project.space_info(emb.name, self.state.sel).get("context") or {}).get("source")
+        if source and source in self.state.space_names():
+            try:
+                src = self.state.get_embedding(source)
+            except Exception:  # noqa: BLE001 - an unreadable source: the context space itself
+                return emb, ""
+            if tid in src and src.rows(tid).stop - src.rows(tid).start == emb.rows(tid).stop - emb.rows(tid).start:
+                return src, source
+        return emb, ""
+
     def _ask_chords(self, tid: int) -> None:
         emb = self.state.embedding
         key = (id(emb), tid)
         if key in self._chords:
-            self.portrait_view.set_chords(self._chords[key])
+            self.portrait_view.set_chords(*self._chords[key])
             return
         relay = self._relay
+        space, source = self._chord_space(tid)
 
         def work():
             try:
-                chords = P.repeat_chords(emb, tid)
+                chords = P.repeat_chords(space, tid)
             except Exception:  # noqa: BLE001 - a song the recurrence cannot measure: no chords
                 chords = []
-            relay.chords.emit(key, chords)
+            relay.chords.emit(key, (chords, source))
 
         self._pool.submit(work)
 
     def _on_chords(self, key, chords) -> None:
-        self._chords[key] = chords
+        self._chords[key] = chords                  # ([Chord], the space they were measured in, if not current)
         while len(self._chords) > CHORD_SONGS_KEPT:
             self._chords.pop(next(iter(self._chords)))
         if key == (id(self.state.embedding), self._track):
-            self.portrait_view.set_chords(chords)
+            self.portrait_view.set_chords(*chords)
 
     def _move_playhead(self) -> None:
         playing = self.state.current_track

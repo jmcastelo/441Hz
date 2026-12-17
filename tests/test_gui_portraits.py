@@ -216,3 +216,46 @@ def test_portraits_beside_the_3d_view(project, monkeypatch):
     assert docks["portraits"].isAutoHide()
     assert not errors, "".join(traceback.format_exception(*errors[0]))
     w.close()
+
+
+def test_chords_in_a_context_space(project, monkeypatch):
+    """A context space's portrait takes its chords from the source space (where the beats are placed
+    by their own sound), and the legend says so."""
+    import traceback
+
+    from PySide6.QtGui import QImage, QPainter
+
+    from hz441.analysis import portrait as P
+    from hz441.gui import portrait_view as PV
+
+    project.fit_context_space("portrait ctx", "all", n_components=4, n_states=8)
+    measured = []
+
+    def fake(space, tid, *args, **kwargs):            # the test songs are too short for real repeats
+        measured.append(space.name)
+        return [P.Chord(first=0, second=10, beats=8)]
+
+    monkeypatch.setattr(P, "repeat_chords", fake)
+    app, w, errors = _window(project, monkeypatch)
+    try:
+        panel, view = w.portraits, w.portraits.portrait_view
+        w.docking.builtin["Everything"].trigger()
+        panel.view_box.setCurrentIndex(panel.view_box.findData("portrait"))
+        for name, source in (("portrait ctx", "all"), ("all", "")):
+            w.state.load_embedding(name)
+            w.state.set_focus(int(w.state.embedding.track_ids[0]))
+            _settle(app, lambda: view.portrait is not None and view.chords is not None)
+            assert view.chords and view.chords_from == source, name
+            assert measured[-1] == "all", name
+        # The legend names the source space.
+        rows = []
+        monkeypatch.setattr(QPainter, "drawText", lambda self, *a: rows.append(str(a[-1])))
+        img = QImage(400, 400, QImage.Format.Format_RGB32)
+        p = QPainter(img)
+        PV.paint_legend(p, panel.scales(), 0, 0, True, "all")
+        p.end()
+        assert any("in 'all'" in r for r in rows)
+        assert not errors, "".join(traceback.format_exception(*errors[0]))
+    finally:
+        w.close()
+        project.delete_space("portrait ctx")

@@ -20,7 +20,8 @@ from twelve o'clock, one turn the whole song, and a ribbon goes round the circle
 - its **lightness** is the brightness;
 - the **rim** shows the song's parts (A B A …) in the colours of the Form track;
 - **chords** through the centre join passages that return (8 beats or longer), drawn a moment after
-  the song is chosen.
+  the song is chosen. In a context space they come from the space it was built from (the legend
+  says which): a context space blurs neighbouring beats together, so it finds no returns of its own.
 
 Every portrait of a space is on the same scale, so a quiet song looks quiet next to a loud one.
 

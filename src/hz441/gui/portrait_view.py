@@ -106,10 +106,11 @@ def describe_beat(pt: Portrait, i: int) -> str:
     return "\n".join(lines)
 
 
-def paint_legend(p: QPainter, sc: Scales, x: float, y: float, chords: bool) -> QRectF:
+def paint_legend(p: QPainter, sc: Scales, x: float, y: float, chords: bool, chords_from: str = "") -> QRectF:
     """The channels and their scales in a frame whose top left is (x, y), over whatever is drawn there:
     a wheel of the twelve places, then a line a channel, on a dark background that lets the portrait
-    show through (`LEGEND_FILL`). Returns the frame."""
+    show through (`LEGEND_FILL`). `chords_from` names the space the chords were measured in, when
+    not the current one. Returns the frame."""
     p.save()
     font = QFont(p.font())
     font.setPointSizeF(8.5)
@@ -128,7 +129,8 @@ def paint_legend(p: QPainter, sc: Scales, x: float, y: float, chords: bool) -> Q
         "Rim: the song's parts (A B A …)",
     ]
     if chords:
-        rows.append(f"Chords: passages that return ({CHORD_BEATS} beats or more)")
+        where = f", in '{chords_from}'" if chords_from else ""
+        rows.append(f"Chords: passages that return ({CHORD_BEATS} beats or more{where})")
     rows.append("Time: clockwise from the top")
     pad, r = 8.0, 34.0
     wheel = 2 * (r + 16)                                   # the wheel and its labels
@@ -178,6 +180,7 @@ class PortraitView(QWidget):
         self.portrait: Portrait | None = None
         self.scales: Scales | None = None
         self.chords: list[Chord] | None = None
+        self.chords_from = ""             # the space the chords were measured in, when not the current one
         self.title = ""
         self.message = "No song"
         self.legend = True
@@ -189,11 +192,11 @@ class PortraitView(QWidget):
     def set_portrait(self, portrait: Portrait | None, scales: Scales | None, title: str = "",
                      message: str = "No song") -> None:
         self.portrait, self.scales, self.title, self.message = portrait, scales, title, message
-        self.chords = None
+        self.chords, self.chords_from = None, ""
         self._redraw()
 
-    def set_chords(self, chords: list[Chord] | None) -> None:
-        self.chords = chords
+    def set_chords(self, chords: list[Chord] | None, source: str = "") -> None:
+        self.chords, self.chords_from = chords, source
         self._redraw()
 
     def set_legend(self, on: bool) -> None:
@@ -232,7 +235,7 @@ class PortraitView(QWidget):
         p.drawText(QRectF(8, 4, w - 16, 22), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
                    p.fontMetrics().elidedText(self.title, Qt.TextElideMode.ElideRight, int(w - 16)))
         if self.legend and self.scales is not None:
-            paint_legend(p, self.scales, 6, 30, bool(self.chords))
+            paint_legend(p, self.scales, 6, 30, bool(self.chords), self.chords_from)
 
     def paintEvent(self, _event) -> None:  # noqa: N802 - Qt API
         ratio = self.devicePixelRatioF()

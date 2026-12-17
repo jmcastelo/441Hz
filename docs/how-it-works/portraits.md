@@ -121,6 +121,16 @@ would have 39 (too many to read), with 16 beats 0. The recurrence costs about 0.
 chords are worked out in a background thread and drawn when ready; the herbarium, whose thumbnails
 are too small for them, draws none.
 
+**In a context space.** A [context space](sound-states.md#context-spaces) places each beat by the
+shares of the sound states in the $`2w + 1`$ beats around it, so a beat and its neighbours share most
+of their window and lie close together: the song's trajectory lingers, and its recurrence plot is
+made of blocks. On this library (every 50th song in *all context ±8*, 11 songs) 56–89 % of a song's
+recurrences lie on vertical lines (median 79 %), which repeats leave out as held sounds; what is
+left of each return is cut into runs of at most 4–13 beats, and of every 25th song (22) none has a
+repeat of 8 beats, where the same songs in *all* have a median of 5. A song's repeats are a fact of
+its sound, so in a context space the chords are measured in its source space (the same beats, placed
+by their own sound), and the legend names it: *Chords: … (8 beats or more, in 'all')*.
+
 ## Herbarium
 
 The herbarium draws the portraits of the songs of the current space, all of them, the checked ones,
