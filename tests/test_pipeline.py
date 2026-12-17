@@ -182,6 +182,12 @@ def project(tmp_path_factory):
     return p
 
 
+# The tests that fit layouts run on one worker when the tests run in parallel (pytest-xdist,
+# `--dist loadgroup`): UMAP and its neighbour search compile their Numba code in each process that
+# first uses them, about half a minute, so once rather than in every worker.
+LAYOUTS = pytest.mark.xdist_group("layouts")
+
+
 def ids_by_label(project, emb):
     return {project.label(t): int(t) for t in emb.track_ids}
 
@@ -369,6 +375,7 @@ def test_gmm_states_and_bic(project):
     assert [n for n, _ in bic] == [2, 4, 8] and all(np.isfinite(b) for _, b in bic)
 
 
+@LAYOUTS
 def test_layouts(project, monkeypatch):
     from hz441.embedding import layouts as lay
 
@@ -416,6 +423,7 @@ def test_layouts(project, monkeypatch):
     (project.space_dir() / "layouts_test.npz").unlink()
 
 
+@LAYOUTS
 def test_legacy_umap_loads_under_its_name(project, tmp_path):
     from hz441.embedding.axes import saved_key_candidates
     from hz441.project import _upgrade_info
@@ -468,6 +476,7 @@ def test_layout_quality():
     assert describe(q).startswith("neighbours kept 100 % · distances ρ 1.00") and describe(None) == ""
 
 
+@LAYOUTS
 def test_layouts_measured_and_computed_alone(project):
     info = project.space_info("all")
     assert set(info["layouts"]) == {"pca"} and 0 < info["layouts"]["pca"]["neighbours"] <= 1
@@ -529,6 +538,7 @@ def test_context_shares():
         fit_context(dataclasses.replace(emb, states=None, state_centers=None))
 
 
+@LAYOUTS
 def test_context_space_fitted_and_refitted(project):
     from hz441.embedding.context import is_context
 
@@ -561,6 +571,7 @@ def test_context_space_fitted_and_refitted(project):
     project.fit("all", STANDARD_SPACES["all"], n_components=8, n_states=6, per_track=100)
 
 
+@LAYOUTS
 def test_context_space_in_the_gui(project):
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     from PySide6.QtCore import QSettings, Qt
@@ -868,6 +879,7 @@ def test_tonnetz_axes_summaries_and_old_spaces(project, tmp_path):
     assert np.isclose(z[1, 0] / z[1, 1], 10)                          # one scale for both columns
 
 
+@LAYOUTS
 def test_layout_measures_shown_in_the_3d_view(project):
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     from PySide6.QtCore import QSettings
@@ -1016,6 +1028,7 @@ def test_state_statistics(project):
     assert similar_songs(emb, ids["low"], k=1)[0][0] == ids["low_copy"]
 
 
+@LAYOUTS
 def test_axes_mix_sources(project):
     from hz441.embedding.axes import AxisSource, axis_ticks, display_coords, display_scales, values
 
@@ -1725,6 +1738,7 @@ def test_song_map_perspectives(project):
     assert none.shape == (len(ids), 0) and song_map(none, ids, ncols).coords.shape == (len(ids), 3)
 
 
+@LAYOUTS
 def test_song_layouts_keep_neighbours():
     """M25: the four neighbour layouts of songs give finite maps of the asked dimensions, the same map twice
     with one seed, turned onto the PCA map, and keep more neighbours than it on clustered points; under
@@ -3495,9 +3509,10 @@ def test_new_walk_button_and_passage_markers_switch(project, monkeypatch):
     view.color_mode.setCurrentIndex(view.color_mode.findData("state"))
     app.processEvents()
     assert not view.colorbar.isVisibleTo(view)
-    # Lines: around the playhead or off, all faint; a hovered path drawn whole and solid.
-    from hz441.gui.space_view import HOVER, LINE_LOOK
-    assert [view.lines.itemData(i) for i in range(view.lines.count())] == ["window", "off"]
+    # Lines: on, around the playhead or off, all faint, a dot at each beat; a hovered path drawn whole
+    # and solid.
+    from hz441.gui.space_view import DOT_WIDER, HOVER, LINE_LOOK
+    assert [view.lines.itemData(i) for i in range(view.lines.count())] == ["on", "window", "off"]
     view.lines.setCurrentIndex(view.lines.findData("window"))
     view.others.setCurrentIndex(view.others.findData("seconds"))
     app.processEvents()
@@ -3510,13 +3525,28 @@ def test_new_walk_button_and_passage_markers_switch(project, monkeypatch):
     alpha = lead.line.geometry.colors.data[:, 3]
     assert alpha.max() <= LINE_LOOK[0][1] + 1e-6
     assert not np.isfinite(lead.line.geometry.positions.data[:, 0]).all()     # only a stretch
+    dots = lead.dots.geometry                                                    # the beats, standing out
+    assert np.array_equal(dots.positions.data, lead.line.geometry.positions.data, equal_nan=True)
+    shown = alpha > 0
+    assert (dots.colors.data[shown, 3] > alpha[shown]).all() and (dots.colors.data[~shown, 3] == 0).all()
+    assert abs(lead.dots.material.size - (LINE_LOOK[0][0] + DOT_WIDER)) < 1e-6
     view._set_hover(tids[1])
     assert other.key == (HOVER, 0, len(other.x)) and abs(other.line.material.thickness - HOVER[0]) < 1e-6
     pos = other.line.geometry.positions.data
     assert np.array_equal(np.isfinite(pos[:, 0]), np.isfinite(other.x[:, 0]))  # the whole path
     assert np.allclose(other.line.geometry.colors.data[:, 3], HOVER[1])
+    assert abs(other.dots.material.size - (HOVER[0] + DOT_WIDER)) < 1e-6
     view._set_hover(None)
     assert other.key[0] == LINE_LOOK[1]
+    view.lines.setCurrentIndex(view.lines.findData("on"))                       # whole paths, faint
+    app.processEvents()
+    assert not view.others.isVisibleTo(view)
+    for tr in view._track_objs.values():
+        assert tr.key[1:] == (0, len(tr.x)) and tr.key[0] in LINE_LOOK
+        assert np.array_equal(np.isfinite(tr.line.geometry.positions.data[:, 0]), np.isfinite(tr.x[:, 0]))
+    view.lines.setCurrentIndex(view.lines.findData("off"))
+    app.processEvents()
+    assert all(tr.line is None and tr.dots is None for tr in view._track_objs.values())
     assert not errors, errors
     w.close()
 
@@ -4332,6 +4362,9 @@ def test_walks_read_as_songs(project, monkeypatch):
             app.processEvents()
             time.sleep(0.01)
 
+    import hz441.gui.walks_panel as WP
+
+    monkeypatch.setattr(WP, "PLAN_CHUNK", 120.0)      # planned at once past 64 beats, not as it plays
     walks.new_walk()
     wait(lambda: walks.walk is not None and not walks._planning and "Read as a song" in walks.status.text())
     walks.pause()
@@ -4436,6 +4469,7 @@ def test_song_form_in_the_gui(project):
     w.close()
 
 
+@LAYOUTS
 def test_song_layouts_in_the_map(project, monkeypatch):
     """M25: the Map's neighbour layouts: too few songs → the PCA map with a note; placed at once or in a
     background job (the last picture kept meanwhile for the same points, an empty map for new ones),
@@ -4588,13 +4622,12 @@ def test_walk_stop(project, monkeypatch):
     w.state.soundStarted.emit("player")
     walks.stop()
     assert w.state.current_track == song and w.state.walk == []
-    # Stopped while still planning: the plan is dropped when it arrives.
+    # Stopped while still planning: the plan is dropped (the planner's one thread idle again after it).
     walks.new_walk(start=(tid, 2.0))
     walks.stop()
-    deadline = time.monotonic() + 3
-    while time.monotonic() < deadline:
+    walks.planner._pool.submit(lambda: None).result(timeout=60)
+    for _ in range(5):
         app.processEvents()
-        time.sleep(0.01)
     assert walks.walk is None and w.state.walk == []
     assert not errors, errors
     w.close()

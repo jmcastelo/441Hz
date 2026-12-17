@@ -106,7 +106,9 @@ for *Sound state*; it also shows how long the view takes to draw.
   own choice).
 - **Follow playhead** keeps the camera centred on the playing moment.
 - **Lines** sets how paths are drawn. Every path is thin and see-through, the playing song's a little
-  stronger, so they do not hide the cloud and the marks or tangle together:
+  stronger, so they do not hide the cloud and the marks or tangle together; each beat is a dot on its
+  path, a little wider and brighter than the line, so the path's steps can be counted:
+  - **On**: whole paths;
   - **Around playhead** (default): only a stretch of the playing song, ± the seconds set beside it
     (default 5), fading towards both ends. **Others** says how the other shown songs are drawn: their
     **whole** path; a stretch at the **same time** in seconds; or at the **same point** of each song
@@ -114,7 +116,7 @@ for *Sound state*; it also shows how long the view takes to draw.
     songs are at the same moment. With no song playing, whole paths are drawn;
   - **Off**: no paths.
 
-  **Hover** a path to draw its whole length, solid; moving away returns it to the
+  **Hover** a path (a line or a beat's dot) to draw its whole length, solid; moving away returns it to the
   faint style. Each view keeps its own choice.
 - The playing song's path is drawn even when the song is not checked.
 - The playing moment is a white dot.

@@ -48,20 +48,24 @@ SILENT_RGBA = (0.35, 0.35, 0.38, 0.5)
 # Trajectory lines: (thickness px, opacity) of the leading line (the playing song, or the only one
 # shown) and of the others, all faint, thin and see-through; a hovered line is drawn whole and solid,
 # as HOVER. Lines blend and leave the depth buffer alone, so the cloud, state map and markers stay
-# visible through them.
-LINE_STYLES = [("window", "Lines: around playhead"), ("off", "Lines: off")]
+# visible through them. Each beat is a dot on its line, a little wider and more opaque than the line
+# (`DOT_WIDER` px, opacity `DOT_ALPHA` + `DOT_GAIN` × the line's), so the beats stand out.
+LINE_STYLES = [("on", "Lines: on"), ("window", "Lines: around playhead"), ("off", "Lines: off")]
 LINE_OTHERS = [("whole", "Others: whole, faint"), ("seconds", "Others: same time (s)"),
                ("percent", "Others: same point (%)")]
 LINE_LOOK = ((1.8, 0.5), (1.2, 0.12))      # the leading line, the others
-HOVER = (2.5, 0.9)
+HOVER = (2.0, 0.9)
+DOT_WIDER = 2.5
+DOT_ALPHA, DOT_GAIN = 0.2, 1.5
 WINDOW_FADE = 0.8  # opacity in a window falls as (1 - distance / half-width) ** WINDOW_FADE
 
 
 class _Trajectory:
-    """A drawn trajectory: its line and end dots, full positions, colours, times and current look."""
+    """A drawn trajectory: its line and the dots at its beats, full positions, colours, times and current
+    look."""
 
-    def __init__(self, line, x: np.ndarray, rgba: np.ndarray, times: np.ndarray, duration: float):
-        self.line, self.x, self.rgba, self.times, self.duration = line, x, rgba, times, duration
+    def __init__(self, line, dots, x: np.ndarray, rgba: np.ndarray, times: np.ndarray, duration: float):
+        self.line, self.dots, self.x, self.rgba, self.times, self.duration = line, dots, x, rgba, times, duration
         self.key: tuple | None = None   # what it was last styled with
 
 
@@ -173,9 +177,9 @@ class SpaceView(QWidget):
         for key, label in LINE_STYLES:
             self.lines.addItem(label, key)
         self.lines.setToolTip("How song trajectories are drawn, thin and see-through (the playing song's a "
-                              "little stronger). Around playhead: only a stretch of the playing song around the "
-                              "playhead (with no song playing, whole paths). Off: no lines. Hover a line to "
-                              "draw its whole path, solid.")
+                              "little stronger), a dot at each beat. On: whole paths. Around playhead: only a "
+                              "stretch of the playing song around the playhead (with no song playing, whole "
+                              "paths). Off: no lines. Hover a line to draw its whole path, solid.")
         self.lines.setCurrentIndex(max(self.lines.findData(settings.value("lines", "window")), 0))
         self.lines.currentIndexChanged.connect(self._on_lines_changed)
         self.others = QComboBox()
@@ -1051,14 +1055,17 @@ class SpaceView(QWidget):
                 colors = self._segment_colors(rows)
                 if colors is None:
                     colors = np.tile(np.float32(_rgba(base)), (len(x), 1))
-            line = None
+            line = dots = None
             if style != "off":
                 line = gfx.Line(gfx.Geometry(positions=x.copy(), colors=colors.copy()),
                                 gfx.LineMaterial(thickness=2.0, color_mode="vertex", alpha_mode="blend",
                                                  depth_write=False, aa=True, pick_write=True))
-                line.track_id = tid
-                self.tracks.add(line)
-            self._track_objs[tid] = _Trajectory(line, x, colors, times, duration)
+                dots = gfx.Points(gfx.Geometry(positions=x.copy(), colors=colors.copy()),
+                                  gfx.PointsMaterial(size=4.0, color_mode="vertex", alpha_mode="blend",
+                                                     depth_write=False, aa=True, pick_write=True))
+                line.track_id = dots.track_id = tid       # (a dot picks as its line's vertex)
+                self.tracks.add(line, dots)
+            self._track_objs[tid] = _Trajectory(line, dots, x, colors, times, duration)
         self._style_tracks()
         self._update_head(self.state.position)
 
@@ -1142,6 +1149,14 @@ class SpaceView(QWidget):
             geo.colors.update_full()
             geo.positions.update_full()
             tr.line.material.thickness = look[0]
+            dots = tr.dots.geometry                     # the beats: the line's vertices, standing out
+            dots.positions.data[:] = geo.positions.data
+            dots.colors.data[:] = geo.colors.data
+            alpha = geo.colors.data[:, 3]
+            dots.colors.data[:, 3] = np.where(alpha > 0, np.minimum(DOT_ALPHA + DOT_GAIN * alpha, 1.0), 0.0)
+            dots.colors.update_full()
+            dots.positions.update_full()
+            tr.dots.material.size = look[0] + DOT_WIDER
 
     def _on_current_track(self, _tid: int) -> None:
         self._rebuild_tracks()

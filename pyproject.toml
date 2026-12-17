@@ -29,7 +29,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest"]
+dev = ["pytest", "pytest-xdist"]
 
 [project.scripts]
 441hz = "hz441.gui.app:main"
@@ -39,3 +39,6 @@ where = ["src"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# In parallel on 4 processes (pytest-xdist), the layout tests kept together (see tests/test_pipeline.py,
+# LAYOUTS); `-n 0` runs them in one process, as before.
+addopts = "-n 4 --dist loadgroup"
