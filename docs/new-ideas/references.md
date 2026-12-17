@@ -1,6 +1,6 @@
-[New ideas](index.md) › 14. References
+[New ideas](index.md) › 15. References
 
-# 14. References
+# 15. References
 
 ## Music Information Retrieval & Signal Processing
 1. McFee, B., Raffel, C., Liang, D., Ellis, D. P., McVicar, M., Battenberg, E., & Nieto, O. (2015). *librosa: Audio and music signal analysis in Python*. In Proceedings of the 14th Python in Science Conference (SciPy 2015), pp. 18-25.
@@ -76,6 +76,14 @@
 61. Bogdanov, D., Won, M., Tovstogan, P., Porter, A., & Serra, X. (2019). *The MTG-Jamendo dataset for automatic music tagging*. Machine Learning for Music Discovery Workshop, ICML 2019.
 62. Défossez, A. (2021). *Hybrid spectrogram and waveform source separation*. Proceedings of the ISMIR 2021 Workshop on Music Source Separation (Demucs).
 
+## Seeing a song (§14)
+63. Bertin, J. (1967). *Sémiologie graphique*. Gauthier-Villars. English: *Semiology of Graphics* (1983), University of Wisconsin Press (the visual variables and which data each suits).
+64. Ware, C. (2012). *Information Visualization: Perception for Design*, 3rd edition. Morgan Kaufmann.
+65. Marks, L. E. (1974). *On associations of light and sound: the mediation of brightness, pitch, and loudness*. American Journal of Psychology, 87(1–2), 173–188.
+66. Tufte, E. R. (1990). *Envisioning Information*. Graphics Press (small multiples).
+67. Wattenberg, M. (2002). *Arc diagrams: visualizing structure in strings*. Proceedings of the IEEE Symposium on Information Visualization (InfoVis 2002), 110–116 (*The Shape of Song*).
+68. Shepard, R. N. (1982). *Geometrical approximations to the structure of musical pitch*. Psychological Review, 89(4), 305–333 (the pitch helix).
+
 ---
 
-← [13. Instruments and voice](instruments.md) · [Contents](index.md)
+← [14. Seeing a song: portraits and other pictures](portraits.md) · [Contents](index.md)

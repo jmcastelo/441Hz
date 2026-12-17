@@ -19,4 +19,4 @@ spin boxes, sliders, QSplitter, QTabWidget):
 
 ---
 
-← [M28 – Recurrence: how songs return, stay and fluctuate (done)](m28.md) · [Contents](index.md) · [Open, decided and scale notes](open.md) →
+← [M29 – Portraits: a song as a picture, a library as a herbarium (planned)](m29.md) · [Contents](index.md) · [Open, decided and scale notes](open.md) →

@@ -100,4 +100,4 @@ cost and reliability on this library are unknown. Worth the two-part spike befor
 
 ---
 
-← [12. Songs as dynamical systems](dynamical-systems.md) · [Contents](index.md) · [14. References](references.md) →
+← [12. Songs as dynamical systems](dynamical-systems.md) · [Contents](index.md) · [14. Seeing a song: portraits and other pictures](portraits.md) →
