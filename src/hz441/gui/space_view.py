@@ -59,6 +59,7 @@ LINE_LOOK = ((1.8, 0.5), (1.2, 0.12))      # the leading line, the others
 WINDOW_LOOK = ((2.2, 0.9), (1.6, 0.5))     # the same, drawn as a stretch around the playhead: short, so stronger
 WINDOW_WHOLE = (1.4, 0.3)                  # around the playhead, the other songs drawn whole (Others: whole)
 HOVER = (2.6, 1.0)
+WALK_LOOK = LINE_LOOK[0]                    # the walk's pieces: as the leading line
 DOT_WIDER = 2.5
 DOT_ALPHA, DOT_GAIN = 0.2, 1.5
 WINDOW_FADE = 0.8  # opacity in a window falls as (1 - distance / half-width) ** WINDOW_FADE
@@ -334,7 +335,8 @@ class SpaceView(QWidget):
         # The walk (Walks panel): its pieces in their songs' colours, dots where they start, thin jumps.
         self.walk_line = gfx.Line(
             gfx.Geometry(positions=np.zeros((2, 3), np.float32), colors=np.zeros((2, 4), np.float32)),
-            gfx.LineSegmentMaterial(thickness=3.0, color_mode="vertex", aa=True, render_queue=3040))
+            gfx.LineSegmentMaterial(thickness=WALK_LOOK[0], color_mode="vertex", alpha_mode="blend", aa=True,
+                                    depth_write=False, render_queue=3040))
         self.walk_links = gfx.Line(
             gfx.Geometry(positions=np.zeros((2, 3), np.float32)),
             gfx.LineSegmentMaterial(thickness=1.0, color=(1.0, 1.0, 1.0, 0.5), alpha_mode="blend", aa=True,
@@ -1297,11 +1299,12 @@ class SpaceView(QWidget):
             if not good.any():
                 continue
             color = np.array(_rgba(self.state.color(tid)), np.float32)
+            line_color = np.array([*color[:3], WALK_LOOK[1]], np.float32)
             pair_ok = good[:-1] & good[1:]
             if pair_ok.any():
                 seg = np.stack([pts[:-1][pair_ok], pts[1:][pair_ok]], axis=1).reshape(-1, 3)
                 segs.append(seg)
-                cols.append(np.tile(color, (len(seg), 1)))
+                cols.append(np.tile(line_color, (len(seg), 1)))
             first, last = pts[np.argmax(good)], pts[len(good) - 1 - np.argmax(good[::-1])]
             dots.append(first)
             dot_cols.append(color)

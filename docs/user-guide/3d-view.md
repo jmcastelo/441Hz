@@ -129,8 +129,8 @@ for *Sound state*; it also shows how long the view takes to draw.
   source, song colours for the matches.
 - Squares mark the [Audition](audition.md#audition) decks; a triangle in its song's colour, tied to the playing
   moment by a faint line, marks where the [shadow voice](shadow.md#shadow) is.
-- A [walk](walks.md#walks) is drawn as it plays: its pieces in their songs' colours, a dot where each
-  starts, thin white links for the jumps; yellow diamonds are its waypoints. The **Walk** switch
+- A [walk](walks.md#walks) is drawn as it plays: its pieces in their songs' colours (as thin as
+  the leading song's line), a dot where each starts, thin white links for the jumps; yellow diamonds are its waypoints. The **Walk** switch
   hides them. **Ctrl+click** starts a walk at the moment clicked (or the nearest one drawn);
   **Ctrl+Shift+click** adds a waypoint. A paused walk stays drawn, with the path of the song it was
   in; the Walks panel's **Stop** takes both away.

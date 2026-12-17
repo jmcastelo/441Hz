@@ -196,6 +196,14 @@ def test_new_walk_button_and_passage_markers_switch(project, monkeypatch):
         app.processEvents()
     assert not errors, errors
     walks.pause()
+    # The walk's line looks as the leading line of the 3D view (not bolder).
+    from hz441.gui.space_view import LINE_LOOK
+    view = w.docking.docks[w.docking.views[0]].widget()
+    tid = int(w.state.embedding.track_ids[0])
+    w.state.set_walk([(tid, 0.0, 4.0)], 0)
+    view._update_walk()
+    assert view.walk_line.visible and np.isclose(view.walk_line.material.thickness, LINE_LOOK[0][0])
+    assert np.allclose(view.walk_line.geometry.colors.data[:, 3], LINE_LOOK[0][1])
     walks.preset.setCurrentIndex(walks.preset.findData("Drift"))
     walks.palette_box.setValue(50)                 # the palette: an option kept across presets
     assert walks.options().palette == 0.5 and walks.preset.currentData() == "Drift"
