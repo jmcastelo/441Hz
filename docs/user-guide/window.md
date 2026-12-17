@@ -55,8 +55,8 @@ or close it. Songs are grouped by artist and album, with the playing, focused an
 first; artists and albums under *Artists* and *Albums*; axes by measures, time and space. The
 group of the current entry opens with it.
 The **status bar** shows the library summary (with "Ctrl+U to update" when something is due),
-running jobs, and an orange **N failed…** button when files could not be analysed: it lists them
-with their errors. Quitting while a job runs asks first. **Help → About** shows where the data is
+running jobs right after it (stage, progress, time left and Cancel together), and an orange
+**N failed…** button when files could not be analysed: it lists them with their errors. Quitting while a job runs asks first. **Help → About** shows where the data is
 kept. The **player** is the fixed bar at the bottom.
 
 ## The player

@@ -150,7 +150,9 @@ class MainWindow(QMainWindow):
         self.failed_button.clicked.connect(self._show_failed)
         self.statusBar().addWidget(self.summary)
         self.statusBar().addWidget(self.failed_button)
-        self.statusBar().addPermanentWidget(JobBar(self.jobs))
+        self.job_bar = JobBar(self.jobs)
+        self.statusBar().addPermanentWidget(self.job_bar, 1)     # gathered on the left, after the summary
+        self.statusBar().messageChanged.connect(self.job_bar.make_room)
 
         # --- menus ---
         music_menu = self.menuBar().addMenu("&Music")

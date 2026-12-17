@@ -410,3 +410,46 @@ def test_walks_layout(project, monkeypatch):
     assert not errors, "".join(traceback.format_exception(*errors[0]))
     w.close()
     QSettings().clear()
+
+
+def test_job_bar_gathered_on_the_left(project, monkeypatch):
+    """The running job's stage, progress, time left and Cancel sit together after the library summary
+    (not spread along the status bar), and move aside for a status message."""
+    import sys
+    import traceback
+
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtCore import QSettings
+    from PySide6.QtWidgets import QApplication
+
+    from hz441.gui.app import MainWindow
+
+    app = QApplication.instance() or QApplication([])
+    app.setOrganizationName("441hz-tests")
+    QSettings().clear()
+    errors = []
+    monkeypatch.setattr(sys, "excepthook", lambda *exc: errors.append(exc))
+    w = MainWindow(project)
+    w.resize(1600, 900)
+    w.show()
+    jb = w.job_bar
+    w.jobs.busyChanged.emit(True)
+    w.jobs.progress.emit("Analysing songs", 10, 300)
+    for _ in range(5):
+        app.processEvents()
+    x = lambda wid: wid.mapTo(w, wid.rect().topLeft()).x()
+    parts = [jb.stage, jb.bar, jb.eta, jb.cancel]
+    gaps = [x(b) - (x(a) + a.width()) for a, b in zip(parts, parts[1:])]
+    assert all(g < 20 for g in gaps), gaps
+    assert x(jb.stage) < x(w.summary) + w.summary.width() + 30
+    assert x(jb.cancel) + jb.cancel.width() - x(jb.stage) < 500                 # packed, not spread
+    message = "Preparing 'x': fitting its 'all' space first"
+    w.statusBar().showMessage(message)
+    for _ in range(5):
+        app.processEvents()
+    assert x(jb.stage) > w.statusBar().fontMetrics().horizontalAdvance(message)
+    w.statusBar().clearMessage()
+    w.jobs.busyChanged.emit(False)
+    assert not errors, "".join(traceback.format_exception(*errors[0]))
+    w.close()
+    QSettings().clear()

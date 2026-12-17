@@ -1,4 +1,5 @@
-"""Status-bar widget showing the running job: stage, progress, ETA and a Cancel button."""
+"""Status-bar widget showing the running job: stage, progress, ETA and a Cancel button, gathered on the
+left (after the library summary, or after a status message while one shows)."""
 
 from __future__ import annotations
 
@@ -34,8 +35,11 @@ class JobBar(QWidget):
 
         layout = QHBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
+        layout.addSpacing(0)                # room for a status message (`make_room`)
+        self._room = layout.itemAt(0)
         for w in (self.stage, self.bar, self.eta, self.cancel):
             layout.addWidget(w)
+        layout.addStretch(1)                # the widgets together on the left, not spread along the bar
         self.setVisible(False)
 
         self._stage_name = ""
@@ -43,6 +47,13 @@ class JobBar(QWidget):
         runner.busyChanged.connect(self._on_busy)
         runner.progress.connect(self._on_progress)
         runner.started.connect(lambda title: self.stage.setText(title + "…"))
+
+    def make_room(self, message: str) -> None:
+        """Start after a status message while one shows. Added with a stretch to the status bar, this
+        bar takes all of it but the normal widgets, which the message hides; it would cover the message."""
+        width = self.fontMetrics().horizontalAdvance(message) + 24 if message else 0
+        self._room.changeSize(width, 0)
+        self.layout().invalidate()
 
     def _on_busy(self, busy: bool) -> None:
         self.setVisible(busy)
