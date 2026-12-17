@@ -366,3 +366,47 @@ def test_unselected_tab_labels_read_on_a_dark_desktop():
     finally:
         app.setPalette(before_label, "QLabel")
         app.setPalette(before)
+
+
+def test_walks_layout(project, monkeypatch):
+    """The Walks layout (Ctrl+9): as Everything, with the Timelines and the Walks panel side by side under
+    the 3D view."""
+    import sys
+    import traceback
+
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtCore import QPoint, QSettings
+    from PySide6.QtWidgets import QApplication
+
+    from hz441.gui.app import MainWindow
+    from hz441.gui.layout import LAYOUTS
+
+    app = QApplication.instance() or QApplication([])
+    app.setOrganizationName("441hz-tests")
+    QSettings().clear()
+    errors = []
+    monkeypatch.setattr(sys, "excepthook", lambda *exc: errors.append(exc))
+    w = MainWindow(project)
+    w.resize(1600, 1000)
+    w.show()
+    act = w.docking.builtin["Walks"]
+    assert list(LAYOUTS).index("Walks") == 8 and act.shortcut().toString() == "Ctrl+9"
+    act.trigger()
+    for _ in range(20):
+        app.processEvents()
+    docks = w.docking.docks
+    timelines, walks, view = docks["timelines"], docks["walks"], docks[w.docking.views[0]]
+    for d in (timelines, walks):
+        assert not d.isAutoHide() and not d.isClosed() and d.isCurrentTab() and d.isVisible()
+    assert timelines.dockAreaWidget() is not walks.dockAreaWidget()
+    top = lambda d: d.mapTo(w, QPoint(0, 0))
+    assert abs(top(timelines).y() - top(walks).y()) < 5 and top(walks).x() > top(timelines).x() + 300
+    assert top(timelines).y() > top(view).y() + view.height() - 5                 # under the 3D view
+    assert walks.width() > 300 and timelines.width() > 300
+    # The rest as in Everything: docked, none pinned or closed.
+    everything = LAYOUTS["Everything"][1]
+    for key in everything:
+        assert not docks[key].isAutoHide() and not docks[key].isClosed(), key
+    assert not errors, "".join(traceback.format_exception(*errors[0]))
+    w.close()
+    QSettings().clear()

@@ -8,6 +8,9 @@ again, and so on, for as long as you like. With short pieces it is a collage; wi
 something like a DJ moving between records. A **journey** walks to a chosen song, or through
 points you click in the 3D view. A **song walk** has a form, as songs do: parts that come back.
 
+The **Walks** layout (Ctrl+9) puts this panel beside the Timelines under the 3D view, so the walk's
+pieces and junctions show as it plays.
+
 Press **Play** for a walk from the chosen start (or **New walk** for another one). It is planned in
 the background, half a minute ahead of where it plays; pausing, playing on and Space work as in the
 player. The walk, the player and the Audition board never play together: starting one pauses the

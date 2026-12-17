@@ -28,7 +28,7 @@
 | Shift+click | in a 3D view, the Map or the States panel: send to the Audition decks |
 | Ctrl+Shift+click | in a 3D view: add a waypoint for journeys |
 | Ctrl+drag | in the Map: pick songs inside a rectangle |
-| Ctrl+1 … Ctrl+8 | layouts |
+| Ctrl+1 … Ctrl+9 | layouts |
 | Ctrl+N | new 3D view |
 | Ctrl+U | update library |
 | Ctrl+Shift+S | save 3D view as image |

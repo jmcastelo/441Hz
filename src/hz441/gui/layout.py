@@ -26,7 +26,8 @@ EDGE = {"left": ads.SideBarLeft, "right": ads.SideBarRight, "bottom": ads.SideBa
 PIN_SHARE = {ads.SideBarLeft: 0.22, ads.SideBarRight: 0.36, ads.SideBarBottom: 0.42}
 
 # name -> (description, {panel: placement}); placement: ("left"|"right"|"bottom", share) docked with
-# that share of the window, or ("pin-left"|"pin-right"|"pin-bottom",) pinned to that edge.
+# that share of the window, ("bottom-right", share) docked to the right of the bottom panels with
+# that share of their width, or ("pin-left"|"pin-right"|"pin-bottom",) pinned to that edge.
 # Panels listed under the same docked side are stacked as tabs (the first one listed in front). The 3D
 # views always take the middle, side by side; panels a layout does not list are closed.
 LAYOUTS: dict[str, tuple[str, dict[str, tuple]]] = {
@@ -62,6 +63,11 @@ LAYOUTS: dict[str, tuple[str, dict[str, tuple]]] = {
         "library": ("left", 0.16), "map": ("right", 0.5), "audition": ("bottom", 0.3), "shadow": ("pin-bottom",), "walks": ("pin-bottom",),
         "across": ("pin-right",), "components": ("pin-right",), "meters": ("pin-right",),
         "song": ("pin-bottom",), "timelines": ("pin-bottom",), "states": ("pin-bottom",), "stats": ("pin-bottom",)}),
+    "Walks": ("As Everything, with the Timelines and the Walks panel side by side under the 3D view", {
+        "library": ("left", 0.17), "across": ("right", 0.3), "components": ("right", 0.3), "meters": ("right", 0.3), "map": ("right", 0.3),
+        "timelines": ("bottom", 0.45), "song": ("bottom", 0.45), "states": ("bottom", 0.45),
+        "audition": ("bottom", 0.45), "shadow": ("bottom", 0.45), "stats": ("bottom", 0.45),
+        "walks": ("bottom-right", 0.5)}),
 }
 DEFAULT = "Explore"
 STATE_VERSION = 2   # 2: no central widget (the 3D views are panels)
@@ -197,7 +203,7 @@ class Docking:
                 self.manager.addDockWidget(A.RightDockWidgetArea, d, views[0].dockAreaWidget())
         areas: dict[str, ads.CDockAreaWidget] = {}
         shares: dict[str, float] = {}
-        for side in ("left", "right", "bottom"):     # left/right first: bottom then spans the width
+        for side in ("left", "right", "bottom", "bottom-right"):   # left/right first: bottom spans the width
             for key in self.order:
                 where = spec.get(key)
                 if where is None or where[0] != side:
@@ -206,9 +212,12 @@ class Docking:
                 d.setAutoHide(False)
                 if side in areas:
                     self.manager.addDockWidgetTabToArea(d, areas[side])
+                elif side == "bottom-right" and "bottom" in areas:
+                    areas[side] = self.manager.addDockWidget(A.RightDockWidgetArea, d, areas["bottom"])
+                    shares[side] = where[1]
                 else:
                     target = {"left": A.LeftDockWidgetArea, "right": A.RightDockWidgetArea,
-                              "bottom": A.BottomDockWidgetArea}[side]
+                              "bottom": A.BottomDockWidgetArea, "bottom-right": A.BottomDockWidgetArea}[side]
                     areas[side] = self.manager.addDockWidget(target, d)
                     shares[side] = where[1]
         for key in self.order:

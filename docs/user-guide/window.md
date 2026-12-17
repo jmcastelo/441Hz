@@ -31,6 +31,7 @@ The 3D surface is in none of them (it opens from Timelines), and extra maps stay
 | Everything | Ctrl+6 | all panels but the 3D surface | none |
 | Listen | Ctrl+7 | 3D view, Songs, Audition, Shadow and Walks (tabs), Across songs and Meters (tabs) | the rest |
 | Songs map | Ctrl+8 | 3D view, Songs, Map, Audition | the rest |
+| Walks | Ctrl+9 | as Everything, with Timelines and Walks side by side under the 3D view | none |
 
 *Save current layout as…* keeps your own arrangements by name; they appear in the same menu, and
 *Delete saved layout* removes them. The arrangement in use when you quit is restored next time, and
