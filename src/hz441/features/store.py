@@ -40,7 +40,7 @@ class FeatureStore:
             durations=feats.durations,
             meta=np.array(json.dumps({"duration": feats.duration, "tempo": feats.tempo,
                                       "segmentation": feats.segmentation,
-                                      "frame_song": feats.frame_song})),
+                                      "frame_song": feats.frame_song, "scaling": feats.scaling})),
             **{f"g_{name}": value for name, value in feats.groups.items()},
         )
         tmp.replace(path)  # atomic: a crash never leaves a half-written file

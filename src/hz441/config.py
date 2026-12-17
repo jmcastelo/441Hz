@@ -59,7 +59,8 @@ class FeatureConfig:
     # 5: the percussive groups (groove, p_rms, p_share, p_onset, p_mfcc; harmonic–percussive separation).
     # 6: the variable-Q grid moved by the whole tuning offset (it moved by a third of it: pitch, notes, chroma).
     # 7: the modulation spectrum (features/extract.py: `modulation`).
-    version: int = 7
+    # 8: the short-scale DFA exponents of ten frame series (features/fluctuation.py: `scaling`).
+    version: int = 8
 
     @property
     def key(self) -> str:

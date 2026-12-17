@@ -2668,6 +2668,72 @@ def test_recurrence(project, monkeypatch):
     assert walked.measures.det > 0.5                  # played three times: its returns are copies
 
 
+def test_scaling_exponents(project):
+    """Short-scale DFA: white noise, 1/f and a random walk; the ten series from frame groups (rests
+    clipped, register and spread held through frames without notes); too short or silent songs have
+    none; a song's exponents saved, loaded and summarised."""
+    from hz441.analysis.profiles import VERSION, stat_columns
+    from hz441.features.fluctuation import (DFA_SCALES, MIN_FRAMES, SCALING_SERIES, dfa, scaling_exponents,
+                                            scaling_series)
+
+    assert DFA_SCALES[0] == 16 and DFA_SCALES[-1] == 86 and len(DFA_SCALES) == 8 and MIN_FRAMES == 344
+    rng = np.random.default_rng(0)
+    n = 8000
+    f = np.fft.rfftfreq(n)
+    spectrum = rng.normal(size=len(f)) + 1j * rng.normal(size=len(f))
+    spectrum[1:] /= np.sqrt(f[1:])
+    spectrum[0] = 0
+    assert abs(dfa(rng.normal(size=n)) - 0.5) < 0.1
+    assert abs(dfa(np.fft.irfft(spectrum, n)) - 1.0) < 0.1
+    assert abs(dfa(np.cumsum(rng.normal(size=n))) - 1.5) < 0.1
+    assert np.isnan(dfa(rng.normal(size=MIN_FRAMES - 1))) and not np.isnan(dfa(rng.normal(size=MIN_FRAMES)))
+    assert np.isnan(dfa(np.ones(n)))                    # a series that does not vary
+
+    # Made-up frame groups: 2 s of silence, 20 s of sound with a rest in the middle, 1 s of silence; notes
+    # only in the first half of the sound.
+    m = 1000
+    rms = np.full(m, 0.1)
+    rms[:86], rms[-43:] = 0.0, 0.0
+    rms[500:520] = 1e-6                                  # a rest, far below the silence level: clipped
+    notes = np.zeros((84, m))
+    notes[40 + (np.arange(m) // 50) % 5, np.arange(m)] = 1.0
+    notes[45 + (np.arange(m) // 20) % 7, np.arange(m)] = 0.5         # a second voice: the spread varies
+    notes[:, 500:] = 0.0
+    chroma = np.zeros((12, m))
+    chroma[(np.arange(m) // 50) % 12, np.arange(m)] = 1.0
+    chroma[:, 500:] = 0.0
+    frames = {"rms": rms[None] * (1 + 0.3 * rng.random(m)), "centroid": 1000 * (1 + rng.random((1, m))),
+              "flatness": rng.random((1, m)), "onset": rng.random((1, m)), "p_rms": 0.05 * rng.random((1, m)) + 0.01,
+              "p_share": rng.random((1, m)), "p_onset": rng.random((1, m)), "notes": notes, "chroma": chroma}
+    series = scaling_series(frames)
+    assert set(series) == set(SCALING_SERIES)
+    assert len(series["loudness"]) == m - 86 - 43 and series["loudness"].min() == -50.0
+    reg = series["register"]
+    assert np.all(reg[500 - 86:] == reg[500 - 86 - 1])  # held through the frames without notes
+    assert np.all(series["chroma_change"][500 - 86:] == 0)
+    alphas = scaling_exponents(frames)
+    assert set(alphas) == set(SCALING_SERIES) and all(np.isfinite(v) for v in alphas.values())
+    assert abs(alphas["onset"] - 0.5) < 0.15            # random frames
+    no_notes = dict(frames, notes=np.zeros((84, m)), chroma=np.zeros((12, m)))
+    assert set(scaling_exponents(no_notes)) == set(SCALING_SERIES) - {"register", "pitch_spread", "chroma_change"}
+    assert scaling_exponents(dict(frames, rms=np.zeros((1, m)))) == {}                  # silent
+    short = {k: v[:, :300] for k, v in frames.items()}
+    assert scaling_exponents(short) == {}               # under 8 s
+
+    # The library's songs: their exponents stored with their features and summarised.
+    tid = int(project.load_embedding("all").track_ids[0])
+    feats = project.store.load(tid)
+    assert set(feats.scaling) == set(SCALING_SERIES) and all(np.isfinite(v) for v in feats.scaling.values())
+    assert feats.scaling["loudness"] < 0.5            # a click on every beat: as regular as can be
+    keys = [c.key for c in stat_columns(project.cfg)]
+    assert VERSION == 5 and [k for k in keys if k.startswith("scaling.")] == [f"scaling.{s}" for s in SCALING_SERIES]
+    prof = project.song_profiles()
+    row = prof.row(tid)
+    for s in SCALING_SERIES:
+        assert np.isclose(row[keys.index(f"scaling.{s}")], feats.scaling[s], atol=1e-4)
+    assert prof.stat("scaling.loudness").fmt(1.234) == "1.23" and len(prof.columns_of("scaling")) == 10
+
+
 def test_song_walk(project, monkeypatch):
     """Song walks: forms typed, named and from a structure; parts walked the first time and replayed
     after (cut within the part before, landing near the part's start); flexible slots; a poor return

@@ -14,6 +14,8 @@ silent beats left out (the spaces' silence rule; a song that is all silence keep
 - pitch: the share of the notes in each octave (C1–B1 … C7–B7);
 - bass: how much of the notes are bass notes (below C3), and the share of the bass on each pitch
   class;
+- the short-scale DFA exponents of ten frame series (`features.fluctuation`: loudness, brightness
+  and the others, how each moves within a bar or two), from the feature file's metadata;
 - tempo (BPM) and duration (s).
 
 Every column is a `Stat` with a label and a formatter. Summaries for the whole catalog are kept in
@@ -35,6 +37,7 @@ from ..config import FeatureConfig
 from ..embedding.measures import MEASURES, SCALARS, loudness_db, measure_values
 from ..embedding.model import DEFAULT_SILENCE_DB
 from ..features.extract import TrackFeatures, modulation_rows
+from ..features.fluctuation import SCALING_LABELS, SCALING_SERIES
 from ..features.pitch import N_OCTAVES, bass_classes, has_notes, tonnetz
 from ..features.store import FeatureStore
 from ..progress import Progress, report
@@ -46,7 +49,8 @@ Q_LABELS = ("10th percentile", "median", "90th percentile")
 PITCHES = ("C", "C♯", "D", "E♭", "E", "F", "F♯", "G", "A♭", "A", "B♭", "B")
 INTERVALS = ("unison", "minor second", "major second", "minor third", "major third", "fourth", "tritone", "fifth",
              "minor sixth", "major sixth", "minor seventh", "major seventh")
-VERSION = 4      # bump when the summary changes: stored summaries are then recomputed (4: modulation)
+VERSION = 5      # bump when the summary changes: stored summaries are then recomputed (4: modulation;
+                 # 5: scaling exponents)
 
 
 def _fmt_num(v: float) -> str:
@@ -107,6 +111,9 @@ def stat_columns(cfg: FeatureConfig) -> list[Stat]:
         stats.append(Stat(f"bass.{p}", f"Bass on {PITCHES[p]}", "bass", _fmt_share))
     for i, row in enumerate(modulation_rows()):
         stats.append(Stat(f"modulation.{i}", f"Modulation, {row}", "modulation", _fmt_depth))
+    for s in SCALING_SERIES:
+        stats.append(Stat(f"scaling.{s}", f"Scaling exponent of {SCALING_LABELS[s]} (0.37–2 s)", "scaling",
+                          lambda v: f"{v:.2f}" if np.isfinite(v) else "–"))
     stats.append(Stat("tempo", "Tempo", "tempo", _fmt_bpm))
     stats.append(Stat("duration", "Duration", "duration", _fmt_duration))
     return stats
@@ -176,6 +183,7 @@ def summarise(feats: TrackFeatures, silence_db: float = DEFAULT_SILENCE_DB) -> n
     else:
         parts += [np.full(N_OCTAVES, np.nan), [np.nan], np.full(12, np.nan)]
     parts.append(mean(measure_values(feats, "modulation")))
+    parts.append([feats.scaling.get(s, np.nan) for s in SCALING_SERIES])
     parts.append([feats.tempo if feats.tempo > 0 else np.nan, feats.duration])
     return np.concatenate([np.asarray(p, dtype=np.float64) for p in parts]).astype(np.float32)
 

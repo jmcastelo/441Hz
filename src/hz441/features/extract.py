@@ -40,6 +40,10 @@ loudest (`MOD_RANGE_DB`), read `MOD_FLOOR`.
 
 `pitch`, `notes` and `chroma` come from a variable-Q transform (see `pitch.py`); chroma is the
 notes folded into one octave, so its bass is clean and overtones do not count as pitch classes.
+
+Besides the segments, each song keeps the short-scale DFA exponents of ten of its frame series
+(`TrackFeatures.scaling`, `fluctuation.py`): how its loudness, brightness and other measures move
+within a bar or two.
 """
 
 from __future__ import annotations
@@ -52,6 +56,7 @@ from scipy.fft import rfft, rfftfreq
 from scipy.signal import get_window
 
 from ..config import FeatureConfig
+from .fluctuation import scaling_exponents
 from .pitch import estimate_tuning, pitch_groups, song_stats
 
 FEATURE_GROUPS = ("mel", "pitch", "notes", "chroma", "mfcc", "rms", "centroid", "flatness", "onset",
@@ -85,6 +90,8 @@ class TrackFeatures:
     # The song-wide values its per-frame analysis depends on (`pitch.song_stats`), so an excerpt
     # can be analysed frame by frame exactly as the whole song would be.
     frame_song: dict = field(default_factory=dict)
+    # Short-scale DFA exponents of ten frame series (`fluctuation.scaling_exponents`): {series: α}.
+    scaling: dict = field(default_factory=dict)
 
     @property
     def n_segments(self) -> int:
@@ -345,4 +352,5 @@ def extract_features(signal: np.ndarray, cfg: FeatureConfig) -> TrackFeatures:
         tempo=tempo if grid == "beats" else 0.0,
         segmentation=grid,
         frame_song=song_stats(frames["notes"].T, frames["pitch"].T, tuning),
+        scaling=scaling_exponents(frames),
     )
