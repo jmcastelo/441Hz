@@ -17,6 +17,9 @@
   artist's early songs look different from the late ones? Then focus a song with a striking
   picture, switch to **Portrait** and play it: watch the hand pass the spikes and the grey,
   keyless stretches, and try **Ribbon: Smooth** to see its sections.
+- Switch Portraits to **Herbarium**, **Pictures: Grooves**, and order by **Points a beat**: the
+  songs without drums come first and the shuffles last. Focus a star with many points and open the
+  **Rhythm wheel**: do the spokes fall where you tap your foot? If not, **Turn** it.
 - Open *Inside a song* (Ctrl+3) and change **Section scale** to see the structure at different
   sizes.
 - Open *Songs map* (Ctrl+8), group by **album** and try each perspective: which albums stay apart

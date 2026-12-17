@@ -511,6 +511,12 @@ How it works: [Portraits](how-it-works/portraits.md)
 - **Wattenberg, M. (2002).** Arc diagrams: visualizing structure in strings. *Proc. IEEE Symposium
   on Information Visualization*. *The Shape of Song*: repeats drawn as arcs, the precedent for the
   portrait's chords.
+- **London, J. (2012).** *Hearing in Time: Psychological Aspects of Musical Meter* (2nd ed.). Oxford
+  University Press. Metre felt as a cycle that comes round again, drawn as a circle: why a rhythm
+  wheel folds a song on a group of beats.
+- **Toussaint, G. T. (2013).** *The Geometry of Musical Rhythm: What Makes a "Good" Rhythm Good?*
+  CRC Press. Rhythms as necklaces on a circle, whose shape is the rhythm: the wheel's angle and the
+  groove signature.
 
 ## 16. Software
 

@@ -259,3 +259,95 @@ def test_chords_in_a_context_space(project, monkeypatch):
     finally:
         w.close()
         project.delete_space("portrait ctx")
+
+
+def test_rhythm_wheel(project, monkeypatch, tmp_path):
+    """The rhythm wheel: the focused song's wheel, its controls shown with it; a click plays a beat; the
+    playhead; Group, Turn and Colour; the legend and export; the herbarium of grooves, ordered by rhythm;
+    and a context space."""
+    import traceback
+
+    from PySide6.QtCore import QPointF, Qt
+    from PySide6.QtGui import QImage
+    from PySide6.QtTest import QTest
+
+    from hz441.gui.rhythm_view import paint_signature
+
+    app, w, errors = _window(project, monkeypatch)
+    try:
+        panel, view = w.portraits, w.portraits.wheel_view
+        w.docking.builtin["Everything"].trigger()
+        for _ in range(10):
+            app.processEvents()
+        panel.view_box.setCurrentIndex(panel.view_box.findData("wheel"))
+        assert view.isVisible() and panel.group_pair.isVisible() and panel.colour_pair.isVisible()
+        assert not panel.ribbon_pair.isVisible() and not panel.order_pair.isVisible() and panel.legend.isVisible()
+        emb = w.state.embedding
+        tid = int(emb.track_ids[1])
+        w.state.set_focus(tid)
+        app.processEvents()
+        wh = view.wheel
+        assert wh is not None and wh.track_id == tid and wh.auto_group
+        # A click on a beat plays it, a double-click plays on.
+        asked, seeks = [], []
+        w.state.excerptsRequested.connect(lambda ex, _k: asked.append(ex))
+        w.state.seekRequested.connect(lambda t, s: seeks.append((t, s)))
+        b = int(np.flatnonzero(wh.audible)[len(wh.times) // 2])
+        cx, cy, radius = view._frame(view.width(), view.height())
+        a0, a1 = wh.angles(b, 3)
+        r0, r1 = wh.radii(int(wh.ring[b]))
+        a, r = (a0 + a1) / 2, (r0 + r1) / 2 * radius
+        pos = QPointF(cx + r * np.sin(a), cy - r * np.cos(a)).toPoint()
+        assert view.beat_under(pos.x(), pos.y()) == b
+        QTest.mouseClick(view, Qt.MouseButton.LeftButton, pos=pos)
+        assert asked and np.isclose(asked[-1][0][1], wh.times[b])
+        QTest.mouseDClick(view, Qt.MouseButton.LeftButton, pos=pos)
+        assert seeks and seeks[-1] == (tid, float(wh.times[b]))
+        assert "beat" in view.describe(b)
+        # The playhead, while this song plays.
+        w.state.set_current_track(tid, 2.0)
+        w.state.set_position(float(wh.times[b]))
+        assert view.playhead == float(wh.times[b])
+        view.repaint()
+        # Group and Turn: another wheel; Colour: another picture of the same wheel.
+        panel.group_box.setCurrentIndex(panel.group_box.findData(3))
+        assert view.wheel.group == 3 and not view.wheel.auto_group
+        phase = view.wheel.phase
+        panel.turn_box.setValue(1)
+        assert view.wheel.turn == 1 and view.wheel.phase == (phase + 1) % 3
+        png, svg, parts = tmp_path / "w.png", tmp_path / "w.svg", tmp_path / "parts.png"
+        view.save(str(png), size=500)
+        panel.colour_box.setCurrentIndex(panel.colour_box.findData("parts"))
+        assert view.colour == "parts"
+        view.save(str(parts), size=500)
+        a_img, b_img = QImage(str(png)), QImage(str(parts))
+        assert a_img.width() == 500 and len({a_img.pixel(x, y) for x in range(0, 500, 7) for y in range(0, 500, 7)}) > 20
+        assert a_img != b_img
+        view.save(str(svg), size=500)
+        assert "<path" in svg.read_text()
+        # The herbarium of grooves, ordered by steadiness.
+        panel.view_box.setCurrentIndex(panel.view_box.findData("herbarium"))
+        panel.pictures.setCurrentIndex(panel.pictures.findData("grooves"))
+        assert panel.group_pair.isVisible() and not panel.ribbon_pair.isVisible() and not panel.colour_pair.isVisible()
+        grid = panel.herbarium.grid
+        _settle(app, grid.done)
+        assert grid.done() and grid.paint is paint_signature and len(grid.songs) == len(emb.track_ids)
+        panel.order.setCurrentIndex(panel.order.findData("rhythm.steadiness"))
+        values = [panel.wheel(t, None, 0).steadiness for t, _ in grid.songs]
+        finite = [v for v in values if np.isfinite(v)]
+        assert finite == sorted(finite) and values[:len(finite)] == finite
+        panel.pictures.setCurrentIndex(panel.pictures.findData("portraits"))
+        assert grid.paint is not paint_signature and panel.ribbon_pair.isVisible()
+        # A context space draws wheels too (the percussive measures are not projected).
+        project.fit_context_space("wheel ctx", "all", n_components=4, n_states=8)
+        w.state.invalidate()
+        w.state.load_embedding("wheel ctx")
+        panel.view_box.setCurrentIndex(panel.view_box.findData("wheel"))
+        w.state.set_focus(int(w.state.embedding.track_ids[0]))
+        app.processEvents()
+        assert view.wheel is not None and view.wheel.track_id == int(w.state.embedding.track_ids[0])
+        assert not errors, "".join(traceback.format_exception(*errors[0]))
+    finally:
+        w.close()
+        if "wheel ctx" in project.embeddings():
+            project.delete_space("wheel ctx")

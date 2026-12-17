@@ -46,6 +46,7 @@ This guide walks through the window. [How it works](../how-it-works/index.md) ex
   - [Views](statistics.md#views)
 - [Portraits](portraits.md)
   - [Portrait](portraits.md#portrait)
+  - [Rhythm wheel](portraits.md#rhythm-wheel)
   - [Herbarium](portraits.md#herbarium)
 - [Across songs](across-songs.md)
   - [Similar passages](across-songs.md#similar-passages)

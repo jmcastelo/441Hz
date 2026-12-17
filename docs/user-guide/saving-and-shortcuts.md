@@ -6,7 +6,7 @@
 
 - **View → Save 3D view as image…** (Ctrl+Shift+S) saves the 3D view as PNG or JPEG, at its
   current size.
-- **Save image…** in *Portraits* writes the song's portrait, with its legend over it if shown,
+- **Save image…** in *Portraits* writes the song's portrait or rhythm wheel, with its legend over it if shown,
   as a PNG image or, ending the name in *.svg*, an SVG drawing.
 - **Save playlist…** in *Similar passages* writes an M3U playlist of the source and its matches.
   Each entry carries start and stop times (20 s from just before the passage), which VLC honours,

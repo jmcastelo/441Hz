@@ -6,8 +6,12 @@ ones, an artist or an album) as a grid, in an order (artist and album, year, a m
 a glance. Every portrait of a space is drawn on the same scale (the space's 5th and 95th
 percentiles), so a quiet song looks quiet next to a loud one.
 
-Portrait: a click on a beat plays it, a double-click plays on from there (as in the 3D view); a hand
-marks the playhead while the song plays; repeats are drawn as chords once worked out (in the
+A rhythm wheel (`analysis.rhythm_wheel`) folds the focused song on groups of 3 or 4 beats, one ring a
+group, each step as bright as the drums hit there; the herbarium can show groove signatures (each
+song's wheel averaged into one curve) instead of portraits, and be ordered by rhythm.
+
+Portrait and wheel: a click on a beat plays it, a double-click plays on from there (as in the 3D view);
+the playhead is marked while the song plays; repeats are drawn as chords once worked out (in the
 background, 0.3 s). In a context space they are measured in its source space: a context space places
 each beat by the states of the ±w beats around it, so neighbouring beats look alike, most recurrences
 lie on the vertical lines that repeats leave out, and no return is long enough to count. Herbarium: a click focuses a song, a double-click plays it.
@@ -24,19 +28,26 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QFileDialog, QMessageBox, Q
                                QStackedWidget, QVBoxLayout, QWidget)
 
 from ..analysis import portrait as P
+from ..analysis import rhythm_wheel as RW
 from ..analysis.song_stats import STATS
 from .flow_layout import FlowLayout, pair
 from .persist import remember
 from .picker import PickerCombo
 from .portrait_view import HerbariumView, PortraitView
+from .rhythm_view import COLOURS, WheelView, paint_signature
 from .space_pool import SpacePool
 from .state import AppState
 
-VIEWS = {"portrait": "Portrait", "herbarium": "Herbarium"}
+VIEWS = {"portrait": "Portrait", "wheel": "Rhythm wheel", "herbarium": "Herbarium"}
+PICTURES = {"portraits": "Portraits", "grooves": "Grooves"}
+GROUPS = {0: "Auto", 3: "3 beats", 4: "4 beats"}
 RIBBONS = {"hairy": "Hairy", "smooth": "Smooth"}
 LIBRARY_ORDERS = {"artist": "Artist and album", "year": "Year", "title": "Title", "duration": "Duration"}
 PORTRAIT_ORDERS = {"loudness": "Loudness", "brightness": "Brightness", "register": "Register",
                    "clarity": "Key clarity"}
+RHYTHM_ORDERS = {"steadiness": "Groove steadiness", "level": "Drum level", "points": "Points a beat",
+                 "tempo": "Tempo"}
+NO_PERCUSSION = "This space has no percussive measures (refit it to draw rhythm wheels)"
 SIZES = (80, 200)
 CHORD_SONGS_KEPT = 64      # songs whose repeat chords are kept
 
@@ -54,6 +65,9 @@ class PortraitsPanel(QWidget):
         self._scales_of = None
         self._portraits: dict[tuple, P.Portrait] = {}
         self._chords: dict[tuple, tuple] = {}
+        self._rscales: RW.RhythmScales | None = None
+        self._rscales_of = None
+        self._wheels: dict[tuple, RW.Wheel] = {}
         self._pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="portrait-chords")
         self._relay = _Relay(self)
         self._relay.chords.connect(self._on_chords)
@@ -63,8 +77,8 @@ class PortraitsPanel(QWidget):
         self.view_box = QComboBox()
         for key, label in VIEWS.items():
             self.view_box.addItem(label, key)
-        self.view_box.setToolTip("Portrait: the focused song, large. Herbarium: every song of the space, "
-                                 "small, in an order")
+        self.view_box.setToolTip("Portrait: the focused song, large. Rhythm wheel: its rhythm, one ring a group "
+                                 "of beats. Herbarium: the songs of the space, small, in an order")
         remember(self.view_box, "portraits/view")
         self.ribbon = QComboBox()
         for key, label in RIBBONS.items():
@@ -73,6 +87,31 @@ class PortraitsPanel(QWidget):
                                f"median over {P.SMOOTH_REGISTER} beats and the loudness's mean over "
                                f"{P.SMOOTH_LOUDNESS}, so the ribbon follows the sections")
         remember(self.ribbon, "portraits/ribbon")
+        self.group_box = QComboBox()
+        for key, label in GROUPS.items():
+            self.group_box.addItem(label, key)
+        self.group_box.setToolTip("The beats in a group (a ring of the wheel). Auto: 3 when the grooves are most "
+                                  "alike three beats apart, else 4")
+        remember(self.group_box, "portraits/group")
+        self.turn_box = QSpinBox()
+        self.turn_box.setRange(0, 3)
+        self.turn_box.setWrapping(True)
+        self.turn_box.setSuffix(" beats")
+        self.turn_box.setToolTip("Turn the wheel by whole beats. At 0 the beat with the strongest hits is at "
+                                 "twelve o'clock (a guess: bars are not measured)")
+        remember(self.turn_box, "portraits/turn")
+        self.colour_box = QComboBox()
+        for key, label in COLOURS.items():
+            self.colour_box.addItem(label, key)
+        self.colour_box.setToolTip("Strength: how hard the drums hit, dark to yellow. Parts: the part's colour "
+                                   "(as in the Form track), lighter where the drums hit harder")
+        remember(self.colour_box, "portraits/colour")
+        self.pictures = QComboBox()
+        for key, label in PICTURES.items():
+            self.pictures.addItem(label, key)
+        self.pictures.setToolTip("Portraits, or groove signatures: each song's rhythm wheel averaged into one "
+                                 "curve round the group of beats")
+        remember(self.pictures, "portraits/pictures")
         self.legend = QCheckBox("Legend")
         self.legend.setChecked(True)
         self.legend.setToolTip("Which measure each channel shows, and its scale (off: a clean picture)")
@@ -85,6 +124,8 @@ class PortraitsPanel(QWidget):
             self.order.add(label, key, ("Library",))
         for key, label in PORTRAIT_ORDERS.items():
             self.order.add(f"{label} (median)", key, ("Portrait measures",), label)
+        for key, label in RHYTHM_ORDERS.items():
+            self.order.add(label, f"rhythm.{key}", ("Rhythm",), label)
         for st in STATS:
             self.order.add(f"{st.label} (song statistic)", f"songstat.{st.key}", ("Song statistics", st.group),
                            st.label)
@@ -106,7 +147,13 @@ class PortraitsPanel(QWidget):
         row = FlowLayout(controls)
         row.setContentsMargins(4, 4, 4, 2)
         row.addWidget(pair("View:", self.view_box))
-        row.addWidget(pair("Ribbon:", self.ribbon))
+        self.ribbon_pair = pair("Ribbon:", self.ribbon)
+        self.group_pair = pair("Group:", self.group_box)
+        self.turn_pair = pair("Turn:", self.turn_box)
+        self.colour_pair = pair("Colour:", self.colour_box)
+        self.pictures_pair = pair("Pictures:", self.pictures)
+        for w in (self.ribbon_pair, self.pictures_pair, self.group_pair, self.turn_pair, self.colour_pair):
+            row.addWidget(w)
         self.songs_pair = pair("Songs:", self.songs.pool)
         self.order_pair = pair("Order:", self.order)
         self.size_pair = pair("Size:", self.size_box)
@@ -115,9 +162,13 @@ class PortraitsPanel(QWidget):
 
         self.portrait_view = PortraitView()
         self.portrait_view.set_legend(self.legend.isChecked())
+        self.wheel_view = WheelView()
+        self.wheel_view.set_legend(self.legend.isChecked())
+        self.wheel_view.set_colour(self.colour_box.currentData())
         self.herbarium = HerbariumView()
         self.stack = QStackedWidget()
         self.stack.addWidget(self.portrait_view)
+        self.stack.addWidget(self.wheel_view)
         self.stack.addWidget(self.herbarium)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
@@ -128,6 +179,11 @@ class PortraitsPanel(QWidget):
         self.view_box.currentIndexChanged.connect(lambda _i: self._on_view())
         self.ribbon.currentIndexChanged.connect(lambda _i: self._on_ribbon())
         self.legend.toggled.connect(self.portrait_view.set_legend)
+        self.legend.toggled.connect(self.wheel_view.set_legend)
+        self.group_box.currentIndexChanged.connect(lambda _i: self._on_wheel_shape())
+        self.turn_box.valueChanged.connect(lambda _v: self._on_wheel_shape())
+        self.colour_box.currentIndexChanged.connect(lambda _i: self.wheel_view.set_colour(self.colour_box.currentData()))
+        self.pictures.currentIndexChanged.connect(lambda _i: (self._on_view(), self._refill_herbarium()))
         self.save_button.clicked.connect(self._save)
         self.order.currentIndexChanged.connect(lambda _i: self._refill_herbarium())
         self.size_box.valueChanged.connect(lambda _v: self._refill_herbarium())
@@ -135,6 +191,8 @@ class PortraitsPanel(QWidget):
         self.portrait_view.beatClicked.connect(
             lambda tid, t, d: self.state.request_excerpts([(tid, t, t + d)]))
         self.portrait_view.beatDoubleClicked.connect(self.state.request_seek)
+        self.wheel_view.beatClicked.connect(lambda tid, t, d: self.state.request_excerpts([(tid, t, t + d)]))
+        self.wheel_view.beatDoubleClicked.connect(self.state.request_seek)
         self.herbarium.songClicked.connect(self.state.set_focus)
         self.herbarium.songDoubleClicked.connect(lambda tid: self.state.request_seek(tid, 0.0))
         state.embeddingChanged.connect(lambda _e: self._on_space())
@@ -163,6 +221,27 @@ class PortraitsPanel(QWidget):
             self._portraits.clear()
         return self._scales
 
+    def rscales(self) -> RW.RhythmScales | None:
+        emb = self.state.embedding
+        if emb is None:
+            return None
+        if self._rscales_of is not emb:
+            self._rscales, self._rscales_of = RW.rhythm_scales(emb), emb
+            self._wheels.clear()
+        return self._rscales
+
+    def wheel(self, tid: int, group: int | None = -1, turn: int | None = None) -> RW.Wheel | None:
+        """The song's rhythm wheel, by default with the Group and Turn chosen (`group` None: auto)."""
+        emb, sc = self.state.embedding, self.rscales()
+        if emb is None or sc is None or tid < 0 or tid not in emb:
+            return None
+        group = (self.group_box.currentData() or None) if group == -1 else group
+        turn = self.turn_box.value() if turn is None else turn
+        key = (tid, group, turn)
+        if key not in self._wheels:
+            self._wheels[key] = RW.rhythm_wheel(emb, tid, sc, group, turn)
+        return self._wheels[key]
+
     def portrait(self, tid: int) -> P.Portrait | None:
         emb, sc = self.state.embedding, self.scales()
         if emb is None or sc is None or tid < 0 or tid not in emb:
@@ -175,12 +254,18 @@ class PortraitsPanel(QWidget):
     # --- the portrait ---
 
     def _on_view(self) -> None:
-        herbarium = self.mode() == "herbarium"
-        self.stack.setCurrentWidget(self.herbarium if herbarium else self.portrait_view)
+        mode = self.mode()
+        herbarium, wheel = mode == "herbarium", mode == "wheel"
+        grooves = herbarium and self.pictures.currentData() == "grooves"
+        self.stack.setCurrentWidget({"herbarium": self.herbarium, "wheel": self.wheel_view}.get(mode, self.portrait_view))
         for w in (self.legend, self.save_button):
             w.setVisible(not herbarium)
-        for w in (self.songs_pair, self.order_pair, self.size_pair):
+        for w in (self.songs_pair, self.order_pair, self.size_pair, self.pictures_pair):
             w.setVisible(herbarium)
+        self.ribbon_pair.setVisible(mode == "portrait" or (herbarium and not grooves))
+        for w in (self.group_pair, self.turn_pair):
+            w.setVisible(wheel or grooves)
+        self.colour_pair.setVisible(wheel)
         if herbarium and self._herbarium_dirty:
             self._refill_herbarium()
 
@@ -188,6 +273,21 @@ class PortraitsPanel(QWidget):
         self._track = -1
         self._choose()
         self._refill_herbarium()
+
+    def _on_wheel_shape(self) -> None:
+        self._show_wheel()
+        if self.pictures.currentData() == "grooves":
+            self._refill_herbarium()
+
+    def _show_wheel(self) -> None:
+        tid, emb = self._track, self.state.embedding
+        w = self.wheel(tid)
+        if w is not None:
+            self.wheel_view.set_wheel(w, self.rscales(), self.state.label(tid))
+        else:
+            msg = ("No space loaded" if emb is None else NO_PERCUSSION if self.rscales() is None
+                   else "No song: click one in Songs")
+            self.wheel_view.set_wheel(None, None, message=msg)
 
     def _on_space(self) -> None:
         self._track = -1
@@ -208,6 +308,7 @@ class PortraitsPanel(QWidget):
         else:
             self.portrait_view.set_portrait(pt, self.scales(), self.state.label(tid))
             self._ask_chords(tid)
+        self._show_wheel()
         self._move_playhead()
         self._mark()
 
@@ -252,7 +353,9 @@ class PortraitsPanel(QWidget):
 
     def _move_playhead(self) -> None:
         playing = self.state.current_track
-        self.portrait_view.set_playhead(self.state.position if playing >= 0 and playing == self._track else None)
+        at = self.state.position if playing >= 0 and playing == self._track else None
+        self.portrait_view.set_playhead(at)
+        self.wheel_view.set_playhead(at)
 
     def _on_playing(self) -> None:
         self._move_playhead()
@@ -262,18 +365,22 @@ class PortraitsPanel(QWidget):
         self.herbarium.set_marks(self._track, self.state.current_track)
 
     def _save(self) -> None:
-        pt = self.portrait_view.portrait
-        if pt is None:
+        wheel = self.mode() == "wheel"
+        view = self.wheel_view if wheel else self.portrait_view
+        shown = view.wheel if wheel else view.portrait
+        if shown is None:
             return
-        name = "".join(ch if ch.isalnum() or ch in " -_" else "_" for ch in self.state.label(pt.track_id)).strip()
+        name = "".join(ch if ch.isalnum() or ch in " -_" else "_" for ch in self.state.label(shown.track_id)).strip()
+        name = f"{name} rhythm" if wheel and name else name
         start = str(Path(QSettings().value("portraits/dir", str(Path.home()))) / f"{name or 'portrait'}.png")
-        path, _ = QFileDialog.getSaveFileName(self, "Save portrait", start, "PNG image (*.png);;SVG drawing (*.svg)")
+        path, _ = QFileDialog.getSaveFileName(self, "Save rhythm wheel" if wheel else "Save portrait", start,
+                                              "PNG image (*.png);;SVG drawing (*.svg)")
         if not path:
             return
         if not path.lower().endswith((".png", ".svg", ".jpg", ".jpeg")):
             path += ".png"
         try:
-            self.portrait_view.save(path)
+            view.save(path)
         except OSError as exc:
             QMessageBox.warning(self, "Save portrait", str(exc))
             return
@@ -297,6 +404,12 @@ class PortraitsPanel(QWidget):
                     v = emb.scalar(key)[sl][audible]
                 v = v[np.isfinite(v)]
                 out.append(float(np.median(v)) if len(v) else np.nan)
+            return np.array(out)
+        if key.startswith("rhythm."):
+            out = []
+            for tid in ids:
+                w = self.wheel(tid, None, 0)          # the measures of the wheel as chosen from the grooves
+                out.append(np.nan if w is None else float(getattr(w, key[7:])))
             return np.array(out)
         if key.startswith("songstat."):
             stats = (self.state.song_stats_soon(emb, self.jobs, lambda _s: self._refill_herbarium())
@@ -342,7 +455,10 @@ class PortraitsPanel(QWidget):
             return
         self._herbarium_dirty = False
         songs = [(t, self.state.label(t)) for t in self.ordered()]
-        self.herbarium.set_songs(songs, self.portrait, self.size_box.value())
+        if self.pictures.currentData() == "grooves":
+            self.herbarium.set_songs(songs, self.wheel, self.size_box.value(), paint_signature)
+        else:
+            self.herbarium.set_songs(songs, self.portrait, self.size_box.value())
         self._mark()
 
     def closeEvent(self, event) -> None:  # noqa: N802 - Qt API

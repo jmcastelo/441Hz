@@ -10,6 +10,7 @@ song of a space as a grid of small pictures: Tufte's *small multiples* (Tufte 19
 consistent pictures that the eye compares well.
 
 The code is in `analysis/portrait.py` (the portrait's numbers) and `gui/portrait_view.py` (drawing).
+A [rhythm wheel](#rhythm-wheels) draws what the portrait leaves out, the rhythm inside the beat.
 Nothing is stored: a portrait is computed from the space when it is drawn. Portraits are shown in
 the [Portraits panel](../user-guide/portraits.md).
 
@@ -131,13 +132,88 @@ repeat of 8 beats, where the same songs in *all* have a median of 5. A song's re
 its sound, so in a context space the chords are measured in its source space (the same beats, placed
 by their own sound), and the legend names it: *Chords: … (8 beats or more, in 'all')*.
 
+## Rhythm wheels
+
+A portrait shows what a song sounds like, not how it moves. The rhythm inside the beat is measured
+for every beat: its **groove**, the percussive onsets at 8 places across the beat over their mean
+([The percussive part and the groove](analysis.md#the-percussive-part-and-the-groove)), stored with
+the beat's percussive loudness in every space (raw, not projected, so context spaces have them too).
+A **rhythm wheel** folds the song on a group of beats, as a metre is felt: a cycle that comes round
+again (London 2012). Rhythms drawn on a circle are the necklaces of rhythm geometry (Toussaint 2013),
+where a pattern's shape is its rhythm. The code is in `analysis/rhythm_wheel.py` and
+`gui/rhythm_view.py`.
+
+**Strength.** The beats' boundaries lie about a sixteenth of a beat after the hit: unshifted, the
+song's mean groove peaks at the last of the 8 places in 75 % of the library's songs. So the groove
+is moved one place later (the last place of beat $`b - 1`$ becomes the first of beat $`b`$), and
+the peak then falls on a beat in 85 % of songs. With $`g_{b,k}`$ the moved groove, $`q_{95}(g)`$ its
+95th percentile over the space's audible beats (2.78 on the development PC's library), $`\ell_b`$
+the beat's percussive loudness and $`\nu`$ its scaling by the space's 5th and 95th percentiles
+(−51.3 and −17.7 dB), step $`k`$ of beat $`b`$ is as strong as
+
+```math
+s_{b,k} = \mathrm{clip}\!\left(\frac{g_{b,k}}{q_{95}(g)},\ 0,\ 1\right)\,\nu(\ell_b),
+```
+
+and 0 for a silent beat. A song without drums is dim and a loud, steady groove bright, on one scale
+for the whole space, as portraits are.
+
+**Group.** With $`\tilde g_b`$ the beat's moved groove minus its mean and $`S(\ell)`$ the mean of
+$`\langle \tilde g_b, \tilde g_{b+\ell} \rangle`$ over the song, the group is $`L = 3`$ when
+$`S(3) > \max(S(2), S(4))`$, else $`L = 4`$. Grooves recur every 4 beats (or 2) in 84 % of the
+library's songs and every 3 in 16 %. A group of 3 goes with a less steady groove (median steadiness
+0.44 against 0.53), not with fewer drums (percussive level 0.23 against 0.24), so it is a guess:
+**Group** can set 3 or 4 beats instead.
+
+**Turn.** Where a bar starts is not measured. The wheel puts at twelve o'clock the phase whose beats
+have the strongest hits at their start,
+
+```math
+p = \arg\max_{p}\ \operatorname{mean}_{b \,\equiv\, p \ (\mathrm{mod}\ L)}\ g_{b,0}\,\nu(\ell_b),
+```
+
+ranked unclipped so that hits beyond the scale still count. The strongest beat is 1.15 times the
+others at the median (1.05–1.40 from the 10th to the 90th percentile; at least 1.2 in 35 % of songs),
+a weak guess, so **Turn** moves it by whole beats.
+
+**Geometry.** Step $`k`$ of beat $`b`$ is a cell from the angle $`2\pi\,(8q + k)/(8L)`$ to
+$`2\pi\,(8q + k + 1)/(8L)`$, clockwise from twelve o'clock, with $`q = (b - p) \bmod L`$ the beat's
+place in its group, in ring $`j = \lfloor (b - p)/L \rfloor`$ (plus one when $`p > 0`$: the beats
+before the phase make a first, partial ring). The rings share the radii from 0.14 to 0.94 of the
+wheel's radius equally, so the song runs from the centre to the rim, and a long song has thinner
+rings. Ticks on the rim mark the beats. *Strength* colours a cell on the inferno colour map (dark
+violet to yellow, ordered and even in lightness); *Parts* gives it the hue of its beat's letter in
+the Form track, with lightness $`0.08 + 0.6\,s_{b,k}`$, so the sections show as bands of rings. A
+steady groove draws spokes; a fill or a break tears the rings.
+
+**Groove signature.** Over the song's full groups, the mean strength $`m_i`$ and its 25th and 75th
+percentiles at each of the $`8L`$ steps make one closed curve at the radius $`R\,(0.25 + 0.7\,m_i)`$,
+with a translucent band between the percentiles and spokes at the beats: the song's rhythm as a
+shape. Three measures come with it:
+
+- **steadiness**, the median correlation of a group's $`8L`$ strengths with $`m`$: 0.52 at the
+  median song (0.22–0.73); at least 0.5 in 53 % of songs, which draw clear spokes;
+- **points a beat**, the peaks of $`m`$ above 1.15 times its mean, divided by $`L`$: 1 in 33 % of
+  songs (*Magical Mystery Tour*, Holst's *Mars*), 2 in 45 % (eighths: most of Pixies), 3 in 3 %
+  (shuffles and triplets: *Lonely Boy*, *Break On Through*, *Mr. Pastorius*), none in 2 %;
+- **drum level**, the mean of $`m`$.
+
+The legend also gives the median tempo, $`60/\operatorname{median}(d_b)`$ beats a minute. It is not
+drawn per beat: the beats' durations vary too much from one beat to the next (a coefficient of
+variation of 0.35 at the median song).
+
+**Cost** (one core of the development PC): a song's wheel 2 ms (the library 1.2 s); drawing it at
+800 pixels about 20 ms; 107 signatures at 110 pixels 0.05 s.
+
 ## Herbarium
 
 The herbarium draws the portraits of the songs of the current space, all of them, the checked ones,
 an artist's or an album's (the song pool of Statistics and Walks), in an order: artist and album
 (then track number), title, year, duration, the median of a portrait measure over the song's audible
 beats (loudness, brightness, register, key clarity), or any [song statistic](song-statistics.md).
-Songs without a value come last. Thumbnails are drawn a few at a time (24 a tick, those on screen
+Songs without a value come last. **Pictures: Grooves** draws each song's groove signature instead
+of its portrait, and the *Rhythm* orders sort by steadiness, drum level, points a beat or tempo (of
+the wheel as chosen from the grooves). Thumbnails are drawn a few at a time (24 a tick, those on screen
 first) into a cache, so a large library fills in while the window stays responsive.
 
 **Cost** (QPainter, one core of the development PC): a portrait's numbers 2–4 ms; drawing it at 900

@@ -248,14 +248,17 @@ class PortraitView(QWidget):
             self._cache = pix
         p = QPainter(self)
         p.drawPixmap(0, 0, self._cache)
-        pt = self.portrait
-        if pt is not None and self.playhead is not None:
-            cx, cy, radius = self._frame(self.width(), self.height())
-            theta = pt.angle(self.playhead)
+        if self.playhead is not None:
             p.setRenderHint(QPainter.RenderHint.Antialiasing)
+            self._paint_playhead(p, *self._frame(self.width(), self.height()))
+        p.end()
+
+    def _paint_playhead(self, p: QPainter, cx: float, cy: float, radius: float) -> None:
+        pt = self.portrait
+        if pt is not None:
+            theta = pt.angle(self.playhead)
             p.setPen(QPen(HAND, 1.5))
             p.drawLine(_point(cx, cy, 0.12 * radius, theta), _point(cx, cy, RIM * radius, theta))
-        p.end()
 
     def resizeEvent(self, event) -> None:  # noqa: N802 - Qt API
         self._cache = None
@@ -275,28 +278,36 @@ class PortraitView(QWidget):
             return None
         return pt.beat_at(math.atan2(dx, -dy))
 
+    def describe(self, b: int) -> str:
+        return describe_beat(self.portrait, b)
+
+    def beat_span(self, b: int) -> tuple[int, float, float]:
+        """(track, start, duration) of beat b."""
+        pt = self.portrait
+        end = pt.times[b + 1] if b + 1 < len(pt.times) else pt.times[0] + pt.duration
+        return pt.track_id, float(pt.times[b]), float(end - pt.times[b])
+
     def mouseMoveEvent(self, event) -> None:  # noqa: N802 - Qt API
         b = self.beat_under(event.position().x(), event.position().y())
         if b is None:
             QToolTip.hideText()
         else:
-            QToolTip.showText(event.globalPosition().toPoint(), describe_beat(self.portrait, b), self)
+            QToolTip.showText(event.globalPosition().toPoint(), self.describe(b), self)
 
     def mousePressEvent(self, event) -> None:  # noqa: N802 - Qt API
         if event.button() != Qt.MouseButton.LeftButton:
             return
         b = self.beat_under(event.position().x(), event.position().y())
         if b is not None:
-            pt = self.portrait
-            end = pt.times[b + 1] if b + 1 < len(pt.times) else pt.times[0] + pt.duration
-            self.beatClicked.emit(pt.track_id, float(pt.times[b]), float(end - pt.times[b]))
+            self.beatClicked.emit(*self.beat_span(b))
 
     def mouseDoubleClickEvent(self, event) -> None:  # noqa: N802 - Qt API
         if event.button() != Qt.MouseButton.LeftButton:
             return
         b = self.beat_under(event.position().x(), event.position().y())
         if b is not None:
-            self.beatDoubleClicked.emit(self.portrait.track_id, float(self.portrait.times[b]))
+            tid, start, _d = self.beat_span(b)
+            self.beatDoubleClicked.emit(tid, start)
 
     # --- export ---
 
@@ -325,7 +336,7 @@ class PortraitView(QWidget):
 
 
 class HerbariumView(QScrollArea):
-    """Many songs' portraits in a grid, in order; a click chooses a song (`songClicked`), a double-click
+    """Many songs' pictures (portraits, or groove signatures) in a grid, in order; a click chooses a song (`songClicked`), a double-click
     plays it (`songDoubleClicked`). Thumbnails are drawn a few at a time (`CHUNK` a tick) into a cache,
     so a large library fills in without stopping the window."""
 
@@ -341,10 +352,11 @@ class HerbariumView(QScrollArea):
         self.setWidget(self.grid)
         self.setStyleSheet("QScrollArea { background: #121216; border: none; }")
 
-    def set_songs(self, songs: list[tuple[int, str]], make: Callable[[int], Portrait | None],
-                  size: int) -> None:
-        """`songs`: (track id, name) in order; `make(track)` the portrait of a song (None: not drawn)."""
-        self.grid.set_songs(songs, make, size)
+    def set_songs(self, songs: list[tuple[int, str]], make: Callable[[int], object | None],
+                  size: int, paint: Callable | None = None) -> None:
+        """`songs`: (track id, name) in order; `make(track)` the picture of a song (None: not drawn);
+        `paint(painter, picture, cx, cy, radius)` draws it (default: a portrait)."""
+        self.grid.set_songs(songs, make, size, paint)
 
     def set_marks(self, focus: int, playing: int) -> None:
         self.grid.set_marks(focus, playing)
@@ -360,7 +372,8 @@ class _Grid(QWidget):
         self.view = view
         self.setMouseTracking(True)
         self.songs: list[tuple[int, str]] = []
-        self.make: Callable[[int], Portrait | None] | None = None
+        self.make: Callable[[int], object | None] | None = None
+        self.paint: Callable = paint_portrait
         self.size_px = 120
         self.cols = 1
         self.focus = self.playing = -1
@@ -369,8 +382,9 @@ class _Grid(QWidget):
         self.timer.setInterval(0)
         self.timer.timeout.connect(self._fill)
 
-    def set_songs(self, songs, make, size: int) -> None:
+    def set_songs(self, songs, make, size: int, paint: Callable | None = None) -> None:
         self.songs, self.make, self.size_px = list(songs), make, int(size)
+        self.paint = paint or paint_portrait
         self.cache = {}
         self.relayout(self.view.viewport().width())
         self.timer.start()
@@ -417,7 +431,7 @@ class _Grid(QWidget):
                 p = QPainter(pix)
                 p.setRenderHint(QPainter.RenderHint.Antialiasing)
                 half = self.size_px / 2
-                paint_portrait(p, pt, half, half, half * 0.98)
+                self.paint(p, pt, half, half, half * 0.98)
                 p.end()
                 self.cache[tid] = pix
             drawn += 1

@@ -3,8 +3,8 @@
 # 14. Seeing a song: portraits and other pictures
 
 > **Status: the portrait and the herbarium (14.3.1–2) built as [M29](../gui-plan/m29.md)** (2026-12-17;
-spiked). **The rhythm wheel and the groove signature (14.3.9–10) spiked and planned as
-[M30](../gui-plan/m30.md)** (2026-12-17). The other pictures are ideas, not spiked.
+spiked). **The rhythm wheel and the groove signature (14.3.9–10) built as
+[M30](../gui-plan/m30.md)** (2026-12-17; spiked). The other pictures are ideas, not spiked.
 
 ## 14.1 The Idea
 
@@ -73,7 +73,7 @@ loudness and roughness for noise are almost as direct. The others need the legen
 8. **Pitch helix** (3D). Pitch classes around a spiral and octaves up it (Shepard 1982), with the
    notes sounding lighting up in time with the playhead. The pitch over octaves is stored per beat
    and pygfx draws it.
-9. **Rhythm wheel** (planned as M30). The portrait shows *what* sounds; nothing shows *how it moves*.
+9. **Rhythm wheel** (built as M30). The portrait shows *what* sounds; nothing shows *how it moves*.
    Each beat stores its groove: the percussive onsets at 8 places across the beat
    ([The percussive part and the groove](../how-it-works/analysis.md#the-percussive-part-and-the-groove)).
    Fold the song on a group of beats, as a metre is felt, a cycle that comes round again (London
@@ -82,7 +82,7 @@ loudness and roughness for noise are almost as direct. The others need the legen
    Each step's brightness is how hard the drums hit there. A steady groove draws spokes; a fill, a
    break or a new section breaks the rings. Rhythms drawn on a circle are the necklace notation of
    rhythm geometry (Toussaint 2013), where a pattern's shape is its rhythm.
-10. **Groove signature** (planned as M30). The wheel's rings averaged into one closed curve over the
+10. **Groove signature** (built as M30). The wheel's rings averaged into one closed curve over the
    32 steps, with a band for how much the groove varies: the song's rhythm as a shape. A straight
    beat is a four-pointed star, eighths an eight-pointed one, a shuffle has three points a beat, a
    song without drums is a small circle. It is legible at thumbnail size, so it makes a herbarium of
@@ -161,7 +161,7 @@ arcs (14.3.3) and the state tapestry (14.3.4) grow out of the portrait (its chor
 come next. The key path (14.3.5) is cheap and could be a mode of the same panel. Phase portraits,
 ridgelines and the pitch helix need spikes of their own. The rhythm wheel and the groove signature
 (14.3.9–10) add what the portrait leaves out, the rhythm inside the beat, from data every space
-already stores, at the same cost; they are planned as [M30](../gui-plan/m30.md).
+already stores, at the same cost; they are built as [M30](../gui-plan/m30.md).
 
 ---
 

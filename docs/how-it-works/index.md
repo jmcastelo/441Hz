@@ -205,6 +205,7 @@ A few conventions are shared by all the pages.
   - [Colour](portraits.md#colour)
   - [The scale](portraits.md#the-scale)
   - [Parts and repeats](portraits.md#parts-and-repeats)
+  - [Rhythm wheels](portraits.md#rhythm-wheels)
   - [Herbarium](portraits.md#herbarium)
 - [Storage, caching and cost](storage-and-cost.md)
   - [Storage and caching](storage-and-cost.md#storage-and-caching)

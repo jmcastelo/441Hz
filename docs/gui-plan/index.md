@@ -48,7 +48,7 @@ view of whole songs.
   - [M27 – Statistics: a selection of songs in numbers (done)](m27.md)
   - [M28 – Recurrence: how songs return, stay and fluctuate (done)](m28.md)
   - [M29 – Portraits: a song as a picture, a library as a herbarium (done)](m29.md)
-  - [M30 – Rhythm wheels: how a song moves, and a herbarium of grooves (planned)](m30.md)
+  - [M30 – Rhythm wheels: how a song moves, and a herbarium of grooves (done)](m30.md)
 - [Remembered controls (done)](remembered-controls.md)
 - [Open, decided and scale notes](open.md)
   - [Open](open.md#open)
