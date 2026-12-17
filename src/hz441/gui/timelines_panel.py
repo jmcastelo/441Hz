@@ -37,7 +37,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDoubleS
 from ..analysis.align import Alignment, align
 from ..analysis.meters import format_value
 from ..analysis.similarity import time_grid
-from ..analysis.timeline import (Series, SongContext, needs_frames, resample, smooth, song_series,
+from ..analysis.timeline import (RECURRENCE_TRACKS, Series, SongContext, needs_frames, resample, smooth, song_series,
                                  track_keys, track_label)
 from ..analysis.walk_timeline import (WALK_PRESET, WALK_TRACKS, piece_at, song_time, span_of, walk_label,
                                       walk_length, walk_series)
@@ -722,6 +722,8 @@ class TimelinesPanel(QWidget):
         if s.kind == "curve":
             p.plot(s.times, s.values, pen=pg.mkPen("#3dd6d0", width=1.2), connect="finite")
             _label_axis(p, key, s.values)
+            if key in RECURRENCE_TRACKS:           # shares of the recurrences: one scale for both
+                p.setYRange(0, 1, padding=0.02)
             return
         if s.kind == "strip":
             colors = state_palette(max(int(s.values.max()) + 1, 1))[np.maximum(s.values, 0)]

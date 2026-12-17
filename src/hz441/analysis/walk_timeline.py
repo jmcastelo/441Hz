@@ -5,7 +5,8 @@ in its song, how long it lasts there, `source_length` when stretched, and where 
 walk). Any song track (`timeline.song_series`) becomes a walk track by taking, for each piece, its
 song's values over its stretch and placing them at the piece's time in the walk (a stretched piece
 squeezed to the time it plays). Novelty and speed are computed on the walk's own coordinates: they
-show how much the sound moves at each jump.
+show how much the sound moves at each jump; repeats and stays too, from the walk's own recurrence
+plot (a song walk's returns are copies, so they repeat).
 
 Per frame, each piece's values come from an analysis of its stretch (`frames_for(piece)`: an excerpt
 of its song, or the whole song's analysis); a piece whose analysis is not ready yet keeps its
@@ -32,7 +33,7 @@ from collections.abc import Callable, Sequence
 
 import numpy as np
 
-from .timeline import Series, SongContext, song_novelty, song_series, song_speed, track_label
+from .timeline import RECURRENCE_TRACKS, Series, SongContext, song_novelty, song_series, song_speed, track_label
 
 WALK_TRACKS = {"walk:songs": "Songs", "walk:parts": "Parts", "walk:junction": "Junctions",
                "walk:groove": "Groove change", "walk:palette": "Palette", "walk:tempo": "Tempo",
@@ -93,6 +94,14 @@ def walk_series(key: str, pieces: Sequence, context: Callable[[int], SongContext
     duration = walk_length(pieces)
     if key in WALK_TRACKS:
         return _walk_track(key, pieces, context, emb, cache, label, duration)
+    if key in RECURRENCE_TRACKS:
+        from .recurrence import windowed_track
+
+        times, coords, _owner = _walk_coords(pieces, context, emb.name if emb is not None else "", cache)
+        k = ("walk recurrence", len(times), float(times[-1]) if len(times) else 0.0)
+        if k not in cache:
+            cache[k] = windowed_track(coords)
+        return Series("curve", times, cache[k][0 if key == "repeats" else 1].astype(np.float32), duration, label)
     if key in ("novelty", "speed"):
         times, coords, _owner = _walk_coords(pieces, context, emb.name if emb is not None else "", cache,
                                              frames_for if per_frame and key == "speed" else None)

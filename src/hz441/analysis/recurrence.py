@@ -258,3 +258,19 @@ def song_rqa(emb, track_id: int) -> Recurrence | None:
     """The recurrence of a song in a space, over its audible beats."""
     sl = emb.rows(track_id)
     return rows_rqa(emb, np.arange(sl.start, sl.stop))
+
+
+def windowed_track(x: np.ndarray, audible: np.ndarray | None = None) -> tuple[np.ndarray, np.ndarray]:
+    """REP and LAM over `WINDOW`-beat windows for every row of a trajectory `x` (a song's beats, or a
+    walk's in play order), from the recurrence plot of its audible rows at its own threshold; NaN at
+    silent rows, and everywhere for a trajectory with fewer than `MIN_BEATS` or more than `MAX_BEATS`
+    audible rows."""
+    n = len(x)
+    audible = np.ones(n, bool) if audible is None else np.asarray(audible, bool)
+    rep, lam = np.full(n, np.nan), np.full(n, np.nan)
+    m = int(audible.sum())
+    if m < MIN_BEATS or m > MAX_BEATS:
+        return rep, lam
+    r, _ = recurrence(np.asarray(x)[audible])
+    rep[audible], lam[audible] = windowed(r)
+    return rep, lam

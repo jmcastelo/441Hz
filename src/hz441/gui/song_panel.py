@@ -1,4 +1,4 @@
-"""Inside one song: self-similarity, sound-state timeline, form, novelty and sections.
+"""Inside one song: self-similarity or recurrence, sound-state timeline, form, novelty and sections.
 
 Shows the focused song (clicked in the song list, or played; else the first checked one) in the
 current space.
@@ -10,6 +10,13 @@ The *form* strip shows the song's labelled parts in the current space (A B A B C
 letter comes back; Shift+click on two parts puts them on the Audition decks, to hear a part beside
 its return (or beside another part). The song's form measures (`analysis.form`) are in the line
 above.
+
+The matrix shows either the song's **self-similarity** (how alike every two moments sound) or its
+**recurrence plot** (`analysis.recurrence`: the pairs of audible beats nearer than the song's own
+threshold, 5 % of the pairs), each recurrent point in the colour of the part its column's beat
+belongs to (the form strip's colours; white for a beat in no part): loops draw diagonal lines, held
+sounds blocks. The second line gives its *Repeats*, *Stays* and *Repeat length*, the repeat period
+and the longest return (outlined in the plot), whose two times play from there.
 """
 
 from __future__ import annotations
@@ -17,13 +24,14 @@ from __future__ import annotations
 import numpy as np
 import pyqtgraph as pg
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QDoubleSpinBox, QHBoxLayout, QLabel, QSplitter, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QComboBox, QDoubleSpinBox, QHBoxLayout, QLabel, QSplitter, QVBoxLayout, QWidget
 
 from ..analysis.form import FORM_LABELS, FORM_MEASURES
+from ..analysis.recurrence import MAX_BEATS, MIN_BEATS, song_rqa
 from ..analysis.similarity import novelty, pool, section_boundaries, self_similarity, time_grid
 from ..analysis.structure import track_structure
 from ..audition import DeckSpec
-from .form_strip import describe_part, draw_form, part_at, part_bounds
+from .form_strip import describe_part, draw_form, form_rgba, part_at, part_bounds
 from .space_view import SILENT_RGBA, state_palette
 from .colorbar import attach, image_bar, set_levels
 from .plot_style import frame, limit
@@ -34,6 +42,19 @@ MAX_SEGMENTS = 2000   # longer recordings are pooled before the self-similarity 
 GRID_BINS = 1200      # time resolution of the images
 PLAYHEAD = pg.mkPen("#ffffff", width=1.5)
 BOUNDARY = pg.mkPen("#f5a623", width=1, style=Qt.PenStyle.DashLine)
+RETURN = pg.mkPen("#ffffff", width=1.5, style=Qt.PenStyle.DashLine)    # the longest return, outlined
+WHITE = np.array([1.0, 1.0, 1.0, 1.0], np.float32)
+SSM_TITLE = ("Self-similarity: bright = alike",
+             "Each point compares two moments of the song (time across and down): bright where they "
+             "sound alike.\nRepeated sections show as bright squares and diagonal stripes; the "
+             "diagonal is each moment with itself.\nClick to play from that moment.")
+REC_TITLE = ("Recurrence: where the song comes back",
+             "A point where two beats of the song (time across and down) are nearer than its own threshold "
+             "in the current space (5 % of the pairs of beats; those under 4 beats apart left out), in the "
+             "colour of the part the beat across belongs to (white: no part).\nDiagonal lines are "
+             "passages that come back as passages (loops, riffs, choruses); blocks and vertical lines, "
+             "a sound that stays (held chords, drones).\nThe dashed line outlines the longest return. "
+             "Click to play from that moment.")
 BG = "#121216"
 TITLE = {"color": "#aaaab4", "size": "9pt"}
 MARGINS = (2, 2, 14, 2)    # room around the time plots, so the last tick number is not cut
@@ -99,12 +120,34 @@ class SongPanel(QWidget):
                                   "elsewhere in it (a sound that stays counts too);\nsounds used: how many sound "
                                   "states it uses (equally used ones that would be as varied);\nparts a minute: "
                                   "how often it changes section")
+        self.matrix = QComboBox()
+        self.matrix.addItem("Self-similarity", "similarity")
+        self.matrix.addItem("Recurrence", "recurrence")
+        self.matrix.setToolTip("The matrix: how alike every two moments sound (self-similarity), or where the "
+                               "song comes back (its recurrence plot: loops as diagonal lines, held sounds as "
+                               "blocks)")
+        remember(self.matrix, "song/matrix")
+        self.matrix.currentIndexChanged.connect(lambda _i: self._draw_matrix())
+        self.rec_info = QLabel()
+        self.rec_info.setStyleSheet("color: gray;")
+        self.rec_info.setTextFormat(Qt.TextFormat.RichText)
+        self.rec_info.linkActivated.connect(lambda href: self._seek(float(href)))
+        self.rec_info.setToolTip("How the song returns, in the current space (its recurrence plot):\nrepeats: "
+                                 "the share of its recurrences on diagonal lines outside blocks (loops, riffs);"
+                                 "\nstays: the share on vertical lines (held chords, drones);\nrepeat length: "
+                                 "the mean diagonal line, in beats;\nrepeats every: the lag at which it comes "
+                                 "back most (often a bar's multiple);\nlongest return: the longest passage "
+                                 "played again, counted up to where its copy begins (click a time to play it)")
         top = QHBoxLayout()
         for w in (self.title, self.kernel):
             top.addWidget(w)
         top.addWidget(self.form_info)
         top.addStretch(1)
         top.addWidget(self.info)
+        second = QHBoxLayout()
+        second.addWidget(self.matrix)
+        second.addWidget(self.rec_info)
+        second.addStretch(1)
 
         # --- self-similarity ---
         self.ssm_plot = pg.PlotWidget(background=BG)
@@ -115,14 +158,18 @@ class SongPanel(QWidget):
         self.ssm_plot.setLabel("bottom", "time (s)")
         frame(self.ssm_plot)
         self.ssm_plot.getPlotItem().layout.setContentsMargins(2, 2, 2, 2)   # its colour bar has room
-        _title(self.ssm_plot.getPlotItem(), "Self-similarity: bright = alike",
-               "Each point compares two moments of the song (time across and down): bright where they "
-               "sound alike.\nRepeated sections show as bright squares and diagonal stripes; the "
-               "diagonal is each moment with itself.\nClick to play from that moment.")
+        _title(self.ssm_plot.getPlotItem(), *SSM_TITLE)
         self.ssm_img = pg.ImageItem()
         self.ssm_plot.addItem(self.ssm_img)
         self.ssm_bar = image_bar("inferno", "similarity (cosine)")
         attach(self.ssm_bar, self.ssm_img, self.ssm_plot.getPlotItem())
+        self.rec_img = pg.ImageItem()
+        self.ssm_plot.addItem(self.rec_img)
+        self.return_line = pg.PlotDataItem(pen=RETURN, connect="finite")
+        self.ssm_plot.addItem(self.return_line)
+        self.recurrence = None                # the song's (`analysis.recurrence.Recurrence`), or None
+        self._ssm = None                      # (image, levels) of the self-similarity
+        self._labels = np.zeros(0, int)       # each beat's part letter (A = 0; −1: none)
         self.cross_v = pg.InfiniteLine(angle=90, pen=PLAYHEAD)
         self.cross_h = pg.InfiniteLine(angle=0, pen=PLAYHEAD)
         for line in (self.cross_v, self.cross_h):
@@ -177,6 +224,7 @@ class SongPanel(QWidget):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(4, 2, 4, 2)
         layout.addLayout(top)
+        layout.addLayout(second)
         layout.addWidget(splitter, 1)
 
         self.ssm_plot.scene().sigMouseClicked.connect(lambda ev: self._click(self.ssm_plot.plotItem, ev))
@@ -211,10 +259,13 @@ class SongPanel(QWidget):
         self.form_items, self.structure, self._picked = [], None, None
         if emb is None or tid < 0:
             self.title.setText("No song: click one in the song list")
-            for img in (self.ssm_img, self.state_img):
+            for img in (self.ssm_img, self.state_img, self.rec_img):
                 img.clear()
+            self.return_line.setData([], [])
             self.nov_curve.clear()
             self.form_info.setText("")
+            self.rec_info.setText("")
+            self.recurrence, self._ssm = None, None
             return
         rows = emb.rows(tid)
         times = emb.times[rows]
@@ -226,10 +277,7 @@ class SongPanel(QWidget):
         ssm = self_similarity(x)
         idx, width = time_grid(t, self.duration, GRID_BINS)
         img = ssm[np.ix_(idx, idx)].astype(np.float32)
-        levels = tuple(np.percentile(img, [5, 99.5]))
-        self.ssm_img.setImage(img, levels=levels)
-        set_levels(self.ssm_bar, *levels)
-        self.ssm_img.setRect(0, 0, self.duration, self.duration)
+        self._ssm = (img, tuple(np.percentile(img, [5, 99.5])))
         limit(self.ssm_plot, (0, self.duration), (0, self.duration))
         self.ssm_plot.setRange(xRange=(0, self.duration), yRange=(0, self.duration), padding=0)
 
@@ -263,6 +311,14 @@ class SongPanel(QWidget):
             labels[p.start:p.end] = ord(p.label) - ord("A")
         self.form_items = draw_form(self.form_plot, times, labels, self.duration)
         self._show_form(emb, tid)
+        self._labels = np.full(len(times), -1, np.int64)
+        for p in self.structure.parts:
+            self._labels[p.start:p.end] = ord(p.label) - ord("A")
+
+        # Recurrence: its plot is drawn when chosen, its line always.
+        self.recurrence = song_rqa(emb, tid)
+        self._show_recurrence(emb, tid)
+        self._draw_matrix()
 
         model = emb.settings.get("state_model", "?")
         self.info.setText(f"{len(bounds) + 1} sections · {len(times)} segments · space '{emb.name}' · "
@@ -287,6 +343,78 @@ class SongPanel(QWidget):
             text += "".join(f" · {FORM_LABELS[k].lower()} {fmt[k].format(v)}"
                             for k, v in zip(FORM_MEASURES, values) if np.isfinite(v))
         self.form_info.setText(text)
+
+    def _show_recurrence(self, emb, tid: int) -> None:
+        """The second line: the song's recurrence measures, its repeat period and longest return."""
+        rec = self.recurrence
+        if rec is None:
+            audible = int((~emb.silent[emb.rows(tid)]).sum())
+            self.rec_info.setText(f"recurrence: needs {MIN_BEATS} to {MAX_BEATS} audible beats ({audible})")
+            return
+        m = rec.measures
+        text = f"repeats {m.rep:.2f} · stays {m.lam:.2f} · repeat length {m.length:.1f} beats"
+        if rec.period is not None:
+            text += f" · repeats every {rec.period} beats"
+        ret = rec.longest
+        if ret is not None:
+            a, b = (float(emb.times[rec.rows[i]]) for i in (ret.first, ret.second))
+            text += (f" · longest return: {ret.beats} beats at <a href='{a}'>{_fmt_time(a)}</a> come back at "
+                     f"<a href='{b}'>{_fmt_time(b)}</a>")
+        self.rec_info.setText(text)
+
+    def _draw_matrix(self) -> None:
+        """The self-similarity or the recurrence plot, as chosen."""
+        emb, tid = self.state.embedding, self.track
+        if self._ssm is None or emb is None or tid < 0:
+            return
+        recurrence = self.matrix.currentData() == "recurrence"
+        title, tip = REC_TITLE if recurrence else SSM_TITLE
+        self.ssm_plot.getPlotItem().setTitle(title, **TITLE)      # `_title` has made it shrink already
+        self.ssm_plot.getPlotItem().setToolTip(tip)
+        self.ssm_bar.setVisible(not recurrence)
+        self.ssm_img.setVisible(not recurrence)
+        self.rec_img.setVisible(recurrence)
+        self.return_line.setVisible(recurrence)
+        if not recurrence:
+            img, levels = self._ssm
+            self.ssm_img.setImage(img, levels=levels)
+            set_levels(self.ssm_bar, *levels)
+            self.ssm_img.setRect(0, 0, self.duration, self.duration)
+            return
+        rec = self.recurrence
+        if rec is None:
+            self.rec_img.clear()
+            self.return_line.setData([], [])
+            return
+        self.rec_img.setImage(self.recurrence_image(emb, tid), levels=(0, 255))
+        self.rec_img.setRect(0, 0, self.duration, self.duration)
+        ret = rec.longest
+        if ret is None:
+            self.return_line.setData([], [])
+            return
+        t = emb.times[rec.rows]
+        end = emb.times[rec.rows] + emb.durations[rec.rows]
+        x0, x1 = float(t[ret.first]), float(end[ret.first + ret.beats - 1])
+        y0, y1 = float(t[ret.second]), float(end[ret.second + ret.beats - 1])
+        self.return_line.setData([x0, x1, np.nan, y0, y1], [y0, y1, np.nan, x0, x1])
+
+    def recurrence_image(self, emb, tid: int) -> np.ndarray:
+        """(bins, bins, 4) uint8 the recurrence plot on the panel's time grid (first axis across): each
+        recurrent point in the colour of its column's part (white for none), transparent elsewhere."""
+        rec = self.recurrence
+        sl = emb.rows(tid)
+        times = emb.times[sl]
+        idx, _ = time_grid(times, self.duration, GRID_BINS)
+        audible = np.full(len(times), -1)
+        audible[rec.rows - sl.start] = np.arange(len(rec.rows))
+        a = audible[idx]
+        ok = a >= 0
+        hit = rec.matrix[np.ix_(np.maximum(a, 0), np.maximum(a, 0))] & ok[:, None] & ok[None, :]
+        labels = self._labels[idx] if len(self._labels) == len(times) else np.full(len(idx), -1)
+        colors = form_rgba(labels)
+        colors[labels < 0] = WHITE
+        col8 = (colors * 255).astype(np.uint8)
+        return np.where(hit[:, :, None], col8[:, None, :], np.uint8(0))
 
     def _move_playhead(self, seconds: float) -> None:
         here = self.track >= 0 and self.track == self.state.current_track

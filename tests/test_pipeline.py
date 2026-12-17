@@ -4180,6 +4180,85 @@ def str_list_of(value):
     from hz441.gui.layout import str_list
     return str_list(value) if value is not None else []
 
+def test_recurrence_in_the_gui(project, monkeypatch):
+    """The Song panel's Recurrence view (its choice remembered, recurrent points in their part's colour,
+    the line with links that play) and the Timelines' Repeats and Stays tracks, for a song and a walk."""
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from types import SimpleNamespace
+
+    from PySide6.QtCore import QSettings
+    from PySide6.QtWidgets import QApplication
+
+    import hz441.analysis.recurrence as RQ
+    from hz441.analysis import walk_timeline as WT
+    from hz441.analysis.timeline import BEAT_ONLY, SongContext, needs_frames, song_series, track_keys
+    from hz441.gui.app import MainWindow
+    from hz441.gui.form_strip import FORM_RGBA
+
+    # windowed_track: one value a row, NaN at silent rows; a trajectory too short has none.
+    rng = np.random.default_rng(0)
+    x = np.tile(rng.normal(size=(16, 3)), (8, 1)) + 0.02 * rng.normal(size=(128, 3))
+    audible = np.ones(128, bool)
+    audible[60:64] = False
+    rep, lam = RQ.windowed_track(x, audible)
+    assert rep.shape == lam.shape == (128,) and np.isnan(rep[60:64]).all() and np.nanmin(rep) > 0.3
+    assert np.isnan(RQ.windowed_track(x[:40])[0]).all()
+
+    emb = project.load_embedding("all")
+    tid = int(emb.track_ids[0])
+    assert "repeats" in BEAT_ONLY and not needs_frames("stays")
+    assert ("Repeats", "repeats") in dict(track_keys([]))["Current space"]
+
+    def context(t):
+        return SongContext(t, emb, lambda name: emb, lambda name: None, project.store)
+
+    s = song_series("repeats", context(tid))
+    assert s.kind == "curve" and len(s.values) == len(s.times) == emb.rows(tid).stop - emb.rows(tid).start
+    assert np.isnan(s.values).all()                   # the test songs are shorter than a window
+    # A walk playing one song three times over: long enough, and its returns repeat.
+    dur = float(s.duration)
+    pieces = [SimpleNamespace(track_id=tid, start=0.0, length=dur, source_length=0.0, at=k * dur) for k in range(3)]
+    walk = WT.walk_series("repeats", pieces, context, emb, cache={})
+    stays = WT.walk_series("stays", pieces, context, emb, cache={})
+    assert len(walk.values) == 3 * len(s.values) and np.isfinite(walk.values).all() and walk.values.max() > 0.3
+    assert np.all((stays.values >= 0) & (stays.values <= 1))
+
+    # The Song panel, with a lower minimum (the test songs have 48 beats).
+    monkeypatch.setattr(RQ, "MIN_BEATS", 16)
+    app = QApplication.instance() or QApplication([])
+    app.setOrganizationName("441hz-tests")
+    QSettings().clear()
+    w = MainWindow(project)
+    for _ in range(10):
+        app.processEvents()
+    w.state.load_embedding("all")
+    emb = w.state.embedding
+    w.state.set_focus(tid)
+    song = w.docking.docks["song"].widget()
+    song._choose_track(force=True)
+    assert song.recurrence is not None and song.ssm_img.isVisible() and not song.rec_img.isVisible()
+    assert "repeats" in song.rec_info.text() and "stays" in song.rec_info.text()
+    song.matrix.setCurrentIndex(song.matrix.findData("recurrence"))
+    assert QSettings().value("song/matrix") == "recurrence"
+    assert song.rec_img.isVisible() and not song.ssm_bar.isVisible()
+    assert "Recurrence" in song.ssm_plot.getPlotItem().titleLabel.text
+    img = song.recurrence_image(emb, tid)
+    hit = img[..., 3] > 0
+    assert img.dtype == np.uint8 and hit.any() and not hit.all()
+    colours = {tuple(c) for c in (FORM_RGBA * 255).astype(np.uint8).tolist()} | {(255, 255, 255, 255)}
+    assert {tuple(c) for c in img[hit].tolist()} <= colours          # every point in a part's colour (or white)
+    seeks = []
+    w.state.seekRequested.connect(lambda t, sec: seeks.append((t, sec)))
+    if song.recurrence.longest is not None:
+        assert "<a href=" in song.rec_info.text()
+        song.rec_info.linkActivated.emit("12.5")
+        assert seeks == [(tid, 12.5)]
+    song.matrix.setCurrentIndex(song.matrix.findData("similarity"))
+    assert song.ssm_img.isVisible() and not song.rec_img.isVisible() and song.ssm_bar.isVisible()
+    w.close()
+    QSettings().clear()
+
+
 def test_song_form_in_the_gui(project):
     """The Song panel's Form strip and the form measures, the Timelines' Form track, the Map's Form
     perspective and statistics, and sections as points (M23)."""

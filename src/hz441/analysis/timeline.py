@@ -9,10 +9,12 @@ A *track* is named by a key:
     states             the sound states of the current space (a colour strip)
     form               the song's labelled parts in the current space (A B A B C B; bands)
     novelty            how much the sound changes around each moment (current space)
+    repeats, stays     the song's repeats (REP) and stays (LAM) over the 64 beats around each
+                       beat, from its recurrence plot in the current space (`analysis.recurrence`)
     speed              how fast the song moves through the current space
 
 Values come per beat (the stored features and spaces: instant) or per frame (about 43 a second,
-from `features.frames`, analysed when needed). States, form and novelty are per beat only.
+from `features.frames`, analysed when needed). States, form, novelty, repeats and stays are per beat only.
 """
 
 from __future__ import annotations
@@ -93,13 +95,14 @@ class SongContext:
         return self._cache[key]
 
 
-BEAT_ONLY = ("states", "form", "novelty")
+BEAT_ONLY = ("states", "form", "novelty", "repeats", "stays")
+RECURRENCE_TRACKS = {"repeats": "Repeats", "stays": "Stays"}
 # Image tracks of pitch over octaves (C1–B7, one row per semitone): key → stored feature group.
 PITCH_IMAGES = {"pitch_energy": "pitch", "notes": "notes"}
 
 
 def needs_frames(key: str) -> bool:
-    """Whether a track can use the per-frame analysis (states, form and novelty are per beat only)."""
+    """Whether a track can use the per-frame analysis (`BEAT_ONLY` tracks are per beat only)."""
     return key not in BEAT_ONLY
 
 
@@ -112,7 +115,8 @@ def track_label(key: str, emb: Embedding | None = None) -> str:
         space = emb.name if space == "@" and emb is not None else space
         return f"{space} PC{int(k) + 1}"
     return {"spectrogram": "Spectrogram", "pitch_energy": "Pitch energy", "notes": "Notes",
-            "states": "Sound states", "form": "Form", "novelty": "Novelty", "speed": "Speed"}.get(key, key)
+            "states": "Sound states", "form": "Form", "novelty": "Novelty", "speed": "Speed",
+            **RECURRENCE_TRACKS}.get(key, key)
 
 
 def track_keys(spaces: list[str], n_components: int = 4) -> list[tuple[str, list[tuple[str, str]]]]:
@@ -126,7 +130,7 @@ def track_keys(spaces: list[str], n_components: int = 4) -> list[tuple[str, list
         ("Modulation", [(MEASURES[m].label, f"measure:{m}") for m in MODULATION]),
         ("Current space", [(f"PC{k + 1}", f"pc:@:{k}") for k in range(n_components)] +
          [("Sound states", "states"), ("Form (labelled parts)", "form"), ("Novelty", "novelty"),
-          ("Speed", "speed")]),
+          ("Speed", "speed"), ("Repeats", "repeats"), ("Stays", "stays")]),
     ]
     for space in spaces:
         groups.append((f"Space '{space}'", [(f"PC{k + 1}", f"pc:{space}:{k}") for k in range(n_components)]))
@@ -190,6 +194,14 @@ def song_series(key: str, ctx: SongContext, per_frame: bool = False) -> Series:
     if key == "novelty":
         times, c = ctx.coords(ctx.emb.name, False)
         return Series("curve", *song_novelty(c, times), ctx.duration, label)
+    if key in RECURRENCE_TRACKS:
+        if "recurrence" not in ctx._cache:
+            from .recurrence import windowed_track
+
+            emb, rows = ctx.emb, ctx.rows
+            ctx._cache["recurrence"] = windowed_track(emb.coords[rows], ~emb.silent[rows])
+        values = ctx._cache["recurrence"][0 if key == "repeats" else 1]
+        return Series("curve", ctx.beat_times, values.astype(np.float32), ctx.duration, label)
     if key == "speed":
         per_frame = per_frame and ctx.model(ctx.emb.name) is not None
         times, c = ctx.coords(ctx.emb.name, per_frame)
