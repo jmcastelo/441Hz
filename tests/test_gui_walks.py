@@ -135,6 +135,20 @@ def test_walk_stop(project, monkeypatch):
     for _ in range(5):
         app.processEvents()
     assert walks.walk is None and w.state.walk == []
+    # End of a song with no song chosen and none focused: the walk ends with the song it starts in
+    # (a Ctrl+click still walks), for a free walk and a song walk alike.
+    w.state.set_focus(-1)
+    w.state.set_shown([])
+    walks.end.setCurrentIndex(walks.end.findData("song_end"))
+    walks.end_song.setCurrentIndex(max(0, walks.end_song.findData(-1)))
+    said = []
+    monkeypatch.setattr(walks, "_show_status", lambda text, show=walks._show_status: (said.append(text), show(text)))
+    for form in ("free", "structure"):
+        walks.form.setCurrentIndex(walks.form.findData(form))
+        said.clear()
+        started((tid, 2.0))
+        assert any(f"ending with the end of {w.state.label(tid)}" in text for text in said), said
+        walks.stop()
     assert not errors, "".join(traceback.format_exception(*errors[0]))
     w.close()
     QSettings().clear()

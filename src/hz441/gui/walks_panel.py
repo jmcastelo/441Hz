@@ -423,7 +423,8 @@ class WalksPanel(QWidget):
                             "End of a song: it walks freely until about half a minute before its length "
                             "(at once if endless), then is routed to the song's last beats and plays on to "
                             "its real end, fade included. A song walk: after its last part, Anywhere fades "
-                            "out; the others are routed to the song's end (the focused song's, or the chosen)")
+                            "out; the others are routed to the song's end (the chosen song's, else the focused song's, else the "
+                            "start's song's)")
         self.end_song = PickerCombo()
         self.end_song.setToolTip("The song whose end the walk ends with (type to search)")
 
@@ -943,11 +944,7 @@ class WalksPanel(QWidget):
             return
         end, ending, where = self.end.currentData(), None, ""
         if end != "anywhere":
-            tid = self.end_song.currentData() if end == "song_end" else -1
-            tid = self._focused(emb) if tid is None or tid < 0 else tid
-            if tid < 0 or tid not in emb:
-                self._show_status("No song to end with in this space: focus one in Songs, or choose one beside End.")
-                return
+            tid = self._end_song(emb, row, chosen=end == "song_end")
             ending = song_end_rows(emb, tid)
             where = f", ending with the end of {self.state.label(tid)}"
         anchor = self._anchor_rows(emb)
@@ -966,6 +963,14 @@ class WalksPanel(QWidget):
         what = "its own form" if form == "structure" else form.text
         self._show_status(f"Planning a song walk ({what}) from {name}{where} in {emb.name}…")
         self._update_play()
+
+    def _end_song(self, emb, row: int, chosen: bool = True) -> int:
+        """The song whose end a walk from `row` ends with: the one chosen beside End (if `chosen`), else
+        the focused song, else the song the walk starts in (so a Ctrl+click walks with nothing focused)."""
+        tid = self.end_song.currentData() if chosen else -1
+        if tid is None or tid < 0 or tid not in emb:
+            tid = self._focused(emb)
+        return tid if tid >= 0 else int(emb.segment_owner(np.array([row]))[0])
 
     def _focused(self, emb) -> int:
         tid = self.state.focused_song() if emb is self.state.embedding else self.state.focus
@@ -995,10 +1000,7 @@ class WalksPanel(QWidget):
             goals.append(song_rows(emb, tid))
             where += f" to {self.state.label(tid)}"
         elif end == "song_end":
-            tid = self.end_song.currentData()
-            tid = self._focused(emb) if tid is None or tid < 0 else tid
-            if tid < 0 or tid not in emb:
-                return "No song to end with in this space: focus one in Songs, or choose one beside End."
+            tid = self._end_song(emb, row)
             length = self.length.currentData()
             ending = Ending(song_end_rows(emb, tid), after=max(0.0, length - ENDING_LEAD) if length else 0.0)
             where += f", ending with the end of {self.state.label(tid)}"

@@ -29,7 +29,7 @@ while it plays) or 1 to 30 minutes.
 
 **End**: *Anywhere* (where the length runs out), *At the focused song* (the walk is routed there
 and ends a little after it arrives, whatever the length), or *End of a song* (chosen beside it; the
-focused song by default): the walk goes on freely until about half a minute before its length (at
+focused song by default, or with no song focused the one the walk starts in): the walk goes on freely until about half a minute before its length (at
 once if endless), is then routed to the song's last 32 beats and plays on to the song's real end,
 its fade included, as a song ends. The walk may last up to a minute longer than its length.
 
@@ -131,7 +131,7 @@ drawn a little to the sounds earlier parts use, so the parts share sounds as a s
 works as for walks: from *the focused song's beginning*, the song's opening up to its first
 section is played once as an **intro**. **End**: *Anywhere* fades the last 8 beats out; *At the
 focused song* and *End of a song* finish with an **outro** that goes to that song's end and plays
-it to its real end.
+it to its real end (with no song focused, the end of the song the walk starts in).
 
 The walk is planned whole (a fraction of a second of one processor core; with an end song, a few
 seconds more, and the first time longer, while the map of joins is prepared). The strip's **Part** column names each piece's part: *B2* is
