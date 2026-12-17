@@ -21,7 +21,7 @@ Feature vectors across the library are standardized ($`\mu=0, \sigma=1`$) and bl
 
 ## Status and Priorities
 
-Each proposal below was checked against the code as of 2026-12-14, and the table kept up to date as milestones were built (M17–M26; §11 was spiked after M26 and parked; §12 was spiked after M27 and partly built as M28). Each section ends with an **Assessment** note, and the ideas that were tried with a **Spike** on the user's library; in short:
+Each proposal below was checked against the code as of 2026-12-14, and the table kept up to date as milestones were built (M17–M26; §11 was spiked after M26 and parked; §12 was spiked after M27 and partly built as M28; §13 is an idea, not yet spiked). Each section ends with an **Assessment** note, and the ideas that were tried with a **Spike** on the user's library; in short:
 
 | § | Proposal | Verdict | Why |
 |---|---|---|---|
@@ -48,6 +48,7 @@ Each proposal below was checked against the code as of 2026-12-14, and the table
 | 10.2 | One-hot states | No | Already the State map of the 3D view |
 | 11 | Key plans and returns in song walks | **Parked** (spiked after M26) | Spike: key targets per part work (100 % on plan, junctions 8 % worse; judged at a section's scale with long pieces), returns can be copies, shadows or walked anew; but by ear neither short pieces (a collage, parts not recognisable) nor long ones (each source song's own variation) settled it |
 | 12 | Songs as dynamical systems (recurrence plots, RQA, return maps, entropy, DFA) | **Built in part** (M28; spiked) | Spike: LAM and REP (DET without held blocks; checked on a second library) tell loops from held sounds (what *repetition* lumps together), loudness and brightness are about 1/f, and their short-scale exponent (0.37–2 s) tells artists apart, song walks' copied returns make their repeats longer than in nearly every song; the recurrence rate by lag shows the bar and gives each song a repeat period, and the longest return (not a vamp) a passage to play; every measure works in any space; return maps of beat lengths, permutation entropy and dimension estimates say nothing new or are unreliable |
+| 13 | Instruments and voice (MFCCs and the stored features with a few labels; a pretrained tagger through ONNX Runtime; source separation) | **Idea** (not spiked) | The stored features cannot name instruments in a mix (no labels, beat averages, the envelope of a sum); voice / no voice and solo / ensemble may be within reach with a few labels; a pretrained AudioSet tagger (PANNs) is the only light route to instrument names, cost and reliability unknown; separation needs PyTorch. A two-part spike proposed |
 
 ## Contents
 
@@ -100,9 +101,16 @@ Each proposal below was checked against the code as of 2026-12-14, and the table
   - [12.3 Spike](dynamical-systems.md#123-spike)
   - [12.4 Verdicts](dynamical-systems.md#124-verdicts)
   - [12.5 A second look at the tools](dynamical-systems.md#125-a-second-look-at-the-tools)
-- [13. References](references.md)
+- [13. Instruments and voice](instruments.md)
+  - [13.1 The Idea](instruments.md#131-the-idea)
+  - [13.2 What the Stored Features Hold](instruments.md#132-what-the-stored-features-hold)
+  - [13.3 Routes](instruments.md#133-routes)
+  - [13.4 A Spike](instruments.md#134-a-spike)
+  - [13.5 Assessment](instruments.md#135-assessment)
+- [14. References](references.md)
   - [Music Information Retrieval & Signal Processing](references.md#music-information-retrieval--signal-processing)
   - [Structural Segmentation & Discriminant Models](references.md#structural-segmentation--discriminant-models)
   - [Manifold Learning & Dimensionality Reduction Literature](references.md#manifold-learning--dimensionality-reduction-literature)
   - [Harmony](references.md#harmony)
   - [Dynamical systems (§12)](references.md#dynamical-systems-12)
+  - [Instruments and voice (§13)](references.md#instruments-and-voice-13)

@@ -765,4 +765,4 @@ walk replays its transitions exactly, so its crossings should cluster; a free wa
 
 ---
 
-← [11. Key plans and returns in song walks](key-plans.md) · [Contents](index.md) · [13. References](references.md) →
+← [11. Key plans and returns in song walks](key-plans.md) · [Contents](index.md) · [13. Instruments and voice](instruments.md) →

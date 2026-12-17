@@ -1,6 +1,6 @@
-[New ideas](index.md) › 13. References
+[New ideas](index.md) › 14. References
 
-# 13. References
+# 14. References
 
 ## Music Information Retrieval & Signal Processing
 1. McFee, B., Raffel, C., Liang, D., Ellis, D. P., McVicar, M., Battenberg, E., & Nieto, O. (2015). *librosa: Audio and music signal analysis in Python*. In Proceedings of the 14th Python in Science Conference (SciPy 2015), pp. 18-25.
@@ -61,6 +61,21 @@
 48. Perea, J. A., & Harer, J. (2015). *Sliding windows and persistence: an application of topological methods to signal analysis*. Foundations of Computational Mathematics, 15(3), 799–838.
 49. Strogatz, S. H. (2015). *Nonlinear dynamics and chaos*, 2nd edition. Westview Press (Poincaré maps, §8.7).
 
+## Instruments and voice (§13)
+50. Eronen, A., & Klapuri, A. (2000). *Musical instrument recognition using cepstral coefficients and temporal features*. Proceedings of IEEE ICASSP 2000.
+51. Herrera-Boyer, P., Peeters, G., & Dubnov, S. (2003). *Automatic classification of musical instrument sounds*. Journal of New Music Research, 32(1), 3–21.
+52. Essid, S., Richard, G., & David, B. (2006). *Instrument recognition in polyphonic music based on automatic taxonomies*. IEEE Transactions on Audio, Speech, and Language Processing, 14(1), 68–80.
+53. Bosch, J. J., Janer, J., Fuhrmann, F., & Herrera, P. (2012). *A comparison of sound segregation techniques for predominant instrument recognition in musical audio signals*. Proceedings of ISMIR 2012 (the IRMAS dataset).
+54. Han, Y., Kim, J., & Lee, K. (2017). *Deep convolutional neural networks for predominant instrument recognition in polyphonic music*. IEEE/ACM Transactions on Audio, Speech, and Language Processing, 25(1), 208–221.
+55. Humphrey, E. J., Durand, S., & McFee, B. (2018). *OpenMIC-2018: an open data-set for multiple instrument recognition*. Proceedings of ISMIR 2018.
+56. Lehner, B., Widmer, G., & Sonnleitner, R. (2014). *On the reduction of false positives in singing voice detection*. Proceedings of IEEE ICASSP 2014.
+57. Schlüter, J., & Grill, T. (2015). *Exploring data augmentation for improved singing voice detection with neural networks*. Proceedings of ISMIR 2015.
+58. Gemmeke, J. F., Ellis, D. P. W., Freedman, D., Jansen, A., Lawrence, W., Moore, R. C., Plakal, M., & Ritter, M. (2017). *Audio Set: an ontology and human-labeled dataset for audio events*. Proceedings of IEEE ICASSP 2017.
+59. Kong, Q., Cao, Y., Iqbal, T., Wang, Y., Wang, W., & Plumbley, M. D. (2020). *PANNs: large-scale pretrained audio neural networks for audio pattern recognition*. IEEE/ACM Transactions on Audio, Speech, and Language Processing, 28, 2880–2894.
+60. Alonso-Jiménez, P., Bogdanov, D., Pons, J., & Serra, X. (2020). *TensorFlow audio models in Essentia*. Proceedings of IEEE ICASSP 2020.
+61. Bogdanov, D., Won, M., Tovstogan, P., Porter, A., & Serra, X. (2019). *The MTG-Jamendo dataset for automatic music tagging*. Machine Learning for Music Discovery Workshop, ICML 2019.
+62. Défossez, A. (2021). *Hybrid spectrogram and waveform source separation*. Proceedings of the ISMIR 2021 Workshop on Music Source Separation (Demucs).
+
 ---
 
-← [12. Songs as dynamical systems](dynamical-systems.md) · [Contents](index.md)
+← [13. Instruments and voice](instruments.md) · [Contents](index.md)
