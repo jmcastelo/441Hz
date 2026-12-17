@@ -762,7 +762,10 @@ Each kind of value is put on a scale that makes songs comparable:
   $`\mathrm{clip}\bigl((L + 60) / 90,\; 0,\; 1\bigr)`$, on a fixed absolute scale.
 - **Components** are standardised by the selection, $`(c_k - m_k) / s_k`$, with $`m_k`$ and
   $`s_k`$ the mean and standard deviation of component $`k`$ over its non-silent segments, and
-  shown over ±3.
+  shown over ±3. The frame's $`c_k`$ comes from placing its values in the space with the space's
+  fitted model. A [context space](sound-states.md#context-spaces) has none: its coordinates are
+  the shares of the states around each beat, which one frame's sound cannot give, so there
+  $`c_k`$ is the playing beat's stored coordinate, and the meters move once a beat.
 - The **state lamp** shows the stored per-beat state of the segment under the playhead (and its
   probability for Gaussian-mixture and hidden-Markov states; see [Sound states](sound-states.md)).
 

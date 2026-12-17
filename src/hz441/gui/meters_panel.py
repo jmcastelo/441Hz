@@ -6,7 +6,10 @@
 - Harmony: 12 pitch-class bars, a wheel on the circle of fifths, or pitch over octaves (C1–B7) as a
   grid (pitch class × octave) or a spiral, showing energy or notes, with the register and the bass.
 - Space: centre-zero meters for the first components of the current space (0 = the selection's
-  average sound) and a lamp with the current sound state.
+  average sound) and a lamp with the current sound state. The components come from the per-frame
+  values placed in the space by its model; a context space has no model (its coordinates come from
+  the states around each beat, not from the sound), so its meters read the playing beat's stored
+  coordinates instead, moving once a beat.
 
 Values come from the per-frame analysis of the song (shared with Timelines; about a second after a
 song starts). The panel only animates while it is visible and something moves.
@@ -719,8 +722,9 @@ class MetersPanel(QWidget):
         levels = np.array([scale.percentile(s, r.scalars[j]) for j, s in enumerate(SCALARS)]) \
             if scale is not None else np.full(len(SCALARS), np.nan)
         comps = np.zeros(n_comp)
-        if r.coords is not None and scale is not None and n_comp:
-            z = scale.standardise(r.coords)[:n_comp]
+        coords = r.coords if r.coords is not None else self._beat_coords(t)
+        if coords is not None and scale is not None and n_comp:
+            z = scale.standardise(coords)[:n_comp]
             self.space.raw = np.pad(z, (0, n_comp - len(z)))
             comps = np.clip(self.space.raw / COMPONENT_RANGE, -1, 1)
         else:
@@ -736,6 +740,14 @@ class MetersPanel(QWidget):
             else:
                 pitch = np.zeros(N_NOTES)
         return np.nan_to_num(levels), spectrum_level(r.spectrum), pitch, comps
+
+    def _beat_coords(self, t: float) -> np.ndarray | None:
+        """The playing beat's coordinates as stored in the space (a space without a model: a context
+        space), or None when the song is not in it."""
+        tid, emb = self.state.current_track, self.state.embedding
+        if emb is None or tid < 0 or tid not in emb:
+            return None
+        return emb.coords[emb.segment_at(tid, t)]
 
     def _update_lamp(self, t: float) -> None:
         tid, emb = self.state.current_track, self.state.embedding

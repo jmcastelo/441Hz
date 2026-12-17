@@ -37,7 +37,9 @@ playhead, so clicking around in a paused song shows each moment.
   and description, how sure the state model is, and how common the state is), and centre-zero
   meters for the first components of the current space (choose how many beside the title). Zero
   is the selection's average sound; ticks mark one and two times the selection's typical spread
-  along that component. The value on the right is in those units.
+  along that component. The value on the right is in those units. In a **context space** the
+  component meters move once a beat: such a space places beats by the sound states around them,
+  not by their sound, so they read the playing beat's place in it rather than each moment's sound.
 
 The meters are laid out in one column (scroll if the panel is short), or in two when the panel is
 wide.

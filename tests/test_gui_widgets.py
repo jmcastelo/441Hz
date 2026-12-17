@@ -460,3 +460,55 @@ def test_job_bar_in_the_middle(project, monkeypatch):
     assert not errors, "".join(traceback.format_exception(*errors[0]))
     w.close()
     QSettings().clear()
+
+
+def test_meters_in_a_context_space(project, monkeypatch):
+    """The Meters' component meters move in a context space too: it has no model to place the frames
+    in it, so they read the playing beat's stored coordinates. Levels and the state lamp as in any space."""
+    import sys
+    import time
+    import traceback
+
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtCore import QSettings
+    from PySide6.QtWidgets import QApplication
+
+    from hz441.gui.app import MainWindow
+
+    app = QApplication.instance() or QApplication([])
+    app.setOrganizationName("441hz-tests")
+    QSettings().clear()
+    project.fit_context_space("meters ctx", "all", n_components=4, n_states=8)
+    errors = []
+    monkeypatch.setattr(sys, "excepthook", lambda *exc: errors.append(exc))
+    w = MainWindow(project)
+    try:
+        w.resize(1600, 1000)
+        w.show()
+        w.docking.builtin["Everything"].trigger()
+        w.docking.docks["meters"].setAsCurrentTab()
+        for _ in range(10):
+            app.processEvents()
+        meters = w.docking.docks["meters"].widget()
+        w.state.load_embedding("meters ctx")
+        emb = w.state.embedding
+        assert w.state.get_model("meters ctx") is None
+        tid = int(emb.track_ids[0])
+        w.state.request_seek(tid, 5.0)
+        deadline = time.monotonic() + 20
+        while time.monotonic() < deadline and meters._meters is None:
+            app.processEvents()
+            time.sleep(0.02)
+        if w.player.playing:
+            w.player.toggle()                      # paused: the position holds still
+        t = w.state.position
+        meters._targets(t)
+        n = len(meters.space.labels)
+        want = meters._scale.standardise(emb.coords[emb.segment_at(tid, t)])[:n]
+        assert n and np.allclose(meters.space.raw, want) and np.abs(meters.space.raw).sum() > 0
+        assert np.isfinite(meters.levels.raw).any() and meters.space.lamp is not None
+        assert not errors, "".join(traceback.format_exception(*errors[0]))
+    finally:
+        w.close()
+        project.delete_space("meters ctx")
+        QSettings().clear()
