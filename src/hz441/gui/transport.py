@@ -55,6 +55,8 @@ class Transport(QWidget):
 
         self.play.clicked.connect(player.toggle)
         self.slider.sliderReleased.connect(lambda: player.seek(self.slider.value() / 10.0))
+        # Paused (or a song only cued), dragging moves the playhead along; playing, it seeks on release.
+        self.slider.sliderMoved.connect(lambda v: None if player.playing else player.seek(v / 10.0))
         self.volume.valueChanged.connect(lambda v: player.set_volume(v / 100.0))
         player.playingChanged.connect(self._on_playing)
         player.durationChanged.connect(self._on_duration)

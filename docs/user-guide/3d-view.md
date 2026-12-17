@@ -114,8 +114,10 @@ for *Sound state*; it also shows how long the view takes to draw.
     (default 5), fading towards both ends. **Others** says how the other shown songs are drawn: their
     **whole** path; a stretch at the **same time** in seconds; or at the **same point** of each song
     (half way through the playing song = half way through each other song), to compare where several
-    songs are at the same moment; or **off**, only the playing song's stretch. With no song playing,
-    whole paths are drawn;
+    songs are at the same moment; or **off**, only the playing song's stretch. Before anything has
+    played, the focused song waits in the player at 0:00 (see [The player](window.md#the-player)), so
+    its first seconds are drawn and the slider moves them; with no song at all, each path's stretch at
+    the playhead's time;
   - **Off**: no paths.
 
   **Hover** a path (a line or a beat's dot) to draw it solid, as much of it as is shown (around the

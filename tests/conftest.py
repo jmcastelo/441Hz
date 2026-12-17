@@ -35,3 +35,30 @@ def pytest_xdist_auto_num_workers(config):
 
 def pytest_unconfigure(config):
     shutil.rmtree(_CONFIG, ignore_errors=True)
+
+
+# The test library (five synthetic songs, analysed, the space "all" fitted), built once per process: the
+# test files share it (with pytest-xdist, once per worker). Imported here, after the settings above.
+import pytest  # noqa: E402
+
+from hz441 import Project  # noqa: E402
+from hz441.embedding import STANDARD_SPACES  # noqa: E402
+
+from helpers import song_files  # noqa: E402
+
+
+@pytest.fixture(scope="session")
+def project(tmp_path_factory):
+    root = tmp_path_factory.mktemp("lib")
+    music = root / "music"
+    music.mkdir()
+    n = song_files(music)
+
+    p = Project(root / "data")
+    p.add_source(music)
+    result = p.scan()
+    assert result.added == n
+    ok, err = p.extract(workers=2)
+    assert (ok, err) == (n, 0)
+    p.fit("all", STANDARD_SPACES["all"], n_components=8, n_states=6, per_track=100)
+    return p

@@ -1,0 +1,48 @@
+"""Helpers shared by the test files: synthetic songs, the test library's files, markers."""
+
+import numpy as np
+import pytest
+import soundfile as sf
+
+
+SR = 22050
+
+
+def tone_song(freqs, seconds_each=8.0, bpm=120.0, seed=0):
+    """A test 'song': sections of different pitches with a click on every beat."""
+    rng = np.random.default_rng(seed)
+    parts = []
+    for f in freqs:
+        t = np.arange(int(seconds_each * SR)) / SR
+        parts.append(0.3 * np.sin(2 * np.pi * f * t) + 0.15 * np.sin(2 * np.pi * 2 * f * t))
+    x = np.concatenate(parts)
+    beat = int(SR * 60 / bpm)
+    click = np.exp(-np.arange(400) / 60.0) * rng.standard_normal(400)
+    for start in range(0, len(x) - 400, beat):
+        x[start:start + 400] += 0.8 * click
+    return (x + 0.005 * rng.standard_normal(len(x))).astype(np.float32)
+
+
+def song_files(music):
+    songs = {
+        "low.wav": tone_song([110, 165, 220], seed=1),
+        "high.wav": tone_song([880, 1320, 990], seed=2),
+        "mixed.wav": tone_song([220, 880, 330], seed=3),
+        # 4 s of silence, then music: the intro must be marked silent.
+        "quiet_intro.wav": np.concatenate([np.zeros(4 * SR, np.float32), tone_song([440, 660], seed=4)]),
+    }
+    for name, x in songs.items():
+        sf.write(music / name, x, SR)
+    sf.write(music / "low_copy.flac", songs["low.wav"], SR)
+    (music / "notes.txt").write_text("not audio")
+    return len(songs) + 1
+
+
+# The tests that fit layouts run on one worker when the tests run in parallel (pytest-xdist,
+# `--dist loadgroup`): UMAP and its neighbour search compile their Numba code in each process that
+# first uses them, about half a minute, so once rather than in every worker.
+LAYOUTS = pytest.mark.xdist_group("layouts")
+
+
+def ids_by_label(project, emb):
+    return {project.label(t): int(t) for t in emb.track_ids}

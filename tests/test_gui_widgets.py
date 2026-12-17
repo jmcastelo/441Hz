@@ -1,0 +1,319 @@
+"""Small GUI pieces: axes, song trees, styles, layouts, pickers, remembered controls."""
+
+import os
+
+import numpy as np
+
+
+def test_log_axis_ticks():
+    """Timelines label the curves of logarithmic measures in their units, at round values."""
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from hz441.gui.timelines_panel import unit_ticks
+
+    rate = unit_ticks("measure:mod_rate", np.log2(2.5), np.log2(13.0))[0]
+    assert [label for _, label in rate] == ["12.0 Hz", "6.0 Hz", "3.0 Hz"]   # a quarter of the range apart
+    assert np.isclose(rate[-1][0], np.log2(3.0))
+    depth = unit_ticks("measure:mod_depth", -1.5, 0.1)[0]
+    assert [label for _, label in depth] == ["100 %", "20 %", "5 %"]
+    assert unit_ticks("measure:brightness", 10.0, 10.5) is None        # under two round values: plain
+
+
+def test_time_axis(project):
+    from hz441.embedding.axes import AxisSource, values
+
+    emb = project.load_embedding("all")
+    secs = values(AxisSource.time(), lambda n: emb, emb)
+    frac = values(AxisSource.time(fraction=True), lambda n: emb, emb)
+    assert np.array_equal(secs, emb.times)
+    for tid in emb.track_ids:
+        f = frac[emb.rows(int(tid))]
+        assert f[0] == 0 and 0.9 < f[-1] < 1 and np.all(np.diff(f) > 0)
+    for s in (AxisSource.time(), AxisSource.time(fraction=True)):
+        assert AxisSource.from_key(s.key()) == s
+
+
+def test_song_tree_groups():
+    from hz441.gui.library_panel import song_tree
+    from hz441.library import Track
+
+    tracks = {1: Track(1, "/m/a", "Debaser", "Pixies", "Doolittle", "Rock; Alternative", 1989, 1),
+              2: Track(2, "/m/b", "Hey", "Pixies", "Doolittle", "Rock", 1989, 5),
+              3: Track(3, "/m/c", "Gigantic", "Pixies", "Surfer Rosa", "Rock", 1988, 7),
+              4: Track(4, "/m/d", "Cut Your Hair", "Pavement", "Crooked Rain", None, 1994, 2),
+              5: Track(5, "/m/Zed.mp3", None, None, None, None, None, None),
+              6: Track(6, "/m/f", "Elephant", "The Pixies Tribute", None, None, None, None)}
+    ids = [1, 2, 3, 4, 5, 6]
+    assert song_tree("list", tracks, ids) == [(None, [4, 1, 3, 2, 6, 5])]
+    assert song_tree("artist", tracks, ids) == [("Pavement", [4]), ("Pixies", [1, 3, 2]),
+                                                ("The Pixies Tribute", [6]), ("Unknown artist", [5])]
+    tree = dict(song_tree("artist_album", tracks, ids))
+    assert tree["Pixies"] == [("Surfer Rosa", [3]), ("Doolittle", [1, 2])]     # by year, then track
+    assert tree["The Pixies Tribute"] == [("Unknown album", [6])]
+    assert dict(song_tree("genre", tracks, ids)) == {"Alternative": [1], "Rock": [1, 3, 2], "No genre": [4, 6, 5]}
+    assert [g for g, _ in song_tree("decade", tracks, ids)] == ["1980s", "1990s", "No year"]
+    states = {1: (2, "2 · loud"), 2: (0, "0 · quiet"), 3: (2, "2 · loud")}
+    assert song_tree("state", tracks, ids, states.get) == [("0 · quiet", [2]), ("2 · loud", [1, 3]),
+                                                           ("No sound state", [4, 6, 5])]
+
+
+def test_style_fits_controls_and_wraps_tooltips():
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtCore import QPoint
+    from PySide6.QtWidgets import QApplication, QComboBox, QHBoxLayout, QPushButton, QToolTip, QWidget
+
+    from hz441.gui.style import TIP_CHARS, install
+
+    app = QApplication.instance() or QApplication([])
+    install(app)
+    w = QWidget()
+    row = QHBoxLayout(w)
+    box = QComboBox()
+    box.addItems(["Off", "Waypoints, then the focused song"])
+    button = QPushButton("New")
+    row.addWidget(box)
+    row.addWidget(button)
+    row.addStretch(1)
+    w.resize(900, 40)
+    w.show()
+    app.processEvents()
+    first = box.width()
+    longest = box.fontMetrics().horizontalAdvance("Waypoints, then the focused song")
+    assert longest < first < longest + 60                # as wide as its longest entry, whichever shows
+    box.setCurrentIndex(1)
+    app.processEvents()
+    assert box.width() == first
+    box.addItem("A much longer entry added afterwards, which the list must make room for")
+    app.processEvents()
+    assert box.width() > first + 100
+    assert button.width() < 70                           # not Fusion's 80 px minimum, nor stretched
+
+    QToolTip.showText(QPoint(100, 100), "word " * 60)
+    app.processEvents()
+    label = next(x for x in app.topLevelWidgets() if x.objectName() == "qtooltip_label")
+    assert label.wordWrap() and label.width() <= TIP_CHARS * label.fontMetrics().averageCharWidth() + 30
+    QToolTip.hideText()
+    w.close()
+
+
+def test_forms_and_rows_fit_their_contents():
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtWidgets import (QApplication, QComboBox, QFormLayout, QLabel, QLineEdit, QPushButton,
+                                   QSpinBox, QVBoxLayout, QWidget)
+
+    from hz441.gui.flow_layout import wrap_row
+    from hz441.gui.picker import PickerCombo
+    from hz441.gui.style import install
+
+    app = QApplication.instance() or QApplication([])
+    install(app)
+    dialog = QWidget()
+    form = QFormLayout(dialog)
+    spin, box, name = QSpinBox(), QComboBox(), QLineEdit()
+    box.addItems(["k-means (fast)", "HMM"])
+    form.addRow("Components", spin)
+    form.addRow("Model", box)
+    form.addRow("Name", name)
+    dialog.resize(800, 200)
+    dialog.show()
+    app.processEvents()
+    assert spin.width() <= spin.sizeHint().width() + 2         # fields at their natural width
+    assert box.width() <= box.sizeHint().width() + 2
+    assert name.width() > 600                                  # text fields still take the room
+    dialog.close()
+
+    picker = PickerCombo()
+    picker.add("A song whose title is long enough to need a wide drop-down, really", 1)
+    assert picker.minimumSizeHint().width() < picker.sizeHint().width() / 2   # it may give way
+    short = PickerCombo()
+    short.add("Off", 0)
+    assert short.minimumSizeHint().width() == short.sizeHint().width()
+
+    panel = QWidget()
+    column = QVBoxLayout(panel)
+    info = QLabel("whole songs aligned · alignment cost 0.42 · tempo ratio 1.03 · most passages match")
+    info.setWordWrap(True)
+    row = wrap_row(QPushButton("Jump"), [QLabel("A:"), picker], info)
+    column.addWidget(row)
+    column.addStretch(1)
+    assert panel.minimumSizeHint().width() < 250               # a long label or picker doesn't widen it
+    panel.resize(1400, 300)
+    panel.show()
+    app.processEvents()
+    assert info.height() < 2 * info.fontMetrics().height()   # one line when there is room
+    panel.resize(160, 300)
+    app.processEvents()
+    assert info.width() <= 160 and info.height() >= info.heightForWidth(info.width())   # wrapped, not cut
+    panel.close()
+
+
+def test_flow_layout_keeps_groups_together():
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtCore import QRect
+    from PySide6.QtWidgets import QApplication, QPushButton, QWidget
+
+    from hz441.gui.flow_layout import FlowLayout
+
+    app = QApplication.instance() or QApplication([])
+    holder = QWidget()
+    flow = FlowLayout(holder)
+    a = [QPushButton(f"First {i}") for i in range(3)]
+    b = [QPushButton(f"Second {i}") for i in range(3)]
+    flow.add_group(a)
+    flow.add_group(b)
+    widest = max(sum(w.sizeHint().width() for w in g) + 2 * flow.spacing() for g in (a, b))
+    for width, together in ((2000, True), (widest + 20, False)):
+        flow.setGeometry(QRect(0, 0, width, 200))
+        app.processEvents()
+        assert len({w.y() for w in a}) == 1 and len({w.y() for w in b}) == 1     # each group on one line
+        assert (a[0].y() == b[0].y()) == together                               # side by side when they fit
+    flow.setGeometry(QRect(0, 0, 2000, 200))
+    sep = flow._separators[1]
+    assert a[-1].geometry().right() < sep.geometry().center().x() < b[0].x()    # a line between them
+    assert flow.heightForWidth(2000) < flow.heightForWidth(widest + 20)
+
+
+def test_picker_searches_grouped_entries():
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtCore import QEvent, Qt
+    from PySide6.QtGui import QKeyEvent
+    from PySide6.QtWidgets import QApplication
+
+    from hz441.gui.picker import PickerCombo
+
+    app = QApplication.instance() or QApplication([])
+    box = PickerCombo()
+    songs = [(1, "The Who", "Who's Next", "Baba O'Riley"), (2, "The Who", "Who's Next", "Bargain"),
+             (3, "Pixies", "Doolittle", "Debaser"), (4, "Pixies", "Doolittle", "Hey")]
+    for tid, artist, album, title in songs:
+        box.add(f"{artist} – {title}", tid, (artist, album), title)
+    box.set_shortcuts(lambda: [("Checked songs", [4])])
+    box.setCurrentIndex(box.findData(3))
+    picked = []
+    box.activated.connect(picked.append)
+    box.show()
+
+    def key(widget, k):
+        app.sendEvent(widget, QKeyEvent(QEvent.Type.KeyPress, k, Qt.KeyboardModifier.NoModifier))
+
+    box.showPopup()
+    pop = box._popup
+    top = [pop.proxy.index(r, 0).data() for r in range(pop.proxy.rowCount())]
+    assert top == ["Checked songs", "The Who  (2)", "Pixies  (2)"]
+    shortcut = pop.proxy.index(0, 0, pop.proxy.index(0, 0))
+    assert shortcut.data() == "Pixies – Hey"                       # shortcuts show their whole text
+    assert pop.view.currentIndex().data() == "Debaser"             # the current entry, its group open
+    assert not pop.view.isExpanded(pop.proxy.index(1, 0))          # other groups closed
+    pop.search.setText("who bab")                                  # every word, any order
+    assert pop.view.currentIndex().data() == "Baba O'Riley"
+    key(pop.search, Qt.Key.Key_Down)                               # the only match: it stays chosen
+    key(pop.search, Qt.Key.Key_Return)
+    assert box.currentData() == 1 and picked == [0] and box._popup is None
+    box.showPopup()
+    box._popup.search.setText("doolittle")                         # a group's name finds its entries:
+    key(box._popup.search, Qt.Key.Key_Down)                        # Hey (checked, first), then Debaser
+    key(box._popup.search, Qt.Key.Key_Return)
+    assert box.currentData() == 3
+    box.showPopup()
+    key(box._popup.search, Qt.Key.Key_Escape)
+    assert box._popup is None and box.currentData() == 3
+    box.close()
+
+
+def test_walk_strip_song_column_fits_its_names():
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtWidgets import QApplication, QHeaderView, QTableWidget, QTableWidgetItem
+
+    from hz441.gui.walks_panel import _FitColumn
+
+    app = QApplication.instance() or QApplication([])
+    table = QTableWidget(0, 5)
+    table.setHorizontalHeaderLabels(["At", "Song", "From", "Beats", "Junction"])
+    header = table.horizontalHeader()
+    header.setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
+    header.setSectionResizeMode(1, QHeaderView.ResizeMode.Interactive)
+    header.setStretchLastSection(False)
+    fit = _FitColumn(table, 1)
+    for name in ["Pixies — Debaser", "Nina Simone — Sinnerman (a long live version from somewhere)"]:
+        r = table.rowCount()
+        table.insertRow(r)
+        for c, text in enumerate(["0:00", name, "1:23", "16", "0.42"]):
+            table.setItem(r, c, QTableWidgetItem(text))
+    fit.update()
+    need = table.sizeHintForColumn(1)
+
+    table.resize(1600, 300)
+    table.show()
+    app.processEvents()
+    assert header.sectionSize(1) == need                      # wide: the names whole, the rest beside them
+    assert header.sectionPosition(4) + header.sectionSize(4) < table.viewport().width() - 400
+
+    table.resize(300, 300)
+    app.processEvents()
+    assert header.sectionSize(1) < need                       # narrow: names elided, every column shown
+    assert header.sectionPosition(4) + header.sectionSize(4) <= table.viewport().width()
+    table.close()
+
+
+def test_controls_remembered_between_sessions(project):
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtCore import QSettings
+    from PySide6.QtWidgets import QApplication
+
+    from hz441.gui.app import MainWindow
+
+    app = QApplication.instance() or QApplication([])
+    app.setOrganizationName("441hz-tests")
+    QSettings().clear()
+
+    def open_window():
+        w = MainWindow(project)
+        for _ in range(10):
+            app.processEvents()
+        d = {k: w.docking.docks[k].widget() for k in ("view1", "timelines", "song", "states", "across", "audition")}
+        return w, d
+
+    w, d = open_window()
+    view, across = d["view1"], d["across"]
+    view.state_map.setChecked(True)
+    view.links.setValue(5)
+    view.color_mode.setCurrentIndex(view.color_mode.findData("time"))
+    view.cloud_check.setChecked(False)
+    view.cloud_size.setValue(50_000)
+    view.cloud_from.setCurrentIndex(view.cloud_from.findData("selected"))
+    view.hide_silence.setChecked(False)
+    view.similar_check.setChecked(False)
+    view.follow.setChecked(True)
+    d["timelines"].window.setValue(45)
+    d["song"].kernel.setValue(20)
+    d["states"].songs.setCurrentIndex(1)
+    d["states"].scope.setCurrentIndex(1)
+    across.setCurrentIndex(2)
+    across.passages.k.setValue(30)
+    across.passages.per_track.setValue(4)
+    across.passages.same_song.setChecked(True)
+    across.compare.show_path.setChecked(False)
+    across.songs.k.setValue(40)
+    d["audition"].mode.setCurrentIndex(d["audition"].mode.findData("sequence"))
+    d["audition"].seq.setValue(12)
+    d["audition"].match.setChecked(False)
+    w.transport.volume.setValue(55)
+    w.close()
+    del w, d, view, across
+
+    w, d = open_window()
+    view, across, audition = d["view1"], d["across"], d["audition"]
+    assert view.state_map.isChecked() and view.links.value() == 5
+    assert view.color_mode.currentData() == "time" and view._mode() == "time"
+    assert not view.cloud_check.isChecked() and view.cloud_size.value() == 50_000
+    assert view.cloud_from.currentData() == "selected"
+    assert not view.hide_silence.isChecked() and not view.similar_check.isChecked() and view.follow.isChecked()
+    assert d["timelines"].window.value() == 45 and d["song"].kernel.value() == 20
+    assert d["states"].songs.currentData() == "all" and d["states"].scope.currentData() == "song"
+    assert across.currentIndex() == 2 and across.passages.k.value() == 30 and across.passages.per_track.value() == 4
+    assert across.passages.same_song.isChecked() and across.songs.k.value() == 40
+    assert not across.compare.show_path.isChecked() and not across.compare.path.isVisible()
+    assert audition.mode.currentData() == "sequence" and audition.mixer.mode == "sequence"
+    assert audition.mixer.seq_seconds == 12 and not audition.mixer.match
+    assert w.transport.volume.value() == 55 and abs(w.player.volume - 0.55) < 1e-9
+    w.close()
+    QSettings().clear()

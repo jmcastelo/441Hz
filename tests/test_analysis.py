@@ -1,0 +1,769 @@
+"""Analysis of songs: novelty, statistics, summaries, the song map, structure, forms, recurrence."""
+
+import dataclasses
+import os
+
+import numpy as np
+import pytest
+
+from hz441 import Project
+from hz441.analysis import novelty, run_lengths, self_similarity
+from hz441.embedding import SCALARS, STANDARD_SPACES
+
+from helpers import SR, LAYOUTS, ids_by_label
+
+
+def test_novelty_peaks_at_section_change():
+    a = np.tile([1.0, 0.0, 0.0], (40, 1))
+    b = np.tile([0.0, 1.0, 0.0], (40, 1))
+    x = np.vstack([a, b]) + 0.01 * np.random.default_rng(0).standard_normal((80, 3))
+    nov = novelty(self_similarity(x), kernel_size=16)
+    assert abs(int(np.argmax(nov)) - 40) <= 2
+
+
+def test_run_lengths():
+    states, lengths = run_lengths(np.array([3, 3, 1, 1, 1, 2, 3]))
+    assert states.tolist() == [3, 1, 2, 3]
+    assert lengths.tolist() == [2, 3, 1, 1]
+
+
+def test_song_stats():
+    from hz441.analysis.keys import CLEAR
+    from hz441.analysis.song_stats import (BY_KEY, KEYS, STATS, pooled_sections, profile, sections, signed_steps,
+                                           song_stats)
+    from hz441.analysis.state_names import MAJOR, MINOR
+    from hz441.embedding.measures import SCALARS
+    from hz441.embedding.model import Embedding
+
+    def key(profile_, tonic, n):
+        p = np.roll(profile_, tonic) - profile_.min() * 0.9
+        return np.tile(p / p.sum(), (n, 1))
+
+    # Song 10: C major (80 beats) then G major (48), parts A40 B40 A48, a steady 120 BPM.
+    # Song 20: A minor (96 beats), parts A48 B48, speeding up from 0.6 to 0.4 s a beat.
+    # Song 30: every pitch class alike (no key), 40 beats. Song 40: 8 beats (too short for anything).
+    pc = np.vstack([key(MAJOR, 0, 80), key(MAJOR, 7, 48), key(MINOR, 9, 96), np.full((40, 12), 1 / 12),
+                    key(MAJOR, 0, 8)])
+    n = len(pc)
+    offsets = np.array([0, 128, 224, 264, 272])
+    durations = np.concatenate([np.full(128, 0.5), np.linspace(0.6, 0.4, 96), np.full(48, 0.5)]).astype(np.float32)
+    times = np.zeros(n, np.float32)
+    for a, b in zip(offsets[:-1], offsets[1:]):
+        times[a:b] = np.concatenate([[0], np.cumsum(durations[a:b - 1])])
+    parts = np.concatenate([np.zeros(40), np.ones(40), np.zeros(48), np.zeros(48), np.ones(48),
+                            np.zeros(40), np.zeros(8)]).astype(np.int8)
+    states = (np.arange(n) // 8 % 3).astype(np.int32)
+    scalars = np.zeros((n, len(SCALARS)), np.float32)
+    scalars[:, SCALARS.index("loudness")] = np.where(np.arange(n) < 128, np.linspace(-30, -10, n), -20)
+    scalars[:, SCALARS.index("brightness")] = 10.0
+    form = np.array([[0.5, 2.8, 3.0], [0.4, 2.0, 1.9], [0.0, 1.0, 0.0], [0.0, 1.0, 0.0]], np.float32)   # FORM_MEASURES order
+    # In the space, song 10 is a loop (16 beats played 8 times) and song 20 four held sounds.
+    g = np.random.default_rng(3)
+    coords = 0.02 * g.normal(size=(n, 2))
+    coords[:128] += np.tile(g.normal(size=(16, 2)) * 3, (8, 1))
+    coords[128:224] += np.repeat(g.normal(size=(4, 2)) * 3, 24, axis=0)
+    coords = coords.astype(np.float32)
+    emb = Embedding(name="t", measures=("timbre",), coords=coords,
+                    track_ids=np.array([10, 20, 30, 40]), offsets=offsets, times=times, durations=durations,
+                    explained_variance_ratio=np.ones(2, np.float32), silent=np.zeros(n, bool),
+                    composition=np.ones((2, 1)), scalar_corr=np.zeros((2, 3)), states=states,
+                    state_centers=np.zeros((3, 2)), scalars=scalars, parts=parts, form=form,
+                    pitch_classes=pc.astype(np.float16))
+    st = song_stats(emb, {"bass": {10: 0.4}, "loudness_smoothness": {10: 1.25, 20: 0.7}})
+    assert len(STATS) == len(set(KEYS)) == 27 and all(s.tip for s in STATS)
+    assert st.values.shape == (4, 27) and st.row(30) == 2 and st.row(99) == -1
+
+    def v(tid, k):
+        return st.values[st.row(tid), KEYS.index(k)]
+
+    assert st.homes.tolist()[:3] == [0, 0, -1]                         # C, A minor (with C), none
+    assert 0.5 < v(10, "home_share") < 0.75 and v(10, "places") == 2 and v(10, "major") > 0
+    assert 0.4 < v(10, "key_changes") < 2.5                             # one change in about a minute
+    assert v(20, "major") < 0 and v(20, "home_share") > 0.9
+    assert v(10, "sections") == 3 and v(10, "section_beats") == 40 and v(20, "section_beats") == 48
+    assert np.isclose(v(10, "bpm"), 120) and v(10, "unsteadiness") == 0 and abs(v(10, "drift")) < 1e-6
+    assert v(20, "drift") > 10                                          # faster and faster
+    assert np.isclose(v(10, "repetition"), 0.5) and np.isclose(v(20, "parts_per_minute"), 1.9)
+    assert np.isclose(v(10, "dynamic_range"), np.subtract(*np.percentile(np.linspace(-30, -10, n)[:128], [90, 10])))
+    assert v(10, "state_changes") > 0 and np.isclose(v(10, "bass"), 0.4) and np.isnan(v(20, "bass"))
+    assert v(10, "loudness_smoothness") == 1.25 and np.isnan(v(30, "brightness_smoothness"))
+    # Recurrence: the loop repeats and does not stay; the held sounds stay and hardly repeat; song 30 (40
+    # beats) is too short.
+    assert v(10, "repeats") > 0.5 and v(10, "stays") < 0.1 and v(10, "repeat_length") > 4
+    assert v(20, "repeats") < 0.1 and v(20, "stays") > v(10, "stays")
+    assert np.isnan(v(30, "repeats")) and np.isnan(v(30, "stays")) and np.isfinite(v(30, "bpm"))
+    # The same songs in another space (the loop's beats shuffled): other recurrence statistics, the rest alike.
+    other = song_stats(dataclasses_replace(emb, coords=np.vstack([g.permutation(coords[:128]), coords[128:]])))
+    assert other.values[0, KEYS.index("repeats")] < v(10, "repeats") / 2
+    assert np.isclose(other.values[0, KEYS.index("bpm")], v(10, "bpm"))
+    assert BY_KEY["repeats"].group == "Recurrence" and BY_KEY["repeat_length"].text(5.46) == "5.5 beats"
+    assert BY_KEY["loudness_smoothness"].group == "Sound" and BY_KEY["stays"].text(0.123) == "0.12"
+    assert v(30, "clear") == 0 and np.isnan(v(30, "home_share")) and np.isnan(v(30, "major"))
+    assert np.isfinite(v(30, "bpm")) and np.isnan(st.values[3]).all()   # song 40: too short
+    # Sections with their places: song 10's B (G major) one step up from home.
+    secs = sections(emb, st, 10)
+    assert [(s.letter, s.beats) for s in secs] == [(0, 40), (1, 40), (0, 48)]
+    assert secs[0].place == 0 and secs[0].offset == 0 and secs[2].offset == 1
+    assert np.isclose(secs[1].start, 20.0) and np.isclose(secs[1].seconds, 20.0)
+    assert sections(emb, st, 30)[0].offset is None
+    offs, lens = pooled_sections(emb, st, [10, 20])
+    assert sorted(lens.tolist()) == [40, 40, 48, 48, 48] and 1 in offs.tolist() and len(offs) <= 5
+    assert signed_steps(11, 0) == -1 and signed_steps(6, 0) == -6 and signed_steps(5, 0) == 5
+    # Profiles: a selection equal to its reference sits at the 50th percentile; a louder one at the top.
+    rows = {r.key: r for r in profile(st.values, st.values)}
+    assert rows["duration"].percentile == 50                          # distinct values: the middle
+    assert all(25 <= r.percentile <= 75 for r in rows.values())       # ties at the median: mid-rank
+    loud = st.values.copy()
+    loud[:, KEYS.index("loudness")] = 0.0
+    top = profile(loud[:3], st.values)[0]
+    assert top.key == "loudness" and top.percentile == 100
+    assert BY_KEY["bpm"].text(120.4) == "120 BPM" and BY_KEY["home_share"].text(np.nan) == "–"
+    assert BY_KEY["drift"].text(2.5) == "+2.50 % / min"
+    # Without pitch classes the key statistics are missing, the rest as before.
+    bare = song_stats(dataclasses_replace(emb, pitch_classes=None))
+    assert np.isnan(bare.values[:, KEYS.index("clear")]).all() and (bare.homes == -1).all()
+    assert np.isclose(bare.values[0, KEYS.index("bpm")], 120)
+
+
+def dataclasses_replace(obj, **kw):
+    import dataclasses
+
+    return dataclasses.replace(obj, **kw)
+
+
+def test_section_boundaries_and_time_grid():
+    from hz441.analysis import section_boundaries, time_grid
+
+    times = np.arange(80) * 0.5
+    a = np.tile([1.0, 0.0, 0.0], (40, 1))
+    b = np.tile([0.0, 1.0, 0.0], (40, 1))
+    x = np.vstack([a, b]) + 0.01 * np.random.default_rng(0).standard_normal((80, 3))
+    bounds = section_boundaries(novelty(self_similarity(x), kernel_size=16), times, min_gap=4.0)
+    assert len(bounds) == 1 and abs(bounds[0] - 20.0) <= 1.0
+    idx, width = time_grid(np.array([0.0, 1.0, 3.0]), end=4.0, max_bins=8)
+    assert width == 0.5 and idx.tolist() == [0, 0, 1, 1, 1, 1, 2, 2]
+
+
+def test_alignment_recovers_a_time_stretch():
+    from hz441.analysis import align
+
+    rng = np.random.default_rng(0)
+    # Song A: 6 distinct sections of 20 segments; B: the same sections, each 1.5x longer.
+    sections = rng.normal(size=(6, 8)) * 3
+    a = np.repeat(sections, 20, axis=0) + 0.1 * rng.normal(size=(120, 8))
+    b = np.repeat(sections, 30, axis=0) + 0.1 * rng.normal(size=(180, 8))
+    ta, tb = np.arange(120) * 0.5, np.arange(180) * 0.5
+    al = align(a, ta, b, tb)
+    assert not al.subsequence
+    for k in range(1, 6):  # section starts line up: A at 10k s <-> B at 15k s
+        assert al.b_at(10.0 * k + 5.0) == pytest.approx(15.0 * k + 7.5, abs=3.0)
+    assert al.distance < 0.5
+
+    # A short excerpt (sections 2-3 of B) is found inside B as a subsequence.
+    excerpt = b[60:120] + 0.1 * rng.normal(size=(60, 8))
+    sub = align(excerpt, np.arange(60) * 0.5, b, tb)
+    assert sub.subsequence
+    assert sub.path_b[0] == pytest.approx(30.0, abs=2.0) and sub.path_b[-1] == pytest.approx(59.5, abs=2.0)
+
+
+def test_timeline_series(project):
+    from hz441.analysis.timeline import SongContext, resample, smooth, song_series, track_keys
+    from hz441.features.frames import analyse_file
+
+    emb = project.load_embedding("all")
+    tid = ids_by_label(project, emb)["mixed"]
+    ctx = SongContext(tid, emb, lambda n: emb, lambda n: project.load_model(n), project.store)
+    n = emb.rows(tid).stop - emb.rows(tid).start
+    keys = [k for _, entries in track_keys([]) for _, k in entries]
+    kinds = {}
+    for key in keys:
+        s = song_series(key, ctx)
+        kinds[key] = s.kind
+        assert len(s.times) == len(s.values) and s.duration == pytest.approx(ctx.duration)
+        if key not in ("novelty",):
+            assert len(s.times) == n            # per beat: one value per segment
+    assert kinds["spectrogram"] == kinds["measure:harmony"] == "image"
+    assert kinds["states"] == "strip" and kinds["measure:loudness"] == kinds["pc:@:0"] == "curve"
+    form = song_series("form", ctx)                                  # each beat's part letter (A = 0)
+    assert kinds["form"] == "form" and np.array_equal(form.values, emb.parts[emb.rows(tid)])
+    assert resample(form, np.zeros(1), np.array([-1.0]))[0] == -2  # outside the song
+    assert song_series("measure:harmony", ctx).rows[0] == "C"
+    mod = song_series("measure:modulation", ctx)                     # 6 bands of 5 rates
+    assert kinds["measure:modulation"] == "image" and mod.values.shape == (n, 30)
+    assert mod.rows[0] == "30–150 Hz · 1.5–3 Hz" and mod.rows[-1] == "6k–11k Hz · 24–48 Hz"
+    assert kinds["measure:mod_depth"] == kinds["measure:mod_rate"] == "curve"
+
+    ctx.frames = analyse_file(project.tracks()[tid].path, project.cfg)
+    fine = song_series("pc:@:0", ctx, per_frame=True)
+    assert fine.per_frame and len(fine.values) == ctx.frames.n_frames > 5 * n
+    assert song_series("spectrogram", ctx, per_frame=True).values.shape[1] == 128
+    assert song_series("measure:modulation", ctx, per_frame=True).values.shape == (ctx.frames.n_frames, 30)
+    # Pitch over octaves, per beat and per frame: "mixed" plays A3, then A5, then E4.
+    for per_frame in (False, True):
+        notes = song_series("notes", ctx, per_frame=per_frame)
+        energy = song_series("pitch_energy", ctx, per_frame=per_frame)
+        assert notes.kind == energy.kind == "image" and notes.rows[0] == "C1" and energy.unit == "dB"
+        assert notes.values.shape[1] == energy.values.shape[1] == 84 and (notes.values >= 0).all()
+        third = len(notes.values) // 3
+        found = [notes.rows[int(np.argmax(notes.values[i * third + third // 4: (i + 1) * third - third // 4].mean(0)))]
+                 for i in range(3)]
+        assert found == ["A3", "A5", "E4"], (per_frame, found)
+        # Harmonic change: none from A3 to A5 (one pitch class), a step from A to E; same scale per frame.
+        change = song_series("measure:harmonic_change", ctx, per_frame=per_frame)
+        part = [change.values[i * third + third // 4: (i + 1) * third - third // 4] for i in range(3)]
+        jump_ae = change.values[2 * third - third // 4: 2 * third + third // 4].max()
+        assert part[1].max() < 0.2 and jump_ae > 0.5, (per_frame, part[1].max(), jump_ae)
+
+    loud = song_series("measure:loudness", ctx)
+    smoothed = smooth(loud, 4.0)
+    assert np.diff(smoothed.values).std() < np.diff(loud.values).std()
+    # Resampling onto another time axis: halfway through the song, outside it nothing.
+    grid = np.array([0.0, 1.0, 2.0])
+    out = resample(loud, grid, np.array([ctx.duration / 2, np.nan, ctx.duration + 5]))
+    assert np.isfinite(out[0]) and np.isnan(out[1]) and np.isnan(out[2])
+    strip = resample(song_series("states", ctx), grid, np.array([1.0, np.nan, -1.0]))
+    assert strip[0] >= -1 and strip[1] == strip[2] == -2
+
+
+def test_song_summaries(project):
+    from hz441.analysis.profiles import ProfileStore, weighted_quantiles
+    from hz441.features.pitch import note_name as note_of
+
+    v = np.array([1.0, 2.0, 3.0, 100.0])
+    assert weighted_quantiles(v, np.array([1.0, 1.0, 1.0, 0.0]), [0.5])[0] == pytest.approx(2.0)   # weight 0 ignored
+    assert weighted_quantiles(np.array([np.nan, 5.0]), np.ones(2), [0.1, 0.9]).tolist() == [5.0, 5.0]
+
+    ids = project.analysed_ids()
+    prof = project.song_profiles()
+    assert prof.track_ids.tolist() == ids and prof.values.shape == (len(ids), len(prof.stats))
+    labels = {project.label(t): t for t in ids}
+    low, high = prof.row(labels["low"]), prof.row(labels["high"])
+    j = {s.key: i for i, s in enumerate(prof.stats)}
+    assert high[j["brightness.median"]] > low[j["brightness.median"]]       # 880 Hz brighter than 110 Hz
+    for row in (low, high):
+        assert row[j["loudness.p10"]] <= row[j["loudness.median"]] <= row[j["loudness.p90"]]
+        assert row[j["harmony.0"]] == pytest.approx(row[[j[f"key.{p}"] for p in range(12)]].max())
+        assert sum(row[j[f"key.{p}"]] for p in range(12)) == pytest.approx(1.0, abs=1e-4)
+        assert 0 <= row[j["harmony.clarity"]] <= 1
+    # Pitch: low (A2, E3, A3) against high (A5, E6, B5); only the low song has a bass, on A.
+    assert high[j["register.median"]] - low[j["register.median"]] > 24
+    assert note_of(low[j["register.p10"]]) == "A2" and note_of(high[j["register.p90"]]) == "E6"
+    for row in (low, high):
+        assert sum(row[j[f"pitch.octave.{o}"]] for o in range(7)) == pytest.approx(1.0, abs=1e-4)
+    assert low[j["bass.amount"]] > 0.15 and high[j["bass.amount"]] < 0.02
+    assert max(range(12), key=lambda p: low[j[f"bass.{p}"]]) == 9
+    assert prof.stat("register.median").fmt(57.0) == "A3"
+    assert prof.stat("brightness.median").fmt(np.log2(1000.0)) == "1000 Hz"
+    assert prof.stat("duration").fmt(125.0) == "2:05"
+    assert len(prof.columns_of("spectrum")) == project.cfg.n_mels
+    assert len(prof.columns_of("modulation")) == 30                    # its mean, band by band
+    assert prof.stat("modulation.0").label == "Modulation, 30–150 Hz · 1.5–3 Hz"
+    assert prof.stat("modulation.0").fmt(np.log10(0.125)) == "35.4 %"
+    assert prof.stat("mod_rate.median").fmt(np.log2(5.0)) == "5.0 Hz"
+    assert prof.stat("mod_depth.median").fmt(np.log10(0.35)) == "35 %"
+
+    # Stored once, reused, and recomputed only for songs whose features changed.
+    store = ProfileStore(project.store)
+    assert store.path.exists() and store.stale(ids) == []
+    t = labels["low"]
+    path = project.store.path(t)
+    os.utime(path, (path.stat().st_atime, path.stat().st_mtime + 10))
+    assert store.stale(ids) == [t]
+    again = store.get(ids)
+    assert np.allclose(again.values, prof.values) and store.stale(ids) == []
+    store.forget([t])
+    assert ProfileStore(project.store).stale(ids) == [t]          # forgetting is stored
+    assert t in store.get(ids)                                    # and the song is summarised again
+
+
+def test_song_map_of_no_songs(tmp_path):
+    """A library not analysed yet has no song summaries: the Map's vectors and PCA come out empty,
+    without numpy's warnings about empty slices (seen on opening the Statistics panel)."""
+    import warnings
+
+    from hz441.analysis.songmap import ITEMS, perspective_matrix, song_map
+
+    project = Project(tmp_path / "data")
+    profiles = project.song_profiles(1)
+    assert len(profiles) == 0
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        x, columns = perspective_matrix(profiles, list(ITEMS), np.zeros((0, 4)), np.zeros((0, 3)), np.zeros((0, 27)))
+        m = song_map(x, profiles.track_ids, columns)
+    assert x.shape[0] == 0 and columns and m.coords.shape == (0, 3)
+
+
+def test_song_map_perspectives(project):
+    from hz441.analysis.songmap import (CAP, PRESETS, _standardise, histograms_for, nearest,
+                                                perspective_matrix, song_map)
+
+    prof = project.song_profiles()
+    ids = prof.track_ids.tolist()
+    emb = project.load_embedding("all")
+    h = histograms_for(state_histograms_all(emb), emb.track_ids, ids)
+
+    # Every block present gets the same total variance; values capped; no gaps.
+    x, cols = perspective_matrix(prof, ("loudness", "brightness", "tempo", "spectrum", "harmony", "states"), h)
+    assert len(cols) == x.shape[1] and np.isfinite(x).all()
+    for block in (["loudness", "brightness", "tempo"], ["spectrum"], ["harmony"], ["states"]):
+        mask = np.array([c.item in block for c in cols])
+        assert x[:, mask].var(axis=0).sum() == pytest.approx(1.0)
+
+    # One wild value is capped, a missing one takes the median.
+    col = np.r_[np.linspace(90, 110, 98), 1e6, np.nan][:, None]
+    z = _standardise(col)
+    assert z.max() == CAP and np.isfinite(z).all() and z[-1, 0] == pytest.approx(np.median(z[:-1, 0]), abs=0.05)
+
+    # The map: low and its copy coincide; the strongest column increases along each axis.
+    m = song_map(x, ids, cols)
+    labels = {project.label(t): ids.index(t) for t in ids}
+    assert np.allclose(m.coords[labels["low"]], m.coords[labels["low_copy"]], atol=1e-3)   # FLAC decodes a hair apart
+    assert nearest(x, labels["low"], 1)[0][0] == labels["low_copy"]
+    assert m.coverage[0] <= m.coverage[1] <= m.coverage[2] <= 1.0 + 1e-9
+    for k in range(3):
+        if m.explained[k] > 0:
+            assert m.corr[np.argmax(np.abs(m.corr[:, k])), k] > 0
+            assert m.axis_name(k).startswith(("1st", "2nd", "3rd"))
+    arrows = m.arrows(4)
+    assert 1 <= len(arrows) <= 4 and len({label for _, label in arrows}) == len(arrows)
+
+    xb, colsb = perspective_matrix(prof, PRESETS["Dynamics"])
+    mb = song_map(xb, ids, colsb)
+    j = [i for i, c in enumerate(colsb) if c.key == "brightness.median"][0]
+    raw = prof.column("brightness.median")          # arrows are real correlations with the axes
+    for k in range(2):
+        assert mb.corr[j, k] == pytest.approx(np.corrcoef(raw, mb.coords[:, k])[0, 1], abs=1e-6)
+
+    # Two songs, or nothing ticked: still three axes, nothing breaks.
+    two = song_map(x[:2], ids[:2], cols)
+    assert two.coords.shape == (2, 3) and two.explained[1:].sum() == 0
+    none, ncols = perspective_matrix(prof, ())
+    assert none.shape == (len(ids), 0) and song_map(none, ids, ncols).coords.shape == (len(ids), 3)
+
+
+@LAYOUTS
+def test_song_layouts_keep_neighbours():
+    """M25: the four neighbour layouts of songs give finite maps of the asked dimensions, the same map twice
+    with one seed, turned onto the PCA map, and keep more neighbours than it on clustered points; under
+    MIN_POINTS points, the PCA map itself."""
+    from hz441.analysis.songmap import (MIN_POINTS, SONG_LAYOUTS, align, layout_points, map_quality,
+                                        placed_map, song_map)
+
+    rng = np.random.default_rng(1)
+    centres = rng.normal(0, 4, (8, 40))            # eight groups in 40 dimensions: two axes cannot part them all
+    x = np.vstack([c + rng.normal(0, 1, (25, 40)) for c in centres])
+    labels = np.repeat(np.arange(8), 25)
+    pca = song_map(x, np.arange(len(x)), [None] * 40).coords
+    base = map_quality(x, pca[:, :2])["neighbours"]
+    for method in SONG_LAYOUTS:
+        for dims in (2, 3):
+            y = layout_points(x, method, dims, reference=pca)
+            assert y.shape == (len(x), dims) and np.isfinite(y).all()
+        y = layout_points(x, method, 2, reference=pca)
+        assert np.allclose(y, layout_points(x, method, 2, reference=pca))            # seeded
+        for a in range(2):                                                             # turned onto the PCA map
+            assert np.corrcoef(y[:, a], pca[:, a])[0, 1] > 0
+        q = map_quality(x, y)
+        assert q["neighbours"] > base, (method, q, base)
+        nn = np.argsort(((y[:, None] - y[None]) ** 2).sum(-1), axis=1)[:, 1:6]
+        assert np.mean(labels[nn] == labels[:, None]) > 0.9, method                    # groups stay together
+    small = x[:MIN_POINTS - 1]
+    ref = song_map(small, np.arange(len(small)), [None] * 40).coords
+    assert np.allclose(layout_points(small, "tsne", 2, reference=ref), ref[:, :2])
+    tiny = x[::20][:MIN_POINTS]                                                         # the fewest allowed
+    assert all(np.isfinite(layout_points(tiny, m, 2)).all() for m in SONG_LAYOUTS)
+    # Procrustes: a rotated, reflected, scaled and moved copy comes back exactly.
+    theta = 0.7
+    r = np.array([[np.cos(theta), -np.sin(theta)], [np.sin(theta), np.cos(theta)]]) @ np.diag([1, -1])
+    assert np.allclose(align(3 * pca[:, :2] @ r + 5, pca[:, :2]), pca[:, :2])
+    # A placed map: correlations of the columns with its coordinates, no variance shares.
+    m = placed_map(x, np.arange(len(x)), [None] * 40, layout_points(x, "umap", 2, reference=pca))
+    assert m.coords.shape == (len(x), 3) and not m.coords[:, 2].any()
+    assert m.corr.shape == (40, 3) and np.abs(m.corr[:, :2]).max() <= 1 + 1e-9 and not m.explained.any()
+
+
+def state_histograms_all(emb):
+    from hz441.analysis import state_histograms
+    return state_histograms(emb)
+
+
+def test_song_groups_and_outlines():
+    from types import SimpleNamespace as T
+
+    from hz441.analysis.songmap import group_songs, outline, split_genres
+
+    assert split_genres("Soft Rock; Pop") == ["Soft Rock", "Pop"]
+    assert split_genres("Rock/Pop, Jazz") == ["Rock", "Pop", "Jazz"] and split_genres(None) == []
+    tracks = {1: T(artist="A", album="X", genre="Rock; Pop", year=1989),
+              2: T(artist="A", album="Y", genre="rock", year=1983),
+              3: T(artist="B", album="Y", genre=None, year=None),
+              4: T(artist=None, album=None, genre="Pop", year=2001)}
+    ids = [1, 2, 3, 4]
+    assert group_songs("artist", tracks, ids) == {"A": [0, 1], "B": [2], "Unknown artist": [3]}
+    assert group_songs("genre", tracks, ids) == {"Rock": [0, 1], "Pop": [0, 3], "No genre": [2]}   # case folded
+    assert group_songs("decade", tracks, ids) == {"1980s": [0, 1], "2000s": [3], "No year": [2]}
+    assert group_songs("selection", tracks, ids, {"mine": {2, 4}}) == {"mine": [1, 3],
+                                                                      "In no other selection": [0, 2]}
+
+    square = np.array([[0, 0], [1, 0], [1, 1], [0, 1], [0.5, 0.5]])
+    hull = outline(square)
+    assert len(hull) == 5 and np.allclose(hull[0], hull[-1]) and [0.5, 0.5] not in hull.tolist()
+    line = outline(np.array([[0, 0], [1, 1], [2, 2], [3, 3]]))
+    assert line.tolist() in ([[0, 0], [3, 3]], [[3, 3], [0, 0]])                         # collinear → segment
+    assert len(outline(np.array([[1, 1], [1, 1]]))) == 0 and len(outline(np.array([[np.nan, 0], [1, 1]]))) == 0
+
+
+def test_distance_matrix_orders_groups_together():
+    from hz441.analysis.songmap import distance_matrix
+
+    rng = np.random.default_rng(3)
+    centres = np.array([[0, 0], [10, 0], [0, 10]], float)
+    labels = np.array([0, 1, 2] * 6)                      # interleaved on input
+    x = centres[labels] + rng.normal(scale=0.3, size=(18, 2))
+    d, order = distance_matrix(x)
+    assert d.shape == (18, 18) and np.allclose(d, d.T) and np.allclose(np.diag(d), 0)
+    assert sorted(order.tolist()) == list(range(18))
+    runs = 1 + int(np.sum(np.diff(labels[order]) != 0))
+    assert runs == 3                                       # each group in one block
+    assert distance_matrix(np.zeros((3, 0)))[0].shape == (3, 3)
+
+
+def test_state_stretches_and_tours(project):
+    from hz441.analysis.states import changes, stretches
+    from hz441.gui.state_info import StateInfo
+
+    emb = project.load_embedding("all")
+    info = StateInfo(emb)
+    tid = int(emb.track_ids[0])
+    rows = emb.rows(tid)
+    states, times, durations = emb.states[rows], emb.times[rows], emb.durations[rows]
+    for s in range(emb.n_states):
+        found = stretches(emb, tid, s)
+        # the stretches cover exactly the song's segments in that state, in order, without overlap
+        covered = sum(int(((times >= a - 1e-6) & (times < b - 1e-6)).sum()) for a, b in found)
+        assert covered == int((states == s).sum())
+        assert all(a < b for a, b in found) and all(b1 <= a2 for (_, b1), (a2, _) in zip(found, found[1:]))
+        tour = info.song_tour(tid, s)
+        assert all(t == tid and b - a >= 1.0 for t, a, b in tour) or len(tour) <= 1
+        assert [x[1:] for x in tour] == sorted(x[1:] for x in tour)
+    # every change from a to b: the a stretch ends where the b stretch starts
+    labels = states[np.r_[True, np.diff(states) != 0]]
+    a, b = int(labels[0]), int(labels[1])
+    found = changes(emb, tid, a, b)
+    assert found and all(start < change < end for start, change, end in found)
+    for start, change, end in found:
+        i = int(np.searchsorted(times, change))
+        assert states[i] == b and states[i - 1] == a
+    windows = info.change_tour(a, b, song=tid)
+    song_end = float(times[-1] + durations[-1])
+    assert len(windows) == len(found)
+    for (_, start, end), (_, change, _) in zip(windows, found):
+        # the change is heard with time around it, whatever the length of the stretches
+        assert start == pytest.approx(max(0.0, change - 4.0)) and end == pytest.approx(min(song_end, change + 4.0))
+    # across songs: at most one excerpt per song, each the song's longest stretch of the state
+    s = int(info.order[0])
+    tour = info.state_tour(s)
+    assert len({t for t, _, _ in tour}) == len(tour) > 0
+    for t, start, end in tour:
+        assert end - start == pytest.approx(max(y - x for x, y in stretches(emb, t, s)))
+    assert info.name(s).startswith(f"{s} · ")
+    assert durations.min() > 0
+
+
+def test_state_names_from_the_space_measures(project):
+    from scipy.fft import dct, idct
+
+    from hz441.analysis.state_names import MAJOR, MINOR, nearest_key, state_words
+    from hz441.analysis.states import state_shares
+
+    # key profiles: a profile is recognised in any transposition
+    assert nearest_key(np.roll(MAJOR, 9))[0] == "A major"
+    assert nearest_key(np.roll(MINOR, 4))[0] == "E minor"
+    # MFCCs are a cosine transform of the log-mel spectrum: dropping c0 and inverting gives back the
+    # envelope's shape (a smooth one, as 19 coefficients keep)
+    bands = np.linspace(0, 1, 64)
+    envelope = 10 * np.exp(-((bands - 0.2) / 0.1) ** 2) - 5 * bands
+    coef = dct(envelope, type=2, norm="ortho")[:20]
+    coef[0] = 0
+    back = idct(coef, type=2, n=64, norm="ortho")
+    assert np.corrcoef(back, envelope - envelope.mean())[0, 1] > 0.99
+
+    emb = project.load_embedding("all")
+    names = state_words(project.load_model("all"), emb.state_centers, state_shares(emb))
+    assert len(names) == emb.n_states and all(isinstance(n, str) and n for n in names)
+    for name in names:
+        words = name.split(", ")
+        assert len(words) == len(set(words)) <= 3          # no word twice (spectrum and timbre merge)
+
+    # A pitch space: states of the low songs (bass on A) and of the high ones (no bass) say so.
+    emb = project.fit("pitch_test", STANDARD_SPACES["pitch"], n_components=6, n_states=4, per_track=100)
+    try:
+        names = state_words(project.load_model("pitch_test"), emb.state_centers, state_shares(emb))
+        reg = emb.scalars[:, SCALARS.index("register")]
+        by_state = [np.median(reg[(emb.states == s) & ~emb.silent]) for s in range(emb.n_states)]
+        lowest, highest = int(np.nanargmin(by_state)), int(np.nanargmax(by_state))
+        assert "low register" in names[lowest] or "bass on A" in names[lowest], names
+        assert "high register" in names[highest] or "light bass" in names[highest], names
+    finally:
+        project.delete_space("pitch_test")
+
+
+def test_song_structure(project):
+    """Labelled sections: a song made of three distinct sections in the order A B A B C B is read as
+    that form, its parts covering every beat in order; short songs are one part."""
+    from hz441.analysis.structure import MIN_BEATS, song_structure, track_structure
+
+    rng = np.random.default_rng(3)
+    centres = rng.normal(size=(3, 8)) * 4
+    order, length = [0, 1, 0, 1, 2, 1], 32
+    x = np.vstack([centres[s] + 0.3 * rng.normal(size=(length, 8)) for s in order])
+    s = song_structure(x)
+    assert s.form == "ABABCB" and s.labels == ("A", "B", "C")
+    starts = np.array([p.start for p in s.parts])
+    assert np.abs(starts - np.arange(0, len(x), length)).max() <= 2 and sum(p.beats for p in s.parts) == len(x)
+    assert [p.start for p in s.of("A")][0] == 0 and abs(s.of("A")[1].start - 64) <= 2   # within the smoothing
+    assert song_structure(x).form == s.form                        # deterministic
+    # Parts follow one another and cover the song; a short song (or one label) is one part.
+    assert song_structure(x[:MIN_BEATS - 1]).form == "A" and song_structure(x, labels=1).form == "A"
+    assert song_structure(np.zeros((0, 8))).parts == ()
+    emb = project.load_embedding("all")
+    for tid in emb.track_ids:
+        st = track_structure(emb, int(tid))
+        rows = emb.rows(int(tid))
+        assert st.parts[0].start == 0 and st.parts[-1].end == rows.stop - rows.start
+        assert all(a.end == b.start for a, b in zip(st.parts, st.parts[1:]))
+        assert st.form[0] == "A" and all(p.beats >= 8 for p in st.parts[1:-1])
+        assert st == song_structure(emb.coords[rows])                # stored with the space as computed
+
+
+def test_fast_structure_matches_librosa():
+    """The dense recurrence links the same beats as librosa's, with the same affinities, and the one
+    diagonal filter is librosa's of slope 1."""
+    import librosa
+
+    from hz441.analysis.structure import PATH_WIDTH, REC_WIDTH, _diagonal_smooth, _recurrence
+
+    rng = np.random.default_rng(1)
+    x = np.cumsum(rng.normal(size=(120, 6)), axis=0)
+    ours = _recurrence(x)
+    theirs = librosa.segment.recurrence_matrix(x.T, width=REC_WIDTH, mode="affinity", sym=True)
+    theirs = theirs.toarray() if hasattr(theirs, "toarray") else theirs
+    assert np.array_equal(ours > 0, theirs > 0) and np.abs(ours - theirs).max() < 1e-3
+    one = librosa.segment.path_enhance(ours, PATH_WIDTH, n_filters=1, max_ratio=1.0, min_ratio=1.0)
+    assert np.allclose(_diagonal_smooth(ours), one, atol=1e-9)
+
+
+def test_song_forms(project):
+    """Every song's parts and form measures are kept with its space; a space fitted before them gets
+    them from Update library; the measures read as they should on made-up songs; sections."""
+    from hz441.analysis.form import (FORM_MEASURES, form_values, nearest_sections, repetition, song_sections,
+                                     sounds_used)
+    from hz441.analysis.structure import beat_labels, structure_of, track_structure
+    from hz441.project import FORMS_VERSION
+
+    emb = project.load_embedding("all")
+    assert emb.parts is not None and emb.parts.shape == (emb.n_segments,)
+    assert emb.form is not None and emb.form.shape == (len(emb.track_ids), len(FORM_MEASURES))
+    assert project.space_info("all")["forms"] == FORMS_VERSION and not project.spaces_without_forms()
+    st = track_structure(emb, int(emb.track_ids[0]))
+    assert structure_of(beat_labels(st, sum(p.beats for p in st.parts))) == st
+    tid = int(emb.track_ids[0])
+    assert np.allclose(form_values(emb, [tid, -5], "sounds"), [emb.form[0, 1], np.nan], equal_nan=True)
+
+    # A space fitted before song forms: Update library adds them, and only them.
+    path = project.space_dir() / "all.npz"
+    parts, form, coords = emb.parts.copy(), emb.form.copy(), emb.coords.copy()
+    emb.parts = emb.form = None
+    emb.save(path)
+    info = project.space_info("all")
+    info.pop("forms")
+    (project.space_dir() / "all.json").write_text(__import__("json").dumps(info))
+    assert project.spaces_without_forms() == ["all"]
+    assert project.update_spaces(only=["all"]) == []          # nothing refitted
+    again = project.load_embedding("all")
+    assert np.array_equal(again.parts, parts) and np.allclose(again.form, form, equal_nan=True)
+    assert np.array_equal(again.coords, coords) and not project.spaces_without_forms()
+
+    # Repetition: a song of one stretch played over and over repeats throughout, and so does A B A B A B;
+    # beats that never come back do not; but a sound that drifts slowly counts too (its stretches near in
+    # time are near in sound: "comes back" includes "stays"); too short a song has none. Sounds used:
+    # one state is 1, four equal ones 4.
+    rng = np.random.default_rng(0)
+    loop = np.tile(rng.normal(size=(24, 4)), (8, 1)) + 0.01 * rng.normal(size=(192, 4))
+    assert repetition(loop) == 1.0
+    ab = np.vstack([c + 0.1 * rng.normal(size=(32, 4)) for c in (rng.normal(size=(2, 4)) * 3)[[0, 1, 0, 1, 0, 1]]])
+    assert repetition(ab) == 1.0 and repetition(rng.normal(size=(192, 4))) == 0.0
+    assert repetition(np.outer(np.arange(192.0), np.ones(4))) == 1.0          # a steady drift
+    assert np.isnan(repetition(loop[:20]))
+    assert sounds_used(np.array([3, 3, -1, 3])) == 1.0 and abs(sounds_used(np.repeat([0, 1, 2, 3], 5)) - 4) < 1e-9
+    assert np.isnan(sounds_used(np.array([-1, -1])))
+
+    # Sections: parts with enough audible beats, inside their song, their role relative to it.
+    s = song_sections(again)
+    assert len(s) >= len(again.track_ids) - 1
+    for k in range(len(s)):
+        sl = again.rows(int(s.track_ids[k]))
+        assert sl.start <= s.starts[k] < s.ends[k] <= sl.stop and (~again.silent[s.starts[k]:s.ends[k]]).sum() >= 8
+    assert np.allclose(s.points(role=True), s.means - s.song_means)
+    near = nearest_sections(s, 0, n=3)
+    assert 0 not in [j for j, _ in near] and [d for _, d in near] == sorted(d for _, d in near)
+    assert song_sections(again, track_ids=[tid]).track_ids.tolist() == [tid] * int((s.track_ids == tid).sum())
+
+
+def test_recurrence(project, monkeypatch):
+    """Recurrence plots and their quantification: loops, held sounds, a random walk and noise read as
+    they should; the vectorised line lengths equal a plain loop's; the repeat period and the longest
+    return; the windowed measures; songs too short, long ones measured whole; a song and a walk."""
+    import hz441.analysis.recurrence as recurrence_module
+    from hz441.analysis.recurrence import (MIN_BEATS, THEILER, distances, longest_return, measure, recurrence,
+                                           repeat_period, rows_rqa, rqa, song_rqa, windowed)
+
+    def plain(r, lmin=4):                             # RQA with plain loops, for comparison
+        n = len(r)
+        on, vert, lines = np.zeros((n, n), bool), np.zeros((n, n), bool), []
+        for k in range(1, n):
+            run = 0
+            for i in range(n - k + 1):
+                if i < n - k and r[i, i + k]:
+                    run += 1
+                    continue
+                if run >= lmin:
+                    lines.append(run)
+                    on[np.arange(i - run, i), np.arange(i - run, i) + k] = True
+                run = 0
+        for j in range(n):
+            run = 0
+            for i in range(n + 1):
+                if i < n and r[i, j]:
+                    run += 1
+                    continue
+                if run >= lmin:
+                    vert[i - run:i, j] = True
+                run = 0
+        up = r.sum() / 2
+        return [((on & ~(vert | vert.T)).sum()) / up, vert.sum() / r.sum(), np.mean(lines) if lines else 0.0,
+                on.sum() / up]
+
+    rng = np.random.default_rng(0)
+    for seed in range(4):
+        x = rng.normal(size=(80, 3)) if seed % 2 else np.cumsum(rng.normal(size=(80, 3)), axis=0)
+        r, _ = recurrence(x, rate=0.15)
+        m = rqa(r)
+        assert np.allclose([m.rep, m.lam, m.length, m.det], plain(r))
+
+    # A loop: repeats, no stays. Held sounds (at a fixed threshold): stays and DET, but no repeats. A random
+    # walk: stays (a slow drift), no repeats. Noise: nothing.
+    loop = np.tile(rng.normal(size=(16, 4)), (20, 1)) + 0.05 * rng.normal(size=(320, 4))
+    r, eps = recurrence(loop)
+    n = len(r)
+    assert r.dtype == bool and np.array_equal(r, r.T) and eps > 0
+    assert abs(r.sum() / (n * n - n - 2 * sum(n - k for k in range(1, THEILER))) - 0.05) < 0.005
+    assert not any(np.diagonal(r, k).any() for k in range(THEILER))          # the Theiler band is empty
+    m = rqa(r)
+    assert m.rep > 0.7 and m.det > 0.7 and m.lam < 0.05 and m.length > 4
+    held = np.repeat(rng.normal(size=(5, 4)) * 3, 64, axis=0) + 0.05 * rng.normal(size=(320, 4))
+    fixed = distances(held) <= 1.0
+    for k in range(THEILER):
+        fixed[np.arange(n - k), np.arange(k, n)] = fixed[np.arange(k, n), np.arange(n - k)] = False
+    m = rqa(fixed)
+    assert m.lam > 0.9 and m.det > 0.9 and m.rep < 0.01
+    walk = measure(np.cumsum(rng.normal(size=(320, 4)), axis=0)).measures
+    assert walk.lam > 0.5 and walk.rep < 0.1
+    noise = measure(rng.normal(size=(320, 4))).measures
+    assert max(noise.rep, noise.lam, noise.det) < 0.05
+    assert rqa(np.zeros((70, 70), bool)).rep == 0                         # no recurrences: no measures
+
+    # The repeat period: a drifting loop of 8 or 16 beats (its near copies nearest, as in music); the longest
+    # return is counted up to its lag, so a vamp's line overlapping its own copy is not one long return.
+    for p in (8, 16):
+        for seed in range(5):
+            g = np.random.default_rng(seed)
+            x = (np.tile(g.normal(size=(p, 4)), (320 // p + 1, 1))[:320] + 0.05 * g.normal(size=(320, 4))
+                 + np.cumsum(0.05 * g.normal(size=(320, 4)), axis=0))
+            rec = measure(x)
+            assert rec.period == p
+            ret = rec.longest
+            assert ret is not None and 0 < ret.beats <= ret.lag and ret.first < ret.second < 320
+            assert longest_return(recurrence(x)[0]) == ret
+    assert repeat_period(np.zeros((30, 30), bool)) is None and longest_return(np.zeros((70, 70), bool)) is None
+
+    # Windowed REP and LAM: one value a beat, in 0–1; the loop's windows repeat throughout.
+    rep, lam = windowed(r)
+    assert rep.shape == lam.shape == (n,) and 0 <= rep.min() and rep.max() <= 1 and 0 <= lam.min() <= lam.max() <= 1
+    assert rep.min() > 0.3
+    assert np.isnan(windowed(r[:40, :40])[0]).all()
+
+    # Too short a song is not measured; a long one is, whole.
+    assert measure(loop[:MIN_BEATS - 1]) is None and measure(loop[:MIN_BEATS]) is not None
+    long = measure(np.tile(rng.normal(size=(32, 6)), (94, 1))[:3000] + 0.1 * rng.normal(size=(3000, 6)))
+    assert long.matrix.shape == (3000, 3000) and long.period == 32
+
+    # A song of the library, over its audible beats; a walk's rows in play order, silent ones left out.
+    emb = project.load_embedding("all")
+    tid = max(emb.track_ids, key=lambda t: emb.rows(int(t)).stop - emb.rows(int(t)).start)
+    sl = emb.rows(int(tid))
+    audible = np.arange(sl.start, sl.stop)[~emb.silent[sl]]
+    assert len(audible) < MIN_BEATS and song_rqa(emb, int(tid)) is None          # the test songs are short
+    monkeypatch.setattr(recurrence_module, "MIN_BEATS", 16)
+    rec = song_rqa(emb, int(tid))
+    assert np.array_equal(rec.rows, audible) and rec.matrix.shape == (len(audible),) * 2
+    assert 0 <= rec.measures.rep <= rec.measures.det <= 1 and 0 <= rec.measures.lam <= 1
+    monkeypatch.undo()
+    rows = np.concatenate([np.arange(sl.start, sl.stop)] * 3)
+    walked = rows_rqa(emb, rows)
+    assert walked is not None and len(walked.rows) == 3 * len(audible)
+    assert walked.measures.det > 0.5                  # played three times: its returns are copies
+
+
+def test_stretch(project):
+    """Stretching keeps the pitch and gives exact lengths; the shadow's Stretch fit fills every block
+    with one passage; stretched walks keep a common beat."""
+    from hz441.audition import SR
+    from hz441.shadow import (MAX_STRETCH, Piece, ShadowMatcher, ShadowOptions, piece_audio,
+                                      render_shadow, stretch)
+    from hz441.walk import Walker, WalkOptions, fold
+
+    # A 440 Hz tone, 1.5 times longer: same pitch, exact length.
+    t = np.arange(SR) / SR
+    tone = np.stack([np.sin(2 * np.pi * 440 * t)] * 2, axis=1).astype(np.float32)
+    y = stretch(tone, int(1.5 * SR))
+    assert y.shape == (int(1.5 * SR), 2) and np.isfinite(y).all()
+    spec = np.abs(np.fft.rfft(y[SR // 4:SR, 0]))
+    assert abs(np.argmax(spec) * SR / (3 * SR // 4) - 440) < 5
+
+    emb = project.load_embedding("all")
+    ids = ids_by_label(project, emb)
+    tracks = project.tracks()
+    paths = {t: tracks[t].path for t in tracks}
+    path = tracks[ids["low"]].path
+    # A stretched piece plays its length (margins included), where it is placed.
+    p = Piece(at=10.0, length=2.0, track_id=ids["low"], start=4.0, gain_db=0.0, distance=0.0, source_length=1.4)
+    start, x = piece_audio(p, path, 0.04)
+    assert abs(len(x) - round(2.04 * SR)) <= 1 and start == round(9.98 * SR)
+    plain = piece_audio(Piece(10.0, 2.0, ids["low"], 4.0, 0.0, 0.0), path, 0.04)[1]
+    assert abs(len(plain) - len(x)) <= 1
+
+    # Shadow, Stretch: one passage per block (no fills), each stretched within the limits.
+    plan = ShadowMatcher(emb, tracks).plan(ids["mixed"], ShadowOptions(every=4, fit="stretch", look_back=0))
+    assert plan.pieces and not any(q.fill for q in plan.pieces)
+    stretched = [q for q in plan.pieces if q.source_length > 0]
+    assert stretched and all(1 / MAX_STRETCH <= q.source_length / q.length <= MAX_STRETCH for q in stretched)
+    audio = render_shadow(plan, paths, (0.0, 8.0))
+    assert audio.shape == (8 * SR, 2) and np.isfinite(audio).all() and np.abs(audio).max() > 0.01
+
+    # Walks, Stretch: every piece's beats at the common beat (folded by factors of 2).
+    assert fold(1.0) == 1.0 and fold(2.0) == 1.0 and abs(fold(1.6) - 0.8) < 1e-12 and fold(0.3) == 0.3 * 4
+    low = emb.rows(ids["low"])
+    beat = 0.5
+    walk = Walker(emb, tracks).walk(low.start, WalkOptions(tempo="stretch", beat=beat, no_repeat=2), seconds=12.0)
+    for q in walk.pieces:
+        per_beat = q.length / q.beats
+        assert 2 ** -0.5 - 1e-9 <= per_beat / beat <= 2 ** 0.5 + 1e-9
+        assert abs(np.log2(per_beat / beat) - round(np.log2(per_beat / beat))) < 1e-6   # a power of 2 of it
+    t = 0.0
+    for q in walk.pieces:
+        assert abs(q.at - t) < 1e-6
+        t += q.length
+    end = walk.pieces[-1].at + walk.pieces[-1].length
+    audio = render_shadow(walk, paths, (0.0, end))
+    assert abs(len(audio) / SR - end) < 0.01 and np.isfinite(audio).all()

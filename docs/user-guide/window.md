@@ -62,7 +62,10 @@ kept. The **player** is the fixed bar at the bottom.
 
 The bar at the bottom: play/pause (**Space**), position slider, time, the **Shadow** button (turns
 the [shadow voice](shadow.md#shadow) on and off), volume, and the playing song (or, when nothing is loaded,
-the focused one). Every view that shows time can start playback by clicking. Its volume also sets
+the focused one). Before anything has played, the focused song (else the first checked one) waits
+in the player at 0:00, paused: the playhead is drawn at its start, the slider moves it (dragging
+while paused moves it along in every view), and Space plays from there. Focusing another song
+before playing puts that one in its place. Every view that shows time can start playback by clicking. Its volume also sets
 the Audition board's and the shadow's. While the board plays, the bar shows the sounding deck's
 song and time. While a [walk](walks.md#walks) plays, the bar shows its piece's song; the player, the
 board and a walk never play together, and Space pauses whichever plays.

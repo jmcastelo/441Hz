@@ -13,6 +13,11 @@ class Player(QObject):
 
     (QMediaPlayer.positionChanged alone is too coarse for a moving playhead.)
 
+    With no song in it, it **cues** the focused song: loads it paused at its start and makes it the
+    current song, so that the playhead, the seek slider and the views have a song before anything
+    has played (the slider moves the playhead; Play plays from there). Until it plays, a newly
+    focused song is cued in its place.
+
     It also plays "tours": excerpts (track, start, end) one after another, with a short pause
     between them, stopping after the last. Requesting the same tour again skips to the next excerpt;
     any other seek, or pausing, ends it.
@@ -31,6 +36,7 @@ class Player(QObject):
         self._pending_seek: float | None = None
         self._loading_seen = False          # the new source has really started loading (see _on_status)
         self._loaded_track = -1
+        self._cued = False                  # the loaded song was cued (loaded paused), not played yet
         self.others: list = []  # other sound sources (Audition board, walks): Space pauses the one playing
         self._tour: list[tuple[int, float, float]] | None = None
         self._tour_key = None
@@ -49,6 +55,8 @@ class Player(QObject):
         state.seekRequested.connect(self.play_at)
         state.excerptsRequested.connect(self.play_excerpts)
         state.soundStarted.connect(lambda source: source != "player" and self.playing and self.media.pause())
+        for signal in (state.focusChanged, state.shownChanged, state.embeddingChanged):
+            signal.connect(lambda *_: self.cue_focused())
 
     @property
     def playing(self) -> bool:
@@ -58,7 +66,33 @@ class Player(QObject):
         self._end_tour()
         self._play(int(track_id), float(seconds))     # (numpy ints would leak into comparisons)
 
+    def cue_focused(self) -> None:
+        """Load the focused song (`AppState.focused_song`) paused at its start, as the current song, when
+        the player has no song or only a cued one, and nothing plays."""
+        if self.playing or self._tour is not None or any(o.playing for o in self.others):
+            return
+        if self._loaded_track >= 0 and not self._cued:
+            return
+        tid = self.state.focused_song()
+        if tid < 0 or tid == self._loaded_track:
+            return
+        track = self.state.project.tracks().get(tid)
+        if track is None:
+            return
+        self._loaded_track, self._cued = tid, True
+        self._pending_seek, self._loading_seen = 0.0, False
+        self.media.setSource(QUrl.fromLocalFile(track.path))
+        self.state.set_current_track(tid, 0.0)
+
+    def _set_position(self, seconds: float) -> None:
+        """Seek the loaded song; while it is still loading, the seek waits for it (see _on_status)."""
+        if self._pending_seek is not None:
+            self._pending_seek = seconds
+        else:
+            self.media.setPosition(int(seconds * 1000))
+
     def _play(self, track_id: int, seconds: float) -> None:
+        self._cued = False
         if track_id != self._loaded_track:
             track = self.state.project.tracks().get(track_id)
             if track is None:
@@ -71,7 +105,7 @@ class Player(QObject):
             self.media.setSource(QUrl.fromLocalFile(track.path))
             self.media.play()
         else:
-            self.media.setPosition(int(seconds * 1000))
+            self._set_position(seconds)
             if not self.playing:
                 self.media.play()
             self.state.set_position(seconds)
@@ -98,7 +132,7 @@ class Player(QObject):
     def seek(self, seconds: float) -> None:
         self._end_tour()
         if self._loaded_track >= 0:
-            self.media.setPosition(int(seconds * 1000))
+            self._set_position(seconds)
             self.state.set_position(seconds)
 
     @property
@@ -169,6 +203,7 @@ class Player(QObject):
     def _on_state(self, _state) -> None:
         playing = self.playing
         if playing:
+            self._cued = False
             self.state.soundStarted.emit("player")
             if self._loaded_track >= 0:             # its song is the current one again (after a walk, Stop)
                 self.state.set_current_track(self._loaded_track, self.media.position() / 1000.0)

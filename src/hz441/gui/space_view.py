@@ -181,8 +181,8 @@ class SpaceView(QWidget):
             self.lines.addItem(label, key)
         self.lines.setToolTip("How song trajectories are drawn, thin and see-through (the playing song's a "
                               "little stronger), a dot at each beat. On: whole paths. Around playhead: only a "
-                              "stretch of the playing song around the playhead (with no song playing, whole "
-                              "paths). Off: no lines. Hover a line to highlight what is drawn of it, solid.")
+                              "stretch of the playing song around the playhead (with no song in the player, "
+                              "each path's stretch at the playhead's time). Off: no lines. Hover a line to highlight what is drawn of it, solid.")
         self.lines.setCurrentIndex(max(self.lines.findData(settings.value("lines", "window")), 0))
         self.lines.currentIndexChanged.connect(self._on_lines_changed)
         self.others = QComboBox()
@@ -1119,9 +1119,11 @@ class SpaceView(QWidget):
     def _window_centre(self, tid: int) -> float | None:
         """Around playhead: the song time at the centre of a track's stretch; None = whole line."""
         cur = self.state.current_track
-        if self.lines.currentData() != "window" or cur not in self._track_objs:
+        if self.lines.currentData() != "window":
             return None
         pos = self.state.position
+        if cur not in self._track_objs:     # no song in the player: every path at the playhead's time
+            return pos
         if tid == cur:
             return pos
         how = self.others.currentData()

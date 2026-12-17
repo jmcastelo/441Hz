@@ -1,0 +1,624 @@
+"""Walks and song walks (no GUI)."""
+
+import dataclasses
+import json
+
+import numpy as np
+import pytest
+
+from helpers import SR, ids_by_label
+
+
+def test_walk(project):
+    import dataclasses
+
+    from hz441.audition import SR
+    from hz441.shadow import render_shadow
+    from hz441.walk import PRESETS, Walker, WalkOptions, describe
+
+    emb = project.load_embedding("all")
+    ids = ids_by_label(project, emb)
+    tracks = project.tracks()
+    walker = Walker(emb, tracks)
+    low = emb.rows(ids["low"])
+
+    def check(plan, options):
+        pieces = plan.pieces
+        assert pieces
+        t = 0.0
+        rows = []
+        for p in pieces:
+            assert abs(p.at - t) < 1e-6 and p.length > 0 and p.beats >= 1     # one after another
+            r = range(p.row, p.row + p.beats)
+            song = emb.rows(p.track_id)
+            assert song.start <= p.row and p.row + p.beats <= song.stop         # within one song
+            assert not emb.silent[list(r)].any()                                 # never silence
+            rows += list(r)
+            t += p.length
+        assert len(rows) == len(set(rows))                                       # no beat twice
+        return pieces
+
+    # Look ahead: leaving "low", the best continuation is its copy at the next beat (distance 0).
+    o = WalkOptions(pieces="fixed", every=4, look_back=0, look_ahead=2, variety=1, no_repeat=0, other_songs=True)
+    plan = walker.walk(low.start + 2, o, seconds=6.0)
+    pieces = check(plan, o)
+    a, b = pieces[0], pieces[1]
+    assert b.track_id == ids["low_copy"] and abs(b.start - (a.start + a.length)) < 0.05 and b.distance < 1e-3
+    assert all(x.track_id != y.track_id for x, y in zip(pieces, pieces[1:]))     # other songs only
+
+    # Fixed pieces: every N beats, shorter only where the song (or its sound) ends.
+    o = WalkOptions(pieces="fixed", every=2, look_back=1, no_repeat=2)
+    pieces = check(walker.walk(low.start, o, seconds=20.0), o)
+    assert sum(p.beats == 2 for p in pieces) >= 0.6 * len(pieces)      # (few songs: runs meet played beats)
+    # No repeats: a song is not jumped to within the last two pieces.
+    songs = [p.track_id for p in pieces]
+    assert all(songs[i] not in songs[max(1, i - 2):i] for i in range(1, len(songs)))
+
+    # Adaptive pieces: between min and max beats (shorter only at a run's end).
+    o = WalkOptions(pieces="adaptive", min_piece=3, max_piece=6, no_repeat=2)
+    pieces = check(walker.walk(low.start, o, seconds=20.0), o)
+    assert all(p.beats <= 6 for p in pieces) and sum(p.beats >= 3 for p in pieces) >= 0.8 * len(pieces)
+    # A threshold lets pieces carry on past a bad window.
+    o = WalkOptions(pieces="adaptive", min_piece=2, max_piece=3, threshold=0.05, no_repeat=2)
+    pieces = check(walker.walk(low.start, o, seconds=20.0), o)
+    assert max(p.beats for p in pieces) > 3
+
+    # Endless: planned in stretches, it is the same walk as planned at once.
+    o = WalkOptions(pieces="adaptive", min_piece=2, max_piece=6, variety=3, seed=5, no_repeat=2)
+    once = walker.walk(low.start, o, seconds=24.0).pieces
+    w = walker.start(low.start, o)
+    for _ in range(4):
+        w.more(6.0)
+    n = min(len(once), len(w.plan.pieces))
+    assert n > 3 and [(p.row, p.beats) for p in once[:n]] == [(p.row, p.beats) for p in w.plan.pieces[:n]]
+    assert w.plan.pieces[-1].at + w.plan.pieces[-1].length >= 24.0 or w.ended
+    # Seeds: the same seed walks the same way, another one (with variety) differently.
+    other = walker.walk(low.start, dataclasses.replace(o, seed=6), seconds=24.0).pieces
+    assert [(p.row, p.beats) for p in other] != [(p.row, p.beats) for p in once]
+
+    # A silent start begins at the first sound; every preset walks.
+    quiet = emb.rows(ids["quiet_intro"])
+    plan = walker.walk(quiet.start, PRESETS["Drift"], seconds=10.0)
+    assert not emb.silent[plan.pieces[0].row] and plan.pieces[0].start >= 3.5
+    for name, preset in PRESETS.items():
+        check(walker.walk(low.start, preset, seconds=10.0), preset)
+    text = describe(plan, emb, project.label)
+    assert "pieces from" in text and "(start)" in text
+
+    # Rendered by the shadow's code.
+    paths = {t: tracks[t].path for t in tracks}
+    end = plan.pieces[-1].at + plan.pieces[-1].length
+    audio = render_shadow(plan, paths, (0.0, end))
+    assert abs(len(audio) / SR - end) < 0.01 and np.isfinite(audio).all() and np.abs(audio).max() > 0.01
+
+
+def test_walk_keeping(project):
+    """A walk resumed from its pieces goes on as it did; a re-roll jumps elsewhere; a removed piece
+    leaves the others one after another; a recipe gives the same pieces back."""
+    import dataclasses
+    import json
+
+    from hz441.walk import Walker, WalkOptions, from_recipe, recipe_options, remove, to_recipe
+
+    emb = project.load_embedding("all")
+    ids = ids_by_label(project, emb)
+    tracks = project.tracks()
+    walker = Walker(emb, tracks)
+    low = emb.rows(ids["low"])
+    o = WalkOptions(pieces="adaptive", min_piece=2, max_piece=6, variety=1, no_repeat=2)
+    walk = walker.start(low.start, o)
+    walk.more(30.0)
+    pieces = walk.plan.pieces
+    assert len(pieces) > 4
+    key = [(p.row, p.beats) for p in pieces]
+
+    # Resumed from the first three: the jump after them (variety 1: the best) is the same one.
+    w = walker.resume(pieces[:3], o)
+    assert [(p.row, p.beats) for p in w.plan.pieces] == key[:3] and abs(w.time - pieces[3].at) < 1e-6
+    assert w.next_row == pieces[3].row
+    w.more(6.0)
+    assert w.plan.pieces[3].row == pieces[3].row
+    # Re-rolled: another destination, never a beat already played.
+    w = walker.resume(pieces[:3], o, avoid=[pieces[3].row], attempt=1)
+    assert w.next_row not in (-1, pieces[3].row)
+    w.more(10.0)
+    rows = [r for p in w.plan.pieces for r in range(p.row, p.row + p.beats)]
+    assert len(rows) == len(set(rows))
+
+    # Removed: re-timed one after the other, the next junction unknown.
+    kept = remove(pieces, 2)
+    w = walker.resume(kept, o)
+    t = 0.0
+    for p in w.plan.pieces:
+        assert abs(p.at - t) < 1e-6
+        t += p.length
+    assert len(w.plan.pieces) == len(pieces) - 1 and np.isnan(w.plan.pieces[2].distance)
+    assert remove(pieces, 0)[0].distance == 0.0
+
+    # A recipe: JSON and back, the same pieces and options; missing songs reported.
+    data = json.loads(json.dumps(to_recipe(walk.plan, o, tracks, space="all", pool="all")))
+    assert recipe_options(data) == o and data["space"] == "all"
+    back, missing = from_recipe(data, emb, tracks)
+    assert not missing and [(p.row, p.beats, p.track_id) for p in back] == [
+        (p.row, p.beats, p.track_id) for p in pieces]
+    assert all(abs(a.at - b.at) < 1e-6 and abs(a.length - b.length) < 1e-9 for a, b in zip(back, pieces))
+    data["pieces"][1] = dict(data["pieces"][1], track_id=99999, path="/nowhere.mp3", label="Gone")
+    back, missing = from_recipe(data, emb, tracks)
+    assert missing == ["Gone"] and len(back) == len(pieces) - 1
+    moved = dict(data, pieces=[dict(d, track_id=-5) for d in data["pieces"][2:3]])     # found by path
+    assert from_recipe(moved, emb, tracks)[0][0].track_id == pieces[2].track_id
+    with pytest.raises(ValueError):
+        recipe_options({"441hz": "shadow"})
+    assert recipe_options(dict(data, options=dict(data["options"], future=1))) == o
+    assert dataclasses.asdict(o) == data["options"]
+
+
+def test_walk_steering(project, monkeypatch):
+    """Journeys reach their goals in order and end there; routes are never worse at their worst
+    junction than going straight; the anchor keeps a walk nearer; steered walks keep the rules."""
+    import dataclasses
+
+    from hz441 import walk as W
+    from hz441.walk import ARRIVAL_BEATS, Walker, WalkOptions, rows_near, song_rows
+
+    emb = project.load_embedding("all")
+    ids = ids_by_label(project, emb)
+    walker = Walker(emb, project.tracks())
+    low = emb.rows(ids["low"])
+    o = WalkOptions(pieces="adaptive", min_piece=2, max_piece=4, variety=1, no_repeat=1)
+
+    def rows_of(plan):
+        rows = [r for p in plan.pieces for r in range(p.row, p.row + p.beats)]
+        assert len(rows) == len(set(rows))
+        return rows
+
+    # To a song: it arrives there, plays a little of it and ends.
+    w = walker.start(low.start + 2, o, goals=[song_rows(emb, ids["high"])])
+    w.more(600.0)
+    ps = w.plan.pieces
+    assert w.journey and w.reached == 1 and w.ended and not w.goals
+    assert ps[-1].track_id == ids["high"] and ps[-1].beats <= ARRIVAL_BEATS
+    assert all(p.track_id != ids["high"] for p in ps[:-1])
+    rows_of(w.plan)
+    # The route costs no more than going straight there (worst junction plus time).
+    def cost(w):
+        return max(p.distance for p in w.plan.pieces[1:]) + W.TIME_COST * w.plan.pieces[-1].at
+    monkeypatch.setattr(W, "MAX_JUMPS", 1)
+    straight = walker.start(low.start + 2, o, goals=[song_rows(emb, ids["high"])])
+    straight.more(600.0)
+    monkeypatch.undo()
+    assert len(straight.plan.pieces) == 2 and cost(w) <= cost(straight) + 1e-9
+    assert walker.has_map(o)
+    # All cuts at once: the same best jump and score as one cut at a time.
+    goal = song_rows(emb, ids["high"])
+    rng = np.random.default_rng(1)
+    played = np.zeros(len(emb.times), bool)
+    for opts in (o, dataclasses.replace(o, look_back=0, look_ahead=1), dataclasses.replace(o, look_back=8, look_ahead=4)):
+        cuts = []
+        for q in rng.choice(np.arange(low.start + 2, low.stop - 2), 12, replace=False).tolist():
+            cuts.append((q, list(range(max(low.start, q - int(rng.integers(0, 10))), q + 1))))
+        bc, bs = walker.jumps_into_many(cuts, goal, opts)
+        for (q, hist), c, v in zip(cuts, bc, bs):
+            cc, sc = walker.jumps_into(q, hist, goal, opts, played)
+            assert c == cc[np.argmin(sc)] and abs(v - sc.min()) < 1e-5     # (float32 coordinates)
+    # The journey keeps the preset's pieces (fixed, 2 beats) until it arrives.
+    f = dataclasses.replace(o, pieces="fixed", every=2)
+    wf = walker.start(low.start + 2, f, goals=[song_rows(emb, ids["high"])])
+    wf.more(600.0)
+    assert wf.reached == 1 and all(p.beats <= 2 for p in wf.plan.pieces[:-1])
+    # Through a waypoint, then a song: within a few beats of the waypoint, then there.
+    mixed = emb.rows(ids["mixed"])
+    way = (mixed.start + mixed.stop) // 2
+    w = walker.start(low.start + 2, o, goals=[rows_near(emb, way), song_rows(emb, ids["high"])])
+    w.more(600.0)
+    ps = w.plan.pieces
+    assert w.reached == 2 and ps[-1].track_id == ids["high"]
+    near = set(rows_near(emb, way).tolist())
+    assert any(p.row in near for p in ps) and abs(min(abs(p.row - way) for p in ps if p.row in near)) <= W.WAYPOINT_BEATS
+    # A re-roll keeps the journey going to the goals not reached yet.
+    i = next(k for k, p in enumerate(ps) if p.row in near)
+    r = walker.resume(ps[:i], o, avoid=[ps[i].row], goals=[rows_near(emb, way), song_rows(emb, ids["high"])])
+    r.more(600.0)
+    assert r.ended and r.plan.pieces[-1].track_id == ids["high"] and r.reached + r.missed == 2
+    # Resumed after its arrival, a journey stays ended.
+    assert walker.resume(ps, o, goals=[rows_near(emb, way), song_rows(emb, ids["high"])]).ended
+
+    # The anchor (to "low"): more of the walk in "low" and its copy than without.
+    o = WalkOptions(pieces="fixed", every=2, look_back=1, variety=3, seed=3, no_repeat=1)
+    def share_low(options):
+        w = walker.start(low.start, options, anchor=song_rows(emb, ids["low"]))
+        w.more(40.0)
+        rows_of(w.plan)
+        beats = [(p.track_id in (ids["low"], ids["low_copy"])) * p.beats for p in w.plan.pieces]
+        return sum(beats) / sum(p.beats for p in w.plan.pieces)
+    assert share_low(dataclasses.replace(o, anchor=1.0)) >= share_low(o)
+    # Momentum: the walk keeps the rules.
+    w = walker.start(low.start, dataclasses.replace(o, momentum=1.0))
+    w.more(30.0)
+    assert len(w.plan.pieces) > 5
+    rows_of(w.plan)
+
+    # Palette: free until the walk has played the palette's size in states, then a cost for unplayed
+    # ones. The size by default: the median of the states the space's songs play.
+    st = emb.states
+    per_song = [len(np.unique(st[emb.rows(t)][st[emb.rows(t)] >= 0])) for t in emb.track_ids]
+    assert W.song_states(emb) == int(round(np.median([n for n in per_song if n])))
+    assert walker.palette_size(o) == W.song_states(emb) > 0
+    assert walker.palette_size(dataclasses.replace(o, palette_size=5)) == 5
+    w = walker.start(low.start, dataclasses.replace(o, palette=1.0, palette_size=1))
+    c = np.array([low.start + 4, emb.rows(ids["high"]).start + 4])
+    w.state_counts[:] = 0
+    assert not w._palette_cost(c).any()                         # nothing played yet: free
+    w.state_counts[:] = 1
+    w.state_counts[st[emb.rows(ids["high"])][st[emb.rows(ids["high"])] >= 0]] = 0     # all but high's states
+    cost = w._palette_cost(c)
+    assert cost[1] > cost[0] and 0.0 <= cost.min() and cost.max() <= 1.0
+    # A walk with a palette plays no more sound states than one without, and keeps the rules.
+    def states_used(options):
+        w = walker.start(low.start, options)
+        w.more(40.0)
+        rows = rows_of(w.plan)
+        assert w.state_counts.sum() == (st[rows] >= 0).sum()       # every beat played counted once
+        return len(np.unique(st[rows][st[rows] >= 0]))
+    free = dataclasses.replace(o, variety=1, palette_size=3)
+    assert states_used(dataclasses.replace(free, palette=1.0)) <= states_used(free)
+    # Resumed, the palette counts the kept pieces.
+    w = walker.start(low.start, dataclasses.replace(o, palette=1.0))
+    w.more(20.0)
+    r = walker.resume(w.plan.pieces, dataclasses.replace(o, palette=1.0))
+    assert (r.state_counts == w.state_counts).all()
+
+
+def test_walk_holds_its_key(project):
+    """Held, a walk's pieces end before their key breaks and its jumps land within a step of the key
+    the piece held; off, or without pitch classes, walks are as before."""
+    import dataclasses
+
+    from hz441.analysis.keys import holds, steps
+    from hz441.walk import PRESETS, Walker, WalkOptions
+
+    emb = project.load_embedding("all")
+    assert emb.pitch_classes is not None
+    walker = Walker(emb, project.tracks())
+    assert walker.has_keys
+    places, clarity, hold = walker.keys()                 # from the space's pitch classes
+    assert len(places) == len(clarity) == len(hold) == emb.n_segments and hold.min() >= 1
+    assert walker.keys()[0] is places                     # computed once
+    # An artificial key track: runs of 3–9 beats in four places (two pairs of neighbours a tritone
+    # apart), all clear, so that holding and landing both matter.
+    rng = np.random.default_rng(5)
+    art = np.zeros(emb.n_segments, np.int8)
+    i = 0
+    while i < len(art):
+        n = int(rng.integers(3, 10))
+        art[i:i + n] = rng.choice([0, 1, 6, 7])
+        i += n
+    clear = np.ones(emb.n_segments, np.float32)
+    walker._keys = (art, clear, holds(art, clear, emb.offsets, emb.silent))
+    o = WalkOptions(pieces="adaptive", min_piece=2, max_piece=8, variety=1, no_repeat=1)
+
+    def walks(options):
+        out = []
+        for seed in range(6):
+            start = int(rng.integers(0, emb.n_segments - 50))
+            while emb.silent[start]:
+                start += 1
+            out.append(walker.walk(start, dataclasses.replace(options, seed=seed), 60.0).pieces)
+        return out
+
+    def measure(options):
+        held, landed = [], []
+        for ps in walks(options):
+            for p in ps:
+                rows = np.arange(p.row, p.row + p.beats)
+                held.append(steps(art[rows], art[p.row]).max() <= 1)
+            landed += [steps(art[a.row], art[b.row]) <= 1 for a, b in zip(ps, ps[1:])]
+        return np.mean(held), np.mean(landed)
+
+    held_off, landed_off = measure(o)
+    held_on, landed_on = measure(dataclasses.replace(o, key=1.0))
+    assert held_on == 1.0 and held_off < 1.0
+    assert landed_on >= 0.9 and landed_on > landed_off
+    # Off, the key track is never asked for; without pitch classes the option does nothing.
+    bare = Walker(dataclasses.replace(emb, pitch_classes=None), project.tracks())
+    assert not bare.has_keys and bare.keys() is None
+    start = int(np.flatnonzero(~emb.silent)[3])
+    plain = bare.walk(start, o, 60.0).pieces
+    keyed = bare.walk(start, dataclasses.replace(o, key=1.0), 60.0).pieces
+    assert [(p.row, p.beats) for p in plain] == [(p.row, p.beats) for p in keyed]
+    fresh = Walker(emb, project.tracks())
+    fresh.walk(start, o, 30.0)
+    assert fresh._keys is None
+    assert PRESETS["DJ"].key == 1.0 and all(p.key == 0 for n, p in PRESETS.items() if n != "DJ")
+
+
+def test_walk_start_and_end(project):
+    """A walk from a song's very beginning plays its lead-in; an ending is journeyed to from its time
+    on and played to its song's real end, at the level it is entered at; resumed walks agree."""
+    import dataclasses
+
+    from hz441 import walk as W
+    from hz441.walk import Ending, Walker, WalkOptions, song_end_rows, song_rows
+
+    emb = project.load_embedding("all")
+    ids = ids_by_label(project, emb)
+    walker = Walker(emb, project.tracks())
+    o = WalkOptions(pieces="adaptive", min_piece=2, max_piece=4, variety=1, no_repeat=1)
+    # The beginning: the first piece from the song's first beat, its silent intro included.
+    quiet = emb.rows(ids["quiet_intro"])
+    assert emb.silent[quiet.start]
+    plain = walker.start(quiet.start, o)
+    plain.more(10.0)
+    assert plain.plan.pieces[0].row > quiet.start                 # silent beats skipped
+    w = walker.start(quiet.start, o, lead_in=True)
+    w.more(10.0)
+    first = w.plan.pieces[0]
+    assert first.row == quiet.start and first.start == 0.0
+    assert first.beats == plain.plan.pieces[0].beats + (plain.plan.pieces[0].row - quiet.start)
+    assert w.plan.pieces[1].row == plain.plan.pieces[1].row        # then the same walk
+    # The end: free until its time, then a journey to the song's last beats, played to its end.
+    low, high = emb.rows(ids["low"]), emb.rows(ids["high"])
+    ending = Ending(song_end_rows(emb, ids["high"]), after=8.0)
+    assert len(ending.rows) <= W.ENDING_BEATS and ending.rows[-1] == song_rows(emb, ids["high"])[-1]
+    assert walker.needs_map(o, ending=ending)
+    w = walker.start(low.start + 2, o, ending=ending)
+    w.more(600.0)
+    ps = w.plan.pieces
+    assert w.ended and w.journey and w.reached == 1 and not w.missed
+    last = ps[-1]
+    assert last.track_id == ids["high"] and last.row + last.beats == high.stop      # to its last beat
+    assert abs(last.start + last.length - (emb.times[high.stop - 1] + emb.durations[high.stop - 1])) < 1e-6
+    assert last.at >= 8.0 - 1e-9                                       # not before its time
+    rows = np.arange(last.row, high.stop)
+    entered = rows[~emb.silent[rows]][:W.REF_BEATS]
+    assert last.gain_db == pytest.approx(np.clip(w.ref_loudness - walker.loud[entered].mean(), *W.GAIN_LIMITS))
+    # Ending at once: a journey from the start (as a last goal).
+    now = walker.start(low.start + 2, o, ending=dataclasses.replace(ending, after=0.0))
+    assert now.journey and len(now.goals) == 1
+    now.more(600.0)
+    assert now.ended and now.plan.pieces[-1].row + now.plan.pieces[-1].beats == high.stop
+    # Waypoints first, then the ending; a waypoint reached does not end the walk before it.
+    goal = song_rows(emb, ids["quiet_intro"])
+    both = walker.start(low.start + 2, o, goals=[goal], ending=dataclasses.replace(ending, after=0.0))
+    both.more(600.0)
+    assert both.reached == 2 and both.plan.pieces[-1].track_id == ids["high"]
+    # Resumed: before its time, the ending is still to come; after it, the walk ends the same way.
+    r = walker.resume(ps[:1], o, ending=ending)
+    assert r._ending_due == 8.0 or ps[0].at >= 8.0
+    r.more(600.0)
+    assert r.ended and r.plan.pieces[-1].row + r.plan.pieces[-1].beats == high.stop
+    done = walker.resume(ps, o, ending=ending)
+    assert done.ended and done.reached == 1
+
+
+def test_song_walk(project, monkeypatch):
+    """Song walks: forms typed, named and from a structure; parts walked the first time and replayed
+    after (cut within the part before, landing near the part's start); flexible slots; a poor return
+    brings the next part; tempo per part; intro, outro or fade-out; re-roll; recipes."""
+    import dataclasses
+    import json
+
+    from hz441 import song as S
+    from hz441.analysis.structure import Part, Structure
+    from hz441.shadow import piece_audio
+    from hz441.walk import Walker, WalkOptions, fold, song_end_rows
+
+    # Forms.
+    f = S.parse_form("A32 B24@-10% x x C16@>96 x")
+    assert f.slots == ("A", "B", "x", "x", "C", "x") and f.labels == ("A", "B", "C")
+    assert (f.length("A"), f.length("B"), f.length("C")) == (32, 24, 16)
+    assert f.tempo("A") is None and f.tempo("B") == S.Tempo(-10.0, relative=True)
+    assert f.tempo("C") == S.Tempo(96.0, gradual=True)
+    assert S.parse_form(f.text) == f and f.text == "A B24@-10% x x C16@>96 x"
+    assert S.parse_form("AB  xA").slots == ("A", "B", "x", "A")
+    assert S.Tempo(-20, relative=True).beat(0.5) == pytest.approx(0.625) and S.Tempo(120).beat(0.4) == 0.5
+    for name, text in S.NAMED_FORMS.items():
+        assert S.parse_form(text).slots[0] == "A", name
+    for bad in ("", "x A", "A y", "A x8", "A8 B A16", "A B A@90", "A@+10", "A@500", "A2", "A@-80%"):
+        with pytest.raises(ValueError):
+            S.parse_form(bad)
+    st = Structure((Part("A", 0, 8), Part("B", 8, 100), Part("A", 108, 30), Part("C", 138, 40)))
+    g = S.form_from_structure(st)
+    assert g.slots == ("A", "B", "A", "C") and (g.length("A"), g.length("B"), g.length("C")) == (12, 64, 40)
+
+    emb = project.load_embedding("all")
+    ids = ids_by_label(project, emb)
+    walker = Walker(emb, project.tracks())
+    o = WalkOptions(pieces="adaptive", min_piece=2, max_piece=4, variety=1, no_repeat=1)
+    form = "A8 B8 x x C6 x"
+    low = emb.rows(ids["low"])
+
+    def parts(sw):                                     # the parts as they come, from the pieces' tags
+        out = []
+        for p in sw.plan.pieces:
+            if not out or out[-1] != p.part:
+                out.append(p.part)
+        return out
+
+    sw = S.song_walk(walker, low.start + 2, form, o)
+    tags = parts(sw)
+    assert [S.part_label(t) for t in tags] == sw.order and sw.order[:2] == ["A", "B"]
+    assert len(sw.order) == len(S.parse_form(form).slots)
+    for k, t in enumerate(tags):                       # times counted per part
+        assert int(t[1:]) == sum(1 for u in tags[:k + 1] if u[0] == t[0])
+    xs = sw.order[2:4] + sw.order[5:]
+    assert all(not (a == b == c) for a, b, c in zip(sw.order, sw.order[1:], sw.order[2:]))
+    assert set(xs) <= {"A", "B", "C"} and len(sw.returns) == len(sw.order) - 3
+    ps = sw.plan.pieces
+    assert all(abs(a.at + a.length - b.at) < 1e-9 for a, b in zip(ps, ps[1:]))
+    for t in tags:                                     # a return replays its part's stretch
+        if t.endswith("1"):
+            continue
+        body = sw.bodies[t[0]]
+        got = [p for p in ps if p.part == t]
+        assert [(p.row, p.beats) for p in got[1:]] == [(p.row, p.beats) for p in body[1:]]
+        assert body[0].row - S.LAND_BEFORE <= got[0].row < body[0].row + S.HEAD
+        assert got[0].row + got[0].beats == body[0].row + body[0].beats
+    for a, b in zip(tags, tags[1:]):                   # the part before a return keeps some of itself
+        kept = sum(p.beats for p in ps if p.part == a)
+        assert kept >= min(S.KEEP_BEATS, S.parse_form(form).length(a[0]) // 2)
+    beats = sum(p.beats for p in ps)
+    assert ps[-1].fade[1] == 1.0 and all(p.fade == (0.0, 0.0) for p in ps if p.at + p.length < sw.length - 8 * 1.0)
+    faded = [p for p in ps if p.fade != (0.0, 0.0)]
+    assert sum(p.beats for p in faded) >= S.FADE_BEATS and beats > S.FADE_BEATS
+    snd = sw.part_sounds(emb)
+    assert set(snd) == {"A", "B", "C"} and all(n >= 1 and 0 <= u <= 1 for n, u in snd.values())
+    assert sw.worst_return == max(v for _, v in sw.returns)
+    # The fade-out in the sound: a piece half way through it, its end silent.
+    p0 = ps[0]
+    path = project.tracks()[p0.track_id].path
+    _, plain = piece_audio(p0, path, 0.0)
+    _, half = piece_audio(dataclasses.replace(p0, fade=(0.5, 1.0)), path, 0.0)
+    m = len(plain) // 2
+    assert np.abs(half[-10:]).max() < 1e-4
+    assert np.abs(half[m - 50:m + 50]).sum() == pytest.approx(0.0625 * np.abs(plain[m - 50:m + 50]).sum(), rel=0.05)
+    # A poor return (every one, here): the next part comes instead, and its own slot is an x.
+    monkeypatch.setattr(S, "POOR", 0.0)
+    monkeypatch.setattr(S, "POOR_AFTER", 0)
+    early = S.song_walk(walker, low.start + 2, "A6 B6 x C6 x", o)
+    assert early.order[:3] == ["A", "B", "C"] and parts(early)[2] == "C1" and early.order[3] != "C1"
+    monkeypatch.undo()
+    # Tempo: a part stretched to its own (the walk made to stretch).
+    tf = S.song_walk(walker, low.start + 2, "A6 B6@+20% A", o)
+    assert tf.options.tempo == "stretch"
+    base = float(np.median(emb.durations[low]))
+    for label, body in tf.bodies.items():              # (pieces untrimmed: a trimmed one keeps its ratio)
+        for p in body[:-1]:
+            src = p.source_length or p.length
+            want = fold((base / 1.2 if label == "B" else base) * p.beats / src)
+            assert p.length / src == pytest.approx(want, rel=1e-6)
+    assert len(tf.bodies["B"]) > 1
+    # Intro and outro: from the song's first beat; to another song's end, played to its last beat.
+    quiet = emb.rows(ids["quiet_intro"])
+    io = S.song_walk(walker, quiet.start + 4, "A6 B6 x", o, lead_in=True, ending=song_end_rows(emb, ids["high"]))
+    first, last = io.plan.pieces[0], io.plan.pieces[-1]
+    assert first.row == quiet.start and first.part in (S.INTRO, "A1")
+    assert io.order[-1] == S.OUTRO and last.part == S.OUTRO and last.track_id == ids["high"]
+    assert last.row + last.beats == emb.rows(ids["high"]).stop and all(p.fade == (0.0, 0.0) for p in io.plan.pieces)
+    if S.INTRO in io.order:
+        assert first.part == S.INTRO and io.order[0] == S.INTRO and first.beats <= S.INTRO_MAX
+    # Sharing: a later part's new states cost a little before the palette's size is reached.
+    pal = dataclasses.replace(o, palette=1.0, palette_size=99)
+    w = walker.resume(sw.plan.pieces[:4], pal)
+    cand = np.flatnonzero(~np.isin(emb.states, emb.states[S.rows_of(sw.plan.pieces[:4])]) & (emb.states >= 0))[:5]
+    assert not w._palette_cost(cand).any()
+    w.palette_early = S.SHARE
+    assert np.all(w._palette_cost(cand) > 0) and np.all(w._palette_cost(cand) <= S.SHARE)
+    # Re-roll: the part walked again, everything before it kept, the other parts' stretches kept.
+    rr = S.reroll(walker, sw, "B")
+    assert rr.order[:2] == ["A", "B"] and rr.rerolls == 1
+    assert [(p.row, p.beats) for p in rr.bodies["A"]] == [(p.row, p.beats) for p in sw.bodies["A"]]
+    assert [p.row for p in rr.bodies["B"]] != [p.row for p in sw.bodies["B"]]
+    n = next(k for k, p in enumerate(sw.plan.pieces) if p.part == "B1")
+    assert [(p.row, p.beats) for p in rr.plan.pieces[:n]] == [(p.row, p.beats) for p in sw.plan.pieces[:n]]
+    with pytest.raises(ValueError):
+        S.reroll(walker, sw, "Z")
+    # Recipes keep the form, the parts, each part's stretch, the fade and the ending.
+    for song in (sw, io):
+        data = json.loads(json.dumps(S.to_song_recipe(song, emb, project.tracks(), "all")))
+        back, missing = S.song_from_recipe(data, emb, project.tracks())
+        assert not missing and back.form == song.form and back.order == song.order
+        assert [(p.part, p.row, p.beats, p.fade) for p in back.plan.pieces] == \
+            [(p.part, p.row, p.beats, tuple(p.fade)) for p in song.plan.pieces]
+        assert {k: [p.row for p in v] for k, v in back.bodies.items()} == \
+            {k: [p.row for p in v] for k, v in song.bodies.items()}
+        assert back.ending_track(emb) == song.ending_track(emb)
+    assert io.ending_track(emb) == ids["high"] and sw.ending_track(emb) == -1
+    plain_recipe = {**S.to_song_recipe(sw, emb, project.tracks()), "song": None}
+    assert S.song_from_recipe(plain_recipe, emb, project.tracks())[0] is None
+
+
+def test_walk_timeline(project):
+    """A walk's tracks: each piece's stretch of its song on the walk's clock (stretched pieces
+    squeezed), novelty and speed on the walk itself, and the walk-only tracks."""
+    import dataclasses
+
+    from hz441 import song as S
+    from hz441.analysis import walk_timeline as WT
+    from hz441.analysis.timeline import SongContext, song_series
+    from hz441.walk import Walker, WalkOptions
+
+    emb = project.load_embedding("all")
+    ids = ids_by_label(project, emb)
+    walker = Walker(emb, project.tracks())
+
+    def context(tid):
+        return SongContext(tid, emb, lambda name: emb, lambda name: None, project.store)
+
+    o = WalkOptions(pieces="adaptive", min_piece=2, max_piece=4, variety=1, no_repeat=1, tempo="stretch")
+    w = walker.start(emb.rows(ids["low"]).start + 2, o)
+    w.more(20.0)
+    ps = w.plan.pieces
+    assert any(p.source_length for p in ps)
+    cache = {}
+    loud = WT.walk_series("measure:loudness", ps, context, emb, cache=cache)
+    assert loud.kind == "curve" and len(loud.values) == sum(p.beats for p in ps)
+    assert loud.duration == pytest.approx(WT.walk_length(ps)) and np.all(np.diff(loud.times) > 0)
+    rows = S.rows_of(ps)
+    for p in ps:                                          # each beat at its place on the walk's clock
+        k = p.length / (p.source_length or p.length)
+        own = song_series("measure:loudness", context(p.track_id))
+        i = np.flatnonzero((loud.times >= p.at - 1e-9) & (loud.times < p.at + p.length - 1e-9))
+        assert len(i) == p.beats
+        j = np.arange(p.row, p.row + p.beats) - emb.rows(p.track_id).start
+        assert np.allclose(loud.values[i], own.values[j])
+        assert np.allclose(loud.times[i], p.at + (own.times[j] - p.start) * k)
+    states = WT.walk_series("states", ps, context, emb, cache=cache)
+    assert states.kind == "strip" and np.array_equal(states.values, emb.states[rows])
+    form = WT.walk_series("form", ps, context, emb, cache=cache)      # each piece's stretch of its song's form
+    assert form.kind == "form" and np.array_equal(form.values, emb.parts[rows])
+    img = WT.walk_series("spectrogram", ps, context, emb, cache=cache)
+    assert img.kind == "image" and img.values.shape[0] == len(rows) and img.rows
+    for key in ("novelty", "speed"):
+        s = WT.walk_series(key, ps, context, emb, cache=cache)
+        assert s.kind == "curve" and len(s.values) and np.all(np.isfinite(s.values))
+    # The walk's own tracks.
+    songs = WT.walk_series("walk:songs", ps, context, emb)
+    assert songs.kind == "bands" and list(songs.values) == [p.track_id for p in ps]
+    junction = WT.walk_series("walk:junction", ps, context, emb)
+    assert junction.kind == "stems" and np.isnan(junction.values[0])
+    assert np.allclose(junction.values[1:], [p.distance for p in ps[1:]]) and not junction.marks.any()
+    groove = WT.walk_series("walk:groove", ps, context, emb, cache=cache)
+    assert np.isnan(groove.values[0]) and np.all(np.isfinite(groove.values[1:])) and np.all(groove.values[1:] >= 0)
+    palette = WT.walk_series("walk:palette", ps, context, emb, cache=cache)
+    assert np.all(np.diff(palette.values) >= 0) and palette.values[-1] == len(set(emb.states[rows]) - {-1})
+    tempo = WT.walk_series("walk:tempo", ps, context, emb)
+    assert len(tempo.values) == 2 * len(ps)
+    assert np.allclose(tempo.values[::2], [60 * p.beats / p.length for p in ps])
+    gain = WT.walk_series("walk:gain", ps, context, emb)
+    assert np.allclose(gain.values[::2], [p.gain_db for p in ps]) and gain.unit == "dB"
+    # Where a walk time falls: its piece and the time in its song.
+    p = ps[2]
+    t = p.at + p.length / 2
+    assert WT.piece_at(ps, t) == 2 and WT.piece_at(ps, WT.walk_length(ps) + 1) == -1
+    k = p.length / (p.source_length or p.length)
+    assert WT.song_time(p, t) == pytest.approx(p.start + p.length / 2 / k)
+    # Per frame: each piece from an analysis of its stretch; a piece not analysed yet keeps its
+    # per-beat values (curves) or is blank (images, whose per-frame rows are finer).
+    from hz441.features.frames import analyse_file
+
+    tracks = project.tracks()
+    excerpts = {}
+    for p in ps[:3]:
+        tid, a, b = WT.span_of(p)
+        excerpts[(tid, a, b)] = analyse_file(tracks[tid].path, project.cfg, 0.5, span=(a, b),
+                                             song=project.store.frame_song(tid))
+    frames_for = lambda p: excerpts.get(WT.span_of(p))     # noqa: E731
+    fine = WT.walk_series("measure:loudness", ps, context, emb, True, {}, frames_for)
+    assert fine.per_frame and np.all(np.diff(fine.times) > 0) and np.all(np.isfinite(fine.values))
+    first3 = ps[2].at + ps[2].length
+    n_fine = np.sum(fine.times < first3 - 1e-9)
+    assert n_fine > 4 * sum(p.beats for p in ps[:3])               # frames, not beats
+    assert np.sum(fine.times >= first3 - 1e-9) == sum(p.beats for p in ps[3:])   # the rest per beat
+    spec = WT.walk_series("spectrogram", ps, context, emb, True, {}, frames_for)
+    early, late = spec.values[spec.times < first3 - 1e-9], spec.values[spec.times >= first3 - 1e-9]
+    assert np.isfinite(early).all() and np.isnan(late).all() and spec.values.shape[1] >= img.values.shape[1]
+    assert WT.walk_series("states", ps, context, emb, True, {}, frames_for).values.shape == states.values.shape
+    # A song walk: its parts as bands, its returns marked among the junctions.
+    sw = S.song_walk(walker, emb.rows(ids["low"]).start + 2, "A6 B6 x C6 x",
+                     dataclasses.replace(o, tempo="free"))
+    parts = WT.walk_series("walk:parts", sw.plan.pieces, context, emb)
+    assert parts.rows == [p.part for p in sw.plan.pieces] and set(parts.values) == {0, 1, 2}
+    marks = WT.walk_series("walk:junction", sw.plan.pieces, context, emb).marks
+    assert marks.sum() == len(sw.returns)
+    assert WT.walk_series("walk:parts", ps, context, emb).values.max() == -1     # a walk has no parts
