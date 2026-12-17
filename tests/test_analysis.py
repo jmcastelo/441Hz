@@ -767,3 +767,45 @@ def test_stretch(project):
     end = walk.pieces[-1].at + walk.pieces[-1].length
     audio = render_shadow(walk, paths, (0.0, end))
     assert abs(len(audio) / SR - end) < 0.01 and np.isfinite(audio).all()
+
+
+def test_song_portraits(project):
+    """Portraits: angles that cover the song in order, channels scaled to the space (a louder beat draws
+    thicker, unclear keys grey), smooth portraits smoother than hairy ones, the parts' runs, a beat
+    found by its angle; repeat chords at a loop's period, longest first."""
+    from types import SimpleNamespace
+
+    from hz441.analysis import portrait as P
+
+    emb = project.load_embedding("all")
+    sc = P.scales(emb)
+    assert all(sc.low[m] < sc.high[m] for m in P.SCALED)
+    tid = int(emb.track_ids[0])
+    p = P.song_portrait(emb, tid, sc)
+    n = len(p.start)
+    assert n == len(emb.track_times(tid)) and p.start[0] == 0 and np.isclose(p.end[-1], 2 * np.pi)
+    assert (np.diff(p.start) > 0).all() and (p.end > p.start).all()
+    assert ((p.radius >= P.RADIUS_IN) & (p.radius <= P.RADIUS_IN + P.RADIUS_SPAN)).all()
+    loud = p.values["loudness"]
+    ok = p.audible & np.isfinite(loud)
+    hi, lo = np.argmax(np.where(ok, loud, -np.inf)), np.argmin(np.where(ok, loud, np.inf))
+    assert p.half[hi] > p.half[lo]
+    assert np.allclose(p.saturation, P.SATURATION[0] + P.SATURATION[1] * p.clarity)
+    assert ((p.hue >= 0) & (p.hue < 1)).all()
+    smooth = P.song_portrait(emb, tid, sc, smooth=True)
+    assert np.abs(np.diff(smooth.radius)).mean() <= np.abs(np.diff(p.radius)).mean()
+    assert p.parts and p.parts[0][0] == 0 and p.parts[-1][1] == n
+    assert all(a < b for a, b, _ in p.parts) and all(p.parts[i][1] == p.parts[i + 1][0] for i in range(len(p.parts) - 1))
+    b = n // 2
+    assert p.beat_at((p.start[b] + p.end[b]) / 2) == b
+    assert np.isclose(p.angle(p.times[b]), p.start[b])
+    # Repeat chords: a 16-beat pattern played eight times (a loop), in a stand-in for a space.
+    rng = np.random.default_rng(0)
+    x = np.tile(rng.standard_normal((16, 4)), (8, 1)) + 0.01 * rng.standard_normal((128, 4))
+    stub = SimpleNamespace(coords=x.astype(np.float32), silent=np.zeros(128, bool),
+                           rows=lambda _t: slice(0, 128))
+    chords = P.repeat_chords(stub, 0)
+    assert chords and len(chords) <= P.MAX_CHORDS
+    assert [c.beats for c in chords] == sorted((c.beats for c in chords), reverse=True)
+    assert all(c.beats >= P.CHORD_BEATS and (c.second - c.first) % 16 == 0 for c in chords)
+    assert P.repeat_chords(stub, 0, min_beats=200) == []

@@ -27,52 +27,55 @@ PIN_SHARE = {ads.SideBarLeft: 0.22, ads.SideBarRight: 0.36, ads.SideBarBottom: 0
 
 # name -> (description, {panel: placement}); placement: ("left"|"right"|"bottom", share) docked with
 # that share of the window, ("bottom-right", share) docked to the right of the bottom panels with
-# that share of their width, or ("pin-left"|"pin-right"|"pin-bottom",) pinned to that edge.
+# that share of their width, ("views-right", share) docked to the right of the 3D views, in their row,
+# with that share of it, or ("pin-left"|"pin-right"|"pin-bottom",) pinned to that edge.
 # Panels listed under the same docked side are stacked as tabs (the first one listed in front). The 3D
 # views always take the middle, side by side; panels a layout does not list are closed.
 LAYOUTS: dict[str, tuple[str, dict[str, tuple]]] = {
     "Explore": ("The 3D view with the song list; everything else on the edges", {
         "library": ("left", 0.18), "across": ("pin-right",), "components": ("pin-right",),
         "song": ("pin-bottom",), "timelines": ("pin-bottom",), "states": ("pin-bottom",),
-        "meters": ("pin-right",), "audition": ("pin-bottom",), "shadow": ("pin-bottom",), "walks": ("pin-bottom",), "stats": ("pin-bottom",), "map": ("pin-right",)}),
+        "meters": ("pin-right",), "audition": ("pin-bottom",), "shadow": ("pin-bottom",), "walks": ("pin-bottom",), "stats": ("pin-bottom",), "map": ("pin-right",), "portraits": ("pin-right",)}),
     "3D only": ("Just the 3D view; all panels on the edges", {
         "library": ("pin-left",), "across": ("pin-right",), "components": ("pin-right",),
         "song": ("pin-bottom",), "timelines": ("pin-bottom",), "states": ("pin-bottom",),
-        "meters": ("pin-right",), "audition": ("pin-bottom",), "shadow": ("pin-bottom",), "walks": ("pin-bottom",), "stats": ("pin-bottom",), "map": ("pin-right",)}),
+        "meters": ("pin-right",), "audition": ("pin-bottom",), "shadow": ("pin-bottom",), "walks": ("pin-bottom",), "stats": ("pin-bottom",), "map": ("pin-right",), "portraits": ("pin-right",)}),
     "Inside a song": ("The playing song's timelines and structure under the 3D view, its meters beside it", {
         "library": ("left", 0.16), "timelines": ("bottom", 0.5), "song": ("bottom", 0.5),
         "meters": ("right", 0.24), "states": ("pin-bottom",), "across": ("pin-right",),
-        "components": ("pin-right",), "audition": ("pin-bottom",), "shadow": ("pin-bottom",), "walks": ("pin-bottom",), "stats": ("pin-bottom",), "map": ("pin-right",)}),
+        "components": ("pin-right",), "audition": ("pin-bottom",), "shadow": ("pin-bottom",), "walks": ("pin-bottom",), "stats": ("pin-bottom",), "map": ("pin-right",), "portraits": ("pin-right",)}),
     "Across songs": ("Similar passages, song comparison and similar songs beside the 3D view", {
         "library": ("left", 0.16), "across": ("right", 0.4), "components": ("pin-right",),
         "song": ("pin-bottom",), "timelines": ("pin-bottom",), "states": ("pin-bottom",),
-        "meters": ("pin-right",), "audition": ("pin-bottom",), "shadow": ("pin-bottom",), "walks": ("pin-bottom",), "stats": ("pin-bottom",), "map": ("pin-right",)}),
+        "meters": ("pin-right",), "audition": ("pin-bottom",), "shadow": ("pin-bottom",), "walks": ("pin-bottom",), "stats": ("pin-bottom",), "map": ("pin-right",), "portraits": ("pin-right",)}),
     "Sound states": ("State usage and transitions under the 3D view (turn on its State map)", {
         "library": ("left", 0.16), "states": ("bottom", 0.45), "song": ("pin-bottom",),
         "timelines": ("pin-bottom",), "components": ("pin-right",), "across": ("pin-right",),
-        "meters": ("pin-right",), "audition": ("pin-bottom",), "shadow": ("pin-bottom",), "walks": ("pin-bottom",), "stats": ("pin-bottom",), "map": ("pin-right",)}),
+        "meters": ("pin-right",), "audition": ("pin-bottom",), "shadow": ("pin-bottom",), "walks": ("pin-bottom",), "stats": ("pin-bottom",), "map": ("pin-right",), "portraits": ("pin-right",)}),
     "Everything": ("All panels docked at once", {
         "library": ("left", 0.17), "across": ("right", 0.3), "components": ("right", 0.3), "meters": ("right", 0.3), "map": ("right", 0.3),
         "timelines": ("bottom", 0.4), "song": ("bottom", 0.4), "states": ("bottom", 0.4),
-        "audition": ("bottom", 0.4), "shadow": ("bottom", 0.4), "walks": ("bottom", 0.4), "stats": ("bottom", 0.4)}),
+        "audition": ("bottom", 0.4), "shadow": ("bottom", 0.4), "walks": ("bottom", 0.4), "stats": ("bottom", 0.4),
+        "portraits": ("views-right", 0.5)}),
     "Listen": ("Songs side by side by ear: the Audition decks under the 3D view, passages and meters beside it", {
         "library": ("left", 0.16), "audition": ("bottom", 0.38), "shadow": ("bottom", 0.38), "walks": ("bottom", 0.38),
         "across": ("right", 0.28), "meters": ("right", 0.28), "song": ("pin-bottom",), "timelines": ("pin-bottom",),
-        "states": ("pin-bottom",), "stats": ("pin-bottom",), "components": ("pin-right",), "map": ("pin-right",)}),
+        "states": ("pin-bottom",), "stats": ("pin-bottom",), "components": ("pin-right",), "map": ("pin-right",), "portraits": ("pin-right",)}),
     "Songs map": ("Every song as a point beside the 3D view, the song list on the left, the decks below", {
         "library": ("left", 0.16), "map": ("right", 0.5), "audition": ("bottom", 0.3), "shadow": ("pin-bottom",), "walks": ("pin-bottom",),
         "across": ("pin-right",), "components": ("pin-right",), "meters": ("pin-right",),
-        "song": ("pin-bottom",), "timelines": ("pin-bottom",), "states": ("pin-bottom",), "stats": ("pin-bottom",)}),
+        "song": ("pin-bottom",), "timelines": ("pin-bottom",), "states": ("pin-bottom",), "stats": ("pin-bottom",),
+        "portraits": ("pin-right",)}),
     "Walks": ("As Everything, with the Timelines and the Walks panel side by side under the 3D view", {
         "library": ("left", 0.17), "across": ("right", 0.3), "components": ("right", 0.3), "meters": ("right", 0.3), "map": ("right", 0.3),
         "timelines": ("bottom", 0.45), "song": ("bottom", 0.45), "states": ("bottom", 0.45),
         "audition": ("bottom", 0.45), "shadow": ("bottom", 0.45), "stats": ("bottom", 0.45),
-        "walks": ("bottom-right", 0.5)}),
+        "walks": ("bottom-right", 0.5), "portraits": ("views-right", 0.5)}),
 }
 DEFAULT = "Explore"
 STATE_VERSION = 2   # 2: no central widget (the 3D views are panels)
 VIEW_PREFIX = "view"
-NEW_PANELS = ("timelines", "shadow", "walks", "stats")   # panels newer than arrangements saved without "docks_panels"
+NEW_PANELS = ("timelines", "shadow", "walks", "stats", "portraits")   # panels newer than arrangements saved without "docks_panels"
 
 
 def configure() -> None:
@@ -203,7 +206,8 @@ class Docking:
                 self.manager.addDockWidget(A.RightDockWidgetArea, d, views[0].dockAreaWidget())
         areas: dict[str, ads.CDockAreaWidget] = {}
         shares: dict[str, float] = {}
-        for side in ("left", "right", "bottom", "bottom-right"):   # left/right first: bottom spans the width
+        # Beside the views first (it splits their row), then left/right, then bottom (which spans the width).
+        for side in ("views-right", "left", "right", "bottom", "bottom-right"):
             for key in self.order:
                 where = spec.get(key)
                 if where is None or where[0] != side:
@@ -212,12 +216,16 @@ class Docking:
                 d.setAutoHide(False)
                 if side in areas:
                     self.manager.addDockWidgetTabToArea(d, areas[side])
+                elif side == "views-right" and views and views[-1].dockAreaWidget() is not None:
+                    areas[side] = self.manager.addDockWidget(A.RightDockWidgetArea, d, views[-1].dockAreaWidget())
+                    shares[side] = where[1]
                 elif side == "bottom-right" and "bottom" in areas:
                     areas[side] = self.manager.addDockWidget(A.RightDockWidgetArea, d, areas["bottom"])
                     shares[side] = where[1]
                 else:
                     target = {"left": A.LeftDockWidgetArea, "right": A.RightDockWidgetArea,
-                              "bottom": A.BottomDockWidgetArea, "bottom-right": A.BottomDockWidgetArea}[side]
+                              "bottom": A.BottomDockWidgetArea, "bottom-right": A.BottomDockWidgetArea,
+                              "views-right": A.RightDockWidgetArea}[side]
                     areas[side] = self.manager.addDockWidget(target, d)
                     shares[side] = where[1]
         for key in self.order:

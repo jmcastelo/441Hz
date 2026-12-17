@@ -757,4 +757,4 @@ later, with §11.
 
 ---
 
-← [The shadow voice](shadow-voice.md) · [Contents](index.md) · [Storage, caching and cost](storage-and-cost.md) →
+← [The shadow voice](shadow-voice.md) · [Contents](index.md) · [Portraits](portraits.md) →

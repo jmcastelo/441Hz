@@ -19,4 +19,4 @@ spin boxes, sliders, QSplitter, QTabWidget):
 
 ---
 
-← [M29 – Portraits: a song as a picture, a library as a herbarium (planned)](m29.md) · [Contents](index.md) · [Open, decided and scale notes](open.md) →
+← [M29 – Portraits: a song as a picture, a library as a herbarium (done)](m29.md) · [Contents](index.md) · [Open, decided and scale notes](open.md) →

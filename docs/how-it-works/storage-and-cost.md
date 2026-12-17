@@ -273,4 +273,4 @@ hundred points (the PCA map's are computed at once up to 2 000).
 
 ---
 
-← [Walks](walks.md) · [Contents](index.md)
+← [Portraits](portraits.md) · [Contents](index.md)

@@ -57,4 +57,4 @@ list.
 
 ---
 
-← [Statistics](statistics.md) · [Contents](index.md) · [States](states.md) →
+← [Portraits](portraits.md) · [Contents](index.md) · [States](states.md) →

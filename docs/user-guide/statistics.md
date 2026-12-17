@@ -76,4 +76,4 @@ The panel remembers its space, songs, comparison, view, statistics, grouping, so
 
 ---
 
-← [Map](map.md) · [Contents](index.md) · [Across songs](across-songs.md) →
+← [Map](map.md) · [Contents](index.md) · [Portraits](portraits.md) →

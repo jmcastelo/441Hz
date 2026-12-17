@@ -2,8 +2,8 @@
 
 # 14. Seeing a song: portraits and other pictures
 
-> **Status: 14.4 and 14.5 planned as [M29](../gui-plan/m29.md)** (2026-12-17; spiked). The others are
-ideas, not spiked.
+> **Status: the portrait and the herbarium (14.3.1–2) built as [M29](../gui-plan/m29.md)** (2026-12-17;
+spiked). The other pictures are ideas, not spiked.
 
 ## 14.1 The Idea
 
@@ -44,15 +44,15 @@ loudness and roughness for noise are almost as direct. The others need the legen
 
 ## 14.3 The Pictures
 
-1. **Song portrait** (radial clock). Angle is time, one turn the whole song, clockwise from twelve
+1. **Song portrait** (radial clock; built as M29, with a *hairy* and a *smooth* ribbon). Angle is time, one turn the whole song, clockwise from twelve
    o'clock. A ribbon runs round the circle: its distance from the centre is register, its
    thickness loudness; its hue is the place on the circle of fifths, its saturation the key's clarity,
    its lightness the brightness. The parts of the form are arcs on the rim, and inside the ribbon
    chords join each passage to its return. A song becomes an emblem: a verse–chorus song and a
-   through-composed piece look different at a glance. *Planned as M29.*
+   through-composed piece look different at a glance. *Built as M29.*
 2. **Library herbarium**. A grid of small portraits of a selection, ordered by artist and album, by
    year, or by a measure of the Map. It works because the eye compares many small, consistent
-   pictures well: Tufte's *small multiples* (Tufte 1990). *Planned as M29.*
+   pictures well: Tufte's *small multiples* (Tufte 1990). *Built as M29.*
 3. **Repetition arcs**. An arc diagram from the recurrence plot: time along a line, and a semicircle
    from each passage to its return, its thickness the length of the repeat. Wattenberg's *The Shape
    of Song* drew arc diagrams of repeated notes (Wattenberg 2002). Driving them with the recurrence
@@ -114,7 +114,7 @@ into images.
 
 The portrait and the herbarium (14.3.1 and 14.3.2) carry the most measures at once (seven) from
 data that is already stored per beat, cost milliseconds to draw, and give both a striking single
-picture and a comparison across a library. They are planned as [M29](../gui-plan/m29.md). Repetition
+picture and a comparison across a library. They are built as [M29](../gui-plan/m29.md). Repetition
 arcs (14.3.3) and the state tapestry (14.3.4) grow out of the portrait (its chords, its parts) and
 come next. The key path (14.3.5) is cheap and could be a mode of the same panel. Phase portraits,
 ridgelines and the pitch helix need spikes of their own.

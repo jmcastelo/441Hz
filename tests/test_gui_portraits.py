@@ -1,0 +1,187 @@
+"""The Portraits panel: the focused song's portrait, its clicks, playhead and export; the herbarium's
+order, clicks and marks; the layouts that place the panel beside the 3D view."""
+
+import os
+
+import numpy as np
+
+
+def _window(project, monkeypatch):
+    import sys
+
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtCore import QSettings
+    from PySide6.QtWidgets import QApplication
+
+    from hz441.gui.app import MainWindow
+
+    app = QApplication.instance() or QApplication([])
+    app.setOrganizationName("441hz-tests")
+    QSettings().clear()
+    errors = []
+    monkeypatch.setattr(sys, "excepthook", lambda *exc: errors.append(exc))
+    w = MainWindow(project)
+    w.resize(1600, 1000)
+    w.show()
+    for _ in range(10):
+        app.processEvents()
+    return app, w, errors
+
+
+def _settle(app, done, seconds=20.0):
+    import time
+
+    deadline = time.monotonic() + seconds
+    while time.monotonic() < deadline and not done():
+        app.processEvents()
+        time.sleep(0.01)
+
+
+def test_portrait(project, monkeypatch, tmp_path):
+    """The focused song's portrait: drawn, with its chords worked out in the background; a click plays
+    a beat, a double-click plays on; the playhead only while the song plays; Hairy and Smooth; the
+    legend; PNG and SVG export."""
+    import traceback
+
+    from PySide6.QtCore import QPointF, Qt
+    from PySide6.QtGui import QImage
+    from PySide6.QtTest import QTest
+
+    from hz441.analysis.portrait import RADIUS_IN
+
+    app, w, errors = _window(project, monkeypatch)
+    panel = w.portraits
+    w.docking.builtin["Everything"].trigger()
+    for _ in range(10):
+        app.processEvents()
+    panel.view_box.setCurrentIndex(panel.view_box.findData("portrait"))
+    view = panel.portrait_view
+    emb = w.state.embedding
+    tid = int(emb.track_ids[1])
+    w.state.set_focus(tid)
+    app.processEvents()
+    assert view.portrait is not None and view.portrait.track_id == tid and view.isVisible()
+    _settle(app, lambda: view.chords is not None)
+    assert view.chords is not None                   # the test songs are too short: no chords, but answered
+    # A click on a beat plays it; a double-click plays on from it.
+    asked, seeks = [], []
+    w.state.excerptsRequested.connect(lambda ex, _k: asked.append(ex))
+    w.state.seekRequested.connect(lambda t, s: seeks.append((t, s)))
+    pt = view.portrait
+    b = len(pt.start) // 3
+    cx, cy, radius = view._frame(view.width(), view.height())
+    theta = (pt.start[b] + pt.end[b]) / 2
+    r = (pt.radius[b] if pt.audible[b] else RADIUS_IN) * radius
+    pos = QPointF(cx + r * np.sin(theta), cy - r * np.cos(theta)).toPoint()
+    assert view.beat_under(pos.x(), pos.y()) == b
+    QTest.mouseClick(view, Qt.MouseButton.LeftButton, pos=pos)
+    assert asked and asked[-1][0][0] == tid and np.isclose(asked[-1][0][1], pt.times[b])
+    QTest.mouseDClick(view, Qt.MouseButton.LeftButton, pos=pos)
+    assert seeks and seeks[-1] == (tid, float(pt.times[b]))
+    # The playhead: only while this song plays.
+    w.state.set_current_track(int(emb.track_ids[0]), 1.0)
+    assert view.playhead is None
+    w.state.set_current_track(tid, 2.0)
+    w.state.set_position(3.0)
+    assert view.playhead == 3.0
+    # Hairy and Smooth: two portraits of the song.
+    hairy = view.portrait
+    panel.ribbon.setCurrentIndex(panel.ribbon.findData("smooth"))
+    assert view.portrait is not hairy and np.abs(np.diff(view.portrait.radius)).mean() <= np.abs(np.diff(hairy.radius)).mean()
+    # Export: a picture that is not blank, with and without the legend; an SVG drawing.
+    png, svg = tmp_path / "p.png", tmp_path / "p.svg"
+    view.save(str(png), size=600)
+    img = QImage(str(png))
+    assert img.height() == 600 and img.width() > 600                 # the legend beside the portrait
+    assert len({img.pixel(x, y) for x in range(0, 600, 7) for y in range(0, 600, 7)}) > 20
+    panel.legend.setChecked(False)
+    assert not view.legend
+    view.save(str(svg), size=600)
+    assert svg.read_text().lstrip().startswith("<?xml") and "<path" in svg.read_text()
+    # No song: a message, nothing to click.
+    w.state.set_focus(-1)
+    w.state.set_shown([])
+    app.processEvents()
+    assert view.portrait is None and view.beat_under(cx, cy - 0.5 * radius) is None
+    assert not errors, "".join(traceback.format_exception(*errors[0]))
+    w.close()
+
+
+def test_herbarium(project, monkeypatch):
+    """The herbarium: every song of the space drawn, in the chosen order; a click focuses a song, a
+    double-click plays it; the focused and playing songs marked."""
+    import traceback
+
+    from PySide6.QtCore import QPoint, Qt
+    from PySide6.QtTest import QTest
+
+    app, w, errors = _window(project, monkeypatch)
+    panel = w.portraits
+    w.docking.builtin["Everything"].trigger()
+    for _ in range(10):
+        app.processEvents()
+    panel.view_box.setCurrentIndex(panel.view_box.findData("herbarium"))
+    grid = panel.herbarium.grid
+    emb = w.state.embedding
+    _settle(app, grid.done)
+    assert grid.done() and len(grid.songs) == len(emb.track_ids)
+    assert all(grid.cache[int(t)] is not None for t in emb.track_ids)
+    assert not panel.legend.isVisible() and panel.order_pair.isVisible()
+    # Ordered by duration: shortest first.
+    panel.order.setCurrentIndex(panel.order.findData("duration"))
+    durations = [float(emb.durations[emb.rows(t)].sum()) for t, _ in grid.songs]
+    assert durations == sorted(durations)
+    panel.order.setCurrentIndex(panel.order.findData("loudness"))
+    assert [t for t, _ in grid.songs] == panel.ordered()
+    panel.order.setCurrentIndex(panel.order.findData("songstat.duration"))
+    _settle(app, lambda: grid.songs and panel.order_values([t for t, _ in grid.songs], "songstat.duration") is not None)
+    # Clicks: the second song focused, then played.
+    seeks = []
+    w.state.seekRequested.connect(lambda t, s: seeks.append((t, s)))
+    cw, ch = grid.cell()
+    at = QPoint(cw + cw // 2, ch // 2) if grid.cols > 1 else QPoint(cw // 2, ch + ch // 2)
+    second = grid.songs[1][0]
+    assert grid.song_at(at.x(), at.y()) == second
+    QTest.mouseClick(grid, Qt.MouseButton.LeftButton, pos=at)
+    assert w.state.focus == second and grid.focus == second
+    QTest.mouseDClick(grid, Qt.MouseButton.LeftButton, pos=at)
+    assert seeks[-1] == (second, 0.0)
+    w.state.set_current_track(grid.songs[0][0], 0.0)
+    assert grid.playing == grid.songs[0][0]
+    # A larger size: drawn again at that size.
+    panel.size_box.setValue(160)
+    _settle(app, grid.done)
+    pix = grid.cache[second]
+    assert grid.size_px == 160 and round(pix.width() / pix.devicePixelRatio()) == 160
+    assert not errors, "".join(traceback.format_exception(*errors[0]))
+    w.close()
+
+
+def test_portraits_beside_the_3d_view(project, monkeypatch):
+    """Everything and Walks dock Portraits beside the 3D view, in its row; the other layouts pin it."""
+    import traceback
+
+    from PySide6.QtCore import QPoint
+
+    from hz441.gui.layout import LAYOUTS
+
+    app, w, errors = _window(project, monkeypatch)
+    docks = w.docking.docks
+    for name in ("Everything", "Walks"):
+        w.docking.builtin[name].trigger()
+        for _ in range(20):
+            app.processEvents()
+        portraits, view = docks["portraits"], docks[w.docking.views[0]]
+        assert not portraits.isAutoHide() and portraits.isVisible(), name
+        top = lambda d: d.mapTo(w, QPoint(0, 0))
+        assert abs(top(portraits).y() - top(view).y()) < 5, name                 # the same row
+        assert top(portraits).x() >= top(view).x() + view.width() - 5, name      # to its right
+        assert portraits.width() > 300 and view.width() > 300, name
+    assert all(spec["portraits"] == ("pin-right",) for name, (_tip, spec) in LAYOUTS.items()
+               if name not in ("Everything", "Walks"))
+    w.docking.builtin["Explore"].trigger()
+    for _ in range(10):
+        app.processEvents()
+    assert docks["portraits"].isAutoHide()
+    assert not errors, "".join(traceback.format_exception(*errors[0]))
+    w.close()

@@ -13,6 +13,10 @@
   state to state.
 - In the **harmony** space, compare two cover versions of the same song in *Compare two songs*;
   then do the same in the **timbre** space.
+- Open *Everything* (Ctrl+6), switch Portraits to **Herbarium** and order by **Year**: do an
+  artist's early songs look different from the late ones? Then focus a song with a striking
+  picture, switch to **Portrait** and play it: watch the hand pass the spikes and the grey,
+  keyless stretches, and try **Ribbon: Smooth** to see its sections.
 - Open *Inside a song* (Ctrl+3) and change **Section scale** to see the structure at different
   sizes.
 - Open *Songs map* (Ctrl+8), group by **album** and try each perspective: which albums stay apart

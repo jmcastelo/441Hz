@@ -28,6 +28,9 @@ every beat in a sound space shared by the whole library, and lets you:
 - read a selection **in numbers**: each song's home key and 27 statistics of its key, sections,
   loops and stays, tempo and sound (down to how smoothly its loudness moves), sorted in a table, as distributions, by artist or album, on the circle of
   fifths, pooled over sections, or as a profile of what sets the selection apart;
+- see a song as a **portrait**, seven of its measures round a circle (key as colour, brightness as
+  lightness, register as height, loudness as thickness, its parts and its repeats), or a whole
+  selection as a **herbarium** of small portraits, saved as PNG or SVG;
 - compare songs **by ear** on up to six audition decks, each with its own cue and loop;
 - play a song with a **shadow voice**: stretches of other songs close to it in a space, switching
   as it goes, from a choppy collage to long DJ-like passages, live or exported to a WAV file;

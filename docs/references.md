@@ -493,7 +493,26 @@ come back, a palette of a song's few sounds, and the groove kept across jumps.
   closeness and join; the palette, the groove share and the returns are further costs of the same
   kind.
 
-## 15. Software
+## 15. Portraits: songs as pictures
+
+How it works: [Portraits](how-it-works/portraits.md)
+
+- **Bertin, J. (1967).** *Sémiologie graphique*. Gauthier-Villars. English: *Semiology of Graphics*
+  (1983), University of Wisconsin Press. The visual variables (position, size, value, colour…) and
+  which kind of data each suits: why a portrait gives each measure its own channel.
+- **Ware, C. (2012).** *Information Visualization: Perception for Design* (3rd ed.). Morgan
+  Kaufmann. How colour and size are perceived, and why hue suits a circular quantity (the key) and
+  lightness an ordered one (brightness).
+- **Marks, L. E. (1974).** On associations of light and sound: the mediation of brightness, pitch,
+  and loudness. *American Journal of Psychology*, 87(1–2). People match bright sounds with light
+  colours: the portrait's lightness is the sound's brightness.
+- **Tufte, E. R. (1990).** *Envisioning Information*. Graphics Press. Small multiples: many small,
+  consistent pictures compared at a glance, the idea of the herbarium.
+- **Wattenberg, M. (2002).** Arc diagrams: visualizing structure in strings. *Proc. IEEE Symposium
+  on Information Visualization*. *The Shape of Song*: repeats drawn as arcs, the precedent for the
+  portrait's chords.
+
+## 16. Software
 
 The libraries 441Hz is built on (see `pyproject.toml`), with the papers to cite them by.
 
