@@ -41,6 +41,20 @@ Left for later, from the milestones above:
   sections together. A view, no re-analysis. Related: a time scale for the whole space (segments
   of 1 beat, 2 beats or a bar, refitted, so cloud, states, distances and paths share it); put
   aside, large (re-analysis and refit per scale).
+- **Long first and last segments.** A segment is a beat, so segments span different numbers of
+  frames: on the reference library (161 songs, 88 513 segments, feature version 8) 17 / 20 / 24
+  frames (10th / median / 90th percentile), a song's beats within about ±5–10 % of its median. But
+  the first segment (the lead-in before the first beat, 13 / 24 / 41 frames) and above all the
+  **last** (from the last beat to the end of the song) can be far longer: segments over twice their
+  song's median occur in 139 of the 161 songs, 19 of them first and 136 last, none inside a song;
+  the longest is a last segment of 2 399 frames (about 56 s), probably a fade or free ending whose
+  beats the tracker trimmed. Such a segment is averaged into one point: it counts as one beat in
+  the spaces, states, distances, form and recurrence measures, but as its full duration in the
+  duration-weighted song summaries and statistics. A fix: cut a lead-in or tail longer than, say,
+  twice the song's median beat into pieces of that median beat (or of the fixed grid's 22 frames)
+  in `segment_boundaries`; first check how many such segments are silent already (and so left
+  out). It changes the segmentation, so it needs a re-analysis: best bundled with the next feature
+  version.
 
 ## Decided
 - Within-segment standard deviation of the scalar measures: stored (feature version 2).
