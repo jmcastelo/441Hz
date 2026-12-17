@@ -43,6 +43,7 @@ from PySide6.QtGui import QBrush, QColor, QCursor, QFont, QIcon, QPen, QPixmap, 
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QGraphicsPolygonItem, QHBoxLayout, QHeaderView, QLabel,
                                QListWidget, QListWidgetItem, QMenu, QPushButton, QSpinBox, QSplitter, QStackedWidget,
                                QToolButton, QToolTip, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
+from shiboken6 import isValid
 
 from ..analysis.form import FORM_LABELS, FORM_MEASURES, FORM_TIPS, form_values
 from ..analysis.profiles import Profiles
@@ -1119,6 +1120,8 @@ class MapPanel(QWidget):
         no label placed before it (longest arrows first, so they stay closest)."""
         vb = self.plot.getViewBox()
         placed: list[QRectF] = []
+        # A placement deferred to the next event loop pass may come after Qt has deleted the labels.
+        self.arrow_labels[:] = [label for label in self.arrow_labels if isValid(label)]
         for label in self.arrow_labels:
             pos = label.pos()
             tip = vb.mapViewToScene(pos)
@@ -1136,7 +1139,8 @@ class MapPanel(QWidget):
 
     def _clear_texts(self, texts: list) -> None:
         for t in texts:
-            self.plot.removeItem(t)
+            if isValid(t):
+                self.plot.removeItem(t)
         texts.clear()
 
     # --- point size --------------------------------------------------------------------------

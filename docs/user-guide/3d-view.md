@@ -106,8 +106,9 @@ for *Sound state*; it also shows how long the view takes to draw.
   diamond, its matches diamonds in their songs' colours. The switch hides them (each view keeps its
   own choice).
 - **Follow playhead** keeps the camera centred on the playing moment.
-- **Lines** sets how paths are drawn. Every path is thin and see-through, the playing song's a little
-  stronger, so they do not hide the cloud and the marks or tangle together; each beat is a dot on its
+- **Lines** sets how paths are drawn. Every whole path is thin and see-through, the playing song's a
+  little stronger, so they do not hide the cloud and the marks or tangle together (around the
+  playhead, the paths are drawn stronger: the stretches, being short, and the other songs too); each beat is a dot on its
   path, a little wider and brighter than the line, so the path's steps can be counted:
   - **On**: whole paths;
   - **Around playhead** (default): only a stretch of the playing song, ± the seconds set beside it

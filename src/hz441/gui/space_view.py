@@ -56,7 +56,9 @@ LINE_OTHERS = [("whole", "Others: whole, faint"), ("seconds", "Others: same time
                ("percent", "Others: same point (%)"), ("off", "Others: off")]
 HIDDEN = -np.inf   # a stretch centre that draws nothing (Others: off)
 LINE_LOOK = ((1.8, 0.5), (1.2, 0.12))      # the leading line, the others
-HOVER = (2.0, 0.9)
+WINDOW_LOOK = ((2.2, 0.9), (1.6, 0.5))     # the same, drawn as a stretch around the playhead: short, so stronger
+WINDOW_WHOLE = (1.4, 0.3)                  # around the playhead, the other songs drawn whole (Others: whole)
+HOVER = (2.6, 1.0)
 DOT_WIDER = 2.5
 DOT_ALPHA, DOT_GAIN = 0.2, 1.5
 WINDOW_FADE = 0.8  # opacity in a window falls as (1 - distance / half-width) ** WINDOW_FADE
@@ -1144,8 +1146,15 @@ class SpaceView(QWidget):
         half = float(self.window.value())
         for tid, tr in self._track_objs.items():
             # Hovered: solid, as much of it as is drawn (around the playhead, its stretch only).
-            look = HOVER if tid == self._hover_tid else LINE_LOOK[0 if tid == lead else 1]
             centre = self._window_centre(tid)
+            if tid == self._hover_tid:
+                look = HOVER
+            elif centre is not None:
+                look = WINDOW_LOOK[0 if tid == lead else 1]
+            elif self.lines.currentData() == "window" and tid != lead:
+                look = WINDOW_WHOLE
+            else:
+                look = LINE_LOOK[0 if tid == lead else 1]
             n = len(tr.x)
             if centre is None:
                 lo, hi = 0, n
@@ -1165,7 +1174,7 @@ class SpaceView(QWidget):
                 geo.positions.data[:] = tr.x
             else:
                 fade = np.clip(1.0 - np.abs(tr.times - centre) / half, 0.0, 1.0) ** WINDOW_FADE
-                geo.colors.data[:, 3] = look[1] * np.maximum(fade, 0.08)
+                geo.colors.data[:, 3] = look[1] * np.maximum(fade, 0.15)
                 geo.positions.data[:] = np.nan     # NaN vertices are not drawn (nor picked)
                 geo.positions.data[lo:hi] = tr.x[lo:hi]
             geo.colors.update_full()

@@ -409,7 +409,7 @@ def test_new_walk_button_and_passage_markers_switch(project, monkeypatch):
     assert not view.colorbar.isVisibleTo(view)
     # Lines: on, around the playhead or off, all faint, a dot at each beat; a hovered path drawn whole
     # and solid.
-    from hz441.gui.space_view import DOT_WIDER, HOVER, LINE_LOOK
+    from hz441.gui.space_view import DOT_WIDER, HOVER, LINE_LOOK, WINDOW_LOOK, WINDOW_WHOLE
     assert [view.lines.itemData(i) for i in range(view.lines.count())] == ["on", "window", "off"]
     view.lines.setCurrentIndex(view.lines.findData("window"))
     view.others.setCurrentIndex(view.others.findData("seconds"))
@@ -418,32 +418,34 @@ def test_new_walk_button_and_passage_markers_switch(project, monkeypatch):
     w.state.set_current_track(tids[0], 1.0)
     app.processEvents()
     lead, other = view._track_objs[tids[0]], view._track_objs[tids[1]]
-    assert lead.key[0] == LINE_LOOK[0] and other.key[0] == LINE_LOOK[1]
-    assert abs(lead.line.material.thickness - LINE_LOOK[0][0]) < 1e-6
+    assert lead.key[0] == WINDOW_LOOK[0] and other.key[0] == WINDOW_LOOK[1]
+    assert abs(lead.line.material.thickness - WINDOW_LOOK[0][0]) < 1e-6
     alpha = lead.line.geometry.colors.data[:, 3]
-    assert alpha.max() <= LINE_LOOK[0][1] + 1e-6
+    assert alpha.max() <= WINDOW_LOOK[0][1] + 1e-6
     assert not np.isfinite(lead.line.geometry.positions.data[:, 0]).all()     # only a stretch
     dots = lead.dots.geometry                                                    # the beats, standing out
     assert np.array_equal(dots.positions.data, lead.line.geometry.positions.data, equal_nan=True)
     shown = alpha > 0
     assert (dots.colors.data[shown, 3] > alpha[shown]).all() and (dots.colors.data[~shown, 3] == 0).all()
-    assert abs(lead.dots.material.size - (LINE_LOOK[0][0] + DOT_WIDER)) < 1e-6
+    assert abs(lead.dots.material.size - (WINDOW_LOOK[0][0] + DOT_WIDER)) < 1e-6
     stretch = np.isfinite(other.line.geometry.positions.data[:, 0])
     assert 0 < stretch.sum() < len(other.x)                                     # same time: a stretch
     view._set_hover(tids[1])                       # hovered around the playhead: its stretch, solid
     assert other.key[0] == HOVER and abs(other.line.material.thickness - HOVER[0]) < 1e-6
     pos = other.line.geometry.positions.data
     assert np.array_equal(np.isfinite(pos[:, 0]), stretch)
-    assert other.line.geometry.colors.data[stretch, 3].max() > LINE_LOOK[1][1]
+    assert other.line.geometry.colors.data[stretch, 3].max() > WINDOW_LOOK[1][1]
     assert abs(other.dots.material.size - (HOVER[0] + DOT_WIDER)) < 1e-6
     view._set_hover(None)
-    assert other.key[0] == LINE_LOOK[1]
+    assert other.key[0] == WINDOW_LOOK[1]
     view.others.setCurrentIndex(view.others.findData("off"))                    # others: off
     app.processEvents()
     lead, other = view._track_objs[tids[0]], view._track_objs[tids[1]]
     assert not np.isfinite(other.line.geometry.positions.data).any()
     assert 0 < np.isfinite(lead.line.geometry.positions.data[:, 0]).sum() < len(lead.x)
     view.others.setCurrentIndex(view.others.findData("whole"))
+    app.processEvents()
+    assert view._track_objs[tids[1]].key[0] == WINDOW_WHOLE     # whole, stronger than with Lines: on
     view._set_hover(tids[1])                       # others whole: hovered, the whole path, solid
     assert view._track_objs[tids[1]].key == (HOVER, 0, len(view._track_objs[tids[1]].x))
     view._set_hover(None)

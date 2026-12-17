@@ -79,6 +79,7 @@ def test_walk_stop(project, monkeypatch):
     the 3D views stop drawing its trajectory), unless something else has played since."""
     import sys
     import time
+    import traceback
 
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     from PySide6.QtCore import QSettings
@@ -134,6 +135,6 @@ def test_walk_stop(project, monkeypatch):
     for _ in range(5):
         app.processEvents()
     assert walks.walk is None and w.state.walk == []
-    assert not errors, errors
+    assert not errors, "".join(traceback.format_exception(*errors[0]))
     w.close()
     QSettings().clear()
