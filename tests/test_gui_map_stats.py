@@ -233,6 +233,20 @@ def test_song_statistics_in_the_map(project):
     assert mp._mode() == "axes" and mp._dims() == 2
     assert [b.currentData() for b in mp.axis_boxes[:2]] == ["songstat.bpm", "songstat.duration"]
     assert mp.axis_boxes[0].currentText() == "Tempo (song statistic)"
+    # The colour (and axis) entries are grouped, not one long list: measures by measure, song statistics
+    # by their groups; entries read short inside their groups.
+    from hz441.gui.picker import _Popup
+    popup = _Popup(mp.color_box)
+    root = popup.model.invisibleRootItem()
+    top = [root.child(r).text().split("  (")[0] for r in range(root.rowCount())]
+    assert top[:2] == ["Group", "Plain"] and len(top) <= 8, top
+    assert {"Sound measures", "Harmony", "Song", "Form (current space)", "Song statistics"} <= set(top)
+    measures = root.child(top.index("Sound measures"))
+    loud = next(measures.child(r) for r in range(measures.rowCount()) if measures.child(r).text().startswith("Loudness"))
+    assert loud.rowCount() == 3 and loud.child(0).text() == "median"
+    songstats = root.child(top.index("Song statistics"))
+    assert songstats.rowCount() == len({st.group for st in STATS})
+    popup.close()
     rows = [stats.row(int(t)) for t in mp.ids]
     want = stats.column("bpm")[rows]
     ok = np.isfinite(want)

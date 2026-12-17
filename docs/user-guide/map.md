@@ -140,7 +140,10 @@ for long names; its width is remembered):
 An outline follows its most unusual songs: one odd song stretches its group's outline.
 
 **Colour**: by **group**, **plain** (checked songs then take their colours from the Songs list),
-or by any **measure**, with a colour bar.
+or by any **measure**, with a colour bar. The measures are listed in groups (type to search, as in
+the song pickers): *Sound measures* by measure (median, 10th and 90th percentiles), *Harmony*,
+*Song* (tempo, duration, year), *Form* and *Song statistics* by their groups. The X, Y and Z
+choices list them the same way.
 
 **Size**: the points' size. **Auto** (the default) sizes them by how crowded they look: smaller
 where they crowd (on UMAP, or with thousands of sections), larger as you zoom in or turn closer in

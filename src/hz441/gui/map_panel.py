@@ -64,6 +64,7 @@ from .flow_layout import FlowLayout, pair
 from .labels3d import Label, _Prepared, paint_labels
 from .layout import str_list
 from .persist import remember
+from .picker import LABEL, PATH, PickerCombo
 from .plot_names import label_rows
 from .plot_style import frame, limit
 from .state import TRACK_COLORS, AppState
@@ -95,6 +96,33 @@ ARROWS_TIP = "Each statistic points to where songs high in it lie; the longer th
 def _axis_keys() -> list[str]:
     keys = [f"{s}.{q}" for s in SCALARS for q in ("median", "p10", "p90")]
     return keys + list(EXTRA_AXES)
+
+
+MEASURES_GROUP = "Sound measures"
+
+
+def _stat_path(key: str, text: str) -> tuple[str, ...]:
+    """The groups an axis or colour entry is listed under (`text`: its label, e.g. "Loudness, median")."""
+    if key in FORM_KEYS:
+        return ("Form (current space)",)
+    if key in SONGSTAT_KEYS:
+        return ("Song statistics", SONG_STATS[key[9:]].group)
+    if key.startswith("harmony."):
+        return ("Harmony",)
+    if key in ("tempo", "duration", "year"):
+        return ("Song",)
+    return (MEASURES_GROUP, text.split(", ")[0] if ", " in text else key.split(".")[0])
+
+
+def _stat_short(key: str, text: str) -> str:
+    """How an entry reads inside its groups: "median" under Sound measures › Loudness."""
+    if key in FORM_KEYS:
+        return FORM_LABELS[key[5:]]
+    if key in SONGSTAT_KEYS:
+        return SONG_STATS[key[9:]].label
+    if _stat_path(key, text)[0] == MEASURES_GROUP and ", " in text:
+        return text.split(", ", 1)[1]
+    return text
 
 
 class _ValueAxis(pg.AxisItem):
@@ -291,10 +319,10 @@ class MapPanel(QWidget):
         self.axis_boxes = []
         keys = _axis_keys()
         for name, default in (("X", "brightness.median"), ("Y", "loudness.median"), ("Z", "onset.median")):
-            box = QComboBox()
+            box = PickerCombo()
             box.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
             for k in keys:
-                box.addItem(k, k)      # labels are filled once the statistics are known
+                box.add(k, k, _stat_path(k, k))      # labels are filled once the statistics are known
             box.setCurrentIndex(max(0, box.findData(s.value(f"{self.key}/{name.lower()}", default))))
             box.currentIndexChanged.connect(lambda _i: self._redraw(keep_view=False))
             self.axis_boxes.append(box)
@@ -339,13 +367,12 @@ class MapPanel(QWidget):
         self.group_box.setCurrentIndex(max(0, self.group_box.findData(s.value(f"{self.key}/group", "album"))))
         self.group_box.currentIndexChanged.connect(self._on_grouping)
         row.addWidget(pair("Groups:", self.group_box))
-        self.color_box = QComboBox()
+        self.color_box = PickerCombo()
         self.color_box.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
-        self.color_box.addItem("Group", "group")
-        self.color_box.addItem("Plain", "plain")
-        self.color_box.insertSeparator(2)
+        self.color_box.add("Group", "group")
+        self.color_box.add("Plain", "plain")
         for k in keys:
-            self.color_box.addItem(k, k)
+            self.color_box.add(k, k, _stat_path(k, k))
         self.color_box.setCurrentIndex(max(0, self.color_box.findData(s.value(f"{self.key}/colour", "group"))))
         self.color_box.currentIndexChanged.connect(self._on_color_mode)
         row.addWidget(pair("Colour:", self.color_box))
@@ -579,7 +606,11 @@ class MapPanel(QWidget):
             for i in range(box.count()):
                 key = box.itemData(i)
                 if key and key not in ("group", "plain"):
-                    box.setItemText(i, self._stat_label(key))
+                    text = self._stat_label(key)
+                    box.setItemText(i, text)
+                    path = _stat_path(key, text)
+                    box.setItemData(i, path, PATH)
+                    box.setItemData(i, _stat_short(key, text), LABEL)
         self._regroup()
         self._compute(keep_view=False)
 

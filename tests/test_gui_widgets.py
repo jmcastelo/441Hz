@@ -412,9 +412,9 @@ def test_walks_layout(project, monkeypatch):
     QSettings().clear()
 
 
-def test_job_bar_gathered_on_the_left(project, monkeypatch):
-    """The running job's stage, progress, time left and Cancel sit together after the library summary
-    (not spread along the status bar), and move aside for a status message."""
+def test_job_bar_in_the_middle(project, monkeypatch):
+    """The running job's stage, progress, time left and Cancel sit together in the middle of the status
+    bar (not spread along it), and move aside for a long status message."""
     import sys
     import traceback
 
@@ -441,13 +441,20 @@ def test_job_bar_gathered_on_the_left(project, monkeypatch):
     parts = [jb.stage, jb.bar, jb.eta, jb.cancel]
     gaps = [x(b) - (x(a) + a.width()) for a, b in zip(parts, parts[1:])]
     assert all(g < 20 for g in gaps), gaps
-    assert x(jb.stage) < x(w.summary) + w.summary.width() + 30
     assert x(jb.cancel) + jb.cancel.width() - x(jb.stage) < 500                 # packed, not spread
-    message = "Preparing 'x': fitting its 'all' space first"
-    w.statusBar().showMessage(message)
+    status = w.statusBar()
+    middle = lambda: (x(jb.stage) + x(jb.cancel) + jb.cancel.width()) / 2 - status.mapTo(w, status.rect().topLeft()).x()
+    assert abs(middle() - status.width() / 2) < 20, (middle(), status.width())
+    assert x(jb.stage) > x(w.summary) + w.summary.width()
+    w.statusBar().showMessage("Preparing 'x': fitting its 'all' space first")        # short: still in the middle
     for _ in range(5):
         app.processEvents()
-    assert x(jb.stage) > w.statusBar().fontMetrics().horizontalAdvance(message)
+    assert abs(middle() - status.width() / 2) < 20
+    message = "A long message " * 8
+    w.statusBar().showMessage(message)                                               # long: the widgets after it
+    for _ in range(5):
+        app.processEvents()
+    assert x(jb.stage) > status.fontMetrics().horizontalAdvance(message)
     w.statusBar().clearMessage()
     w.jobs.busyChanged.emit(False)
     assert not errors, "".join(traceback.format_exception(*errors[0]))

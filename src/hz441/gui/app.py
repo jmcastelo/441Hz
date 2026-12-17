@@ -151,7 +151,7 @@ class MainWindow(QMainWindow):
         self.statusBar().addWidget(self.summary)
         self.statusBar().addWidget(self.failed_button)
         self.job_bar = JobBar(self.jobs)
-        self.statusBar().addPermanentWidget(self.job_bar, 1)     # gathered on the left, after the summary
+        self.statusBar().addPermanentWidget(self.job_bar, 1)     # its widgets in the middle (job_bar)
         self.statusBar().messageChanged.connect(self.job_bar.make_room)
 
         # --- menus ---

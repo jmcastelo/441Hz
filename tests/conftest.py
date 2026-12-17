@@ -6,9 +6,12 @@ pytest-xdist worker runs one) a settings store of its own, so parallel workers d
 other's settings, and nothing is written under the user's ~/.config.
 """
 
+import faulthandler
 import os
 import shutil
 import tempfile
+
+import pytest
 
 _CONFIG = tempfile.mkdtemp(prefix="441hz-tests-config-")
 os.environ["XDG_CONFIG_HOME"] = _CONFIG
@@ -33,13 +36,27 @@ def pytest_xdist_auto_num_workers(config):
     return max(1, min(MAX_WORKERS, (os.cpu_count() or 2) // 2))
 
 
+# A test that runs longer than this is taken as hung: every thread's traceback is printed (where it
+# hangs) and its process ends (with pytest-xdist the worker, reported as crashed; the others go on).
+# The slowest tests take about 15 s (the 3D views, a walk planned whole), the library set-up 4.5 s.
+TEST_TIMEOUT = float(os.environ.get("HZ441_TEST_TIMEOUT", 60))
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_runtest_protocol(item, nextitem):
+    faulthandler.dump_traceback_later(TEST_TIMEOUT, exit=True)
+    try:
+        return (yield)
+    finally:
+        faulthandler.cancel_dump_traceback_later()
+
+
 def pytest_unconfigure(config):
     shutil.rmtree(_CONFIG, ignore_errors=True)
 
 
 # The test library (five synthetic songs, analysed, the space "all" fitted), built once per process: the
 # test files share it (with pytest-xdist, once per worker). Imported here, after the settings above.
-import pytest  # noqa: E402
 
 from hz441 import Project  # noqa: E402
 from hz441.embedding import STANDARD_SPACES  # noqa: E402
