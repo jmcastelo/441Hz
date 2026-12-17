@@ -47,7 +47,10 @@ def test_portrait(project, monkeypatch, tmp_path):
     from PySide6.QtGui import QImage
     from PySide6.QtTest import QTest
 
-    from hz441.analysis.portrait import RADIUS_IN
+    from hz441.analysis.portrait import OUTER, RADIUS_IN
+    from hz441.gui.portrait_view import RIM, RIM_WIDTH
+
+    assert RIM - RIM_WIDTH / 2 > OUTER       # the ribbon stays inside the rim's arcs
 
     app, w, errors = _window(project, monkeypatch)
     panel = w.portraits

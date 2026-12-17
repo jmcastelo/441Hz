@@ -25,7 +25,7 @@ from .form_strip import form_rgba
 BACKGROUND = QColor("#121216")
 TEXT = QColor("#c8c8d0")
 DIM = QColor("#8a8a94")
-RIM = 0.97            # the parts' arcs, as a share of the radius
+RIM = 0.97            # the parts' arcs, as a share of the radius (outside the ribbon's OUTER)
 RIM_WIDTH = 0.025     # … their width
 RIM_GAP = 0.012       # the gap between two parts (radians, each side)
 CHORD_RADIUS = 0.27   # where chords meet the ring

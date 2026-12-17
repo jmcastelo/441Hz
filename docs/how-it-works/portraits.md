@@ -55,12 +55,14 @@ With $`R`$ the portrait's radius, $`g_b`$ the beat's register (a MIDI note numbe
 loudness (dB), the wedge's centre and half thickness are
 
 ```math
-r_b = R\,\big(0.30 + 0.56\,\nu_{\mathrm{register}}(g_b)\big), \qquad
+r_b = R\,\big(0.30 + 0.51\,\nu_{\mathrm{register}}(g_b)\big), \qquad
 h_b = 0.13\,R\,\big(0.08 + 0.92\,\nu_{\mathrm{loudness}}(\ell_b)\big),
 ```
 
-so the ribbon runs between **0.30** and **0.86** of the radius, at least **8 %** of its full
-thickness however quiet. A beat without notes is drawn at the middle radius; silent beats are not
+so the ribbon's centre runs between **0.30** and **0.81** of the radius, at least **8 %** of its full
+thickness however quiet. The span is chosen so that the loudest beat in the highest register ends at
+$`0.81 + 0.13 = 0.94`$ of the radius, inside the rim (whose arcs start at 0.96): the ribbon never
+crosses the parts. A beat without notes is drawn at the middle radius; silent beats are not
 drawn.
 
 **Hairy and smooth.** A *hairy* portrait (the default) takes each beat as it is, so a melody that

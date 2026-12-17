@@ -786,6 +786,7 @@ def test_song_portraits(project):
     assert n == len(emb.track_times(tid)) and p.start[0] == 0 and np.isclose(p.end[-1], 2 * np.pi)
     assert (np.diff(p.start) > 0).all() and (p.end > p.start).all()
     assert ((p.radius >= P.RADIUS_IN) & (p.radius <= P.RADIUS_IN + P.RADIUS_SPAN)).all()
+    assert (p.radius + p.half <= P.OUTER + 1e-9).all()      # inside the rim
     loud = p.values["loudness"]
     ok = p.audible & np.isfinite(loud)
     hi, lo = np.argmax(np.where(ok, loud, -np.inf)), np.argmin(np.where(ok, loud, np.inf))

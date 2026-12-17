@@ -31,8 +31,10 @@ from . import recurrence as R
 
 SCALED = ("loudness", "brightness", "register")
 LOW_Q, HIGH_Q = 5.0, 95.0      # the percentiles a measure is scaled between
-RADIUS_IN, RADIUS_SPAN = 0.30, 0.56   # the ribbon's centre line, as a share of the portrait's radius
+OUTER = 0.94                    # the ribbon's farthest edge, as a share of the portrait's radius (inside the rim)
 HALF_MAX = 0.13                 # half the ribbon's thickness at full loudness, as a share of the radius
+RADIUS_IN = 0.30                # the ribbon's centre line at the lowest register, as a share of the radius …
+RADIUS_SPAN = OUTER - HALF_MAX - RADIUS_IN   # … and its rise to the highest (0.51): loud high beats end at OUTER
 HALF_MIN = 0.08                 # … at the quietest, as a share of HALF_MAX
 SATURATION = (0.12, 0.83)       # saturation = a + b · clarity
 LIGHTNESS = (0.28, 0.50)        # lightness = a + b · brightness
