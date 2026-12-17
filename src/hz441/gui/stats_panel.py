@@ -69,6 +69,7 @@ VIEW_TIPS = {
 SECTION_CAP = 96        # longer sections share the last bar of the lengths
 GROUPS_SHOWN = 30       # the largest groups drawn in the Groups view
 MIN_GROUP = 3           # songs a group needs to be drawn
+SONGS_CHARS = 28        # the Songs picker's width, in characters
 SELECTION_BRUSH = QColor(91, 155, 213, 200)
 MINOR_BRUSH = QColor(237, 125, 49, 200)
 REFERENCE_BRUSH = QColor(160, 160, 160, 90)
@@ -280,10 +281,18 @@ class StatsPanel(QWidget):
         remember(self.split, "stats/split")
         self.status = QLabel()
         self.status.setStyleSheet("color: gray;")
+        # The choices gathered on the left at their own widths (not spread over the panel); the songs'
+        # picker sized for a typical name, since an album's title may be long (its list shows it whole).
+        self.pool.pool.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        self.pool.pool.setMinimumContentsLength(SONGS_CHARS)
         top = QHBoxLayout()
-        for label, w in (("Space:", self.pool.space), ("Songs:", self.pool.pool), ("Compare with:", self.compare)):
+        for i, (label, w) in enumerate((("Space:", self.pool.space), ("Songs:", self.pool.pool),
+                                        ("Compare with:", self.compare))):
+            if i:
+                top.addSpacing(12)
             top.addWidget(QLabel(label))
-            top.addWidget(w, 1)
+            top.addWidget(w)
+        top.addStretch(1)
         layout = QVBoxLayout(self)
         layout.addLayout(top)
         layout.addWidget(self.split, 1)
