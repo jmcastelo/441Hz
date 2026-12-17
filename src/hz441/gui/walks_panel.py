@@ -359,6 +359,7 @@ class WalksPanel(QWidget):
         self._exported.connect(self._on_exported)
         # The walk read as a song (its recurrence measures), measured in a worker as it grows.
         self._likeness_pool = ThreadPoolExecutor(1, thread_name_prefix="walk-likeness")
+        self._made_current: int | None = None  # the song the walk made the player's current one
         self._likeness: tuple = (None, "")     # (walk key, sentence) last measured
         self._likeness_wanted = None           # the walk key being measured
         self._measured.connect(self._on_measured)
@@ -367,6 +368,11 @@ class WalksPanel(QWidget):
         self.play_button = QPushButton()
         self.play_button.setToolTip("Play or pause the walk (a new one if there is none)")
         self.play_button.clicked.connect(self.toggle)
+        self.stop_button = QPushButton("Stop")
+        self.stop_button.setIcon(self.style().standardIcon(QStyle.StandardPixmap.SP_MediaStop))
+        self.stop_button.setToolTip("End the walk: it stops, the views no longer draw it, and the song it was "
+                                    "playing leaves the player (Play or Ctrl+click starts a new one)")
+        self.stop_button.clicked.connect(self.stop)
         self.new_button = QPushButton("New walk")
         self.new_button.setToolTip("Start a new walk from the chosen start, with the options as they are")
         self.new_button.clicked.connect(lambda: self.new_walk())   # (not Qt's 'checked' as the start)
@@ -579,7 +585,7 @@ class WalksPanel(QWidget):
         self.anchor_state_row = rows["Anchor/State:"]
         self.form_text_row = rows["Parts:"]
         actions = QHBoxLayout()
-        for w in (self.play_button, self.new_button, self.keep_button):
+        for w in (self.play_button, self.stop_button, self.new_button, self.keep_button):
             actions.addWidget(w)
         actions.addStretch(1)
         holder = QWidget()
@@ -634,7 +640,7 @@ class WalksPanel(QWidget):
         self.form_text.textEdited.connect(self._on_form_text)
 
         player.others.append(self)
-        state.soundStarted.connect(lambda source: source != "walk" and self.pause())
+        state.soundStarted.connect(self._on_sound)
         state.walkRequested.connect(lambda tid, t: self.new_walk(start=(tid, t)))
         state.walkSeekRequested.connect(self.seek)
         state.waypointsChanged.connect(self._on_waypoints)
@@ -1160,6 +1166,29 @@ class WalksPanel(QWidget):
         self.prefetch_timer.start()
         self._update_play()
 
+    def stop(self) -> None:
+        """End the walk: no walk planned, played or drawn, and the song it left as the player's current
+        one released (unless something else has played since), so that the views stop drawing it."""
+        if self._closed:
+            return
+        self.planner.cancel()                       # a walk still being planned is dropped
+        self._planning = False
+        self._clear()                               # (pauses, and the views stop drawing the walk)
+        self._made = None
+        self._likeness, self._likeness_wanted = (None, ""), None
+        self._update_play()
+        self._update_keep()
+        if self._made_current is not None and self.state.current_track == self._made_current:
+            self.state.set_current_track(-1)
+        self._made_current = None
+        self._show_status("Stopped. Press Play for a walk from the chosen start.")
+
+    def _on_sound(self, source: str) -> None:
+        """Something else plays: the walk pauses, and the song it made current is no longer its own."""
+        if source != "walk":
+            self.pause()
+            self._made_current = None
+
     def seek(self, seconds: float) -> None:
         """Play the walk from this time on its clock (playing on if it plays; a walk over plays again)."""
         if self.walk is None or not self.walk.plan.pieces or self._planning_new():
@@ -1221,6 +1250,7 @@ class WalksPanel(QWidget):
             self._prefetch(piece)                  # before the Meters hear of it (asked already, usually)
         if self.state.current_track != piece.track_id:
             self.state.set_current_track(piece.track_id, position)
+        self._made_current = piece.track_id
         self.state.set_position(position)
         if piece is not self._now_piece:
             self._show_now(piece, plan)

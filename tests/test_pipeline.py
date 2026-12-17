@@ -4505,3 +4505,69 @@ def test_song_layouts_in_the_map(project, monkeypatch):
     m.split.splitterMoved.emit(500, 1)
     assert QSettings().value("map/split") is not None
     w.close()
+
+
+def test_walk_stop(project, monkeypatch):
+    """Stop ends the walk: nothing planned, played or drawn, and the song it made current released (so
+    the 3D views stop drawing its trajectory), unless something else has played since."""
+    import sys
+    import time
+
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtCore import QSettings
+    from PySide6.QtWidgets import QApplication
+
+    from hz441.gui.app import MainWindow
+
+    app = QApplication.instance() or QApplication([])
+    app.setOrganizationName("441hz-tests")
+    QSettings().clear()
+    errors = []
+    monkeypatch.setattr(sys, "excepthook", lambda *exc: errors.append(exc))
+    w = MainWindow(project)
+    for _ in range(10):
+        app.processEvents()
+    w.state.load_embedding("all")
+    emb = w.state.embedding
+    walks = w.docking.docks["walks"].widget()
+    assert walks.stop_button.parent() is walks.play_button.parent()
+
+    def started(start):
+        walks.new_walk(start=start)
+        deadline = time.monotonic() + 60
+        while time.monotonic() < deadline and (walks.walk is None or walks._planning):
+            app.processEvents()
+            time.sleep(0.01)
+        walks.pause()
+        walks.seek(1.0)                            # a piece sounds: its song is the current one
+        app.processEvents()
+        assert walks.walk is not None and w.state.walk and w.state.walk_index >= 0
+
+    tid = int(emb.track_ids[0])
+    started((tid, 2.0))                            # as a Ctrl+click in a 3D view starts one
+    song = w.state.current_track
+    assert song == walks.walk.plan.piece_at(1.0).track_id
+    walks.stop_button.click()
+    app.processEvents()
+    assert walks.walk is None and not walks.playing and not walks._planning
+    assert w.state.walk == [] and w.state.walk_index == -1 and w.state.walk_pieces == []
+    assert w.state.current_track == -1             # its trajectory is no longer drawn
+    assert not walks.save_action.isEnabled() and "Stopped" in walks.status.text()
+    walks.stop()                                   # again, with nothing to stop: harmless
+    # Something else played since: the song is no longer the walk's to release.
+    started((tid, 2.0))
+    song = w.state.current_track
+    w.state.soundStarted.emit("player")
+    walks.stop()
+    assert w.state.current_track == song and w.state.walk == []
+    # Stopped while still planning: the plan is dropped when it arrives.
+    walks.new_walk(start=(tid, 2.0))
+    walks.stop()
+    deadline = time.monotonic() + 3
+    while time.monotonic() < deadline:
+        app.processEvents()
+        time.sleep(0.01)
+    assert walks.walk is None and w.state.walk == []
+    assert not errors, errors
+    w.close()
+    QSettings().clear()

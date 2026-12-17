@@ -15,7 +15,7 @@ others. While a walk plays, its piece is the program's playing song, so the 3D v
 Meters follow it.
 
 The walk's pieces are listed on the left and the controls are on the right; drag the divider
-between them to share the width (the panel remembers it). Above the controls are **Play**, **New
+between them to share the width (the panel remembers it). Above the controls are **Play**, **Stop**, **New
 walk** and **Keep**; the options are in groups: **Songs**, **Walk** (start, length, journey and
 waypoints, end), **Form** (song walks), **Pieces** (the preset, with *Cuts* and *Jumps*), **Sound** and **Steering** (momentum and key,
 with *Palette* and *Anchor*). The groups fill a column from top to bottom, then the next one, as in
@@ -180,7 +180,11 @@ The sound stays on the playing piece if it is kept, else moves to what replaces 
 - **Save a playlist of its songs…**: an M3U playlist of the songs used, in order.
 
 The 3D views draw the walk as it plays: each piece along its song's path in that song's colour, a
-dot where it starts, thin white links for its jumps (each view's **Walk** switch hides it).
+dot where it starts, thin white links for its jumps (each view's **Walk** switch hides it). They
+also draw the whole path of the song playing, as for any song in the player, and a paused walk
+leaves both in place. **Stop** ends the walk: the views no longer draw it, and the song it was in
+leaves the player, so its path goes too (unless you have played something else since). **Play** or
+Ctrl+click then starts a new one.
 
 ---
 

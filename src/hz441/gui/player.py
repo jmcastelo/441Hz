@@ -170,6 +170,8 @@ class Player(QObject):
         playing = self.playing
         if playing:
             self.state.soundStarted.emit("player")
+            if self._loaded_track >= 0:             # its song is the current one again (after a walk, Stop)
+                self.state.set_current_track(self._loaded_track, self.media.position() / 1000.0)
         self.timer.start() if playing else self.timer.stop()
         self.playingChanged.emit(playing)
         self._tick()
