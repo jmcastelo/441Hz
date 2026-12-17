@@ -378,3 +378,40 @@ def profile(selection: np.ndarray, reference: np.ndarray) -> list[ProfileRow]:
                               float(np.median(r)), float(np.percentile(r, 10)), float(np.percentile(r, 90)), pct))
     out.sort(key=lambda p: -abs(p.percentile - 50))
     return out
+
+
+def percentile_among(value: float, column: np.ndarray) -> float | None:
+    """The mid-rank percentile of `value` among a column's finite values (ties count half); None
+    without any."""
+    finite = np.asarray(column, np.float64)
+    finite = finite[np.isfinite(finite)]
+    if not len(finite) or not np.isfinite(value):
+        return None
+    return float(100 * ((finite < value).sum() + 0.5 * (finite == value).sum()) / len(finite))
+
+
+# A walk read as a song (M28): statistic, its recurrence measure, wording, (more, less).
+LIKENESS = (("repeats", "rep", "repeats {:.2f}", ("more", "less")),
+            ("stays", "lam", "stays {:.2f}", ("more", "less")),
+            ("repeat_length", "length", "repeats last {:.1f} beats", ("longer", "shorter")))
+
+
+def song_likeness(measures, stats: SongStats | None = None) -> str:
+    """A walk's *Repeats*, *Stays* and *Repeat length* (`recurrence.Measures` of its beats in play
+    order) as a sentence, each with where it falls among the space's songs when their statistics
+    (`stats`) are given: "repeats 0.41, more than in 98 % of the songs; …" (the mid-rank percentile;
+    "no repeats yet" in place of a length when there is no diagonal line)."""
+    parts, said = [], False
+    for key, attr, fmt, (more, less) in LIKENESS:
+        value = float(getattr(measures, attr))
+        if key == "repeat_length" and value <= 0:          # no diagonal lines: no length to tell
+            parts.append("no repeats yet")
+            continue
+        text = fmt.format(value)
+        p = percentile_among(value, stats.column(key)) if stats is not None else None
+        if p is not None:
+            text += f", {more} than in {p:.0f} %" if p >= 50 else f", {less} than in {100 - p:.0f} %"
+            text += "" if said else " of the songs"
+            said = True
+        parts.append(text)
+    return "; ".join(parts)

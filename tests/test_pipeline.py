@@ -4259,6 +4259,72 @@ def test_recurrence_in_the_gui(project, monkeypatch):
     QSettings().clear()
 
 
+def test_walks_read_as_songs(project, monkeypatch):
+    """A walk's Repeats, Stays and Repeat length in the Walks panel's status line, with percentiles among
+    the space's songs once their statistics are computed; none for a walk too short to measure."""
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    import time
+
+    from PySide6.QtCore import QSettings
+    from PySide6.QtWidgets import QApplication
+
+    from hz441.analysis.recurrence import Measures
+    from hz441.analysis.song_stats import KEYS, SongStats, percentile_among, song_likeness
+    from hz441.gui.app import MainWindow
+
+    assert percentile_among(2.0, np.array([1.0, 2.0, 3.0, np.nan])) == 50.0
+    assert percentile_among(0.0, np.array([np.nan])) is None
+    m = Measures(rep=0.41, lam=0.2, length=9.7, det=0.5)
+    assert song_likeness(m) == "repeats 0.41; stays 0.20; repeats last 9.7 beats"
+    values = np.full((10, len(KEYS)), np.nan)
+    values[:, KEYS.index("repeats")] = np.linspace(0.0, 0.3, 10)        # all below the walk's
+    values[:, KEYS.index("stays")] = np.linspace(0.25, 0.7, 10)         # all above
+    values[:, KEYS.index("repeat_length")] = np.linspace(4, 12, 10)
+    stats = SongStats(np.arange(10), values, np.full(10, -1))
+    text = song_likeness(m, stats)
+    assert text.startswith("repeats 0.41, more than in 100 % of the songs; stays 0.20, less than in 100 %;")
+    assert text.endswith("repeats last 9.7 beats, longer than in 70 %")
+    assert song_likeness(Measures(0.0, 0.3, 0.0, 0.0), stats).endswith("; no repeats yet")
+
+    app = QApplication.instance() or QApplication([])
+    app.setOrganizationName("441hz-tests")
+    QSettings().clear()
+    w = MainWindow(project)
+    for _ in range(10):
+        app.processEvents()
+    w.state.load_embedding("all")
+    emb = w.state.embedding
+    walks = w.docking.docks["walks"].widget()
+    w.state.set_focus(int(emb.track_ids[0]))
+    walks.start_from.setCurrentIndex(walks.start_from.findData("focus"))
+
+    def wait(cond):
+        deadline = time.monotonic() + 60
+        while time.monotonic() < deadline and not cond():
+            app.processEvents()
+            time.sleep(0.01)
+
+    walks.new_walk()
+    wait(lambda: walks.walk is not None and not walks._planning and "Read as a song" in walks.status.text())
+    walks.pause()
+    assert "Read as a song: repeats" in walks.status.text() and "%" not in walks.status.text()   # no statistics yet
+    import hz441.analysis.recurrence as RQ
+
+    monkeypatch.setattr(RQ, "MIN_BEATS", 16)          # the test songs have 48 beats: measured all the same
+    w.state.song_stats(emb)
+    walks._likeness, walks._likeness_wanted = (None, ""), None
+    walks._status_line()
+    wait(lambda: "of the songs" in walks.status.text())
+    assert "of the songs" in walks.status.text()
+    key = walks._likeness_wanted
+    walks._likeness_wanted = key = (key[0], -1, key[2])                  # a reading of too few beats
+    walks._on_measured(key, None)
+    assert walks._likeness == (key, "")
+    walks.shutdown()
+    w.close()
+    QSettings().clear()
+
+
 def test_song_form_in_the_gui(project):
     """The Song panel's Form strip and the form measures, the Timelines' Form track, the Map's Form
     perspective and statistics, and sections as points (M23)."""

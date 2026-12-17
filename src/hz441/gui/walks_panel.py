@@ -50,10 +50,12 @@ from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDoubleS
                                QVBoxLayout, QWidget)
 
 from ..analysis.keys import CLEAR, place_name
+from ..analysis.recurrence import rows_rqa
+from ..analysis.song_stats import song_likeness
 from ..audition import MAX_DECKS, SR, DeckSpec, typical_moment
 from ..shadow import ShadowStream, render_alone, write_wav
 from ..song import (INTRO, NAMED_FORMS, OUTRO, SongWalk, form_from_structure, parse_form, part_label, reroll,
-                    song_from_recipe, song_walk, to_song_recipe)
+                    rows_of, song_from_recipe, song_walk, to_song_recipe)
 from ..walk import (ENDING_LEAD, PRESETS, Ending, Walker, WalkOptions, from_recipe, recipe_options, remove, rows_near,
                     song_end_rows, song_rows, song_states, to_recipe)
 from .across_panel import _save_playlist
@@ -324,6 +326,7 @@ class _FitColumn(QObject):
 
 class WalksPanel(QWidget):
     _exported = Signal(str, str)      # path, error ("" when saved)
+    _measured = Signal(object, object)   # (walk key, its recurrence or None), from a worker
 
     def __init__(self, state: AppState, player, parent=None):
         super().__init__(parent)
@@ -354,6 +357,11 @@ class WalksPanel(QWidget):
         self._export_pool = ThreadPoolExecutor(1, thread_name_prefix="walk-export")
         self._exporting = False
         self._exported.connect(self._on_exported)
+        # The walk read as a song (its recurrence measures), measured in a worker as it grows.
+        self._likeness_pool = ThreadPoolExecutor(1, thread_name_prefix="walk-likeness")
+        self._likeness: tuple = (None, "")     # (walk key, sentence) last measured
+        self._likeness_wanted = None           # the walk key being measured
+        self._measured.connect(self._on_measured)
 
         # --- widgets ---
         self.play_button = QPushButton()
@@ -1381,7 +1389,7 @@ class WalksPanel(QWidget):
         if walk is None:
             return
         if isinstance(walk, SongWalk):
-            self._show_status(self._song_status(walk) + self._note + ".")
+            self._show_status(self._song_status(walk) + self._note + "." + self._likeness_text(walk))
             self._note = ""
             return
         plan = walk.plan
@@ -1400,8 +1408,43 @@ class WalksPanel(QWidget):
         if self._frozen:
             how, end = "from a recipe, lasting", ""
         self._show_status(f"Walk in {self._space_name}, {how} {_clock(planned)}{end}: "
-                          f"{len(plan.pieces)} pieces from {len(plan.songs())} songs{self._note}.")
+                          f"{len(plan.pieces)} pieces from {len(plan.songs())} songs{self._note}."
+                          + self._likeness_text(walk))
         self._note = ""
+
+    def _likeness_text(self, walk) -> str:
+        """" Read as a song: repeats …" for the walk as planned so far (`analysis.song_stats.song_likeness`
+        of its beats in play order, against the space's songs if their statistics have been computed);
+        measured in a worker when the walk has grown, the last reading of the same walk shown meanwhile."""
+        m = self._made
+        if m is None or not walk.plan.pieces:
+            return ""
+        key = (id(walk), len(walk.plan.pieces), id(m.emb))
+        if self._likeness[0] == key:
+            return self._likeness[1]
+        if self._likeness_wanted != key:
+            self._likeness_wanted = key
+            rows, emb = np.asarray(rows_of(walk.plan.pieces), np.int64), m.emb
+
+            def job():
+                try:
+                    rec = rows_rqa(emb, rows)
+                except Exception:  # noqa: BLE001 - a reading is not worth an error
+                    rec = None
+                self._measured.emit(key, rec)
+
+            self._likeness_pool.submit(job)
+        last = self._likeness[0]
+        return self._likeness[1] if last is not None and last[0] == key[0] else ""
+
+    def _on_measured(self, key, rec) -> None:
+        if key != self._likeness_wanted or self._closed or self._made is None:
+            return
+        stats = self.state.cached_song_stats(self._made.emb)
+        text = f" Read as a song: {song_likeness(rec.measures, stats)}." if rec is not None else ""
+        self._likeness = (key, text)
+        if self.walk is not None and id(self.walk) == key[0] and not self._planning:
+            self._status_line()
 
     def _song_status(self, song: SongWalk) -> str:
         """A song walk: its form as played, length, songs, worst return and each part's sounds."""
@@ -1654,6 +1697,7 @@ class WalksPanel(QWidget):
         self.timer.stop()
         self.prefetch_timer.stop()
         self.planner.shutdown()
+        self._likeness_pool.shutdown(wait=False, cancel_futures=True)
         self._export_pool.shutdown(wait=True)       # a file half written would be worse than a wait
         self.engine.shutdown()
         self.stream.close()
