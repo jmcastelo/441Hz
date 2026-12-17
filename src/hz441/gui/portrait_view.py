@@ -31,7 +31,8 @@ RIM_GAP = 0.012       # the gap between two parts (radians, each side)
 CHORD_RADIUS = 0.27   # where chords meet the ring
 OPACITY = 0.92        # the wedges'
 HAND = QColor(255, 255, 255, 200)
-LEGEND_WIDTH = 270    # pixels the legend takes on the left
+LEGEND_FILL = QColor(18, 18, 22, 175)     # the legend's background: the portrait shows through
+LEGEND_EDGE = QColor(255, 255, 255, 40)
 
 
 def _point(cx: float, cy: float, r: float, theta: float) -> QPointF:
@@ -105,29 +106,15 @@ def describe_beat(pt: Portrait, i: int) -> str:
     return "\n".join(lines)
 
 
-def paint_legend(p: QPainter, sc: Scales, x: float, y: float, chords: bool) -> None:
-    """The channels and their scales, from (x, y) downwards: a wheel of the twelve places, then lines."""
+def paint_legend(p: QPainter, sc: Scales, x: float, y: float, chords: bool) -> QRectF:
+    """The channels and their scales in a frame whose top left is (x, y), over whatever is drawn there:
+    a wheel of the twelve places, then a line a channel, on a dark background that lets the portrait
+    show through (`LEGEND_FILL`). Returns the frame."""
     p.save()
     font = QFont(p.font())
     font.setPointSizeF(8.5)
     p.setFont(font)
     fm = p.fontMetrics()
-    r = 34.0
-    cx, cy = x + r + 14, y + r + 10
-    color = QColor()
-    for k in range(K.PLACES):                         # the wheel: each place in its hue, clockwise from C
-        t0, t1 = 2 * math.pi * (k - 0.5) / K.PLACES, 2 * math.pi * (k + 0.5) / K.PLACES
-        path = QPainterPath(_point(cx, cy, 0.55 * r, t0))
-        path.lineTo(_point(cx, cy, r, t0))
-        path.lineTo(_point(cx, cy, r, t1))
-        path.lineTo(_point(cx, cy, 0.55 * r, t1))
-        path.closeSubpath()
-        color.setHslF(k / K.PLACES, 0.95, 0.53, 1.0)
-        p.fillPath(path, color)
-        p.setPen(DIM)
-        label = K.TONICS[k]
-        q = _point(cx, cy, r + 9, (t0 + t1) / 2)
-        p.drawText(QRectF(q.x() - 10, q.y() - 7, 20, 14), Qt.AlignmentFlag.AlignCenter, label)
     lo, hi = sc.low, sc.high
     rows = [
         "Hue: key on the circle of fifths",
@@ -143,12 +130,36 @@ def paint_legend(p: QPainter, sc: Scales, x: float, y: float, chords: bool) -> N
     if chords:
         rows.append(f"Chords: passages that return ({CHORD_BEATS} beats or more)")
     rows.append("Time: clockwise from the top")
-    ty = cy + r + 18
+    pad, r = 8.0, 34.0
+    wheel = 2 * (r + 16)                                   # the wheel and its labels
+    width = max(wheel, max(fm.horizontalAdvance(row) for row in rows)) + 2 * pad
+    height = pad + wheel + 4 + len(rows) * (fm.height() + 1) + pad
+    frame = QRectF(x, y, width, height)
+    p.setRenderHint(QPainter.RenderHint.Antialiasing)
+    p.setPen(QPen(LEGEND_EDGE, 1.0))
+    p.setBrush(LEGEND_FILL)
+    p.drawRoundedRect(frame, 6, 6)
+    cx, cy = x + pad + wheel / 2, y + pad + wheel / 2
+    color = QColor()
+    for k in range(K.PLACES):                         # the wheel: each place in its hue, clockwise from C
+        t0, t1 = 2 * math.pi * (k - 0.5) / K.PLACES, 2 * math.pi * (k + 0.5) / K.PLACES
+        path = QPainterPath(_point(cx, cy, 0.55 * r, t0))
+        path.lineTo(_point(cx, cy, r, t0))
+        path.lineTo(_point(cx, cy, r, t1))
+        path.lineTo(_point(cx, cy, 0.55 * r, t1))
+        path.closeSubpath()
+        color.setHslF(k / K.PLACES, 0.95, 0.53, 1.0)
+        p.fillPath(path, color)
+        p.setPen(TEXT)
+        q = _point(cx, cy, r + 9, (t0 + t1) / 2)
+        p.drawText(QRectF(q.x() - 10, q.y() - 7, 20, 14), Qt.AlignmentFlag.AlignCenter, K.TONICS[k])
+    ty = y + pad + wheel + 4
     p.setPen(TEXT)
     for row in rows:
-        p.drawText(QPointF(x + 4, ty + fm.ascent()), row)
+        p.drawText(QPointF(x + pad, ty + fm.ascent()), row)
         ty += fm.height() + 1
     p.restore()
+    return frame
 
 
 class PortraitView(QWidget):
@@ -201,14 +212,11 @@ class PortraitView(QWidget):
     # --- geometry ---
 
     def _frame(self, w: float, h: float) -> tuple[float, float, float]:
-        """(centre x, centre y, radius) for a canvas of w × h: a line for the title at the top, and the
-        legend's column on the left when it would not fit beside the circle."""
+        """(centre x, centre y, radius) for a canvas of w × h, a line for the title at the top (the legend
+        is drawn over the portrait, which keeps its size)."""
         top = 26.0
-        side = min(w, h - top)
-        left = LEGEND_WIDTH if self.legend and self.portrait is not None and (w - side) / 2 < LEGEND_WIDTH else 0.0
-        side = min(w - left, h - top)
-        radius = max(10.0, side / 2 * 0.96)
-        return left + (w - left) / 2, top + (h - top) / 2, radius
+        radius = max(10.0, min(w, h - top) / 2 * 0.96)
+        return w / 2, top + (h - top) / 2, radius
 
     def render(self, p: QPainter, w: float, h: float, chords: bool = True) -> None:
         """Everything but the playhead, onto any painter of w × h."""
@@ -290,9 +298,9 @@ class PortraitView(QWidget):
     # --- export ---
 
     def save(self, path: str, size: int = 1600) -> None:
-        """Write the portrait (legend as shown, beside it) to `path`: SVG when it ends in .svg, else an
-        image; `size` pixels high."""
-        width = size + (LEGEND_WIDTH if self.legend else 0)
+        """Write the portrait (legend as shown, over it) to `path`, `size` pixels square: SVG when it ends
+        in .svg, else an image."""
+        width = size
         if path.lower().endswith(".svg"):
             from PySide6.QtSvg import QSvgGenerator
 

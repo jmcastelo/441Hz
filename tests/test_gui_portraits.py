@@ -92,7 +92,11 @@ def test_portrait(project, monkeypatch, tmp_path):
     png, svg = tmp_path / "p.png", tmp_path / "p.svg"
     view.save(str(png), size=600)
     img = QImage(str(png))
-    assert img.height() == 600 and img.width() > 600                 # the legend beside the portrait
+    assert img.height() == img.width() == 600                         # the legend over the portrait
+    framed = view._frame(view.width(), view.height())
+    panel.legend.setChecked(False)
+    assert view._frame(view.width(), view.height()) == framed         # the portrait keeps its size
+    panel.legend.setChecked(True)
     assert len({img.pixel(x, y) for x in range(0, 600, 7) for y in range(0, 600, 7)}) > 20
     panel.legend.setChecked(False)
     assert not view.legend

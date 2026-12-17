@@ -27,13 +27,14 @@ Every portrait of a space is on the same scale, so a quiet song looks quiet next
 - **Ribbon**: *Hairy* (the default) draws every beat as it is, so a leaping melody or a flickering
   loudness draws spikes; *Smooth* follows the register's median over 8 beats and the loudness's mean
   over 4, so the ribbon traces the sections.
-- **Legend** shows the colour wheel of the twelve keys and each channel with its scale. Turn it off
-  for a clean picture.
+- **Legend** shows the colour wheel of the twelve keys and each channel with its scale, in a
+  translucent frame over the portrait's top left corner (the portrait keeps its size and shows
+  through). Turn it off for a clean picture.
 - Hover a beat to read its time, loudness, brightness, register, key and part. **Click** a beat to
   play it alone; **double-click** to play on from there, as in the 3D view.
 - A thin **hand** marks the playhead while the song plays.
-- **Save image…** writes the portrait (with the legend if shown) as a PNG image or, ending the
-  name in *.svg*, as an SVG drawing.
+- **Save image…** writes the portrait, square (with the legend over it if shown), as a PNG image
+  or, ending the name in *.svg*, as an SVG drawing.
 
 ## Herbarium
 
