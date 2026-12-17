@@ -61,8 +61,8 @@ WINDOW_FADE = 0.8  # opacity in a window falls as (1 - distance / half-width) **
 class _Trajectory:
     """A drawn trajectory: its line and end dots, full positions, colours, times and current look."""
 
-    def __init__(self, line, ends, x: np.ndarray, rgba: np.ndarray, times: np.ndarray, duration: float):
-        self.line, self.ends, self.x, self.rgba, self.times, self.duration = line, ends, x, rgba, times, duration
+    def __init__(self, line, x: np.ndarray, rgba: np.ndarray, times: np.ndarray, duration: float):
+        self.line, self.x, self.rgba, self.times, self.duration = line, x, rgba, times, duration
         self.key: tuple | None = None   # what it was last styled with
 
 
@@ -175,7 +175,7 @@ class SpaceView(QWidget):
             self.lines.addItem(label, key)
         self.lines.setToolTip("How song trajectories are drawn. Around playhead: only a stretch of the playing "
                               "song around the playhead. Faint: whole paths, thin and see-through, the playing "
-                              "song a little stronger. Full: solid. Off: no lines (Path ends still shows their dots). Hover a line "
+                              "song a little stronger. Full: solid. Off: no lines. Hover a line "
                               "to bring it forward.")
         self.lines.setCurrentIndex(max(self.lines.findData(settings.value("lines", "window")), 0))
         self.lines.currentIndexChanged.connect(self._on_lines_changed)
@@ -230,12 +230,8 @@ class SpaceView(QWidget):
                                    "(diamonds). Ctrl+click a beat (or near one) to start a walk there; "
                                    "Ctrl+Shift+click to add a waypoint for journeys")
         self.walk_check.toggled.connect(self._on_walk_check)
-        self.ends_check = QCheckBox("Path ends", checked=settings.value("ends", False) in (True, "true"))
-        self.ends_check.setToolTip("A dot where each shown song's path starts (in its colour) and a white one "
-                                   "where it ends")
-        self.ends_check.toggled.connect(self._on_ends_check)
         for w in (self.cloud_check, self.cloud_size, self.cloud_from, self.hide_silence, self.similar_check,
-                  self.passages_check, self.follow, self.walk_check, self.ends_check):
+                  self.passages_check, self.follow, self.walk_check):
             row2.addWidget(w)
         # Legend and render time: a status line under the canvas.
         self.legend = QLabel()
@@ -674,6 +670,10 @@ class SpaceView(QWidget):
                                         self.color_mode.currentText(), fmt)
                 self.colorbar.setVisible(True)
                 self.legend.setText("grey = silence; values outside the scale take its end colours")
+            elif mode == "time":
+                self.colorbar.set_scale("viridis", 0.0, 1.0, "Time in song", lambda v: f"{v:.0%}")
+                self.colorbar.setVisible(True)
+                self.legend.setText("each song's path from its start to its end")
             elif mode == "state":
                 self.legend.setText(f"{emb.n_states} states ({emb.settings.get('state_model', '?')}); "
                                     "grey = silence")
@@ -701,8 +701,7 @@ class SpaceView(QWidget):
             if tid is None:
                 return None
             sl = emb.rows(tid)
-            local = obj.end_rows[min(int(vi), 1)] if hasattr(obj, "end_rows") else int(vi)
-            row = min(sl.start + local, sl.stop - 1)
+            row = min(sl.start + int(vi), sl.stop - 1)
         return tid, float(emb.times[row]), row
 
     def _describe_row(self, row: int) -> str:
@@ -1044,21 +1043,15 @@ class SpaceView(QWidget):
                 continue
             base = self.state.color(tid)
             rows = emb.rows(tid)
-            if mode == "time":
-                colors = self._viridis.map(np.linspace(0, 1, len(x)), mode="float").astype(np.float32)
+            times = emb.times[rows]
+            duration = float(times[-1] + emb.durations[rows.stop - 1])
+            if mode == "time":                     # the share of the song's time at each beat's start
+                share = np.clip(times / duration, 0.0, 1.0) if duration > 0 else np.linspace(0, 1, len(x))
+                colors = self._viridis.map(share, mode="float").astype(np.float32)
             else:
                 colors = self._segment_colors(rows)
                 if colors is None:
                     colors = np.tile(np.float32(_rgba(base)), (len(x), 1))
-            finite = np.flatnonzero(np.isfinite(x[:, 0]))
-            ends = gfx.Points(gfx.Geometry(positions=x[finite[[0, -1]]] if len(finite) else x[[0, -1]],
-                                           colors=np.array([_rgba(base), (1, 1, 1, 0.9)], np.float32)),
-                              gfx.PointsMarkerMaterial(size=11 if style == "full" else 8, color_mode="vertex",
-                                                       marker="circle", edge_width=1, edge_color="#000", aa=True,
-                                                       pick_write=style == "off"))
-            ends.track_id = tid
-            ends.visible = self.ends_check.isChecked()
-            ends.end_rows = (int(finite[0]), int(finite[-1])) if len(finite) else (0, len(x) - 1)
             line = None
             if style != "off":
                 line = gfx.Line(gfx.Geometry(positions=x.copy(), colors=colors.copy()),
@@ -1066,10 +1059,7 @@ class SpaceView(QWidget):
                                                  depth_write=False, aa=True, pick_write=True))
                 line.track_id = tid
                 self.tracks.add(line)
-            self.tracks.add(ends)
-            times = emb.times[rows]
-            duration = float(times[-1] + emb.durations[rows.stop - 1])
-            self._track_objs[tid] = _Trajectory(line, ends, x, colors, times, duration)
+            self._track_objs[tid] = _Trajectory(line, x, colors, times, duration)
         self._style_tracks()
         self._update_head(self.state.position)
 
@@ -1243,12 +1233,6 @@ class SpaceView(QWidget):
     def _on_passages_check(self, on: bool) -> None:
         self._settings().setValue("passages", on)
         self._update_markers()
-
-    def _on_ends_check(self, on: bool) -> None:
-        self._settings().setValue("ends", on)
-        for traj in self._track_objs.values():
-            traj.ends.visible = on
-        self._redraw()
 
     def _on_walk_check(self, on: bool) -> None:
         self._settings().setValue("walk", on)

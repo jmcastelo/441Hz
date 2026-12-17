@@ -77,7 +77,9 @@ defined now (a space you fitted under a standard name with measures of your own 
 ## Colour
 
 - **Track**: one colour per song (the same in every panel).
-- **Time in song**: dark at the start, bright at the end (paths only; the cloud stays plain).
+- **Time in song**: how far into its song each moment is, from dark at the start (0 %) to bright at
+  the end (100 %) of the song's time; the colour bar under the view reads it (paths only; the cloud
+  stays plain). It also shows where each path starts and ends.
 - **Sound state**: the state of each segment (same colours as in the Song and States panels).
 - **State confidence (GMM)**: how clearly a segment belongs to its state (Gaussian mixture and hidden
   Markov states only).
@@ -85,7 +87,7 @@ defined now (a space you fitted under a standard name with measures of your own 
 - **Loudness (dB), Brightness (Hz), …**: the value of one measure.
 
 In every mode but *Track* and *Time in song*, silent segments are grey. The line under the view
-explains the colours: a colour bar for values (measures, speed, confidence), the number of states
+explains the colours: a colour bar for values (measures, speed, confidence, time in song), the number of states
 for *Sound state*; it also shows how long the view takes to draw.
 
 ## Paths, cloud and highlights
@@ -111,12 +113,10 @@ for *Sound state*; it also shows how long the view takes to draw.
     songs are at the same moment. With no song playing, whole paths are drawn faint;
   - **Faint**: whole paths, thin and see-through, the playing song's path a little stronger;
   - **Full**: solid, the other songs' paths lighter than the playing one's;
-  - **Off**: no paths; with **Path ends** on, their start and end dots (hover or click them as a path).
+  - **Off**: no paths.
 
   Hover a path to bring it forward. Each view keeps its own choice.
 - The playing song's path is drawn even when the song is not checked.
-- **Path ends** marks where each path starts (a dot in its song colour) and ends (a white dot); off
-  by default.
 - The playing moment is a white dot.
 - Diamonds mark the passages found by [Similar passages](across-songs.md#similar-passages): white for the
   source, song colours for the matches.

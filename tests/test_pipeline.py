@@ -3478,17 +3478,23 @@ def test_new_walk_button_and_passage_markers_switch(project, monkeypatch):
     view.passages_check.setChecked(True)
     assert view.markers.visible
 
-    w.state.set_shown(list(project.tracks())[:2])                # path end dots: off by default
+    w.state.set_shown(list(project.tracks())[:2])                # Time in song: a 0–100 % colour bar
+    view.color_mode.setCurrentIndex(view.color_mode.findData("track"))
     app.processEvents()
+    assert not view.colorbar.isVisibleTo(view) and not hasattr(view, "ends_check")
+    view.color_mode.setCurrentIndex(view.color_mode.findData("time"))
+    app.processEvents()
+    bar = view.colorbar
+    assert bar.isVisibleTo(view) and (bar._lo, bar._hi) == (0.0, 1.0) and bar._fmt(0.5) == "50%"
     trajs = list(view._track_objs.values())
-    assert trajs and not view.ends_check.isChecked() and not any(tr.ends.visible for tr in trajs)
-    view.ends_check.setChecked(True)
-    assert all(tr.ends.visible for tr in trajs)
-    view.lines.setCurrentIndex(view.lines.findData("off"))       # independent of the lines
+    assert trajs
+    for tr in trajs:                                             # coloured by the share of the song's time
+        share = tr.times / tr.duration
+        expect = view._viridis.map(share, mode="float").astype(np.float32)
+        assert np.allclose(tr.rgba, expect, atol=1e-5) and tr.rgba[0, 1] < tr.rgba[-1, 1]
+    view.color_mode.setCurrentIndex(view.color_mode.findData("state"))
     app.processEvents()
-    assert view.ends_check.isEnabled() and all(tr.ends.visible for tr in view._track_objs.values())
-    view.ends_check.setChecked(False)
-    assert not any(tr.ends.visible for tr in view._track_objs.values())
+    assert not view.colorbar.isVisibleTo(view)
     assert not errors, errors
     w.close()
 
