@@ -1,8 +1,8 @@
 """The Portraits panel: the focused song as a portrait, or the songs of the space as a herbarium.
 
 A portrait (`analysis.portrait`) draws a song round a circle, seven measures in their own visual
-channels; the herbarium lays out the portraits of every song of the current space as a grid, in an
-order (artist and album, year, a measure, a song statistic), so songs, albums and artists compare at
+channels; the herbarium lays out the portraits of the songs of the current space (all, the checked
+ones, an artist or an album) as a grid, in an order (artist and album, year, a measure, a song statistic), so songs, albums and artists compare at
 a glance. Every portrait of a space is drawn on the same scale (the space's 5th and 95th
 percentiles), so a quiet song looks quiet next to a loud one.
 
@@ -27,6 +27,7 @@ from .flow_layout import FlowLayout, pair
 from .persist import remember
 from .picker import PickerCombo
 from .portrait_view import HerbariumView, PortraitView
+from .space_pool import SpacePool
 from .state import AppState
 
 VIEWS = {"portrait": "Portrait", "herbarium": "Herbarium"}
@@ -93,15 +94,21 @@ class PortraitsPanel(QWidget):
         self.size_box.setSuffix(" px")
         self.size_box.setToolTip("The herbarium's portraits' size")
         remember(self.size_box, "portraits/size")
+        # The herbarium's songs: all of the space, the checked ones, an artist or an album (the chooser of
+        # Statistics and Walks; its space stays the toolbar's, so the portraits keep one scale).
+        self.songs = SpacePool(state, "portraits", "the herbarium", self)
+        self.songs.pool.setToolTip("The songs in the herbarium: all songs of the space, the checked ones, an "
+                                   "artist or an album (type to search)")
 
         controls = QWidget()
         row = FlowLayout(controls)
         row.setContentsMargins(4, 4, 4, 2)
         row.addWidget(pair("View:", self.view_box))
         row.addWidget(pair("Ribbon:", self.ribbon))
+        self.songs_pair = pair("Songs:", self.songs.pool)
         self.order_pair = pair("Order:", self.order)
         self.size_pair = pair("Size:", self.size_box)
-        for w in (self.legend, self.save_button, self.order_pair, self.size_pair):
+        for w in (self.legend, self.save_button, self.songs_pair, self.order_pair, self.size_pair):
             row.addWidget(w)
 
         self.portrait_view = PortraitView()
@@ -122,6 +129,7 @@ class PortraitsPanel(QWidget):
         self.save_button.clicked.connect(self._save)
         self.order.currentIndexChanged.connect(lambda _i: self._refill_herbarium())
         self.size_box.valueChanged.connect(lambda _v: self._refill_herbarium())
+        self.songs.changed.connect(self._refill_herbarium)
         self.portrait_view.beatClicked.connect(
             lambda tid, t, d: self.state.request_excerpts([(tid, t, t + d)]))
         self.portrait_view.beatDoubleClicked.connect(self.state.request_seek)
@@ -169,7 +177,7 @@ class PortraitsPanel(QWidget):
         self.stack.setCurrentWidget(self.herbarium if herbarium else self.portrait_view)
         for w in (self.legend, self.save_button):
             w.setVisible(not herbarium)
-        for w in (self.order_pair, self.size_pair):
+        for w in (self.songs_pair, self.order_pair, self.size_pair):
             w.setVisible(herbarium)
         if herbarium and self._herbarium_dirty:
             self._refill_herbarium()
@@ -291,7 +299,8 @@ class PortraitsPanel(QWidget):
         emb = self.state.embedding
         if emb is None:
             return []
-        ids = [int(t) for t in emb.track_ids]
+        chosen = self.songs.pool_ids()
+        ids = [int(t) for t in emb.track_ids] if chosen is None else [int(t) for t in chosen if int(t) in emb]
         tracks = self.state.project.tracks()
 
         def text(t, *fields):

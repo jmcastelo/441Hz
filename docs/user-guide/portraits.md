@@ -37,10 +37,13 @@ Every portrait of a space is on the same scale, so a quiet song looks quiet next
 
 ## Herbarium
 
-**View: Herbarium** draws every song of the current space as a small portrait, in a grid, so albums
-and artists can be compared at a glance. Thumbnails fill in a few at a time; the window stays
-usable meanwhile.
+**View: Herbarium** draws songs of the current space as small portraits, in a grid, so albums and
+artists can be compared at a glance. Thumbnails fill in a few at a time; the window stays usable
+meanwhile.
 
+- **Songs**: *All songs in the space* (the default), the *Checked songs* (following the Songs list
+  as you check and uncheck), one **artist** or one **album** (type to search; artists and albums are
+  grouped, albums under their artist), as in Statistics and Walks.
 - **Order**: *Artist and album* (the default), *Year*, *Title*, *Duration*, the median of a portrait
   measure (*Loudness*, *Brightness*, *Register*, *Key clarity*), or any song statistic (type to
   search the grouped list).

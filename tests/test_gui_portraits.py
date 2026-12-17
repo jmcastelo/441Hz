@@ -109,7 +109,8 @@ def test_portrait(project, monkeypatch, tmp_path):
 
 def test_herbarium(project, monkeypatch):
     """The herbarium: every song of the space drawn, in the chosen order; a click focuses a song, a
-    double-click plays it; the focused and playing songs marked."""
+    double-click plays it; the focused and playing songs marked; the checked songs, an artist or an
+    album instead of all."""
     import traceback
 
     from PySide6.QtCore import QPoint, Qt
@@ -148,6 +149,29 @@ def test_herbarium(project, monkeypatch):
     assert seeks[-1] == (second, 0.0)
     w.state.set_current_track(grid.songs[0][0], 0.0)
     assert grid.playing == grid.songs[0][0]
+    # The songs: the checked ones, an artist, an album; then all again.
+    pool = panel.songs.pool
+    w.state.set_shown([int(t) for t in emb.track_ids[:2]])
+    pool.setCurrentIndex(pool.findData("checked"))
+    assert sorted(t for t, _ in grid.songs) == sorted(int(t) for t in emb.track_ids[:2])
+    w.state.set_shown([int(emb.track_ids[2])])                  # checked songs followed as they change
+    assert [t for t, _ in grid.songs] == [int(emb.track_ids[2])]
+    # The test songs have no tags: give them two artists, one with two albums.
+    import dataclasses
+
+    real = w.state.project.tracks()
+    ids = [int(t) for t in emb.track_ids]
+    tags = {t: ("Ann", "First") if k < 2 else ("Ann", "Second") if k < 3 else ("Bob", "Third")
+            for k, t in enumerate(ids)}
+    tagged = {t: dataclasses.replace(tr, artist=tags[t][0], album=tags[t][1]) if t in tags else tr
+              for t, tr in real.items()}
+    monkeypatch.setattr(w.state.project, "tracks", lambda: tagged)
+    panel.songs.refill()
+    for key, want in (("artist:Ann", ids[:3]), ("album:Ann\x1fFirst", ids[:2]), ("album:Bob\x1fThird", ids[3:])):
+        pool.setCurrentIndex(pool.findData(key))
+        assert pool.currentData() == key and sorted(t for t, _ in grid.songs) == sorted(want), key
+    pool.setCurrentIndex(pool.findData("all"))
+    assert len(grid.songs) == len(emb.track_ids)
     # A larger size: drawn again at that size.
     panel.size_box.setValue(160)
     _settle(app, grid.done)

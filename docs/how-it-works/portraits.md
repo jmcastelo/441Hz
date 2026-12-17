@@ -121,7 +121,8 @@ are too small for them, draws none.
 
 ## Herbarium
 
-The herbarium draws the portraits of every song of the current space in an order: artist and album
+The herbarium draws the portraits of the songs of the current space, all of them, the checked ones,
+an artist's or an album's (the song pool of Statistics and Walks), in an order: artist and album
 (then track number), title, year, duration, the median of a portrait measure over the song's audible
 beats (loudness, brightness, register, key clarity), or any [song statistic](song-statistics.md).
 Songs without a value come last. Thumbnails are drawn a few at a time (24 a tick, those on screen
