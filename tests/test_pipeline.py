@@ -2563,6 +2563,111 @@ def test_song_forms(project):
     assert song_sections(again, track_ids=[tid]).track_ids.tolist() == [tid] * int((s.track_ids == tid).sum())
 
 
+def test_recurrence(project, monkeypatch):
+    """Recurrence plots and their quantification: loops, held sounds, a random walk and noise read as
+    they should; the vectorised line lengths equal a plain loop's; the repeat period and the longest
+    return; the windowed measures; songs too short, long ones measured whole; a song and a walk."""
+    import hz441.analysis.recurrence as recurrence_module
+    from hz441.analysis.recurrence import (MIN_BEATS, THEILER, distances, longest_return, measure, recurrence,
+                                           repeat_period, rows_rqa, rqa, song_rqa, windowed)
+
+    def plain(r, lmin=4):                             # RQA with plain loops, for comparison
+        n = len(r)
+        on, vert, lines = np.zeros((n, n), bool), np.zeros((n, n), bool), []
+        for k in range(1, n):
+            run = 0
+            for i in range(n - k + 1):
+                if i < n - k and r[i, i + k]:
+                    run += 1
+                    continue
+                if run >= lmin:
+                    lines.append(run)
+                    on[np.arange(i - run, i), np.arange(i - run, i) + k] = True
+                run = 0
+        for j in range(n):
+            run = 0
+            for i in range(n + 1):
+                if i < n and r[i, j]:
+                    run += 1
+                    continue
+                if run >= lmin:
+                    vert[i - run:i, j] = True
+                run = 0
+        up = r.sum() / 2
+        return [((on & ~(vert | vert.T)).sum()) / up, vert.sum() / r.sum(), np.mean(lines) if lines else 0.0,
+                on.sum() / up]
+
+    rng = np.random.default_rng(0)
+    for seed in range(4):
+        x = rng.normal(size=(80, 3)) if seed % 2 else np.cumsum(rng.normal(size=(80, 3)), axis=0)
+        r, _ = recurrence(x, rate=0.15)
+        m = rqa(r)
+        assert np.allclose([m.rep, m.lam, m.length, m.det], plain(r))
+
+    # A loop: repeats, no stays. Held sounds (at a fixed threshold): stays and DET, but no repeats. A random
+    # walk: stays (a slow drift), no repeats. Noise: nothing.
+    loop = np.tile(rng.normal(size=(16, 4)), (20, 1)) + 0.05 * rng.normal(size=(320, 4))
+    r, eps = recurrence(loop)
+    n = len(r)
+    assert r.dtype == bool and np.array_equal(r, r.T) and eps > 0
+    assert abs(r.sum() / (n * n - n - 2 * sum(n - k for k in range(1, THEILER))) - 0.05) < 0.005
+    assert not any(np.diagonal(r, k).any() for k in range(THEILER))          # the Theiler band is empty
+    m = rqa(r)
+    assert m.rep > 0.7 and m.det > 0.7 and m.lam < 0.05 and m.length > 4
+    held = np.repeat(rng.normal(size=(5, 4)) * 3, 64, axis=0) + 0.05 * rng.normal(size=(320, 4))
+    fixed = distances(held) <= 1.0
+    for k in range(THEILER):
+        fixed[np.arange(n - k), np.arange(k, n)] = fixed[np.arange(k, n), np.arange(n - k)] = False
+    m = rqa(fixed)
+    assert m.lam > 0.9 and m.det > 0.9 and m.rep < 0.01
+    walk = measure(np.cumsum(rng.normal(size=(320, 4)), axis=0)).measures
+    assert walk.lam > 0.5 and walk.rep < 0.1
+    noise = measure(rng.normal(size=(320, 4))).measures
+    assert max(noise.rep, noise.lam, noise.det) < 0.05
+    assert rqa(np.zeros((70, 70), bool)).rep == 0                         # no recurrences: no measures
+
+    # The repeat period: a drifting loop of 8 or 16 beats (its near copies nearest, as in music); the longest
+    # return is counted up to its lag, so a vamp's line overlapping its own copy is not one long return.
+    for p in (8, 16):
+        for seed in range(5):
+            g = np.random.default_rng(seed)
+            x = (np.tile(g.normal(size=(p, 4)), (320 // p + 1, 1))[:320] + 0.05 * g.normal(size=(320, 4))
+                 + np.cumsum(0.05 * g.normal(size=(320, 4)), axis=0))
+            rec = measure(x)
+            assert rec.period == p
+            ret = rec.longest
+            assert ret is not None and 0 < ret.beats <= ret.lag and ret.first < ret.second < 320
+            assert longest_return(recurrence(x)[0]) == ret
+    assert repeat_period(np.zeros((30, 30), bool)) is None and longest_return(np.zeros((70, 70), bool)) is None
+
+    # Windowed REP and LAM: one value a beat, in 0–1; the loop's windows repeat throughout.
+    rep, lam = windowed(r)
+    assert rep.shape == lam.shape == (n,) and 0 <= rep.min() and rep.max() <= 1 and 0 <= lam.min() <= lam.max() <= 1
+    assert rep.min() > 0.3
+    assert np.isnan(windowed(r[:40, :40])[0]).all()
+
+    # Too short a song is not measured; a long one is, whole.
+    assert measure(loop[:MIN_BEATS - 1]) is None and measure(loop[:MIN_BEATS]) is not None
+    long = measure(np.tile(rng.normal(size=(32, 6)), (94, 1))[:3000] + 0.1 * rng.normal(size=(3000, 6)))
+    assert long.matrix.shape == (3000, 3000) and long.period == 32
+
+    # A song of the library, over its audible beats; a walk's rows in play order, silent ones left out.
+    emb = project.load_embedding("all")
+    tid = max(emb.track_ids, key=lambda t: emb.rows(int(t)).stop - emb.rows(int(t)).start)
+    sl = emb.rows(int(tid))
+    audible = np.arange(sl.start, sl.stop)[~emb.silent[sl]]
+    assert len(audible) < MIN_BEATS and song_rqa(emb, int(tid)) is None          # the test songs are short
+    monkeypatch.setattr(recurrence_module, "MIN_BEATS", 16)
+    rec = song_rqa(emb, int(tid))
+    assert np.array_equal(rec.rows, audible) and rec.matrix.shape == (len(audible),) * 2
+    assert 0 <= rec.measures.rep <= rec.measures.det <= 1 and 0 <= rec.measures.lam <= 1
+    monkeypatch.undo()
+    rows = np.concatenate([np.arange(sl.start, sl.stop)] * 3)
+    walked = rows_rqa(emb, rows)
+    assert walked is not None and len(walked.rows) == 3 * len(audible)
+    assert walked.measures.det > 0.5                  # played three times: its returns are copies
+
+
 def test_song_walk(project, monkeypatch):
     """Song walks: forms typed, named and from a structure; parts walked the first time and replayed
     after (cut within the part before, landing near the part's start); flexible slots; a poor return
