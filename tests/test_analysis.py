@@ -821,6 +821,86 @@ def test_song_portraits(project):
     assert P.merge_chords([]) == []
 
 
+def test_chords():
+    """Chords found as the options say: M29's rule reproduced; held passages found by dropping only
+    stays; one-beat gaps bridged; each repeat joined to the next; shuffled beats give none; the options
+    kept in range."""
+    from types import SimpleNamespace
+
+    from hz441.analysis import chords as C
+    from hz441.analysis import portrait as P
+    from hz441.analysis import recurrence as R
+
+    rng = np.random.default_rng(0)
+
+    def plot(x, eps=0.2):                                   # recurrence at a fixed threshold, the band empty
+        d = R.distances(x)
+        n = len(d)
+        far = np.abs(np.subtract.outer(np.arange(n), np.arange(n))) >= R.THEILER
+        return (d <= eps) & far
+
+    # M29's rule: a loop of 16 beats, 8 copies, as `portrait.repeat_chords` finds it.
+    x = (np.tile(rng.standard_normal((16, 4)), (8, 1)) + 0.01 * rng.standard_normal((128, 4))).astype(np.float32)
+    stub = SimpleNamespace(coords=x, silent=np.zeros(128, bool), rows=lambda _t: slice(0, 128))
+    old = P.repeat_chords(stub, 0)
+    r, _ = R.recurrence(x)
+    assert old and C.repeats(r, C.LEGACY, split=False)[:P.MAX_CHORDS] == old
+    d = R.distances(x)
+    kept = d.copy()
+    assert (R.threshold(d)[0] == r).all() and np.array_equal(d, kept)       # the distances untouched
+
+    # Held passages: each copy holds one sound for 10 beats, then 6 others. Dropping blocks loses the
+    # loop; dropping only stays (a sound held on) keeps it, each copy joined to the next.
+    held = rng.standard_normal(4)
+    copy = np.vstack([np.tile(held, (10, 1)), rng.standard_normal((6, 4))])
+    x = np.tile(copy, (8, 1)) + 0.005 * rng.standard_normal((128, 4))
+    r = plot(x)
+    st = C.stays(r)
+    assert st[0, 5] and st[5, 0] and not st[0, 16] and not st[0, 20]       # within a copy's held sound only
+    opts = C.ChordOptions(gap=0)
+    by_blocks = C.repeats(r, dataclasses.replace(opts, held="blocks"))
+    by_stays = C.repeats(r, opts)
+    assert not [c for c in by_blocks if c.second - c.first == 16]
+    chain = {(c.first, c.second) for c in by_stays if c.second - c.first == 16 and c.beats == 16}
+    assert {(16 * m, 16 * (m + 1)) for m in range(7)} <= chain
+    assert C.repeats(r, dataclasses.replace(opts, held="keep"))                         # stays too: short lags inside a copy
+    assert any(c.second - c.first < 10 for c in C.repeats(r, dataclasses.replace(opts, held="keep", shortest=4)))
+
+    # One beat changed in every copy (at a different place): bridged with gap 1, broken without.
+    pattern = rng.standard_normal((16, 4))
+    x = np.tile(pattern, (8, 1)) + 0.005 * rng.standard_normal((128, 4))
+    for m in range(8):
+        x[16 * m + (3 * m) % 16] = rng.standard_normal(4) * 3
+    r = plot(x)
+    lag16 = lambda cs: max((c.beats for c in cs if c.second - c.first == 16), default=0)   # noqa: E731
+    assert lag16(C.repeats(r, C.ChordOptions(gap=0))) < 16 <= lag16(C.repeats(r, C.ChordOptions(gap=1)))
+    s = np.array([[1], [0], [1], [0], [0], [1], [0]], bool)
+    assert C.bridge(s, 1)[:, 0].tolist() == [1, 1, 1, 0, 0, 1, 0]
+    assert C.bridge(s, 2)[:, 0].tolist() == [1, 1, 1, 1, 1, 1, 0]
+
+    # Each repeat to the next: only one lag (here the period, 16) apart.
+    nxt = C.repeats(r, C.ChordOptions(show="next"), period=16)
+    assert nxt and all(abs(c.second - c.first - 16) <= 1 for c in nxt)
+    assert C.repeats(r, C.ChordOptions(show="next")) == []                  # no period, no lag
+    assert all(c.second - c.first == 32 for c in C.repeats(r, C.ChordOptions(show="next", lag=32, tolerance=0)))
+
+    # Found in a song: merged, capped, its coverage; nothing for shuffled beats at the defaults.
+    sd = C.SongDistances(rows=np.arange(128), start=0, beats=128, d=R.distances(x))
+    found = C.find(sd, C.ChordOptions(rate=0.10))
+    assert found.bands and found.repeats >= len(found.bands) and 0 < found.coverage <= 1
+    assert len(C.find(sd, C.ChordOptions(rate=0.10, most=5)).bands) <= 5
+    assert C.find(sd, C.ChordOptions(show="off")).bands == [] and C.find(None, C.ChordOptions()).bands == []
+    noise = rng.standard_normal((400, 6)).astype(np.float32)
+    shuffled = C.SongDistances(rows=np.arange(400), start=0, beats=400, d=R.distances(noise))
+    assert C.find(shuffled, C.ChordOptions()).coverage < 0.05
+
+    # Options: in range, the changed ones named.
+    v = C.ChordOptions(show="bad", rate=0.9, gap=9, lag=2, most=1, opacity=0.0).valid()
+    assert (v.show, v.rate, v.gap, v.lag, v.most, v.opacity) == ("all", 0.20, 4, 4, 5, 0.2)
+    assert C.ChordOptions(gap=2, lighten=0.0).changed() == {"gap": 2, "lighten": 0.0}
+    assert C.ChordOptions(lighten=0.0).detection() == C.ChordOptions()
+
+
 def test_rhythm_wheels(project):
     """Rhythm wheels: the hit at a beat's last place moved to the next beat's first; a groove that comes
     round every 3 beats folds on 3, its strongest beat at twelve o'clock, and `turn` moves it; louder

@@ -93,7 +93,15 @@ def distances(x: np.ndarray) -> np.ndarray:
 def recurrence(x: np.ndarray, rate: float = RATE, theiler: int = THEILER) -> tuple[np.ndarray, float]:
     """The recurrence plot of the trajectory `x` (n, k) at recurrence rate `rate`, and its threshold:
     (R, ε), R[i, j] when ‖x_i − x_j‖ ≤ ε and |i − j| ≥ `theiler`."""
-    d = distances(x)
+    return threshold(distances(x), rate, theiler, copy=False)
+
+
+def threshold(d: np.ndarray, rate: float = RATE, theiler: int = THEILER,
+              copy: bool = True) -> tuple[np.ndarray, float]:
+    """The recurrence plot from the distances `d` (n, n) at recurrence rate `rate`, and its threshold
+    ε; `d` is left as it was unless `copy` is false (the Theiler band is overwritten with ∞)."""
+    if copy:
+        d = d.copy()
     n = len(d)
     flat = d.reshape(-1)
     for k in range(-(theiler - 1), theiler):               # the Theiler band: never recurrent
