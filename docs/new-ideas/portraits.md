@@ -248,4 +248,4 @@ already stores, at the same cost; they are built as [M30](../gui-plan/m30.md).
 
 ---
 
-← [13. Instruments and voice](instruments.md) · [Contents](index.md) · [15. References](references.md) →
+← [13. Instruments and voice](instruments.md) · [Contents](index.md) · [15. Repeats and shared passages: the chord options elsewhere](repeats-elsewhere.md) →

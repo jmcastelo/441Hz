@@ -1,6 +1,6 @@
-[New ideas](index.md) › 15. References
+[New ideas](index.md) › 16. References
 
-# 15. References
+# 16. References
 
 ## Music Information Retrieval & Signal Processing
 1. McFee, B., Raffel, C., Liang, D., Ellis, D. P., McVicar, M., Battenberg, E., & Nieto, O. (2015). *librosa: Audio and music signal analysis in Python*. In Proceedings of the 14th Python in Science Conference (SciPy 2015), pp. 18-25.
@@ -86,6 +86,9 @@
 69. Toussaint, G. T. (2013). *The Geometry of Musical Rhythm: What Makes a "Good" Rhythm Good?* CRC Press (rhythms as necklaces on a circle).
 70. London, J. (2012). *Hearing in Time: Psychological Aspects of Musical Meter*, 2nd edition. Oxford University Press (metre as a cycle, drawn as a circle).
 
+## Repeats and shared passages (§15)
+71. Müller, M., & Kurth, F. (2006). *Enhancing similarity matrices for music audio analysis*. Proceedings of IEEE ICASSP 2006, vol. 5, pp. 437–440 (smoothing along several tempo directions).
+
 ---
 
-← [14. Seeing a song: portraits and other pictures](portraits.md) · [Contents](index.md)
+← [15. Repeats and shared passages: the chord options elsewhere](repeats-elsewhere.md) · [Contents](index.md)

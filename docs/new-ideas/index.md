@@ -21,7 +21,7 @@ Feature vectors across the library are standardized ($`\mu=0, \sigma=1`$) and bl
 
 ## Status and Priorities
 
-Each proposal below was checked against the code as of 2026-12-14, and the table kept up to date as milestones were built (M17–M26; §11 was spiked after M26 and parked; §12 was spiked after M27 and partly built as M28; §13 is an idea, not yet spiked; §14 was spiked after M28 and its pictures built as M29 and M30, with two more built as M31). Each section ends with an **Assessment** note, and the ideas that were tried with a **Spike** on the user's library; in short:
+Each proposal below was checked against the code as of 2026-12-14, and the table kept up to date as milestones were built (M17–M26; §11 was spiked after M26 and parked; §12 was spiked after M27 and partly built as M28; §13 is an idea, not yet spiked; §14 was spiked after M28 and its pictures built as M29 and M30, with two more built as M31; §15 is an idea after M32, not yet spiked, resting in part on §12's spike of cross-recurrence). Each section ends with an **Assessment** note, and the ideas that were tried with a **Spike** on the user's library; in short:
 
 | § | Proposal | Verdict | Why |
 |---|---|---|---|
@@ -50,6 +50,7 @@ Each proposal below was checked against the code as of 2026-12-14, and the table
 | 12 | Songs as dynamical systems (recurrence plots, RQA, return maps, entropy, DFA) | **Built in part** (M28; spiked) | Spike: LAM and REP (DET without held blocks; checked on a second library) tell loops from held sounds (what *repetition* lumps together), loudness and brightness are about 1/f, and their short-scale exponent (0.37–2 s) tells artists apart, song walks' copied returns make their repeats longer than in nearly every song; the recurrence rate by lag shows the bar and gives each song a repeat period, and the longest return (not a vamp) a passage to play; every measure works in any space; return maps of beat lengths, permutation entropy and dimension estimates say nothing new or are unreliable |
 | 13 | Instruments and voice (MFCCs and the stored features with a few labels; a pretrained tagger through ONNX Runtime; source separation) | **Idea** (not spiked) | The stored features cannot name instruments in a mix (no labels, beat averages, the envelope of a sum); voice / no voice and solo / ensemble may be within reach with a few labels; a pretrained AudioSet tagger (PANNs) is the only light route to instrument names, cost and reliability unknown; separation needs PyTorch. A two-part spike proposed |
 | 14 | Seeing a song: portraits, a herbarium, arcs, a tapestry, key paths, phase portraits, ridgelines, a pitch helix, rhythm wheels, groove signatures | **Built in part** (M29; spiked); rhythm wheels **built** (M30; spiked); tapestry and key path **built** (M31; spiked) | Spike: seven measures in one radial portrait (register as radius, loudness as thickness, key as hue, clarity as saturation, brightness as lightness, parts on the rim, repeats of 8 beats or more as chords), scaled to the library so the portraits compare; 5–21 ms a portrait, 2.3 s for 535 thumbnails. Rhythm: each beat's stored groove folded on groups of 4 (or 3) beats, one ring a group; half the songs draw clear spokes (steadiness ≥ 0.5), signatures with 1, 2 or 3 points a beat; 1 s for the library's data; where a group starts is a weak guess. Tapestry: rows of one group restarting at each part (parts do not fall on whole groups), 69 % of rows recur in the song; a palette by sound groups artists in a grid. Any per-beat measure, in sequence at a chosen row length, as small multiples: stripes at a repeat's length, leaning one beat off. Key path: the pitch-class centroid on the circle of fifths over 8 beats, within a step of the key track in 76 % of beats, its focus, spread and length tell artists apart. The other pictures are ideas |
+| 15 | The chord options elsewhere: the Song panel's recurrence plot, shared passages between two songs (cross-recurrence), Similar passages | **Idea** (not spiked; cross-recurrence spiked in §12.3.5) | The recurrence plot is the chords' own matrix: returns outlined and the longest return under the options, one set of options with the portrait (do); between songs the same five steps on a cross-recurrence plot find shared passages, but held sounds, double tempo and a null model between songs need a spike; Similar passages takes length, held windows, a match's extent and a trimmed distance, not the threshold; the structure labels and the library statistics stay fixed |
 
 ## Contents
 
@@ -114,7 +115,15 @@ Each proposal below was checked against the code as of 2026-12-14, and the table
   - [14.3 The Pictures](portraits.md#143-the-pictures)
   - [14.4 Spike](portraits.md#144-spike)
   - [14.5 Assessment](portraits.md#145-assessment)
-- [15. References](references.md)
+- [15. Repeats and shared passages: the chord options elsewhere](repeats-elsewhere.md)
+  - [15.1 The Idea](repeats-elsewhere.md#151-the-idea)
+  - [15.2 The Tools That Find Similar Passages](repeats-elsewhere.md#152-the-tools-that-find-similar-passages)
+  - [15.3 Within a Song: the Recurrence Plot](repeats-elsewhere.md#153-within-a-song-the-recurrence-plot)
+  - [15.4 Between Two Songs: Shared Passages](repeats-elsewhere.md#154-between-two-songs-shared-passages)
+  - [15.5 Anywhere in the Library: Similar Passages](repeats-elsewhere.md#155-anywhere-in-the-library-similar-passages)
+  - [15.6 What Stays Fixed](repeats-elsewhere.md#156-what-stays-fixed)
+  - [15.7 Assessment](repeats-elsewhere.md#157-assessment)
+- [16. References](references.md)
   - [Music Information Retrieval & Signal Processing](references.md#music-information-retrieval--signal-processing)
   - [Structural Segmentation & Discriminant Models](references.md#structural-segmentation--discriminant-models)
   - [Manifold Learning & Dimensionality Reduction Literature](references.md#manifold-learning--dimensionality-reduction-literature)
@@ -122,3 +131,4 @@ Each proposal below was checked against the code as of 2026-12-14, and the table
   - [Dynamical systems (§12)](references.md#dynamical-systems-12)
   - [Instruments and voice (§13)](references.md#instruments-and-voice-13)
   - [Seeing a song (§14)](references.md#seeing-a-song-14)
+  - [Repeats and shared passages (§15)](references.md#repeats-and-shared-passages-15)
