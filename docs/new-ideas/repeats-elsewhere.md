@@ -2,7 +2,8 @@
 
 # 15. Repeats and shared passages: the chord options elsewhere
 
-> **Status: an idea** (2026-12-18, after [M32](../gui-plan/m32.md)); not spiked. The part between
+> **Status: the Song panel's part (15.3) spiked and planned as [M33](../gui-plan/m33.md)** (2026-12-18);
+> the rest an idea (2026-12-18, after [M32](../gui-plan/m32.md)), not spiked. The part between
 > two songs rests on the cross-recurrence spike of [§12.3.5](dynamical-systems.md#1235-cross-recurrence-of-two-songs),
 > which found every version of a piece first but did not try the options below.
 
@@ -66,6 +67,14 @@ What must not follow the options is the panel's line of measures: *Repeats* (REP
 *Repeat length* ($`L`$) and the repeat period are also song statistics, compared across songs in the
 Statistics panel and quoted with their library percentiles in How it works. They keep their fixed
 parameters, and the line would say which of its items follow the options.
+
+**Spike** (M33; the development PC's library, every fifth song, 107, read only). Under the chord
+options' defaults the longest return grows from 13 beats at the median song to 32 (longer in 97 % of
+songs; The Black Keys' *Run Right Back* from 13 to 144), and the returns cover 68 % of a song's beats
+against 18 %. In the context space *all context ±8* the old rule finds none, the options' *stays*
+find returns covering 43 %, but only 14 % of them match one of the source space's repeats: a
+context space's returns are sections of similar state mixtures coming back, not passages played
+again ([M33](../gui-plan/m33.md) leaves the Song panel's choice there open).
 
 The cost is small: the distances are computed when the song is focused, and finding the returns
 took 8 ms for the median song and 98 ms for the longest (1 524 beats) on one core of the reference
