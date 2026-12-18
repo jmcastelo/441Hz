@@ -84,8 +84,10 @@ measure. Rows that repeat stack into a motif, and a new section changes the patt
   times 1, 2, 4 and 8, and the song's repeat period (from its recurrence, a moment after the song is
   chosen).
 - **Measures**: tick one or more in the menu, which stays open while you tick; each is drawn as its
-  own tapestry, side by side at the same layout, so a section that is at once louder, brighter and in
-  another key shows in all of them. The menu has:
+  own tapestry, at the same layout and cell size, so a section that is at once louder, brighter and
+  in another key shows in all of them. Several tapestries are laid out in a grid that follows the
+  view's shape: a row in a wide view, a column in a tall one, rows of two or three in between,
+  whichever gives the largest cells. The menu has:
   - *Categories*: **State** (the sound state, in the colours of the 3D view and the Song panel),
     **State by sound** (states that sound alike get similar colours: quieter than *State* in one song,
     but across the herbarium artists come out in colour families), **Part** (the Form track's

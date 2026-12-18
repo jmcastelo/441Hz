@@ -372,8 +372,8 @@ def test_tapestry_and_key_path_views(project, tmp_path):
     from hz441.analysis import key_path as KP
     from hz441.analysis import tapestry as T
     from hz441.analysis.portrait import scales
-    from hz441.gui.tapestry_view import (KeyPathView, TapestryView, WeaveContext, beat_rect, key_loudness,
-                                         make_weave)
+    from hz441.gui.tapestry_view import (KeyPathView, TapestryView, WeaveContext, beat_rect, grid_shape,
+                                         key_loudness, make_weave, strand_geoms)
 
     app = QApplication.instance() or QApplication([])
     emb = project.load_embedding("all")
@@ -392,7 +392,16 @@ def test_tapestry_and_key_path_views(project, tmp_path):
     view.beatDoubleClicked.connect(lambda t, s: seeks.append((t, s)))
     b = int(np.flatnonzero(weave.audible)[n // 2])
     geoms = view._geoms()
-    assert len(geoms) == 2 and geoms[1].x > geoms[0].x
+    assert len(geoms) == 2 and (geoms[1].x, geoms[1].y) != (geoms[0].x, geoms[0].y)
+    four = make_weave(ctx, tid, T.by_parts(n, np.asarray(emb.parts[emb.rows(tid)]), 4, 0),
+                      ["state", "loudness", "key", "part"])
+    for size, shape in (((2000, 300), (4, 1)), ((300, 2000), (1, 4))):   # the grid follows the area
+        assert grid_shape(four, *size) == shape
+    square = strand_geoms(four, 0, 0, 800, 800)
+    side = max(grid_shape(four, 800, 800))
+    assert side < 4 and len({g.y for g in square}) == -(-4 // min(grid_shape(four, 800, 800)))
+    for a, b2 in zip(square, square[1:]):                      # same cells, not overlapping
+        assert a.cw == b2.cw and (b2.y > a.y or b2.margin >= a.x + a.cw * four.layout.width)
     for g in geoms:                                            # the same beat in either strand
         pos = QPointF(g.x + (b % 16 + 0.5) * g.cw, g.y + (b // 16 + 0.5) * g.ch).toPoint()
         assert view.beat_under(pos.x(), pos.y()) == b

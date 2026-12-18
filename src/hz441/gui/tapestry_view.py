@@ -194,26 +194,57 @@ class Geom:
     cw: float
     ch: float
     margin: float               # the margin's x (by parts), else the grid's x
+    width: float = 0.0          # from the margin's x to the right of the strand's place, for its label
 
 
-def strand_geoms(weave: Weave, x: float, y: float, w: float, h: float, labels: bool = True) -> list[Geom]:
-    """The geometry of each strand side by side in the rectangle (x, y, w, h)."""
+def grid_shape(weave: Weave, w: float, h: float, labels: bool = True) -> tuple[int, int]:
+    """(columns, rows) of the strands in a (w, h) area: the arrangement whose cells come out largest
+    (the smaller of a cell's width and height), ties going to the larger cells' area, then to fewer
+    rows. One strand is one cell; several fill the area as a grid that follows its shape."""
     lay = weave.layout
     k = max(len(weave.strands), 1)
     top = LABEL_H if labels else 0.0
-    pw = (w - GAP * (k - 1)) / k
-    ph = h - top
+    best, shape = None, (k, 1)
+    for cols in range(1, k + 1):
+        rows = -(-k // cols)
+        if (rows - 1) * cols >= k:                             # a whole empty row: not this one
+            continue
+        pw = (w - GAP * (cols - 1)) / cols
+        ph = (h - GAP * (rows - 1)) / rows - top
+        if lay.by_parts:
+            cw = ch = min(pw / (lay.width + 1.5), ph / max(lay.rows, 1))
+        else:
+            cw, ch = pw / max(lay.width, 1), ph / max(lay.rows, 1)
+        score = (min(cw, ch), cw * ch, -rows)
+        if best is None or score > best:
+            best, shape = score, (cols, rows)
+    return shape
+
+
+def strand_geoms(weave: Weave, x: float, y: float, w: float, h: float, labels: bool = True) -> list[Geom]:
+    """The geometry of each strand in the rectangle (x, y, w, h): in a grid (`grid_shape`), in reading
+    order, all at the same cell size, packed at their own size and the block centred across the area
+    from its top."""
+    lay = weave.layout
+    k = max(len(weave.strands), 1)
+    cols, rows = grid_shape(weave, w, h, labels)
+    top = LABEL_H if labels else 0.0
+    pw = (w - GAP * (cols - 1)) / cols
+    ph = (h - GAP * (rows - 1)) / rows - top
+    if lay.by_parts:
+        cw = ch = _whole(max(0.5, min(pw / (lay.width + 1.5), ph / max(lay.rows, 1))))
+        lead, sw = 1.5 * cw, cw * (lay.width + 1.5)            # the margin before the grid
+    else:
+        cw, ch = _whole(pw / max(lay.width, 1)), _whole(ph / max(lay.rows, 1))
+        lead, sw = 0.0, cw * lay.width
+    sh = ch * lay.rows
+    left = x + (w - (cols * sw + GAP * (cols - 1))) / 2
     out = []
     for i in range(k):
-        px = x + i * (pw + GAP)
-        if lay.by_parts:
-            cell = _whole(max(0.5, min(pw / (lay.width + 1.5), ph / max(lay.rows, 1))))
-            gx = _snap(px + 1.5 * cell + (pw - cell * (lay.width + 1.5)) / 2, cell)
-            out.append(Geom(x=gx, y=_snap(y + top, cell), cw=cell, ch=cell, margin=gx - 1.5 * cell))
-        else:
-            cw, ch = _whole(pw / max(lay.width, 1)), _whole(ph / max(lay.rows, 1))
-            gx = _snap(px + (pw - cw * lay.width) / 2, cw)
-            out.append(Geom(x=gx, y=_snap(y + top, ch), cw=cw, ch=ch, margin=gx))
+        px = left + (i % cols) * (sw + GAP)
+        py = y + (i // cols) * (sh + top + GAP) + top
+        gx = _snap(px + lead, cw)
+        out.append(Geom(x=gx, y=_snap(py, ch), cw=cw, ch=ch, margin=gx - lead, width=sw + GAP / 2))
     return out
 
 
@@ -322,17 +353,16 @@ def outline_beat(p: QPainter, rect: QRectF, colour: QColor) -> None:
 
 
 def paint_weave(p: QPainter, weave: Weave, x: float, y: float, w: float, h: float, labels: bool = True) -> list[Geom]:
-    """All strands of `weave` side by side in (x, y, w, h); returns their geometry."""
+    """All strands of `weave` in a grid in (x, y, w, h); returns their geometry."""
     geoms = strand_geoms(weave, x, y, w, h, labels)
     for strand, g in zip(weave.strands, geoms):
         paint_strand(p, weave, strand, g)
         if labels:
             p.setPen(TEXT)
-            pw = (w - GAP * (len(geoms) - 1)) / max(len(geoms), 1)
             left = g.margin if weave.layout.by_parts else g.x
-            p.drawText(QRectF(left, g.y - LABEL_H, pw, LABEL_H - 2),
+            p.drawText(QRectF(left, g.y - LABEL_H, g.width, LABEL_H - 2),
                        Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
-                       p.fontMetrics().elidedText(strand.label, Qt.TextElideMode.ElideRight, int(pw)))
+                       p.fontMetrics().elidedText(strand.label, Qt.TextElideMode.ElideRight, int(g.width)))
     return geoms
 
 
@@ -382,7 +412,7 @@ def weave_legend(weave: Weave) -> list[str]:
 
 
 class TapestryView(PortraitView):
-    """One song's tapestry, its strands side by side; hovering a beat outlines it in every strand, the
+    """One song's tapestry, its strands in a grid that follows the view's shape; hovering a beat outlines it in every strand, the
     playing beat is outlined too; clicks, the legend and export as in the portrait."""
 
     def __init__(self, parent=None):
@@ -771,5 +801,5 @@ class MeasureChooser(QToolButton):
         keys = self.keys()
         first = self.actions_[keys[0]].text() if keys else "–"
         self.setText(first if len(keys) == 1 else f"{first} + {len(keys) - 1}")
-        self.setToolTip("The measures, one tapestry each, side by side: " +
+        self.setToolTip("The measures, one tapestry each, in a grid: " +
                         ", ".join(self.actions_[k].text() for k in keys))

@@ -289,7 +289,11 @@ contrast (median ΔE 40). Within one song the state palette shows more; across t
 palette by sound groups the artists in colour families (Aindulmedir reds, Björk blues, *Carmina
 Burana* ochres), which the state palette's confetti hides.
 
-**Interaction.** The strands are drawn side by side at the same layout, each named with its scale;
+**Interaction.** The strands are drawn at the same layout and cell size, each named with its scale,
+in a grid of $`c`$ columns and $`\lceil k/c \rceil`$ rows for $`k`$ strands: of the column counts
+that leave no row empty, the one whose cells come out largest (the smaller of a cell's width and
+height) in the view, so that the grid follows the view's shape. The grid is packed at the strands'
+own size and centred across the view;
 hovering a beat outlines its cell in every strand, and its tooltip lists its value in each; the
 playing beat is outlined too. Each strand is drawn as an image of one pixel a beat, scaled up without
 smoothing to a whole number of pixels a cell (into SVG files, as rectangles), so that all cells are
