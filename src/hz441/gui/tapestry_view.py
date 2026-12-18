@@ -19,7 +19,7 @@ import math
 from dataclasses import dataclass
 
 import numpy as np
-from PySide6.QtCore import QPointF, QRectF, QSettings, Qt, Signal
+from PySide6.QtCore import QPointF, QRect, QRectF, QSettings, Qt, Signal
 from PySide6.QtGui import QAction, QColor, QFont, QImage, QPaintEngine, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import QMenu, QToolButton, QToolTip
 
@@ -207,12 +207,34 @@ def strand_geoms(weave: Weave, x: float, y: float, w: float, h: float, labels: b
     for i in range(k):
         px = x + i * (pw + GAP)
         if lay.by_parts:
-            cell = max(0.5, min(pw / (lay.width + 1.5), ph / max(lay.rows, 1)))
-            gx = px + 1.5 * cell + (pw - cell * (lay.width + 1.5)) / 2
-            out.append(Geom(x=gx, y=y + top, cw=cell, ch=cell, margin=gx - 1.5 * cell))
+            cell = _whole(max(0.5, min(pw / (lay.width + 1.5), ph / max(lay.rows, 1))))
+            gx = _snap(px + 1.5 * cell + (pw - cell * (lay.width + 1.5)) / 2, cell)
+            out.append(Geom(x=gx, y=_snap(y + top, cell), cw=cell, ch=cell, margin=gx - 1.5 * cell))
         else:
-            out.append(Geom(x=px, y=y + top, cw=pw / max(lay.width, 1), ch=ph / max(lay.rows, 1), margin=px))
+            cw, ch = _whole(pw / max(lay.width, 1)), _whole(ph / max(lay.rows, 1))
+            gx = _snap(px + (pw - cw * lay.width) / 2, cw)
+            out.append(Geom(x=gx, y=_snap(y + top, ch), cw=cw, ch=ch, margin=gx))
     return out
+
+
+def _whole(size: float) -> float:
+    """A cell's size in whole pixels when it is at least one, so that every cell of the unsmoothed
+    image is as wide as the others and its edges fall where an outline is drawn."""
+    return float(math.floor(size)) if size >= 1 else size
+
+
+def _snap(pos: float, size: float) -> float:
+    return float(round(pos)) if size >= 1 else pos
+
+
+def _gaps(lay: T.Layout, g: Geom) -> tuple[int, int]:
+    """By parts, the widths of the dark lines between the groups and above a part's first row, in
+    whole pixels (0: not drawn, the cells too small)."""
+    if not lay.by_parts:
+        return 0, 0
+    lw = max(1, round(0.12 * g.cw)) if lay.group and g.cw >= 5 else 0
+    lh = max(1, round(0.15 * g.ch)) if g.ch >= 4 else 0
+    return lw, lh
 
 
 def _image(weave: Weave, strand: Strand) -> QImage:
@@ -243,11 +265,10 @@ def paint_strand(p: QPainter, weave: Weave, strand: Strand, g: Geom) -> None:
         p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, False)
         p.drawImage(QRectF(g.x, g.y, g.cw * lay.width, g.ch * lay.rows), _image(weave, strand))
     if lay.by_parts:
-        if lay.group and g.cw >= 5:                           # thin lines between the groups
-            p.setPen(QPen(BACKGROUND, max(1.0, 0.12 * g.cw)))
+        lw, lh = _gaps(lay, g)
+        if lw:                                                # thin lines between the groups
             for c in range(lay.group, lay.width, lay.group):
-                xx = g.x + c * g.cw
-                p.drawLine(QPointF(xx, g.y), QPointF(xx, g.y + lay.rows * g.ch))
+                p.fillRect(QRectF(g.x + c * g.cw - lw // 2, g.y, lw, lay.rows * g.ch), BACKGROUND)
         rows = [r for r, _ in lay.margins] + [lay.rows]
         colours = form_rgba(np.array([letter for _, letter in lay.margins]))
         for (r, _letter), r_next, c in zip(lay.margins, rows[1:], colours):
@@ -255,15 +276,49 @@ def paint_strand(p: QPainter, weave: Weave, strand: Strand, g: Geom) -> None:
             gap = min(2.0, 0.25 * g.ch)
             p.fillRect(QRectF(g.margin, top + gap / 2, 0.9 * g.cw, bottom - top - gap),
                        QColor.fromRgbF(*[float(v) for v in c[:3]]))
-            if r and g.ch >= 4:                                # a part's first row: a thin gap above
-                p.setPen(QPen(BACKGROUND, max(1.0, 0.15 * g.ch)))
-                p.drawLine(QPointF(g.x, top), QPointF(g.x + lay.width * g.cw, top))
+            if r and lh:                                       # a part's first row: a thin gap above
+                p.fillRect(QRectF(g.x, top - lh // 2, lay.width * g.cw, lh), BACKGROUND)
     p.restore()
 
 
 def cell_rect(weave: Weave, g: Geom, b: int) -> QRectF:
     lay = weave.layout
     return QRectF(g.x + lay.col[b] * g.cw, g.y + lay.row[b] * g.ch, g.cw, g.ch)
+
+
+def beat_rect(weave: Weave, g: Geom, b: int) -> QRectF:
+    """The part of a beat's cell that shows: its cell less the lines between groups and above parts."""
+    lay = weave.layout
+    r = cell_rect(weave, g, b)
+    lw, lh = _gaps(lay, g)
+    c, row = int(lay.col[b]), int(lay.row[b])
+    if lw and c % lay.group == 0 and c:
+        r.setLeft(r.left() + (lw - lw // 2))
+    if lw and (c + 1) % lay.group == 0 and c + 1 < lay.width:
+        r.setRight(r.right() - lw // 2)
+    if lh:
+        starts = {r0 for r0, _ in lay.margins}
+        if row in starts and row:
+            r.setTop(r.top() + (lh - lh // 2))
+        if row + 1 in starts:
+            r.setBottom(r.bottom() - lh // 2)
+    return r
+
+
+def outline_beat(p: QPainter, rect: QRectF, colour: QColor) -> None:
+    """A crisp one-pixel frame round a beat: on its own edge pixels when it is large enough to keep
+    its colour inside, else on the pixels just around it."""
+    x, y = round(rect.left()), round(rect.top())
+    w, h = max(1, round(rect.right()) - x), max(1, round(rect.bottom()) - y)
+    p.save()
+    p.setRenderHint(QPainter.RenderHint.Antialiasing, False)
+    p.setPen(QPen(colour, 0))
+    p.setBrush(Qt.BrushStyle.NoBrush)
+    if w >= 5 and h >= 5:
+        p.drawRect(QRect(x, y, w - 1, h - 1))
+    else:
+        p.drawRect(QRect(x - 1, y - 1, w + 1, h + 1))
+    p.restore()
 
 
 def paint_weave(p: QPainter, weave: Weave, x: float, y: float, w: float, h: float, labels: bool = True) -> list[Geom]:
@@ -383,11 +438,9 @@ class TapestryView(PortraitView):
             marks.append((self.hover, HOVER))
         if not marks:
             return
-        p.setBrush(Qt.BrushStyle.NoBrush)
         for g in self._geoms():
             for b, colour in marks:
-                p.setPen(QPen(colour, 1.5))
-                p.drawRect(cell_rect(wv, g, b))           # on the cell's edges, no margin
+                outline_beat(p, beat_rect(wv, g, b), colour)
 
     def beat_under(self, x: float, y: float) -> int | None:
         wv = self.weave

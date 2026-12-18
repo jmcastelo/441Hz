@@ -292,7 +292,9 @@ Burana* ochres), which the state palette's confetti hides.
 **Interaction.** The strands are drawn side by side at the same layout, each named with its scale;
 hovering a beat outlines its cell in every strand, and its tooltip lists its value in each; the
 playing beat is outlined too. Each strand is drawn as an image of one pixel a beat, scaled up without
-smoothing (into SVG files, as rectangles).
+smoothing to a whole number of pixels a cell (into SVG files, as rectangles), so that all cells are
+equally wide and an outline falls on the edges of the beat as drawn, inside the lines between groups
+and parts.
 
 **Cost** (one core of the reference processor, Intel Core i3-10105): a song's layout and recurring
 rows 1.5 ms; a tapestry of four strands of 363 beats made in 10 ms and drawn at 1300 × 700 pixels in

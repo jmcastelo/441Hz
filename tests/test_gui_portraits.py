@@ -372,7 +372,7 @@ def test_tapestry_and_key_path_views(project, tmp_path):
     from hz441.analysis import key_path as KP
     from hz441.analysis import tapestry as T
     from hz441.analysis.portrait import scales
-    from hz441.gui.tapestry_view import (KeyPathView, TapestryView, WeaveContext, cell_rect, key_loudness,
+    from hz441.gui.tapestry_view import (KeyPathView, TapestryView, WeaveContext, beat_rect, key_loudness,
                                          make_weave)
 
     app = QApplication.instance() or QApplication([])
@@ -420,13 +420,17 @@ def test_tapestry_and_key_path_views(project, tmp_path):
     plain = view.grab().toImage()
     view.set_playhead(float(parts.times[b]))
     marked = view.grab().toImage()
-    for g in view._geoms():                                    # the outline keeps to the cell's edges
-        r = cell_rect(parts, g, b)
-        y = int(r.center().y())
-        for x in (int(np.floor(r.left())) - 2, int(np.ceil(r.right())) + 1):
-            assert plain.pixel(x, y) == marked.pixel(x, y)
-        assert any(plain.pixel(x, y) != marked.pixel(x, y)
-                   for x in range(int(r.left()) - 1, int(r.left()) + 2))
+    for g in view._geoms():                                    # the outline frames the beat as drawn
+        assert g.cw == int(g.cw) and g.x == int(g.x)           # whole pixels
+        r = beat_rect(parts, g, b)
+        x0, y0, x1, y1 = int(r.left()), int(r.top()), int(r.right()) - 1, int(r.bottom()) - 1
+        if x1 - x0 < 4:                                        # small: the pixels just around it
+            x0, y0, x1, y1 = x0 - 1, y0 - 1, x1 + 1, y1 + 1
+        changed = {(x, y) for x in range(x0 - 3, x1 + 4) for y in range(y0 - 3, y1 + 4)
+                   if plain.pixel(x, y) != marked.pixel(x, y)}
+        frame = {(x, y) for x in range(x0, x1 + 1) for y in range(y0, y1 + 1)
+                 if x in (x0, x1) or y in (y0, y1)}
+        assert changed <= frame and len(changed) >= len(frame) // 2
     view.save(str(svg), size=400)
     assert "<rect" in svg.read_text() or "<path" in svg.read_text()
     view.set_weave(None, message="nothing")
