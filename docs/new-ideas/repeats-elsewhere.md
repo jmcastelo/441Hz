@@ -196,4 +196,4 @@ and the trimmed distance; then a decision on longer windows for *Similar passage
 
 ---
 
-← [14. Seeing a song: portraits and other pictures](portraits.md) · [Contents](index.md) · [16. References](references.md) →
+← [14. Seeing a song: portraits and other pictures](portraits.md) · [Contents](index.md) · [16. Tuning walks: the options as an optimisation](walk-tuning.md) →

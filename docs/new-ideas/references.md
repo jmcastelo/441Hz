@@ -1,6 +1,6 @@
-[New ideas](index.md) › 16. References
+[New ideas](index.md) › 17. References
 
-# 16. References
+# 17. References
 
 ## Music Information Retrieval & Signal Processing
 1. McFee, B., Raffel, C., Liang, D., Ellis, D. P., McVicar, M., Battenberg, E., & Nieto, O. (2015). *librosa: Audio and music signal analysis in Python*. In Proceedings of the 14th Python in Science Conference (SciPy 2015), pp. 18-25.
@@ -89,6 +89,15 @@
 ## Repeats and shared passages (§15)
 71. Müller, M., & Kurth, F. (2006). *Enhancing similarity matrices for music audio analysis*. Proceedings of IEEE ICASSP 2006, vol. 5, pp. 437–440 (smoothing along several tempo directions).
 
+## Walks as an optimisation (§16)
+72. Miettinen, K. (1999). *Nonlinear Multiobjective Optimization*. Kluwer Academic Publishers (Pareto optimality, scalarisation by weighted sums).
+73. Sobol', I. M. (1967). *On the distribution of points in a cube and the approximate evaluation of integrals*. USSR Computational Mathematics and Mathematical Physics, 7(4), 86–112.
+74. Bergstra, J., & Bengio, Y. (2012). *Random search for hyper-parameter optimization*. Journal of Machine Learning Research, 13, 281–305.
+75. Snoek, J., Larochelle, H., & Adams, R. P. (2012). *Practical Bayesian optimization of machine learning algorithms*. Advances in Neural Information Processing Systems 25 (NeurIPS 2012).
+76. Hunt, A. J., & Black, A. W. (1996). *Unit selection in a concatenative speech synthesis system using a large speech database*. Proceedings of IEEE ICASSP 1996, vol. 1, pp. 373–376 (target and join costs, minimised over the sequence by Viterbi).
+77. Schwarz, D. (2007). *Corpus-based concatenative synthesis*. IEEE Signal Processing Magazine, 24(2), 92–104.
+78. Bradley, R. A., & Terry, M. E. (1952). *Rank analysis of incomplete block designs: I. The method of paired comparisons*. Biometrika, 39(3/4), 324–345.
+
 ---
 
-← [15. Repeats and shared passages: the chord options elsewhere](repeats-elsewhere.md) · [Contents](index.md)
+← [16. Tuning walks: the options as an optimisation](walk-tuning.md) · [Contents](index.md)
