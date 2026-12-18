@@ -246,17 +246,22 @@ def test_chords_in_a_context_space(project, monkeypatch):
     from PySide6.QtCore import QPointF
     from PySide6.QtGui import QImage, QPainter
 
+    from hz441.analysis import chords as C
     from hz441.analysis import portrait as P
     from hz441.gui import portrait_view as PV
 
     project.fit_context_space("portrait ctx", "all", n_components=4, n_states=8)
     measured = []
 
-    def fake(space, tid, *args, **kwargs):            # the test songs are too short for real repeats
+    def distances(space, tid):                        # the test songs are too short for real repeats
         measured.append(space.name)
-        return [P.Chord(first=0, second=10, beats=8)]
+        return C.SongDistances(rows=np.arange(80), start=0, beats=80, d=np.ones((80, 80), np.float32))
 
-    monkeypatch.setattr(P, "repeat_chords", fake)
+    def find(sd, options, period=None):
+        return C.Found([P.ChordBand(0, 8, 10, 18)], 1, 16 / 80, None)
+
+    monkeypatch.setattr(C, "song_distances", distances)
+    monkeypatch.setattr(C, "find", find)
     app, w, errors = _window(project, monkeypatch)
     try:
         panel, view = w.portraits, w.portraits.portrait_view
@@ -287,6 +292,21 @@ def test_chords_in_a_context_space(project, monkeypatch):
             assert all(r <= (pt.radius[b] - pt.half[b] - PV.CHORD_GAP) * 100 + 0.5
                        for b in mine if pt.audible[b])          # … and inside their wedges by the gap
                                                                # (steps between beats lie on their edge)
+        # Colours: lightened towards LIGHT, as opaque as chosen; dark passages most.
+        plain_c = PV.passage_colour(pt, 0, 8, 0.5)
+        light_c = PV.passage_colour(pt, 0, 8, 0.5, lighten=0.6)
+        assert abs(plain_c.alphaF() - 0.5) < 1e-3 and abs(light_c.alphaF() - 0.5) < 1e-3
+        if plain_c.lightnessF() < PV.LIGHT:
+            want = plain_c.lightnessF() + (PV.LIGHT - plain_c.lightnessF()) * 0.6
+            assert abs(light_c.lightnessF() - want) < 0.01
+        # The legend's row: what is drawn and how; the options that differ named; none found said so.
+        opts = C.ChordOptions(show="next", lag=16, gap=0, shortest=12)
+        assert PV.chords_caption(C.Found([band], 3, 0.2, 16), opts) == (
+            "Chords, each repeat to the next (16 beats apart ± 1): 1 band, 20 % of the beats "
+            "(stays dropped, no gaps bridged, 5 %, from 12 beats)")
+        assert PV.chords_caption(C.Found([], 0, 0.0, None), C.ChordOptions(held="keep", rate=0.1)) == (
+            "Chords: none found (held sounds kept, gaps of 1 beat, 10 %)")
+        assert PV.chords_caption(None, C.ChordOptions()).startswith("Chords: being found")
         # Playing inside a chord: the beat it returns as (or came from), and a thread through the band.
         assert PV.chord_echoes(view.bands, 3) == [(band, 13)]
         assert PV.chord_echoes(view.bands, 13) == [(band, 3)] and PV.chord_echoes(view.bands, 9) == []
@@ -318,9 +338,10 @@ def test_chords_in_a_context_space(project, monkeypatch):
         monkeypatch.setattr(QPainter, "drawText", lambda self, *a: rows.append(str(a[-1])))
         img = QImage(400, 400, QImage.Format.Format_RGB32)
         p = QPainter(img)
-        PV.paint_legend(p, panel.scales(), 0, 0, True, "all")
+        PV.paint_legend(p, panel.scales(), 0, 0, PV.chords_caption(view.chords, view.chord_options, "all"))
         p.end()
-        assert any("in 'all'" in r for r in rows)
+        assert any(r.startswith("Chords: 1 band, 20 % of the beats (stays dropped, gaps of 1 beat, 5 %, in 'all')")
+                   for r in rows)
         assert not errors, "".join(traceback.format_exception(*errors[0]))
     finally:
         w.close()

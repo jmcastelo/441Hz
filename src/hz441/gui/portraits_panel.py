@@ -34,6 +34,7 @@ from PySide6.QtCore import QObject, QSettings, Signal
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QFileDialog, QMenu, QMessageBox, QPushButton, QSpinBox,
                                QStackedWidget, QToolButton, QVBoxLayout, QWidget)
 
+from ..analysis import chords as C
 from ..analysis import key_path as KP
 from ..analysis import portrait as P
 from ..analysis import recurrence as R
@@ -78,7 +79,7 @@ def paint_key_thumb(p, picture, cx: float, cy: float, radius: float, colour: str
 
 class _Relay(QObject):
     """Brings the background thread's chords and repeat period to the GUI thread."""
-    chords = Signal(object, object, object)   # (key, ([Chord], source space name or ""), period or None)
+    chords = Signal(object, object, object)   # (key, (Found, source space name or ""), period or None)
 
 
 class PortraitsPanel(QWidget):
@@ -89,6 +90,7 @@ class PortraitsPanel(QWidget):
         self._scales_of = None
         self._portraits: dict[tuple, P.Portrait] = {}
         self._chords: dict[tuple, tuple] = {}
+        self.chord_options = C.ChordOptions()      # how chords are found and drawn
         self._rscales: RW.RhythmScales | None = None
         self._rscales_of = None
         self._wheels: dict[tuple, RW.Wheel] = {}
@@ -529,31 +531,33 @@ class PortraitsPanel(QWidget):
         emb = self.state.embedding
         key = (id(emb), tid)
         if key in self._chords:
-            self.portrait_view.set_chords(*self._chords[key])
+            self.portrait_view.set_chords(*self._chords[key], self.chord_options)
             return
         relay = self._relay
         space, source = self._chord_space(tid)
 
+        options = self.chord_options
+
         def work():
-            try:                                    # one recurrence: the chords and the repeat period
-                rec = R.song_rqa(space, tid)
-                chords = P.repeat_chords(space, tid, rec=rec)
-                period = rec.period if rec is not None else None
+            try:                                    # one set of distances: the chords and the repeat period
+                sd = C.song_distances(space, tid)
+                period = R.repeat_period(R.threshold(sd.d)[0]) if sd is not None else None
+                found = C.find(sd, options, period)
             except Exception:  # noqa: BLE001 - a song the recurrence cannot measure: no chords
-                chords, period = [], None
-            relay.chords.emit(key, (chords, source), period)
+                found, period = C.Found([], 0, 0.0, None), None
+            relay.chords.emit(key, (found, source), period)
 
         self._pool.submit(work)
 
     def _on_chords(self, key, chords, period=None) -> None:
-        self._chords[key] = chords                  # ([Chord], the space they were measured in, if not current)
+        self._chords[key] = chords                  # (Found, the space they were found in, if not current)
         self._periods[key] = period
         while len(self._chords) > CHORD_SONGS_KEPT:
             old = next(iter(self._chords))
             self._chords.pop(old)
             self._periods.pop(old, None)
         if key == (id(self.state.embedding), self._track):
-            self.portrait_view.set_chords(*chords)
+            self.portrait_view.set_chords(*chords, self.chord_options)
             self._fill_try()
 
     def repeat_period(self, tid: int) -> int | None:

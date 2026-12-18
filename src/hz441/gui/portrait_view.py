@@ -22,7 +22,8 @@ from PySide6.QtWidgets import QScrollArea, QSizePolicy, QToolTip, QWidget
 
 from ..analysis import keys as K
 from ..analysis.meters import format_value
-from ..analysis.portrait import CHORD_BEATS, OUTER, Chord, ChordBand, Portrait, Scales, merge_chords
+from ..analysis.chords import ChordOptions, Found
+from ..analysis.portrait import OUTER, ChordBand, Portrait, Scales
 from .form_strip import form_rgba
 
 BACKGROUND = QColor("#121216")
@@ -33,7 +34,7 @@ RIM_WIDTH = 0.025     # … their width
 RIM_GAP = 0.012       # the gap between two parts (radians, each side)
 CHORD_GAP = 0.012     # between a wedge's inner edge and its chord's end, as a share of the radius
 CHORD_WAIST = 0.25    # a chord's curve: its control points at this share of the inner disk's radius
-CHORD_OPACITY = 0.72  # the chords'
+LIGHT = 0.82          # the lightness the chords' colours are lifted towards (`ChordOptions.lighten`)
 OPACITY = 0.92        # the wedges'
 HAND = QColor(255, 255, 255, 200)
 PLAYING = QColor(255, 255, 255, 235)       # the playing beat's wedge, its arrowhead and its threads
@@ -62,8 +63,10 @@ def wedge_path(pt: Portrait, b: int, cx: float, cy: float, radius: float) -> QPa
 
 
 def paint_portrait(p: QPainter, pt: Portrait, cx: float, cy: float, radius: float,
-                   chords: list[ChordBand] | None = None, rim: bool = True) -> None:
-    """Draw `pt` centred at (cx, cy) with `radius` (pixels), with `chords` (`merge_chords`) if given."""
+                   chords: list[ChordBand] | None = None, rim: bool = True,
+                   style: ChordOptions | None = None) -> None:
+    """Draw `pt` centred at (cx, cy) with `radius` (pixels), with `chords` (`merge_chords`) if given,
+    coloured as `style` says (its `lighten` and `opacity`; the defaults if None)."""
     p.save()
     p.setPen(Qt.PenStyle.NoPen)
     color = QColor()
@@ -87,7 +90,7 @@ def paint_portrait(p: QPainter, pt: Portrait, cx: float, cy: float, radius: floa
                 continue
             p.drawArc(rect, int((90 - math.degrees(start)) * 16), int(-math.degrees(stop - start) * 16))
     if chords:
-        paint_chords(p, pt, chords, cx, cy, radius)
+        paint_chords(p, pt, chords, cx, cy, radius, style)
     p.restore()
 
 
@@ -172,19 +175,29 @@ def arrow_path(theta: float, cx: float, cy: float, radius: float) -> QPainterPat
     return path
 
 
-def passage_colour(pt: Portrait, first: int, end: int, alpha: float = CHORD_OPACITY) -> QColor:
-    """The mean colour of a passage's wedges (grey if all are silent)."""
+def passage_colour(pt: Portrait, first: int, end: int, alpha: float = ChordOptions.opacity,
+                   lighten: float = 0.0) -> QColor:
+    """The mean colour of a passage's wedges (grey if all are silent), its lightness lifted the share
+    `lighten` of the way towards `LIGHT` (so that a dark song's chords stand out)."""
     c, rgb = QColor(), []
     for b in range(first, end):
         if pt.audible[b]:
             c.setHslF(float(pt.hue[b]), float(min(pt.saturation[b], 1.0)), float(min(pt.lightness[b], 1.0)))
             rgb.append((c.redF(), c.greenF(), c.blueF()))
     m = np.mean(rgb, axis=0) if rgb else (0.6, 0.6, 0.6)
-    return QColor.fromRgbF(float(m[0]), float(m[1]), float(m[2]), alpha)
+    out = QColor.fromRgbF(float(m[0]), float(m[1]), float(m[2]), alpha)
+    if lighten > 0:
+        h, sat, light, _a = out.getHslF()
+        if light < LIGHT:
+            out.setHslF(max(h, 0.0), sat, light + (LIGHT - light) * lighten, alpha)
+    return out
 
 
-def paint_chords(p: QPainter, pt: Portrait, bands: list[ChordBand], cx: float, cy: float, radius: float) -> None:
-    """The chords as bands, the longest on top, each shaded from its passage's colour to its return's."""
+def paint_chords(p: QPainter, pt: Portrait, bands: list[ChordBand], cx: float, cy: float, radius: float,
+                 style: ChordOptions | None = None) -> None:
+    """The chords as bands, the longest on top, each shaded from its passage's colour to its return's,
+    lightened and as opaque as `style` says."""
+    style = style or ChordOptions()
     n = len(pt.start)
     rd = chord_disk(pt)
     p.save()
@@ -195,11 +208,45 @@ def paint_chords(p: QPainter, pt: Portrait, bands: list[ChordBand], cx: float, c
         am = (float(pt.start[band.a0]) + float(pt.end[band.a1 - 1])) / 2
         bm = (float(pt.start[band.b0]) + float(pt.end[band.b1 - 1])) / 2
         shade = QLinearGradient(_point(cx, cy, rd * radius, am), _point(cx, cy, rd * radius, bm))
-        shade.setColorAt(0.0, passage_colour(pt, band.a0, band.a1))
-        shade.setColorAt(1.0, passage_colour(pt, band.b0, band.b1))
+        shade.setColorAt(0.0, passage_colour(pt, band.a0, band.a1, style.opacity, style.lighten))
+        shade.setColorAt(1.0, passage_colour(pt, band.b0, band.b1, style.opacity, style.lighten))
         p.setBrush(shade)
         p.drawPath(chord_path(pt, band, cx, cy, radius, rd))
     p.restore()
+
+
+def _beats(n: int) -> str:
+    return f"{n} beat" if n == 1 else f"{n} beats"
+
+
+def chords_caption(found: Found | None, opts: ChordOptions, source: str = "") -> str:
+    """The legend's row for the chords: what is drawn and how it was found (the held sounds, the gaps
+    and the threshold always, the other options when they differ from the defaults), and the space
+    they were found in when not the current one."""
+    how = [{"blocks": "blocks dropped", "stays": "stays dropped", "keep": "held sounds kept"}[opts.held],
+           f"gaps of {_beats(opts.gap)}" if opts.gap else "no gaps bridged",
+           f"{round(opts.rate * 100)} %"]
+    d = ChordOptions()
+    if opts.line != d.line:
+        how.append(f"lines of {_beats(opts.line)}")
+    if opts.shortest != d.shortest:
+        how.append(f"from {_beats(opts.shortest)}")
+    if opts.most != d.most:
+        how.append(f"the {opts.most} longest")
+    if source:
+        how.append(f"in '{source}'")
+    what = "Chords"
+    if opts.show == "next":
+        lag = (found.lag if found is not None else None) or opts.lag
+        apart = f"{_beats(lag)} apart" if lag else "no repeat period"
+        tol = f" ± {opts.tolerance}" if opts.tolerance and lag else ""
+        what = f"Chords, each repeat to the next ({apart}{tol})"
+    if found is None:
+        return f"{what}: being found ({', '.join(how)})"
+    if not found.bands:
+        return f"{what}: none found ({', '.join(how)})"
+    bands = "1 band" if len(found.bands) == 1 else f"{len(found.bands)} bands"
+    return f"{what}: {bands}, {round(found.coverage * 100)} % of the beats ({', '.join(how)})"
 
 
 def describe_beat(pt: Portrait, i: int) -> str:
@@ -220,11 +267,11 @@ def describe_beat(pt: Portrait, i: int) -> str:
     return "\n".join(lines)
 
 
-def paint_legend(p: QPainter, sc: Scales, x: float, y: float, chords: bool, chords_from: str = "") -> QRectF:
+def paint_legend(p: QPainter, sc: Scales, x: float, y: float, chords: str | None = None) -> QRectF:
     """The channels and their scales in a frame whose top left is (x, y), over whatever is drawn there:
     a wheel of the twelve places, then a line a channel, on a dark background that lets the portrait
-    show through (`LEGEND_FILL`). `chords_from` names the space the chords were measured in, when
-    not the current one. Returns the frame."""
+    show through (`LEGEND_FILL`). `chords`: the chords' row (`chords_caption`), if they are shown.
+    Returns the frame."""
     p.save()
     font = QFont(p.font())
     font.setPointSizeF(8.5)
@@ -243,8 +290,7 @@ def paint_legend(p: QPainter, sc: Scales, x: float, y: float, chords: bool, chor
         "Rim: the song's parts (A B A …)",
     ]
     if chords:
-        where = f", in '{chords_from}'" if chords_from else ""
-        rows.append(f"Chords: a passage joined to its return ({CHORD_BEATS} beats or more{where})")
+        rows.append(chords)
     rows.append("Time: clockwise from the top")
     pad, r = 8.0, 34.0
     wheel = 2 * (r + 16)                                   # the wheel and its labels
@@ -293,9 +339,10 @@ class PortraitView(QWidget):
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         self.portrait: Portrait | None = None
         self.scales: Scales | None = None
-        self.chords: list[Chord] | None = None
-        self.chords_from = ""             # the space the chords were measured in, when not the current one
-        self.bands: list[ChordBand] = []  # the chords merged (`merge_chords`), as drawn
+        self.chords: Found | None = None  # the chords found (None: being found)
+        self.chords_from = ""             # the space the chords were found in, when not the current one
+        self.chord_options = ChordOptions()
+        self.bands: list[ChordBand] = []  # the chords as drawn
         self.show_chords = True
         self.title = ""
         self.message = "No song"
@@ -311,9 +358,13 @@ class PortraitView(QWidget):
         self.chords, self.chords_from, self.bands = None, "", []
         self._redraw()
 
-    def set_chords(self, chords: list[Chord] | None, source: str = "") -> None:
-        self.chords, self.chords_from = chords, source
-        self.bands = merge_chords(chords) if chords else []
+    def set_chords(self, found: Found | None, source: str = "", options: ChordOptions | None = None) -> None:
+        """The chords found for this portrait (`chords.find`), the space they were found in when not the
+        current one, and the options they were found and are drawn with."""
+        self.chords, self.chords_from = found, source
+        if options is not None:
+            self.chord_options = options
+        self.bands = list(found.bands) if found is not None else []
         self._redraw()
 
     def set_show_chords(self, on: bool) -> None:
@@ -351,13 +402,15 @@ class PortraitView(QWidget):
             p.drawText(QRectF(0, 0, w, h), Qt.AlignmentFlag.AlignCenter, self.message)
             return
         cx, cy, radius = self._frame(w, h)
-        drawn = chords and self.show_chords and bool(self.bands)
-        paint_portrait(p, self.portrait, cx, cy, radius, self.bands if drawn else None)
+        shown = chords and self.show_chords and self.chord_options.show != "off"
+        paint_portrait(p, self.portrait, cx, cy, radius, self.bands if shown and self.bands else None,
+                       style=self.chord_options)
         p.setPen(TEXT)
         p.drawText(QRectF(8, 4, w - 16, 22), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
                    p.fontMetrics().elidedText(self.title, Qt.TextElideMode.ElideRight, int(w - 16)))
         if self.legend and self.scales is not None:
-            paint_legend(p, self.scales, 6, 30, drawn, self.chords_from)
+            row = chords_caption(self.chords, self.chord_options, self.chords_from) if shown else None
+            paint_legend(p, self.scales, 6, 30, row)
 
     def paintEvent(self, _event) -> None:  # noqa: N802 - Qt API
         ratio = self.devicePixelRatioF()
@@ -393,7 +446,7 @@ class PortraitView(QWidget):
         if b is None:
             return
         rim_edge = QPen(BACKGROUND, 1.0)
-        if self.show_chords and self.bands:
+        if self.show_chords and self.chord_options.show != "off" and self.bands:
             rd = chord_disk(pt)
             for band, e in chord_echoes(self.bands, b):
                 p.setPen(Qt.PenStyle.NoPen)
