@@ -4,7 +4,8 @@
 
 > **Status: the portrait and the herbarium (14.3.1–2) built as [M29](../gui-plan/m29.md)** (2026-12-17;
 spiked). **The rhythm wheel and the groove signature (14.3.9–10) built as
-[M30](../gui-plan/m30.md)** (2026-12-17; spiked). The other pictures are ideas, not spiked.
+[M30](../gui-plan/m30.md)** (2026-12-17; spiked). **The state tapestry and the key path (14.3.4–5)
+spiked and planned as [M31](../gui-plan/m31.md)** (2026-12-18). The other pictures are ideas, not spiked.
 
 ## 14.1 The Idea
 
@@ -58,10 +59,10 @@ loudness and roughness for noise are almost as direct. The others need the legen
    from each passage to its return, its thickness the length of the repeat. Wattenberg's *The Shape
    of Song* drew arc diagrams of repeated notes (Wattenberg 2002). Driving them with the recurrence
    (M28), the states and the form gives repeats of sound, not only of notes.
-4. **State tapestry**. Each beat a stitch coloured by its sound state, each row a bar or a phrase (4
+4. **State tapestry** (spiked; planned as M31). Each beat a stitch coloured by its sound state, each row a bar or a phrase (4
    or 8 beats): repeated sections show as a recurring motif and a key change as a change of colour,
    like a woven textile. A walk can be woven from its songs' colours.
-5. **Key path**. The song's harmonic trajectory as one calligraphic line on the circle of fifths (or
+5. **Key path** (spiked; planned as M31). The song's harmonic trajectory as one calligraphic line on the circle of fifths (or
    the Tonnetz), loudness as the pen's pressure. A song that stays at home draws a tight knot, a
    restless one wanders. The Tonnetz axes (M20) and the key track hold everything needed.
 6. **Phase portraits and Poincaré sections**. A delay embedding of loudness or brightness (Takens
@@ -152,14 +153,69 @@ stored in every space (`percussive`), so a wheel needs no new analysis.
 - **Cost**: a song's wheel data under 2 ms (the library 1.0 s); a wheel at 420 pixels about 20 ms; 107
   signatures at 110 pixels 0.05 s.
 
+**Tapestry and key path** (scratchpad `m31/`, scripts `stats.py`, `rows.py` and `render.py`; the
+reference PC's library: 161 songs by 15 artists, 88 513 beats, feature version 8, selection 1, the
+*all* space with 64 states; read only). Both pictures need only what every space stores: the beats'
+states, parts and pitch-class shares, and the rhythm wheel's group and phase.
+
+- **States in a song**: a song uses 5 states with at least 5 % of its beats (3–7 from the 10th to the
+  90th percentile), so a tapestry is a few dominant colours with others scattered through them.
+- **Rows and parts**: the parts of the form do not fall on whole groups. Only 27 % of parts last a
+  whole number of groups (about the chance $`1/L`$), and the start of a part falls at the start of a
+  row of one group in 27 % of cases against 25 % by chance; the best of the $`L`$ phases would place
+  45 % of them. Fixed rows would therefore start most parts in the middle of a row. Rows that restart
+  at each part, with the part's first beat at its place in the group, keep the form readable and the
+  beats in their columns.
+- **Repeats show as recurring rows**: a row of one group agrees with another row of its song in at
+  least 75 % of its cells in 69 % of cases (0.39–0.93 from the 10th to the 90th percentile of
+  songs), against 38 % when the same song's beats are shuffled; rows that restart at each part do
+  as well (67 %). Rows of two groups repeat far less (35 %), but the eye still finds motifs within
+  them.
+- **Colours of the states**: the program's state palette (golden-angle hues, as in the 3D view and
+  the State strip) gives unrelated colours to states that sound alike (Spearman ρ 0.00 between the
+  distance of two states' centres and the CIELAB distance ΔE of their colours; median ΔE 97). A
+  palette **by sound**, the centres' first two principal components as the a, b plane of CIELAB and
+  the third as lightness, gives similar states similar colours (ρ 0.83) at the price of contrast
+  (median ΔE 40). In one song, the state palette shows exact repeats best (Purcell's *Hear my
+  Prayer, O Lord* alternates two states, the middle section of *Mars* is one purple block) and the
+  sound palette is muted. In a grid of 161 tapestries the sound palette groups the artists in colour
+  families (Aindulmedir reds, Björk blues, *Carmina Burana* ochres), which the state palette's
+  confetti hides. Coloured by key (the portrait's hue, saturation and lightness), the tapestry shows
+  the modulations as bands of rows.
+- **The key path's point**: the pitch-class shares summed as unit vectors at their places on the
+  circle of fifths and divided by their total give a point inside the circle. The seven notes of a
+  major key, F to B for C major, centre two steps clockwise of the tonic (on D), at 0.53 of the
+  rim when all sound equally; turned back by two steps, the point's angle names the key's place.
+  Read from the pitch-class shares of each beat it agrees with the key track (within one step) in
+  58 % of the beats, averaged over **8** beats in 76 % (0.53–0.93); unsmoothed, a beat's step is 5.4
+  times longer (3.9–7.2), a scribble. Over 32 beats the path collapses towards its centre.
+- **What the path measures**: its median distance from the centre (0.36; 0.22–0.52), which follows
+  the key's clarity only loosely (ρ 0.39 within a song: it also counts the notes of chords outside the
+  scale), its spread round its mean (0.21; 0.14–0.31) and its length a minute (5.5; 3.4–7.8). Each tells
+  artists apart: the share of their variance between artists, $`\eta^2`$, is 0.45, 0.31 and 0.37,
+  against about 0.09 for 15 random groups of these songs.
+- **Prototypes** (`tapestry_modes.png`, `tapestry_bohemian_4bars.png`, `keypaths.png`,
+  `keypath_smoothing.png`, `herbarium_tapestry.png`, `herbarium_keypath.png`). *God Save the Queen*
+  draws a tight knot near C and G, *Mars* a restless tangle near the centre (its chromatic harmony
+  has no clear key), Björk's *All Is Full of Love* a small knot well inside (unclear harmony), *Canadian
+  Sunset* a path that leaves B♭ and E♭ and comes back, Purcell's anthem a thin line drifting between
+  F and B♭. At 110 pixels the key paths keep their shapes, and the tapestries their colour families
+  and the black gaps where parts end.
+- **Cost** (one core of the reference processor): a song's key path 0.3 ms; a tapestry at 900 pixels
+  18 ms, a key path 42 ms (drawn segment by segment; joining each part's segments would be faster);
+  161 thumbnails at 110 pixels 1.9 s (tapestries) and 2.5 s (key paths).
+
 ## 14.5 Assessment
 
 The portrait and the herbarium (14.3.1 and 14.3.2) carry the most measures at once (seven) from
 data that is already stored per beat, cost milliseconds to draw, and give both a striking single
-picture and a comparison across a library. They are built as [M29](../gui-plan/m29.md). Repetition
-arcs (14.3.3) and the state tapestry (14.3.4) grow out of the portrait (its chords, its parts) and
-come next. The key path (14.3.5) is cheap and could be a mode of the same panel. Phase portraits,
-ridgelines and the pitch helix need spikes of their own. The rhythm wheel and the groove signature
+picture and a comparison across a library. They are built as [M29](../gui-plan/m29.md). The state
+tapestry (14.3.4) and the key path (14.3.5) show what no picture shows yet, the song's sounds folded
+into bars and its harmony as a movement, from what every space stores, in milliseconds; spiked, they
+are planned as [M31](../gui-plan/m31.md). Repetition arcs (14.3.3) add little to the portrait's
+chords and the recurrence plot, unless as a track of Timelines. The spectral ridgeline and the pitch
+helix read the feature files, not the spaces, and need spikes of their own; phase portraits want
+downbeats, which are not measured. The rhythm wheel and the groove signature
 (14.3.9–10) add what the portrait leaves out, the rhythm inside the beat, from data every space
 already stores, at the same cost; they are built as [M30](../gui-plan/m30.md).
 

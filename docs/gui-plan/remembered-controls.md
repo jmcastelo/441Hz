@@ -19,4 +19,4 @@ spin boxes, sliders, QSplitter, QTabWidget):
 
 ---
 
-← [M30 – Rhythm wheels: how a song moves, and a herbarium of grooves (done)](m30.md) · [Contents](index.md) · [Open, decided and scale notes](open.md) →
+← [M31 – Tapestries and key paths: a song's sounds in bars, its harmony as a line (planned)](m31.md) · [Contents](index.md) · [Open, decided and scale notes](open.md) →
