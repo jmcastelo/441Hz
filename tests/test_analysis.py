@@ -807,6 +807,18 @@ def test_song_portraits(project):
     assert [c.beats for c in chords] == sorted((c.beats for c in chords), reverse=True)
     assert all(c.beats >= P.CHORD_BEATS and (c.second - c.first) % 16 == 0 for c in chords)
     assert P.repeat_chords(stub, 0, min_beats=200) == []
+    # Merged into bands: the loop's overlapping runs become fewer bands, none overlapping another.
+    bands = P.merge_chords(chords)
+    assert 0 < len(bands) <= len(chords)
+    assert all(b.a0 < b.a1 <= b.b0 < b.b1 for b in bands)
+    for i, x in enumerate(bands):
+        for y in bands[i + 1:]:
+            assert not (x.a0 < y.a1 and y.a0 < x.a1 and x.b0 < y.b1 and y.b0 < x.b1)
+    C = P.Chord
+    assert P.merge_chords([C(0, 20, 8), C(4, 24, 8), C(40, 60, 8)]) == [P.ChordBand(0, 12, 20, 32),
+                                                                        P.ChordBand(40, 48, 60, 68)]
+    assert P.merge_chords([C(0, 10, 8), C(6, 14, 8)]) == [P.ChordBand(0, 10, 10, 22)]   # cut at the return
+    assert P.merge_chords([]) == []
 
 
 def test_rhythm_wheels(project):

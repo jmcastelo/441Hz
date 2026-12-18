@@ -4,7 +4,10 @@ small ones (`HerbariumView`).
 `paint_portrait` draws a portrait with any QPainter: on the screen, into an image (PNG) or an SVG
 file. Each beat is an annular wedge (its angles, its centre radius ± half its thickness), filled in
 its HSL colour; the parts are arcs on the rim in the letters' colours of the Form track; repeats,
-when given, are thin curves through the centre joining the middles of a passage and its return.
+when given, are bands joining a passage to its return (`paint_chords`): each end follows its wedges'
+inner edge a small gap inside, runs straight towards the centre within the passage's angles, and the
+two ends meet in a curve with a waist inside the disk the ribbon never enters, so a band crosses only
+other bands; it is shaded from the passage's colour to its return's.
 """
 
 from __future__ import annotations
@@ -14,12 +17,12 @@ from collections.abc import Callable
 
 import numpy as np
 from PySide6.QtCore import QPointF, QRectF, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QFont, QImage, QPainter, QPainterPath, QPen, QPixmap
+from PySide6.QtGui import QColor, QFont, QImage, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap
 from PySide6.QtWidgets import QScrollArea, QSizePolicy, QToolTip, QWidget
 
 from ..analysis import keys as K
 from ..analysis.meters import format_value
-from ..analysis.portrait import CHORD_BEATS, Chord, Portrait, Scales
+from ..analysis.portrait import CHORD_BEATS, Chord, ChordBand, Portrait, Scales, merge_chords
 from .form_strip import form_rgba
 
 BACKGROUND = QColor("#121216")
@@ -28,7 +31,9 @@ DIM = QColor("#8a8a94")
 RIM = 0.97            # the parts' arcs, as a share of the radius (outside the ribbon's OUTER)
 RIM_WIDTH = 0.025     # … their width
 RIM_GAP = 0.012       # the gap between two parts (radians, each side)
-CHORD_RADIUS = 0.27   # where chords meet the ring
+CHORD_GAP = 0.012     # between a wedge's inner edge and its chord's end, as a share of the radius
+CHORD_WAIST = 0.25    # a chord's curve: its control points at this share of the inner disk's radius
+CHORD_OPACITY = 0.72  # the chords'
 OPACITY = 0.92        # the wedges'
 HAND = QColor(255, 255, 255, 200)
 LEGEND_FILL = QColor(18, 18, 22, 175)     # the legend's background: the portrait shows through
@@ -40,8 +45,8 @@ def _point(cx: float, cy: float, r: float, theta: float) -> QPointF:
 
 
 def paint_portrait(p: QPainter, pt: Portrait, cx: float, cy: float, radius: float,
-                   chords: list[Chord] | None = None, rim: bool = True) -> None:
-    """Draw `pt` centred at (cx, cy) with `radius` (pixels)."""
+                   chords: list[ChordBand] | None = None, rim: bool = True) -> None:
+    """Draw `pt` centred at (cx, cy) with `radius` (pixels), with `chords` (`merge_chords`) if given."""
     p.save()
     p.setPen(Qt.PenStyle.NoPen)
     color = QColor()
@@ -72,19 +77,74 @@ def paint_portrait(p: QPainter, pt: Portrait, cx: float, cy: float, radius: floa
                 continue
             p.drawArc(rect, int((90 - math.degrees(start)) * 16), int(-math.degrees(stop - start) * 16))
     if chords:
-        n = len(pt.start)
-        rc = CHORD_RADIUS * radius
-        p.setBrush(Qt.BrushStyle.NoBrush)
-        for c in sorted(chords, key=lambda c: c.beats):       # the longest on top
-            if c.second + c.beats > n:
-                continue
-            ma = (pt.start[c.first] + pt.end[c.first + c.beats - 1]) / 2
-            mb = (pt.start[c.second] + pt.end[c.second + c.beats - 1]) / 2
-            path = QPainterPath(_point(cx, cy, rc, ma))
-            path.quadTo(QPointF(cx, cy), _point(cx, cy, rc, mb))
-            alpha = int(min(210, 60 + 5 * c.beats))
-            p.setPen(QPen(QColor(255, 255, 255, alpha), max(0.6, radius * 0.0035 * min(c.beats, 32) / CHORD_BEATS)))
-            p.drawPath(path)
+        paint_chords(p, pt, chords, cx, cy, radius)
+    p.restore()
+
+
+def chord_disk(pt: Portrait) -> float:
+    """The radius (share) of the disk inside every wedge, less the gap: where chords may curve."""
+    inner = (pt.radius - pt.half)[pt.audible]
+    return max(float(inner.min()) - CHORD_GAP, 0.05) if len(inner) else 0.25
+
+
+def _end(pt: Portrait, first: int, end: int, rd: float, cx: float, cy: float, radius: float) -> list[QPointF]:
+    """A chord's end, clockwise: each beat's wedge's inner edge less the gap, straight from corner to
+    corner as the wedges are drawn (a silent beat, which has no wedge, at the disk)."""
+    out = []
+    for b in range(first, end):
+        r = max(float(pt.radius[b] - pt.half[b]) - CHORD_GAP, rd) if pt.audible[b] else rd
+        out += [_point(cx, cy, r * radius, float(pt.start[b])), _point(cx, cy, r * radius, float(pt.end[b]))]
+    return out
+
+
+def chord_path(pt: Portrait, band: ChordBand, cx: float, cy: float, radius: float, rd: float) -> QPainterPath:
+    """One chord's outline: out of the disk (radius share `rd`) to the passage's end, along it, back
+    into the disk; a curve to the return, out, along it, back; a curve home. The curves' control points
+    lie inside the disk, so the curves do too (a Bézier curve lies within its points' hull), and
+    their tangents are radial where they meet the straight sides."""
+    r, k = rd * radius, CHORD_WAIST * rd * radius
+    a0, a1 = float(pt.start[band.a0]), float(pt.end[band.a1 - 1])
+    b0, b1 = float(pt.start[band.b0]), float(pt.end[band.b1 - 1])
+    path = QPainterPath(_point(cx, cy, r, a0))
+    for q in _end(pt, band.a0, band.a1, rd, cx, cy, radius):
+        path.lineTo(q)
+    path.lineTo(_point(cx, cy, r, a1))
+    path.cubicTo(_point(cx, cy, k, a1), _point(cx, cy, k, b0), _point(cx, cy, r, b0))
+    for q in _end(pt, band.b0, band.b1, rd, cx, cy, radius):
+        path.lineTo(q)
+    path.lineTo(_point(cx, cy, r, b1))
+    path.cubicTo(_point(cx, cy, k, b1), _point(cx, cy, k, a0), _point(cx, cy, r, a0))
+    path.closeSubpath()
+    return path
+
+
+def passage_colour(pt: Portrait, first: int, end: int, alpha: float = CHORD_OPACITY) -> QColor:
+    """The mean colour of a passage's wedges (grey if all are silent)."""
+    c, rgb = QColor(), []
+    for b in range(first, end):
+        if pt.audible[b]:
+            c.setHslF(float(pt.hue[b]), float(min(pt.saturation[b], 1.0)), float(min(pt.lightness[b], 1.0)))
+            rgb.append((c.redF(), c.greenF(), c.blueF()))
+    m = np.mean(rgb, axis=0) if rgb else (0.6, 0.6, 0.6)
+    return QColor.fromRgbF(float(m[0]), float(m[1]), float(m[2]), alpha)
+
+
+def paint_chords(p: QPainter, pt: Portrait, bands: list[ChordBand], cx: float, cy: float, radius: float) -> None:
+    """The chords as bands, the longest on top, each shaded from its passage's colour to its return's."""
+    n = len(pt.start)
+    rd = chord_disk(pt)
+    p.save()
+    p.setPen(Qt.PenStyle.NoPen)
+    for band in sorted(bands, key=lambda b: b.beats):
+        if band.b1 > n or band.a1 <= band.a0 or band.b1 <= band.b0:
+            continue
+        am = (float(pt.start[band.a0]) + float(pt.end[band.a1 - 1])) / 2
+        bm = (float(pt.start[band.b0]) + float(pt.end[band.b1 - 1])) / 2
+        shade = QLinearGradient(_point(cx, cy, rd * radius, am), _point(cx, cy, rd * radius, bm))
+        shade.setColorAt(0.0, passage_colour(pt, band.a0, band.a1))
+        shade.setColorAt(1.0, passage_colour(pt, band.b0, band.b1))
+        p.setBrush(shade)
+        p.drawPath(chord_path(pt, band, cx, cy, radius, rd))
     p.restore()
 
 
@@ -130,7 +190,7 @@ def paint_legend(p: QPainter, sc: Scales, x: float, y: float, chords: bool, chor
     ]
     if chords:
         where = f", in '{chords_from}'" if chords_from else ""
-        rows.append(f"Chords: passages that return ({CHORD_BEATS} beats or more{where})")
+        rows.append(f"Chords: a passage joined to its return ({CHORD_BEATS} beats or more{where})")
     rows.append("Time: clockwise from the top")
     pad, r = 8.0, 34.0
     wheel = 2 * (r + 16)                                   # the wheel and its labels
@@ -181,6 +241,8 @@ class PortraitView(QWidget):
         self.scales: Scales | None = None
         self.chords: list[Chord] | None = None
         self.chords_from = ""             # the space the chords were measured in, when not the current one
+        self.bands: list[ChordBand] = []  # the chords merged (`merge_chords`), as drawn
+        self.show_chords = True
         self.title = ""
         self.message = "No song"
         self.legend = True
@@ -192,11 +254,16 @@ class PortraitView(QWidget):
     def set_portrait(self, portrait: Portrait | None, scales: Scales | None, title: str = "",
                      message: str = "No song") -> None:
         self.portrait, self.scales, self.title, self.message = portrait, scales, title, message
-        self.chords, self.chords_from = None, ""
+        self.chords, self.chords_from, self.bands = None, "", []
         self._redraw()
 
     def set_chords(self, chords: list[Chord] | None, source: str = "") -> None:
         self.chords, self.chords_from = chords, source
+        self.bands = merge_chords(chords) if chords else []
+        self._redraw()
+
+    def set_show_chords(self, on: bool) -> None:
+        self.show_chords = on
         self._redraw()
 
     def set_legend(self, on: bool) -> None:
@@ -230,12 +297,13 @@ class PortraitView(QWidget):
             p.drawText(QRectF(0, 0, w, h), Qt.AlignmentFlag.AlignCenter, self.message)
             return
         cx, cy, radius = self._frame(w, h)
-        paint_portrait(p, self.portrait, cx, cy, radius, self.chords if chords else None)
+        drawn = chords and self.show_chords and bool(self.bands)
+        paint_portrait(p, self.portrait, cx, cy, radius, self.bands if drawn else None)
         p.setPen(TEXT)
         p.drawText(QRectF(8, 4, w - 16, 22), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
                    p.fontMetrics().elidedText(self.title, Qt.TextElideMode.ElideRight, int(w - 16)))
         if self.legend and self.scales is not None:
-            paint_legend(p, self.scales, 6, 30, bool(self.chords), self.chords_from)
+            paint_legend(p, self.scales, 6, 30, drawn, self.chords_from)
 
     def paintEvent(self, _event) -> None:  # noqa: N802 - Qt API
         ratio = self.devicePixelRatioF()

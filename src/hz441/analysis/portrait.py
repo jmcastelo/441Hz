@@ -146,6 +146,42 @@ class Chord:
     beats: int
 
 
+@dataclass
+class ChordBand:
+    """Chords merged where they overlap: beats `a0`…`a1` − 1 of the song return as `b0`…`b1` − 1."""
+    a0: int
+    a1: int
+    b0: int
+    b1: int
+
+    @property
+    def beats(self) -> int:
+        return max(self.a1 - self.a0, self.b1 - self.b0)
+
+
+def merge_chords(chords: list[Chord]) -> list[ChordBand]:
+    """The chords as bands, those whose passages both overlap merged into one (the union of their
+    first passages and of their returns), until no two bands overlap so; longest first. REP's loop
+    points give many overlapping runs of one repeat, which would otherwise be drawn on top of each
+    other. A merged passage that would reach into its return is cut where the return starts."""
+    bands = [[c.first, c.first + c.beats, c.second, c.second + c.beats] for c in chords]
+    merged = True
+    while merged:
+        merged = False
+        out: list[list[int]] = []
+        for s in sorted(bands):
+            for m in out:
+                if s[0] < m[1] and m[0] < s[1] and s[2] < m[3] and m[2] < s[3]:
+                    m[:] = [min(m[0], s[0]), max(m[1], s[1]), min(m[2], s[2]), max(m[3], s[3])]
+                    merged = True
+                    break
+            else:
+                out.append(list(s))
+        bands = out
+    result = [ChordBand(a0, min(a1, b0), b0, b1) for a0, a1, b0, b1 in bands if min(a1, b0) > a0]
+    return sorted(result, key=lambda b: (-b.beats, b.a0))
+
+
 def repeat_chords(emb, track_id: int, min_beats: int = CHORD_BEATS, most: int = MAX_CHORDS,
                   rec: R.Recurrence | None = None) -> list[Chord]:
     """The song's repeats of at least `min_beats` beats, longest first (at most `most`): the runs of

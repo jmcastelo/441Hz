@@ -196,6 +196,11 @@ class PortraitsPanel(QWidget):
         self.legend.setChecked(True)
         self.legend.setToolTip("Which measure each channel shows, and its scale (off: a clean picture)")
         remember(self.legend, "portraits/legend")
+        self.chords_box = QCheckBox("Chords")
+        self.chords_box.setChecked(True)
+        self.chords_box.setToolTip("Bands through the centre joining each passage of 8 beats or more to its "
+                                   "return, in their colours (off: the ribbon alone)")
+        remember(self.chords_box, "portraits/chords")
         self.save_button = QPushButton("Save image…")
         self.save_button.setToolTip("Save the portrait as a PNG image or an SVG drawing (by the file's extension)")
         self.order = PickerCombo()
@@ -248,11 +253,13 @@ class PortraitsPanel(QWidget):
         self.songs_pair = pair("Songs:", self.songs.pool)
         self.order_pair = pair("Order:", self.order)
         self.size_pair = pair("Size:", self.size_box)
-        for w in (self.legend, self.save_button, self.songs_pair, self.order_pair, self.size_pair):
+        for w in (self.chords_box, self.legend, self.save_button, self.songs_pair, self.order_pair,
+                  self.size_pair):
             row.addWidget(w)
 
         self.portrait_view = PortraitView()
         self.portrait_view.set_legend(self.legend.isChecked())
+        self.portrait_view.set_show_chords(self.chords_box.isChecked())
         self.wheel_view = WheelView()
         self.wheel_view.set_legend(self.legend.isChecked())
         self.wheel_view.set_colour(self.colour_box.currentData())
@@ -275,6 +282,7 @@ class PortraitsPanel(QWidget):
         self.view_box.currentIndexChanged.connect(lambda _i: self._on_view())
         self.ribbon.currentIndexChanged.connect(lambda _i: self._on_ribbon())
         self.legend.toggled.connect(self.portrait_view.set_legend)
+        self.chords_box.toggled.connect(self.portrait_view.set_show_chords)
         self.legend.toggled.connect(self.wheel_view.set_legend)
         self.legend.toggled.connect(self.tapestry_view.set_legend)
         self.legend.toggled.connect(self.key_view.set_legend)
@@ -429,6 +437,7 @@ class PortraitsPanel(QWidget):
                                     .get(mode, self.portrait_view))
         for w in (self.legend, self.save_button):
             w.setVisible(not herbarium)
+        self.chords_box.setVisible(mode == "portrait")
         for w in (self.songs_pair, self.order_pair, self.size_pair, self.pictures_pair):
             w.setVisible(herbarium)
         self.ribbon_pair.setVisible(mode == "portrait" or (herbarium and pictures == "portraits"))

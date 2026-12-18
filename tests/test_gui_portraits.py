@@ -247,6 +247,35 @@ def test_chords_in_a_context_space(project, monkeypatch):
             _settle(app, lambda: view.portrait is not None and view.chords is not None)
             assert view.chords and view.chords_from == source, name
             assert measured[-1] == "all", name
+        # Drawn as a band: its ends a gap inside their wedges, its curves inside the ribbon's disk.
+        assert view.bands == [P.ChordBand(0, 8, 10, 18)]
+        pt, band = view.portrait, view.bands[0]
+        rd = PV.chord_disk(pt)
+        inner = (pt.radius - pt.half)[pt.audible]
+        assert abs(rd - max(float(inner.min()) - PV.CHORD_GAP, 0.05)) < 1e-9
+        path = PV.chord_path(pt, band, 0.0, 0.0, 100.0, rd)
+        beats = list(range(band.a0, band.a1)) + list(range(band.b0, band.b1))
+        for i in range(201):
+            q = path.pointAtPercent(i / 200)
+            r, th = float(np.hypot(q.x(), q.y())), float(np.arctan2(q.x(), -q.y()) % (2 * np.pi))
+            if r <= rd * 100 + 0.5:
+                continue                                       # in the disk: no wedge there
+            mine = [b for b in beats if pt.start[b] + 1e-4 < th < pt.end[b] - 1e-4]
+            edge = any(min(abs(th - pt.start[b]), abs(th - pt.end[b])) <= 1e-4 for b in beats)
+            assert mine or edge, (r, th)                       # outside it, only under its own beats …
+            assert all(r <= (pt.radius[b] - pt.half[b] - PV.CHORD_GAP) * 100 + 0.5
+                       for b in mine if pt.audible[b])          # … and inside their wedges by the gap
+                                                               # (steps between beats lie on their edge)
+        # The Chords box: only with the portrait; off, the picture loses its bands.
+        assert panel.chords_box.isVisible()
+        on = view.grab().toImage()
+        panel.chords_box.setChecked(False)
+        assert not view.show_chords and view.grab().toImage() != on
+        panel.view_box.setCurrentIndex(panel.view_box.findData("wheel"))
+        assert not panel.chords_box.isVisible()
+        panel.view_box.setCurrentIndex(panel.view_box.findData("portrait"))
+        panel.chords_box.setChecked(True)
+        assert view.show_chords
         # The legend names the source space.
         rows = []
         monkeypatch.setattr(QPainter, "drawText", lambda self, *a: rows.append(str(a[-1])))

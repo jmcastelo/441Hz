@@ -21,15 +21,19 @@ from twelve o'clock, one turn the whole song, and a ribbon goes round the circle
 - its **saturation** is how clear that key is: drums, noise and chromatic passages fade to grey;
 - its **lightness** is the brightness;
 - the **rim** shows the song's parts (A B A …) in the colours of the Form track;
-- **chords** through the centre join passages that return (8 beats or longer), drawn a moment after
-  the song is chosen. In a context space they come from the space it was built from (the legend
-  says which): a context space blurs neighbouring beats together, so it finds no returns of its own.
+- **chords** join passages that return (8 beats or longer), drawn a moment after the song is
+  chosen: each is a band that grows out of the passage's own wedges, through the centre, into its
+  return's, shaded from the one's colours to the other's. Overlapping repeats are merged into one
+  band, and bands never cross the ribbon. In a context space they come from the space it was built
+  from (the legend says which): a context space blurs neighbouring beats together, so it finds no
+  returns of its own.
 
 Every portrait of a space is on the same scale, so a quiet song looks quiet next to a loud one.
 
 - **Ribbon**: *Hairy* (the default) draws every beat as it is, so a leaping melody or a flickering
   loudness draws spikes; *Smooth* follows the register's median over 8 beats and the loudness's mean
   over 4, so the ribbon traces the sections.
+- **Chords** turns the chords on and off (for the ribbon alone, or a cleaner image to save).
 - **Legend** shows the colour wheel of the twelve keys and each channel with its scale, in a
   translucent frame over the portrait's top left corner (the portrait keeps its size and shows
   through). Turn it off for a clean picture.

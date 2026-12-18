@@ -32,7 +32,7 @@ the pairings that need the least explaining:
 | Register | distance from the centre | Higher notes farther out, as higher on a score |
 | Loudness | thickness | More sound, more ink |
 | Parts of the form (A B A …) | colours on the rim | The letters' colours of the Form track |
-| Repeats | chords through the centre | A passage joined to its return |
+| Repeats | bands (chords) through the centre | A passage joined to its return |
 
 The other pairings considered, and the other pictures (repetition arcs, a state tapestry, key paths,
 phase portraits, ridgelines, a pitch helix), are in [New ideas §14](../new-ideas/portraits.md).
@@ -117,12 +117,36 @@ and its return $`k`$ beats later, of length
 
 counted only up to its lag as for the longest return, so a riff repeated bar after bar does not count
 as one long return. The repeats of at least **8** beats, at most the **40** longest, are drawn as
-quadratic curves through the centre from the middle of the passage to the middle of its return, at
-**0.27** of the radius, thicker and more opaque the longer they are. On the development PC's library
-a song has a median of 4 such repeats (0–26 from the 10th to the 90th percentile); with 4 beats it
-would have 39 (too many to read), with 16 beats 0. The recurrence costs about 0.3 s a song, so the
-chords are worked out in a background thread and drawn when ready; the herbarium, whose thumbnails
-are too small for them, draws none.
+chords. On the development PC's library a song has a median of 4 such repeats (0–26 from the 10th to
+the 90th percentile); with 4 beats it would have 39 (too many to read), with 16 beats 0. The
+recurrence costs about 0.3 s a song, so the chords are worked out in a background thread and drawn
+when ready; the herbarium, whose thumbnails are too small for them, draws none.
+
+**Chords as bands.** A loop gives many overlapping runs of one repeat (a passage and its return, and
+the same shifted by a few beats), which drawn one by one would pile up. Chords whose passages
+overlap and whose returns overlap too are therefore merged into one, the union of the passages
+$`[a_0, a_1)`$ and of the returns $`[b_0, b_1)`$, until no two overlap so (a merged passage that
+would reach into its return is cut where the return starts). On the reference PC's library (161
+songs, 105 of them with repeats) a song keeps a median of 4 chords of its 5 (17 of 22 at the 90th
+percentile); *Oompa Radar*'s 40 become 14.
+
+Each chord is drawn as a band that grows out of the ribbon. With $`\rho = \min_b (r_b - h_b) - 0.012`$
+the radius of the disk inside every wedge less a small gap ($`r_b`$ a wedge's centre, $`h_b`$ its half
+thickness; 0.19 of the radius at the median song, 0.16–0.33), each end of the band follows its
+passage's wedges beat by beat at $`r_b - h_b - 0.012`$, straight from corner to corner as the wedges
+are drawn, so that the band continues the ribbon inwards with a thin dark seam between them; its
+sides run straight towards the centre along the passage's first and last angles, down to the disk.
+There the two ends are joined by two cubic Bézier curves, from $`(\rho, \theta_{a_1})`$ to
+$`(\rho, \theta_{b_0})`$ and from $`(\rho, \theta_{b_1})`$ back to $`(\rho, \theta_{a_0})`$, whose
+control points lie on the same angles at $`0.25\,\rho`$. A Bézier curve lies within the convex hull
+of its control points, and all four lie in the disk, so the curves do too: a band never crosses the
+ribbon, only other bands, and outside the disk each band lies under its own beats. The curves leave
+the straight sides with the same, radial, tangent, and the band narrows to a waist in the middle,
+which keeps the centre, where every band passes, readable (bands that widened there merged into one
+bright knot in the trials). A band is shaded along its length from its passage's colour to its
+return's (each the mean colour of its wedges), at opacity 0.72, the longest drawn on top. Drawing a
+portrait with its bands costs 15–30 ms at 900 pixels on the reference processor, as with lines. The
+**Chords** box turns them off.
 
 **In a context space.** A [context space](sound-states.md#context-spaces) places each beat by the
 shares of the sound states in the $`2w + 1`$ beats around it, so a beat and its neighbours share most
