@@ -251,7 +251,11 @@ class PortraitView(QWidget):
         if self.playhead is not None:
             p.setRenderHint(QPainter.RenderHint.Antialiasing)
             self._paint_playhead(p, *self._frame(self.width(), self.height()))
+        self._paint_overlay(p)
         p.end()
+
+    def _paint_overlay(self, p: QPainter) -> None:
+        """Drawn over the cached picture on every paint (the tapestry's hovered cells); nothing here."""
 
     def _paint_playhead(self, p: QPainter, cx: float, cy: float, radius: float) -> None:
         pt = self.portrait

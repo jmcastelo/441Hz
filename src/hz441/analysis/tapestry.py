@@ -153,7 +153,7 @@ def raw_values(emb, track_id: int, key: str) -> np.ndarray:
     return np.asarray(emb.scalar(key)[sl], np.float64)
 
 
-def _percentiles(v: np.ndarray) -> tuple[float, float]:
+def percentiles(v: np.ndarray) -> tuple[float, float]:
     v = v[np.isfinite(v)]
     if not len(v):
         return 0.0, 1.0
@@ -170,15 +170,15 @@ def space_scale(emb, key: str) -> tuple[float, float]:
         d = np.zeros(len(audible))
         d[1:] = np.linalg.norm(np.diff(np.asarray(emb.coords, np.float64), axis=0), axis=1)
         d[np.asarray(emb.offsets[:-1])] = np.nan        # no step between songs
-        return _percentiles(d[audible])
-    return _percentiles(np.asarray(emb.scalar(key), np.float64)[audible])
+        return percentiles(d[audible])
+    return percentiles(np.asarray(emb.scalar(key), np.float64)[audible])
 
 
 def unit(values: np.ndarray, audible: np.ndarray, scale: tuple[float, float] | None = None) -> np.ndarray:
     """Values scaled to 0–1 by `scale` (None: the 5th and 95th percentiles of the audible beats given),
     clipped; NaN stays NaN."""
     v = np.asarray(values, np.float64)
-    lo, hi = scale if scale is not None else _percentiles(v[np.asarray(audible, bool)])
+    lo, hi = scale if scale is not None else percentiles(v[np.asarray(audible, bool)])
     return np.clip((v - lo) / max(hi - lo, 1e-12), 0.0, 1.0)
 
 

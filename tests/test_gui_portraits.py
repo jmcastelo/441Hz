@@ -351,3 +351,90 @@ def test_rhythm_wheel(project, monkeypatch, tmp_path):
         w.close()
         if "wheel ctx" in project.embeddings():
             project.delete_space("wheel ctx")
+
+
+def test_tapestry_and_key_path_views(project, tmp_path):
+    """The tapestry and key path views on their own: strands side by side, a click on a cell plays its
+    beat and a double-click plays on, hovering one strand outlines the beat in every one, the row length
+    moves a beat's cell, two measures differ; the key path's points under the mouse; PNG and SVG."""
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtCore import QPointF, Qt
+    from PySide6.QtGui import QImage
+    from PySide6.QtTest import QTest
+    from PySide6.QtWidgets import QApplication
+
+    from hz441.analysis import key_path as KP
+    from hz441.analysis import tapestry as T
+    from hz441.analysis.portrait import scales
+    from hz441.gui.tapestry_view import KeyPathView, TapestryView, WeaveContext, key_loudness, make_weave
+
+    app = QApplication.instance() or QApplication([])
+    emb = project.load_embedding("all")
+    ctx = WeaveContext(emb)
+    tid = int(emb.track_ids[1])
+    n = emb.rows(tid).stop - emb.rows(tid).start
+    view = TapestryView()
+    view.resize(900, 500)
+    view.show()
+    weave = make_weave(ctx, tid, T.sequential(n, 16), ["state", "loudness"])
+    view.set_weave(weave, "song")
+    assert [s.key for s in weave.strands] == ["state", "loudness"] and weave.strands[1].rgb.shape == (n, 3)
+    assert "dB" in weave.strands[1].label and not np.allclose(weave.strands[0].rgb, weave.strands[1].rgb)
+    clicks, seeks = [], []
+    view.beatClicked.connect(lambda t, s, d: clicks.append((t, s, d)))
+    view.beatDoubleClicked.connect(lambda t, s: seeks.append((t, s)))
+    b = int(np.flatnonzero(weave.audible)[n // 2])
+    geoms = view._geoms()
+    assert len(geoms) == 2 and geoms[1].x > geoms[0].x
+    for g in geoms:                                            # the same beat in either strand
+        pos = QPointF(g.x + (b % 16 + 0.5) * g.cw, g.y + (b // 16 + 0.5) * g.ch).toPoint()
+        assert view.beat_under(pos.x(), pos.y()) == b
+    QTest.mouseClick(view, Qt.MouseButton.LeftButton, pos=pos)
+    assert clicks[-1] == (tid, float(weave.times[b]), float(weave.durations[b]))
+    QTest.mouseDClick(view, Qt.MouseButton.LeftButton, pos=pos)
+    assert seeks[-1] == (tid, float(weave.times[b]))
+    QTest.mouseMove(view, pos)
+    app.processEvents()
+    assert view.hover == b and "Loudness" in view.describe(b) and "State" in view.describe(b)
+    view.set_playhead(float(weave.times[b]))
+    view.repaint()
+    wider = make_weave(ctx, tid, T.sequential(n, 17), ["state"])
+    assert (wider.layout.row[b], wider.layout.col[b]) == (b // 17, b % 17) != (b // 16, b % 16)
+    space = make_weave(ctx, tid, T.sequential(n, 16), ["loudness"], scale="space")
+    assert not np.allclose(space.strands[0].rgb, weave.strands[1].rgb)   # the song's scale stretches
+    png, svg = tmp_path / "t.png", tmp_path / "t.svg"
+    view.save(str(png), size=400)
+    img = QImage(str(png))
+    assert img.width() == 400 and len({img.pixel(x, y) for x in range(0, 400, 5) for y in range(40, 360, 5)}) > 10
+    parts = make_weave(ctx, tid, T.by_parts(n, np.asarray(emb.parts[emb.rows(tid)]), 4, 0), ["key"])
+    view.set_weave(parts, "song")
+    view.save(str(svg), size=400)
+    assert "<rect" in svg.read_text() or "<path" in svg.read_text()
+    view.set_weave(None, message="nothing")
+    assert view.beat_under(100, 100) is None
+    view.repaint()
+
+    kv = KeyPathView()
+    kv.resize(600, 600)
+    kv.show()
+    sc = scales(emb)
+    path = KP.key_path(emb, tid)
+    kv.set_path(path, key_loudness(emb, tid, sc), sc, "song")
+    clicks.clear()
+    kv.beatClicked.connect(lambda t, s, d: clicks.append((t, s, d)))
+    b = int(np.flatnonzero(path.valid)[len(path.times) // 2]) if path.valid.any() else None
+    assert b is not None
+    cx, cy, radius = kv._frame(kv.width(), kv.height())
+    x, y = path.xy()[b]
+    pos = QPointF(cx + radius * x, cy + radius * y).toPoint()
+    got = kv.beat_under(pos.x(), pos.y())
+    assert got is not None and np.hypot(*(path.xy()[got] - path.xy()[b])) < 3 / radius + 1e-9
+    QTest.mouseClick(kv, Qt.MouseButton.LeftButton, pos=pos)
+    assert clicks and clicks[-1][0] == tid and "Key" in kv.describe(got)
+    kv.set_playhead(float(path.times[b]))
+    kv.set_colour("time")
+    kv.save(str(tmp_path / "k.png"), size=400)
+    kv.save(str(tmp_path / "k.svg"), size=400)
+    assert QImage(str(tmp_path / "k.png")).width() == 400 and "<path" in (tmp_path / "k.svg").read_text()
+    view.close()
+    kv.close()
