@@ -476,7 +476,7 @@ def test_herbarium_of_tapestries_and_key_paths(project, monkeypatch):
         assert panel.tapestry_of(tid).layout.width == 12 and len(panel.tapestry_of(tid).strands) == 2
         panel.pictures.setCurrentIndex(panel.pictures.findData("keypaths"))
         _settle(app, grid.done)
-        assert grid.done() and grid.paint is paint_key_thumb and not panel.group_pair.isVisible()
+        assert grid.done() and grid.paint.func is paint_key_thumb and not panel.group_pair.isVisible()
         path, loud = panel.key_path_of(tid)
         assert path.smooth == KP.SMOOTHING["chords"] and loud.shape == path.times.shape
         panel.order.setCurrentIndex(panel.order.findData("harmony.focus"))
@@ -494,3 +494,110 @@ def test_herbarium_of_tapestries_and_key_paths(project, monkeypatch):
         assert not errors, "".join(traceback.format_exception(*errors[0]))
     finally:
         w.close()
+
+
+def test_tapestry_and_key_path_in_the_panel(project, monkeypatch, tmp_path):
+    """The panel's Tapestry and Key path views: their controls shown with them (Row as groups by parts,
+    as beats in sequence, Try in sequence only); the measures chosen draw one strand each; the repeat
+    period and the group's multiples offered as row lengths, one chosen sets Beats a row; a click plays
+    a beat; the playhead; Path and Colour; saving; the controls remembered; a context space draws both."""
+    import traceback
+
+    from PySide6.QtCore import QSettings
+
+    from hz441.analysis import key_path as KP
+    from hz441.gui.app import MainWindow
+
+    app, w, errors = _window(project, monkeypatch)
+    try:
+        panel = w.portraits
+        w.docking.builtin["Everything"].trigger()
+        for _ in range(10):
+            app.processEvents()
+        emb = w.state.embedding
+        tid = int(emb.track_ids[1])
+        w.state.set_focus(tid)
+        panel.view_box.setCurrentIndex(panel.view_box.findData("tapestry"))
+        view = panel.tapestry_view
+        assert panel.stack.currentWidget() is view and view.isVisible()
+        assert panel.layout_pair.isVisible() and panel.bars_pair.isVisible() and not panel.beats_pair.isVisible()
+        assert panel.measures_pair.isVisible() and panel.scale_pair.isVisible() and panel.group_pair.isVisible()
+        assert not panel.try_button.isVisible() and not panel.ribbon_pair.isVisible() and panel.save_button.isVisible()
+        assert view.weave is not None and view.weave.track_id == tid and view.weave.layout.by_parts
+        # Two measures: two strands, in the menu's order.
+        panel.measures.set_keys(["loudness", "state"])
+        assert [s.key for s in view.weave.strands] == ["state", "loudness"]
+        assert panel.measures.text() == "State + 1" and QSettings().value("portraits/measures") == "state,loudness"
+        panel.measures.actions_["state"].setChecked(False)
+        panel.measures.actions_["loudness"].setChecked(False)              # the last one stays
+        assert panel.measures.keys() == ["loudness"]
+        panel.measures.set_keys(["state", "loudness"])
+        # In sequence: Beats a row and Try; the repeat period offered once worked out.
+        panel.layout_box.setCurrentIndex(panel.layout_box.findData("sequential"))
+        assert panel.beats_pair.isVisible() and not panel.bars_pair.isVisible() and panel.try_button.isVisible()
+        _settle(app, lambda: panel.repeat_period(tid) is not None or (id(emb), tid) in panel._periods)
+        group = panel._fold(tid)[0]
+        lengths = dict(panel.suggested_lengths())
+        assert group in lengths and lengths[group] == "a group" and 2 * group in lengths
+        actions = panel.try_button.menu().actions()
+        assert any(f"{2 * group} beats" in a.text() for a in actions)
+        next(a for a in actions if a.text().startswith(f"{2 * group} beats")).trigger()
+        assert panel.beats_box.value() == 2 * group and view.weave.layout.width == 2 * group
+        panel.beats_box.setValue(13)
+        assert view.weave.layout.width == 13 and not view.weave.layout.by_parts
+        # A click on a cell plays its beat; the playhead.
+        asked = []
+        w.state.excerptsRequested.connect(lambda ex, _k: asked.append(ex))
+        g = view._geoms()[0]
+        b = int(np.flatnonzero(view.weave.audible)[0])
+        view.beatClicked.emit(*view.beat_span(b))
+        assert asked and np.isclose(asked[-1][0][1], view.weave.times[b])
+        assert view.beat_under(g.x + (b % 13 + 0.5) * g.cw, g.y + (b // 13 + 0.5) * g.ch) == b
+        w.state.set_current_track(tid, 2.0)
+        w.state.set_position(float(view.weave.times[b]))
+        assert view.playhead == float(view.weave.times[b])
+        panel.scale_box.setCurrentIndex(panel.scale_box.findData("space"))
+        assert view.weave.scale == "space"
+        png = tmp_path / "t.png"
+        monkeypatch.setattr("hz441.gui.portraits_panel.QFileDialog.getSaveFileName", lambda *a, **k: (str(png), ""))
+        panel._save()
+        assert png.exists()
+        # The key path: Path and Colour.
+        panel.view_box.setCurrentIndex(panel.view_box.findData("keypath"))
+        kv = panel.key_view
+        assert panel.stack.currentWidget() is kv and panel.path_pair.isVisible() and panel.key_colour_pair.isVisible()
+        assert not panel.layout_pair.isVisible() and not panel.group_pair.isVisible()
+        assert kv.path is not None and kv.path.track_id == tid and kv.path.smooth == KP.SMOOTHING["chords"]
+        panel.path_box.setCurrentIndex(panel.path_box.findData("sections"))
+        assert kv.path.smooth == KP.SMOOTHING["sections"]
+        panel.key_colour.setCurrentIndex(panel.key_colour.findData("time"))
+        assert kv.colour == "time" and kv.playhead is not None
+        kpng = tmp_path / "k.png"
+        monkeypatch.setattr("hz441.gui.portraits_panel.QFileDialog.getSaveFileName", lambda *a, **k: (str(kpng), ""))
+        panel._save()
+        assert kpng.exists()
+        # A context space draws both.
+        project.fit_context_space("tapestry ctx", "all", n_components=4, n_states=8)
+        w.state.invalidate()
+        w.state.load_embedding("tapestry ctx")
+        first = int(w.state.embedding.track_ids[0])
+        w.state.set_focus(first)
+        app.processEvents()
+        assert kv.path is not None and kv.path.track_id == first
+        panel.view_box.setCurrentIndex(panel.view_box.findData("tapestry"))
+        assert view.weave is not None and view.weave.track_id == first
+        panel.view_box.setCurrentIndex(panel.view_box.findData("keypath"))   # as it is to be remembered
+        assert not errors, "".join(traceback.format_exception(*errors[0]))
+        # Remembered.
+        w.close()
+        w2 = MainWindow(project)
+        p2 = w2.portraits
+        assert p2.view_box.currentData() == "keypath" and p2.layout_box.currentData() == "sequential"
+        assert p2.beats_box.value() == 13 and p2.measures.keys() == ["state", "loudness"]
+        assert p2.scale_box.currentData() == "space" and p2.path_box.currentData() == "sections"
+        assert p2.key_colour.currentData() == "time"
+        w2.close()
+    finally:
+        w.close()
+        if "tapestry ctx" in project.embeddings():
+            project.delete_space("tapestry ctx")

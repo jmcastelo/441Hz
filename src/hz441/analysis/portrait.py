@@ -146,12 +146,15 @@ class Chord:
     beats: int
 
 
-def repeat_chords(emb, track_id: int, min_beats: int = CHORD_BEATS, most: int = MAX_CHORDS) -> list[Chord]:
+def repeat_chords(emb, track_id: int, min_beats: int = CHORD_BEATS, most: int = MAX_CHORDS,
+                  rec: R.Recurrence | None = None) -> list[Chord]:
     """The song's repeats of at least `min_beats` beats, longest first (at most `most`): the runs of
     its recurrence plot's loop points (diagonal lines off the blocks, as REP counts them), each
-    counted only up to its lag, as for the longest return. Beats are counted within the song."""
+    counted only up to its lag, as for the longest return. Beats are counted within the song. `rec`:
+    the song's recurrence, when already worked out (`recurrence.song_rqa`)."""
     sl = emb.rows(track_id)
-    rec = R.song_rqa(emb, int(track_id))
+    if rec is None:
+        rec = R.song_rqa(emb, int(track_id))
     if rec is None:
         return []
     r = rec.matrix

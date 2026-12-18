@@ -19,14 +19,15 @@ import math
 from dataclasses import dataclass
 
 import numpy as np
-from PySide6.QtCore import QPointF, QRectF, Qt
-from PySide6.QtGui import QColor, QFont, QImage, QPaintEngine, QPainter, QPainterPath, QPen
-from PySide6.QtWidgets import QToolTip
+from PySide6.QtCore import QPointF, QRectF, QSettings, Qt, Signal
+from PySide6.QtGui import QAction, QColor, QFont, QImage, QPaintEngine, QPainter, QPainterPath, QPen
+from PySide6.QtWidgets import QMenu, QToolButton, QToolTip
 
 from ..analysis import keys as K
 from ..analysis import key_path as KP
 from ..analysis import tapestry as T
 from ..analysis.meters import format_value
+from ..embedding.measures import MEASURES
 from .form_strip import form_rgba
 from .portrait_view import BACKGROUND, DIM, HAND, LEGEND_EDGE, LEGEND_FILL, TEXT, PortraitView, _point
 from .space_view import state_palette
@@ -624,3 +625,98 @@ class KeyPathView(PortraitView):
     def beat_span(self, b: int) -> tuple[int, float, float]:
         kp = self.path
         return kp.track_id, float(kp.times[b]), float(kp.durations[b])
+
+
+# --- choosing the measures --------------------------------------------------------------------------
+
+MEASURE_GROUPS = {"dynamics": "Sound", "register": "Pitch", "harmony": "Harmony", "percussion": "Drums",
+                  "modulation": "Texture"}
+
+
+def measure_sections() -> list[tuple[str, list[tuple[str, str]]]]:
+    """The measures a tapestry can show, (heading, [(key, label)]) in the menu's order."""
+    sections: dict[str, list[tuple[str, str]]] = {"Categories": list(T.CATEGORIES.items())}
+    for key, label in T.value_measures().items():
+        if key == "clarity":
+            group = "Harmony"
+        elif key == "speed":
+            group = "Movement"
+        else:
+            group = MEASURE_GROUPS.get(MEASURES[key].block, "Other")
+        sections.setdefault(group, []).append((key, label))
+    return list(sections.items())
+
+
+class _StayOpen(QMenu):
+    """A menu that stays open while its check boxes are ticked."""
+
+    def mouseReleaseEvent(self, event) -> None:  # noqa: N802 - Qt API
+        action = self.activeAction()
+        if action is not None and action.isEnabled() and action.isCheckable():
+            action.trigger()
+            event.accept()
+            return
+        super().mouseReleaseEvent(event)
+
+
+class MeasureChooser(QToolButton):
+    """A button whose menu ticks the tapestry's measures, in groups; at least one stays ticked. The
+    choice is kept in the setting `key` (the measures' keys, comma-separated). `changed(keys)` in the
+    menu's order."""
+
+    changed = Signal(list)
+
+    def __init__(self, key: str = "portraits/measures", default: tuple[str, ...] = ("state",), parent=None):
+        super().__init__(parent)
+        self.key = key
+        self.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        self.menu_ = _StayOpen(self)
+        self.actions_: dict[str, QAction] = {}
+        for heading, items in measure_sections():
+            self.menu_.addSection(heading)
+            for k, label in items:
+                act = QAction(label, self.menu_)
+                act.setCheckable(True)
+                act.toggled.connect(lambda on, k=k: self._toggled(k, on))
+                self.menu_.addAction(act)
+                self.actions_[k] = act
+        self.setMenu(self.menu_)
+        saved = QSettings().value(key)
+        chosen = [k for k in str(saved).split(",") if k in self.actions_] if saved else []
+        self._quiet = True
+        for k in chosen or list(default):
+            self.actions_[k].setChecked(True)
+        self._quiet = False
+        self._caption()
+
+    def keys(self) -> list[str]:
+        return [k for k, a in self.actions_.items() if a.isChecked()]
+
+    def set_keys(self, keys: list[str]) -> None:
+        self._quiet = True
+        for k, a in self.actions_.items():
+            a.setChecked(k in keys)
+        self._quiet = False
+        self._commit()
+
+    def _toggled(self, k: str, on: bool) -> None:
+        if self._quiet:
+            return
+        if not on and not self.keys():                   # the last one stays
+            self._quiet = True
+            self.actions_[k].setChecked(True)
+            self._quiet = False
+            return
+        self._commit()
+
+    def _commit(self) -> None:
+        QSettings().setValue(self.key, ",".join(self.keys()))
+        self._caption()
+        self.changed.emit(self.keys())
+
+    def _caption(self) -> None:
+        keys = self.keys()
+        first = self.actions_[keys[0]].text() if keys else "–"
+        self.setText(first if len(keys) == 1 else f"{first} + {len(keys) - 1}")
+        self.setToolTip("The measures, one tapestry each, side by side: " +
+                        ", ".join(self.actions_[k].text() for k in keys))
