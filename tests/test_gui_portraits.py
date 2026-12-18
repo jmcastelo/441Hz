@@ -271,7 +271,7 @@ def test_rhythm_wheel(project, monkeypatch, tmp_path):
     from PySide6.QtGui import QImage
     from PySide6.QtTest import QTest
 
-    from hz441.gui.rhythm_view import paint_signature
+    from hz441.gui.rhythm_view import STEPS, paint_signature, sector
 
     app, w, errors = _window(project, monkeypatch)
     try:
@@ -309,6 +309,12 @@ def test_rhythm_wheel(project, monkeypatch, tmp_path):
         w.state.set_position(float(wh.times[b]))
         assert view.playhead == float(wh.times[b])
         view.repaint()
+        corners = [wh.angles(b, k)[0] for k in range(STEPS)] + [wh.angles(b, STEPS - 1)[1]]
+        outline = sector(0, 0, 1, 2, corners)          # through every step's corner, out and back
+        assert outline.elementCount() == 2 * len(corners) + 1
+        for k, a in enumerate(corners):
+            pt = outline.elementAt(1 + k)
+            assert np.isclose(pt.x, 2 * np.sin(a)) and np.isclose(pt.y, -2 * np.cos(a))
         # Group and Turn: another wheel; Colour: another picture of the same wheel.
         panel.group_box.setCurrentIndex(panel.group_box.findData(3))
         assert view.wheel.group == 3 and not view.wheel.auto_group
@@ -366,7 +372,8 @@ def test_tapestry_and_key_path_views(project, tmp_path):
     from hz441.analysis import key_path as KP
     from hz441.analysis import tapestry as T
     from hz441.analysis.portrait import scales
-    from hz441.gui.tapestry_view import KeyPathView, TapestryView, WeaveContext, key_loudness, make_weave
+    from hz441.gui.tapestry_view import (KeyPathView, TapestryView, WeaveContext, cell_rect, key_loudness,
+                                         make_weave)
 
     app = QApplication.instance() or QApplication([])
     emb = project.load_embedding("all")
@@ -408,6 +415,18 @@ def test_tapestry_and_key_path_views(project, tmp_path):
     assert img.width() == 400 and len({img.pixel(x, y) for x in range(0, 400, 5) for y in range(40, 360, 5)}) > 10
     parts = make_weave(ctx, tid, T.by_parts(n, np.asarray(emb.parts[emb.rows(tid)]), 4, 0), ["key"])
     view.set_weave(parts, "song")
+    view.set_playhead(None)
+    view.hover = None
+    plain = view.grab().toImage()
+    view.set_playhead(float(parts.times[b]))
+    marked = view.grab().toImage()
+    for g in view._geoms():                                    # the outline keeps to the cell's edges
+        r = cell_rect(parts, g, b)
+        y = int(r.center().y())
+        for x in (int(np.floor(r.left())) - 2, int(np.ceil(r.right())) + 1):
+            assert plain.pixel(x, y) == marked.pixel(x, y)
+        assert any(plain.pixel(x, y) != marked.pixel(x, y)
+                   for x in range(int(r.left()) - 1, int(r.left()) + 2))
     view.save(str(svg), size=400)
     assert "<rect" in svg.read_text() or "<path" in svg.read_text()
     view.set_weave(None, message="nothing")

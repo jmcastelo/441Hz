@@ -48,6 +48,18 @@ def _cell(cx: float, cy: float, ri: float, ro: float, a0: float, a1: float) -> Q
     return path
 
 
+def sector(cx: float, cy: float, ri: float, ro: float, angles: list[float]) -> QPainterPath:
+    """The outline of neighbouring cells of one ring: out along the first edge, along the rim through
+    every cell's corners (`angles`, in order), and back along the inner edge, as the cells are drawn."""
+    path = QPainterPath(_point(cx, cy, ri, angles[0]))
+    for a in angles:
+        path.lineTo(_point(cx, cy, ro, a))
+    for a in reversed(angles):
+        path.lineTo(_point(cx, cy, ri, a))
+    path.closeSubpath()
+    return path
+
+
 def paint_wheel(p: QPainter, w: Wheel, cx: float, cy: float, radius: float, colour: str = "strength") -> None:
     """Draw `w` centred at (cx, cy) with `radius` (pixels)."""
     p.save()
@@ -218,11 +230,10 @@ class WheelView(PortraitView):
             return
         b = w.beat_of(self.playhead)
         r0, r1 = w.radii(int(w.ring[b]))
-        a0, _ = w.angles(b, 0)
-        _, a1 = w.angles(b, STEPS - 1)
+        corners = [w.angles(b, k)[0] for k in range(STEPS)] + [w.angles(b, STEPS - 1)[1]]
         p.setPen(QPen(HAND, 1.5))
         p.setBrush(Qt.BrushStyle.NoBrush)
-        p.drawPath(_cell(cx, cy, r0 * radius, r1 * radius, a0, a1))
+        p.drawPath(sector(cx, cy, r0 * radius, r1 * radius, corners))
         theta = w.hand(self.playhead)
         p.setPen(QPen(HAND, 1.0))
         p.drawLine(_point(cx, cy, 0.04 * radius, theta), _point(cx, cy, RING_IN * radius * 0.9, theta))

@@ -60,8 +60,9 @@ a beat** (1: on the beats; 2: eighths; 3: a shuffle or triplets) and the drum le
 - **Colour**: *Strength* (dark violet to yellow) or *Parts* (each part's colour, as in the Form
   track, lighter where the drums hit harder), which shows the sections as bands of rings.
 - Hover a beat to read its time, its place in the group, its percussive loudness and its strengths.
-  **Click** to play it, **double-click** to play on. While the song plays, the playing beat is
-  outlined and a short hand in the centre points to its place in the group.
+  **Click** to play it, **double-click** to play on. While the song plays, the playing beat's cells
+  are outlined, following the curve of its ring, and a short hand in the centre points to its place
+  in the group.
 - **Legend** and **Save image…** work as for the portrait.
 
 Wheels work in every space, context spaces included. How they are made is in [How it works:
@@ -97,7 +98,7 @@ measure. Rows that repeat stack into a motif, and a new section changes the patt
   within it show at full contrast; *Space* uses the whole space's range, so two songs compare.
   Silent beats are black, beats without a value (no notes for the register) grey.
 - Hover a cell to outline its beat in every tapestry and read its time, part and each measure's
-  value. While the song plays, the playing beat is outlined. The legend, a strip along the bottom,
+  value. While the song plays, the playing beat's cell is outlined on its edges. The legend, a strip along the bottom,
   names the layout and each measure's colours.
 - **Legend** and **Save image…** work as for the portrait (SVG drawings keep every cell as a
   rectangle).

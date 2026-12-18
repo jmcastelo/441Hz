@@ -387,7 +387,7 @@ class TapestryView(PortraitView):
         for g in self._geoms():
             for b, colour in marks:
                 p.setPen(QPen(colour, 1.5))
-                p.drawRect(cell_rect(wv, g, b).adjusted(-1, -1, 1, 1))
+                p.drawRect(cell_rect(wv, g, b))           # on the cell's edges, no margin
 
     def beat_under(self, x: float, y: float) -> int | None:
         wv = self.weave
