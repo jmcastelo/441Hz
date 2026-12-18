@@ -343,7 +343,6 @@ class PortraitView(QWidget):
         self.chords_from = ""             # the space the chords were found in, when not the current one
         self.chord_options = ChordOptions()
         self.bands: list[ChordBand] = []  # the chords as drawn
-        self.show_chords = True
         self.title = ""
         self.message = "No song"
         self.legend = True
@@ -365,10 +364,6 @@ class PortraitView(QWidget):
         if options is not None:
             self.chord_options = options
         self.bands = list(found.bands) if found is not None else []
-        self._redraw()
-
-    def set_show_chords(self, on: bool) -> None:
-        self.show_chords = on
         self._redraw()
 
     def set_legend(self, on: bool) -> None:
@@ -402,7 +397,7 @@ class PortraitView(QWidget):
             p.drawText(QRectF(0, 0, w, h), Qt.AlignmentFlag.AlignCenter, self.message)
             return
         cx, cy, radius = self._frame(w, h)
-        shown = chords and self.show_chords and self.chord_options.show != "off"
+        shown = chords and self.chord_options.show != "off"
         paint_portrait(p, self.portrait, cx, cy, radius, self.bands if shown and self.bands else None,
                        style=self.chord_options)
         p.setPen(TEXT)
@@ -446,7 +441,7 @@ class PortraitView(QWidget):
         if b is None:
             return
         rim_edge = QPen(BACKGROUND, 1.0)
-        if self.show_chords and self.chord_options.show != "off" and self.bands:
+        if self.chord_options.show != "off" and self.bands:
             rd = chord_disk(pt)
             for band, e in chord_echoes(self.bands, b):
                 p.setPen(Qt.PenStyle.NoPen)

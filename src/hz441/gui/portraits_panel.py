@@ -30,7 +30,7 @@ from functools import partial
 from pathlib import Path
 
 import numpy as np
-from PySide6.QtCore import QObject, QSettings, Signal
+from PySide6.QtCore import QObject, QSettings, QTimer, Signal
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QFileDialog, QMenu, QMessageBox, QPushButton, QSpinBox,
                                QStackedWidget, QToolButton, QVBoxLayout, QWidget)
 
@@ -42,6 +42,7 @@ from ..analysis import rhythm_wheel as RW
 from ..analysis import tapestry as T
 from ..analysis.song_stats import STATS
 from .flow_layout import FlowLayout, pair
+from .chord_options import ChordForm, ChordsButton
 from .persist import remember
 from .picker import PickerCombo
 from .portrait_view import HerbariumView, PortraitView
@@ -70,6 +71,8 @@ THUMB_KEY_PATH = 0.9       # a key path's rim in a thumbnail, as a share of its 
 NO_PERCUSSION = "This space has no percussive measures (refit it to draw rhythm wheels)"
 SIZES = (80, 200)
 CHORD_SONGS_KEPT = 64      # songs whose repeat chords are kept
+DISTANCES_KEPT = 4         # songs whose beat-to-beat distances are kept, to find their chords again
+CHORD_PAUSE_MS = 150       # after an option changes, so that dragging a spin box does not queue work
 
 
 def paint_key_thumb(p, picture, cx: float, cy: float, radius: float, colour: str = "parts") -> None:
@@ -90,7 +93,7 @@ class PortraitsPanel(QWidget):
         self._scales_of = None
         self._portraits: dict[tuple, P.Portrait] = {}
         self._chords: dict[tuple, tuple] = {}
-        self.chord_options = C.ChordOptions()      # how chords are found and drawn
+        self._distances: dict[tuple, tuple] = {}  # (song distances, repeat period, source) of the last few songs
         self._rscales: RW.RhythmScales | None = None
         self._rscales_of = None
         self._wheels: dict[tuple, RW.Wheel] = {}
@@ -198,11 +201,12 @@ class PortraitsPanel(QWidget):
         self.legend.setChecked(True)
         self.legend.setToolTip("Which measure each channel shows, and its scale (off: a clean picture)")
         remember(self.legend, "portraits/legend")
-        self.chords_box = QCheckBox("Chords")
-        self.chords_box.setChecked(True)
-        self.chords_box.setToolTip("Bands through the centre joining each passage of 8 beats or more to its "
-                                   "return, in their colours (off: the ribbon alone)")
-        remember(self.chords_box, "portraits/chords")
+        self.chord_form = ChordForm()
+        self.chords_button = ChordsButton(self.chord_form)
+        self.chord_options = self.chord_form.options()
+        self._chord_timer = QTimer(self)
+        self._chord_timer.setSingleShot(True)
+        self._chord_timer.setInterval(CHORD_PAUSE_MS)
         self.save_button = QPushButton("Save image…")
         self.save_button.setToolTip("Save the portrait as a PNG image or an SVG drawing (by the file's extension)")
         self.order = PickerCombo()
@@ -255,13 +259,13 @@ class PortraitsPanel(QWidget):
         self.songs_pair = pair("Songs:", self.songs.pool)
         self.order_pair = pair("Order:", self.order)
         self.size_pair = pair("Size:", self.size_box)
-        for w in (self.chords_box, self.legend, self.save_button, self.songs_pair, self.order_pair,
+        for w in (self.chords_button, self.legend, self.save_button, self.songs_pair, self.order_pair,
                   self.size_pair):
             row.addWidget(w)
 
         self.portrait_view = PortraitView()
         self.portrait_view.set_legend(self.legend.isChecked())
-        self.portrait_view.set_show_chords(self.chords_box.isChecked())
+        self.portrait_view.chord_options = self.chord_options
         self.wheel_view = WheelView()
         self.wheel_view.set_legend(self.legend.isChecked())
         self.wheel_view.set_colour(self.colour_box.currentData())
@@ -284,7 +288,8 @@ class PortraitsPanel(QWidget):
         self.view_box.currentIndexChanged.connect(lambda _i: self._on_view())
         self.ribbon.currentIndexChanged.connect(lambda _i: self._on_ribbon())
         self.legend.toggled.connect(self.portrait_view.set_legend)
-        self.chords_box.toggled.connect(self.portrait_view.set_show_chords)
+        self.chord_form.changed.connect(self._chord_timer.start)
+        self._chord_timer.timeout.connect(self._apply_chord_options)
         self.legend.toggled.connect(self.wheel_view.set_legend)
         self.legend.toggled.connect(self.tapestry_view.set_legend)
         self.legend.toggled.connect(self.key_view.set_legend)
@@ -439,7 +444,7 @@ class PortraitsPanel(QWidget):
                                     .get(mode, self.portrait_view))
         for w in (self.legend, self.save_button):
             w.setVisible(not herbarium)
-        self.chords_box.setVisible(mode == "portrait")
+        self.chords_button.setVisible(mode == "portrait")
         for w in (self.songs_pair, self.order_pair, self.size_pair, self.pictures_pair):
             w.setVisible(herbarium)
         self.ribbon_pair.setVisible(mode == "portrait" or (herbarium and pictures == "portraits"))
@@ -489,6 +494,7 @@ class PortraitsPanel(QWidget):
     def _on_space(self) -> None:
         self._track = -1
         self._chords.clear()
+        self._distances.clear()
         self._choose()
         self._refill_herbarium()
 
@@ -528,37 +534,66 @@ class PortraitsPanel(QWidget):
         return emb, ""
 
     def _ask_chords(self, tid: int) -> None:
+        """The focused song's chords at the current options: from the cache, else found in the background
+        (from the song's kept distances when there are any, so that a change of option is quick)."""
         emb = self.state.embedding
         key = (id(emb), tid)
-        if key in self._chords:
-            self.portrait_view.set_chords(*self._chords[key], self.chord_options)
+        options = self.chord_options
+        cached = self._chords.get(key)
+        if cached is not None and cached[2] == options.detection():
+            self.portrait_view.set_chords(cached[0], cached[1], options)
             return
         relay = self._relay
-        space, source = self._chord_space(tid)
-
-        options = self.chord_options
+        kept = self._distances.get(key)
+        space, source = self._chord_space(tid) if kept is None else (None, kept[2])
 
         def work():
             try:                                    # one set of distances: the chords and the repeat period
-                sd = C.song_distances(space, tid)
-                period = R.repeat_period(R.threshold(sd.d)[0]) if sd is not None else None
+                if kept is not None:
+                    sd, period = kept[0], kept[1]
+                else:
+                    sd = C.song_distances(space, tid)
+                    period = R.repeat_period(R.threshold(sd.d)[0]) if sd is not None else None
                 found = C.find(sd, options, period)
             except Exception:  # noqa: BLE001 - a song the recurrence cannot measure: no chords
-                found, period = C.Found([], 0, 0.0, None), None
-            relay.chords.emit(key, (found, source), period)
+                sd, found, period = None, C.Found([], 0, 0.0, None), None
+            relay.chords.emit(key, (found, source, options.detection(), sd), period)
 
         self._pool.submit(work)
 
-    def _on_chords(self, key, chords, period=None) -> None:
-        self._chords[key] = chords                  # (Found, the space they were found in, if not current)
+    def _on_chords(self, key, payload, period=None) -> None:
+        found, source, detection, sd = payload
         self._periods[key] = period
+        self._distances.pop(key, None)
+        self._distances[key] = (sd, period, source)
+        while len(self._distances) > DISTANCES_KEPT:
+            self._distances.pop(next(iter(self._distances)))
+        if detection != self.chord_options.detection():
+            return                                  # found at options since changed: a newer job follows
+        self._chords[key] = (found, source, detection)
         while len(self._chords) > CHORD_SONGS_KEPT:
             old = next(iter(self._chords))
             self._chords.pop(old)
             self._periods.pop(old, None)
         if key == (id(self.state.embedding), self._track):
-            self.portrait_view.set_chords(*chords, self.chord_options)
+            self.portrait_view.set_chords(found, source, self.chord_options)
             self._fill_try()
+
+    def _apply_chord_options(self) -> None:
+        """The form's options, a pause after the last change: redrawn at once when only the colours
+        changed, else the chords found again."""
+        new = self.chord_form.options()
+        old, self.chord_options = self.chord_options, new
+        if new == old:
+            return
+        view = self.portrait_view
+        if new.detection() == old.detection():
+            view.set_chords(view.chords, view.chords_from, new)
+            return
+        self._chords.clear()
+        view.chord_options = new
+        if self._track >= 0 and self.portrait(self._track) is not None:
+            self._ask_chords(self._track)
 
     def repeat_period(self, tid: int) -> int | None:
         """The song's repeat period in beats, once worked out (with its chords), else None."""

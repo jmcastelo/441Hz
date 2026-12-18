@@ -6,7 +6,7 @@ import os
 import numpy as np
 
 
-def _window(project, monkeypatch):
+def _window(project, monkeypatch, settings=None):
     import sys
 
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -18,6 +18,8 @@ def _window(project, monkeypatch):
     app = QApplication.instance() or QApplication([])
     app.setOrganizationName("441hz-tests")
     QSettings().clear()
+    for k, v in (settings or {}).items():
+        QSettings().setValue(k, v)
     errors = []
     monkeypatch.setattr(sys, "excepthook", lambda *exc: errors.append(exc))
     w = MainWindow(project)
@@ -132,6 +134,88 @@ def test_portrait(project, monkeypatch, tmp_path):
     assert view.portrait is None and view.beat_under(cx, cy - 0.5 * radius) is None
     assert not errors, "".join(traceback.format_exception(*errors[0]))
     w.close()
+
+
+def test_chord_options(project, monkeypatch):
+    """The Chords form: each change of a detection option finds the chords again from the song's kept
+    distances (once computed), a change of colour only redraws, Show: Off draws none, Each repeat to
+    the next keeps one lag; Reset; every option remembered, and the old check box's setting carried
+    over."""
+    import traceback
+
+    from PySide6.QtCore import QSettings
+
+    from hz441.analysis import chords as C
+    from hz441.analysis import recurrence as R
+    from hz441.gui.app import MainWindow
+
+    rng = np.random.default_rng(1)
+    computed, searched = [], []
+    real_find = C.find
+
+    def distances(space, tid):                    # an 8-beat loop with one beat changed in each copy
+        n = space.rows(tid).stop - space.rows(tid).start
+        x = np.tile(rng.standard_normal((8, 4)), (n // 8 + 1, 1))[:n] + 0.01 * rng.standard_normal((n, 4))
+        x[5::8] += rng.standard_normal((len(x[5::8]), 4)) * (np.arange(len(x[5::8])) % 2)[:, None]
+        computed.append(tid)
+        return C.SongDistances(rows=np.arange(n), start=0, beats=n, d=R.distances(x))
+
+    def find(sd, options, period=None):
+        searched.append(options)
+        return real_find(sd, options, period)
+
+    monkeypatch.setattr(C, "song_distances", distances)
+    monkeypatch.setattr(C, "find", find)
+    app, w, errors = _window(project, monkeypatch, {"portraits/chords": False})   # the old check box, off
+    try:
+        panel, view, form = w.portraits, w.portraits.portrait_view, w.portraits.chord_form
+        assert form.options().show == "off" and QSettings().value("portraits/chords") is None
+        w.docking.builtin["Everything"].trigger()
+        panel.view_box.setCurrentIndex(panel.view_box.findData("portrait"))
+        w.state.set_focus(int(w.state.embedding.track_ids[0]))
+        _settle(app, lambda: view.portrait is not None and view.chords is not None)
+        assert view.chord_options.show == "off" and not view.chords.bands
+        panel.chords_button.click()                     # the form opens under the button
+        assert form.isVisible() and form.y() >= panel.chords_button.mapToGlobal(panel.chords_button.rect().topLeft()).y()
+        form.hide()
+        form.reset()
+        _settle(app, lambda: view.chord_options.show == "all" and view.chords.bands)
+        assert view.chord_options == C.ChordOptions() and len(computed) == 1
+        every = view.chords
+        assert every.repeats > 0 and 0 < every.coverage <= 1
+        # Without bridging, the changed beats break the loop: fewer beats joined; found from the kept distances.
+        form.gap.setValue(0)
+        _settle(app, lambda: view.chord_options.gap == 0 and view.chords is not every)
+        assert view.chords.coverage < every.coverage and len(computed) == 1
+        # Each repeat to the next, 8 beats apart: one lag only; lags 1–3 skipped.
+        form.gap.setValue(1)
+        form.show_box.setCurrentIndex(form.show_box.findData("next"))
+        assert form.lag.isEnabled() and form.tolerance.isEnabled()
+        form.lag.setValue(1)
+        assert form.lag.value() == 4
+        form.lag.setValue(8)
+        form.tolerance.setValue(0)
+        _settle(app, lambda: view.chord_options.lag == 8 and view.chords.lag == 8)
+        assert view.chords.bands and all(b.b0 - b.a0 == 8 for b in view.chords.bands)
+        # Colour only: redrawn, not found again.
+        n = len(searched)
+        form.lighten.setValue(10)
+        _settle(app, lambda: view.chord_options.lighten == 0.10)
+        app.processEvents()
+        assert len(searched) == n
+        chosen = form.options()
+        assert QSettings().value("portraits/chord/lighten") in (10, "10")
+        # Remembered: a new window has the same options.
+        w2 = MainWindow(project)
+        assert w2.portraits.chord_form.options() == chosen
+        w2.close()
+        # Reset: the defaults, saved.
+        form.reset()
+        assert form.options() == C.ChordOptions() and not form.lag.isEnabled()
+        assert QSettings().value("portraits/chord/show") == "all"
+        assert not errors, "".join(traceback.format_exception(*errors[0]))
+    finally:
+        w.close()
 
 
 def test_herbarium(project, monkeypatch):
@@ -323,16 +407,17 @@ def test_chords_in_a_context_space(project, monkeypatch):
         q = QPointF(cx + pt.radius[13] * radius * np.sin(th), cy - pt.radius[13] * radius * np.cos(th)).toPoint()
         assert not pt.audible[13] or lit.pixel(q) != plain.pixel(q)        # the echo's wedge lit
         view.set_playhead(None)
-        # The Chords box: only with the portrait; off, the picture loses its bands.
-        assert panel.chords_box.isVisible()
+        # The Chords button: only with the portrait; Show: Off, the picture loses its bands.
+        assert panel.chords_button.isVisible() and panel.chords_button.text().startswith("Chords: All repeats")
         on = view.grab().toImage()
-        panel.chords_box.setChecked(False)
-        assert not view.show_chords and view.grab().toImage() != on
+        panel.chord_form.show_box.setCurrentIndex(panel.chord_form.show_box.findData("off"))
+        _settle(app, lambda: view.chord_options.show == "off")
+        assert view.grab().toImage() != on and panel.chords_button.text().startswith("Chords: Off")
         panel.view_box.setCurrentIndex(panel.view_box.findData("wheel"))
-        assert not panel.chords_box.isVisible()
+        assert not panel.chords_button.isVisible()
         panel.view_box.setCurrentIndex(panel.view_box.findData("portrait"))
-        panel.chords_box.setChecked(True)
-        assert view.show_chords
+        panel.chord_form.reset()
+        _settle(app, lambda: view.chord_options.show == "all" and view.chords is not None)
         # The legend names the source space.
         rows = []
         monkeypatch.setattr(QPainter, "drawText", lambda self, *a: rows.append(str(a[-1])))
