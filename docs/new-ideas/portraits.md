@@ -5,7 +5,8 @@
 > **Status: the portrait and the herbarium (14.3.1–2) built as [M29](../gui-plan/m29.md)** (2026-12-17;
 spiked). **The rhythm wheel and the groove signature (14.3.9–10) built as
 [M30](../gui-plan/m30.md)** (2026-12-17; spiked). **The state tapestry and the key path (14.3.4–5)
-spiked and planned as [M31](../gui-plan/m31.md)** (2026-12-18). The other pictures are ideas, not spiked.
+built as [M31](../gui-plan/m31.md)** (2026-12-18; spiked), the tapestry for any measure, by parts or
+in sequence. The other pictures are ideas, not spiked.
 
 ## 14.1 The Idea
 
@@ -59,13 +60,13 @@ loudness and roughness for noise are almost as direct. The others need the legen
    from each passage to its return, its thickness the length of the repeat. Wattenberg's *The Shape
    of Song* drew arc diagrams of repeated notes (Wattenberg 2002). Driving them with the recurrence
    (M28), the states and the form gives repeats of sound, not only of notes.
-4. **State tapestry** (spiked; planned as M31). Each beat a stitch coloured by its sound state, each row a bar or a phrase (4
+4. **State tapestry** (spiked; built as M31). Each beat a stitch coloured by its sound state, each row a bar or a phrase (4
    or 8 beats): repeated sections show as a recurring motif and a key change as a change of colour,
    like a woven textile. A walk can be woven from its songs' colours. Any per-beat measure can colour
    it, and laid out in plain reading order with a row length of the user's choosing it becomes a
    tool for finding periods by eye; several measures side by side, small multiples, show which of
    them change together.
-5. **Key path** (spiked; planned as M31). The song's harmonic trajectory as one calligraphic line on the circle of fifths (or
+5. **Key path** (spiked; built as M31). The song's harmonic trajectory as one calligraphic line on the circle of fifths (or
    the Tonnetz), loudness as the pen's pressure. A song that stays at home draws a tight knot, a
    restless one wanders. The Tonnetz axes (M20) and the key track hold everything needed.
 6. **Phase portraits and Poincaré sections**. A delay embedding of loudness or brightness (Takens
@@ -238,7 +239,7 @@ data that is already stored per beat, cost milliseconds to draw, and give both a
 picture and a comparison across a library. They are built as [M29](../gui-plan/m29.md). The state
 tapestry (14.3.4) and the key path (14.3.5) show what no picture shows yet, the song's sounds folded
 into bars and its harmony as a movement, from what every space stores, in milliseconds; spiked, they
-are planned as [M31](../gui-plan/m31.md). Repetition arcs (14.3.3) add little to the portrait's
+are built as [M31](../gui-plan/m31.md). Repetition arcs (14.3.3) add little to the portrait's
 chords and the recurrence plot, unless as a track of Timelines. The spectral ridgeline and the pitch
 helix read the feature files, not the spaces, and need spikes of their own; phase portraits want
 downbeats, which are not measured. The rhythm wheel and the groove signature

@@ -47,6 +47,8 @@ This guide walks through the window. [How it works](../how-it-works/index.md) ex
 - [Portraits](portraits.md)
   - [Portrait](portraits.md#portrait)
   - [Rhythm wheel](portraits.md#rhythm-wheel)
+  - [Tapestry](portraits.md#tapestry)
+  - [Key path](portraits.md#key-path)
   - [Herbarium](portraits.md#herbarium)
 - [Across songs](across-songs.md)
   - [Similar passages](across-songs.md#similar-passages)

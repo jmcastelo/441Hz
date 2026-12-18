@@ -31,8 +31,10 @@ every beat in a sound space shared by the whole library, and lets you:
 - see a song as a **portrait**, seven of its measures round a circle (key as colour, brightness as
   lightness, register as height, loudness as thickness, its parts and its repeats), or a whole
   selection as a **herbarium** of small portraits; or its rhythm as a **rhythm wheel** (one ring a
-  group of beats, spokes where the drums hit) and a selection as a herbarium of **groove signatures**, saved as
-  PNG or SVG;
+  group of beats, spokes where the drums hit) and a selection as a herbarium of **groove signatures**; its
+  beats as a **tapestry**, woven in rows and coloured by any of their measures side by side, to find
+  what repeats and its period by eye; its harmony as a **key path** on the circle of fifths; all saved
+  as PNG or SVG;
 - compare songs **by ear** on up to six audition decks, each with its own cue and loop;
 - play a song with a **shadow voice**: stretches of other songs close to it in a space, switching
   as it goes, from a choppy collage to long DJ-like passages, live or exported to a WAV file;

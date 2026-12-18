@@ -3,8 +3,9 @@
 # Portraits
 
 The **Portraits** panel draws a song as a picture: seven of its measures at once, each in its own
-visual channel, so a song can be read as a whole and compared with others at a glance; or its
-rhythm, as a **rhythm wheel**. Open it with
+visual channel, so a song can be read as a whole and compared with others at a glance; its
+rhythm, as a **rhythm wheel**; its beats woven in rows, as a **tapestry**; or its harmony, as a
+**key path**. Open it with
 *Everything* (Ctrl+6) or *Walks* (Ctrl+9), where it sits beside the 3D view, or with *View → Panels
 → Portraits*. How the picture is made is in [How it works: Portraits](../how-it-works/portraits.md).
 
@@ -66,6 +67,66 @@ a beat** (1: on the beats; 2: eighths; 3: a shuffle or triplets) and the drum le
 Wheels work in every space, context spaces included. How they are made is in [How it works:
 Rhythm wheels](../how-it-works/portraits.md#rhythm-wheels).
 
+## Tapestry
+
+**View: Tapestry** weaves the focused song's beats in rows, one small cell a beat, coloured by a
+measure. Rows that repeat stack into a motif, and a new section changes the pattern.
+
+- **Layout**: *By parts* folds the song on the rhythm wheel's group of beats (its **Group** and
+  **Turn** apply): each part of the form starts on a new row, marked with its letter in the Form
+  track's colour, and thin lines separate the groups. **Row** sets the groups a row: *Auto* (about
+  square), 1, 2 or 4. *Sequential* lays the beats out in reading order, left to right and top to
+  bottom, as many a row as **Row** says (1–128 beats).
+- **Finding a period.** In *Sequential*, step **Row** one beat at a time. When a row is as long as
+  something that repeats, like stacks on like in vertical **stripes**; one beat too short or too long,
+  the stripes **lean** one way or the other. **Try** offers the lengths most worth trying: the group
+  times 1, 2, 4 and 8, and the song's repeat period (from its recurrence, a moment after the song is
+  chosen).
+- **Measures**: tick one or more in the menu, which stays open while you tick; each is drawn as its
+  own tapestry, side by side at the same layout, so a section that is at once louder, brighter and in
+  another key shows in all of them. The menu has:
+  - *Categories*: **State** (the sound state, in the colours of the 3D view and the Song panel),
+    **State by sound** (states that sound alike get similar colours: quieter than *State* in one song,
+    but across the herbarium artists come out in colour families), **Part** (the Form track's
+    colours), **Key** (as in the portrait: the hue is the place on the circle of fifths, grey where
+    the key is unclear);
+  - every value a space stores for a beat (loudness, brightness, register, the drums, and so on, in
+    groups as in Timelines), the key's **clarity** and the **speed** (how far the beat moves in the
+    space), from dark violet (low) to yellow (high).
+- **Scale** (for values): *Song* stretches each measure over the song's own range, so patterns
+  within it show at full contrast; *Space* uses the whole space's range, so two songs compare.
+  Silent beats are black, beats without a value (no notes for the register) grey.
+- Hover a cell to outline its beat in every tapestry and read its time, part and each measure's
+  value. While the song plays, the playing beat is outlined. The legend, a strip along the bottom,
+  names the layout and each measure's colours.
+- **Legend** and **Save image…** work as for the portrait (SVG drawings keep every cell as a
+  rectangle).
+
+## Key path
+
+**View: Key path** draws the focused song's harmony as a line inside the circle of fifths, the twelve
+keys round the rim in the portrait's colours (C at twelve o'clock, G next clockwise). Each point is
+where the notes sounding around that beat gather: near the rim when they belong to one key, nearer
+the centre the less they do (a dashed circle marks where the seven notes of a key, all sounding
+equally, would put it). A major key and its relative minor share a place.
+
+- A song that stays at home draws a tight **knot** near the rim; one that modulates travels round
+  and, often, comes back; harmony without a clear key (chromatic passages, drums alone) stays near
+  the **centre**. *God Save the Queen* is a knot near C and G; Holst's *Mars* a tangle in the middle.
+- The line is as **wide** as the music is loud. **Colour**: *Parts* (the Form track's colours) or
+  *Time* (dark at the start, bright at the end).
+- **Path**: *Chords (8 beats)* averages the notes over 8 beats, so the path follows the chords;
+  *Sections (32 beats)* over 32, so it follows the key, and draws closer to its centre.
+- The legend gives the song's **focus** (how close to the rim it stays), **spread** (how far its
+  points lie apart) and **wandering** (how far it travels a minute).
+- Hover near the line to read the nearest beat: its time, part and the key it points at. While the
+  song plays, a dot marks the playing beat, with the last 16 beats drawn bright.
+- **Legend** and **Save image…** work as for the portrait.
+
+Tapestries and key paths work in every space, context spaces included. How they are made is in [How
+it works: Tapestries](../how-it-works/portraits.md#tapestries) and [Key
+paths](../how-it-works/portraits.md#key-paths).
+
 ## Herbarium
 
 **View: Herbarium** draws songs of the current space as small portraits, in a grid, so albums and
@@ -81,8 +142,13 @@ meanwhile.
 - **Pictures**: *Portraits*, or *Grooves*: each song's **groove signature**, its rhythm wheel
   averaged into one curve round the group (with a band for how much it varies). A straight beat is a
   four-pointed star, eighths an eight-pointed one, a shuffle has three points a beat, a song without
-  drums a small circle. **Group** and **Turn** apply to the signatures too.
-- **Order** also has a *Rhythm* group: *Groove steadiness*, *Drum level*, *Points a beat*, *Tempo*.
+  drums a small circle. **Group** and **Turn** apply to the signatures too. *Tapestries* draws each
+  song's tapestry in the **Layout** and **Row** chosen, of the first measure ticked, on the space's
+  scale (so songs compare). *Key paths* draws each song's key path, with the **Colour** and **Path**
+  chosen.
+- **Order** also has a *Rhythm* group: *Groove steadiness*, *Drum level*, *Points a beat*, *Tempo*,
+  *Recurring rows* (how much of the song's tapestry, folded on its groups, repeats); and a *Harmony*
+  group: *Key focus*, *Key spread*, *Key wandering*.
 - **Size**: the thumbnails, 80–200 pixels.
 - **Click** a song to focus it (the other panels follow; switch to *Portrait* to see it large);
   **double-click** to play it. The focused song is outlined in white, the playing one in gold.

@@ -10,7 +10,9 @@ song of a space as a grid of small pictures: Tufte's *small multiples* (Tufte 19
 consistent pictures that the eye compares well.
 
 The code is in `analysis/portrait.py` (the portrait's numbers) and `gui/portrait_view.py` (drawing).
-A [rhythm wheel](#rhythm-wheels) draws what the portrait leaves out, the rhythm inside the beat.
+A [rhythm wheel](#rhythm-wheels) draws what the portrait leaves out, the rhythm inside the beat; a
+[tapestry](#tapestries) weaves the song's beats in rows, coloured by any of their measures, so that
+repeats and periods show; a [key path](#key-paths) draws where the harmony goes.
 Nothing is stored: a portrait is computed from the space when it is drawn. Portraits are shown in
 the [Portraits panel](../user-guide/portraits.md).
 
@@ -205,6 +207,155 @@ variation of 0.35 at the median song).
 **Cost** (one core of the development PC): a song's wheel 2 ms (the library 1.2 s); drawing it at
 800 pixels about 20 ms; 107 signatures at 110 pixels 0.05 s.
 
+## Tapestries
+
+A portrait shows the song round one turn and a rhythm wheel folds it on its bars, but the sounds a
+song uses and the order in which it uses them are still seen only as a strip along time (the State
+strip of the Song panel), where a section that comes back is far from its first appearance. A
+**tapestry** weaves the beats in rows, one cell a beat, like stitches in a textile: rows that repeat
+stack into a recurring motif, and a new section changes the pattern. Each cell is coloured by a
+measure of its beat, and several measures can be drawn side by side at the same layout, Tufte's small
+multiples (Tufte 1990), so that the eye can find what changes together. The code is in
+`analysis/tapestry.py` and `gui/tapestry_view.py`.
+
+**By parts.** The song is folded on the rhythm wheel's group of $`L`$ beats and its phase $`p`$ (its
+**Group** and **Turn** apply), and a row holds $`W`$ groups. The parts of the form seldom last a
+whole number of groups: on the reference PC's library (161 songs by 15 artists, the *all* space) only
+27 % of them do, about the chance $`1/L`$, and the start of a part falls at the start of a row of one
+group in 27 % of cases against 25 % by chance. Rows that ran on through the song would start most
+parts in the middle of a row. So each part starts a new row, and its first beat keeps its place in
+the group: beat $`b`$ of a part that starts at beat $`a`$ lies in column
+
+```math
+c_b = \big((a - p) \bmod L\big) + (b - a)
+```
+
+of the part's rows, wrapping every $`WL`$ columns. A margin before the rows carries the part's letter
+in the Form track's colour, and thin lines separate the groups. *Auto* takes
+$`W = \max\big(1, \mathrm{round}(\sqrt{n}/L)\big)`$ for a song of $`n`$ beats, so that the picture is
+about square; 1, 2 or 4 groups can be chosen instead. Repeats show as recurring rows: a row of one
+group agrees with another row of its song in at least 75 % of its cells in 69 % of cases (0.40–0.94
+from the 10th to the 90th percentile of songs), against 38 % when the same song's beats are shuffled.
+This share of **recurring rows** is a measure of the song, and orders the herbarium.
+
+**Sequential.** The beats are laid out in reading order, $`w`$ to a row: beat $`b`$ in row
+$`\lfloor b/w \rfloor`$ and column $`b \bmod w`$. Wrapping a sequence at a chosen width is an old way
+of finding a period by eye. When the row is as long as a repeat, like stacks on like in vertical
+stripes; when it is one beat too short or too long, each row starts one beat earlier or later in the
+pattern, and the stripes lean one way or the other, as steeply as the row is off. Stepping the row
+length one beat at a time, the stripes can be watched straightening. *Glow Girl* (repeat period 16)
+stacks its blocks at 16 beats a row and leans them at 15 and 17; *Fight* shows vertical stripes at 32
+and 96 beats, its phrase and its period, and nothing at 16. Measured with the states, the row length
+from 8 to 64 beats whose cells best agree with the cell above is a multiple of the wheel's group in
+73 % of songs (27 % by chance) and of the song's repeat period
+([Recurrence plots](inside-one-song.md#recurrence-plots)) in 54 %, so these are the lengths offered
+to try: the group times 1, 2, 4 and 8, and the repeat period. The agreement is modest (28 % of the
+cells at the best length, 24 % one beat off, 15 % at the median length), because a state often holds
+for several beats: short rows of states show horizontal bands of held sounds rather than columns.
+
+**Measures and colours.** A cell can show any measure every space stores for its beat:
+
+- the **sound state**, in the program's state palette (as in the 3D view and the Song panel), or in
+  the palette **by sound** (below);
+- the **part**, in the letters' colours of the Form track;
+- the **key**, its place on the circle of fifths as hue and its clarity as saturation, as in the
+  portrait;
+- a **value** on the inferno colour map (dark violet to yellow, ordered and even in lightness; Smith & van der Walt 2015): the
+  scalar measures (loudness, brightness, noisiness, rhythmic activity and their variation within the
+  beat, register, pitch spread, harmonic change, the percussive loudness, share and activity, the
+  modulation depth and rate), the key's clarity, and the **speed**, the distance from the previous
+  beat in the space's coordinates.
+
+A value $`x_b`$ is scaled as $`\mathrm{clip}\big((x_b - q_5)/(q_{95} - q_5),\ 0,\ 1\big)`$ by the 5th
+and 95th percentiles of the audible beats, either of the **song** (the default: a song's own spread is
+a third to two thirds of the library's, so on the library's scale a loud song is all pale, and its
+patterns are lost) or of the **space** (so that songs compare, as portraits do; the herbarium always
+uses it). Silent beats are dark, beats without a value (no notes for the register) grey.
+
+**The palette by sound.** The state palette gives every state a distinct hue (golden-angle steps
+round the colour wheel), which shows exact repeats but gives states that sound alike unrelated
+colours: the Spearman correlation between the distance of two states' centres and the CIELAB
+distance of their colours is 0.00 (median colour difference ΔE 97). The palette by sound places the
+states' colours as the states themselves lie: with $`u_{s,1}, u_{s,2}, u_{s,3}`$ the first three
+principal components of the space's state centres, each divided by its 95th percentile in absolute
+value, state $`s`$ has the CIELAB colour
+
+```math
+L^* = 62 + 18\,\mathrm{clip}(u_{s,3}, -1, 1), \qquad a^* = 48\,u_{s,1}, \qquad b^* = 48\,u_{s,2},
+```
+
+converted to sRGB and clipped. Near states get near colours (correlation 0.83) at the price of
+contrast (median ΔE 40). Within one song the state palette shows more; across the herbarium the
+palette by sound groups the artists in colour families (Aindulmedir reds, Björk blues, *Carmina
+Burana* ochres), which the state palette's confetti hides.
+
+**Interaction.** The strands are drawn side by side at the same layout, each named with its scale;
+hovering a beat outlines its cell in every strand, and its tooltip lists its value in each; the
+playing beat is outlined too. Each strand is drawn as an image of one pixel a beat, scaled up without
+smoothing (into SVG files, as rectangles).
+
+**Cost** (one core of the reference processor, Intel Core i3-10105): a song's layout and recurring
+rows 1.5 ms; a tapestry of four strands of 363 beats made in 10 ms and drawn at 1300 × 700 pixels in
+45 ms.
+
+## Key paths
+
+The portrait's hue shows the key beat by beat, but not how the harmony moves: a song that stays at
+home and one that travels far and comes back can look alike round the ring. A **key path** draws the
+harmony as one line inside the circle of fifths. The code is in `analysis/key_path.py` and
+`gui/tapestry_view.py`.
+
+**The point.** Pitch class $`c`$ ($`c = 0`$ for C, 1 for C♯, …) sits at the place $`7c \bmod 12`$ on
+the circle of fifths. The seven notes of a major key, F to B for C major, occupy seven neighbouring
+places and centre two steps clockwise of the tonic (on D), so each place is turned back by two steps.
+With $`\bar s_{b,c}`$ the beat's pitch-class shares averaged over the beats around it (silent beats
+count as none),
+
+```math
+z_b = \frac{\sum_c \bar s_{b,c}\, e^{\,i\varphi_c}}{\sum_c \bar s_{b,c}}, \qquad
+\varphi_c = \frac{2\pi}{12}\,\big((7c \bmod 12) - 2\big).
+```
+
+Before the turn, $`z_b`$ is the fifth coefficient of the discrete Fourier transform of the
+pitch-class distribution, whose phase places a collection of notes on the circle of fifths and whose
+magnitude measures how diatonic it is (Quinn 2006; Yust 2015; Amiot 2016); the circle of fifths of
+the Tonnetz (Harte et al. 2006) is the same component. The angle of $`z_b`$, clockwise from twelve
+o'clock with C there (the portrait's hues), names the key's place, a major key and its relative minor
+alike; its magnitude is how much the notes gather round it: 1 for a single note, 0 for all twelve
+equally, and
+
+```math
+\frac{1}{7}\left|\sum_{k=-3}^{3} e^{\,i k \pi / 6}\right| = \frac{1 + 2\cos\frac{\pi}{6} + 2\cos\frac{\pi}{3}}{7} \approx 0.533
+```
+
+for the seven notes of a key sounding equally. The point is drawn at $`\min(|z_b|/0.7,\ 1)`$ of the
+radius, and a dashed circle marks 0.533.
+
+**Smoothing.** Read from each beat alone the point agrees with the key track (within one step) in
+58 % of the beats, and the path is a scribble: its steps are 5.4 times longer (3.9–7.2) than averaged
+over **8** beats, where it agrees in 76 % (0.53–0.93). *Chords* (8 beats, the default) follows the
+chords; *Sections* (32 beats, the key track's section scale) follows the key, and the path draws
+together towards its centre.
+
+**The line.** Consecutive beats with notes are joined; the line is as wide as the beat is loud
+($`0.5 + 3.5\,\nu`$ times a base width, with $`\nu`$ the loudness on the portrait's scale), coloured
+by the part (the Form track's colours) or by time (the inferno map, from the start to the end). It is
+drawn in runs of one colour and one of six widths, each one path. The playhead is a dot with the last
+16 beats drawn bright.
+
+**Measures.** A key path's **focus**, the median of $`|z_b|`$ over the beats with notes (0.35 at the
+median song; 0.22–0.52), follows the key's clarity only loosely (Spearman 0.39 within a song: it also
+counts the notes of chords outside the scale); its **spread**, the root mean square distance of its
+points from their mean (0.21; 0.14–0.31); and its **wandering**, its length a minute (5.5; 3.4–7.8).
+Each tells artists apart: the share of their variance between artists, $`\eta^2`$, is 0.45, 0.31 and
+0.37, against about 0.09 for 15 random groups of these songs. *God Save the Queen* draws a tight knot
+near C and G; *Mars* a tangle near the centre, its chromatic harmony without a clear key; *Canadian
+Sunset* a path that leaves B♭ and E♭ and comes back; Purcell's *Hear my Prayer, O Lord* a thin line
+drifting between F and B♭.
+
+**Cost** (one core of the reference processor): a song's key path 0.5 ms; drawn about 80 ms (kept
+in a cache until something changes).
+
 ## Herbarium
 
 The herbarium draws the portraits of the songs of the current space, all of them, the checked ones,
@@ -213,11 +364,15 @@ an artist's or an album's (the song pool of Statistics and Walks), in an order: 
 beats (loudness, brightness, register, key clarity), or any [song statistic](song-statistics.md).
 Songs without a value come last. **Pictures: Grooves** draws each song's groove signature instead
 of its portrait, and the *Rhythm* orders sort by steadiness, drum level, points a beat or tempo (of
-the wheel as chosen from the grooves). Thumbnails are drawn a few at a time (24 a tick, those on screen
+the wheel as chosen from the grooves), or by the tapestry's recurring rows. **Pictures: Tapestries**
+draws each song's tapestry in the layout chosen, of the first measure chosen, on the space's scale;
+**Pictures: Key paths** its key path, and the *Harmony* orders sort by its focus, spread and wandering
+(always over 8 beats). Thumbnails are drawn a few at a time (24 a tick, those on screen
 first) into a cache, so a large library fills in while the window stays responsive.
 
 **Cost** (QPainter, one core of the development PC): a portrait's numbers 2–4 ms; drawing it at 900
-pixels 5–21 ms; a herbarium of the 535 songs at 110 pixels 2.3 s in all, of 25 songs 0.1 s.
+pixels 5–21 ms; a herbarium of the 535 songs at 110 pixels 2.3 s in all, of 25 songs 0.1 s. On the
+reference processor, 161 tapestries or key paths at 120 pixels 1.2 s.
 
 ---
 

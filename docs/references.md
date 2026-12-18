@@ -179,7 +179,8 @@ How it works: [Measures](how-it-works/analysis.md#measures), [Display axes](how-
   perspective. *Journal of Music Theory*, 42(2). The Tonnetz in music theory.
 - **Quinn, I. (2006).** General equal-tempered harmony (introduction and part I). *Perspectives
   of New Music*, 44(2). Pitch-class sets described by their discrete Fourier components: the
-  circles of fifths and thirds of the Tonnetz are components 5, 3 and 4.
+  circles of fifths and thirds of the Tonnetz are components 5, 3 and 4. The fifth component's
+  phase and magnitude are the [key path](how-it-works/portraits.md#key-paths)'s point.
 - **Yust, J. (2015).** Schubert's harmonic language and Fourier phase space. *Journal of Music
   Theory*, 59(1). Keys and chords placed by the phases of those Fourier components.
 - **Amiot, E. (2016).** *Music Through Fourier Space: Discrete Fourier Transform in Music Theory*.
@@ -507,7 +508,8 @@ How it works: [Portraits](how-it-works/portraits.md)
   and loudness. *American Journal of Psychology*, 87(1–2). People match bright sounds with light
   colours: the portrait's lightness is the sound's brightness.
 - **Tufte, E. R. (1990).** *Envisioning Information*. Graphics Press. Small multiples: many small,
-  consistent pictures compared at a glance, the idea of the herbarium.
+  consistent pictures compared at a glance, the idea of the herbarium and of the tapestry's measures
+  side by side.
 - **Wattenberg, M. (2002).** Arc diagrams: visualizing structure in strings. *Proc. IEEE Symposium
   on Information Visualization*. *The Shape of Song*: repeats drawn as arcs, the precedent for the
   portrait's chords.
@@ -517,6 +519,15 @@ How it works: [Portraits](how-it-works/portraits.md)
 - **Toussaint, G. T. (2013).** *The Geometry of Musical Rhythm: What Makes a "Good" Rhythm Good?*
   CRC Press. Rhythms as necklaces on a circle, whose shape is the rhythm: the wheel's angle and the
   groove signature.
+- **Smith, N. J., & van der Walt, S. (2015).** A better default colormap for Matplotlib. *SciPy
+  2015*. The design of viridis and its siblings, inferno among them: colour maps whose lightness
+  rises evenly, so that equal steps of a value look equal, also in grey; the wheel's strengths and
+  the tapestry's values.
+- **CIE (1976).** CIE 1976 L\*a\*b\* colour space (now ISO/CIE 11664-4:2019). A colour space in which
+  distances roughly match perceived differences: the tapestry's palette by sound places the states'
+  colours in it, and the spike measured colour differences ΔE there.
+- **Harte, Sandler & Gasser (2006); Quinn (2006)** (§5): the circle of fifths as one component of the
+  pitch classes, the key path's circle.
 
 ## 16. Software
 

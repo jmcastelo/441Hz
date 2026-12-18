@@ -20,6 +20,13 @@
 - Switch Portraits to **Herbarium**, **Pictures: Grooves**, and order by **Points a beat**: the
   songs without drums come first and the shuffles last. Focus a star with many points and open the
   **Rhythm wheel**: do the spokes fall where you tap your foot? If not, **Turn** it.
+- Focus a song with a clear chorus and switch Portraits to **Tapestry**, **Layout: Sequential**.
+  Step **Row** one beat at a time (or pick a length under **Try**) until the colours stand in
+  vertical stripes: that row is as long as what repeats. Then tick **Loudness** and **Key** in
+  **Measures** beside **State**: does the chorus change in all three?
+- Switch Portraits to **Herbarium**, **Pictures: Key paths**, and order by **Key wandering**: the
+  songs that stay in one key come first as tight knots, those that travel last. Which artists sit
+  where?
 - Open *Inside a song* (Ctrl+3) and change **Section scale** to see the structure at different
   sizes.
 - Open *Songs map* (Ctrl+8), group by **album** and try each perspective: which albums stay apart

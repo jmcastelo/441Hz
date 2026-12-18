@@ -19,4 +19,4 @@ spin boxes, sliders, QSplitter, QTabWidget):
 
 ---
 
-← [M31 – Tapestries and key paths: a song's sounds in bars, its harmony as a line (planned)](m31.md) · [Contents](index.md) · [Open, decided and scale notes](open.md) →
+← [M31 – Tapestries and key paths: a song's sounds in bars, its harmony as a line (done)](m31.md) · [Contents](index.md) · [Open, decided and scale notes](open.md) →
