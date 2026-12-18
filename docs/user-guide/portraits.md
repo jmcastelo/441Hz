@@ -39,7 +39,11 @@ Every portrait of a space is on the same scale, so a quiet song looks quiet next
   through). Turn it off for a clean picture.
 - Hover a beat to read its time, loudness, brightness, register, key and part. **Click** a beat to
   play it alone; **double-click** to play on from there, as in the 3D view.
-- A thin **hand** marks the playhead while the song plays.
+- While the song plays, the **playing beat** is lit in white, and a small **arrowhead** in the rim
+  points to it. When the beat is part of a passage that returns, its chord lights up, and a thin
+  **thread** runs through it to the same moment of the return (or, in the return, of its first
+  time), which is lit fainter with a fainter arrowhead. As the song plays, the thread sweeps across
+  the band. None of this goes into a saved image.
 - **Save image…** writes the portrait, square (with the legend over it if shown), as a PNG image
   or, ending the name in *.svg*, as an SVG drawing.
 

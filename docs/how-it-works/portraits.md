@@ -148,6 +148,19 @@ return's (each the mean colour of its wedges), at opacity 0.72, the longest draw
 portrait with its bands costs 15–30 ms at 900 pixels on the reference processor, as with lines. The
 **Chords** box turns them off.
 
+**The playhead.** While the song plays, the picture is not redrawn; over it, on the screen only (a
+saved image shows the portrait alone), the playing beat $`b`$'s wedge is filled in white and an
+arrowhead points inwards at its angle, its base on the rim's outer edge and its tip just past the
+ribbon's farthest reach (0.94), so it notches the part's arc and crosses the gap, covering nothing
+of the ribbon. A wedge is 2–4 pixels wide at 900 pixels on a long song, too thin for an outline, as
+in the tapestry, to be seen; filled, it is. For each chord $`[a_0, a_1) \to [b_0, b_1)`$ the beat is
+in, its echo is the same place at the other end, $`e = b_0 + (b - a_0)`$ in the passage or
+$`e = a_0 + (b - b_0)`$ in the return; the chord is lightened, a thread is drawn through it from
+$`b`$ to $`e`$ as its sides run (straight to the disk, a Bézier curve with the same waist, straight out),
+and $`e`$'s wedge and arrowhead are lit fainter. As the song plays the thread sweeps across the band
+from one side to the other, showing where in the repeat the song is and where that moment sounds
+again. It replaces a line from near the centre to the rim, which crossed the ribbon and the chords.
+
 **In a context space.** A [context space](sound-states.md#context-spaces) places each beat by the
 shares of the sound states in the $`2w + 1`$ beats around it, so a beat and its neighbours share most
 of their window and lie close together: the song's trajectory lingers, and its recurrence plot is

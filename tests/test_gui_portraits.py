@@ -87,6 +87,26 @@ def test_portrait(project, monkeypatch, tmp_path):
     w.state.set_current_track(tid, 2.0)
     w.state.set_position(3.0)
     assert view.playhead == 3.0
+    # Drawn over the picture: the playing beat lit, an arrowhead in the gap at the rim, no line.
+    from hz441.gui import portrait_view as PV
+    b = view.playing_beat()
+    assert b is not None and pt.start[b] <= pt.angle(3.0) < pt.end[b] + 1e-9
+    lit = view.grab().toImage()
+    view.set_playhead(None)
+    plain = view.grab().toImage()
+    view.set_playhead(3.0)
+    theta = pt.angle(3.0)
+    tip = QPointF(cx + (PV.OUTER + 0.02) * radius * np.sin(theta), cy - (PV.OUTER + 0.02) * radius * np.cos(theta))
+    assert lit.pixel(tip.toPoint()) != plain.pixel(tip.toPoint())          # the arrowhead
+    centre = QPointF(cx + 0.06 * radius * np.sin(theta), cy - 0.06 * radius * np.cos(theta))
+    assert lit.pixel(centre.toPoint()) == plain.pixel(centre.toPoint())    # no line through the centre
+    # Saved images show the portrait alone, whether or not the song plays.
+    with_head, without = tmp_path / "with.png", tmp_path / "without.png"
+    view.save(str(with_head), size=400)
+    view.set_playhead(None)
+    view.save(str(without), size=400)
+    view.set_playhead(3.0)
+    assert QImage(str(with_head)) == QImage(str(without))
     # Hairy and Smooth: two portraits of the song.
     hairy = view.portrait
     panel.ribbon.setCurrentIndex(panel.ribbon.findData("smooth"))
@@ -223,6 +243,7 @@ def test_chords_in_a_context_space(project, monkeypatch):
     by their own sound), and the legend says so."""
     import traceback
 
+    from PySide6.QtCore import QPointF
     from PySide6.QtGui import QImage, QPainter
 
     from hz441.analysis import portrait as P
@@ -266,6 +287,22 @@ def test_chords_in_a_context_space(project, monkeypatch):
             assert all(r <= (pt.radius[b] - pt.half[b] - PV.CHORD_GAP) * 100 + 0.5
                        for b in mine if pt.audible[b])          # … and inside their wedges by the gap
                                                                # (steps between beats lie on their edge)
+        # Playing inside a chord: the beat it returns as (or came from), and a thread through the band.
+        assert PV.chord_echoes(view.bands, 3) == [(band, 13)]
+        assert PV.chord_echoes(view.bands, 13) == [(band, 3)] and PV.chord_echoes(view.bands, 9) == []
+        thread = PV.thread_path(pt, 3, 13, 0.0, 0.0, 100.0, rd)
+        for q, x in ((thread.pointAtPercent(0), 3), (thread.pointAtPercent(1), 13)):
+            th = float(np.arctan2(q.x(), -q.y()) % (2 * np.pi))
+            assert abs(th - (pt.start[x] + pt.end[x]) / 2) < 1e-6
+        view.set_playhead(None)
+        plain = view.grab().toImage()
+        view.set_playhead(float(pt.times[3]) + 1e-3)
+        lit = view.grab().toImage()
+        cx, cy, radius = view._frame(view.width(), view.height())
+        th = (pt.start[13] + pt.end[13]) / 2
+        q = QPointF(cx + pt.radius[13] * radius * np.sin(th), cy - pt.radius[13] * radius * np.cos(th)).toPoint()
+        assert not pt.audible[13] or lit.pixel(q) != plain.pixel(q)        # the echo's wedge lit
+        view.set_playhead(None)
         # The Chords box: only with the portrait; off, the picture loses its bands.
         assert panel.chords_box.isVisible()
         on = view.grab().toImage()

@@ -22,7 +22,7 @@ from PySide6.QtWidgets import QScrollArea, QSizePolicy, QToolTip, QWidget
 
 from ..analysis import keys as K
 from ..analysis.meters import format_value
-from ..analysis.portrait import CHORD_BEATS, Chord, ChordBand, Portrait, Scales, merge_chords
+from ..analysis.portrait import CHORD_BEATS, OUTER, Chord, ChordBand, Portrait, Scales, merge_chords
 from .form_strip import form_rgba
 
 BACKGROUND = QColor("#121216")
@@ -36,12 +36,29 @@ CHORD_WAIST = 0.25    # a chord's curve: its control points at this share of the
 CHORD_OPACITY = 0.72  # the chords'
 OPACITY = 0.92        # the wedges'
 HAND = QColor(255, 255, 255, 200)
+PLAYING = QColor(255, 255, 255, 235)       # the playing beat's wedge, its arrowhead and its threads
+ECHO = QColor(255, 255, 255, 150)          # the beat it returns as (or came from), and its arrowhead
+BAND_LIGHT = QColor(255, 255, 255, 60)     # laid over a chord the playing beat is in
+ARROW_HALF = 0.018                         # the arrowhead's half width at the rim (radians)
 LEGEND_FILL = QColor(18, 18, 22, 175)     # the legend's background: the portrait shows through
 LEGEND_EDGE = QColor(255, 255, 255, 40)
 
 
 def _point(cx: float, cy: float, r: float, theta: float) -> QPointF:
     return QPointF(cx + r * math.sin(theta), cy - r * math.cos(theta))
+
+
+def wedge_path(pt: Portrait, b: int, cx: float, cy: float, radius: float) -> QPainterPath:
+    """Beat b's wedge: its angles, its centre radius ± half its thickness, straight from corner to corner."""
+    rc, h = pt.radius[b] * radius, pt.half[b] * radius
+    t0, t1 = float(pt.start[b]), float(max(pt.end[b], pt.start[b] + 1e-3))
+    ri, ro = max(rc - h, 0.0), rc + h
+    path = QPainterPath(_point(cx, cy, ri, t0))
+    path.lineTo(_point(cx, cy, ro, t0))
+    path.lineTo(_point(cx, cy, ro, t1))
+    path.lineTo(_point(cx, cy, ri, t1))
+    path.closeSubpath()
+    return path
 
 
 def paint_portrait(p: QPainter, pt: Portrait, cx: float, cy: float, radius: float,
@@ -51,14 +68,7 @@ def paint_portrait(p: QPainter, pt: Portrait, cx: float, cy: float, radius: floa
     p.setPen(Qt.PenStyle.NoPen)
     color = QColor()
     for i in np.flatnonzero(pt.audible):
-        rc, h = pt.radius[i] * radius, pt.half[i] * radius
-        t0, t1 = float(pt.start[i]), float(max(pt.end[i], pt.start[i] + 1e-3))
-        ri, ro = max(rc - h, 0.0), rc + h
-        path = QPainterPath(_point(cx, cy, ri, t0))
-        path.lineTo(_point(cx, cy, ro, t0))
-        path.lineTo(_point(cx, cy, ro, t1))
-        path.lineTo(_point(cx, cy, ri, t1))
-        path.closeSubpath()
+        path = wedge_path(pt, int(i), cx, cy, radius)
         color.setHslF(float(pt.hue[i]), float(min(pt.saturation[i], 1.0)), float(min(pt.lightness[i], 1.0)), OPACITY)
         p.setBrush(color)
         p.drawPath(path)
@@ -114,6 +124,50 @@ def chord_path(pt: Portrait, band: ChordBand, cx: float, cy: float, radius: floa
         path.lineTo(q)
     path.lineTo(_point(cx, cy, r, b1))
     path.cubicTo(_point(cx, cy, k, b1), _point(cx, cy, k, a0), _point(cx, cy, r, a0))
+    path.closeSubpath()
+    return path
+
+
+def chord_echoes(bands: list[ChordBand], b: int) -> list[tuple[ChordBand, int]]:
+    """The chords beat b is in, each with the beat b returns as (b in the passage) or came from (b in
+    the return): the same place in the other end."""
+    out = []
+    for band in bands:
+        if band.a0 <= b < band.a1 and band.b0 + (b - band.a0) < band.b1:
+            out.append((band, band.b0 + (b - band.a0)))
+        elif band.b0 <= b < band.b1 and band.a0 + (b - band.b0) < band.a1:
+            out.append((band, band.a0 + (b - band.b0)))
+    return out
+
+
+def _middle(pt: Portrait, b: int) -> float:
+    return (float(pt.start[b]) + float(pt.end[b])) / 2
+
+
+def thread_path(pt: Portrait, b: int, e: int, cx: float, cy: float, radius: float, rd: float) -> QPainterPath:
+    """A line through a chord from beat b to beat e, as the chord's own sides run: from b's end of the
+    band straight to the disk (radius share `rd`), a Bézier curve with its waist to e's angle, out to
+    e's end."""
+    r, k = rd * radius, CHORD_WAIST * rd * radius
+
+    def edge(x: int) -> float:
+        return (max(float(pt.radius[x] - pt.half[x]) - CHORD_GAP, rd) if pt.audible[x] else rd) * radius
+
+    tb, te = _middle(pt, b), _middle(pt, e)
+    path = QPainterPath(_point(cx, cy, edge(b), tb))
+    path.lineTo(_point(cx, cy, r, tb))
+    path.cubicTo(_point(cx, cy, k, tb), _point(cx, cy, k, te), _point(cx, cy, r, te))
+    path.lineTo(_point(cx, cy, edge(e), te))
+    return path
+
+
+def arrow_path(theta: float, cx: float, cy: float, radius: float) -> QPainterPath:
+    """An arrowhead pointing inwards at `theta`: its base on the rim's outer edge, its tip just outside
+    the ribbon's farthest reach (`OUTER`), so it notches the part's arc and crosses the gap."""
+    r_out, r_tip = (RIM + RIM_WIDTH / 2) * radius, (OUTER + 0.003) * radius
+    path = QPainterPath(_point(cx, cy, r_out, theta - ARROW_HALF))
+    path.lineTo(_point(cx, cy, r_out, theta + ARROW_HALF))
+    path.lineTo(_point(cx, cy, r_tip, theta))
     path.closeSubpath()
     return path
 
@@ -325,12 +379,41 @@ class PortraitView(QWidget):
     def _paint_overlay(self, p: QPainter) -> None:
         """Drawn over the cached picture on every paint (the tapestry's hovered cells); nothing here."""
 
-    def _paint_playhead(self, p: QPainter, cx: float, cy: float, radius: float) -> None:
+    def playing_beat(self) -> int | None:
         pt = self.portrait
-        if pt is not None:
-            theta = pt.angle(self.playhead)
-            p.setPen(QPen(HAND, 1.5))
-            p.drawLine(_point(cx, cy, 0.12 * radius, theta), _point(cx, cy, RIM * radius, theta))
+        if pt is None or self.playhead is None or not len(pt.times):
+            return None
+        return int(np.clip(np.searchsorted(pt.times, self.playhead, side="right") - 1, 0, len(pt.times) - 1))
+
+    def _paint_playhead(self, p: QPainter, cx: float, cy: float, radius: float) -> None:
+        """Over the cached picture, on the screen only (never saved): the playing beat's wedge lit, an
+        arrowhead at the rim; each chord it is in lit, with a thread to the beat it returns as (or came
+        from), that beat lit fainter and given a fainter arrowhead."""
+        pt, b = self.portrait, self.playing_beat()
+        if b is None:
+            return
+        rim_edge = QPen(BACKGROUND, 1.0)
+        if self.show_chords and self.bands:
+            rd = chord_disk(pt)
+            for band, e in chord_echoes(self.bands, b):
+                p.setPen(Qt.PenStyle.NoPen)
+                p.setBrush(BAND_LIGHT)
+                p.drawPath(chord_path(pt, band, cx, cy, radius, rd))
+                p.setBrush(Qt.BrushStyle.NoBrush)
+                p.setPen(QPen(PLAYING, max(1.2, radius * 0.0035)))
+                p.drawPath(thread_path(pt, b, e, cx, cy, radius, rd))
+                p.setPen(Qt.PenStyle.NoPen)
+                p.setBrush(ECHO)
+                if pt.audible[e]:
+                    p.drawPath(wedge_path(pt, e, cx, cy, radius))
+                p.setPen(rim_edge)
+                p.drawPath(arrow_path(_middle(pt, e), cx, cy, radius))
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(PLAYING)
+        if pt.audible[b]:
+            p.drawPath(wedge_path(pt, b, cx, cy, radius))
+        p.setPen(rim_edge)
+        p.drawPath(arrow_path(pt.angle(self.playhead), cx, cy, radius))
 
     def resizeEvent(self, event) -> None:  # noqa: N802 - Qt API
         self._cache = None
