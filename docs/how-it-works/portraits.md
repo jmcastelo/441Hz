@@ -158,8 +158,8 @@ s_{b,k} = \mathrm{clip}\!\left(\frac{g_{b,k}}{q_{95}(g)},\ 0,\ 1\right)\,\nu(\el
 and 0 for a silent beat. A song without drums is dim and a loud, steady groove bright, on one scale
 for the whole space, as portraits are.
 
-**Group.** With $`\tilde g_b`$ the beat's moved groove minus its mean and $`S(\ell)`$ the mean of
-$`\langle \tilde g_b, \tilde g_{b+\ell} \rangle`$ over the song, the group is $`L = 3`$ when
+**Group.** With $`\tilde g_b`$ the beat's moved groove minus its mean and $`S(\Delta)`$ the mean of
+$`\langle \tilde g_b, \tilde g_{b+\Delta} \rangle`$ over the song, the group is $`L = 3`$ when
 $`S(3) > \max(S(2), S(4))`$, else $`L = 4`$. Grooves recur every 4 beats (or 2) in 84 % of the
 library's songs and every 3 in 16 %. A group of 3 goes with a less steady groove (median steadiness
 0.44 against 0.53), not with fewer drums (percussive level 0.23 against 0.24), so it is a guess:
@@ -169,7 +169,7 @@ library's songs and every 3 in 16 %. A group of 3 goes with a less steady groove
 have the strongest hits at their start,
 
 ```math
-p = \arg\max_{p}\ \operatorname{mean}_{b \,\equiv\, p \ (\mathrm{mod}\ L)}\ g_{b,0}\,\nu(\ell_b),
+p = \arg\max_{p}\ \mathrm{mean}_{b \,\equiv\, p \ (\mathrm{mod}\ L)}\ g_{b,0}\,\nu(\ell_b),
 ```
 
 ranked unclipped so that hits beyond the scale still count. The strongest beat is 1.15 times the
@@ -198,7 +198,7 @@ shape. Three measures come with it:
   (shuffles and triplets: *Lonely Boy*, *Break On Through*, *Mr. Pastorius*), none in 2 %;
 - **drum level**, the mean of $`m`$.
 
-The legend also gives the median tempo, $`60/\operatorname{median}(d_b)`$ beats a minute. It is not
+The legend also gives the median tempo, $`60/\mathrm{median}(d_b)`$ beats a minute. It is not
 drawn per beat: the beats' durations vary too much from one beat to the next (a coefficient of
 variation of 0.35 at the median song).
 
