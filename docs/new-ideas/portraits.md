@@ -61,7 +61,10 @@ loudness and roughness for noise are almost as direct. The others need the legen
    (M28), the states and the form gives repeats of sound, not only of notes.
 4. **State tapestry** (spiked; planned as M31). Each beat a stitch coloured by its sound state, each row a bar or a phrase (4
    or 8 beats): repeated sections show as a recurring motif and a key change as a change of colour,
-   like a woven textile. A walk can be woven from its songs' colours.
+   like a woven textile. A walk can be woven from its songs' colours. Any per-beat measure can colour
+   it, and laid out in plain reading order with a row length of the user's choosing it becomes a
+   tool for finding periods by eye; several measures side by side, small multiples, show which of
+   them change together.
 5. **Key path** (spiked; planned as M31). The song's harmonic trajectory as one calligraphic line on the circle of fifths (or
    the Tonnetz), loudness as the pen's pressure. A song that stays at home draws a tight knot, a
    restless one wanders. The Tonnetz axes (M20) and the key track hold everything needed.
@@ -204,6 +207,29 @@ states, parts and pitch-class shares, and the rhythm wheel's group and phase.
 - **Cost** (one core of the reference processor): a song's key path 0.3 ms; a tapestry at 900 pixels
   18 ms, a key path 42 ms (drawn segment by segment; joining each part's segments would be faster);
   161 thumbnails at 110 pixels 1.9 s (tapestries) and 2.5 s (key paths).
+- **Any measure, in sequence** (the user's suggestion after the first spike; script `sequential.py`,
+  `seq2.py`): the tapestry can colour each beat by any measure every space stores per beat
+  (loudness, brightness, noisiness, rhythmic activity and their variation in the beat, register,
+  pitch spread, harmonic change, the percussive loudness, share and activity, the modulation depth and
+  rate; the key's place and clarity; the state, the part), and lay the beats out in plain reading
+  order with a row length the user chooses. Wrapping a sequence at a chosen width is the oldest way
+  of finding a period by eye: when the row is as long as a repeat, like stacks on like in vertical
+  stripes, and one beat off the stripes lean, one way or the other. Measured with the states, the
+  row length from 8 to 64 beats whose cells best agree with the cell above is a multiple of the
+  wheel's group in 73 % of songs (27 % by chance) and of the song's repeat period
+  ([Recurrence plots](../how-it-works/inside-one-song.md#recurrence-plots)) in 54 %; but the
+  agreement is modest (28 % of the cells at the best length, 0.16–0.55; 24 % one beat off; 15 % at the
+  median length), because a state holds for several beats, so short rows show horizontal bands of
+  held sounds. The pictures (`fill_*.png`) bear it out: *Glow Girl* (period 16) stacks its blocks at
+  16 beats a row and leans them at 15 and 17; *Fight* shows vertical stripes at 32 and 96 beats, its
+  phrase and its period, and nothing at 16; the loudness of *Deer Stop* at 4 and 8 beats a row shows a
+  brighter column, the bar's accent, which the states hide. On the space's scale a loud song is all
+  pale yellow: to find patterns within a song, a measure is better scaled to the song (its own 5th to
+  95th percentiles).
+- **Small multiples**: the same song in several measures side by side, at the same row length (Tufte
+  1990), lets the eye find a section that is at once louder, brighter and in another key. Five
+  tapestries at 240 × 280 pixels cost 30–55 ms drawn cell by cell; drawn as images (one pixel a beat,
+  scaled without smoothing) far less.
 
 ## 14.5 Assessment
 
