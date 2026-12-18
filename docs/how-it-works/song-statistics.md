@@ -38,8 +38,8 @@ beats of song $`s`$ and $`N_j = |\{t \in C_s : k_t = j\}|`$ the clear beats at p
   noise and chromatic runs are not clear).
 - **Home key**: the most common clear place, $`h_s = \arg\max_j N_j`$, shown as *G major / E
   minor*; and the **home share** $`N_{h_s} / |C_s|`$.
-- **Places used**: the places with at least **10 %** of the clear beats, $`|\{j : N_j \ge 0.1\,
-  |C_s|\}|`$.
+- **Places used**: the places with at least **10 %** of the clear beats,
+  $`|\{j : N_j \ge 0.1\, |C_s|\}|`$.
 - **Key changes** a minute: the changes of place along a **section-scale** key track, divided by
   $`M_s`$. The beat-level track changes about 27 times a song, much of it chord motion between
   neighbouring places; the section-scale track is the same hidden Markov model with its evidence

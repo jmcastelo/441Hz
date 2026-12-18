@@ -745,8 +745,8 @@ would mean anything (12.2.2); but two choices of section might:
 
 - **A stroboscopic section, one point a bar.** For a system driven by a periodic force, the
   natural section samples the state once a period of the force. A song is driven by its metre: the
-  state at every bar's first beat, $`\mathbf{x}_{b},\, \mathbf{x}_{b+p},\, \mathbf{x}_{b+2p},
-  \dots`$ with $`p`$ beats a bar (or the repeat period of 12.3.8) and the phase $`b`$ the one that
+  state at every bar's first beat,
+  $`\mathbf{x}_{b},\, \mathbf{x}_{b+p},\, \mathbf{x}_{b+2p},\, \dots`$ with $`p`$ beats a bar (or the repeat period of 12.3.8) and the phase $`b`$ the one that
   makes the points tightest. A loop locked to the bar collapses onto a few points, a phrase of four
   bars onto a cycle of four, and music that shifts against the bar (or a wrong $`p`$) smears; the
   spread of the section, against that at the other phases, would say how bar-locked a song is.

@@ -863,3 +863,114 @@ def test_rhythm_wheels(project):
     assert real.group in W.GROUPS and real.strength.shape == (len(real.times), W.STEPS)
     assert ((real.strength >= 0) & (real.strength <= 1)).all()
     assert W.rhythm_scales(SimpleNamespace(percussive=None)) is None
+
+
+def test_tapestries(project):
+    """Tapestries: by parts, each part starts a new row with its first beat at its place in the group;
+    in sequence beat b at row ⌊b/w⌋, column b mod w; a repeated pattern recurs in every row; the song's
+    scale spans 0–1; near states get near colours by sound; the suggested lengths; a real space."""
+    from types import SimpleNamespace
+
+    from hz441.analysis import tapestry as T
+
+    parts = np.array([0] * 10 + [1] * 7 + [0] * 11)
+    lay = T.by_parts(len(parts), parts, group=4, phase=1, bars=1)
+    assert lay.width == 4 and lay.by_parts and [m[1] for m in lay.margins] == [0, 1, 0]
+    assert lay.col[1] == 0 and lay.col[0] == 3                # the phase starts a group
+    for a in (0, 10, 17):                                     # each part on a new row
+        assert lay.row[a] > lay.row[a - 1] if a else lay.row[a] == 0
+        assert lay.col[a] == (a - 1) % 4
+    assert (np.diff(lay.row) >= 0).all() and lay.rows == lay.row.max() + 1
+    assert lay.beat_at(int(lay.row[12]), int(lay.col[12])) == 12
+    wide = T.by_parts(400, None, group=4, phase=0)            # Auto: about square
+    assert wide.width == 4 * T.auto_bars(400, 4) == 20 and wide.rows == 20
+
+    seq = T.sequential(50, 16)
+    assert not seq.by_parts and seq.rows == 4 and seq.row[33] == 2 and seq.col[33] == 1
+    assert T.sequential(10, 1000).width == T.MAX_WIDTH
+
+    states = np.tile([3, 1, 4, 1], 30)
+    assert T.recurring_rows(states, None, 4, 0) == 1.0
+    rng = np.random.default_rng(0)
+    assert T.recurring_rows(rng.integers(0, 64, 120), None, 4, 0) < 0.2
+    assert np.isnan(T.recurring_rows(states[:4], None, 4, 0))
+
+    v = np.linspace(-30, -10, 101)
+    u = T.unit(v, np.ones(101, bool))
+    assert np.isclose(u.min(), 0) and np.isclose(u.max(), 1) and u[50] == pytest.approx(0.5)
+    assert np.allclose(T.unit(v, np.ones(101, bool), (-50.0, 0.0)), (v + 50) / 50)
+
+    centres = np.vstack([np.zeros(6), np.full(6, 0.05), np.full(6, 5.0), np.r_[5.0, -5, 0, 0, 0, 0]])
+    pal = T.sound_palette(centres)
+    assert pal.shape == (4, 3) and ((pal >= 0) & (pal <= 1)).all()
+    assert np.linalg.norm(pal[0] - pal[1]) < np.linalg.norm(pal[0] - pal[2])
+    assert T.suggested_lengths(4, 6) == [4, 6, 8, 16, 32] and T.suggested_lengths(3, 12) == [3, 6, 12, 24]
+    assert set(T.value_measures()) >= set(SCALARS) | {"clarity", "speed"} and T.is_category("key")
+
+    emb = project.load_embedding("all")
+    tid = int(emb.track_ids[0])
+    n = emb.rows(tid).stop - emb.rows(tid).start
+    for key in list(T.CATEGORIES) + list(T.value_measures()):
+        raw = T.raw_values(emb, tid, key)
+        assert raw.shape == (n,), key
+    assert (T.raw_values(emb, tid, "state") >= 0).any()
+    speed = T.raw_values(emb, tid, "speed")
+    assert (speed >= 0).all() and speed[0] == speed[1]
+    lo, hi = T.space_scale(emb, "loudness")
+    assert lo < hi and T.space_scale(emb, "speed")[1] > 0
+    assert T.sound_palette(emb.state_centers).shape == (emb.n_states, 3)
+    assert T.raw_values(SimpleNamespace(rows=lambda _t: slice(0, 3), parts=None), 0, "part").tolist() == [-1] * 3
+
+
+def test_key_paths(project):
+    """Key paths: a C major song points at C, A minor too, G major at G; a single note reaches the
+    rim and a diatonic scale 0.53; smoothing shortens the steps; the measures; a real space."""
+    from types import SimpleNamespace
+
+    from hz441.analysis import key_path as P
+
+    def stub(classes, silent=None):
+        n = len(classes)
+        return SimpleNamespace(pitch_classes=np.asarray(classes, float), times=np.arange(n) * 0.5,
+                               durations=np.full(n, 0.5), parts=np.zeros(n, np.int8),
+                               silent=np.zeros(n, bool) if silent is None else silent,
+                               rows=lambda _t: slice(0, n))
+
+    def scale(*notes):
+        v = np.zeros(12)
+        v[list(notes)] = 1.0 / len(notes)
+        return v
+
+    c_major = scale(0, 2, 4, 5, 7, 9, 11)
+    g_major = scale(7, 9, 11, 0, 2, 4, 6)
+    path = P.key_path(stub(np.tile(c_major, (40, 1))), 1)
+    assert path.valid.all() and (path.places() == 0).all()
+    assert np.allclose(np.abs(path.z), P.DIATONIC, atol=1e-9) and P.DIATONIC == pytest.approx(0.533, abs=1e-3)
+    assert path.focus == pytest.approx(P.DIATONIC) and path.spread < 1e-9 and path.wandering < 1e-9
+    assert (P.key_path(stub(np.tile(g_major, (40, 1))), 1).places() == 1).all()
+    a_minor = scale(9, 11, 0, 2, 4, 5, 7)                     # the same notes as C major
+    assert (P.key_path(stub(np.tile(a_minor, (10, 1))), 1).places() == 0).all()
+    single = P.key_path(stub(np.tile(scale(7), (10, 1))), 1, smooth=1)
+    assert np.allclose(single.radius(), 1.0)                  # one note: beyond the reach, at the rim
+    assert np.allclose(single.xy()[0], [np.sin(np.angle(single.z[0])), -np.cos(np.angle(single.z[0]))])
+
+    rng = np.random.default_rng(1)
+    noisy = np.tile(c_major, (64, 1)) + 0.15 * rng.random((64, 12))
+    noisy[32:] = np.tile(g_major, (32, 1)) + 0.15 * rng.random((32, 12))
+    silent = np.zeros(64, bool)
+    silent[10] = True
+    raw = P.key_path(stub(noisy, silent), 1, smooth=1)
+    smooth = P.key_path(stub(noisy, silent), 1, smooth=8)
+    assert not raw.valid[10] and smooth.wandering < raw.wandering
+    assert (smooth.places()[:24] == 0).all() and (smooth.places()[40:] == 1).all()
+    x, y = smooth.xy()[50]
+    assert smooth.beat_near(x, y, within=1e-6) is not None and smooth.beat_near(5.0, 5.0) is None
+    assert smooth.beat_of(smooth.times[20] + 0.1) == 20
+
+    emb = project.load_embedding("all")
+    real = P.key_path(emb, int(emb.track_ids[0]))
+    assert real.z.shape == real.times.shape and ((real.radius() >= 0) & (real.radius() <= 1)).all()
+    assert real.valid.any() and 0 < real.focus <= 1
+    none = P.key_path(SimpleNamespace(pitch_classes=None, times=np.zeros(3), durations=np.ones(3),
+                                      parts=None, silent=np.zeros(3, bool), rows=lambda _t: slice(0, 3)), 1)
+    assert not none.valid.any() and np.isnan(none.focus)
