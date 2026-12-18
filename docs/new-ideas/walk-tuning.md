@@ -2,8 +2,9 @@
 
 # 16. Tuning walks: the options as an optimisation
 
-> **Status: an idea** (2026-12-18, after [M33](../gui-plan/m33.md)), not spiked. Only the speed
-> of planning a walk was measured, to judge what a spike would cost.
+> **Status: spiked in part** (2026-12-18, after [M33](../gui-plan/m33.md)): the quality knobs
+> against a fixed referee, and separate costs against the joined distance (16.7). The beam and the
+> listening pairs remain.
 
 ## 16.1 The Idea
 
@@ -23,6 +24,10 @@ can go wrong:
   presets or a simpler control.
 - **Planning each walk better** (16.4): for given options, choose the jumps by looking further
   ahead than one jump. This is an optimisation *within* a walk, done while it plans.
+
+A third route makes both smaller: reshaping the costs, the groove and the walk's structure so that
+the problem simplifies (16.6). The spike (16.7) found that it does: of the options that only affect
+how well a walk joins, one has no effect, one is a matter of taste and two are a single axis.
 
 ## 16.2 What a Walk Optimises Now
 
@@ -184,33 +189,161 @@ settings from paired choices ([Bradley and Terry 1952](references.md#walks-as-an
 §11's spike was parked on exactly this point: its numbers were good, but the ear did not settle it
 ([§11.6](key-plans.md#116-why-it-is-parked)).
 
-## 16.6 A Spike
+## 16.6 Simplifying the Problem
 
-A spike in three parts, read-only on the library, would answer whether a milestone is worth it:
+Much of what makes 16.3 hard comes from how walks are built, not from the music. Four changes
+would make the problem smaller before any search is run.
 
-1. **The referee.** Compute its measures for the five presets on a fixed set of starts, against
-   songs played straight on (the baseline) and against walks with random jumps (the worst case).
-   It is worth keeping only if it ranks these three clearly and the presets differ on it.
-2. **The front.** Sobol points over the ten parameters, in the bands of piece length; how many
-   settings lie on the front, how far it is from the presets, and whether it is a curve one control
-   could follow or a cloud. If the presets already lie on it, the optimisation has nothing to give.
-3. **The beam.** Greedy against a receding-horizon beam at $`K = 2, 3, 4`$ with the presets' options:
-   the change in the median and the 90th percentile of the seams, and the time.
+**1. A sum of separate costs.** The groove is a block of the coordinates, scaled to its share,
+and a jump is scored on the length of the difference over sound and groove together. The share
+therefore changes the ruler itself, and changing it means building the Walker's search again.
+Scored apart and added,
 
-Then the listening pairs of 16.5 for whatever wins on the numbers.
+```math
+S'_q(c) = S^{\text{sound}}_q(c) + w\, S^{\text{groove}}_q(c) + \tilde S_q \,\bigl[ \mu\, C_{\text{mom}} + \alpha\, (C_{\text{anc}} + C_{\text{teth}}) + \pi\, C_{\text{pal}} + \kappa\, C_{\text{key}} \bigr],
+```
 
-## 16.7 Assessment
+every option becomes the weight of a cost measured on a fixed scale. Each cost averaged over a
+walk is then its own referee, and choosing the weights picks a point among them. Two caveats:
+candidates must be fetched on something fixed (the sound alone, say), and a weighted sum reaches
+only the convex part of a front.
+
+**2. Intent against quality.** Some options say what the walk should be: how often it jumps, its
+anchor, palette, key and momentum, how random it is, the guard rails. These are the listener's to
+choose, and nothing is to be optimised in them. Others only say how well a walk joins: the groove
+share (if it is not a matter of taste), look back, look ahead and the candidates fetched per cut.
+Only these need tuning, once and offline: three or four knobs, not ten.
+
+**3. Fewer structure knobs.** The pieces' `every`, `min_piece`, `max_piece`, `threshold` and
+`CARRY_LIMIT` could become one target piece length in seconds, met by a share of the best
+junctions that adjusts itself to the rate (as the threshold already calibrates itself on the
+walk). Variety could become a temperature $`T`$ over the steered scores,
+$`P(c) \propto \exp\bigl(-S'_q(c) / (T \tilde S_q)\bigr)`$, greedy at $`T = 0`$
+(`matching.pick` already weighs the `variety` best this way, at a fixed temperature).
+
+**4. A standard planning problem.** With additive costs and a cost for pieces far from the target
+length, a whole walk is a shortest path, and the receding-horizon beam of 16.4 is the textbook way
+to plan it. Journeys, holding the key and endings could share it.
+
+**Cost.** Walks would change: the presets need setting again by ear, and saved recipes would plan
+differently. `walk.py` has about 1 050 lines, and journeys, the map of joins and song walks all go
+through the score, so this is a milestone of its own. Holding the key also ends pieces early and
+would have to become a cost or a constraint.
+
+## 16.7 Spike
+
+The spike (2026-12-18; development library, "all", 302 212 beats in 535 songs; `scratchpad/m34/`,
+`spike1.py` and `spike2.py`, read-only, 20 processes) asked first the two questions that decide
+how much of 16.3 is needed: how much do the quality knobs move a fixed referee, and does a sum of
+separate costs choose the same jumps as the joined distance?
+
+### Part 1: the quality knobs against a fixed referee
+
+200 walks of 90 s from the same random starts for every setting, Drift and Patchwork changed one
+knob at a time around their presets, and as the worst case walks with pieces of the same lengths
+jumping to random beats. The referee is that of 16.3 in the "all" space with the percussive block at
+0.25: the step across each cut as a percentile of songs' own steps between consecutive beats (50 =
+an ordinary change in a song), over the joined coordinates (*seam*), the sound and the percussive
+block alone, and between the means of the 4 beats either side (*window*); the key's steps round the
+circle of fifths times the lower clarity; the tempo ratio folded. *Seam* is the median over walks of
+each walk's median cut (95 % bootstrap interval); the others are medians over all cuts, the key a
+mean. Variety and piece lengths, as medians over walks, barely move with these knobs (Drift 12.4–13.1
+songs a minute, 16.5–19.3 sound states, pieces 4.3–4.5 s), so they are left out of the table:
+
+| Setting | Seam | 90th pct | Sound | Groove | Window | Key |
+|---|---|---|---|---|---|---|
+| Drift, random jumps | 98.0 | 99.8 | 97.9 | 87.0 | 98.5 | 0.97 |
+| **Drift preset** (groove 0.25, back 4, ahead 2, 60 candidates) | **33.7** (32.6–35.5) | 66.9 | 39.4 | 35.6 | 47.4 | 0.72 |
+| groove 0 | 39.7 | 72.7 | 36.7 | 54.3 | 51.8 | 0.70 |
+| groove 0.125 | 34.7 | 67.2 | 36.3 | 40.9 | 46.8 | 0.69 |
+| groove 0.5 | 31.9 | 65.8 | 40.4 | 28.4 | 47.5 | 0.78 |
+| groove 1.0 | 34.3 | 68.0 | 45.2 | 23.5 | 50.6 | 0.80 |
+| look back 0 | 46.0 | 85.1 | 51.2 | 40.7 | 64.8 | 0.71 |
+| look back 1 | 28.4 | 61.4 | 33.3 | 33.4 | 56.1 | 0.71 |
+| look back 2 | 29.9 | 63.7 | 35.2 | 34.4 | 51.4 | 0.68 |
+| look back 8 | 36.5 | 69.8 | 41.8 | 38.0 | 47.3 | 0.80 |
+| look ahead 1 | 32.1 | 62.9 | 37.5 | 33.8 | 50.1 | 0.75 |
+| look ahead 4 | 35.3 | 68.0 | 41.1 | 36.0 | 43.2 | 0.71 |
+| 20, 120 or 240 candidates | 33.5–33.7 | 66.3–67.4 | 38.8–39.2 | 35.3–35.7 | 47.3–47.5 | 0.72–0.74 |
+| Patchwork, random jumps | 97.8 | 99.8 | 97.9 | 86.9 | 98.6 | 0.99 |
+| **Patchwork preset** (groove 0.25, back 0, ahead 2) | **51.9** (50.9–53.2) | 87.3 | 55.1 | 44.0 | 63.0 | 0.74 |
+| groove 0 | 59.9 | 90.2 | 56.2 | 63.0 | 68.6 | 0.72 |
+| groove 1.0 | 50.9 | 86.6 | 58.2 | 36.9 | 63.9 | 0.85 |
+| look back 2 | 40.3 | 77.1 | 44.6 | 39.2 | 52.4 | 0.77 |
+| look back 4 | 40.9 | 74.5 | 46.0 | 38.7 | 48.2 | 0.78 |
+| look ahead 1 | 52.9 | 89.0 | 56.8 | 47.4 | 72.6 | 0.78 |
+| look ahead 4 | 45.0 | 80.6 | 50.2 | 38.1 | 50.4 | 0.80 |
+| 20, 120 or 240 candidates | 51.9 | 87.2–87.3 | 55.2–55.3 | 44.0–44.4 | 63.1–63.2 | 0.72–0.74 |
+
+What it says:
+
+- **The referee works.** Random jumps sit at the 98th percentile, Drift at the 34th (its junctions
+  smoother than a song's typical beat-to-beat change), Patchwork at the 52nd (as ordinary as a song's
+  change, with a jump every 1.9 s). The settings differ well beyond the intervals.
+- **Candidates per cut do not matter.** From 20 to 240 nothing moves: 60 is more than enough, and 20
+  would plan faster.
+- **The groove share is a trade-off, not a quality knob.** Raising it smooths the groove at the cut
+  (Drift's percussive seam 54 → 24 from share 0 to 1) and roughens the sound (37 → 45), and the key
+  slightly (0.70 → 0.80). The joined seam is least near 0.25–0.5, but that column is measured at 0.25
+  and favours it. Which matters more, sound or groove, is the listener's choice: an *intent* weight.
+- **Look back and look ahead trade the beat against the passage.** Shorter context makes the step
+  across the cut smoother (Drift's look back 1: 28.4) but the 4 beats either side less alike (window
+  56 against 47); longer context the reverse. With no look back at all both are worse (Drift 46.0,
+  window 64.8). It is one axis, not two independent knobs.
+- **Patchwork's look back 0 costs it.** Look back 2 brings its seam from 51.9 to 40.3 and its window
+  from 63 to 52, for a small loss of variety (23 → 20 sound states, 29 → 28 songs a minute). Whether
+  that is heard is for the ear.
+
+### Part 2: a sum of separate costs against the joined distance
+
+2 000 random cuts inside songs (next beats audible, jumps to other songs), Drift's look back 4 and
+look ahead 2, about 240 candidates each fetched at the current groove share. Each candidate was scored
+twice: the walk's own score on the joined coordinates (reproduced to $`3 \times 10^{-7}`$), and the
+same formula with each beat's distance the sound's plus $`w`$ times the percussive block's,
+$`\lVert \Delta \mathbf{s} \rVert + w \lVert \Delta \mathbf{p} \rVert`$, the block as scaled now
+($`w = 1`$ is the nearest to the present weighting):
+
+- The two rank a cut's candidates alike: Spearman's $`\rho`$ median 0.967 (10th percentile 0.935).
+  They choose the same best jump at 78 % of cuts and share 81 % of the best three, and the best
+  jumps join equally well by the referee (seam 56.5 against 56.0).
+- Fetching the 60 candidates on the sound alone (fixed coordinates, one search for every weight):
+
+  | $`w`$ | Best jump among them | Fetched on joined coordinates | Score lost, median | Score lost, 90th pct |
+  |---|---|---|---|---|
+  | 0.5 | 93 % | 98 % | 0 % | 0 % |
+  | 1 | 82 % | 97 % | 0 % | 1.4 % |
+  | 2 | 60 % | 90 % | 0 % | 4.6 % |
+  | 4 | 37 % | 74 % | 1.6 % | 8.4 % |
+
+  Up to the present weight the sound alone fetches nearly as well; at higher groove weights a second
+  search on the percussive block (or on the joined coordinates) would be merged in.
+
+### What remains
+
+- **The beam** (16.4): greedy against a receding horizon at $`K = 2, 3, 4`$ jumps, by the same
+  referee, and the time.
+- **Listening pairs** (16.5): Patchwork against Patchwork with look back 2; and whatever wins of the
+  beam.
+
+## 16.8 Assessment
+
+The spike shrinks the optimisation of 16.3 to almost nothing. Of the quality knobs, the candidates
+are settled (no effect), the groove share is a matter of taste, and look back and look ahead are one
+axis, best chosen per kind of walk. There is no ten-dimensional front to search.
 
 | Proposal | Verdict | Why |
 |---|---|---|
-| Choosing the options by a search over the library, judged by a fixed referee, as a Pareto front | **Spike first** | Affordable (a 3-minute walk plans in about 1 s); the result is presets or a single control, nothing runs in the program. Open: whether the referee agrees with the ear, and whether the front differs from the presets |
+| A Pareto search over the options (16.3) | **Not needed** (spiked) | Candidates have no effect, the groove share is an intent weight (sound against groove), look back and ahead one axis (the beat against the passage); variety and piece length do not move with them |
+| Patchwork with look back 2 | **Listen first** | Seam 51.9 → 40.3, window 63 → 52, for 23 → 20 sound states; a one-line change to a preset |
+| Separate costs added, the groove a weight (16.6, 1) | **Possible**, no gain in quality | The same jumps in substance ($`\rho`$ 0.97, equal seams); the gain is clarity and no rebuilding when the weight changes. Fetching on the sound alone holds up to the present weight |
+| One piece-length knob and a temperature (16.6, 3) | **Possible**, for clarity | Fewer, plainer controls; walks change, presets set again by ear |
+| A receding-horizon beam for free walks (16.4, 16.6, 4) | **Spike** | The one change left that could make junctions better, not only the controls plainer |
 | Junction scores as the only objective | **No** | Degenerate (rare jumps win), and the score's own ruler changes with the groove share and the look back and ahead |
-| A receding-horizon beam for free walks | **Spike first**, with the above | Reuses journeys' beam and map; about 16 times the planning, still faster than playing. Open: whether greedy walks' corners are heard |
-| Bayesian optimisation | **Not now** | A new dependency, and suited to one objective; a Sobol design is enough for ten parameters |
+| Bayesian optimisation | **No** | Nothing left to optimise at its scale |
 | Tuning each walk's options while it plays | **No** | The threshold already calibrates itself on the walk; a per-walk optimiser would chase its own measures |
 
-The order proposed: the referee first, since without it neither the front nor the beam can be
-judged; then the front and the beam on the same walks; then the listening pairs.
+The order proposed: listen to Patchwork with look back 2; spike the beam; then decide whether the
+reshaping of 16.6 is worth a milestone for clarity alone, or together with the beam.
 
 ---
 
