@@ -438,3 +438,59 @@ def test_tapestry_and_key_path_views(project, tmp_path):
     assert QImage(str(tmp_path / "k.png")).width() == 400 and "<path" in (tmp_path / "k.svg").read_text()
     view.close()
     kv.close()
+
+
+def test_herbarium_of_tapestries_and_key_paths(project, monkeypatch):
+    """The herbarium draws tapestries (the first measure chosen, on the space's scale) and key paths;
+    Group and Turn show with tapestries; ordered by the key path's focus and by recurring rows; a click
+    still focuses a song."""
+    import traceback
+
+    from PySide6.QtCore import QPoint, Qt
+    from PySide6.QtTest import QTest
+
+    from hz441.analysis import key_path as KP
+    from hz441.gui.portraits_panel import paint_key_thumb
+    from hz441.gui.tapestry_view import paint_weave_thumb
+
+    app, w, errors = _window(project, monkeypatch)
+    try:
+        panel = w.portraits
+        w.docking.builtin["Everything"].trigger()
+        for _ in range(10):
+            app.processEvents()
+        emb = w.state.embedding
+        panel.view_box.setCurrentIndex(panel.view_box.findData("herbarium"))
+        panel.pictures.setCurrentIndex(panel.pictures.findData("tapestries"))
+        assert panel.group_pair.isVisible() and panel.turn_pair.isVisible() and not panel.ribbon_pair.isVisible()
+        grid = panel.herbarium.grid
+        _settle(app, grid.done)
+        assert grid.done() and grid.paint is paint_weave_thumb and len(grid.songs) == len(emb.track_ids)
+        tid = int(emb.track_ids[0])
+        thumb = panel.tapestry_thumb(tid)
+        assert thumb.scale == "space" and [s.key for s in thumb.strands] == ["state"]
+        assert thumb.layout.by_parts and thumb.layout.group == panel.wheel(tid).group
+        panel.tapestry_keys = ["loudness", "brightness"]          # the first measure chosen
+        assert [s.key for s in panel.tapestry_thumb(tid).strands] == ["loudness"]
+        panel.tapestry_layout, panel.tapestry_beats = "sequential", 12
+        assert panel.tapestry_of(tid).layout.width == 12 and len(panel.tapestry_of(tid).strands) == 2
+        panel.pictures.setCurrentIndex(panel.pictures.findData("keypaths"))
+        _settle(app, grid.done)
+        assert grid.done() and grid.paint is paint_key_thumb and not panel.group_pair.isVisible()
+        path, loud = panel.key_path_of(tid)
+        assert path.smooth == KP.SMOOTHING["chords"] and loud.shape == path.times.shape
+        panel.order.setCurrentIndex(panel.order.findData("harmony.focus"))
+        values = [panel.key_path_of(t)[0].focus for t, _ in grid.songs]
+        finite = [v for v in values if np.isfinite(v)]
+        assert finite and finite == sorted(finite) and values[:len(finite)] == finite
+        panel.order.setCurrentIndex(panel.order.findData("rhythm.recurring"))
+        rec = panel.order_values([t for t, _ in grid.songs], "rhythm.recurring")
+        ok = rec[np.isfinite(rec)]
+        assert len(ok) and list(ok) == sorted(ok) and ((ok >= 0) & (ok <= 1)).all()
+        cw, ch = grid.cell()                                       # a click on a key path focuses its song
+        first = grid.songs[0][0]
+        QTest.mouseClick(grid, Qt.MouseButton.LeftButton, pos=QPoint(cw // 2, ch // 2))
+        assert w.state.focus == first and grid.focus == first
+        assert not errors, "".join(traceback.format_exception(*errors[0]))
+    finally:
+        w.close()

@@ -10,6 +10,12 @@ A rhythm wheel (`analysis.rhythm_wheel`) folds the focused song on groups of 3 o
 group, each step as bright as the drums hit there; the herbarium can show groove signatures (each
 song's wheel averaged into one curve) instead of portraits, and be ordered by rhythm.
 
+A tapestry (`analysis.tapestry`) weaves the focused song's beats in rows, by parts or in sequence,
+coloured by one or more measures; a key path (`analysis.key_path`) draws its harmony as a line inside
+the circle of fifths. The herbarium can show tapestries (the first measure chosen, on the space's
+scale) or key paths, and be ordered by the key path's focus, spread and wandering (*Harmony*) or by
+the tapestry's recurring rows (*Rhythm*).
+
 Portrait and wheel: a click on a beat plays it, a double-click plays on from there (as in the 3D view);
 the playhead is marked while the song plays; repeats are drawn as chords once worked out (in the
 background, 0.3 s). In a context space they are measured in its source space: a context space places
@@ -27,8 +33,10 @@ from PySide6.QtCore import QObject, QSettings, Signal
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QFileDialog, QMessageBox, QPushButton, QSpinBox,
                                QStackedWidget, QVBoxLayout, QWidget)
 
+from ..analysis import key_path as KP
 from ..analysis import portrait as P
 from ..analysis import rhythm_wheel as RW
+from ..analysis import tapestry as T
 from ..analysis.song_stats import STATS
 from .flow_layout import FlowLayout, pair
 from .persist import remember
@@ -37,19 +45,27 @@ from .portrait_view import HerbariumView, PortraitView
 from .rhythm_view import COLOURS, WheelView, paint_signature
 from .space_pool import SpacePool
 from .state import AppState
+from .tapestry_view import WeaveContext, key_loudness, make_weave, paint_key_path, paint_weave_thumb
 
 VIEWS = {"portrait": "Portrait", "wheel": "Rhythm wheel", "herbarium": "Herbarium"}
-PICTURES = {"portraits": "Portraits", "grooves": "Grooves"}
+PICTURES = {"portraits": "Portraits", "grooves": "Grooves", "tapestries": "Tapestries", "keypaths": "Key paths"}
 GROUPS = {0: "Auto", 3: "3 beats", 4: "4 beats"}
 RIBBONS = {"hairy": "Hairy", "smooth": "Smooth"}
 LIBRARY_ORDERS = {"artist": "Artist and album", "year": "Year", "title": "Title", "duration": "Duration"}
 PORTRAIT_ORDERS = {"loudness": "Loudness", "brightness": "Brightness", "register": "Register",
                    "clarity": "Key clarity"}
 RHYTHM_ORDERS = {"steadiness": "Groove steadiness", "level": "Drum level", "points": "Points a beat",
-                 "tempo": "Tempo"}
+                 "tempo": "Tempo", "recurring": "Recurring rows"}
+HARMONY_ORDERS = {"focus": "Key focus", "spread": "Key spread", "wandering": "Key wandering"}
+THUMB_KEY_PATH = 0.9       # a key path's rim in a thumbnail, as a share of its radius (the places outside)
 NO_PERCUSSION = "This space has no percussive measures (refit it to draw rhythm wheels)"
 SIZES = (80, 200)
 CHORD_SONGS_KEPT = 64      # songs whose repeat chords are kept
+
+
+def paint_key_thumb(p, picture, cx: float, cy: float, radius: float) -> None:
+    """A key path in a herbarium's thumbnail: `picture` is (path, loudness)."""
+    paint_key_path(p, picture[0], picture[1], cx, cy, radius * THUMB_KEY_PATH, labels=False)
 
 
 class _Relay(QObject):
@@ -68,6 +84,15 @@ class PortraitsPanel(QWidget):
         self._rscales: RW.RhythmScales | None = None
         self._rscales_of = None
         self._wheels: dict[tuple, RW.Wheel] = {}
+        self._weave_ctx: WeaveContext | None = None
+        self._weaves: dict[tuple, object] = {}
+        self._paths: dict[tuple, tuple] = {}
+        # The tapestry's choices (their controls come with the panel's tapestry view).
+        self.tapestry_keys: list[str] = ["state"]
+        self.tapestry_layout = "parts"            # or "sequential"
+        self.tapestry_bars = 0                    # groups a row by parts (0: Auto)
+        self.tapestry_beats = 16                  # beats a row in sequence
+        self.tapestry_scale = "song"
         self._pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="portrait-chords")
         self._relay = _Relay(self)
         self._relay.chords.connect(self._on_chords)
@@ -109,8 +134,9 @@ class PortraitsPanel(QWidget):
         self.pictures = QComboBox()
         for key, label in PICTURES.items():
             self.pictures.addItem(label, key)
-        self.pictures.setToolTip("Portraits, or groove signatures: each song's rhythm wheel averaged into one "
-                                 "curve round the group of beats")
+        self.pictures.setToolTip("Portraits; groove signatures (each song's rhythm wheel averaged into one curve "
+                                 "round the group of beats); tapestries (the first measure chosen for the "
+                                 "tapestry, on the space's scale); or key paths")
         remember(self.pictures, "portraits/pictures")
         self.legend = QCheckBox("Legend")
         self.legend.setChecked(True)
@@ -126,6 +152,8 @@ class PortraitsPanel(QWidget):
             self.order.add(f"{label} (median)", key, ("Portrait measures",), label)
         for key, label in RHYTHM_ORDERS.items():
             self.order.add(label, f"rhythm.{key}", ("Rhythm",), label)
+        for key, label in HARMONY_ORDERS.items():
+            self.order.add(label, f"harmony.{key}", ("Harmony",), label)
         for st in STATS:
             self.order.add(f"{st.label} (song statistic)", f"songstat.{st.key}", ("Song statistics", st.group),
                            st.label)
@@ -242,6 +270,60 @@ class PortraitsPanel(QWidget):
             self._wheels[key] = RW.rhythm_wheel(emb, tid, sc, group, turn)
         return self._wheels[key]
 
+    def weave_context(self) -> WeaveContext | None:
+        emb = self.state.embedding
+        if emb is None:
+            return None
+        if self._weave_ctx is None or self._weave_ctx.emb is not emb:
+            self._weave_ctx = WeaveContext(emb)
+            self._weaves.clear()
+            self._paths.clear()
+        return self._weave_ctx
+
+    def _fold(self, tid: int) -> tuple[int, int]:
+        """(group, phase) the tapestry folds the song on: the rhythm wheel's with the Group and Turn chosen,
+        or 4 and 0 in a space without percussive measures."""
+        w = self.wheel(tid)
+        return (w.group, w.phase) if w is not None else (4, 0)
+
+    def tapestry_of(self, tid: int, keys: list[str] | None = None, scale: str | None = None):
+        """The song's tapestry (a `Weave`) with the layout chosen, of `keys` (default: the measures chosen)
+        on `scale` (default: the scale chosen)."""
+        ctx, emb = self.weave_context(), self.state.embedding
+        if ctx is None or tid < 0 or tid not in emb:
+            return None
+        keys = list(keys or self.tapestry_keys)
+        scale = scale or self.tapestry_scale
+        sl = emb.rows(tid)
+        n = sl.stop - sl.start
+        if self.tapestry_layout == "sequential":
+            shape: tuple = ("sequential", self.tapestry_beats)
+        else:
+            shape = ("parts", *self._fold(tid), self.tapestry_bars)
+        key = (tid, shape, tuple(keys), scale)
+        if key not in self._weaves:
+            if shape[0] == "sequential":
+                layout = T.sequential(n, shape[1])
+            else:
+                parts = np.asarray(emb.parts[sl]) if getattr(emb, "parts", None) is not None else None
+                layout = T.by_parts(n, parts, shape[1], shape[2], shape[3])
+            self._weaves[key] = make_weave(ctx, tid, layout, keys, scale)
+        return self._weaves[key]
+
+    def tapestry_thumb(self, tid: int):
+        """The herbarium's tapestry of a song: the first measure chosen, on the space's scale."""
+        return self.tapestry_of(tid, self.tapestry_keys[:1], "space")
+
+    def key_path_of(self, tid: int, smooth: int = KP.SMOOTHING["chords"]) -> tuple | None:
+        """(the song's key path, its beats' loudness 0–1 on the portrait's scale)."""
+        ctx, emb, sc = self.weave_context(), self.state.embedding, self.scales()
+        if ctx is None or sc is None or tid < 0 or tid not in emb:
+            return None
+        key = (tid, smooth)
+        if key not in self._paths:
+            self._paths[key] = (KP.key_path(emb, tid, smooth), key_loudness(emb, tid, sc))
+        return self._paths[key]
+
     def portrait(self, tid: int) -> P.Portrait | None:
         emb, sc = self.state.embedding, self.scales()
         if emb is None or sc is None or tid < 0 or tid not in emb:
@@ -256,15 +338,17 @@ class PortraitsPanel(QWidget):
     def _on_view(self) -> None:
         mode = self.mode()
         herbarium, wheel = mode == "herbarium", mode == "wheel"
-        grooves = herbarium and self.pictures.currentData() == "grooves"
+        pictures = self.pictures.currentData()
+        grooves = herbarium and pictures == "grooves"
+        woven = herbarium and pictures == "tapestries"
         self.stack.setCurrentWidget({"herbarium": self.herbarium, "wheel": self.wheel_view}.get(mode, self.portrait_view))
         for w in (self.legend, self.save_button):
             w.setVisible(not herbarium)
         for w in (self.songs_pair, self.order_pair, self.size_pair, self.pictures_pair):
             w.setVisible(herbarium)
-        self.ribbon_pair.setVisible(mode == "portrait" or (herbarium and not grooves))
+        self.ribbon_pair.setVisible(mode == "portrait" or (herbarium and pictures == "portraits"))
         for w in (self.group_pair, self.turn_pair):
-            w.setVisible(wheel or grooves)
+            w.setVisible(wheel or grooves or woven)
         self.colour_pair.setVisible(wheel)
         if herbarium and self._herbarium_dirty:
             self._refill_herbarium()
@@ -276,7 +360,7 @@ class PortraitsPanel(QWidget):
 
     def _on_wheel_shape(self) -> None:
         self._show_wheel()
-        if self.pictures.currentData() == "grooves":
+        if self.pictures.currentData() in ("grooves", "tapestries"):
             self._refill_herbarium()
 
     def _show_wheel(self) -> None:
@@ -405,11 +489,27 @@ class PortraitsPanel(QWidget):
                 v = v[np.isfinite(v)]
                 out.append(float(np.median(v)) if len(v) else np.nan)
             return np.array(out)
+        if key == "rhythm.recurring":
+            out = []
+            for tid in ids:
+                w = self.wheel(tid, None, 0)          # folded as the wheel chosen from the grooves
+                if w is None or emb.states is None:
+                    out.append(np.nan)
+                    continue
+                parts = np.asarray(emb.parts[emb.rows(tid)]) if getattr(emb, "parts", None) is not None else None
+                out.append(T.recurring_rows(np.asarray(emb.states[emb.rows(tid)]), parts, w.group, w.phase))
+            return np.array(out)
         if key.startswith("rhythm."):
             out = []
             for tid in ids:
                 w = self.wheel(tid, None, 0)          # the measures of the wheel as chosen from the grooves
                 out.append(np.nan if w is None else float(getattr(w, key[7:])))
+            return np.array(out)
+        if key.startswith("harmony."):
+            out = []
+            for tid in ids:
+                kp = self.key_path_of(tid)           # over 8 beats, whatever Path is chosen
+                out.append(np.nan if kp is None else float(getattr(kp[0], key[8:])))
             return np.array(out)
         if key.startswith("songstat."):
             stats = (self.state.song_stats_soon(emb, self.jobs, lambda _s: self._refill_herbarium())
@@ -455,8 +555,13 @@ class PortraitsPanel(QWidget):
             return
         self._herbarium_dirty = False
         songs = [(t, self.state.label(t)) for t in self.ordered()]
-        if self.pictures.currentData() == "grooves":
+        pictures = self.pictures.currentData()
+        if pictures == "grooves":
             self.herbarium.set_songs(songs, self.wheel, self.size_box.value(), paint_signature)
+        elif pictures == "tapestries":
+            self.herbarium.set_songs(songs, self.tapestry_thumb, self.size_box.value(), paint_weave_thumb)
+        elif pictures == "keypaths":
+            self.herbarium.set_songs(songs, self.key_path_of, self.size_box.value(), paint_key_thumb)
         else:
             self.herbarium.set_songs(songs, self.portrait, self.size_box.value())
         self._mark()
