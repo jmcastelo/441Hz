@@ -6,6 +6,15 @@ import numpy as np
 import pytest
 
 
+def _settle(app, done, seconds=20.0):
+    import time
+
+    deadline = time.monotonic() + seconds
+    while time.monotonic() < deadline and not done():
+        app.processEvents()
+        time.sleep(0.01)
+
+
 def test_recurrence_in_the_gui(project, monkeypatch):
     """The Song panel's Recurrence view (its choice remembered, recurrent points in their part's colour,
     the line with links that play) and the Timelines' Repeats and Stays tracks, for a song and a walk."""
@@ -20,6 +29,7 @@ def test_recurrence_in_the_gui(project, monkeypatch):
     from hz441.analysis.timeline import BEAT_ONLY, SongContext, needs_frames, song_series, track_keys
     from hz441.gui.app import MainWindow
     from hz441.gui.form_strip import FORM_RGBA
+    from hz441.gui.song_panel import HELD_RGBA
 
     # windowed_track: one value a row, NaN at silent rows; a trajectory too short has none.
     rng = np.random.default_rng(0)
@@ -68,14 +78,16 @@ def test_recurrence_in_the_gui(project, monkeypatch):
     assert QSettings().value("song/matrix") == "recurrence"
     assert song.rec_img.isVisible() and not song.ssm_bar.isVisible()
     assert "Recurrence" in song.ssm_plot.getPlotItem().titleLabel.text
+    _settle(app, lambda: song.returns is not None)              # read with the chord options
     img = song.recurrence_image(emb, tid)
     hit = img[..., 3] > 0
     assert img.dtype == np.uint8 and hit.any() and not hit.all()
     colours = {tuple(c) for c in (FORM_RGBA * 255).astype(np.uint8).tolist()} | {(255, 255, 255, 255)}
-    assert {tuple(c) for c in img[hit].tolist()} <= colours          # every point in a part's colour (or white)
+    colours.add(tuple(HELD_RGBA.tolist()))
+    assert {tuple(c) for c in img[hit].tolist()} <= colours          # a part's colour (or white), or held grey
     seeks = []
     w.state.seekRequested.connect(lambda t, sec: seeks.append((t, sec)))
-    if song.recurrence.longest is not None:
+    if song.recurrence.longest is not None or song.returns.found.bands:
         assert "<a href=" in song.rec_info.text()
         song.rec_info.linkActivated.emit("12.5")
         assert seeks == [(tid, 12.5)]
@@ -166,3 +178,101 @@ def test_song_form_in_the_gui(project):
     assert len(m.ids) == len(m.profiles.track_ids) and not m.groups
     m.dims_box.setCurrentIndex(m.dims_box.findData(2))
     w.close()
+
+
+def test_returns_under_the_chord_options(project, monkeypatch):
+    """The Song panel's recurrence plot read with the chord options shared with the portrait: the returns
+    outlined (the portrait's chords), the longest dashed and in the line, held sounds in grey; hover
+    names a return; Show: Off outlines none; a change in either panel's form changes both and the plot,
+    not the fixed measures; a context space's plot reads its own returns and says where the portrait's
+    come from."""
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    import sys
+    import traceback
+
+    from PySide6.QtCore import QSettings
+    from PySide6.QtWidgets import QApplication
+
+    from hz441.analysis import chords as C
+    from hz441.analysis import recurrence as R
+    from hz441.gui.app import MainWindow
+    from hz441.gui.song_panel import HELD_RGBA
+
+    real = C.song_distances
+
+    def distances(space, tid):                  # a held sound, then a 16-beat loop: blocks and diagonals
+        rng = np.random.default_rng(3)          # (all its pairs fit within the 5 % threshold)
+        sl = space.rows(tid)
+        n = sl.stop - sl.start
+        x = np.tile(rng.standard_normal((16, 4)), (n // 16 + 1, 1))[:n] + 0.01 * rng.standard_normal((n, 4))
+        x[:10] = x[0] + 0.001 * rng.standard_normal((10, 4))
+        return C.SongDistances(rows=np.arange(sl.start, sl.stop), start=sl.start, beats=n, d=R.distances(x))
+
+    monkeypatch.setattr(C, "song_distances", distances)
+    monkeypatch.setattr(R, "MIN_BEATS", 16)
+    app = QApplication.instance() or QApplication([])
+    app.setOrganizationName("441hz-tests")
+    QSettings().clear()
+    errors = []
+    monkeypatch.setattr(sys, "excepthook", lambda *exc: errors.append(exc))
+    w = MainWindow(project)
+    try:
+        w.resize(1600, 1000)
+        w.show()
+        w.docking.builtin["Everything"].trigger()
+        for _ in range(10):
+            app.processEvents()
+        w.state.load_embedding("all")
+        emb = w.state.embedding
+        tid = int(emb.track_ids[0])
+        w.state.set_focus(tid)
+        song = w.docking.docks["song"].widget()
+        song._choose_track(force=True)
+        song.matrix.setCurrentIndex(song.matrix.findData("recurrence"))
+        assert not song.chords_button.isHidden()
+        _settle(app, lambda: song.returns is not None and song.returns.r is not None)
+        bands = song.returns.found.bands
+        assert bands and song.finder.key(tid, source=False) == song.finder.key(tid)    # one answer for both panels
+        xs, _ys = song.outlines.getData()
+        assert (0 if xs is None else len(xs)) == 6 * (len(bands) - 1)   # every return but the longest, both sides
+        assert len(song.return_line.getData()[0]) == 6
+        assert "(chord options)" in song.rec_info.text() and "(fixed)" in song.rec_info.text()
+        assert f"longest return: {bands[0].beats} beats" in song.rec_info.text()
+        img = song.recurrence_image(emb, tid)
+        assert (img == HELD_RGBA).all(axis=-1).any()               # the held sound, grey
+        # Hover a return: named; off it: nothing.
+        t = emb.times[emb.rows(tid)]
+        b = bands[-1]
+        assert song.return_at(float(t[b.a0]) + 0.01, float(t[b.b0]) + 0.01) is not None
+        assert song.return_at(float(t[b.b0]) + 0.01, float(t[b.a0]) + 0.01) is not None    # the mirror
+        # The portrait's form follows the Song panel's; the fixed measures do not move.
+        fixed = song.rec_info.text().split(" (fixed)")[0]
+        song.chord_form.rate.setValue(10)
+        _settle(app, lambda: w.state.chords.options.rate == 0.10 and song.returns is not None
+                and song.returns.detection.rate == 0.10)
+        assert w.portraits.chord_form.options().rate == 0.10
+        assert song.rec_info.text().split(" (fixed)")[0] == fixed
+        assert song.returns.r.sum() > 0
+        # Show: Off (from the portrait's form): no outlines, the fixed longest return.
+        w.portraits.chord_form.show_box.setCurrentIndex(w.portraits.chord_form.show_box.findData("off"))
+        _settle(app, lambda: w.state.chords.options.show == "off")
+        app.processEvents()
+        assert song.chord_form.options().show == "off" and not song._bands()
+        assert len(song.outlines.getData()[0] or []) == 0 and "(chord options)" not in song.rec_info.text()
+        w.portraits.chord_form.reset()
+        _settle(app, lambda: w.state.chords.options == C.ChordOptions())
+        # A context space: its own plot and returns; the portrait's measured in the source.
+        monkeypatch.setattr(C, "song_distances", real)
+        project.fit_context_space("song ctx", "all", n_components=4, n_states=8)
+        w.state.invalidate()
+        w.state.load_embedding("song ctx")
+        song._choose_track(force=True)
+        _settle(app, lambda: song.returns is not None)
+        assert song.finder.space(tid, source=False)[1] == "" and song.finder.space(tid)[1] == "all"
+        assert "the portrait's chords are measured in 'all'" in song.rec_info.text()
+        assert not errors, "".join(traceback.format_exception(*errors[0]))
+    finally:
+        w.close()
+        if "song ctx" in project.embeddings():
+            project.delete_space("song ctx")
+        QSettings().clear()

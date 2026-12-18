@@ -15,8 +15,13 @@ The matrix shows either the song's **self-similarity** (how alike every two mome
 **recurrence plot** (`analysis.recurrence`: the pairs of audible beats nearer than the song's own
 threshold, 5 % of the pairs), each recurrent point in the colour of the part its column's beat
 belongs to (the form strip's colours; white for a beat in no part): loops draw diagonal lines, held
-sounds blocks. The second line gives its *Repeats*, *Stays* and *Repeat length*, the repeat period
-and the longest return (outlined in the plot), whose two times play from there.
+sounds blocks. The plot is read with the **chord options** shared with the Portraits panel (its
+**Chords** button; `chord_finder.ChordFinder`): drawn at their threshold, the recurrences they drop as
+held sounds in grey, and the returns they find (the portrait's chords) outlined, the longest dashed.
+The second line gives its *Repeats*, *Stays* and *Repeat length* and the repeat period, which stay
+fixed (song statistics, compared across songs), and the longest return under the options, whose two
+times play from there. In a context space the plot and its returns are the space's own, sections
+coming back, while the portrait's chords are measured in its source.
 """
 
 from __future__ import annotations
@@ -24,13 +29,15 @@ from __future__ import annotations
 import numpy as np
 import pyqtgraph as pg
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QComboBox, QDoubleSpinBox, QHBoxLayout, QLabel, QSplitter, QVBoxLayout, QWidget
+from PySide6.QtWidgets import (QComboBox, QDoubleSpinBox, QHBoxLayout, QLabel, QSplitter, QToolTip, QVBoxLayout,
+                               QWidget)
 
 from ..analysis.form import FORM_LABELS, FORM_MEASURES
 from ..analysis.recurrence import MAX_BEATS, MIN_BEATS, song_rqa
 from ..analysis.similarity import novelty, pool, section_boundaries, self_similarity, time_grid
 from ..analysis.structure import track_structure
 from ..audition import DeckSpec
+from .chord_options import ChordForm, ChordsButton
 from .form_strip import describe_part, draw_form, form_rgba, part_at, part_bounds
 from .space_view import SILENT_RGBA, state_palette
 from .colorbar import attach, image_bar, set_levels
@@ -43,6 +50,9 @@ GRID_BINS = 1200      # time resolution of the images
 PLAYHEAD = pg.mkPen("#ffffff", width=1.5)
 BOUNDARY = pg.mkPen("#f5a623", width=1, style=Qt.PenStyle.DashLine)
 RETURN = pg.mkPen("#ffffff", width=1.5, style=Qt.PenStyle.DashLine)    # the longest return, outlined
+OUTLINE = pg.mkPen((140, 220, 255, 200), width=1.2)    # the other returns the chord options find
+HELD_RGBA = np.array([110, 110, 120, 140], np.uint8)   # a recurrence dropped as a held sound
+NEAR_BEATS = 2                                         # hovering this near a return's line names it
 WHITE = np.array([1.0, 1.0, 1.0, 1.0], np.float32)
 SSM_TITLE = ("Self-similarity: bright = alike",
              "Each point compares two moments of the song (time across and down): bright where they "
@@ -51,10 +61,11 @@ SSM_TITLE = ("Self-similarity: bright = alike",
 REC_TITLE = ("Recurrence: where the song comes back",
              "A point where two beats of the song (time across and down) are nearer than its own threshold "
              "in the current space (5 % of the pairs of beats; those under 4 beats apart left out), in the "
-             "colour of the part the beat across belongs to (white: no part).\nDiagonal lines are "
-             "passages that come back as passages (loops, riffs, choruses); blocks and vertical lines, "
-             "a sound that stays (held chords, drones).\nThe dashed line outlines the longest return. "
-             "Click to play from that moment.")
+             "colour of the part the beat across belongs to (white: no part); grey: dropped as a held "
+             "sound.\nDiagonal lines are passages that come back as passages (loops, riffs, choruses); "
+             "blocks and vertical lines, a sound that stays (held chords, drones).\nRead with the chord "
+             "options (Chords): the blue lines outline the returns found (the portrait's chords), the "
+             "dashed line the longest. Hover a line to name it; click to play from that moment.")
 BG = "#121216"
 TITLE = {"color": "#aaaab4", "size": "9pt"}
 MARGINS = (2, 2, 14, 2)    # room around the time plots, so the last tick number is not cut
@@ -128,6 +139,15 @@ class SongPanel(QWidget):
                                "blocks)")
         remember(self.matrix, "song/matrix")
         self.matrix.currentIndexChanged.connect(lambda _i: self._draw_matrix())
+        self.finder = state.chords                # the chord options and returns, shared with the portrait
+        self.chord_form = ChordForm(self.finder)
+        self.chords_button = ChordsButton(self.chord_form)
+        self.chords_button.setToolTip("How the returns outlined in the recurrence plot are found and drawn, the "
+                                      "same options as the portrait's chords (a change here changes both): the "
+                                      "threshold, held sounds, gaps, lengths, the lag between repeats, how many")
+        self.returns = None                       # the finder's answer for the song (`chord_finder.Answer`)
+        self.finder.answered.connect(self._on_answered)
+        self.finder.optionsChanged.connect(lambda _new, _old: self._ask_returns())
         self.rec_info = QLabel()
         self.rec_info.setStyleSheet("color: gray;")
         self.rec_info.setTextFormat(Qt.TextFormat.RichText)
@@ -146,6 +166,7 @@ class SongPanel(QWidget):
         top.addWidget(self.info)
         second = QHBoxLayout()
         second.addWidget(self.matrix)
+        second.addWidget(self.chords_button)
         second.addWidget(self.rec_info)
         second.addStretch(1)
 
@@ -165,6 +186,8 @@ class SongPanel(QWidget):
         attach(self.ssm_bar, self.ssm_img, self.ssm_plot.getPlotItem())
         self.rec_img = pg.ImageItem()
         self.ssm_plot.addItem(self.rec_img)
+        self.outlines = pg.PlotDataItem(pen=OUTLINE, connect="finite")
+        self.ssm_plot.addItem(self.outlines)
         self.return_line = pg.PlotDataItem(pen=RETURN, connect="finite")
         self.ssm_plot.addItem(self.return_line)
         self.recurrence = None                # the song's (`analysis.recurrence.Recurrence`), or None
@@ -228,6 +251,7 @@ class SongPanel(QWidget):
         layout.addWidget(splitter, 1)
 
         self.ssm_plot.scene().sigMouseClicked.connect(lambda ev: self._click(self.ssm_plot.plotItem, ev))
+        self.ssm_plot.scene().sigMouseMoved.connect(self._hover_matrix)
         self.strips.scene().sigMouseClicked.connect(self._click_strips)
         self.strips.scene().sigMouseMoved.connect(self._hover_strips)
         state.embeddingChanged.connect(lambda _e: self._choose_track(force=True))
@@ -262,10 +286,11 @@ class SongPanel(QWidget):
             for img in (self.ssm_img, self.state_img, self.rec_img):
                 img.clear()
             self.return_line.setData([], [])
+            self.outlines.setData([], [])
             self.nov_curve.clear()
             self.form_info.setText("")
             self.rec_info.setText("")
-            self.recurrence, self._ssm = None, None
+            self.recurrence, self._ssm, self.returns = None, None, None
             return
         rows = emb.rows(tid)
         times = emb.times[rows]
@@ -317,8 +342,8 @@ class SongPanel(QWidget):
 
         # Recurrence: its plot is drawn when chosen, its line always.
         self.recurrence = song_rqa(emb, tid)
-        self._show_recurrence(emb, tid)
-        self._draw_matrix()
+        self.returns = None
+        self._ask_returns()
 
         model = emb.settings.get("state_model", "?")
         self.info.setText(f"{len(bounds) + 1} sections · {len(times)} segments · space '{emb.name}' · "
@@ -344,8 +369,46 @@ class SongPanel(QWidget):
                             for k, v in zip(FORM_MEASURES, values) if np.isfinite(v))
         self.form_info.setText(text)
 
+    # --- returns under the chord options ---
+
+    def _ask_returns(self) -> None:
+        """The song's returns at the chord options, from the finder (else when it answers); the line and
+        the plot redrawn either way (the plot from the fixed recurrence until the answer comes)."""
+        emb, tid = self.state.embedding, self.track
+        if emb is None or tid < 0 or self._ssm is None:
+            return
+        self.returns = self.finder.answer(tid, source=False, matrix=True)
+        self._show_recurrence(emb, tid)
+        self._draw_matrix()
+
+    def _on_answered(self, key) -> None:
+        if self.track >= 0 and self.state.embedding is not None and key == self.finder.key(self.track, source=False):
+            self._ask_returns()
+
+    def _bands(self) -> list:
+        """The returns outlined (in the song's beats, longest first): none when shown off or not found yet."""
+        a = self.returns
+        if a is None or self.finder.options.show == "off":
+            return []
+        return a.found.bands
+
+    def _longest(self, emb, tid: int):
+        """(beats, first time, return time, under the options) of the longest return, or None: the longest
+        band found under the chord options, else (shown off, or not found yet) M28's fixed rule."""
+        bands = self._bands()
+        times = emb.times[emb.rows(tid)]
+        if bands:
+            b = bands[0]
+            return b.beats, float(times[b.a0]), float(times[b.b0]), True
+        rec = self.recurrence
+        if rec is None or rec.longest is None:
+            return None
+        ret = rec.longest
+        return ret.beats, float(emb.times[rec.rows[ret.first]]), float(emb.times[rec.rows[ret.second]]), False
+
     def _show_recurrence(self, emb, tid: int) -> None:
-        """The second line: the song's recurrence measures, its repeat period and longest return."""
+        """The second line: the song's recurrence measures and repeat period (fixed), and its longest
+        return (under the chord options)."""
         rec = self.recurrence
         if rec is None:
             audible = int((~emb.silent[emb.rows(tid)]).sum())
@@ -355,11 +418,15 @@ class SongPanel(QWidget):
         text = f"repeats {m.rep:.2f} · stays {m.lam:.2f} · repeat length {m.length:.1f} beats"
         if rec.period is not None:
             text += f" · repeats every {rec.period} beats"
-        ret = rec.longest
-        if ret is not None:
-            a, b = (float(emb.times[rec.rows[i]]) for i in (ret.first, ret.second))
-            text += (f" · longest return: {ret.beats} beats at <a href='{a}'>{_fmt_time(a)}</a> come back at "
-                     f"<a href='{b}'>{_fmt_time(b)}</a>")
+        text += " (fixed)"
+        longest = self._longest(emb, tid)
+        if longest is not None:
+            beats, a, b, chosen = longest
+            text += (f" · longest return: {beats} beats at <a href='{a}'>{_fmt_time(a)}</a> come back at "
+                     f"<a href='{b}'>{_fmt_time(b)}</a>" + (" (chord options)" if chosen else ""))
+        _space, source = self.finder.space(tid, source=True)
+        if source:
+            text += f" · the portrait's chords are measured in '{source}'"
         self.rec_info.setText(text)
 
     def _draw_matrix(self) -> None:
@@ -375,6 +442,8 @@ class SongPanel(QWidget):
         self.ssm_img.setVisible(not recurrence)
         self.rec_img.setVisible(recurrence)
         self.return_line.setVisible(recurrence)
+        self.outlines.setVisible(recurrence)
+        self.chords_button.setVisible(recurrence)
         if not recurrence:
             img, levels = self._ssm
             self.ssm_img.setImage(img, levels=levels)
@@ -385,36 +454,89 @@ class SongPanel(QWidget):
         if rec is None:
             self.rec_img.clear()
             self.return_line.setData([], [])
+            self.outlines.setData([], [])
             return
         self.rec_img.setImage(self.recurrence_image(emb, tid), levels=(0, 255))
         self.rec_img.setRect(0, 0, self.duration, self.duration)
-        ret = rec.longest
-        if ret is None:
+        sl = emb.rows(tid)
+        t, end = emb.times[sl], emb.times[sl] + emb.durations[sl]
+
+        def segments(spans):
+            xs, ys = [], []
+            for a0, a1, b0, b1 in spans:
+                x0, x1, y0, y1 = float(t[a0]), float(end[a1 - 1]), float(t[b0]), float(end[b1 - 1])
+                xs += [x0, x1, np.nan, y0, y1, np.nan]
+                ys += [y0, y1, np.nan, x0, x1, np.nan]
+            return xs, ys
+
+        bands = self._bands()
+        self.outlines.setData(*segments([(b.a0, b.a1, b.b0, b.b1) for b in bands[1:]]))
+        if bands:
+            b = bands[0]
+            self.return_line.setData(*segments([(b.a0, b.a1, b.b0, b.b1)]))
+        elif rec.longest is not None and (self.returns is None or self.finder.options.show == "off"):
+            ret, start = rec.longest, sl.start
+            first, second = rec.rows[ret.first] - start, rec.rows[ret.second] - start
+            last1, last2 = rec.rows[ret.first + ret.beats - 1] - start, rec.rows[ret.second + ret.beats - 1] - start
+            self.return_line.setData(*segments([(first, last1 + 1, second, last2 + 1)]))
+        else:
             self.return_line.setData([], [])
-            return
-        t = emb.times[rec.rows]
-        end = emb.times[rec.rows] + emb.durations[rec.rows]
-        x0, x1 = float(t[ret.first]), float(end[ret.first + ret.beats - 1])
-        y0, y1 = float(t[ret.second]), float(end[ret.second + ret.beats - 1])
-        self.return_line.setData([x0, x1, np.nan, y0, y1], [y0, y1, np.nan, x0, x1])
 
     def recurrence_image(self, emb, tid: int) -> np.ndarray:
         """(bins, bins, 4) uint8 the recurrence plot on the panel's time grid (first axis across): each
-        recurrent point in the colour of its column's part (white for none), transparent elsewhere."""
-        rec = self.recurrence
+        recurrent point in the colour of its column's part (white for none), grey where the chord options
+        drop it as a held sound, transparent elsewhere. The plot at the options' threshold once found,
+        else the fixed one."""
+        a = self.returns
+        if a is not None and a.r is not None and a.rows is not None:
+            matrix, rows, held = a.r, a.rows, a.held
+        else:
+            matrix, rows, held = self.recurrence.matrix, self.recurrence.rows, None
         sl = emb.rows(tid)
         times = emb.times[sl]
         idx, _ = time_grid(times, self.duration, GRID_BINS)
         audible = np.full(len(times), -1)
-        audible[rec.rows - sl.start] = np.arange(len(rec.rows))
-        a = audible[idx]
-        ok = a >= 0
-        hit = rec.matrix[np.ix_(np.maximum(a, 0), np.maximum(a, 0))] & ok[:, None] & ok[None, :]
+        audible[rows - sl.start] = np.arange(len(rows))
+        at = audible[idx]
+        ok = at >= 0
+        cells = np.ix_(np.maximum(at, 0), np.maximum(at, 0))
+        hit = matrix[cells] & ok[:, None] & ok[None, :]
         labels = self._labels[idx] if len(self._labels) == len(times) else np.full(len(idx), -1)
         colors = form_rgba(labels)
         colors[labels < 0] = WHITE
         col8 = (colors * 255).astype(np.uint8)
-        return np.where(hit[:, :, None], col8[:, None, :], np.uint8(0))
+        img = np.where(hit[:, :, None], col8[:, None, :], np.uint8(0))
+        if held is not None:
+            img[held[cells] & hit] = HELD_RGBA
+        return img
+
+    def return_at(self, x: float, y: float):
+        """The outlined return under (x, y) seconds (a band, the longest first), or None."""
+        emb, tid = self.state.embedding, self.track
+        bands = self._bands()
+        if emb is None or tid < 0 or not bands:
+            return None
+        t = emb.times[emb.rows(tid)]
+        i, j = (int(np.clip(np.searchsorted(t, v, side="right") - 1, 0, len(t) - 1)) for v in (x, y))
+        for b in bands:
+            for p, q in ((i, j), (j, i)):
+                if b.a0 <= p < b.a1 and b.b0 - NEAR_BEATS <= q < b.b1 + NEAR_BEATS \
+                        and abs((q - b.b0) - (p - b.a0)) <= NEAR_BEATS:
+                    return b
+        return None
+
+    def _hover_matrix(self, scene_pos) -> None:
+        if self.matrix.currentData() != "recurrence" or not self.ssm_plot.sceneBoundingRect().contains(scene_pos):
+            return
+        at = self.ssm_plot.plotItem.vb.mapSceneToView(scene_pos)
+        b = self.return_at(at.x(), at.y())
+        if b is None:
+            QToolTip.hideText()
+            return
+        t = self.state.embedding.times[self.state.embedding.rows(self.track)]
+        text = f"{b.beats} beats at {_fmt_time(float(t[b.a0]))} come back at {_fmt_time(float(t[b.b0]))}"
+        view = self.ssm_plot
+        QToolTip.showText(view.mapToGlobal(view.mapFromScene(scene_pos)), text, view)
 
     def _move_playhead(self, seconds: float) -> None:
         here = self.track >= 0 and self.track == self.state.current_track

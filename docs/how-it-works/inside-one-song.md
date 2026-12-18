@@ -546,11 +546,20 @@ The Song panel's matrix offers **Self-similarity** or **Recurrence**. The recurr
 song's plot on the same time grid, each recurrent point in the form strip's colour of the part its
 column's beat belongs to (white for a beat in no part, silent beats empty): a loop shows as a
 lattice of short diagonals in one colour, held chords as stripes, a part's return as a diagonal in
-its colour. The longest return is outlined by a dashed white line on both sides of the main
-diagonal. The panel's line adds the song's measures, its repeat period and its longest return
+its colour. The plot is read with the [chord options](portraits.md#parts-and-repeats) the
+portrait uses (M33): it is drawn at their threshold, the recurrences they drop as held sounds are
+grey, and the returns they find, the portrait's chords, are outlined in light blue on both sides of
+the main diagonal, the longest dashed white (hovering one names it). The panel's line adds the song's measures and its repeat period, marked *fixed* (they are song
+statistics, compared across songs, and do not follow the options), and its longest return
 ("repeats 0.22 · stays 0.00 · repeat length 9.9 beats · repeats every 16 beats · longest return: 31
 beats at 1:23 come back at 1:38", from The Lemon Twigs' *The One*), whose two times play from
-there. The song is measured when it is focused, in 0.07–0.08 s on the reference library, up to about
+there. The longest return is the longest band the options find (with *Show: Off*, M28's fixed rule
+below). On the development PC's library (every fifth song, 107) it grows from 13 beats at the median
+song under the fixed rule (5–24) to 32 under the options' defaults (12–65), longer in 97 % of songs:
+The Black Keys' *Run Right Back*, which holds its chords, from 13 beats to 144. The returns outlined
+cover 68 % of the median song's beats (29–83 %), against 18 % under the fixed rule. In a context
+space the plot and its returns are the space's own (sections coming back), and the line says where
+the portrait's chords are measured. The song is measured when it is focused, in 0.07–0.08 s on the reference library, up to about
 1.4 s for a 5 000-beat song.
 
 ### On the library

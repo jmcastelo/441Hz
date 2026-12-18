@@ -236,6 +236,22 @@ repeat of 8 beats, where the same songs in *all* have a median of 5. A song's re
 its sound, so in a context space the chords are measured in its source space (the same beats, placed
 by their own sound), and the legend names it: *Chords: … (8 beats or more, in 'all')*.
 
+Since M32 the default held-sound rule (*stays*) does find returns in a context space: on the
+development PC's library (every fifth song, 107, in *all context ±8*) they cover 43 % of a song's
+beats at the median (26–64 %), and its longest is 24 beats (12–44). But they are other returns:
+14 % of the context space's (passage, return) pairs lie within 2 beats of one found in *all*. Scored
+against the form of *all*, 91 % of their pairs of beats share a part letter, against 47 % for
+random pairs, at lags of 130 beats (75 in *all*): they are **sections coming back**, which the rim
+already shows by letter. The portrait keeps the source's chords, the passages played again
+([M33](../gui-plan/m33.md)); the Song panel's recurrence plot, which draws the context space's own
+matrix, outlines the context space's returns.
+
+**One set of options.** The chord options are the application's, not the portrait's: the Song
+panel's recurrence plot is read with the same ones, and a change in either panel's **Chords** form
+changes both. A `ChordFinder` (`gui/chord_finder.py`) keeps the last 6 songs' distances and repeat
+periods and the chords of the last 64, finds in one background thread, and applies an edit 150 ms
+after the last one; in any space but a context space one answer serves both panels.
+
 ## Rhythm wheels
 
 A portrait shows what a song sounds like, not how it moves. The rhythm inside the beat is measured

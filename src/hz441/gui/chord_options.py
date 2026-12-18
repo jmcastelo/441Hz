@@ -1,46 +1,33 @@
-"""The portrait's chord options (`analysis.chords.ChordOptions`) as a small form, opened from a button.
+"""The chord options (`analysis.chords.ChordOptions`) as a small form, opened from a button.
 
-`ChordForm` holds one control an option, each remembered under `portraits/chord/…`, and a **Reset**
-that restores the defaults; `changed` fires on every edit. `ChordsButton` shows the form as a popup
-under itself, so that the portrait can be watched while the options change. The older on/off setting
-(`portraits/chords`, a check box until M32) becomes **Show** the first time.
+`ChordForm` holds one control an option and a **Reset** that restores the defaults; `changed` fires on
+every edit. Given the application's `ChordFinder`, a form proposes its edits there and follows the
+options as they apply, so that the portrait's form and the Song panel's always agree; the finder
+remembers them under `chords/…`. `ChordsButton` shows the form as a popup under itself, so that the
+picture can be watched while the options change.
 """
 
 from __future__ import annotations
 
-from PySide6.QtCore import QPoint, QSettings, Qt, Signal
+from PySide6.QtCore import QPoint, Qt, Signal
 from PySide6.QtWidgets import (QComboBox, QFormLayout, QFrame, QPushButton, QSpinBox, QToolButton,
                                QVBoxLayout, QWidget)
 
 from ..analysis import chords as C
-from .persist import remember
 
 SHOW = {"off": "Off", "all": "All repeats", "next": "Each repeat to the next"}
 HELD = {"blocks": "Drop blocks", "stays": "Drop stays", "keep": "Keep all"}
-KEY = "portraits/chord/"
-OLD_KEY = "portraits/chords"          # the check box's setting, before M32
-
-
-def _carry_over_old_setting() -> None:
-    """The check box's on/off as Show, once."""
-    s = QSettings()
-    old = s.value(OLD_KEY)
-    if old is None:
-        return
-    if s.value(KEY + "show") is None:
-        s.setValue(KEY + "show", "all" if old in (True, "true") else "off")
-    s.remove(OLD_KEY)
 
 
 class ChordForm(QFrame):
     """One control a chord option, with the defaults' Reset; `options()` reads them, in range."""
 
-    changed = Signal()
+    changed = Signal()                  # an edit (or a Reset)
+    shown = Signal()                    # the controls show other options (an edit, or the finder's)
 
-    def __init__(self, parent: QWidget | None = None):
+    def __init__(self, finder=None, parent: QWidget | None = None):
         super().__init__(parent)
         self.setFrameShape(QFrame.Shape.StyledPanel)
-        _carry_over_old_setting()
         d = C.ChordOptions()
         lim = C.LIMITS
 
@@ -102,8 +89,6 @@ class ChordForm(QFrame):
                          "line": self.line, "shortest": self.shortest, "lag": self.lag,
                          "tolerance": self.tolerance, "most": self.most, "lighten": self.lighten,
                          "opacity": self.opacity}
-        for name, w in self.controls.items():
-            remember(w, KEY + name)
         self._lag_was = self.lag.value()
 
         form = QFormLayout()
@@ -122,6 +107,11 @@ class ChordForm(QFrame):
         self.lag.valueChanged.connect(self._skip_short_lags)
         self.reset_button.clicked.connect(self.reset)
         self._enable()
+        self.finder = finder
+        if finder is not None:
+            self.set_options(finder.options, emit=False)
+            self.changed.connect(lambda: finder.propose(self.options()))
+            finder.optionsChanged.connect(lambda new, _old: self.set_options(new, emit=False))
 
     def options(self) -> C.ChordOptions:
         return C.ChordOptions(
@@ -130,23 +120,23 @@ class ChordForm(QFrame):
             tolerance=self.tolerance.value(), most=self.most.value(), lighten=self.lighten.value() / 100,
             opacity=self.opacity.value() / 100).valid()
 
-    def set_options(self, o: C.ChordOptions) -> None:
-        """Every control to `o` (each saved), then one `changed`."""
+    def set_options(self, o: C.ChordOptions, emit: bool = True) -> None:
+        """Every control to `o`, then one `changed` (unless `emit` is false: the options came from
+        elsewhere)."""
         o = o.valid()
         for name, w in self.controls.items():
             w.blockSignals(True)
             v = getattr(o, name)
             if isinstance(w, QComboBox):
                 w.setCurrentIndex(w.findData(v))
-                QSettings().setValue(KEY + name, v)
             else:
-                v = round(v * 100) if name in ("rate", "lighten", "opacity") else v
-                w.setValue(v)
-                QSettings().setValue(KEY + name, v)
+                w.setValue(round(v * 100) if name in ("rate", "lighten", "opacity") else v)
             w.blockSignals(False)
         self._lag_was = self.lag.value()
         self._enable()
-        self.changed.emit()
+        self.shown.emit()
+        if emit:
+            self.changed.emit()
 
     def reset(self) -> None:
         self.set_options(C.ChordOptions())
@@ -165,6 +155,7 @@ class ChordForm(QFrame):
 
     def _edited(self, *_a) -> None:
         self._enable()
+        self.shown.emit()
         self.changed.emit()
 
 
@@ -178,7 +169,7 @@ class ChordsButton(QToolButton):
         self.setToolTip("How chords are found and drawn: what to show, the threshold, held sounds, gaps, "
                         "lengths, the lag between repeats, how many, their colour")
         self.clicked.connect(self.open)
-        form.changed.connect(self._caption)
+        form.shown.connect(self._caption)
         self._caption()
 
     def _caption(self) -> None:

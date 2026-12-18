@@ -2,7 +2,7 @@
 
 # 15. Repeats and shared passages: the chord options elsewhere
 
-> **Status: the Song panel's part (15.3) spiked and planned as [M33](../gui-plan/m33.md)** (2026-12-18);
+> **Status: the Song panel's part (15.3) built as [M33](../gui-plan/m33.md)** (2026-12-18; spiked);
 > the rest an idea (2026-12-18, after [M32](../gui-plan/m32.md)), not spiked. The part between
 > two songs rests on the cross-recurrence spike of [§12.3.5](dynamical-systems.md#1235-cross-recurrence-of-two-songs),
 > which found every version of a piece first but did not try the options below.

@@ -27,8 +27,15 @@ seen from inside.
   are among the closest 5 % of the song's pairs, in the colour of the part (A, B, C…) of the moment
   on the horizontal axis (white outside any part). A **loop** draws short diagonal lines, one beside
   the other; a sound that **stays** (a held chord, a drone) draws filled blocks and stripes; a part
-  that returns draws a long diagonal in its colour. The song's **longest return** is outlined by a
-  dashed white line. A song needs 64 to 5 000 audible beats.
+  that returns draws a long diagonal in its colour. The plot is read with the portrait's chord
+  options (**Chords: … ▾** beside the choice; the same form as the portrait's, and a change in either
+  changes both): the returns found, the portrait's chords, are outlined in light blue on both sides
+  of the diagonal, the **longest return** dashed white; grey dots are recurrences dropped as held
+  sounds. Hover an outline to read it (*16 beats at 1:20 come back at 2:05*). The line above gives
+  *Repeats*, *Stays*, *Repeat length* and the repeat period, marked *fixed* (song statistics, which
+  do not follow the options), and the longest return, whose times play from there. In a context
+  space the plot shows that space's own returns (sections coming back), and the line says that the
+  portrait's chords come from the space it was built from. A song needs 64 to 5 000 audible beats.
 - **State strip**: the sound state of every moment, in the state colours.
 - **Form**: the song's parts that come back, as lettered bands (A B A B C B), in the current space:
   the same letter where the song sounds alike, each letter in its own colour (A blue, B orange, C

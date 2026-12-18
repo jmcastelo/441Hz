@@ -675,6 +675,7 @@ class MainWindow(QMainWindow):
         self.shadow.shutdown()
         self.walks.shutdown()
         self.state.frames.shutdown()
+        self.state.chords.shutdown()
         self.docking.save()
         s = QSettings()
         s.setValue("geometry", self.saveGeometry())

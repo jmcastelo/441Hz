@@ -51,7 +51,7 @@ view of whole songs.
   - [M30 – Rhythm wheels: how a song moves, and a herbarium of grooves (done)](m30.md)
   - [M31 – Tapestries and key paths: a song's sounds in bars, its harmony as a line (done)](m31.md)
   - [M32 – Tunable chords: a song's repeats, found as the user chooses (done)](m32.md)
-  - [M33 – Returns in the Song panel: the recurrence plot read with the chord options (planned)](m33.md)
+  - [M33 – Returns in the Song panel: the recurrence plot read with the chord options (done)](m33.md)
 - [Remembered controls (done)](remembered-controls.md)
 - [Open, decided and scale notes](open.md)
   - [Open](open.md#open)

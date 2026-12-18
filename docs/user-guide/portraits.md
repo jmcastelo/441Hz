@@ -52,7 +52,8 @@ Every portrait of a space is on the same scale, so a quiet song looks quiet next
 
 **Chords: … ▾** opens a small form beside the portrait, which follows each change a moment later
 (the song's chords are found again in the background). Every option is remembered; **Reset** puts
-them all back to their defaults. The legend's *Chords* row says how many bands are drawn, how much
+them all back to their defaults. The options are shared with the Song panel's recurrence plot,
+which outlines the same returns: a change in either form changes both. The legend's *Chords* row says how many bands are drawn, how much
 of the song they cover, and how they were found.
 
 - **Show**: *All repeats* (the default), *Each repeat to the next* (only passages one lag apart,

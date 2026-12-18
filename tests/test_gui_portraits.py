@@ -139,8 +139,7 @@ def test_portrait(project, monkeypatch, tmp_path):
 def test_chord_options(project, monkeypatch):
     """The Chords form: each change of a detection option finds the chords again from the song's kept
     distances (once computed), a change of colour only redraws, Show: Off draws none, Each repeat to
-    the next keeps one lag; Reset; every option remembered, and the old check box's setting carried
-    over."""
+    the next keeps one lag; Reset; every option remembered (the application's, under `chords/…`)."""
     import traceback
 
     from PySide6.QtCore import QSettings
@@ -166,10 +165,10 @@ def test_chord_options(project, monkeypatch):
 
     monkeypatch.setattr(C, "song_distances", distances)
     monkeypatch.setattr(C, "find", find)
-    app, w, errors = _window(project, monkeypatch, {"portraits/chords": False})   # the old check box, off
+    app, w, errors = _window(project, monkeypatch, {"chords/show": "off"})    # remembered: Off
     try:
         panel, view, form = w.portraits, w.portraits.portrait_view, w.portraits.chord_form
-        assert form.options().show == "off" and QSettings().value("portraits/chords") is None
+        assert form.options().show == "off" and w.state.chords.options.show == "off"
         w.docking.builtin["Everything"].trigger()
         panel.view_box.setCurrentIndex(panel.view_box.findData("portrait"))
         w.state.set_focus(int(w.state.embedding.track_ids[0]))
@@ -204,7 +203,7 @@ def test_chord_options(project, monkeypatch):
         app.processEvents()
         assert len(searched) == n
         chosen = form.options()
-        assert QSettings().value("portraits/chord/lighten") in (10, "10")
+        assert QSettings().value("chords/lighten") in (10, "10")
         # Remembered: a new window has the same options.
         w2 = MainWindow(project)
         assert w2.portraits.chord_form.options() == chosen
@@ -212,7 +211,8 @@ def test_chord_options(project, monkeypatch):
         # Reset: the defaults, saved.
         form.reset()
         assert form.options() == C.ChordOptions() and not form.lag.isEnabled()
-        assert QSettings().value("portraits/chord/show") == "all"
+        _settle(app, lambda: w.state.chords.options == C.ChordOptions())
+        assert QSettings().value("chords/show") == "all"
         assert not errors, "".join(traceback.format_exception(*errors[0]))
     finally:
         w.close()
@@ -739,7 +739,7 @@ def test_tapestry_and_key_path_in_the_panel(project, monkeypatch, tmp_path):
         # In sequence: Beats a row and Try; the repeat period offered once worked out.
         panel.layout_box.setCurrentIndex(panel.layout_box.findData("sequential"))
         assert panel.beats_pair.isVisible() and not panel.bars_pair.isVisible() and panel.try_button.isVisible()
-        _settle(app, lambda: panel.repeat_period(tid) is not None or (id(emb), tid) in panel._periods)
+        _settle(app, lambda: panel.finder.measured(tid))
         group = panel._fold(tid)[0]
         lengths = dict(panel.suggested_lengths())
         assert group in lengths and lengths[group] == "a group" and 2 * group in lengths

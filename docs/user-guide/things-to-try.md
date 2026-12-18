@@ -28,6 +28,9 @@
   to the next**: its period becomes a chain of bands round the ring. Where the chain breaks, raise
   the **Threshold** a step at a time: which sections come back only loosely? Then set **Held sounds**
   to *Drop blocks* and watch how much of a song that holds its chords disappears.
+- With that song focused, set the Song panel's matrix to **Recurrence**: the blue outlines are the
+  portrait's chords, laid on the diagonals they came from, and the grey dots what *Held sounds*
+  drops. Change **Held sounds** in either panel and watch both follow.
 - Switch Portraits to **Herbarium**, **Pictures: Key paths**, and order by **Key wandering**: the
   songs that stay in one key come first as tight knots, those that travel last. Which artists sit
   where?

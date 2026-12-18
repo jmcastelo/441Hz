@@ -169,6 +169,19 @@ def bridge(s: np.ndarray, gap: int) -> np.ndarray:
     return s | ((last >= 0) & (nxt < n) & (nxt - last - 1 <= gap))
 
 
+def held_cells(r: np.ndarray, held: str) -> np.ndarray:
+    """(n, n) bool, symmetric: the recurrences of `r` that the rule `held` drops as held sounds (step 2):
+    *blocks*, those on a vertical or horizontal line of at least `recurrence.LMIN`; *stays*, those of a
+    block that reaches the Theiler band (`stays`); *keep*, none."""
+    r = np.asarray(r, bool)
+    if held == "blocks":
+        on = R._run_lengths(r) >= R.LMIN
+        return (on | on.T) & r
+    if held == "stays":
+        return stays(r) & r
+    return np.zeros_like(r)
+
+
 def repeats(r: np.ndarray, opts: ChordOptions, period: int | None = None, split: bool = True) -> list[Chord]:
     """The returns in a recurrence plot `r` (indices into its beats), longest first, read as `opts`
     says (the module's steps 2–4); `period`, the song's repeat period, for show "next" with lag 0.
@@ -176,13 +189,7 @@ def repeats(r: np.ndarray, opts: ChordOptions, period: int | None = None, split:
     n = len(r)
     if n <= R.THEILER:
         return []
-    if opts.held == "blocks":
-        _, blocks, _ = R._lines(r, R.LMIN)
-        base = R._sheared(r) & ~blocks
-    elif opts.held == "stays":
-        base = R._sheared(r & ~stays(r))
-    else:
-        base = R._sheared(r)
+    base = R._sheared(r & ~held_cells(r, opts.held))
     base[:, :R.THEILER] = False
     base = bridge(base, opts.gap)
     runs = R._run_lengths(base)

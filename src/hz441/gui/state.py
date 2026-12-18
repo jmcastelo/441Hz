@@ -69,6 +69,9 @@ class AppState(QObject):
         from .frames import FrameCache
 
         self.frames = FrameCache(project, self)   # per-frame analyses of songs, shared by panels
+        from .chord_finder import ChordFinder
+
+        self.chords = ChordFinder(self)           # the chord options and the songs' chords, shared by panels
         self._state_info: dict = {}
         self._song_stats: dict = {}      # (selection, space name, id) → analysis.song_stats.SongStats
         self._song_stats_waiting: dict = {}   # key → (job title, callbacks): being computed in a job

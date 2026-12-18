@@ -17,27 +17,25 @@ scale) or key paths, and be ordered by the key path's focus, spread and wanderin
 the tapestry's recurring rows (*Rhythm*).
 
 Portrait and wheel: a click on a beat plays it, a double-click plays on from there (as in the 3D view);
-the playhead is marked while the song plays; repeats are drawn as chords once worked out (in the
-background, 0.3 s). In a context space they are measured in its source space: a context space places
-each beat by the states of the ±w beats around it, so neighbouring beats look alike, most recurrences
-lie on the vertical lines that repeats leave out, and no return is long enough to count. Herbarium: a click focuses a song, a double-click plays it.
+the playhead is marked while the song plays; repeats are drawn as chords once worked out (by the
+application's `ChordFinder`, in the background, at the chord options shared with the Song panel). In a
+context space they are measured in its source space: a context space places each beat by the states
+of the ±w beats around it, so its returns are sections coming back (which the rim shows), not passages
+played again. Herbarium: a click focuses a song, a double-click plays it.
 """
 
 from __future__ import annotations
 
-from concurrent.futures import ThreadPoolExecutor
 from functools import partial
 from pathlib import Path
 
 import numpy as np
-from PySide6.QtCore import QObject, QSettings, QTimer, Signal
+from PySide6.QtCore import QSettings
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QFileDialog, QMenu, QMessageBox, QPushButton, QSpinBox,
                                QStackedWidget, QToolButton, QVBoxLayout, QWidget)
 
-from ..analysis import chords as C
 from ..analysis import key_path as KP
 from ..analysis import portrait as P
-from ..analysis import recurrence as R
 from ..analysis import rhythm_wheel as RW
 from ..analysis import tapestry as T
 from ..analysis.song_stats import STATS
@@ -70,19 +68,11 @@ HARMONY_ORDERS = {"focus": "Key focus", "spread": "Key spread", "wandering": "Ke
 THUMB_KEY_PATH = 0.9       # a key path's rim in a thumbnail, as a share of its radius (the places outside)
 NO_PERCUSSION = "This space has no percussive measures (refit it to draw rhythm wheels)"
 SIZES = (80, 200)
-CHORD_SONGS_KEPT = 64      # songs whose repeat chords are kept
-DISTANCES_KEPT = 4         # songs whose beat-to-beat distances are kept, to find their chords again
-CHORD_PAUSE_MS = 150       # after an option changes, so that dragging a spin box does not queue work
 
 
 def paint_key_thumb(p, picture, cx: float, cy: float, radius: float, colour: str = "parts") -> None:
     """A key path in a herbarium's thumbnail: `picture` is (path, loudness)."""
     paint_key_path(p, picture[0], picture[1], cx, cy, radius * THUMB_KEY_PATH, colour, labels=False)
-
-
-class _Relay(QObject):
-    """Brings the background thread's chords and repeat period to the GUI thread."""
-    chords = Signal(object, object, object)   # (key, (Found, source space name or ""), period or None)
 
 
 class PortraitsPanel(QWidget):
@@ -92,24 +82,19 @@ class PortraitsPanel(QWidget):
         self._scales: P.Scales | None = None
         self._scales_of = None
         self._portraits: dict[tuple, P.Portrait] = {}
-        self._chords: dict[tuple, tuple] = {}
-        self._distances: dict[tuple, tuple] = {}  # (song distances, repeat period, source) of the last few songs
         self._rscales: RW.RhythmScales | None = None
         self._rscales_of = None
         self._wheels: dict[tuple, RW.Wheel] = {}
         self._weave_ctx: WeaveContext | None = None
         self._weaves: dict[tuple, object] = {}
         self._paths: dict[tuple, tuple] = {}
-        self._periods: dict[tuple, int | None] = {}
         # The tapestry's choices, read from its controls (`_read_tapestry`).
         self.tapestry_keys: list[str] = ["state"]
         self.tapestry_layout = "parts"            # or "sequential"
         self.tapestry_bars = 0                    # groups a row by parts (0: Auto)
         self.tapestry_beats = 16                  # beats a row in sequence
         self.tapestry_scale = "song"
-        self._pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="portrait-chords")
-        self._relay = _Relay(self)
-        self._relay.chords.connect(self._on_chords)
+        self.finder = state.chords                # the chord options and chords, shared with the Song panel
         self._track = -1
         self._herbarium_dirty = True
 
@@ -201,12 +186,8 @@ class PortraitsPanel(QWidget):
         self.legend.setChecked(True)
         self.legend.setToolTip("Which measure each channel shows, and its scale (off: a clean picture)")
         remember(self.legend, "portraits/legend")
-        self.chord_form = ChordForm()
+        self.chord_form = ChordForm(self.finder)
         self.chords_button = ChordsButton(self.chord_form)
-        self.chord_options = self.chord_form.options()
-        self._chord_timer = QTimer(self)
-        self._chord_timer.setSingleShot(True)
-        self._chord_timer.setInterval(CHORD_PAUSE_MS)
         self.save_button = QPushButton("Save image…")
         self.save_button.setToolTip("Save the portrait as a PNG image or an SVG drawing (by the file's extension)")
         self.order = PickerCombo()
@@ -288,8 +269,8 @@ class PortraitsPanel(QWidget):
         self.view_box.currentIndexChanged.connect(lambda _i: self._on_view())
         self.ribbon.currentIndexChanged.connect(lambda _i: self._on_ribbon())
         self.legend.toggled.connect(self.portrait_view.set_legend)
-        self.chord_form.changed.connect(self._chord_timer.start)
-        self._chord_timer.timeout.connect(self._apply_chord_options)
+        self.finder.optionsChanged.connect(self._apply_chord_options)
+        self.finder.answered.connect(self._on_answered)
         self.legend.toggled.connect(self.wheel_view.set_legend)
         self.legend.toggled.connect(self.tapestry_view.set_legend)
         self.legend.toggled.connect(self.key_view.set_legend)
@@ -493,8 +474,6 @@ class PortraitsPanel(QWidget):
 
     def _on_space(self) -> None:
         self._track = -1
-        self._chords.clear()
-        self._distances.clear()
         self._choose()
         self._refill_herbarium()
 
@@ -519,85 +498,36 @@ class PortraitsPanel(QWidget):
         self._move_playhead()
         self._mark()
 
-    def _chord_space(self, tid: int):
-        """(space, its name if not the current one) to measure the song's repeats in: a context space's
-        source (the same beats, placed by their own sound), else the current space."""
-        emb = self.state.embedding
-        source = (self.state.project.space_info(emb.name, self.state.sel).get("context") or {}).get("source")
-        if source and source in self.state.space_names():
-            try:
-                src = self.state.get_embedding(source)
-            except Exception:  # noqa: BLE001 - an unreadable source: the context space itself
-                return emb, ""
-            if tid in src and src.rows(tid).stop - src.rows(tid).start == emb.rows(tid).stop - emb.rows(tid).start:
-                return src, source
-        return emb, ""
+    @property
+    def chord_options(self):
+        return self.finder.options
 
     def _ask_chords(self, tid: int) -> None:
-        """The focused song's chords at the current options: from the cache, else found in the background
-        (from the song's kept distances when there are any, so that a change of option is quick)."""
-        emb = self.state.embedding
-        key = (id(emb), tid)
-        options = self.chord_options
-        cached = self._chords.get(key)
-        if cached is not None and cached[2] == options.detection():
-            self.portrait_view.set_chords(cached[0], cached[1], options)
-            return
-        relay = self._relay
-        kept = self._distances.get(key)
-        space, source = self._chord_space(tid) if kept is None else (None, kept[2])
-
-        def work():
-            try:                                    # one set of distances: the chords and the repeat period
-                if kept is not None:
-                    sd, period = kept[0], kept[1]
-                else:
-                    sd = C.song_distances(space, tid)
-                    period = R.repeat_period(R.threshold(sd.d)[0]) if sd is not None else None
-                found = C.find(sd, options, period)
-            except Exception:  # noqa: BLE001 - a song the recurrence cannot measure: no chords
-                sd, found, period = None, C.Found([], 0, 0.0, None), None
-            relay.chords.emit(key, (found, source, options.detection(), sd), period)
-
-        self._pool.submit(work)
-
-    def _on_chords(self, key, payload, period=None) -> None:
-        found, source, detection, sd = payload
-        self._periods[key] = period
-        self._distances.pop(key, None)
-        self._distances[key] = (sd, period, source)
-        while len(self._distances) > DISTANCES_KEPT:
-            self._distances.pop(next(iter(self._distances)))
-        if detection != self.chord_options.detection():
-            return                                  # found at options since changed: a newer job follows
-        self._chords[key] = (found, source, detection)
-        while len(self._chords) > CHORD_SONGS_KEPT:
-            old = next(iter(self._chords))
-            self._chords.pop(old)
-            self._periods.pop(old, None)
-        if key == (id(self.state.embedding), self._track):
-            self.portrait_view.set_chords(found, source, self.chord_options)
+        """The focused song's chords at the current options: from the finder, else when it answers
+        (`_on_answered`). A context space's are measured in its source (passages played again)."""
+        a = self.finder.answer(tid, source=True)
+        if a is not None:
+            self.portrait_view.set_chords(a.found, a.source, self.chord_options)
             self._fill_try()
 
-    def _apply_chord_options(self) -> None:
-        """The form's options, a pause after the last change: redrawn at once when only the colours
-        changed, else the chords found again."""
-        new = self.chord_form.options()
-        old, self.chord_options = self.chord_options, new
-        if new == old:
-            return
+    def _on_answered(self, key) -> None:
+        if self._track >= 0 and self.portrait(self._track) is not None and key == self.finder.key(self._track):
+            self._ask_chords(self._track)
+
+    def _apply_chord_options(self, new, old) -> None:
+        """The shared options changed: redrawn at once when only the colours changed, else the chords
+        found again."""
         view = self.portrait_view
         if new.detection() == old.detection():
             view.set_chords(view.chords, view.chords_from, new)
             return
-        self._chords.clear()
         view.chord_options = new
         if self._track >= 0 and self.portrait(self._track) is not None:
             self._ask_chords(self._track)
 
     def repeat_period(self, tid: int) -> int | None:
         """The song's repeat period in beats, once worked out (with its chords), else None."""
-        return self._periods.get((id(self.state.embedding), tid))
+        return self.finder.period(tid)
 
     def _move_playhead(self) -> None:
         playing = self.state.current_track
@@ -702,7 +632,7 @@ class PortraitsPanel(QWidget):
         for n, why in self.suggested_lengths():
             act = menu.addAction(f"{n} beats ({why})")
             act.triggered.connect(lambda _c=False, n=n: self.beats_box.setValue(n))
-        if self._track >= 0 and (id(self.state.embedding), self._track) not in self._periods:
+        if self._track >= 0 and not self.finder.measured(self._track):
             act = menu.addAction("The repeat period: being worked out…")
             act.setEnabled(False)
 
@@ -803,7 +733,3 @@ class PortraitsPanel(QWidget):
         else:
             self.herbarium.set_songs(songs, self.portrait, self.size_box.value())
         self._mark()
-
-    def closeEvent(self, event) -> None:  # noqa: N802 - Qt API
-        self._pool.shutdown(wait=False, cancel_futures=True)
-        super().closeEvent(event)
