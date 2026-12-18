@@ -46,6 +46,7 @@ This guide walks through the window. [How it works](../how-it-works/index.md) ex
   - [Views](statistics.md#views)
 - [Portraits](portraits.md)
   - [Portrait](portraits.md#portrait)
+    - [Chords](portraits.md#chords)
   - [Rhythm wheel](portraits.md#rhythm-wheel)
   - [Tapestry](portraits.md#tapestry)
   - [Key path](portraits.md#key-path)

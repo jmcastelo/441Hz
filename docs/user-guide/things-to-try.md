@@ -24,6 +24,10 @@
   Step **Row** one beat at a time (or pick a length under **Try**) until the colours stand in
   vertical stripes: that row is as long as what repeats. Then tick **Loudness** and **Key** in
   **Measures** beside **State**: does the chorus change in all three?
+- Focus a song built on a loop, show its **Portrait** and open **Chords: … ▾**. Choose **Each repeat
+  to the next**: its period becomes a chain of bands round the ring. Where the chain breaks, raise
+  the **Threshold** a step at a time: which sections come back only loosely? Then set **Held sounds**
+  to *Drop blocks* and watch how much of a song that holds its chords disappears.
 - Switch Portraits to **Herbarium**, **Pictures: Key paths**, and order by **Key wandering**: the
   songs that stay in one key come first as tight knots, those that travel last. Which artists sit
   where?

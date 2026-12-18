@@ -19,4 +19,4 @@ spin boxes, sliders, QSplitter, QTabWidget):
 
 ---
 
-← [M32 – Tunable chords: a song's repeats, found as the user chooses (planned)](m32.md) · [Contents](index.md) · [Open, decided and scale notes](open.md) →
+← [M32 – Tunable chords: a song's repeats, found as the user chooses (done)](m32.md) · [Contents](index.md) · [Open, decided and scale notes](open.md) →

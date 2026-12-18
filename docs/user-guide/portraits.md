@@ -21,8 +21,8 @@ from twelve o'clock, one turn the whole song, and a ribbon goes round the circle
 - its **saturation** is how clear that key is: drums, noise and chromatic passages fade to grey;
 - its **lightness** is the brightness;
 - the **rim** shows the song's parts (A B A …) in the colours of the Form track;
-- **chords** join passages that return (8 beats or longer), drawn a moment after the song is
-  chosen: each is a band that grows out of the passage's own wedges, through the centre, into its
+- **chords** join passages that return (8 beats or longer by default), drawn a moment after the
+  song is chosen: each is a band that grows out of the passage's own wedges, through the centre, into its
   return's, shaded from the one's colours to the other's. Overlapping repeats are merged into one
   band, and bands never cross the ribbon. In a context space they come from the space it was built
   from (the legend says which): a context space blurs neighbouring beats together, so it finds no
@@ -33,7 +33,8 @@ Every portrait of a space is on the same scale, so a quiet song looks quiet next
 - **Ribbon**: *Hairy* (the default) draws every beat as it is, so a leaping melody or a flickering
   loudness draws spikes; *Smooth* follows the register's median over 8 beats and the loudness's mean
   over 4, so the ribbon traces the sections.
-- **Chords** turns the chords on and off (for the ribbon alone, or a cleaner image to save).
+- **Chords: … ▾** opens the chords' options ([below](#chords)): what to show, and how repeats are
+  found and drawn.
 - **Legend** shows the colour wheel of the twelve keys and each channel with its scale, in a
   translucent frame over the portrait's top left corner (the portrait keeps its size and shows
   through). Turn it off for a clean picture.
@@ -46,6 +47,36 @@ Every portrait of a space is on the same scale, so a quiet song looks quiet next
   the band. None of this goes into a saved image.
 - **Save image…** writes the portrait, square (with the legend over it if shown), as a PNG image
   or, ending the name in *.svg*, as an SVG drawing.
+
+### Chords
+
+**Chords: … ▾** opens a small form beside the portrait, which follows each change a moment later
+(the song's chords are found again in the background). Every option is remembered; **Reset** puts
+them all back to their defaults. The legend's *Chords* row says how many bands are drawn, how much
+of the song they cover, and how they were found.
+
+- **Show**: *All repeats* (the default), *Each repeat to the next* (only passages one lag apart,
+  which draws a song's period as a chain of neighbouring copies round the ring), or *Off* (the
+  ribbon alone, or a cleaner image to save).
+- **Threshold** (5 %): how near two beats must be to count as the same, as the share of all pairs of
+  beats that do. Raise it to find returns that differ more (a verse sung over another arrangement);
+  it also finds more by chance.
+- **Held sounds**: *Drop stays* (the default) leaves out only a sound held on from one beat into the
+  next; *Drop blocks* also a held passage that comes back (the rule before this option, which finds
+  far fewer repeats in songs that hold their chords); *Keep all* keeps even sounds held on.
+- **Bridge gaps** (1 beat): a return is not broken by a gap this long, one beat placed off or
+  changed. More than 1 starts to invent repeats.
+- **Shortest line** (4 beats) and **Shortest chord** (8 beats): the shortest run of beats counted, and
+  the shortest repeat drawn.
+- **Lag** and **Lag tolerance** (with *Each repeat to the next*): how far apart a repeat and the next
+  are, the song's **Repeat period** by default or a number of beats, and how far off a lag may be
+  (± 1).
+- **Most** (40): the longest chords kept, after overlapping ones are merged.
+- **Lighten** (60 %) and **Opacity** (72 %): the chords' colours lifted towards light, so that a dark
+  song's show, and how opaque they are.
+
+How far each setting can be trusted (how much it finds in songs whose beats were shuffled, which
+have no real repeats) is in [How it works: Parts and repeats](../how-it-works/portraits.md#parts-and-repeats).
 
 ## Rhythm wheel
 

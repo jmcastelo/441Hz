@@ -50,7 +50,7 @@ view of whole songs.
   - [M29 – Portraits: a song as a picture, a library as a herbarium (done)](m29.md)
   - [M30 – Rhythm wheels: how a song moves, and a herbarium of grooves (done)](m30.md)
   - [M31 – Tapestries and key paths: a song's sounds in bars, its harmony as a line (done)](m31.md)
-  - [M32 – Tunable chords: a song's repeats, found as the user chooses (planned)](m32.md)
+  - [M32 – Tunable chords: a song's repeats, found as the user chooses (done)](m32.md)
 - [Remembered controls (done)](remembered-controls.md)
 - [Open, decided and scale notes](open.md)
   - [Open](open.md#open)

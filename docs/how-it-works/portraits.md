@@ -105,30 +105,92 @@ The song's parts, its runs of beats with one letter in the [labelled structure](
 are arcs on the rim at **0.97** of the radius, in the letters' colours of the Form track, with a small
 gap between two parts.
 
-Repeats are drawn as chords. From the song's recurrence plot $`\mathbf{R}`$ in the space
-([Recurrence plots](inside-one-song.md#recurrence-plots)), the loop points are those on diagonal
-lines of at least $`l_{\min} = 4`$ beats that lie on no vertical or horizontal line (as REP counts
-them). Each run of loop points along a diagonal at lag $`k`$, starting at beat $`i`$, is a passage
-and its return $`k`$ beats later, of length
+Repeats are drawn as chords: a chord joins a passage to its return, a run of beats that comes back
+later as a run. They are read from the song's recurrence plot in the space
+([Recurrence plots](inside-one-song.md#recurrence-plots)), in steps whose parameters the **Chords**
+menu exposes (`analysis/chords.py`; defaults in bold):
 
-```math
-\lambda = \min(\text{run length},\ k),
-```
+1. **The plot.** $`R_{ij} = 1`$ when $`\lVert x_i - x_j \rVert \le \varepsilon`$ and $`|i - j| \ge 4`$
+   (the Theiler window), over the song's audible beats, with $`\varepsilon`$ chosen per song so that a
+   share $`q`$ of the pairs recur: the **threshold**, 1–20 %, **5 %** (the share M28's measures use).
+   A passage that returns $`k`$ beats later draws a diagonal line at lag $`k`$.
+2. **Held sounds.** A sound held for several beats recurs with itself and fills a block. A block
+   that reaches the Theiler band is a sound held on, a **stay**: the cell $`(i, j)`$, $`i < j`$, is one
+   when beat $`i`$ recurs with every beat after it up to $`j`$, or beat $`j`$ with every beat before it
+   back to $`i`$,
 
-counted only up to its lag as for the longest return, so a riff repeated bar after bar does not count
-as one long return. The repeats of at least **8** beats, at most the **40** longest, are drawn as
-chords. On the development PC's library a song has a median of 4 such repeats (0–26 from the 10th to
-the 90th percentile); with 4 beats it would have 39 (too many to read), with 16 beats 0. The
-recurrence costs about 0.3 s a song, so the chords are worked out in a background thread and drawn
-when ready; the herbarium, whose thumbnails are too small for them, draws none.
+   ```math
+   R_{i+4,\,i} = \dots = R_{j,\,i} = 1 \quad\text{or}\quad R_{i,\,j} = \dots = R_{j-4,\,j} = 1 .
+   ```
+
+   A block away from the band is something else: a held passage that comes back (a chord sustained
+   at bar 1 and again at bar 41). *Drop blocks* leaves out every cell on a vertical or horizontal
+   line of at least 4 beats (REP's rule, and the portrait's before M32); **Drop stays** only the
+   stays; *Keep all* none.
+3. **Gaps.** Along each diagonal, a run of at most $`g`$ unset cells with set cells on both sides is
+   filled: the **bridge gaps**, 0–4 beats, **1**, so that one beat placed off or changed (a fill, a
+   breath) does not end a return.
+4. **Returns.** Each run of at least $`l_{\min}`$ set cells along the diagonal at lag $`k`$ (the
+   **shortest line**, 2–16 beats, **4**), starting at beat $`i`$ and $`L`$ cells long, gives the
+   returns
+
+   ```math
+   [\,i + mk,\ i + mk + \lambda_m) \to [\,i + (m+1)k,\ i + (m+1)k + \lambda_m),\qquad
+   \lambda_m = \min(k,\ L - mk),\quad m = 0, 1, \dots
+   ```
+
+   so that a loop is joined copy to copy and a riff repeated bar after bar does not count as one long
+   return; those of at least the **shortest chord** (4–64 beats, **8**) are kept. **Show** chooses
+   which: *All repeats* (the default), or *Each repeat to the next*, only the lags within a
+   **tolerance** (± 0–4, **1**) of a **lag**: the song's repeat period (the default), or a number of
+   beats the user chooses. *Off* draws none.
+5. **Bands.** Overlapping returns are merged (below), and the **most** longest bands kept (5–200,
+   **40**).
+
+How far to trust a setting was measured against the same songs with their beats shuffled, which keeps
+every sound and destroys every passage, so that whatever a rule finds there it invents. The share of a
+song's beats that lie in a chord, over every second song of the reference PC's library (81 songs, the
+*all* space), median (90th percentile):
+
+| Held sounds, gaps, threshold | Real songs | Shuffled |
+|---|---|---|
+| Drop blocks, none, 5 % (before M32) | 0.08 (0.43) | 0.00 (0.00) |
+| Drop stays, none, 5 % | 0.28 (0.65) | 0.00 (0.00) |
+| **Drop stays, 1 beat, 5 %** (the defaults) | **0.55** (0.83) | **0.00** (0.03) |
+| Drop stays, 2 beats, 5 % | 0.63 (0.85) | 0.17 (0.29) |
+| Drop stays, 4 beats, 5 % | 0.74 (0.89) | 0.75 (0.86) |
+| Drop stays, none, 10 % | 0.46 (0.77) | 0.00 (0.00) |
+| Drop stays, 1 beat, 10 % | 0.67 (0.85) | 0.13 (0.24) |
+
+Dropping only stays triples what is found and invents nothing; bridging one-beat gaps doubles it
+again, still inventing almost nothing; two-beat gaps invent a sixth of a song, four are noise, and a
+looser threshold with gaps invents some. Splitting a run longer than its lag into consecutive returns
+changes little (runs are rarely longer than their lag) but joins a long loop copy to copy. With the
+defaults, 3 of the 161 songs have no chord (under the rule before M32, 35 %).
+
+Aindulmedir's *Nightfall* shows why it matters. It is a loop of 40 beats: 54 % of its beats recur
+exactly one period later. It holds its sounds (LAM 0.61), so dropping blocks broke its returns into
+scraps, 39 of 8–12 beats at scattered lags covering 0.32 of its beats; with the defaults 23 bands
+cover 0.71. *Each repeat to the next* draws its period as a chain of neighbouring copies round the
+ring, 12 bands at 40 beats (0.61 of the beats; 0.83 at a 10 % threshold). Even then the chain is not
+complete: its later sections sound different enough to recur less at a threshold set for the whole
+song. Chords join passages that **sound** alike, not places in a period, and loosening the threshold
+is the user's choice. Setting *Drop blocks*, no gaps, a 4-beat line and 8-beat chords gives the
+returns of the rule before M32 (a test holds it).
+
+The song's distances are kept (for the last 4 songs), so a change of option finds the chords again
+from them: 8 ms at the median song, 98 ms at the longest (1 524 beats), on one core of the reference
+processor; the work is done in a background thread, 150 ms after the last change. The song's repeat
+period, for *Each repeat to the next* and the tapestry's **Try**, is M28's (at 5 %, whatever the
+options). The herbarium, whose thumbnails are too small for chords, draws none.
 
 **Chords as bands.** A loop gives many overlapping runs of one repeat (a passage and its return, and
 the same shifted by a few beats), which drawn one by one would pile up. Chords whose passages
 overlap and whose returns overlap too are therefore merged into one, the union of the passages
 $`[a_0, a_1)`$ and of the returns $`[b_0, b_1)`$, until no two overlap so (a merged passage that
-would reach into its return is cut where the return starts). On the reference PC's library (161
-songs, 105 of them with repeats) a song keeps a median of 4 chords of its 5 (17 of 22 at the 90th
-percentile); *Oompa Radar*'s 40 become 14.
+would reach into its return is cut where the return starts). With the defaults, on the reference PC's
+library, a song's median of 41 returns (7–206 from the 10th to the 90th percentile) becomes 17 bands
+(5–54), and 30 of the 161 songs have more than the 40 kept.
 
 Each chord is drawn as a band that grows out of the ribbon. With $`\rho = \min_b (r_b - h_b) - 0.012`$
 the radius of the disk inside every wedge less a small gap ($`r_b`$ a wedge's centre, $`h_b`$ its half
@@ -144,9 +206,12 @@ ribbon, only other bands, and outside the disk each band lies under its own beat
 the straight sides with the same, radial, tangent, and the band narrows to a waist in the middle,
 which keeps the centre, where every band passes, readable (bands that widened there merged into one
 bright knot in the trials). A band is shaded along its length from its passage's colour to its
-return's (each the mean colour of its wedges), at opacity 0.72, the longest drawn on top. Drawing a
+return's (each the mean colour of its wedges, its lightness $`\ell`$ lifted to
+$`\ell + (0.82 - \ell)\,s`$ with $`s`$ the **lighten**, 0–100 %, **60 %**, so that a dark song's bands
+stand out from the background), at the **opacity** (20–100 %, **72 %**), the longest drawn on top. Drawing a
 portrait with its bands costs 15–30 ms at 900 pixels on the reference processor, as with lines. The
-**Chords** box turns them off.
+legend's row says what is drawn and how it was found: *Chords: 23 bands, 71 % of the beats (stays
+dropped, gaps of 1 beat, 5 %)*, the other options named when they differ from their defaults.
 
 **The playhead.** While the song plays, the picture is not redrawn; over it, on the screen only (a
 saved image shows the portrait alone), the playing beat $`b`$'s wedge is filled in white and an
