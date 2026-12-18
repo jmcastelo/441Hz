@@ -6,12 +6,10 @@ import json
 import numpy as np
 import pytest
 
-from helpers import SR, ids_by_label
+from helpers import ids_by_label
 
 
 def test_walk(project):
-    import dataclasses
-
     from hz441.audition import SR
     from hz441.shadow import render_shadow
     from hz441.walk import PRESETS, Walker, WalkOptions, describe
@@ -80,7 +78,7 @@ def test_walk(project):
     quiet = emb.rows(ids["quiet_intro"])
     plan = walker.walk(quiet.start, PRESETS["Drift"], seconds=10.0)
     assert not emb.silent[plan.pieces[0].row] and plan.pieces[0].start >= 3.5
-    for name, preset in PRESETS.items():
+    for preset in PRESETS.values():
         check(walker.walk(low.start, preset, seconds=10.0), preset)
     text = describe(plan, emb, project.label)
     assert "pieces from" in text and "(start)" in text
@@ -95,9 +93,6 @@ def test_walk(project):
 def test_walk_keeping(project):
     """A walk resumed from its pieces goes on as it did; a re-roll jumps elsewhere; a removed piece
     leaves the others one after another; a recipe gives the same pieces back."""
-    import dataclasses
-    import json
-
     from hz441.walk import Walker, WalkOptions, from_recipe, recipe_options, remove, to_recipe
 
     emb = project.load_embedding("all")
@@ -156,8 +151,6 @@ def test_walk_keeping(project):
 def test_walk_steering(project, monkeypatch):
     """Journeys reach their goals in order and end there; routes are never worse at their worst
     junction than going straight; the anchor keeps a walk nearer; steered walks keep the rules."""
-    import dataclasses
-
     from hz441 import walk as W
     from hz441.walk import ARRIVAL_BEATS, Walker, WalkOptions, rows_near, song_rows
 
@@ -272,8 +265,6 @@ def test_walk_steering(project, monkeypatch):
 def test_walk_holds_its_key(project):
     """Held, a walk's pieces end before their key breaks and its jumps land within a step of the key
     the piece held; off, or without pitch classes, walks are as before."""
-    import dataclasses
-
     from hz441.analysis.keys import holds, steps
     from hz441.walk import PRESETS, Walker, WalkOptions
 
@@ -335,8 +326,6 @@ def test_walk_holds_its_key(project):
 def test_walk_start_and_end(project):
     """A walk from a song's very beginning plays its lead-in; an ending is journeyed to from its time
     on and played to its song's real end, at the level it is entered at; resumed walks agree."""
-    import dataclasses
-
     from hz441 import walk as W
     from hz441.walk import Ending, Walker, WalkOptions, song_end_rows, song_rows
 
@@ -395,9 +384,6 @@ def test_song_walk(project, monkeypatch):
     """Song walks: forms typed, named and from a structure; parts walked the first time and replayed
     after (cut within the part before, landing near the part's start); flexible slots; a poor return
     brings the next part; tempo per part; intro, outro or fade-out; re-roll; recipes."""
-    import dataclasses
-    import json
-
     from hz441 import song as S
     from hz441.analysis.structure import Part, Structure
     from hz441.shadow import piece_audio
@@ -454,7 +440,7 @@ def test_song_walk(project, monkeypatch):
         assert [(p.row, p.beats) for p in got[1:]] == [(p.row, p.beats) for p in body[1:]]
         assert body[0].row - S.LAND_BEFORE <= got[0].row < body[0].row + S.HEAD
         assert got[0].row + got[0].beats == body[0].row + body[0].beats
-    for a, b in zip(tags, tags[1:]):                   # the part before a return keeps some of itself
+    for a, _b in zip(tags, tags[1:]):                   # the part before a return keeps some of itself
         kept = sum(p.beats for p in ps if p.part == a)
         assert kept >= min(S.KEEP_BEATS, S.parse_form(form).length(a[0]) // 2)
     beats = sum(p.beats for p in ps)
@@ -531,8 +517,6 @@ def test_song_walk(project, monkeypatch):
 def test_walk_timeline(project):
     """A walk's tracks: each piece's stretch of its song on the walk's clock (stretched pieces
     squeezed), novelty and speed on the walk itself, and the walk-only tracks."""
-    import dataclasses
-
     from hz441 import song as S
     from hz441.analysis import walk_timeline as WT
     from hz441.analysis.timeline import SongContext, song_series

@@ -29,13 +29,28 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest", "pytest-xdist"]
+dev = ["pytest", "pytest-xdist", "ruff"]
 
 [project.scripts]
 441hz = "hz441.gui.app:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.ruff]
+# Lint only (no formatter): `.venv/bin/ruff check src tests`.
+line-length = 120
+target-version = "py311"
+
+[tool.ruff.lint]
+# Pyflakes (undefined names, unused imports and variables), syntax errors, and bug-prone patterns.
+select = ["F", "E9", "B"]
+# zip() over arrays of one length throughout: strict= would be noise.
+ignore = ["B905"]
+
+[tool.ruff.lint.flake8-bugbear]
+# Safe as defaults: a frozen dataclass, and Qt's invalid index (the models' idiom).
+extend-immutable-calls = ["hz441.walk.WalkOptions", "PySide6.QtCore.QModelIndex"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

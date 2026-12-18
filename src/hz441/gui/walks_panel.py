@@ -44,10 +44,8 @@ from pathlib import Path
 import numpy as np
 from PySide6.QtCore import QEvent, QObject, QSettings, Qt, QTimer, Signal
 from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDoubleSpinBox, QFileDialog, QFormLayout, QFrame,
-                               QGroupBox,
-                               QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMenu, QPushButton, QSizePolicy,
-                               QScrollArea, QSpinBox, QSplitter, QStyle, QTableWidget, QTableWidgetItem,
-                               QVBoxLayout, QWidget)
+                               QGroupBox, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMenu, QPushButton, QScrollArea,
+                               QSpinBox, QSplitter, QStyle, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
 from ..analysis.keys import CLEAR, place_name
 from ..analysis.recurrence import rows_rqa

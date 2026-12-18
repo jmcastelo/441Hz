@@ -170,14 +170,14 @@ def test_statistics_panel(project, monkeypatch, tmp_path):
     p._export()
     assert out.read_text().count("\n") == 3
     p.table.sortByColumn(dur, Qt.SortOrder.AscendingOrder)
-    w.close(); shiboken6.delete(w); del w, p
+    w.close(); shiboken6.delete(w); w = p = None
 
     w = MainWindow(project)                                            # remembered
     p = w.stats_panel
     assert p.statistic.currentData() == "duration" and p.compare.currentData() == "none"
     assert p.pool.pool.currentData() == "checked" and p.grouping.currentData() == "decade"
     assert QSettings().value("stats/sort") == f"{dur}:0"
-    w.close(); shiboken6.delete(w); del w, p
+    w.close(); shiboken6.delete(w); w = p = None
     QSettings().clear()
 
 
@@ -399,7 +399,7 @@ def test_map_focus_ticks_its_groups(project):
     w.undo_shown_action.trigger()
     w.undo_shown_action.trigger()
     assert w.state.shown == [] and not w.undo_shown_action.isEnabled()
-    w.close(); shiboken6.delete(w); del w, m
+    w.close(); shiboken6.delete(w); w = m = None
     project.library.delete_selection(pair)
     QSettings().clear()
 

@@ -84,7 +84,7 @@ def _one_at_a_time(tracks: list[Track], data_dir: str, cfg: FeatureConfig, task:
             t = tracks[i]
             try:
                 out = pool.submit(task, t.id, t.path, data_dir, cfg).result()
-            except BrokenProcessPool:
+            except BrokenProcessPool as err:
                 pool.shutdown(wait=True)
                 pool = None
                 if not cleared:
@@ -95,7 +95,7 @@ def _one_at_a_time(tracks: list[Track], data_dir: str, cfg: FeatureConfig, task:
                 crashes += 1
                 if first and crashes >= MAX_CRASHES:
                     raise RuntimeError(f"{crashes} songs crashed the analysis process, even after "
-                                       "clearing numba's cache; check the librosa and numba installation")
+                                       "clearing numba's cache; check the librosa and numba installation") from err
                 out = ExtractOutcome(t.id, False, error=CRASHED)
             i += 1
             record(out)

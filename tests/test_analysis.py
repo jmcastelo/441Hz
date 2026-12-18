@@ -10,7 +10,7 @@ from hz441 import Project
 from hz441.analysis import novelty, run_lengths, self_similarity
 from hz441.embedding import SCALARS, STANDARD_SPACES
 
-from helpers import SR, LAYOUTS, ids_by_label
+from helpers import LAYOUTS, ids_by_label
 
 
 def test_novelty_peaks_at_section_change():
@@ -28,7 +28,6 @@ def test_run_lengths():
 
 
 def test_song_stats():
-    from hz441.analysis.keys import CLEAR
     from hz441.analysis.song_stats import (BY_KEY, KEYS, STATS, pooled_sections, profile, sections, signed_steps,
                                            song_stats)
     from hz441.analysis.state_names import MAJOR, MINOR
@@ -126,8 +125,6 @@ def test_song_stats():
 
 
 def dataclasses_replace(obj, **kw):
-    import dataclasses
-
     return dataclasses.replace(obj, **kw)
 
 
@@ -451,7 +448,7 @@ def test_state_stretches_and_tours(project):
     a, b = int(labels[0]), int(labels[1])
     found = changes(emb, tid, a, b)
     assert found and all(start < change < end for start, change, end in found)
-    for start, change, end in found:
+    for _start, change, _end in found:
         i = int(np.searchsorted(times, change))
         assert states[i] == b and states[i - 1] == a
     windows = info.change_tour(a, b, song=tid)

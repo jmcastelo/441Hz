@@ -7,7 +7,7 @@ import pytest
 
 from hz441.embedding import SCALARS
 
-from helpers import SR, ids_by_label
+from helpers import ids_by_label
 
 
 def test_frame_cache_keeps_shown_songs():
@@ -114,7 +114,7 @@ def test_mixer_switch_keeps_offset_and_follows_alignment():
 
 
 def test_mixer_crossfade_and_loops_do_not_click():
-    from hz441.audition import SR, Mixer
+    from hz441.audition import Mixer
 
     m = Mixer()
     a, b = _tone_deck(220, -12), _tone_deck(331, -12, loop=0.5)
@@ -259,7 +259,7 @@ def test_shadow_plan(project):
             assert abs(p1.at - (p0.at + p0.length)) < 1e-4 and p1.track_id != p0.track_id
 
     # Presets all plan; crossfade in beats becomes seconds of the playing song's beat.
-    for name, opts in PRESETS.items():
+    for opts in PRESETS.values():
         check(matcher.plan(low, opts))
     dj = matcher.plan(low, PRESETS["DJ"])
     assert dj.crossfade == pytest.approx(float(np.median(emb.durations[emb.rows(low)])))

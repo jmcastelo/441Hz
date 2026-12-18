@@ -464,7 +464,7 @@ def test_state_histograms_match_single_track(project):
 
 
 def test_state_tables(project):
-    from hz441.analysis import (longest_run, run_lengths, state_profiles, state_shares,
+    from hz441.analysis import (longest_run, state_profiles, state_shares,
                                         transition_counts, transition_matrix)
 
     emb = project.load_embedding("all")

@@ -237,7 +237,7 @@ class Docking:
             elif where[0].startswith("pin-"):
                 d.setAutoHide(False)                  # re-pin, possibly on another edge
                 d.setAutoHide(True, EDGE[where[0][4:]])
-        for side, area in areas.items():     # the first panel listed in front
+        for side in areas:                   # the first panel listed in front
             if side not in shares:
                 continue
             first = next(k for k in spec if spec[k][0] == side)   # as listed in the layout

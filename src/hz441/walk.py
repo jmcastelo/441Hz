@@ -345,7 +345,7 @@ class Walker:
               played: np.ndarray, k: int = CANDIDATES) -> list[tuple[np.ndarray, np.ndarray]]:
         """For each cut (q, history: rows played up to and including q), the candidate first rows
         of the next piece and their scores (lower is better)."""
-        cp, X = self.corpus, self.corpus.X
+        cp = self.corpus
         ctx = [self._context(q, options.look_back, options.look_ahead) for q, _ in cuts]
         out: list = [None] * len(cuts)
         by_n: dict[int, list[int]] = {}

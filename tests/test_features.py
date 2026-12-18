@@ -120,7 +120,6 @@ def test_short_beats_are_merged():
 def test_percussive_features_and_groove(project):
     """The percussive analysis: the groove reads each beat's click at its start; the percussive
     groups per beat and per frame; the block stored with a space and added to walks' coordinates."""
-    import dataclasses
 
     from hz441.embedding.measures import PERCUSSIVE_COLUMNS, measure_values, percussive_block
     from hz441.features.frames import frame_features

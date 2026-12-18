@@ -573,4 +573,5 @@ The libraries 441Hz is built on (see `pyproject.toml`), with the papers to cite 
 - **pygfx**, <https://github.com/pygfx/pygfx>, on **wgpu-py**, <https://github.com/pygfx/wgpu-py>
   (the WebGPU API, <https://www.w3.org/TR/webgpu/>, over Vulkan, Metal, Direct3D 12 or OpenGL),
   with **rendercanvas**, <https://github.com/pygfx/rendercanvas>. The 3D views.
-- **pytest**, <https://pytest.org/>. The tests.
+- **pytest**, <https://pytest.org/>, with **pytest-xdist**, <https://github.com/pytest-dev/pytest-xdist>. The tests, in parallel.
+- **Ruff**, <https://docs.astral.sh/ruff/>. The linter.
