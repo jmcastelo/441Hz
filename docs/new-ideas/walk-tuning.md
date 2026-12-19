@@ -385,7 +385,26 @@ What it says:
   for 1.9), so one number in seconds replaces five options. At $`\beta = 1`$ the lengths are held
   tightly (interquartile 3.9–4.7 s against `walk.py`'s 2.3–6.0) and the seams pay for it (37.6
   against 33.7); at $`\beta = 0.3`$ the greedy prototype nearly matches `walk.py` (34.8), and with the
-  beam it is the best Drift-like setting (28.4).
+  beam it is the best Drift-like setting (28.4). With **no length cost** ($`\beta = 0`$: only the
+  limits $`L/2`$ to $`2L`$, a check on the first 80 starts, `quick_beta0.py`), the pieces vary as
+  much as `walk.py`'s and the seams are as good or better:
+
+  | Setting (80 walks) | Seam | 90th pct | Songs/min | Piece s: median (interquartile; 10th–90th pct) |
+  |---|---|---|---|---|
+  | `walk.py` Drift | 35.2 (32.2–36.4) | 68.0 | 12.6 | 4.1 (2.4–6.0; 1.8–7.2) |
+  | $`L`$ = 4.3 s, $`\beta`$ = 1 | 37.6 | 73.9 | 13.2 | 4.3 (3.9–4.7; 3.6–5.1) |
+  | $`\beta`$ = 0.3 | 36.3 | 71.2 | 12.8 | 4.4 (3.7–5.2; 3.2–6.2) |
+  | $`\beta`$ = 0 | 34.5 (32.8–36.5) | 66.2 | 10.9 | 5.0 (3.2–7.1; 2.4–8.1) |
+  | `walk.py` Patchwork, look back 2 | 41.2 (39.3–42.7) | 77.7 | 28.1 | 1.9 (1.6–2.1; 1.5–2.4) |
+  | $`L`$ = 1.9 s, $`\beta`$ = 1 | 35.0 | 72.3 | 26.8 | 1.9 (1.7–2.1; 1.6–2.3) |
+  | $`\beta`$ = 0.3 | 34.2 | 69.4 | 25.0 | 1.9 (1.6–2.3; 1.4–2.7) |
+  | $`\beta`$ = 0 | 29.2 (28.3–30.9) | 64.1 | 23.9 | 2.2 (1.3–3.1; 1.0–3.6) |
+
+  Without the cost the median lands about 15 % above the target, since the range holds more cuts
+  above $`L`$ than below it, and the walk changes song a little less often. The length cost is then
+  best kept as a separate *regularity* setting, off by default, for walks that want steady pieces (a
+  DJ's): the target alone already replaces `every`, `min_piece`, `max_piece`, the threshold and the
+  carry.
 - **The temperature buys nothing measured here.** Raising it roughens the seams (37.6 → 41.4 → 47.8)
   without more songs or sounds, which the guard rails (no song again within 6 pieces) already set. It
   is only needed for different walks from the same start (re-rolls), at a small value; with the beam
@@ -441,7 +460,7 @@ passage might be (16.9).
 |---|---|---|
 | A receding-horizon beam for walks of short pieces (Patchwork, Collage) | **Maybe**, as an option of those walks | Seams 34 → 25 (Patchwork-like), mildly preferred by ear in 3 of 4 decided pairs (differences small); its narrowing reads as coherence at 1.9 s a piece |
 | The beam for longer pieces (Drift, DJ) | **Not as it is** | Seams 38 → 29, but mildly preferred by ear once in 5 (differences small): it narrows the walk (one walk 2 sound states), and Drift's seams are smooth enough already. Worth trying again only with a cost against narrowing (the palette the other way round) |
-| One piece-length knob in seconds with a length cost (16.6, 3) | **Do**, with $`\beta \approx 0.3`$ | Lands on its target; replaces five options; gentle enough not to cost seams |
+| One piece-length knob in seconds (16.6, 3) | **Do**, as limits $`L/2`$–$`2L`$ with no length cost by default; the cost as an optional *regularity* | Replaces five options; with no cost, pieces vary as much as today's and seams are as good or better (Drift-like 34.5 against 35.2, Patchwork-like 29.2 against 41.2); the median lands about 15 % above the target |
 | Separate costs added, the groove a weight (16.6, 1) | **Do**, when walks are next reworked | No harm measured or heard; clarity, no rebuilding when the weight changes |
 | A temperature in place of variety (16.6, 3) | **Small**, for re-rolls only | Costs seams and adds no variety measured; the guard rails and variety 3 give the drift the ear preferred |
 | Patchwork with look back 2 | **Undecided** | Seam 51.9 → 40.3, but 3 pairs to 2 by ear; superseded if Patchwork gets the beam |
