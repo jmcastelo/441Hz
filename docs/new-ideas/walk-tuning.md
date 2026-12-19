@@ -4,8 +4,8 @@
 
 > **Status: spiked** (2026-12-18/19, after [M33](../gui-plan/m33.md)): the quality knobs against a
 > fixed referee, separate costs against the joined distance, and a prototype walk (separate costs,
-> a piece length in seconds, a temperature) planned greedily and by a beam (16.7). The listening
-> pairs remain.
+> a piece length in seconds, a temperature) planned greedily and by a beam, and blind listening
+> pairs (16.7).
 
 ## 16.1 The Idea
 
@@ -28,8 +28,9 @@ can go wrong:
 
 A third route makes both smaller: reshaping the costs, the groove and the walk's structure so that
 the problem simplifies (16.6). The spike (16.7) found that it does: of the options that only affect
-how well a walk joins, one has no effect, one is a matter of taste and two are a single axis; and
-that the real gain is in the second problem, planning a few pieces ahead.
+how well a walk joins, one has no effect, one is a matter of taste and two are a single axis. Planning
+a few pieces ahead makes the seams smoother, but by ear that helps only walks of short pieces: once
+seams are song-like, the ear prefers a walk that drifts through more kinds of music.
 
 ## 16.2 What a Walk Optimises Now
 
@@ -235,7 +236,7 @@ would have to become a cost or a constraint.
 ## 16.7 Spike
 
 The spike (2026-12-18/19; development library, "all", 302 212 beats in 535 songs; `scratchpad/m34/`,
-`spike1.py`, `spike2.py` and `spike3.py`, read-only, 20 processes) asked first the two questions that decide
+`spike1.py`, `spike2.py`, `spike3.py` and `listen.py`, read-only, 20 processes) asked first the two questions that decide
 how much of 16.3 is needed: how much do the quality knobs move a fixed referee, and does a sum of
 separate costs choose the same jumps as the joined distance?
 
@@ -393,35 +394,62 @@ What it says:
   prototype beats `walk.py`'s Patchwork with look back 2 (34.3 against 40.3), from cutting anywhere
   between 1 and 4 s instead of every 4 beats.
 
-### What remains
+### Part 4: listening
 
-**Listening pairs** (16.5), from the same starts: `walk.py`'s Drift against the beam ($`K = 3`$,
-$`\beta = 0.3`$); Patchwork against the Patchwork-like beam, to hear whether its narrowing is
-coherence or monotony; and Patchwork against Patchwork with look back 2.
+Fifteen blind pairs of 60 s walks (`listen.py`), each pair from the same start and seed, the two
+sides in random order and matched in level, five starts from five artists (Dorothy Ashby, Kala
+Ramnath, Björk, Goldfrapp, Jimi Hendrix), judged by the user as A, B or no difference:
+
+| Comparison | Preferred | The walk with the lower seam preferred |
+|---|---|---|
+| `walk.py`'s Drift against the Drift-like beam ($`K = 3`$, $`\beta = 0.3`$) | **Drift 4**, beam 1 | 0 of 5 |
+| `walk.py`'s Patchwork against the Patchwork-like beam ($`K = 3`$, $`\beta = 0.3`$) | **beam 3**, Patchwork 1, no difference 1 | 3 of 4 |
+| `walk.py`'s Patchwork against Patchwork with look back 2 | look back 2: 3, look back 0: 2 | 2 of 5 |
+
+Five pairs a comparison show tendencies, not proof (even 4 of 5 happens by chance once in three
+times), but together they say three things:
+
+- **The referee is not the ear once seams are song-like.** Over the 14 decided pairs, the walk with
+  the lower seam was preferred only 5 times. Drift's seams (the 30th–50th percentiles) are already as
+  smooth as a song's ordinary changes, and smoothing them further was not heard as better.
+- **What the ear did hear in Drift was the beam narrowing.** Its walks stay among fewer artists and
+  sounds; from Björk's *Bachelorette* one went into eight songs by Summoning in a row with 2 sound
+  states (seam 19, the smoothest walk of all, and not preferred). Drift with variety 3 drifts through
+  more kinds of music, which is what was preferred.
+- **With short pieces the seams matter.** Patchwork's seams (40–71) are rough, a jump every 1.9 s,
+  and there the beam (21–27) was preferred in 3 of the 4 decided pairs. Its narrowing reads as
+  coherence when pieces are this short.
+
+Twice a walk was faulted for **very quiet pieces** (a `walk.py` Patchwork in Vivaldi's slow arias,
+and in one pair with look back 0): a piece's loudness is matched to the start's within ±12 dB
+(`GAIN_LIMITS`), and a passage quieter than that stays quiet. That is a matter for walks as they are,
+apart from this idea.
 
 ## 16.8 Assessment
 
-The spike shrinks the optimisation of 16.3 to almost nothing, and moves the gain elsewhere. Of the
+The spike shrinks the optimisation of 16.3 to nothing, and the listening tempers the beam. Of the
 quality knobs, the candidates are settled (no effect), the groove share is a matter of taste, and
-look back and look ahead are one axis, best chosen per kind of walk. What makes junctions better is
-planning a few pieces ahead; the reshaping of 16.6 makes the controls plainer and the beam simple to
-write.
+look back and look ahead are one axis. The referee ranks walks clearly but stops agreeing with the
+ear once seams are song-like, so no setting should be chosen by it alone. Planning ahead helps where
+seams are rough (short pieces) and hurts where they are already smooth, because it narrows the walk.
 
 | Proposal | Verdict | Why |
 |---|---|---|
-| A receding-horizon beam for free walks ($`K = 3`$, 4 routes, 4 tried from each) | **Do**, after listening | Seams 38 → 29 (Drift-like) and 34 → 25 (Patchwork-like), the worst tenth 12–16 points better; about 10 times the planning, still 10–15 times faster than playing. With short pieces it narrows the walk's sounds (19.7 → 13.9 states) |
-| One piece-length knob in seconds with a length cost (16.6, 3) | **Do**, with the beam ($`\beta \approx 0.3`$) | Lands on its target; replaces five options; gentle enough not to cost seams |
-| Separate costs added, the groove a weight (16.6, 1) | **Do**, with the beam | No harm measured; clarity, no rebuilding when the weight changes; fetching on the sound alone holds up to the present weight |
-| A temperature in place of variety (16.6, 3) | **Small**, for re-rolls only | Costs seams and adds no variety measured; the guard rails set the variety |
-| Patchwork with look back 2 | **Listen first** | Seam 51.9 → 40.3; superseded if the prototype's pieces of 1–4 s are taken (34.3, 24.9 with the beam) |
-| A Pareto search over the options (16.3) | **Not needed** | Candidates have no effect, the groove share is an intent weight, look back and ahead one axis |
+| A receding-horizon beam for walks of short pieces (Patchwork, Collage) | **Do**, as an option of those walks | Seams 34 → 25 (Patchwork-like), preferred by ear in 3 of 4 decided pairs; its narrowing is heard as coherence at 1.9 s a piece |
+| The beam for longer pieces (Drift, DJ) | **Not as it is** | Seams 38 → 29, but preferred by ear once in 5: it narrows the walk (one walk 2 sound states), and Drift's seams are smooth enough already. Worth trying again only with a cost against narrowing (the palette the other way round) |
+| One piece-length knob in seconds with a length cost (16.6, 3) | **Do**, with $`\beta \approx 0.3`$ | Lands on its target; replaces five options; gentle enough not to cost seams |
+| Separate costs added, the groove a weight (16.6, 1) | **Do**, when walks are next reworked | No harm measured or heard; clarity, no rebuilding when the weight changes |
+| A temperature in place of variety (16.6, 3) | **Small**, for re-rolls only | Costs seams and adds no variety measured; the guard rails and variety 3 give the drift the ear preferred |
+| Patchwork with look back 2 | **Undecided** | Seam 51.9 → 40.3, but 3 pairs to 2 by ear; superseded if Patchwork gets the beam |
+| Quiet pieces in walks | **A separate fix** | Passages more than 12 dB under the start stay quiet; a cost for landing in them, or a wider gain range, apart from this idea |
+| A Pareto search over the options (16.3) | **No** | Nothing left to search, and its objective, the referee, is not the ear once seams are song-like |
 | Junction scores as the only objective | **No** | Degenerate (rare jumps win), and the score's own ruler changes with the groove share and the look back and ahead |
 | Bayesian optimisation | **No** | Nothing left to optimise at its scale |
 | Tuning each walk's options while it plays | **No** | The threshold already calibrates itself on the walk; a per-walk optimiser would chase its own measures |
 
-The order proposed: the listening pairs; then, if the ear agrees, a milestone rebuilding free walks on
-separate costs, a piece length in seconds and the beam, with steering, the key and journeys moved onto
-the same costs, and the presets set again by ear.
+The order proposed: the quiet pieces as a small fix of their own; then, when walks are next reworked,
+separate costs and a piece length in seconds for all walks, and the beam as an option of walks of
+short pieces, its presets set by ear.
 
 ---
 
