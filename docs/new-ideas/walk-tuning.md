@@ -5,7 +5,7 @@
 > **Status: spiked** (2026-12-18/19, after [M33](../gui-plan/m33.md)): the quality knobs against a
 > fixed referee, separate costs against the joined distance, and a prototype walk (separate costs,
 > a piece length in seconds, a temperature) planned greedily and by a beam, and blind listening
-> pairs (16.7); parallel passages between songs as longer transitions, listened to (16.9).
+> pairs (16.7); parallel passages between songs as longer transitions, and their length by the percussive share, listened to (16.9).
 
 ## 16.1 The Idea
 
@@ -543,9 +543,48 @@ two by a threshold. Two other points from the walks:
 - **Parallels at the median step are shorter than a DJ's mix**: 4–16 beats, 2–7 s. That is enough to
   hear the two songs together, not to blend them over a phrase.
 
-Five pairs say little on their own, but the split by percussiveness is a hypothesis a spike can test:
-the same walks with the transition's length chosen by the percussive share, against walks with cuts
-only and with long crossfades only.
+### A transition's length by the percussive share
+
+The split by percussiveness was then tried (`spike7.py`). Each transition of the walks above was
+crossfaded over a share $`f`$ of its parallel's $`L`$ beats, centred, with $`s`$ the higher of the
+two songs' mean percussive share over the parallel (a column of the percussive block; library
+median 0.22, the rock bands of these walks 0.24–0.28, Meshuggah 0.42):
+
+```math
+f = \mathrm{clip}\Bigl(\frac{0.40 - s}{0.40 - 0.30},\ 0,\ 1\Bigr),
+```
+
+a cut with 40 ms where $`fL`$ came under 4 beats. It was set against long crossfades over every
+parallel, with the same jumps, in five blind pairs of walks chosen so that each kept one transition
+long and changed two or more:
+
+| Pair | The transitions the rule changed (share: treatment) | Preferred |
+|---|---|---|
+| 1 | The Who to The Who (0.34: 16 → 10 beats; 0.44: cut) | long crossfades |
+| 2 | Goldfrapp to Pixies (0.46: cut); Pixies to The Who (0.34: 8 → 4 beats) | no difference |
+| 3 | The Who to The Doors (0.35: 8 → 4); to The Black Keys (0.38: cut); to Queen (0.41: cut) | **the rule** |
+| 4 | Joe Farrell to Talking Heads (0.42: cut); Talking Heads to Talking Heads (0.41: cut) | **the rule** |
+| 5 | Summoning to Summoning (0.33: 16 → 11; 0.36: cut) | long crossfades |
+
+Two to two again, so the rule does not win as it stands. Read with the earlier pairs, the pattern
+is that cuts were preferred where the music is driven by a drum kit playing busy patterns (Meshuggah,
+Talking Heads, the Queen remix), and long crossfades where it is not, even at a high share: Summoning's
+drum machine under sustained keyboards measures 0.33–0.36 and still wanted the long blend. The
+percussive share counts how much of the sound is percussive, not whether two drum parts would clash,
+and the band of 0.30–0.40 holds both kinds.
+
+### Assessment
+
+| Proposal | Verdict | Why |
+|---|---|---|
+| Long, beat-aligned crossfades over parallel passages (a cross-recurrence at a song's own step) | **Worth having, as a choice** | Preferred in sustained music (2 of 2 decided pairs), heard as unnatural where busy drums overlap (2 of 2); 2–7 s with parallels of 4–16 beats |
+| Their length by the percussive share, cut at 0.40, shortened from 0.30 | **Not as it stands** | 2 to 2 with 1 tie; the share does not tell a busy kit from a drum machine under sustained sound. A cut only above about 0.40, nothing in between, fits the 10 pairs better, but untested |
+| A measure of clashing drums (onset density or the groove's strength over the parallel, from the percussive block) | **Idea** | What the ear seems to hear; a spike would compare it with the share on the same transitions |
+| Parallels from a beat's nearest beats in the whole library | **No** | Only versions and the same artist |
+
+Ten pairs of transitions, heard in two rounds, are a small sample. What stands is that a transition
+the length of a passage is audible and liked in sustained music, and that walks could offer it as a
+choice (*cut*, *blend*) before any automatic rule decides between them.
 
 ---
 
