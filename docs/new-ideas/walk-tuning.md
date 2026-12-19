@@ -5,7 +5,7 @@
 > **Status: spiked** (2026-12-18/19, after [M33](../gui-plan/m33.md)): the quality knobs against a
 > fixed referee, separate costs against the joined distance, and a prototype walk (separate costs,
 > a piece length in seconds, a temperature) planned greedily and by a beam, and blind listening
-> pairs (16.7).
+> pairs (16.7); parallel passages between songs as longer transitions, listened to (16.9).
 
 ## 16.1 The Idea
 
@@ -406,8 +406,9 @@ Ramnath, Björk, Goldfrapp, Jimi Hendrix), judged by the user as A, B or no diff
 | `walk.py`'s Patchwork against the Patchwork-like beam ($`K = 3`$, $`\beta = 0.3`$) | **beam 3**, Patchwork 1, no difference 1 | 3 of 4 |
 | `walk.py`'s Patchwork against Patchwork with look back 2 | look back 2: 3, look back 0: 2 | 2 of 5 |
 
-Five pairs a comparison show tendencies, not proof (even 4 of 5 happens by chance once in three
-times), but together they say three things:
+In most pairs the user found the difference between A and B **small**: the choices are mild
+preferences, not clear ones. Five pairs a comparison show tendencies, not proof (even 4 of 5 happens
+by chance once in three times). Read with that caution, they say three things:
 
 - **The referee is not the ear once seams are song-like.** Over the 14 decided pairs, the walk with
   the lower seam was preferred only 5 times. Drift's seams (the 30th–50th percentiles) are already as
@@ -430,13 +431,16 @@ apart from this idea.
 The spike shrinks the optimisation of 16.3 to nothing, and the listening tempers the beam. Of the
 quality knobs, the candidates are settled (no effect), the groove share is a matter of taste, and
 look back and look ahead are one axis. The referee ranks walks clearly but stops agreeing with the
-ear once seams are song-like, so no setting should be chosen by it alone. Planning ahead helps where
-seams are rough (short pieces) and hurts where they are already smooth, because it narrows the walk.
+ear once seams are song-like, so no setting should be chosen by it alone. Planning ahead makes the
+seams measurably smoother, but the difference was hard to hear: at most a mild preference for it
+where seams are rough (short pieces), and against it where they are already smooth, where it narrows
+the walk. Smoothing the cut is not where audible gains lie; a transition planned over a longer
+passage might be (16.9).
 
 | Proposal | Verdict | Why |
 |---|---|---|
-| A receding-horizon beam for walks of short pieces (Patchwork, Collage) | **Do**, as an option of those walks | Seams 34 → 25 (Patchwork-like), preferred by ear in 3 of 4 decided pairs; its narrowing is heard as coherence at 1.9 s a piece |
-| The beam for longer pieces (Drift, DJ) | **Not as it is** | Seams 38 → 29, but preferred by ear once in 5: it narrows the walk (one walk 2 sound states), and Drift's seams are smooth enough already. Worth trying again only with a cost against narrowing (the palette the other way round) |
+| A receding-horizon beam for walks of short pieces (Patchwork, Collage) | **Maybe**, as an option of those walks | Seams 34 → 25 (Patchwork-like), mildly preferred by ear in 3 of 4 decided pairs (differences small); its narrowing reads as coherence at 1.9 s a piece |
+| The beam for longer pieces (Drift, DJ) | **Not as it is** | Seams 38 → 29, but mildly preferred by ear once in 5 (differences small): it narrows the walk (one walk 2 sound states), and Drift's seams are smooth enough already. Worth trying again only with a cost against narrowing (the palette the other way round) |
 | One piece-length knob in seconds with a length cost (16.6, 3) | **Do**, with $`\beta \approx 0.3`$ | Lands on its target; replaces five options; gentle enough not to cost seams |
 | Separate costs added, the groove a weight (16.6, 1) | **Do**, when walks are next reworked | No harm measured or heard; clarity, no rebuilding when the weight changes |
 | A temperature in place of variety (16.6, 3) | **Small**, for re-rolls only | Costs seams and adds no variety measured; the guard rails and variety 3 give the drift the ear preferred |
@@ -450,6 +454,98 @@ seams are rough (short pieces) and hurts where they are already smooth, because 
 The order proposed: the quiet pieces as a small fix of their own; then, when walks are next reworked,
 separate costs and a piece length in seconds for all walks, and the beam as an option of walks of
 short pieces, its presets set by ear.
+
+## 16.9 Longer Transitions: Parallel Passages Between Songs
+
+The listening of 16.7 found small differences between walks whose cuts differed in smoothness: every
+jump was still a cut with a crossfade of 20–40 ms. A transition could instead be a *passage*: where two
+songs run in parallel for some beats, both play together through it, the old fading out and the new in
+over 4–16 beats with their beats aligned, as a DJ mixes two records over a matching stretch. Where
+those passages are is what a **cross-recurrence plot** of two songs shows: the diagonal lines of the
+pairs of beats that are near, one song against the other ([§12.3.5](dynamical-systems.md#1235-cross-recurrence-of-two-songs),
+[§15.4](repeats-elsewhere.md#154-between-two-songs-shared-passages)).
+
+### How near is near
+
+With $`\mathbf{x}`$ the beats in the joined coordinates (the space's and the percussive block at
+0.25), a jump after beat $`q`$ of song A to beat $`c`$ of song B has a **parallel** of $`L`$ beats when
+
+```math
+\lVert \mathbf{x}_{c+k} - \mathbf{x}_{q+1+k} \rVert \le \tau \quad \text{for } k = 0, \dots, L - 1 ,
+```
+
+with one missing beat bridged (a run ends at two misses in a row): B runs alongside what A would have
+played next. The threshold decides everything (development library, "all"; `scratchpad/m34/`,
+read-only):
+
+- **A beat's nearest beats** (`spike4.py`): each audible beat's 16 nearest beats in other songs (faiss,
+  60 s for 297 417 beats), chained along the diagonals, is the strictest reading (about 0.005 % of the
+  pairs). It finds 4 478 runs of 4 beats or more, 259 of 8 or more and 33 of 16 or more, and the long
+  ones are other versions of the same piece (66 % of those of 8 beats, 88 % of those of 16) or the
+  same artist; none of 16 beats joins two artists. From only 0.1 % of beats does a parallel of 8 beats
+  run into a different song, and walks built on them found no transitions.
+- **A song's own step** (`spike5.py`): $`\tau`$ a percentile of the distances between consecutive beats
+  within songs (25th: 1.40, 50th: 1.82, 75th: 2.31), measured from the ~60 candidates the walk's window
+  search finds at each of 3 000 random cuts (other songs, no versions; 19 s):
+
+  | $`\tau`$ | Longest parallel at a cut (median) | Cuts with one of ≥ 4 beats | ≥ 8 | ≥ 16 | ≥ 32 | Into the same artist (≥ 8) |
+  |---|---|---|---|---|---|---|
+  | 25th percentile | 1 | 6 % | 1 % | 0 % | 0 % | 75 % |
+  | **50th percentile** | 3 | 43 % | 13 % | 3 % | 1 % | 62 % |
+  | 75th percentile | 10 | 88 % | 62 % | 30 % | 10 % | 47 % |
+
+  At the median step (B as near to what A would play as a song usually is to its own next beat), one
+  cut in eight has a parallel of 8 beats; a piece tries about twenty cuts, so most pieces can end in
+  one.
+
+### Walks with long transitions
+
+Walks whose jumps were chosen for the longest parallel at the median step (`spike6.py`): pieces of
+8–20 s, every cut's candidates from the window search (Drift's look back and ahead), the longest
+parallel up to 16 beats kept, ties to the better jump score; beat lengths of the two within 15 % (the
+new song's beats stretched to the old one's for the crossfade, pitch kept); no versions, none of the
+last 6 songs. In five walks of 60 s from five artists, 20 jumps: 19 found a parallel of 4 beats or more
+(median 7 beats, 3.1 s; the longest 16 beats, 6.8 s), 1 none (a plain cut). Parallels are shorter than
+the counts above suggest, because a jump must also keep the two songs' beat lengths within 15 % and
+not land on beats already played.
+
+Each walk was rendered twice with the **same jumps**: on one side a crossfade over the whole parallel,
+beat-aligned, on the other a cut in the parallel's middle with the walk's 40 ms crossfade, in five
+blind pairs (`scratchpad/m34/listen2/`):
+
+| Pair | The music at the transitions | Preferred |
+|---|---|---|
+| 1 | Dorothy Ashby, The Lemon Twigs, The Who, The Doors | **long crossfade** |
+| 2 | Goldfrapp, The Who, The Lemon Twigs | no difference |
+| 3 | The Black Keys, Jimi Hendrix, Queen, into Meshuggah | **long crossfade** |
+| 4 | Meshuggah to Meshuggah, four times | **cut** |
+| 5 | Joe Farrell into Meshuggah, then Meshuggah to Meshuggah | **cut** |
+
+Two to two, but split by the music, and this time with a reason given: in the percussive pieces
+(Meshuggah) "smoothing sounds unnatural". Where the music is carried by harmony, voices and sustained
+sound, a passage of a few seconds where both songs sound is a transition the ear accepts or prefers;
+where it is carried by drums, the two drum parts overlap. The beats are aligned only on average over
+the passage (the new song's stretched to the old one's length), and beat-tracked times are not exact
+to the onset, so two kits sounding together flam and smear. A DJ's long mix works on drums because the
+records are matched to the sample, and mostly over a passage where one of them has few drums.
+
+So the length of a transition should depend on what is sounding: long where the music is sustained,
+a cut where it is percussive. The space already holds what decides it, each beat's percussive block
+(groove, percussive timbre, loudness, share and activity; [§6](hpss.md)), so a transition could be
+long in proportion to how little the percussive share is on both sides of it, or choose between the
+two by a threshold. Two other points from the walks:
+
+- **Parallels keep to an artist or a style.** Two of the five walks stayed with Meshuggah: all 8 of
+  their jumps landed in its songs, one walk from its start, the other after its first jump. And 62 % of
+  the parallels of 8 beats at a cut go to the same artist.
+  A walk built on long parallels would need the guard rails of 16.7's narrowing (no song again within
+  a few pieces is not enough when an artist has many songs alike).
+- **Parallels at the median step are shorter than a DJ's mix**: 4–16 beats, 2–7 s. That is enough to
+  hear the two songs together, not to blend them over a phrase.
+
+Five pairs say little on their own, but the split by percussiveness is a hypothesis a spike can test:
+the same walks with the transition's length chosen by the percussive share, against walks with cuts
+only and with long crossfades only.
 
 ---
 
