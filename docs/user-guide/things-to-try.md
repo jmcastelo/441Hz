@@ -100,7 +100,8 @@
   each **Judge jumps by** score: *Rhythm Lock* keeps the drums going whatever the chords do,
   *Harmonic Lock* keeps the chords whatever the drums do, *Timbral Drift* keeps the instruments,
   *Dynamic Pulse* the energy. Then make your own: start from one of them and turn a block up or
-  *off*.
+  *off*. Compare the **Seam** column across them: *Harmonic Lock*'s junctions look lower than
+  *Present*'s, but its seams are higher, since it ignores the drums and the sound.
 - Set **Plan ahead** to *off*, then to *3 pieces*, on a *Patchwork* walk with the same seed, and
   compare the junctions in the strip; then try a *Length* of 1 s with **Regularity** at 100 % for
   a walk that cuts almost on a pulse.

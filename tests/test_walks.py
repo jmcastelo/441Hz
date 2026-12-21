@@ -645,6 +645,34 @@ def test_walk_timeline(project):
     assert WT.walk_series("walk:parts", ps, context, emb).values.max() == -1     # a walk has no parts
 
 
+def test_seam(project):
+    """A junction's seam: each block's step over its median step within songs, the nine averaged, as a
+    mid-rank percentile among songs' own steps; 50 on average over those steps, 0 for no change, near
+    100 for the farthest jump; the same whatever a block's scale; NaN without a beat or a reference."""
+    from hz441.blocks import BLOCKS, Blocks, seam_reference
+
+    emb = project.load_embedding("all")
+    blocks = project.walk_blocks(emb)
+    assert set(blocks.step) == set(BLOCKS) and all(v > 0 for v in blocks.step.values())
+    audible = ~np.asarray(emb.silent, bool)
+    song = np.repeat(np.arange(len(emb.track_ids)), np.diff(emb.offsets))
+    t = np.flatnonzero((song[:-1] == song[1:]) & audible[:-1] & audible[1:])
+    assert len(blocks.seam_steps) == len(t) and np.all(np.diff(blocks.seam_steps) >= 0)
+    seams = np.array([blocks.seam(int(a), int(a) + 1) for a in t])
+    assert abs(seams.mean() - 50) < 1e-6 and seams.min() >= 0 and seams.max() <= 100   # mid-ranks of themselves
+    a = int(t[0])
+    assert blocks.seam(a, a) == 0.0                                       # no change: smaller than any step
+    far = max(np.flatnonzero(audible), key=lambda c: sum(
+        np.linalg.norm(blocks.parts[b][c] - blocks.parts[b][a]) / blocks.step[b] for b in BLOCKS))
+    assert blocks.seam(a, int(far)) > 95                                  # (100 when written)
+    # A block's scale changes nothing: its coordinates 4 times as large, the same seams.
+    parts = {**blocks.parts, "timbre": blocks.parts["timbre"] * 4}
+    step, steps = seam_reference(parts, emb.offsets, audible)
+    scaled = Blocks(parts, blocks.scale, blocks.space, step, steps)
+    assert np.allclose([scaled.seam(int(x), int(x) + 3) for x in t[:20]], [blocks.seam(int(x), int(x) + 3) for x in t[:20]])
+    assert np.isnan(blocks.seam(-1, a)) and np.isnan(Blocks(blocks.parts, blocks.scale).seam(a, a + 1))
+
+
 def test_walk_blocks(project, monkeypatch):
     """Jumps judged on blocks: each block read for the space's beats, on its own scale; the blocks a
     space chooses; Present; the search on the weighted blocks joined (running sums in 32 bits,

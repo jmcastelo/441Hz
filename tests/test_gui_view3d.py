@@ -343,6 +343,7 @@ def test_new_walk_button_and_passage_markers_switch(project, monkeypatch):
     walks.set_options(dataclasses.replace(walks.options(), weights=()))
     walks.preset.setCurrentIndex(walks.preset.findData("Drift"))
     assert walks.strip.horizontalHeaderItem(COLUMNS.index("Junction")).toolTip().startswith("How well")
+    assert walks.strip.horizontalHeaderItem(COLUMNS.index("Seam")).toolTip().startswith("How smooth")
     # Song walks: the Form group; a form turns the palette on; planned whole, parts in the strip;
     # a part re-rolled; the recipe saved and loaded back as a song walk.
     from hz441.gui.walks_panel import PART_COL
@@ -382,6 +383,9 @@ def test_new_walk_button_and_passage_markers_switch(project, monkeypatch):
     assert isinstance(song, SongWalk) and song.order[:2] == ["A", "B"] and walks._limit() == 0
     assert not walks.strip.isColumnHidden(PART_COL) and walks.strip.rowCount() == len(song.plan.pieces)
     assert walks.strip.item(0, PART_COL).text() == "A1"
+    seam = COLUMNS.index("Seam")                       # the first piece starts; the next ones have a seam
+    assert walks.strip.item(0, seam).text() == "start"
+    assert all(walks.strip.item(r, seam).text().endswith("%") for r in range(1, walks.strip.rowCount()))
     assert walks.status.text().startswith("Song walk in") and "fading out" in walks.status.text()
     b_row = next(k for k, p in enumerate(song.plan.pieces) if p.part == "B1")
     walks.reroll_part("B")

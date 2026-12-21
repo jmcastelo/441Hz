@@ -21,6 +21,13 @@ a floor of spectrum and harmony so the joins stay musical), *Harmonic Lock* (har
 sharing one weight, register), *Timbral Drift* (spectrum and timbre, some dynamics) and *Dynamic
 Pulse* (dynamics, percussion, modulation). Weights are relative: only their ratios matter.
 
+A junction's **seam** (`Blocks.seam`, New ideas §17.10) is a fixed ruler beside the score, the same
+whatever the weights: the step from the last beat played to the first beat landed, each block's
+distance over its median **step** within songs (the distance between consecutive audible beats of a
+song), the nine averaged at equal weight, as a mid-rank percentile among the same quantity over
+every pair of consecutive audible beats within the selection's songs (`seam_reference`). 50 is a
+change as ordinary as a song's from one beat to the next; 0 smaller than any; 100 larger than any.
+
 Reading and reducing takes about 2 s for 90 000 beats on one core (6–7 s for 300 000); the
 blocks of a selection are kept by the project (`Project.walk_blocks`). No Qt here.
 """
@@ -62,6 +69,19 @@ class Blocks:
     parts: dict[str, np.ndarray]          # block -> (N, ≤ DIMENSIONS) float32
     scale: dict[str, float]               # block -> median distance between two audible beats
     space: tuple[str, ...] = field(default=BLOCKS)
+    step: dict[str, float] = field(default_factory=dict)            # block -> median step within songs
+    seam_steps: np.ndarray = field(default_factory=lambda: np.zeros(0))   # songs' own steps, sorted
+
+    def seam(self, a: int, c: int) -> float:
+        """The seam of a junction from beat `a` (the last played) to beat `c` (the first landed): a
+        percentile, 0–100, among songs' own steps between consecutive beats (NaN without a reference
+        or a beat)."""
+        if not len(self.seam_steps) or a < 0 or c < 0:
+            return float("nan")
+        v = float(_steps(self.parts, self.step, np.array([a]), np.array([c]))[0])
+        lo = np.searchsorted(self.seam_steps, v, side="left")
+        hi = np.searchsorted(self.seam_steps, v, side="right")
+        return float(100.0 * (lo + 0.5 * (hi - lo)) / len(self.seam_steps))
 
 
 def block_of(measure: str) -> str:
@@ -123,7 +143,34 @@ def read_blocks(load: Callable[[int], object], emb) -> Blocks:
     for b in BLOCKS:
         parts[b] = reduce(np.vstack(per_block[b]), audible)
         scale[b] = median_distance(parts[b], audible)
-    return Blocks(parts, scale)
+    step, steps = seam_reference(parts, np.asarray(emb.offsets), audible)
+    return Blocks(parts, scale, step=step, seam_steps=steps)
+
+
+def _steps(parts: Mapping[str, np.ndarray], step: Mapping[str, float], a: np.ndarray, c: np.ndarray) -> np.ndarray:
+    """From rows `a` to rows `c`: each block's distance over its step, the blocks averaged."""
+    total = np.zeros(len(a))
+    for b, s in step.items():
+        x = parts[b]
+        total += np.linalg.norm(x[c].astype(np.float64) - x[a], axis=1) / s
+    return total / max(1, len(step))
+
+
+def seam_reference(parts: Mapping[str, np.ndarray], offsets: np.ndarray, audible: np.ndarray
+                   ) -> tuple[dict[str, float], np.ndarray]:
+    """Each block's median step between consecutive audible beats within songs (1 if it is 0), and
+    every such pair's step on the blocks averaged (`_steps`), sorted: the seam's reference."""
+    n = len(audible)
+    t = np.arange(n - 1)
+    same = np.ones(n - 1, bool)
+    same[np.asarray(offsets[1:-1], int) - 1] = False             # the last beat of a song: no next beat
+    t = t[same & audible[:-1] & audible[1:]]
+    if not len(t):
+        return {}, np.zeros(0)
+    step = {}
+    for b, x in parts.items():
+        step[b] = float(np.median(np.linalg.norm(x[t + 1].astype(np.float64) - x[t], axis=1))) or 1.0
+    return step, np.sort(_steps(parts, step, t, t + 1))
 
 
 def reduce(x: np.ndarray, audible: np.ndarray, dims: int = DIMENSIONS) -> np.ndarray:

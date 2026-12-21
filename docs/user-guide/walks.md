@@ -192,7 +192,12 @@ as the walk grows. See [How it works](../how-it-works/walks.md#walks-read-as-son
 **The strip** lists the pieces: where each starts in the walk, its song, where in the song, its
 beats (↔ when stretched) and its **junction** (how well it joins the piece before, on the blocks the
 walk is judged by: 0 as the song itself goes on, 1 as far apart as two beats taken at random; a
-typical candidate scores about 0.6). The playing piece is in bold; **Now** names it. Double-click a piece to hear its song
+typical candidate scores about 0.6) and its **seam** (how smooth the jump is on a fixed ruler, the
+same whatever the walk is judged by: the share of the songs' own steps from one beat to the next
+that are smaller than the jump. 50 % is as ordinary as a song's next beat, 99 % as rough as two
+beats taken at random). The junction is comparable between walks judged by the same score; the
+seam between any two walks ([How it works](../how-it-works/walks.md#the-seam)). The playing piece is in
+bold; **Now** names it, with both. Double-click a piece to hear its song
 from there in the player. Select pieces and right-click:
 
 - **Re-roll from here**: another jump into this piece (never one tried there already), and the

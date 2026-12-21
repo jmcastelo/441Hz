@@ -161,6 +161,66 @@ songs), which finds the same 60 windows as double precision at half the memory: 
 window length for *Present* on the development library. A Walker keeps the searches of its last two
 weightings (`KEEP_JUDGES`), each built in 0.1–0.3 s.
 
+### The seam
+
+A junction's score answers "how well does this jump keep what the walk was asked to keep?", so it is
+measured on the blocks the walk is judged by, and the same number does not mean the same join under
+different weights. Over 80 walks per setting on the development library (2026-12-21, [New idea
+§17.10.4](../new-ideas/walk-redesign.md#17104-a-check-after-m34-does-a-junction-score-mean-the-same-in-every-setting)),
+*Present*'s median junction of 0.50 joined about as smoothly as a song moves from one beat to the
+next, while *Harmonic Lock*'s lower 0.32 joined more roughly on the blocks it ignores than 85 % of
+songs' own steps. To compare jumps across settings, each junction also gets a **seam**: how smooth
+it is on a ruler that no setting changes (`Blocks.seam`).
+
+The ruler is the songs themselves. For each block $`b`$, $`m_b`$ is the median distance between
+consecutive audible beats of the same song (a song's typical step, in that block's coordinates). A
+jump from beat $`a`$ (the last beat played) to beat $`c`$ (the first of the next piece) moves
+
+```math
+D(a, c) = \frac{1}{9} \sum_{b=1}^{9} \frac{\lVert \mathbf{x}^{(b)}_c - \mathbf{x}^{(b)}_a \rVert}{m_b},
+```
+
+the nine blocks at equal weight, each in units of its own typical step, so that no block counts more
+for having more dimensions or a wider spread. The same $`D`$ is computed for every pair of
+consecutive audible beats within a song, $`D(t, t + 1)`$: the $`N`$ steps the songs take themselves.
+The seam is the jump's mid-rank percentile among them,
+
+```math
+\mathrm{seam}(a, c) = \frac{100}{N} \Bigl( \#\{t:\ D(t, t+1) < D(a, c)\} + \tfrac{1}{2}\, \#\{t:\ D(t, t+1) = D(a, c)\} \Bigr) ,
+```
+
+so it says what share of the songs' own steps are smaller than the jump. Its values read:
+
+| Seam | Meaning | On the development library |
+|---|---|---|
+| 0 | no change at all (a beat to itself) | |
+| 10 | smoother than nearly any step a song takes | $`D`$ = 0.67 |
+| 50 | as ordinary as a song's next beat | $`D`$ = 1.11 (the median step) |
+| 71 | a song skipping one beat (beat $`t`$ to $`t + 2`$, median) | |
+| 78 | a song skipping three beats ($`t`$ to $`t + 4`$, median) | |
+| 90 | rougher than 9 steps in 10 | $`D`$ = 1.67 |
+| 99 | a jolt: two beats taken at random (median, 99.1) | $`D`$ = 2.26 |
+| 100 | larger than every step any song takes | |
+
+The reference is the songs' steps, not random jumps, so the scale is fine where good jumps lie
+(below about 90) and crowds at the top: half of all random jumps score above 99. Under 50 a jump is
+smoother than a song's own typical step; the walks of §17.10.4 judged on all the blocks had median
+seams of 44–60, those judged on a few blocks 76–85.
+
+The seam only describes; it never chooses a jump. Its limits follow from its definition: it
+measures the single step across the cut (one beat to the next, not the phrases either side, which
+the score compares); it works on beat averages, so a clash within a beat is not seen; the nine-block
+mean can hide one block that breaks (a key change under steady drums); the dynamics block reads
+loudness as it is, so a jump between a quiet song and a loud one is rough however well it is
+mixed; and the ruler is the library's: the same jump reads differently in a library of string
+quartets and in one of dance music. A percentile like this one told good walks from bad ones but
+stopped agreeing with the ear once seams were song-like ([§17.10.3](../new-ideas/walk-redesign.md#17103-what-was-measured-and-its-limit)),
+so it serves as a common scale and a floor, not as a target.
+
+The steps $`m_b`$ and the sorted reference are computed with the blocks (`seam_reference`; 0.3 s
+and 2.4 MB for the 295 981 steps of the development library's 302 212 beats); a seam is then one
+distance and a binary search, about 44 µs.
+
 ## Pieces
 
 Where to cut is as important as where to go: a cut in the middle of a phrase, into a good candidate,

@@ -98,7 +98,7 @@ JOURNEYS = {"off": "None", "waypoints": "Through the waypoints"}
 FORMS = {"free": "Free walk", **{name: name for name in NAMED_FORMS}, "structure": "From the start's song",
          "custom": "Custom…"}
 DEFAULT_CUSTOM = "A32 B32 x x C24 x x x"
-COLUMNS = ["At", "Part", "Song", "From", "Beats", "Junction"]
+COLUMNS = ["At", "Part", "Song", "From", "Beats", "Junction", "Seam"]
 PART_COL, SONG_COL = 1, 2
 UNSAVED = ("weights",)          # options saved apart (the weights: as text, with the score's name)
 SCORE_TIPS = {
@@ -112,6 +112,10 @@ SCORE_TIPS = {
 }
 JUNCTION_TIP = ("How well the jump into the piece joins: in units of a typical distance between two beats on "
                 "the blocks jumps are judged by (0: as the song itself goes on; 1: as far as two beats at random)")
+SEAM_TIP = ("How smooth the jump is on a fixed ruler, whatever the blocks judge it: the change from the last beat "
+            "played to the first beat landed, on all nine blocks alike, as a percentile of the changes between "
+            "consecutive beats within songs (50: as ordinary as a song's next beat; 0: smaller than any; "
+            "100: larger than any)")
 OLD_JOURNEYS = {"focus": ("off", "focus"), "both": ("waypoints", "focus")}   # earlier settings: (journey, end)
 PRESET_TIPS = {
     "Collage": "Pieces of half a second (about a beat): a collage of many songs",
@@ -241,6 +245,11 @@ class _Planner(QObject):
         self._walker: Walker | None = None
         self._key = None
         self.gen = 0
+
+    @property
+    def walker(self) -> Walker | None:
+        """The last walker built (song walks keep none of their own)."""
+        return self._walker
 
     def _walker_for(self, emb, tracks, pool, gen: int, options: WalkOptions, goals=(), ending=None) -> Walker:
         key = (id(emb), None if pool is None else frozenset(pool))
@@ -577,7 +586,8 @@ class WalksPanel(QWidget):
 
         self.now = QLabel()
         self.now.setTextFormat(Qt.TextFormat.RichText)
-        self.now.setToolTip("The piece playing now; its junction: " + JUNCTION_TIP[0].lower() + JUNCTION_TIP[1:])
+        self.now.setToolTip("The piece playing now; its junction: " + JUNCTION_TIP[0].lower() + JUNCTION_TIP[1:]
+                            + "; its seam: " + SEAM_TIP[0].lower() + SEAM_TIP[1:])
         self.strip = QTableWidget(0, len(COLUMNS))
         self.strip.setHorizontalHeaderLabels(COLUMNS)
         self.strip.setColumnHidden(PART_COL, True)     # (song walks)
@@ -589,6 +599,7 @@ class WalksPanel(QWidget):
         self.strip.customContextMenuRequested.connect(self._strip_menu)
         header = self.strip.horizontalHeader()
         self.strip.horizontalHeaderItem(COLUMNS.index("Junction")).setToolTip(JUNCTION_TIP)
+        self.strip.horizontalHeaderItem(COLUMNS.index("Seam")).setToolTip(SEAM_TIP)
         header.setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
         header.setSectionResizeMode(SONG_COL, QHeaderView.ResizeMode.Interactive)
         header.setStretchLastSection(False)     # spare room stays after the last column, not inside Song
@@ -1230,21 +1241,34 @@ class WalksPanel(QWidget):
 
     def _key_text(self, p) -> str:
         """The key a piece starts in, when the walk's key track is known (a walk holding its key)."""
-        walker = getattr(self.walk, "walker", None)
+        walker = getattr(self.walk, "walker", None) or self.planner.walker
         keys = getattr(walker, "_keys", None)
         if keys is None or not 0 <= p.row < len(keys[0]):
             return ""
         places, clarity, _ = keys
         return f"Key: {place_name(int(places[p.row]))}" if clarity[p.row] >= CLEAR else "Key: no clear key"
 
+    def _seam(self, i: int, plan) -> float:
+        """The seam into piece i of `plan` (`Blocks.seam`): from the last beat of the piece before to
+        its first; NaN for the first piece, or without the walk's blocks."""
+        blocks = getattr(getattr(self.walk, "walker", None) or self.planner.walker, "blocks", None)
+        if blocks is None or i <= 0 or i >= len(plan.pieces):
+            return float("nan")
+        prev, p = plan.pieces[i - 1], plan.pieces[i]
+        if prev.row < 0 or p.row < 0:
+            return float("nan")
+        return blocks.seam(prev.row + max(1, prev.beats) - 1, p.row)
+
     def _add_rows(self, pieces) -> None:
         for p in pieces:
             r = self.strip.rowCount()
             self.strip.insertRow(r)
             junction = "start" if r == 0 else "—" if math.isnan(p.distance) else f"{p.distance:.2f}"
+            seam = self._seam(r, self.walk.plan) if r > 0 else float("nan")
+            seam = "start" if r == 0 else "—" if math.isnan(seam) else f"{seam:.0f} %"
             beats = f"{p.beats}" + (" ↔" if p.source_length else "")
             part = getattr(p, "part", "")
-            texts = [_clock(p.at), part, self.state.label(p.track_id), _clock(p.start), beats, junction]
+            texts = [_clock(p.at), part, self.state.label(p.track_id), _clock(p.start), beats, junction, seam]
             key = self._key_text(p)
             for c, text in enumerate(texts):
                 item = QTableWidgetItem(text)
@@ -1386,6 +1410,8 @@ class WalksPanel(QWidget):
         name = html.escape(self.state.label(piece.track_id))
         color = self.state.color(piece.track_id).name()
         junction = "" if i <= 0 or math.isnan(piece.distance) else f" · junction {piece.distance:.2f}"
+        seam = self._seam(i, plan)
+        junction += "" if math.isnan(seam) else f" · seam {seam:.0f} %"
         self.now.setVisible(True)
         self.now.setText(f'Now: <b style="color:{color}">{name}</b> from {_clock(piece.start)}'
                          f'<span style="color:gray"> · piece {i + 1} of {len(plan.pieces)}{junction}</span>')

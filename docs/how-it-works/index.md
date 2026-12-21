@@ -177,6 +177,7 @@ A few conventions are shared by all the pages.
     - [Blocks](walks.md#blocks)
     - [Scores](walks.md#scores)
     - [Candidates](walks.md#candidates)
+    - [The seam](walks.md#the-seam)
   - [Pieces](walks.md#pieces)
     - [Variety](walks.md#variety)
     - [Planning ahead](walks.md#planning-ahead)

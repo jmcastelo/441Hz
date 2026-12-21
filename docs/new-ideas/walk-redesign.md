@@ -2,7 +2,7 @@
 
 # 17. Redesigning walks: what changes
 
-> **Status: built** (Ideas 1–6 and the quiet pieces, as [M34](../gui-plan/m34.md), 2026-12-21).
+> **Status: built** (Ideas 1–6 and the quiet pieces, as [M34](../gui-plan/m34.md), 2026-12-21; Idea 8 as the seam beside each junction, [17.10.4](#17104-a-check-after-m34-does-a-junction-score-mean-the-same-in-every-setting), the same day).
 > Gathered from the spikes of [§16](walk-tuning.md) (16.7–16.9) as proposals, written first in
 > Spanish, translated, and checked against the code (Appendix A.2). M34's step 0 measured what could
 > change the design first: Idea 6's blocks, judged against the space, differ as a measure but join no
@@ -636,7 +636,7 @@ percentile of the seam. An alternative earns its place only if it lowers the 90t
 
 ## 17.10 Idea 8: An Absolute Referee in Percentiles
 
-*Evidence: measured.*
+*Evidence: measured. Built as a seam beside each junction (17.10.4).*
 
 ### 17.10.1 Definition
 
@@ -724,6 +724,11 @@ ruler: the junction's step on the nine blocks at equal weight, as a percentile o
 (50: as ordinary as a song's next beat). It costs one lookup per junction (the sorted steps of the
 space's songs, about 300 000 numbers, computed with the blocks). The score then says how well a jump
 fits what the walk was asked to keep, and the seam how smooth it is overall.
+
+**Built** (2026-12-21) as seam B above (`Blocks.seam`, with mid-rank ties), in the strip's *Seam*
+column and the *Now* line; it describes and never chooses. On the development library the reference
+holds 295 981 steps (0.3 s, 2.4 MB), a lookup takes 44 µs, two random beats have a median seam of
+99.1 and a song skipping one beat one of 71. See [How it works](../how-it-works/walks.md#the-seam).
 
 ## 17.11 Idea 9: A Transition's Length by How Percussive the Music Is
 
