@@ -4,7 +4,7 @@ A **form** is a row of slots: a letter is a part, `x` "the earlier part that joi
 first time is the walk going on for the part's length (in beats, with the walk's pieces); after, the
 part replays exactly what was played the first time, except the cut before it (among the last
 `CUTS` beats of what comes before) and its landing (among its first `HEAD` beats, or `LAND_BEFORE`
-before). In `x` slots a part may come twice running, never three times; when every return is poor
+before); either leaves at least `KEEP_BEATS` of the part it cuts, or half of it. In `x` slots a part may come twice running, never three times; when every return is poor
 (worse than `POOR` times the walk's own jumps, median) and a part of the form is still to come, it
 comes instead, and its own later slot becomes `x`.
 
@@ -418,11 +418,17 @@ class _Planner:
 
     # --- returns
 
+    def _keep(self, label: str) -> int:
+        """Beats of a part a return leaves of it, at either end: `KEEP_BEATS`, or half the part."""
+        body = self.bodies.get(label[:1]) or self.bodies.get(label)
+        return min(KEEP_BEATS, sum(p.beats for p in body) // 2) if body else KEEP_BEATS
+
     def _landing(self, label: str) -> np.ndarray:
         cp = self.walker.corpus
         first = self.bodies[label][0]
         r0 = first.row
-        land = np.arange(r0 - LAND_BEFORE, r0 + min(HEAD, first.beats))
+        lose = sum(p.beats for p in self.bodies[label]) - self._keep(label)     # at most, landing late
+        land = np.arange(r0 - LAND_BEFORE, r0 + max(1, min(HEAD, first.beats, lose + 1)))
         land = land[(land >= cp.start[r0]) & (land < cp.end[r0])]
         return land[cp.audible[land]]
 
@@ -436,7 +442,8 @@ class _Planner:
             if p.part != self.pieces[-1].part:
                 break
             last += p.beats
-        n = max(1, min(CUTS, last - min(KEEP_BEATS, last // 2) + 1))   # cut within it, some of it kept
+        keep = min(self._keep(self.pieces[-1].part), last)
+        n = max(1, min(CUTS, last - keep + 1))         # cut within it, some of it kept
         cuts = [(done[-1 - j], done[:len(done) - j][-HISTORY:]) for j in range(n)]
         lost_cut = np.arange(len(cuts))
         best = None

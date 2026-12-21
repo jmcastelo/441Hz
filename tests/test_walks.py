@@ -44,22 +44,22 @@ def test_walk(project):
     assert b.track_id == ids["low_copy"] and abs(b.start - (a.start + a.length)) < 0.05 and b.distance < 1e-3
     assert all(x.track_id != y.track_id for x, y in zip(pieces, pieces[1:]))     # other songs only
 
-    # Pieces by length: between half and one and a half times it, shorter only where the song (or its
+    # Pieces by length: between half and twice it, shorter only where the song (or its
     # sound, or its run before a beat played) ends; their median near it.
     def within(pieces, length):
-        return np.mean([0.5 * length - 1e-6 <= p.length <= 1.5 * length + 1e-6 for p in pieces])
+        return np.mean([0.5 * length - 1e-6 <= p.length <= 2.0 * length + 1e-6 for p in pieces])
 
     o = WalkOptions(piece=1.0, look_back=1, no_repeat=2)
     pieces = check(walker.walk(low.start, o, seconds=20.0), o)
-    assert within(pieces, 1.0) >= 0.8 and max(p.length for p in pieces) <= 1.5 + 1e-6
+    assert within(pieces, 1.0) >= 0.8 and max(p.length for p in pieces) <= 2.0 + 1e-6
     # No repeats: a song is not jumped to within the last two pieces.
     songs = [p.track_id for p in pieces]
     assert all(songs[i] not in songs[max(1, i - 2):i] for i in range(1, len(songs)))
 
     o = WalkOptions(piece=2.0, no_repeat=2)
     pieces = check(walker.walk(low.start, o, seconds=20.0), o)
-    assert within(pieces, 2.0) >= 0.6 and max(p.length for p in pieces) <= 3.0 + 1e-6   # (few songs: runs
-    assert 1.0 <= np.median([p.length for p in pieces]) <= 3.0                          # meet played beats)
+    assert within(pieces, 2.0) >= 0.6 and max(p.length for p in pieces) <= 4.0 + 1e-6   # (few songs: runs
+    assert 1.0 <= np.median([p.length for p in pieces]) <= 4.0                          # meet played beats)
     # Regularity keeps the lengths nearer the length: their spread (of log2 lengths) narrows.
     def spread(regularity):
         ls = [p.length for seed in range(4) for p in walker.walk(
@@ -223,13 +223,13 @@ def test_walk_steering(project, monkeypatch):
         for (q, hist), c, v in zip(cuts, bc, bs):
             cc, sc = walker.jumps_into(q, hist, goal, opts, played)
             assert c == cc[np.argmin(sc)] and abs(v - sc.min()) < 1e-5     # (float32 coordinates)
-    # The journey keeps the walk's pieces (here 1 s: at most 1.5 s) until it arrives; the piece before
-    # the jump into the goal may wait for it, up to `INTO_WINDOWS` windows' span (0.5 + 3 × 1 s).
+    # The journey keeps the walk's pieces (here 1 s: at most 2 s) until it arrives; the piece before
+    # the jump into the goal may wait for it, up to `INTO_WINDOWS` windows' span (0.5 + 3 × 1.5 s).
     f = dataclasses.replace(o, piece=1.0)
     wf = walker.start(low.start + 2, f, goals=[song_rows(emb, ids["high"])])
     wf.more(600.0)
     ps = wf.plan.pieces
-    assert wf.reached == 1 and all(p.length <= 1.5 + 1e-6 for p in ps[:-2]) and ps[-2].length <= 3.5 + 1e-6
+    assert wf.reached == 1 and all(p.length <= 2.0 + 1e-6 for p in ps[:-2]) and ps[-2].length <= 5.0 + 1e-6
     # Through a waypoint, then a song: within a few beats of the waypoint, then there.
     mixed = emb.rows(ids["mixed"])
     way = (mixed.start + mixed.stop) // 2
@@ -317,7 +317,7 @@ def test_walk_holds_its_key(project):
         i += n
     clear = np.ones(emb.n_segments, np.float32)
     walker._keys = (art, clear, holds(art, clear, emb.offsets, emb.silent))
-    o = WalkOptions(piece=2.5, variety=1, no_repeat=1)
+    o = WalkOptions(piece=2.5, variety=1, no_repeat=1, plan_ahead=0)      # (the key, not planning, at issue)
 
     def walks(options):
         out = []
@@ -477,6 +477,9 @@ def test_song_walk(project, monkeypatch):
     for a, _b in zip(tags, tags[1:]):                   # the part before a return keeps some of itself
         kept = sum(p.beats for p in ps if p.part == a)
         assert kept >= min(S.KEEP_BEATS, S.parse_form(form).length(a[0]) // 2)
+    for t in tags:                                     # a return lands early enough to keep as much
+        kept = sum(p.beats for p in ps if p.part == t)
+        assert kept >= min(S.KEEP_BEATS, sum(p.beats for p in sw.bodies[t[0]]) // 2)
     beats = sum(p.beats for p in ps)
     assert ps[-1].fade[1] == 1.0 and all(p.fade == (0.0, 0.0) for p in ps if p.at + p.length < sw.length - 8 * 1.0)
     faded = [p for p in ps if p.fade != (0.0, 0.0)]
@@ -713,7 +716,7 @@ def test_walk_blocks(project, monkeypatch):
 
     # A block's scale changes nothing: its coordinates and its scale 4 times as large, the same walk.
     low = emb.rows(ids["low"])
-    o = WalkOptions(piece=1.5, variety=3, seed=2, no_repeat=1)
+    o = WalkOptions(piece=1.5, variety=3, seed=2, no_repeat=1, plan_ahead=0)   # (the score at issue)
     base = [(p.row, p.beats) for p in walker.walk(low.start, o, 30.0).pieces]
     scaled = Blocks({**blocks.parts, "timbre": blocks.parts["timbre"] * 4},
                     {**blocks.scale, "timbre": blocks.scale["timbre"] * 4}, blocks.space)
@@ -757,3 +760,40 @@ def test_walk_blocks(project, monkeypatch):
     off, on = landed(0.0), landed(1.0)
     walker.loud = loud
     assert on < off and on <= 1
+
+
+def test_walk_plan_ahead(project):
+    """Planning ahead: on the same starts, routes of two or three pieces join no worse on average than
+    the best next jump alone; the walk's own state is untouched by the copies it plans on; the same
+    seed walks the same way, planned at once or in stretches."""
+    from hz441.walk import Walker, WalkOptions
+
+    emb = project.load_embedding("all")
+    walker = Walker(emb, project.tracks(), project.walk_blocks(emb))
+    audible = np.flatnonzero(~emb.silent)
+    starts = audible[np.linspace(0, len(audible) - 40, 6).astype(int)]
+    o = WalkOptions(piece=1.5, variety=1, no_repeat=1)
+
+    def mean_junction(plan_ahead):
+        js = []
+        for r in starts:
+            ps = walker.walk(int(r), dataclasses.replace(o, plan_ahead=plan_ahead), 30.0).pieces
+            js += [p.distance for p in ps[1:] if np.isfinite(p.distance)]
+        return np.mean(js)
+    greedy, two, three = mean_junction(0), mean_junction(2), mean_junction(3)
+    assert two <= greedy and three < greedy             # (0.325, 0.318, 0.287 when written)
+
+    # The copies leave the walk as it was: one step played, the beats played are its pieces' only.
+    w = walker.start(int(starts[0]), dataclasses.replace(o, plan_ahead=3, variety=3, seed=4))
+    w.more(20.0)
+    rows = [r for p in w.plan.pieces for r in range(p.row, p.row + p.beats)]
+    assert len(rows) == len(set(rows)) and w.played.sum() == len(rows)
+    assert abs(w.time - sum(p.length for p in w.plan.pieces)) < 1e-6
+    # The same seed, the same walk; planned at once or in stretches.
+    once = walker.walk(int(starts[0]), dataclasses.replace(o, plan_ahead=3, variety=3, seed=4), 20.0).pieces
+    assert [(p.row, p.beats) for p in once] == [(p.row, p.beats) for p in w.plan.pieces][:len(once)]
+    s = walker.start(int(starts[0]), dataclasses.replace(o, plan_ahead=3, variety=3, seed=4))
+    for _ in range(4):
+        s.more(5.0)
+    n = min(len(once), len(s.plan.pieces))
+    assert n > 3 and [(p.row, p.beats) for p in s.plan.pieces[:n]] == [(p.row, p.beats) for p in once[:n]]

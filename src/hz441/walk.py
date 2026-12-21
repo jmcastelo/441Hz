@@ -20,13 +20,25 @@ share of the weight over its scale), on the whole context around the cut (the lo
 the next beats of the song being left, as one window), then scored exactly.
 
 **Pieces** have one length, `piece` (seconds of walk, as played: stretched when the tempo is). Every
-beat at which a piece from the next beat would end between `PIECE_WINDOW` times it (half to one and
-a half) is a cut, each cut's jumps are found and steered, and the (cut, jump) pair of least cost is
+beat at which a piece from the next beat would end between `PIECE_WINDOW` times it (half to twice) is
+a cut, each cut's jumps are found and steered, and the (cut, jump) pair of least cost is
 taken (with variety): the walk cuts where it joins best. With `regularity` ($`\beta`$, 0–1), a length
 away from `piece` costs $`\beta`$ times the cut's typical candidate score times
-$`(\log_2(\ell / L))^2`$ (1 at half or twice the length), so pieces keep nearer it. A piece ends sooner
+$`(\log_2(\ell / L))^2`$ (1 at half or twice the length), so pieces keep nearer it; without it, the
+median piece is about 1.15 times `piece` (the window is wide so that planning ahead finds good cuts:
+M34, step 3). A piece ends sooner
 at its song's end, before silence, before a beat already played, or before its key breaks (holding
 the key); if even its first beat is longer than the window, it is one beat.
+
+**Planning ahead** (`plan_ahead`, $`H`$; 0 for off): instead of taking the best (cut, jump) pair of
+the next piece alone, the walk looks $`H`$ pieces ahead. The `PLAN_BRANCH` best pairs are each
+played out on a copy of the walk's state (beats played, recent songs, the pieces' places for
+momentum, the states counted for the palette), and from each the `PLAN_BRANCH` best pairs of the
+piece after, and so on, the `PLAN_ROUTES` routes of least cost kept at each piece; a route costs the
+mean of its pieces' costs. The first move of the best routes is then picked with variety (at the
+temperature relative to the piece's typical score), and the walk plays it and plans again from
+there (a receding horizon). Two pieces ahead lower the median junction by 6–9 percentile points at
+about five times the planning time (M34, step 0).
 
 **Tempo**: beats at their own lengths (*free*), or every piece *stretched* (pitch kept) so its
 beats last the walk's beat (set, or the starting song's), the ratio folded by factors of 2 into
@@ -89,6 +101,7 @@ No Qt here.
 
 from __future__ import annotations
 
+import copy
 import dataclasses
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
@@ -101,7 +114,9 @@ from .blocks import Blocks, Weights, as_weights, present
 from .matching import DECAY, Corpus, junction, pick
 from .shadow import Piece, ShadowPlan, _meta
 
-PIECE_WINDOW = (0.5, 1.5)     # pieces last from this times `piece` to this times it
+PIECE_WINDOW = (0.5, 2.0)     # pieces last from this times `piece` to this times it
+PLAN_ROUTES = 4               # planning ahead: routes kept at each piece
+PLAN_BRANCH = 4               # planning ahead: (cut, jump) pairs tried from each route at each piece
 TEMPOS = ("free", "stretch")
 GAIN_LIMITS = (-12.0, 12.0)   # dB, a piece's loudness correction towards the start's
 CANDIDATES = 60               # candidates scored per cut
@@ -133,8 +148,9 @@ OLD_BEAT = 0.47               # s: a typical beat, for a version 1 recipe's piec
 
 @dataclass(frozen=True)
 class WalkOptions:
-    piece: float = 4.0           # s: the pieces' length (from half of it to one and a half times it)
+    piece: float = 4.0           # s: the pieces' length (from half of it to twice it)
     regularity: float = 0.0      # 0–1: lengths away from `piece` cost (pieces keep nearer it)
+    plan_ahead: int = 2          # pieces looked ahead before each jump (0 or 1: the best jump of the next alone)
     look_back: int = 4           # beats just played compared with the candidate's preceding beats
     look_ahead: int = 2          # beats that would have come next compared with the candidate's
     variety: int = 3             # pick among the best this many (1 = always the best)
@@ -717,12 +733,31 @@ class Walk:
     def _free_step(self) -> WalkPiece:
         """The next piece and its jump: of every cut within the piece's window and every jump found
         from it, the pair of least cost (steered, plus the length's cost with `regularity`), picked
-        among the best `variety` at a temperature relative to the best's cut's typical score."""
+        among the best `variety` at a temperature relative to the best's cut's typical score; or,
+        planning ahead, the first move of the best routes."""
+        o = self.options
+        s = self.next_row
+        found = self._next_pairs()
+        if isinstance(found, int):                    # nowhere to go: the piece to its run's end
+            piece = self._piece(s, found)
+            self.next_row = -1
+            return piece
+        E, Q, C, S, M = found
+        if o.plan_ahead >= 2:
+            i = self._plan(found)
+        else:
+            i = pick(E, o.variety, self.rng, TEMPERATURE * float(M[int(np.argmin(E))]))
+        piece = self._piece(s, int(Q[i]))
+        self._jump(int(C[i]), float(S[i]))
+        return piece
+
+    def _next_pairs(self) -> tuple[np.ndarray, ...] | int:
+        """Every (cut, jump) pair of the piece from `next_row` (`_pairs`; recent songs allowed again
+        if there are none), or the last cut if there is nowhere to go."""
         w, cp, o = self.walker, self.walker.corpus, self.options
         s = self.next_row
-        last = self._run_end(s)
         song = int(cp.song[s])
-        cuts, ell = self._cuts(s, last)
+        cuts, ell = self._cuts(s, self._run_end(s))
         base = self.history[-HISTORY:]
         hist = [(int(q), base + list(range(s, int(q) + 1))) for q in cuts]
         pairs = self._pairs(s, cuts, ell, w.jumps(hist, o, self._song_ok(song), self.played))
@@ -731,16 +766,46 @@ class Walk:
             if o.other_songs:
                 relaxed[song] = False
             pairs = self._pairs(s, cuts, ell, w.jumps(hist, o, relaxed, self.played))
-        if pairs is None:
-            piece = self._piece(s, int(cuts[-1]))
-            self.next_row = -1
-            return piece
+        return int(cuts[-1]) if pairs is None else pairs
+
+    def _plan(self, pairs: tuple[np.ndarray, ...]) -> int:
+        """Planning ahead: the index (into `pairs`) of the first move chosen. Each of the
+        `PLAN_BRANCH` best pairs is played on a copy of the walk, then the `PLAN_BRANCH` best pairs
+        of each copy's next piece, up to `plan_ahead` pieces, the `PLAN_ROUTES` cheapest routes (the
+        mean of their pieces' costs) kept at each; among the cheapest routes, one is picked with
+        variety, its first move taken."""
         E, Q, C, S, M = pairs
-        best = int(np.argmin(E))
-        i = pick(E, o.variety, self.rng, TEMPERATURE * float(M[best]))
-        piece = self._piece(s, int(Q[i]))
-        self._jump(int(C[i]), float(S[i]))
-        return piece
+        routes = []                                   # (costs, the walk after them, first move)
+        for i in np.argsort(E, kind="stable")[:PLAN_BRANCH]:
+            routes.append(([float(E[i])], self._ahead(int(Q[i]), int(C[i]), float(S[i])), int(i)))
+        for _ in range(1, self.options.plan_ahead):
+            routes = sorted(routes, key=lambda r: np.mean(r[0]))[:PLAN_ROUTES]
+            grown = []
+            for costs, walk, first in routes:
+                nxt = walk._next_pairs()
+                if isinstance(nxt, int):              # a dead end: as bad as its worst piece twice
+                    grown.append((costs + [2 * max(costs)], walk, first))
+                    continue
+                e, q, c, sc, _m = nxt
+                for j in np.argsort(e, kind="stable")[:PLAN_BRANCH]:
+                    grown.append((costs + [float(e[j])], walk._ahead(int(q[j]), int(c[j]), float(sc[j])), first))
+            routes = grown
+        cost = np.array([np.mean(r[0]) for r in routes])
+        best = int(np.argmin(cost))
+        k = pick(cost, self.options.variety, self.rng, TEMPERATURE * float(M[routes[best][2]]))
+        return routes[k][2]
+
+    def _ahead(self, q: int, c: int, score: float) -> Walk:
+        """A copy of the walk with the piece to q played and the jump to c made (planning ahead)."""
+        k = copy.copy(self)
+        k.played = self.played.copy()
+        k.history = list(self.history)
+        k.recent = list(self.recent)
+        k.positions = list(self.positions)
+        k.state_counts = self.state_counts.copy()
+        k._piece(self.next_row, q)
+        k._jump(c, score)
+        return k
 
     def _pairs(self, s: int, cuts: np.ndarray, ell: np.ndarray, found) -> tuple[np.ndarray, ...] | None:
         """(cost, cut, landing, score, the cut's typical score) of every (cut, jump) pair; never back
@@ -1112,7 +1177,7 @@ def recipe_options(data: dict) -> WalkOptions:
     raw = dict(data.get("options") or {})
     given = {k: v for k, v in raw.items() if k in names}
     if _version(data) < 2:
-        given.update(piece=old_piece(raw, data.get("pieces") or []), quiet=0.0, weights=())
+        given.update(piece=old_piece(raw, data.get("pieces") or []), quiet=0.0, weights=(), plan_ahead=0)
     if "weights" in given:
         given["weights"] = as_weights((str(b), float(w)) for b, w in given["weights"])
     return WalkOptions(**given)

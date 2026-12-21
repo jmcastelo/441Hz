@@ -2,7 +2,8 @@
 
 The planning is in `walk.py` (no Qt); the walk is played by the shadow's stream (`ShadowStream`,
 its clock the master: there is no song to follow) through its own audio output. A walk is planned
-in one background thread, a stretch ahead of where it plays (`PLAN_AHEAD`, `PLAN_CHUNK`): endless
+in one background thread, a stretch ahead of where it plays (`PLAN_AHEAD`, `PLAN_CHUNK`; a new walk
+`FIRST_CHUNK` first, so that it starts soon): endless
 walks go on for as long as they play; walks of a set length stop at its end.
 
 While a walk plays, its sounding piece is the program's current song and position (as the Audition
@@ -68,6 +69,7 @@ LATENCY = BUFFER_FRAMES / SR
 PREFETCH = 4           # pieces (the current one and the next) analysed ahead for the Meters
 PLAN_AHEAD = 20.0      # s: plan more when less than this is planned ahead of the walk
 PLAN_CHUNK = 30.0      # s planned at a time
+FIRST_CHUNK = 10.0     # s planned before a new walk starts (planning ahead takes longer: it starts as soon)
 PREFETCH_MS = 250
 JOURNEY_MAX = 1800.0   # s: a journey is planned at once, up to this long
 CUSTOM = "Custom"
@@ -446,7 +448,7 @@ class WalksPanel(QWidget):
                                   "change over the part). Example: A32 B24 x x C16@>90 x")
 
         self.piece = QDoubleSpinBox(minimum=0.25, maximum=60.0, singleStep=0.25, decimals=2, suffix=" s")
-        self.piece.setToolTip("How long pieces last: each ends between half and one and a half times this, "
+        self.piece.setToolTip("How long pieces last: each ends between half and twice this (about 15 % above it, typically), "
                               "at the beat where its jump joins best (sooner at a song's end, before silence "
                               "or before its key changes)")
         self.regularity = QSpinBox(minimum=0, maximum=100, singleStep=10, suffix=" %", specialValueText="off")
@@ -1051,7 +1053,8 @@ class WalksPanel(QWidget):
         if m is not None and (m.goals or (m.ending is not None and m.ending.after <= planned)):
             return JOURNEY_MAX                   # a journey is planned whole: it shows its route
         limit = self._limit()
-        return PLAN_CHUNK if not limit else max(0.0, min(PLAN_CHUNK, limit - planned))
+        chunk = PLAN_CHUNK if planned > 0 else FIRST_CHUNK
+        return chunk if not limit else max(0.0, min(chunk, limit - planned))
 
     def _on_planned(self, gen: int, walk, pieces, error: str) -> None:
         if gen != self.planner.gen or self._closed:
