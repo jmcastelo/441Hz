@@ -15,6 +15,12 @@ raised to keep the share of the weight it has in the space of every measure (2.5
 each of the other eight: the weights that rank jumps most like the walks before blocks, which
 added the percussive measures to a space's coordinates at a quarter of their variance).
 
+Starting points for other walks (`SCORES`, New ideas §17.8.4; `score_weights`): *The space's
+blocks* (each at 1), *Full Spectrum* (all nine at 1), *Rhythm Lock* (percussion, a little dynamics,
+a floor of spectrum and harmony so the joins stay musical), *Harmonic Lock* (harmony, pitch and bass
+sharing one weight, register), *Timbral Drift* (spectrum and timbre, some dynamics) and *Dynamic
+Pulse* (dynamics, percussion, modulation). Weights are relative: only their ratios matter.
+
 Reading and reducing takes about 2 s for 90 000 beats on one core (6–7 s for 300 000); the
 blocks of a selection are kept by the project (`Project.walk_blocks`). No Qt here.
 """
@@ -36,6 +42,17 @@ PERCUSSION = 2.5          # Present: the percussion block's weight when the eigh
 PERCUSSION_SHARE = PERCUSSION / (PERCUSSION + len(BLOCKS) - 1)   # its share of the weight, in any space
 
 Weights = tuple[tuple[str, float], ...]
+
+LABELS = {"spectrum": "Spectrum", "harmony": "Harmony", "pitch": "Pitch", "bass": "Bass", "timbre": "Timbre",
+          "dynamics": "Dynamics", "register": "Register", "percussion": "Percussion", "modulation": "Modulation"}
+PRESENT, SPACE = "Present", "The space's blocks"
+SCORES: dict[str, dict[str, float]] = {
+    "Full Spectrum": {b: 1.0 for b in BLOCKS},
+    "Rhythm Lock": {"spectrum": 0.1, "harmony": 0.1, "dynamics": 0.3, "percussion": 1.0},
+    "Harmonic Lock": {"harmony": 0.5, "pitch": 0.3, "bass": 0.2, "register": 0.1},
+    "Timbral Drift": {"spectrum": 0.5, "timbre": 0.5, "dynamics": 0.2},
+    "Dynamic Pulse": {"dynamics": 0.6, "percussion": 0.3, "modulation": 0.3},
+}
 
 
 @dataclass
@@ -66,6 +83,15 @@ def present(space: Iterable[str]) -> Weights:
         return (("percussion", 1.0),)
     perc = PERCUSSION_SHARE * len(others) / (1 - PERCUSSION_SHARE)
     return as_weights({**{b: 1.0 for b in others}, "percussion": round(perc, 4)})
+
+
+def score_weights(name: str, space: Iterable[str]) -> Weights:
+    """A named score's weights for a space (`PRESENT`, `SPACE` or one of `SCORES`)."""
+    if name == PRESENT:
+        return present(space)
+    if name == SPACE:
+        return as_weights({b: 1.0 for b in space})
+    return as_weights(SCORES[name])
 
 
 def as_weights(weights: Mapping[str, float] | Iterable) -> Weights:

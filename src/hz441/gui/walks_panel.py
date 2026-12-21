@@ -55,6 +55,7 @@ from ..audition import MAX_DECKS, SR, DeckSpec, typical_moment
 from ..shadow import ShadowStream, render_alone, write_wav
 from ..song import (INTRO, NAMED_FORMS, OUTRO, SongWalk, form_from_structure, parse_form, part_label, reroll,
                     rows_of, song_from_recipe, song_walk, to_song_recipe)
+from ..blocks import BLOCKS, LABELS, PERCUSSION, PRESENT, SCORES, SPACE, as_weights, score_weights
 from ..walk import (ENDING_LEAD, PRESETS, Ending, Walker, WalkOptions, from_recipe, old_piece, recipe_notes,
                     recipe_options, remove, rows_near,
                     song_end_rows, song_rows, song_states, to_recipe)
@@ -82,8 +83,10 @@ GROUP_TIPS = {                       # the option groups beside the strip
     "Walk": "Where it starts, how long it lasts, the waypoints it passes and how it ends",
     "Form": "A song walk: parts that come back, as songs have (or a free walk)",
     "Pieces": "How the walk is cut and joined (what presets set)",
+    "Judge jumps by": "What a jump must keep: the blocks of measures it is judged on, and how much each "
+                      "counts (only their ratios matter)",
     "Sound": "Tempo, beat and crossfade",
-    "Steering": "Momentum, key, palette and anchor: what weighs each jump",
+    "Steering": "Momentum, key, quiet landings, palette and anchor: what weighs each jump",
 }
 LENGTHS = [(0, "Endless"), (60, "1 min"), (120, "2 min"), (300, "5 min"), (600, "10 min"), (1800, "30 min")]
 STARTS = {"now": "The playing moment", "focus": "The focused song", "beginning": "The focused song's beginning",
@@ -97,7 +100,18 @@ FORMS = {"free": "Free walk", **{name: name for name in NAMED_FORMS}, "structure
 DEFAULT_CUSTOM = "A32 B32 x x C24 x x x"
 COLUMNS = ["At", "Part", "Song", "From", "Beats", "Junction"]
 PART_COL, SONG_COL = 1, 2
-UNSAVED = ("weights",)          # options the panel does not set (the weights: Present for the space)
+UNSAVED = ("weights",)          # options saved apart (the weights: as text, with the score's name)
+SCORE_TIPS = {
+    PRESENT: "The space's blocks, percussion raised: jumps judged much as before blocks (the default)",
+    SPACE: "The blocks of the space's measures, each counting the same",
+    "Full Spectrum": "All nine blocks, each counting the same",
+    "Rhythm Lock": "Keep the rhythm: percussion first, some dynamics, a little spectrum and harmony",
+    "Harmonic Lock": "Keep the harmony: harmony, pitch and bass sharing one weight, and the register",
+    "Timbral Drift": "Keep the sound's colour: spectrum and timbre, some dynamics",
+    "Dynamic Pulse": "Keep the energy: dynamics, percussion and modulation",
+}
+JUNCTION_TIP = ("How well the jump into the piece joins: in units of a typical distance between two beats on "
+                "the blocks jumps are judged by (0: as the song itself goes on; 1: as far as two beats at random)")
 OLD_JOURNEYS = {"focus": ("off", "focus"), "both": ("waypoints", "focus")}   # earlier settings: (journey, end)
 PRESET_TIPS = {
     "Collage": "Pieces of half a second (about a beat): a collage of many songs",
@@ -185,9 +199,33 @@ def _group(title: str, rows, handles: dict, nested=()) -> QGroupBox:
 
 def _preset_of(o: WalkOptions) -> str:
     """The preset these options are (the options presets leave alone aside), or Custom."""
+    d = WalkOptions()
     o = dataclasses.replace(o, seed=0, other_songs=False, tempo="free", beat=0.0, momentum=0.0, anchor=0.0,
-                            palette=0.0, palette_size=0)
+                            palette=0.0, palette_size=0, quiet=d.quiet, plan_ahead=d.plan_ahead, weights=d.weights)
     return next((n for n, p in PRESETS.items() if p == o), CUSTOM)
+
+
+def _parse_weights(text) -> tuple:
+    """Weights saved as text ("harmony:1,timbre:0.5"); none (Present) if empty or unreadable."""
+    try:
+        pairs = [item.split(":") for item in str(text or "").split(",") if item]
+        return as_weights({k: float(v) for k, v in pairs})
+    except (TypeError, ValueError):
+        return ()
+
+
+def _old_groove(share, space) -> tuple:
+    """A groove share saved before M34, as weights: Present (for the default 25 %), else the space's
+    Present with the percussion block's weight scaled by the share (none at 0)."""
+    try:
+        share = float(share)
+    except (TypeError, ValueError):
+        return ()
+    if abs(share - 0.25) < 1e-6:
+        return ()
+    w = dict(score_weights(PRESENT, space))
+    w["percussion"] = w.get("percussion", PERCUSSION) * share / 0.25
+    return as_weights(w)
 
 
 class _Planner(QObject):
@@ -454,6 +492,25 @@ class WalksPanel(QWidget):
         self.regularity = QSpinBox(minimum=0, maximum=100, singleStep=10, suffix=" %", specialValueText="off")
         self.regularity.setToolTip("How much pieces keep to the length: lengths away from it cost (at 100 %, "
                                    "half or twice the length costs as much as a typical jump)")
+        self.plan_ahead = QComboBox()
+        for n, label in ((0, "off"), (2, "2 pieces"), (3, "3 pieces")):
+            self.plan_ahead.addItem(label, n)
+        self.plan_ahead.setToolTip("Before each jump, try the best few on copies of the walk this many pieces "
+                                   "on, and take the first move of the best route: smoother joins, about five "
+                                   "times the planning (2 pieces), more for 3")
+        self.judge = QComboBox()
+        for name in (PRESENT, SPACE, *SCORES):
+            self.judge.addItem(name, name)
+            self.judge.setItemData(self.judge.count() - 1, SCORE_TIPS.get(name, ""), Qt.ItemDataRole.ToolTipRole)
+        self.judge.addItem(CUSTOM, CUSTOM)
+        self.judge.setToolTip("Which blocks of measures a jump is judged on: a starting point (Present: as "
+                              "before); changing a weight makes it Custom")
+        self.weight_boxes: dict[str, QSpinBox] = {}
+        for b in BLOCKS:
+            box = QSpinBox(minimum=0, maximum=1000, singleStep=10, suffix=" %", specialValueText="off")
+            box.setToolTip(f"How much {LABELS[b].lower()} counts in judging a jump (relative to the others; "
+                           "off: not at all, nor searched)")
+            self.weight_boxes[b] = box
         self.look_back = QSpinBox(minimum=0, maximum=16, suffix=" beats")
         self.look_back.setToolTip("Smoothness: the beats just played are compared with what precedes each "
                                   "candidate in its own song")
@@ -486,6 +543,9 @@ class WalksPanel(QWidget):
                                  "space, so it travels rather than circles")
         self.key = QSpinBox(minimum=0, maximum=100, singleStep=25, suffix=" %", specialValueText="off")
         self.key.setToolTip(KEY_TIP)
+        self.quiet = QSpinBox(minimum=0, maximum=100, singleStep=25, suffix=" %", specialValueText="off")
+        self.quiet.setToolTip("Avoid landing where the music is far quieter than at the start (more than the "
+                              "12 dB the walk's gain can make up); off: quiet passages come as they are")
         self.palette_box = QSpinBox(minimum=0, maximum=100, singleStep=10, suffix=" %", specialValueText="off")
         self.palette_box.setToolTip("Keep the walk to a song's few sounds: once it has played the palette's size "
                                     "in sound states, jumps into states it has not played cost more, so it sounds "
@@ -517,7 +577,7 @@ class WalksPanel(QWidget):
 
         self.now = QLabel()
         self.now.setTextFormat(Qt.TextFormat.RichText)
-        self.now.setToolTip("The piece playing now")
+        self.now.setToolTip("The piece playing now; its junction: " + JUNCTION_TIP[0].lower() + JUNCTION_TIP[1:])
         self.strip = QTableWidget(0, len(COLUMNS))
         self.strip.setHorizontalHeaderLabels(COLUMNS)
         self.strip.setColumnHidden(PART_COL, True)     # (song walks)
@@ -528,6 +588,7 @@ class WalksPanel(QWidget):
         self.strip.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.strip.customContextMenuRequested.connect(self._strip_menu)
         header = self.strip.horizontalHeader()
+        self.strip.horizontalHeaderItem(COLUMNS.index("Junction")).setToolTip(JUNCTION_TIP)
         header.setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
         header.setSectionResizeMode(SONG_COL, QHeaderView.ResizeMode.Interactive)
         header.setStretchLastSection(False)     # spare room stays after the last column, not inside Song
@@ -554,7 +615,7 @@ class WalksPanel(QWidget):
         cuts = _group("Cuts", [("Length:", self.piece), ("Regularity:", self.regularity)], rows)
         jumps = _group("Jumps", [("Look back:", self.look_back), ("Look ahead:", self.look_ahead),
                                  ("Variety:", self.variety), ("Seed:", self.seed_row),
-                                 ("No repeats:", self.no_repeat)], rows)
+                                 ("No repeats:", self.no_repeat), ("Plan ahead:", self.plan_ahead)], rows)
         palette = _group("Palette", [("Strength:", self.palette_box), ("Size:", self.palette_size)], rows)
         anchor = _group("Anchor", [("Strength:", self.anchor), ("To:", self.anchor_to),
                                    ("State:", self.anchor_state)], rows)
@@ -565,8 +626,11 @@ class WalksPanel(QWidget):
                                     ("End:", self.end), ("Song:", self.end_song)], rows),
             "Form": _group("Form", [("Form:", self.form), ("Parts:", self.form_text)], rows),
             "Pieces": _group("Pieces", [("Preset:", self.preset)], rows, nested=[cuts, jumps]),
+            "Judge jumps by": _group("Judge jumps by", [("Score:", self.judge)] + [
+                (f"{LABELS[b]}:", box) for b, box in self.weight_boxes.items()], rows),
             "Sound": _group("Sound", [("Tempo:", self.tempo), ("Beat:", self.bpm), ("Crossfade:", crossfade)], rows),
-            "Steering": _group("Steering", [("Momentum:", self.momentum), ("Key:", self.key)], rows,
+            "Steering": _group("Steering", [("Momentum:", self.momentum), ("Key:", self.key),
+                                            ("Quiet landings:", self.quiet)], rows,
                                nested=[palette, anchor]),
         }
         for name, tip in GROUP_TIPS.items():
@@ -616,7 +680,11 @@ class WalksPanel(QWidget):
         self.preset.currentIndexChanged.connect(self._on_preset)
         self.splitter.splitterMoved.connect(self._on_layout_changed)
         self.tempo.currentIndexChanged.connect(self._on_option)
-        for w in (self.piece, self.regularity, self.look_back, self.look_ahead,
+        self.plan_ahead.currentIndexChanged.connect(self._on_option)
+        self.judge.currentIndexChanged.connect(self._on_judge)
+        for box in self.weight_boxes.values():
+            box.valueChanged.connect(self._on_weight)
+        for w in (self.piece, self.regularity, self.look_back, self.look_ahead, self.quiet,
                   self.variety, self.seed, self.no_repeat, self.bpm, self.crossfade, self.momentum, self.key, self.anchor,
                   self.palette_box, self.palette_size):
             w.valueChanged.connect(self._on_option)
@@ -655,7 +723,62 @@ class WalksPanel(QWidget):
             crossfade_beats=self.crossfade.value() if beats else 0.0,
             tempo=self.tempo.currentData(), beat=60.0 / self.bpm.value() if self.bpm.value() else 0.0,
             momentum=self.momentum.value() / 100.0, anchor=self.anchor.value() / 100.0, key=self.key.value() / 100.0,
-            palette=self.palette_box.value() / 100.0, palette_size=self.palette_size.value())
+            palette=self.palette_box.value() / 100.0, palette_size=self.palette_size.value(),
+            quiet=self.quiet.value() / 100.0, plan_ahead=self.plan_ahead.currentData(), weights=self._weights())
+
+    def _weights(self):
+        """The weights as chosen: none for Present (it follows the walk's space), else the boxes'."""
+        if self.judge.currentData() == PRESENT:
+            return ()
+        return as_weights({b: box.value() / 100.0 for b, box in self.weight_boxes.items()})
+
+    def _space_blocks(self) -> tuple[str, ...]:
+        emb = self.chooser.embedding()
+        return self.state.project.walk_space(emb, self.state.sel) if emb is not None else BLOCKS
+
+    def _show_weights(self, weights) -> None:
+        """Weights into the boxes (blocks not named: off), without signals."""
+        w = dict(weights)
+        for b, box in self.weight_boxes.items():
+            box.blockSignals(True)
+            box.setValue(int(round(100 * w.get(b, 0.0))))
+            box.blockSignals(False)
+
+    def _score_of_boxes(self) -> str:
+        """The named score the boxes show, or Custom."""
+        shown = {b: box.value() for b, box in self.weight_boxes.items()}
+        space = self._space_blocks()
+        for name in (PRESENT, SPACE, *SCORES):
+            w = dict(score_weights(name, space))
+            if all(shown[b] == int(round(100 * w.get(b, 0.0))) for b in BLOCKS):
+                return name
+        return CUSTOM
+
+    def _set_score(self, weights) -> None:
+        """The score's list and boxes for options' weights (none: Present for the walk's space)."""
+        self.judge.blockSignals(True)
+        if not weights:
+            self.judge.setCurrentIndex(self.judge.findData(PRESENT))
+            self._show_weights(score_weights(PRESENT, self._space_blocks()))
+        else:
+            self._show_weights(weights)
+            self.judge.setCurrentIndex(self.judge.findData(self._score_of_boxes()))
+        self.judge.blockSignals(False)
+
+    def _on_judge(self) -> None:
+        name = self.judge.currentData()
+        if self._loading or name == CUSTOM:
+            return
+        self._show_weights(score_weights(name, self._space_blocks()))
+        self._on_option()
+
+    def _on_weight(self) -> None:
+        if self._loading:
+            return
+        self.judge.blockSignals(True)
+        self.judge.setCurrentIndex(self.judge.findData(self._score_of_boxes()))
+        self.judge.blockSignals(False)
+        self._on_option()
 
     def set_options(self, o: WalkOptions) -> None:
         self._loading = True
@@ -675,6 +798,9 @@ class WalksPanel(QWidget):
             self.key.setValue(int(round(o.key * 100)))
             self.palette_box.setValue(int(round(o.palette * 100)))
             self.palette_size.setValue(o.palette_size)
+            self.quiet.setValue(int(round(o.quiet * 100)))
+            self.plan_ahead.setCurrentIndex(max(0, self.plan_ahead.findData(o.plan_ahead if o.plan_ahead >= 2 else 0)))
+            self._set_score(o.weights)
             beats = o.crossfade_beats > 0
             self.crossfade_unit.setCurrentIndex(1 if beats else 0)
             self._crossfade_range(beats)
@@ -711,7 +837,8 @@ class WalksPanel(QWidget):
         self.set_options(dataclasses.replace(PRESETS[name], seed=keep.seed, other_songs=keep.other_songs,
                                              tempo=keep.tempo, beat=keep.beat, momentum=keep.momentum,
                                              anchor=keep.anchor, palette=keep.palette,
-                                             palette_size=keep.palette_size))
+                                             palette_size=keep.palette_size, quiet=keep.quiet,
+                                             plan_ahead=keep.plan_ahead, weights=keep.weights))
         self._on_option()
 
     def _matching_preset(self) -> str:
@@ -808,8 +935,11 @@ class WalksPanel(QWidget):
         self._update_enabled()
 
     def _on_space(self) -> None:
-        """Another space or pool: list its sound states for the start."""
+        """Another space or pool: list its sound states for the start; a named score's weights for the
+        space's blocks."""
         emb = self.chooser.embedding()
+        if self.judge.currentData() not in (CUSTOM, None):
+            self._show_weights(score_weights(self.judge.currentData(), self._space_blocks()))
         current = self.state_box.currentData()
         if current is None:
             current = QSettings().value("walks/start_state", None)
@@ -1658,6 +1788,12 @@ class WalksPanel(QWidget):
                 values[f.name] = (v in (True, "true")) if isinstance(f.default, bool) else type(f.default)(v)
             except (TypeError, ValueError):
                 pass
+        values["weights"] = _parse_weights(s.value("weights"))
+        judge = s.value("judge")
+        if judge in SCORES or judge == SPACE:                           # a named score: for the space shown
+            values["weights"] = score_weights(judge, self._space_blocks())
+        if s.value("weights") is None and s.value("groove") is not None:  # a groove share, before M34: once
+            values["weights"] = _old_groove(s.value("groove"), self._space_blocks())
         if "piece" not in values and s.value("pieces") is not None:     # pieces in beats, before M34: once
             old = {k: s.value(k) for k in ("pieces", "every", "min_piece", "max_piece")}
             values["piece"] = old_piece(old, [])
@@ -1687,6 +1823,8 @@ class WalksPanel(QWidget):
         for f in dataclasses.fields(WalkOptions):
             if f.name not in UNSAVED:
                 s.setValue(f.name, getattr(o, f.name))
+        s.setValue("weights", ",".join(f"{b}:{w:g}" for b, w in o.weights))
+        s.setValue("judge", self.judge.currentData())
         s.setValue("preset", self.preset.currentData())
         s.setValue("start", self.start_from.currentData())
         s.setValue("length", self.length.currentData())

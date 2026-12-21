@@ -1,5 +1,6 @@
 """The 3D view: layouts and measures, outlines, rotation, lines, playhead, the cued song."""
 
+import dataclasses
 import json
 import os
 
@@ -303,6 +304,45 @@ def test_new_walk_button_and_passage_markers_switch(project, monkeypatch):
     for k in ("walks/pieces", "walks/every"):
         settings.remove(k)
     walks.preset.setCurrentIndex(walks.preset.findData("Drift"))
+    # Judge jumps by: Present stores no weights (it follows the space); a score sets the boxes, a changed
+    # weight makes it Custom; weights, planning and quiet landings are kept across presets and saved; a
+    # groove share saved before is carried over once.
+    from hz441.blocks import PERCUSSION, PRESENT, score_weights
+    from hz441.gui.walks_panel import COLUMNS
+    space = walks._space_blocks()
+    o = walks.options()
+    assert o.weights == () and o.plan_ahead == 2 and o.quiet == 1.0 and walks.judge.currentData() == PRESENT
+    assert {b: box.value() for b, box in walks.weight_boxes.items() if box.value()} == {
+        b: round(100 * w) for b, w in score_weights(PRESENT, space)}
+    walks.judge.setCurrentIndex(walks.judge.findData("Rhythm Lock"))
+    assert dict(walks.options().weights) == {"spectrum": 0.1, "harmony": 0.1, "dynamics": 0.3, "percussion": 1.0}
+    walks.weight_boxes["timbre"].setValue(50)
+    assert walks.judge.currentData() == "Custom" and dict(walks.options().weights)["timbre"] == 0.5
+    walks.weight_boxes["timbre"].setValue(0)
+    assert walks.judge.currentData() == "Rhythm Lock"
+    walks.plan_ahead.setCurrentIndex(walks.plan_ahead.findData(0))
+    walks.quiet.setValue(0)
+    walks.preset.setCurrentIndex(walks.preset.findData("Collage"))
+    o = walks.options()
+    assert o.plan_ahead == 0 and o.quiet == 0.0 and dict(o.weights)["percussion"] == 1.0
+    assert walks.preset.currentData() == "Collage"
+    walks.weight_boxes["timbre"].setValue(70)
+    walks._restore()
+    assert walks.judge.currentData() == "Custom" and dict(walks.options().weights)["timbre"] == 0.7
+    assert walks.options().plan_ahead == 0
+    walks.set_options(dataclasses.replace(walks.options(), weights=(), plan_ahead=2, quiet=1.0))
+    assert walks.judge.currentData() == PRESENT and walks.options().weights == ()
+    walks._save()
+    walks._restore()
+    assert walks.options().weights == ()
+    settings.remove("walks/weights")
+    settings.setValue("walks/groove", 0.5)
+    walks._restore()
+    assert dict(walks.options().weights)["percussion"] == PERCUSSION * 2 and walks.judge.currentData() == "Custom"
+    settings.remove("walks/groove")
+    walks.set_options(dataclasses.replace(walks.options(), weights=()))
+    walks.preset.setCurrentIndex(walks.preset.findData("Drift"))
+    assert walks.strip.horizontalHeaderItem(COLUMNS.index("Junction")).toolTip().startswith("How well")
     # Song walks: the Form group; a form turns the palette on; planned whole, parts in the strip;
     # a part re-rolled; the recipe saved and loaded back as a song walk.
     from hz441.gui.walks_panel import PART_COL

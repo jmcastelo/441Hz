@@ -525,11 +525,16 @@ class Project:
             groups = tuple(sorted({m.source for m in MEASURES.values()}))
             self._blocks = None
             self._blocks = (key, read_blocks(lambda t: self.store.load(t, groups), emb))
+        return dataclasses.replace(self._blocks[1], space=self.walk_space(emb, sel))
+
+    def walk_space(self, emb: Embedding, sel: int = ALL_MUSIC) -> tuple[str, ...]:
+        """The blocks a space chooses for walks (`blocks.space_blocks`): its measures', or a context
+        space's source's. Nothing is read but the source's description."""
         measures = emb.measures
         source = (emb.settings.get("context") or {}).get("source") if is_context(emb) else None
         if source:
             measures = space_measures(source, self.space_info(source, sel))
-        return dataclasses.replace(self._blocks[1], space=space_blocks(measures))
+        return space_blocks(measures)
 
     def load_model(self, name: str = "all", sel: int = ALL_MUSIC):
         """A space's fitted model; None for a context space, which has none (nothing places a new
