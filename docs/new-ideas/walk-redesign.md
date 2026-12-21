@@ -6,7 +6,8 @@
 > written first in Spanish, translated, and checked against the code (Appendix A.2). Ideas 1–6 and
 > the quiet pieces are planned as [M34](../gui-plan/m34.md), Idea 7 to be decided there by E2. In
 > M34 the metric by blocks (Idea 6) is a tool for the user to shape walks rather than a quality to
-> prove: today's score is one setting of its weights (*Present*), and the ear's verdicts come from
+> prove: jumps are judged on blocks only, a space choosing which, today's score near enough one
+> setting of the weights (*Present*), and the ear's verdicts come from
 > using the walks widely, not from blind pairs before building.
 
 This section sets out **only** what would change in 441Hz's walks: what is proposed, why, with what
