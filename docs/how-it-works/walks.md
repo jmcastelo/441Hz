@@ -15,13 +15,19 @@ A walk (`walk.py`) is a list of **pieces**, each a run of consecutive beats of o
 after another on the walk's own timeline; between two pieces the walk jumps. Pieces are the
 shadow's pieces ([the shadow voice](shadow-voice.md)), so the same code decodes, stretches,
 crossfades and mixes them, live or offline; the walk's own clock is the master (there is no song to
-follow). Candidates are found by the shadow's window search and scored with the same distances.
+follow). Jumps are judged on the [blocks of measures](#blocks) the user weights, and found by the
+shadow's window search on those blocks.
 
 **Continuation, not resemblance.** The obvious rule, jumping to the beat most similar to the
 *current* one, does not work: it circles inside a cluster of near-identical beats (A → B → A) and
 loses any sense of moving on. A walk instead jumps to a beat that resembles **what would have come
 next** in the song being left, and whose own past resembles **what has just been played**. A jump
 then sounds like a continuation from both sides.
+
+The walks described here are those of M34, *Walks redesigned*: [New ideas
+§17](../new-ideas/walk-redesign.md) gives the reasons and [the plan](../gui-plan/m34.md) the
+measurements. Measurements quoted from before it, in the sections on steering, journeys and endings,
+are in the older score's units, about 3.5 times today's.
 
 ## Judging a jump
 
@@ -44,91 +50,218 @@ all, $`a' = 0`$, at least one beat of look back is used). With the weights
 W_a = \sum_{k=0}^{a'-1} \lambda^k, \qquad W_b = \sum_{i=0}^{b'-1} \lambda^i ,
 ```
 
-the **jump score** is the weighted mean of the two sides (`Walker._score`):
+and $`\mathbf{x}^{(p)}_t`$ beat $`t`$'s coordinates in a block $`p`$ (below), the jump's score **on
+that block** is the weighted mean of the two sides (`walk._functional`):
 
 ```math
-S(c) = \frac{\displaystyle\sum_{k=0}^{a'-1} \lambda^k \,\bigl\lVert \mathbf{x}_{c+k} - \mathbf{x}_{q+1+k} \bigr\rVert \;+\; W_b\, J(c)}{W_a + W_b} .
+S^{(p)}_q(c) = \frac{\displaystyle\sum_{k=0}^{a'-1} \lambda^k \,\bigl\lVert \mathbf{x}^{(p)}_{c+k} - \mathbf{x}^{(p)}_{q+1+k} \bigr\rVert \;+\; W_b\, J^{(p)}(c)}{W_a + W_b} ,
 ```
 
-Lower is better: a score of 0 would be a seamless continuation. The two sides weigh in proportion to
-their lengths; with Drift's look back 4 and look ahead 2, $`W_b = 2.73`$ and $`W_a = 1.75`$, so the
-past counts for about 61 % of the score. The coordinates are the space's full coordinates with the
-percussive block appended ([the groove](#the-groove)). The score is the **junction** the strip
-shows. For scale, on the development library ("all" space, 16 dimensions) the best jump from a cut
-scores about 0.94 and a cut's typical candidate about 1.5.
+$`J^{(p)}`$ being the junction on the block's coordinates. Lower is better: 0 would be a seamless
+continuation. The two sides weigh in proportion to their lengths; with Drift's look back 4 and look
+ahead 2, $`W_b = 2.73`$ and $`W_a = 1.75`$, so the past counts for about 61 % of the score.
 
-**Candidates.** The geometry of the score suggests the search: the $`b'`$ beats before the cut and
-the $`a'`$ after it form one window of $`b' + a'`$ beats, starting at $`q - b' + 1`$, and a good
-candidate is one whose own surroundings (its $`b'`$ preceding beats and itself with its next
-$`a' - 1`$) form a similar window. The shadow's [window search](shadow-voice.md#window-search) is
-therefore run on that whole context, so one search covers both sides of the junction; the 60
-nearest windows per cut (`CANDIDATES`) give the candidates, which are then scored exactly by
-$`S(c)`$. A candidate must lie inside its song, be audible and not played already, and may not be
-$`q + 1`$ itself (carrying on is not a jump).
+### Blocks
+
+The measures of a beat fall into nine **blocks** (`blocks.py`), the groups a space is built from
+([block weights](spaces.md#block-weights)): *spectrum*, *harmony*, *pitch*, *bass*, *timbre*,
+*dynamics*, *register*, *percussion* and *modulation*. Each block's columns are standardised over
+the selection's audible beats and reduced by principal components to at most 12 dimensions
+(`DIMENSIONS`; *dynamics* has 8, *register* 2), 94 in all. A block's **scale** $`\nu_p`$ is the median
+distance between two random audible beats in it. With weights $`w_p \ge 0`$, the **jump score** is
+
+```math
+S_q(c) = \frac{1}{\sum_p w_p} \sum_{p} w_p\, \frac{S^{(p)}_q(c)}{\nu_p} .
+```
+
+Dividing by $`\nu_p`$ puts every block on one ruler; dividing by $`\sum_p w_p`$ keeps the score in
+units of a **typical distance between two beats**, whatever the weights: 1 is as far apart as two
+beats at random, and only the weights' ratios count. The steering, the variety's temperature, the
+journeys' cost of time and the map of joins therefore read every weighting alike. The score is the
+**junction** the strip shows; on the reference library a Drift cut's typical candidate scores about
+0.6.
+
+The blocks are read from the feature files when a walk first needs them (`read_blocks`; the 257
+columns of every beat) and kept in memory for every space of the same songs (`Project.walk_blocks`).
+On the reference library (88 513 beats) reading takes 1.1 s, reducing 0.8 s and the scales 0.2 s,
+33 MB in single precision; on the development library (302 212 beats) about 6–7 s. Nothing is stored
+and no space is refitted.
+
+**What the space decides.** The space no longer judges jumps: it says **which blocks** do, those its
+measures belong to (*all*: the nine; *harmony*: harmony; *pitch*: pitch, bass and register; a custom
+space: the blocks of its measures, whole). A [context space](sound-states.md#context-spaces) uses its source's
+blocks. The space still gives the walk everything that is not a jump's distance: its sound states
+(the palette, an anchor state), the map's regions, the key, and the coordinates momentum and the
+anchor measure in.
+
+**Why blocks.** Before M34, jumps were judged on the space's own coordinates with the
+percussive block appended, because a space explained only $`R^2 = 0.10`$ of the groove and jumps broke
+it (the groove changed across a jump by 1.57–1.87, against 1.41 from one 4 beats to the next within
+a song). Blocks make that one case of a general rule: a walk can be told what a jump must keep. On
+2 000 random cuts (reference library, *all*, Drift's look back and ahead), the nine blocks at equal
+weights rank a cut's candidates against the space's coordinates at a median Spearman's $`\rho`$ of
+0.89, the same best jump at 30 % of cuts: as different as walks with and without their percussive
+block (0.94). How the parts are added hardly matters (the blocks summed against in quadrature:
+$`\rho`$ 0.98); what is measured does. The space's 16 components keep 61 % of the variance,
+directions shared across blocks among it, while the blocks keep each block's own. They join no worse:
+the best jumps' seam (below) is 64.4 for the blocks and 64.3 for the space by a referee on the
+space, 70.9 against 74.9 by one on the blocks.
+
+### Scores
+
+The weights are chosen as a **score**, a starting point the user may change (`blocks.SCORES`;
+[New ideas §17.8.4](../new-ideas/walk-redesign.md#1784-presets)):
+
+| Score | Weights | Keeps |
+|---|---|---|
+| *Present* (default) | the space's blocks at 1, percussion 2.5 | the walks before M34, near enough |
+| *The space's blocks* | the space's blocks at 1 | every block of the space alike |
+| *Full Spectrum* | all nine at 1 | everything, whatever the space |
+| *Rhythm Lock* | percussion 1, dynamics 0.3, spectrum and harmony 0.1 | the beat and its drums |
+| *Harmonic Lock* | harmony 0.5, pitch 0.3, bass 0.2, register 0.1 | the chords and the line |
+| *Timbral Drift* | spectrum and timbre 0.5, dynamics 0.2 | the colour of the sound |
+| *Dynamic Pulse* | dynamics 0.6, percussion and modulation 0.3 | the energy and its pulse |
+
+**Present** raises the percussion block to the weight that ranks jumps most like the score before
+M34 (the space's coordinates with the percussive block at a variance share of 0.25): with
+percussion raised by 0, 0.5, 1, 1.5, 2 and 3, $`\rho`$ was 0.908, 0.920, 0.925, 0.926, 0.922 and 0.907.
+In a space without all nine blocks, percussion keeps the share $`2.5/10.5`$ of the weight it has
+among the nine (`present`): one block and percussion weigh 1 and 0.3125, percussion alone 1. A walk
+with *Present* stores no weights, so it follows whatever space it walks in. A block at weight 0 is
+neither read into the search nor scored.
+
+### Candidates
+
+The geometry of the score suggests the search: the $`b'`$ beats before the cut and the $`a'`$ after it
+form one window of $`b' + a'`$ beats, starting at $`q - b' + 1`$, and a good candidate is one whose own
+surroundings (its $`b'`$ preceding beats and itself with its next $`a' - 1`$) form a similar window.
+The shadow's [window search](shadow-voice.md#window-search) is therefore run on that whole context,
+on the weighted blocks **joined**: block $`p`$'s coordinates scaled by
+$`\sqrt{w_p / \sum_j w_j}\,/\,\nu_p`$, so that the search's squared distance is the weighted blocks
+in quadrature, a close stand-in for their sum. The 60 nearest windows per cut (`CANDIDATES`) give the
+candidates, which are then scored exactly by $`S_q(c)`$. A candidate must lie inside its song, be
+audible and not played already, and may not be $`q + 1`$ itself (carrying on is not a jump).
+
+Measured on 300 cuts against an exhaustive search over every landing (about 85 000), the joined search
+finds the best jump as often as the walks before M34 found theirs (97 %):
+
+| Score | Dimensions | Best jump found, 60 / 120 candidates | Search a cut |
+|---|---|---|---|
+| *Present* | 94 | 94.0 / 97.0 % | 7 ms |
+| *Full Spectrum* | 94 | 95.7 / 96.3 % | 7 ms |
+| *Rhythm Lock* | 44 | 97.0 / 99.3 % | 4 ms |
+| *Harmonic Lock* | 38 | 90.0 / 91.3 % | 4 ms |
+| *Timbral Drift* | 32 | 98.3 / 98.7 % | 4 ms |
+| *Dynamic Pulse* | 32 | 96.3 / 97.3 % | 4 ms |
+
+Where the best is missed, nothing is lost at the 90th percentile of the score. Searching each block apart
+and merging the results found the best jump at only 50–76 % of cuts. The search's running sums are
+kept in single precision and restarted at each song (`matching._running_sums`; windows never cross
+songs), which finds the same 60 windows as double precision at half the memory: about 115 MB per
+window length for *Present* on the development library. A Walker keeps the searches of its last two
+weightings (`KEEP_JUDGES`), each built in 0.1–0.3 s.
 
 ## Pieces
 
 Where to cut is as important as where to go: a cut in the middle of a phrase, into a good candidate,
-can still sound worse than a cut a few beats later into a merely decent one. Two kinds of pieces are
-offered:
-
-- **Fixed**: a cut every $`N`$ beats, whatever the junction.
-- **Adaptive**: every cut between *min* and *max* beats from the piece's start is judged, and the
-  walk cuts where the best jump is best.
-
-For the adaptive kind, a piece starting at beat $`s`$ may be cut after any $`q`$ in the window
-$`s + n_{\min} - 1 \le q \le s + n_{\max} - 1`$. Each cut gets its candidates and their scores
-$`S_q(c)`$ (with the steering costs added, see [Steering](#steering)), and the walk takes the pair
+can still sound worse than a cut a few beats later into a merely decent one. One option sets the
+pieces: their **length** $`L`$ (`piece`, in seconds of the walk as played, so stretched when the
+tempo is). A piece starting at beat $`s`$ may be cut after any beat $`q`$ at which it would last
+$`\ell_q`$ within the window (`PIECE_WINDOW`)
 
 ```math
-(q^*, c^*) = \arg\min_{q,\; c} S_q(c),
+\tfrac{1}{2} L \;\le\; \ell_q \;\le\; 2L .
 ```
 
-then picks the jump after $`q^*`$ with variety (below). In development, cutting at the best junction
-within the window sounded better than cutting at the first junction good enough.
-
-Either kind ends earlier at its song's end, before silence or a beat already played, and, when the
-walk [holds its key](#holding-the-key), before its key changes.
-
-### The threshold
-
-Even the best cut of a window may be a poor one. With a **threshold** (a share $`p`$, e.g. 0.3), the
-walk jumps only where it joins well: it remembers the best score of every window it has seen,
-$`\beta_1, \beta_2, \dots`$, and once it has seen 8 windows (`THRESHOLD_WARMUP`) a window passes
-only if its best score is within the best share $`p`$ of them,
+Each cut gets its candidates and their steered scores $`S'_q(c)`$ (see [Steering](#steering)), and
+the walk takes the (cut, jump) pair of least cost
 
 ```math
-\min_{q,\,c} S_q(c) \;\le\; \tau = \mathrm{quantile}_p\bigl(\beta_1, \beta_2, \dots\bigr).
+E_q(c) = S'_q(c) + \beta\, \tilde S_q \,\bigl(\log_2(\ell_q / L)\bigr)^2 ,
 ```
 
-A window that does not pass lets the piece carry on into the next window (each of
-$`n_{\max} - n_{\min} + 1`$ further cuts), for at most 8 windows (`CARRY_LIMIT`) and as long as its
-song lasts; if none passes, the walk cuts at the best cut of all the windows seen. The threshold
-**calibrates itself** on the walk because jumps judged after other jumps (the look back then spans
-several songs) score worse than jumps sampled from songs as they are: a threshold sampled once from
-the songs was too strict, and pieces carried on for 65–115 beats.
+with variety (below), $`\tilde S_q`$ being the cut's **typical candidate score** (the median of its
+candidates' scores) and $`\beta \in [0, 1]`$ the **regularity**. Without regularity (the default)
+every length in the window competes on its junction alone, the walk cutting where it joins best, and
+the median piece lands about 15 % above $`L`$ (Drift's pieces on the reference library: a median of 4.4 s for
+$`L`$ = 4 s). With $`\beta = 1`$, a piece of half or twice the length
+costs one typical score more, and pieces keep nearer $`L`$.
+
+A piece ends earlier at its song's end, before silence or a beat already played, and, when the walk
+[holds its key](#holding-the-key), before its key changes. If no beat falls in the window, the cut
+is the run's last beat when even that is shorter, or else the longest piece under the window's top,
+at least one beat.
+
+**Why one length.** Before M34, pieces were *fixed* (a cut every $`N`$ beats) or *adaptive*
+(the best cut between a minimum and a maximum of beats), with an optional **threshold** that carried a
+piece on until a cut joined among the best share of those seen. Five options interlocked, and a
+length in beats is not a length in time. In the spikes of [New ideas
+§16.7](../new-ideas/walk-tuning.md#167-spike), one length in seconds with every cut of the window
+competing joined as well or better (Drift-like seams 34.5 against 35.2, Patchwork-like 29.2 against
+41.2). Waiting for a better cut is what [planning ahead](#planning-ahead) does well, and the window
+is wide so that it can: walking greedily, a window up to $`\tfrac{3}{2}L`$ joins as well, but two
+pieces ahead it gains about half as much (Patchwork at 1.83 s, 100 walks: seam 56.4 → 53.4, against
+56.9 → 50.7 with the window up to $`2L`$).
 
 ### Variety
 
-Variety picks among the best $`k`$ jumps of the chosen cut exactly as in
-[the shadow voice](shadow-voice.md#variety), with probabilities proportional to
-$`\exp(-(S - S_{\text{best}})/0.1)`$ and a seeded random generator (3 by default; 1 always takes
-the best).
+Variety picks among the best $`k`$ pairs exactly as in [the shadow voice](shadow-voice.md#variety),
+with probabilities proportional to $`\exp(-(E - E_{\text{best}})/T)`$ and a seeded random generator
+(3 by default; 1 always takes the best). The temperature is relative, $`T = 0.047\, \tilde S_q`$
+(`TEMPERATURE`; the earlier absolute 0.1 over the earlier typical score, 2.11), so variety means the
+same in any weighting and with any look back.
+
+### Planning ahead
+
+Taking the best next pair alone is greedy: a good jump may land where every way on joins badly.
+**Planning ahead** (`plan_ahead`, $`H`$ pieces; 2 by default, 3, or off) looks further, as a beam
+over (cut, jump) pairs with a receding horizon (`Walk._plan`):
+
+1. the next piece's `PLAN_BRANCH` (4) best pairs are each played on a copy of the walk (`_ahead`:
+   the beats played, the history for the look back, the recent songs, the pieces' places for
+   momentum, the states counted for the palette);
+2. from each copy, the next piece's 4 best pairs are played in turn, and so on up to $`H`$ pieces,
+   keeping the `PLAN_ROUTES` (4) routes of least cost at each piece;
+3. a route costs the **mean** of its pieces' $`E`$ (one that cannot go on costs twice its worst
+   piece);
+4. the first move is picked among the cheapest routes with variety, at the temperature of its first
+   cut; the walk plays it and plans again from there.
+
+The mean beat the worst piece as a route's cost in every case measured, and a third piece adds little
+except to very short pieces. On the reference library's copy (100 walks of 90 s a preset, from the
+same random starts; the *seam* is the median over walks of a walk's median junction, as a percentile
+of the steps between consecutive beats within songs, measured on the space: 50 is a jump as smooth
+as the median step within a song, [New ideas §16.3](../new-ideas/walk-tuning.md#a-fixed-referee)):
+
+| Preset | Greedy: seam, p90 | Two ahead: seam, p90 | Sound states | Songs a minute | CPU per 90 s |
+|---|---|---|---|---|---|
+| Collage | 55.9, 88.7 | 50.1, 86.2 | 35.5 → 30 | 44.2 → 37.1 | 2.3 → 11.4 s |
+| Patchwork | 58.8, 89.2 | 54.8, 88.5 | 31 → 27 | 19.3 → 17.5 | 1.4 → 7.3 s |
+| Drift | 46.7, 80.2 | 44.7, 78.0 | 27 → 25 | 11.7 → 11.8 | 2.4 → 11.6 s |
+| Wander | 43.4, 74.9 | 37.9, 65.6 | 31 → 28 | 19.2 → 17.7 | 2.0 → 9.9 s |
+| DJ | 57.6, 84.5 | 51.3, 83.3 | 25 → 23 | 5.1 → 5.1 | 2.2 → 11.8 s |
+
+Two pieces ahead lower the median seam by 2–6 points and the 90th percentile by 1–9, for about five
+times the planning. The sound states fall by 2–5, far from the halving that would make walks narrow.
+In blind pairs during the spikes ([§16.7](../new-ideas/walk-tuning.md#part-4-listening)) the
+difference was hard to hear; it is on by default because it costs nothing audible and joins better,
+and can be turned off.
 
 ### Presets
 
-| Preset | Pieces | Look back / ahead | Crossfade | Key |
+| Preset | Length | Look back / ahead | Crossfade | Key |
 |---|---|---|---|---|
-| Collage | fixed, 1 beat | 0 / 1 | 8 ms | off |
-| Patchwork | fixed, 4 beats | 0 / 2 | 20 ms | off |
-| Drift | adaptive, 4–16 | 4 / 2 | 40 ms | off |
-| Wander | adaptive, 2–8 | 1 / 2 | 40 ms | off |
-| DJ | adaptive, 16–64 | 8 / 4 | 1 beat | held (100 %) |
+| Collage | 0.5 s | 0 / 1 | 8 ms | off |
+| Patchwork | 2 s | 0 / 2 | 20 ms | off |
+| Drift | 4 s | 4 / 2 | 40 ms | off |
+| Wander | 2 s | 1 / 2 | 40 ms | off |
+| DJ | 12 s | 8 / 4 | 1 beat | held (100 %) |
 
-The other options keep their defaults (variety 3, no repeats 6, free tempo, no threshold, groove
-share 25 %). Measured before the groove share existed, on 60 s from *Here Comes Your Man* and from *Slippery People* (DJ 90 s), they
-gave (DJ without the key): Collage 125 / 127 pieces from 90 / 89 songs; Patchwork 32 / 33; Drift 14 / 14 (median 9
-beats); Wander 28 / 26; DJ 4 / 6 (median 46 / 30 beats). Drift's median junction was 1.14 / 0.94.
+The lengths are the median pieces of the earlier presets, rounded. The other options keep their
+defaults: variety 3, no repeats 6, free tempo, no regularity, *Present*, two pieces ahead and quiet
+landings at 100 %. On the reference library's copy (as above, two ahead) their median pieces were
+0.56, 2.48, 4.39, 2.39 and 9.56 s; DJ's are shorter than its length because they end before the key
+breaks.
 
 ## Guard rails
 
@@ -175,9 +308,11 @@ about 6 ms of one processor core for a 2-second piece. A crossfade set in beats 
 A walk keeps its state: the beats played, the last 64 beats (its history, for the look back), the
 recent songs, its random generator, the sound states it has played, and where the next piece
 starts. It can therefore be planned on and on (`Walk.more`): live, it is planned in 30-second chunks
-in a background thread, more whenever less than 20 s is planned ahead of where it plays. A walk
-planned in chunks is the same walk as one planned at once. Planning a minute takes about 0.25 s of
-one processor core (see [Cost](storage-and-cost.md#cost)).
+in a background thread, more whenever less than 20 s is planned ahead of where it plays; a new walk's
+first chunk is 10 s (`FIRST_CHUNK`), so that it starts soon. A walk planned in chunks is the same walk
+as one planned at once. Planning two pieces ahead, a 30-second chunk takes 2.5–4 s of one core of the
+reference processor and the first chunk about 1.3 s; greedily, about a fifth of that (see
+[Cost](storage-and-cost.md#cost)).
 
 ## Keeping a walk
 
@@ -195,67 +330,31 @@ part and fade, below). Loading one finds each song by id, or by path when the id
 (the library may have been rescanned), and its beats again in the space; songs no longer there are
 left out and named.
 
-## The groove
-
-A space describes how a beat sounds, but few spaces describe its **groove**, the rhythm inside the
-beat. Measured on the development library, the "all" space explains only $`R^2 = 0.10`$ of the
-groove, and walk jumps broke it: the groove changed across a jump by 1.57 (Drift) to 1.87
-(Patchwork), against 1.41 from one 4 beats to the next within a song (and 2.26 between random
-places). Jumps (and the shadow's matches) are therefore judged on the space's coordinates with the
-**percussive block** appended (`matching.groove_coords`): the groove, the percussive timbre,
-loudness, share and activity of each beat (8 + 12 + 1 + 1 + 1 = 23 numbers, kept with the space;
-see [Features](analysis.md#features) for the percussive part, Fitzgerald 2010).
-
-The block's columns have different units, and the block should weigh a chosen share of the
-distances, whatever the space. Let $`\mathbf{X}`$ be the space's coordinates and $`\mathbf{P}`$ the
-raw percussive block. Each column of $`\mathbf{P}`$ is standardised on the audible beats,
-
-```math
-\mathbf{Z} = \frac{\mathbf{P} - \boldsymbol{\mu}}{\boldsymbol{\sigma}} ,
-```
-
-($`\boldsymbol{\mu}`$, $`\boldsymbol{\sigma}`$ the columns' means and standard deviations over the
-audible beats; a constant column is left unscaled), and the block is scaled so that its **total
-variance** (the sum of its columns' variances) is a share $`\gamma`$ of the coordinates' total
-variance. With $`V_X = \sum_j \mathrm{Var}(\mathbf{X}_{\cdot j})`$ and
-$`V_Z = \sum_j \mathrm{Var}(\mathbf{Z}_{\cdot j})`$, both over the audible beats,
-
-```math
-\tilde{\mathbf{X}} = \Bigl[\, \mathbf{X},\; \alpha \mathbf{Z} \,\Bigr], \qquad \alpha = \sqrt{\gamma\, \frac{V_X}{V_Z}} ,
-```
-
-so that $`\mathrm{Var}(\alpha \mathbf{Z})`$ sums to $`\gamma V_X`$. The share $`\gamma`$ is
-the **Groove** option, 25 % by default; at 0 (or for a space without the block) the coordinates
-are used alone. Since squared distances add over columns, at $`\gamma = 0.25`$ the groove makes up
-on average a fifth of the squared distance between two random beats ($`0.25 / 1.25`$).
-
-Measured on the development library (the groove change at jumps, and the look-ahead distance in
-the sound alone, for Patchwork / Drift):
-
-| Groove share | Groove change at jumps | Sound look-ahead distance |
-|---|---|---|
-| 0 | 1.87 / 1.57 | 0.99 / 1.08 |
-| **0.25** | **1.56 / 1.22** | 1.05 / 1.17 |
-| 0.5 | 1.41 / 1.20 | 1.11 / 1.22 |
-| 1 | 1.30 / 1.08 | 1.20 / 1.34 |
-
-At 25 %, a Drift jump keeps the groove better than a song does from one 4 beats to the next (1.22
-against 1.41), for 6–8 % more distance in the sound alone.
+Recipes are at version 2 (`RECIPE_VERSION`), with the weights (none for *Present*), the length, the
+regularity, planning ahead and quiet landings. A version 1 recipe, from before M34, keeps its
+pieces exactly as they were; its options are converted so that it can be planned on: the length is
+the median of its pieces' lengths (or its beats at 0.47 s a beat if it has none, `old_piece`), the
+score *Present*, planning ahead and quiet landings off as it was made, and the key's strength as it
+was. Its threshold has no counterpart, and loading it says so (`recipe_notes`).
 
 ## Steering
 
-Left to itself, a walk goes wherever the best jumps lead. Four options steer it, each a **cost**
+Left to itself, a walk goes wherever the best jumps lead. Five options steer it, each a **cost**
 added to every candidate's score before the cut and the jump are chosen (`Walk._steer`); the
 junction shown stays the plain one. The costs are measured in units of the cut's **typical
 candidate score**, the median $`\tilde S_q`$ of the scores of the cut's candidates, so that a
-strength means the same thing in any space and with any look back. With strengths $`\mu`$
-(momentum), $`\alpha`$ (anchor), $`\pi`$ (palette) and $`\kappa`$ (key), all 0–1, the steered score is
+strength means the same thing in any space, any weighting and with any look back. With strengths
+$`\mu`$ (momentum), $`\alpha`$ (anchor), $`\pi`$ (palette), $`\kappa`$ (key) and $`\eta`$ (quiet
+landings), all 0–1, the steered score is
 
 ```math
-S'_q(c) = S_q(c) + \tilde S_q \,\Bigl[ \mu\, C_{\text{mom}}(c) + \alpha \bigl( C_{\text{anc}}(c) + C_{\text{teth}}(c) \bigr) + \pi\, C_{\text{pal}}(c) + \kappa\, C_{\text{key}}(c) \Bigr],
+S'_q(c) = S_q(c) + \tilde S_q \,\Bigl[ \mu\, C_{\text{mom}}(c) + \alpha \bigl( C_{\text{anc}}(c) + C_{\text{teth}}(c) \bigr) + \pi\, C_{\text{pal}}(c) + \kappa\, C_{\text{key}}(c) + \eta\, C_{\text{quiet}}(c) \Bigr],
 ```
 
-each cost $`C`$ lying between 0 and 1, except the key's (see [holding the key](#holding-the-key)). Where a candidate goes is described by the mean of its next
+each cost $`C`$ lying between 0 and 1, so a strength of 1 adds at most one typical score (the
+anchor's two costs together at most two). The costs are added as they are: in the measurements of
+M34, a convex penalty on each ([New ideas §17.9](../new-ideas/walk-redesign.md#179-idea-7-how-costs-are-added-sums-norms-topsis))
+gave the same seams (50.3 against 50.1) and moved the walk as much. Where a candidate goes is described by the mean of its next
 four beats in its song, $`\bar{\mathbf{y}}_c`$ (beats past its song's end replaced by its last).
 
 ### Momentum
@@ -292,11 +391,11 @@ junction with which the anchor can be reached from region $`r`$ (`WalkMap.reach`
 $`\mathrm{median}(R)`$ its median over all regions,
 
 ```math
-C_{\text{teth}}(c) = \mathrm{clip}\Bigl( \frac{R(r_c) - \mathrm{median}(R)}{0.5},\; 0,\; 1 \Bigr),
+C_{\text{teth}}(c) = \mathrm{clip}\Bigl( \frac{R(r_c) - \mathrm{median}(R)}{0.14},\; 0,\; 1 \Bigr),
 ```
 
-where $`r_c`$ is the candidate's region: a way back worse than usual by 0.5 (`TETHER_SPAN`) or more
-costs the most. The anchor's two costs together reach up to twice its strength. On Drift (120 s,
+where $`r_c`$ is the candidate's region: a way back worse than usual by 0.14 (`TETHER_SPAN`; 0.5 in
+the earlier units) or more costs the most. The anchor's two costs together reach up to twice its strength. On Drift (120 s,
 three seeds, anchor 100 %):
 
 | From | Anchor | Distance to the start song | Pieces in hard-to-return places | Junction |
@@ -401,13 +500,18 @@ $`s + h_s - 1`$ (`Walk._run_end`): it never plays past a change of key. And a la
 that piece costs, in the steering above,
 
 ```math
-C_{\text{key}}(c) = \max\bigl(d(k_s, k_c) - 1,\ 0\bigr)\, c_c + \frac{\max(m - h_c,\ 0)}{m},
+C_{\text{key}}(c) = \tfrac{1}{2} \Bigl( \frac{\min\bigl(\max(d(k_s, k_c) - 1,\ 0),\ 3\bigr)}{3}\, c_c + \frac{\max(m - h_c,\ 0)}{m} \Bigr),
 ```
 
-where $`m`$ is the shortest piece (*Min*, or *Every* for fixed pieces): each step beyond one from
-the key the piece held, times the landing's clarity, and up to one more for landing where the key
-will not hold for a shortest piece. A tritone costs 5 typical scores at full strength, so it is
-taken only when nothing else is near.
+where $`m`$ is the shortest piece, the beats from $`c`$ in half the length $`L`$: half of the steps
+beyond one from the key the piece held, up to three (`KEY_STEPS`), as a share of three, times the
+landing's clarity, and half of how far short of a shortest piece the landing's key holds. The cost
+is **saturated**: a landing three or more steps away costs as much as a tritone, one typical score
+at full strength. Before M34 the cost grew without bound (a tritone cost 5 typical scores);
+on the reference library (DJ at strength 1, 200 walks) both held the key alike, the key measure
+(the mean of steps round the circle times the lower clarity, per junction) 0.19 against 0.18, and
+0.65 without the key: at full strength the cost acts almost as a filter, the chosen jump's key cost
+averaging under 0.01.
 
 The reference is the key the piece *started* in, not the one at the cut: compared at the cut, the
 walk could creep a step per piece. Each jump thus modulates at most to a neighbouring place. On the
@@ -442,6 +546,25 @@ The key track is computed when a walk first needs it, from the space's pitch cla
 second for 300 000 beats); a space saved before them reads them from the analysis when it is first
 opened.
 
+### Quiet landings
+
+A piece's [gain](#sound) brings it to the start's loudness only within ±12 dB; a passage further
+down stays quiet, and on the reference library 3–15 % of the pieces of walks before M34 were
+still more than 6 dB under the start after their gain (steering made it 16 %). **Quiet landings**
+(`WalkOptions.quiet`, 100 % by default) cost a landing by how far the mean loudness of its next 4
+beats in its song (`QUIET_AHEAD`), $`\bar\ell_c`$, is under the start's reference loudness beyond
+what the gain can make up:
+
+```math
+C_{\text{quiet}}(c) = \mathrm{clip}\Bigl( \frac{\ell_{\text{ref}} - \bar\ell_c - 12}{12},\ 0,\ 1 \Bigr)
+```
+
+(`QUIET_DB`, `QUIET_SPAN`): nothing while the gain reaches, the most 24 dB down. Measured on 200
+walks, it took such pieces from 10 % to 0–0.3 % for Drift and Patchwork at no cost to the joins
+(seams 47.6 against 47.8, and 57.5 against 56.7): the chosen jump's quiet cost averages 0.000, so it
+only sets aside landings the gain could not help. Off, a walk may fall into quiet passages, an
+intro's or a break's, as it once did.
+
 ## The map of joins
 
 Momentum and the anchor look one jump ahead. Getting somewhere, to a chosen song for instance,
@@ -455,7 +578,7 @@ songs). From cuts every 8 beats (those whose look-back beats and next beat are a
 jumps each are found and scored as the walk scores them (those to other songs are kept), the cut's history being its
 own song's preceding beats. Each gives an **edge** from the cut's region to the landing's region,
 and the best edge per pair of regions is kept: about 700 000 for 316 songs. The map is built once per
-space, pool, groove share and look back / ahead (about 7.5 s of one core for 161 songs), then kept
+space, pool, weights and look back / ahead (about 7.5 s of one core for 161 songs), then kept
 in memory.
 
 **Two layers.** A walk does not leave a region the moment it lands there: it plays on into the next
@@ -498,17 +621,17 @@ does flag the 10–25 % of places from which getting back is much worse.
 
 A **journey** routes the walk through goals in order: a song's audible beats (a journey to a song), or
 a waypoint's ±16 beats in its song (`rows_near`). The route to the next goal is searched with the
-walk's own pieces, so a Collage journey jumps every beat and a DJ one every 16–64 beats
+walk's own pieces, so a Collage journey jumps about every half second and a DJ one about every 12 s
 (`Walk._find_route`). The search is a **beam search** guided by the map. Each route under
 consideration has its worst junction so far $`W`$, the region where it last landed, and the time
 $`t`$ it has taken; it is ordered by
 
 ```math
-\kappa(\text{route}) = \max\bigl(W,\; R(r_{\text{landing}})\bigr) + 0.004\, t ,
+\kappa(\text{route}) = \max\bigl(W,\; R(r_{\text{landing}})\bigr) + 0.0011\, t ,
 ```
 
 that is, by the worst junction it would have if the map's optimism were right, plus a small cost per
-second (`TIME_COST`; about 0.03 per 16 beats) so that short routes are preferred among equals. At
+second (`TIME_COST`, 0.0011 in today's units; about 0.008 for 16 beats) so that short routes are preferred among equals. At
 each jump:
 
 - the 16 most promising routes go on (`BEAM`); each tries the 4 best songs to jump to (`BRANCH`),
@@ -516,9 +639,9 @@ each jump:
   $`\max(W, S, R(r_c))`$ for its best candidate; the goal's songs are not used as bridges;
 - the jump **into the goal** is scored exactly from every cut of every route at once (all the goal's
   audible beats not yet played, distances by SciPy's `cdist`, the same scores as one cut at a time;
-  `Walker.jumps_into_many`), and may wait up to 3 windows of a piece (`INTO_WINDOWS`) for its best
-  moment;
-- a finished route costs $`\max(W, S_{\text{into}}) + 0.004\, T`$, $`T`$ its whole duration; routes
+  `Walker.jumps_into_many`), and may wait up to 3 times the span of a piece's window
+  (`INTO_WINDOWS`) for its best moment, from $`L/2`$ to $`5L`$;
+- a finished route costs $`\max(W, S_{\text{into}}) + 0.0011\, T`$, $`T`$ its whole duration; routes
   whose ordering value is already no better than the best finished route are dropped.
 
 The search stops when routes 30 s longer than when it last improved find nothing better
@@ -597,7 +720,9 @@ searched together, so the return joins as well as it can:
   $`n_{\text{cut}} = \max\bigl(1, \min(16,\ \ell - \min(8, \lfloor \ell/2 \rfloor) + 1)\bigr)`$
   positions, so at least 8 beats of it (or half, if shorter) are kept;
 - the landing is among the returning part's first 12 beats (within its first piece), or up to 2
-  beats before them in their song (`HEAD`, `LAND_BEFORE`).
+  beats before them in their song (`HEAD`, `LAND_BEFORE`), and leaves at least 8 beats of the part
+  (or half, if shorter; `KEEP_BEATS`): with pieces of up to twice the length, a part walked as one
+  piece could otherwise be landed in so late that a third of it played.
 
 Each pair (cut $`j`$ beats back, landing $`g`$) is scored exactly as a walk's jump,
 $`S(j, g)`$ (`jumps_into_many`, the history being what was played up to the cut). Cutting beats
@@ -687,7 +812,7 @@ its old beats avoided), keeps the other parts' stretches, and plans every later 
 landings) and the outro again. A song walk's recipe is a walk recipe with a `song` entry: the form,
 the parts as played, each part's stretch, and the song it ends with.
 
-On the library ("all" space, groove 25 %, palette 100 %), a song walk is planned in about 0.2 s of one
+On the library ("all" space, before M34's score, palette 100 %), a song walk is planned in about 0.2 s of one
 core without an ending, and up to about 4 s with the outro's journey to one, and the flexible form gives forms like
 *A B C C B C C B*, with returns about 1.15 times the walk's own jumps.
 

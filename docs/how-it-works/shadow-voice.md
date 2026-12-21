@@ -41,7 +41,7 @@ D(b, j; n) = \frac{1}{n} \sum_{k=0}^{n-1} \bigl\lVert \mathbf{x}_{b+k} - \mathbf
 
 The coordinates $`\mathbf{x}_i`$ are the space's **full coordinates** (all its components, 16 by
 default, not only the three shown in a 3D view), with the percussive block appended as described
-under [the groove](walks.md#the-groove) (`matching.groove_coords`; the share is the **Groove**
+under [the groove](#the-groove) below (`matching.groove_coords`; the share is the **Groove**
 option, 25 % by default). The aligned distance is computed by `Corpus.aligned`. Beats are not
 stretched against one another: beat $`k`$ of the block faces beat $`k`$ of the passage, whatever
 their durations, so a passage of a slower song covers more time than the block (see
@@ -52,6 +52,56 @@ artist or an album, as for the 3D cloud), never from the playing song itself, no
 version** of it: titles are compared once what tells versions apart is cut off (everything from
 " (", " - " or " [" on, so "(Live)", "- 2011 Remaster" and "[Demo]" go), case ignored. Optionally
 the playing song's artist is left out too.
+
+### The groove
+
+A space describes how a beat sounds, but few spaces describe its **groove**, the rhythm inside the
+beat. Measured on the development library, the "all" space explains only $`R^2 = 0.10`$ of the
+groove, and jumps judged on the space broke it: in walks the groove changed across a jump by 1.57
+(Drift) to 1.87 (Patchwork), against 1.41 from one 4 beats to the next within a song (and 2.26
+between random places). The shadow's matches are therefore judged on the space's coordinates with
+the **percussive block** appended (`matching.groove_coords`): the groove, the percussive timbre,
+loudness, share and activity of each beat (8 + 12 + 1 + 1 + 1 = 23 numbers, kept with the space;
+see [Features](analysis.md#features) for the percussive part, Fitzgerald 2010).
+
+The block's columns have different units, and the block should weigh a chosen share of the
+distances, whatever the space. Let $`\mathbf{X}`$ be the space's coordinates and $`\mathbf{P}`$ the
+raw percussive block. Each column of $`\mathbf{P}`$ is standardised on the audible beats,
+
+```math
+\mathbf{Z} = \frac{\mathbf{P} - \boldsymbol{\mu}}{\boldsymbol{\sigma}} ,
+```
+
+($`\boldsymbol{\mu}`$, $`\boldsymbol{\sigma}`$ the columns' means and standard deviations over the
+audible beats; a constant column is left unscaled), and the block is scaled so that its **total
+variance** (the sum of its columns' variances) is a share $`\gamma`$ of the coordinates' total
+variance. With $`V_X = \sum_j \mathrm{Var}(\mathbf{X}_{\cdot j})`$ and
+$`V_Z = \sum_j \mathrm{Var}(\mathbf{Z}_{\cdot j})`$, both over the audible beats,
+
+```math
+\tilde{\mathbf{X}} = \Bigl[\, \mathbf{X},\; \alpha \mathbf{Z} \,\Bigr], \qquad \alpha = \sqrt{\gamma\, \frac{V_X}{V_Z}} ,
+```
+
+so that $`\mathrm{Var}(\alpha \mathbf{Z})`$ sums to $`\gamma V_X`$. The share $`\gamma`$ is
+the **Groove** option, 25 % by default; at 0 (or for a space without the block) the coordinates
+are used alone. Since squared distances add over columns, at $`\gamma = 0.25`$ the groove makes up
+on average a fifth of the squared distance between two random beats ($`0.25 / 1.25`$).
+
+Measured on the development library with the walks of the time, which judged their jumps the same
+way until M34 (the groove change at jumps, and the look-ahead distance in the sound alone,
+for Patchwork / Drift):
+
+| Groove share | Groove change at jumps | Sound look-ahead distance |
+|---|---|---|
+| 0 | 1.87 / 1.57 | 0.99 / 1.08 |
+| **0.25** | **1.56 / 1.22** | 1.05 / 1.17 |
+| 0.5 | 1.41 / 1.20 | 1.11 / 1.22 |
+| 1 | 1.30 / 1.08 | 1.20 / 1.34 |
+
+At 25 %, a Drift jump kept the groove better than a song does from one 4 beats to the next (1.22
+against 1.41), for 6–8 % more distance in the sound alone. Walks now judge jumps on [blocks of
+measures](walks.md#blocks) instead, percussion being one of them; their *Present* score weighs it
+to rank jumps as this share did.
 
 ## Window search
 

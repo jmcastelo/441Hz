@@ -19,4 +19,4 @@ spin boxes, sliders, QSplitter, QTabWidget):
 
 ---
 
-← [M34 – Walks redesigned: jumps judged on chosen measures, one length in seconds, planning ahead](m34.md) · [Contents](index.md) · [Open, decided and scale notes](open.md) →
+← [M34 – Walks redesigned: jumps judged on chosen measures, one length in seconds, planning ahead (done)](m34.md) · [Contents](index.md) · [Open, decided and scale notes](open.md) →

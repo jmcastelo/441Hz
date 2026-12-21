@@ -96,6 +96,14 @@
 - Start a *Drift* walk with **Key** off, then again with the same seed and **Key** at 100 %: the
   second one moves between neighbouring keys, as a song modulates, instead of cutting across them.
   Hover over its pieces in the list to see the keys it passes through.
+- Start a *Drift* walk from a song with a strong beat, then walk again with the same seed under
+  each **Judge jumps by** score: *Rhythm Lock* keeps the drums going whatever the chords do,
+  *Harmonic Lock* keeps the chords whatever the drums do, *Timbral Drift* keeps the instruments,
+  *Dynamic Pulse* the energy. Then make your own: start from one of them and turn a block up or
+  *off*.
+- Set **Plan ahead** to *off*, then to *3 pieces*, on a *Patchwork* walk with the same seed, and
+  compare the junctions in the strip; then try a *Length* of 1 s with **Regularity** at 100 % for
+  a walk that cuts almost on a pulse.
 - In Timelines, choose the *Pitch* preset and **Per frame** for a solo piano or harp piece: runs
   and arpeggios show note by note.
 - In the Map's **Axes** layout, put **modulation rate** on X and **modulation depth** on Y: chant

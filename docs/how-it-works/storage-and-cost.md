@@ -106,9 +106,14 @@ the last four spaces.
 **Walks** store nothing unless asked: recipes, WAVs and playlists are files you save. What is
 expensive to build is kept **in memory** until the program quits:
 
-- the shadow's and the walks' search tables (one per window length, the three most recently used;
-  see [the window search](shadow-voice.md#window-search)), per space, pool and groove share;
-- the [map of joins](walks.md#the-map-of-joins), per space, pool, groove share and look back / ahead.
+- the shadow's search tables (one per window length, the three most recently used; see [the window
+  search](shadow-voice.md#window-search)), per space, pool and groove share;
+- the walks' [blocks](walks.md#blocks) (the nine blocks of measures of every beat, reduced: about
+  33 MB for 88 513 beats, 115 MB for 300 000), per selection, and their search tables, per pool and
+  weighting (the last two weightings; three window lengths each, about 115 MB each for *Present* on
+  300 000 beats), so that a Drift walk on 300 000 beats takes about 0.7 GB, and up to 1.6 GB with
+  three window lengths;
+- the [map of joins](walks.md#the-map-of-joins), per space, pool, weights and look back / ahead.
 
 ## Cost
 
@@ -208,8 +213,12 @@ pieces with ffmpeg (about half a second in all).
 
 ### Walks
 
-- **Planning**: a minute of walk takes about 0.25 s of one core, so an endless walk planned 30 s at
-  a time keeps far ahead of what plays.
+- **The blocks**: about 2 s of one core for 161 songs (reading 1.1 s, reducing 0.8 s, the scales
+  0.2 s), 6–7 s for 300 000 beats, once per selection and session; a weighting's search table
+  0.1–0.3 s.
+- **Planning**: planning two pieces ahead (the default), 90 s of walk takes 7–12 s of one core, a
+  30 s chunk 2.5–4 s and a new walk's first 10 s about 1.3 s, so an endless walk planned 30 s at a
+  time keeps ahead of what plays; greedily, about a fifth of that.
 - **The map of joins**: about 7.5 s of one core for 161 songs, more for a larger library, once per
   space and look back / ahead. It is
   small, under 10 MB: on a library of 316 songs, about 700 000 edges, each two region numbers and a

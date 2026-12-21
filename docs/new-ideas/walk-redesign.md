@@ -2,16 +2,17 @@
 
 # 17. Redesigning walks: what changes
 
-> **Status: proposals** (2026-12-21), gathered from the spikes of [§16](walk-tuning.md) (16.7–16.9);
-> written first in Spanish, translated, and checked against the code (Appendix A.2). Ideas 1–6 and
-> the quiet pieces are planned as [M34](../gui-plan/m34.md); its step 0 measured E2 (Idea 7's convex
-> penalty: no gain, not built), E4 (the window $`[L/2, 3L/2]`$, walking greedily; built as
-> $`[L/2, 2L]`$, where planning ahead gains twice as much) and the beam with steering and key (on at
-> $`H = 2`$, routes by their mean). In
-> M34 the metric by blocks (Idea 6) is a tool for the user to shape walks rather than a quality to
-> prove: jumps are judged on blocks only, a space choosing which, today's score near enough one
-> setting of the weights (*Present*), and the ear's verdicts come from
-> using the walks widely, not from blind pairs before building.
+> **Status: built** (Ideas 1–6 and the quiet pieces, as [M34](../gui-plan/m34.md), 2026-12-21).
+> Gathered from the spikes of [§16](walk-tuning.md) (16.7–16.9) as proposals, written first in
+> Spanish, translated, and checked against the code (Appendix A.2). M34's step 0 measured what could
+> change the design first: Idea 6's blocks, judged against the space, differ as a measure but join no
+> worse, and replace the space's coordinates (*Present* stands in for the score before); Idea 7's
+> convex penalty gained nothing and was not built; E4's window was built as $`[L/2, 2L]`$, where
+> planning ahead gains twice as much; the beam is on for every walk at $`H = 2`$, routes by their
+> mean. In M34 the metric by blocks is a tool for the user to shape walks rather than a quality to
+> prove; the ear's verdicts come from using the walks widely, not from blind pairs before building.
+> Ideas 8–10 stay proposals. What was built is described in [How it works:
+> Walks](../how-it-works/walks.md); below, the proposals as they were made ("today" is before M34).
 
 This section sets out **only** what would change in 441Hz's walks: what is proposed, why, with what
 mathematics and on what evidence. It takes the present design as known (`walk.py`, `matching.py`,
@@ -39,6 +40,11 @@ Each idea carries a label for its evidence:
 | 8 | An absolute referee in percentiles | evaluation tools | [measured] | Keep as a diagnostic, not as an objective |
 | 9 | A transition's length by how percussive the music is | `ShadowPlan` (the crossfade) | [measured] in part: the share alone fails | Offer *cut* or *blend* as a choice; a rule only after a measure of clashing drums |
 | 10 | A 3D view of the space of decisions | GUI | [proposed] | Last |
+
+**As built in M34**: 1 and 6 together, every block a separate cost on its own ruler, the space
+choosing the blocks (*Present* the default); 2, with the key's cost saturated; 3, the window
+$`[L/2, 2L]`$ and an optional regularity; 4; 5, for every walk at $`H = 2`$ (3 offered, or off);
+the quiet pieces, as a landing cost on by default. Not built: 7 (measured, no gain); 8, 9 and 10.
 
 ## 17.2 Where Walks Stand: What a Walk Scores Today
 

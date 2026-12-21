@@ -20,8 +20,9 @@ Meters follow it.
 The walk's pieces are listed on the left and the controls are on the right; drag the divider
 between them to share the width (the panel remembers it). Above the controls are **Play**, **Stop**, **New
 walk** and **Keep**; the options are in groups: **Songs**, **Walk** (start, length, journey and
-waypoints, end), **Form** (song walks), **Pieces** (the preset, with *Cuts* and *Jumps*), **Sound** and **Steering** (momentum and key,
-with *Palette* and *Anchor*). The groups fill a column from top to bottom, then the next one, as in
+waypoints, end), **Form** (song walks), **Pieces** (the preset, with *Cuts* and *Jumps*), **Judge jumps
+by** (what a jump must keep), **Sound** and **Steering** (momentum, key and quiet landings, with
+*Palette* and *Anchor*). The groups fill a column from top to bottom, then the next one, as in
 a newspaper, so a wide, short panel shows them side by side; they scroll when they do not fit.
 
 **Start**: *the playing moment* (in the player, on the decks or in a walk), *the focused song* (its
@@ -40,11 +41,14 @@ its fade included, as a song ends. The walk may last up to a minute longer than 
 
 | Preset | Sounds like |
 |---|---|
-| Collage | a jump every beat: a collage of many songs |
-| Patchwork | a jump every 4 beats, each a continuation of what would have come next |
-| Drift (default) | pieces of 4–16 beats, cut where the jump joins best |
-| Wander | shorter pieces (2–8 beats), lightly smoothed: it moves around more |
-| DJ | long pieces (16–64 beats) joined at the best place, crossfaded over a beat, holding the key |
+| Collage | pieces of about half a second: a collage of many songs |
+| Patchwork | pieces of about 2 s, each a continuation of what would have come next |
+| Drift (default) | pieces of about 4 s, smoothed by the beats before the jump too |
+| Wander | pieces of about 2 s, lightly smoothed: it moves around more |
+| DJ | pieces of about 12 s, crossfaded over a beat, holding the key |
+
+The score (*Judge jumps by*), planning ahead and quiet landings stay as you set them when you
+change the preset, as momentum and the anchor do.
 
 **Where it goes**: **Space** (the toolbar's or another: in *timbre* a walk stays with the
 instruments, in *harmony* with the chords) and **Songs** (all songs, the checked ones, an artist or
@@ -52,18 +56,43 @@ an album).
 
 **Pieces** (group; *Space*, *Songs* and *Other songs only* are in **Songs**):
 
-- **Pieces**: *Fixed*, a jump every N beats; or *Adaptive*, pieces between *Min* and *Max* beats,
-  cut where the jump joins best. **Threshold** (adaptive): jump only where the join is among the
-  best share of this walk's own jumps so far; otherwise the piece carries on (as long as its song
-  lasts).
-- A jump is judged on both sides of the cut: **Look ahead**, what would have come next in the song
-  being left against the candidate and its next beats; **Look back**, the beats just played
-  against what precedes the candidate in its own song. More beats, smoother jumps.
+- *Cuts*: **Length**, in seconds, how long pieces last: each piece is cut anywhere between half
+  and twice this, where the jump joins best, so they come out about 15 % longer than it, typically.
+  **Regularity** keeps them nearer the length, at some cost in how well they join (*off* by
+  default).
+- *Jumps*: a jump is judged on both sides of the cut: **Look ahead**, what would have come next in
+  the song being left against the candidate and its next beats; **Look back**, the beats just
+  played against what precedes the candidate in its own song. More beats, smoother jumps.
+- **Plan ahead** (*2 pieces* by default; *3 pieces*, or *off*): before each jump, the walk tries
+  its best few on the next pieces too and takes the jump that leads on best, so a good jump does not
+  land where every way on joins badly. Joins come out smoother; planning takes about five times as
+  long (a new walk starts after a second or two).
 - **Variety** picks among the best N jumps, weighted towards the best; **Seed** (with **New**)
   gives another walk, the same seed the same walk. **No repeats**: a song is not jumped to again
   within this many pieces (the song playing counts). A beat is never played twice, and a piece ends
   at its song's end or before silence. **Other songs only** never jumps within the song playing nor
   to another version of it.
+
+**Judge jumps by** (group): what a jump must keep. A beat's measures fall into nine blocks
+(*Spectrum*, *Harmony*, *Pitch*, *Bass*, *Timbre*, *Dynamics*, *Register*, *Percussion*,
+*Modulation*), and a jump is judged on the blocks you weight, each as much as its weight (only the
+weights' ratios matter; *off* leaves a block out). **Score** fills them in:
+
+| Score | Keeps |
+|---|---|
+| *Present* (default) | the space's blocks, percussion counting 2.5 times: walks as they were before blocks were offered, near enough |
+| *The space's blocks* | the space's blocks, each alike |
+| *Full Spectrum* | all nine blocks alike, whatever the space |
+| *Rhythm Lock* | the beat and its drums: percussion, some dynamics, a little spectrum and harmony |
+| *Harmonic Lock* | the chords and the line: harmony, pitch, bass, register |
+| *Timbral Drift* | the colour of the sound: spectrum and timbre, some dynamics |
+| *Dynamic Pulse* | the energy: dynamics, percussion and modulation |
+
+Change any weight and the score shows *Custom* (or the score the weights match). *Present* and the
+space's blocks follow the walk's **Space**: in *harmony* a jump is judged on harmony (with
+percussion, under *Present*), in *all* on the nine. The space still gives the walk its sound states,
+key and directions, whatever the weights. The weights are remembered; an old *Groove* setting is
+carried over once (25 % as *Present*, otherwise *Custom* with the percussion weight scaled).
 
 **Sound** (group):
 
@@ -71,9 +100,6 @@ an album).
   so its beats last the walk's **Beat** (by default the starting song's), folded by factors of two
   so a song felt at double tempo is not stretched twice as much. **Crossfade** at each jump, in
   milliseconds or in beats.
-- **Groove** (25 % by default): how much jumps also keep the groove, the rhythm inside the beat and
-  the percussion, as a share of the sound. *off* judges jumps on the sound alone; higher keeps the
-  beat's feel across jumps at some cost in how close the sound is. Presets leave it as it is.
 
 **Steering** (group; **Journey** and **Waypoints** are in **Walk**):
 
@@ -92,12 +118,15 @@ an album).
   100 % a walk comes back to its sounds rather than collecting new ones. Size *auto* (the default)
   is as many states as the space's songs play (their median, shown beside it): about half of a
   space's states in most spaces, a quarter in a context space. Presets leave both as they are.
+- **Quiet landings** (100 % by default): avoid landing where the music is far quieter than at the
+  start, more than the walk's loudness correction (±12 dB) can make up, as in a quiet intro or a
+  break. *off* lets such passages come as they are.
 - **Anchor** prefers jumps near *the starting song*, *the focused song*, *a sound state* or *the
   waypoints*, so the walk does not drift away for good; it also keeps away from places it could not
   come back from smoothly.
 - **Journey**: *None* or *Through the waypoints* (in order), then to the End's song if there is
-  one. The walk is routed there with its own pieces (a Collage journey jumps every beat,
-  a DJ one every 16–64 beats), through other songs where that joins better than going straight
+  one. The walk is routed there with its own pieces (a Collage journey jumps about every half
+  second, a DJ one about every 12 s), through other songs where that joins better than going straight
   there, and ends a little after it arrives (unless an End comes after), whatever the length. It is
   planned whole, so the strip
   shows the route at once; the status line counts the goals reached (and any given up: no way
@@ -147,7 +176,7 @@ uses (about 25 % in real songs). Recipes keep the form and the parts: a loaded s
 have its parts re-rolled.
 
 Journeys, endings and the anchor use a map of how the space's songs join. It is prepared the first time it
-is needed, for each space and look back / ahead (about 7.5 s of one processor core for 160 songs,
+is needed, for each space, look back / ahead and score (about 7.5 s of one processor core for 160 songs,
 more for larger libraries; the status line says so), and kept until you quit.
 
 **Read as a song.** Once a walk or song walk has 64 audible beats, the status line ends with how it
@@ -161,8 +190,9 @@ are exact copies of its parts, so its repeats last longer than in nearly any son
 as the walk grows. See [How it works](../how-it-works/walks.md#walks-read-as-songs).
 
 **The strip** lists the pieces: where each starts in the walk, its song, where in the song, its
-beats (↔ when stretched) and its **junction** (how well it joins the piece before; lower is
-closer). The playing piece is in bold; **Now** names it. Double-click a piece to hear its song
+beats (↔ when stretched) and its **junction** (how well it joins the piece before, on the blocks the
+walk is judged by: 0 as the song itself goes on, 1 as far apart as two beats taken at random; a
+typical candidate scores about 0.6). The playing piece is in bold; **Now** names it. Double-click a piece to hear its song
 from there in the player. Select pieces and right-click:
 
 - **Re-roll from here**: another jump into this piece (never one tried there already), and the
@@ -179,7 +209,10 @@ The sound stays on the playing piece if it is kept, else moves to what replaces 
 - **Export as WAV…**: the walk as planned so far.
 - **Save the recipe…** / **Load a recipe…**: a small file with the walk's pieces and options. A
   loaded walk plays exactly as it was (it is not planned on, unless you re-roll it). Songs are found
-  again by their file even if the library was rebuilt; missing ones are left out and named.
+  again by their file even if the library was rebuilt; missing ones are left out and named. A
+  recipe saved before walks had a length in seconds loads with its pieces as they were and its options converted
+  (its pieces' median length, *Present*, planning ahead and quiet landings off); its *Threshold*
+  has no counterpart now, and the status line says so.
 - **Save a playlist of its songs…**: an M3U playlist of the songs used, in order.
 
 The 3D views draw the walk as it plays: each piece along its song's path in that song's colour, a

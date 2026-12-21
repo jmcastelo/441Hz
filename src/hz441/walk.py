@@ -37,8 +37,8 @@ momentum, the states counted for the palette), and from each the `PLAN_BRANCH` b
 piece after, and so on, the `PLAN_ROUTES` routes of least cost kept at each piece; a route costs the
 mean of its pieces' costs. The first move of the best routes is then picked with variety (at the
 temperature relative to the piece's typical score), and the walk plays it and plans again from
-there (a receding horizon). Two pieces ahead lower the median junction by 6–9 percentile points at
-about five times the planning time (M34, step 0).
+there (a receding horizon). Two pieces ahead lower the median junction by 2–6 percentile points at
+about five times the planning time (M34, step 3).
 
 **Tempo**: beats at their own lengths (*free*), or every piece *stretched* (pitch kept) so its
 beats last the walk's beat (set, or the starting song's), the ratio folded by factors of 2 into
@@ -80,7 +80,7 @@ dB further down.
 them in order, with the walk's own pieces (a Collage journey jumps about every beat, a DJ one about every 12
 seconds); the piece before the jump into a goal may wait for its best moment, up to `INTO_WINDOWS`
 times its window's span. The route search is guided by a map of the space (`walk_map.WalkMap`, built once per look
-back and ahead): from where a route lands, the best worst junction with which the goal can still
+back and ahead and weights): from where a route lands, the best worst junction with which the goal can still
 be reached. At each jump the `BEAM` most promising routes go on, each to its `BRANCH` best songs;
 the jump into the goal is tried from every cut of every route at once (`jumps_into_many`), waiting
 in the song for its best moment. A route costs its worst junction plus `TIME_COST` per second; the

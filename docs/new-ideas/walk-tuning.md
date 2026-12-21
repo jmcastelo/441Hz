@@ -6,6 +6,10 @@
 > fixed referee, separate costs against the joined distance, and a prototype walk (separate costs,
 > a piece length in seconds, a temperature) planned greedily and by a beam, and blind listening
 > pairs (16.7); parallel passages between songs as longer transitions, and their length by the percussive share, listened to (16.9). Its proposals are gathered, with what would change in the code, in [§17](walk-redesign.md).
+> Built in [M34](../gui-plan/m34.md): separate costs (as weighted blocks of measures), one length in
+> seconds with an optional regularity, a relative temperature, the beam for every walk two pieces
+> ahead (it joins better in every preset, and the sound states fall by 2–5, not by half), and a cost
+> for quiet landings. The threshold and the groove share are gone from walks.
 
 ## 16.1 The Idea
 

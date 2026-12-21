@@ -470,6 +470,14 @@ How it works: [The shadow voice](how-it-works/shadow-voice.md), [Walks](how-it-w
 - **Lamere, P. (2012).** *The Infinite Jukebox*. Music Machinery blog,
   <https://musicmachinery.com/>. Endless play of one song, jumping between beats that sound
   alike, a one-song ancestor of the endless walk.
+- **Lowerre, B. T. (1976).** *The HARPY Speech Recognition System*. PhD thesis, Carnegie Mellon
+  University. Beam search: of the partial paths, only the few best are carried on at each step, as
+  walks [planning ahead](how-it-works/walks.md#planning-ahead) carry on their best routes and
+  journeys theirs.
+- **Mayne, D. Q., Rawlings, J. B., Rao, C. V., & Scokaert, P. O. M. (2000).** Constrained model
+  predictive control: stability and optimality. *Automatica*, 36(6). The receding horizon: a plan
+  over several steps is made, only its first step taken, and the plan made again from there, as a
+  walk planning ahead plays the first piece of its best route.
 - **Pollack, M. (1960).** The maximum capacity through a network. *Operations Research*, 8(5).
   The widest (bottleneck) path: the route whose worst step is best, as in the walk map's
   "best worst junction" to a goal.
@@ -483,7 +491,8 @@ How it works: [The shadow voice](how-it-works/shadow-voice.md), [Walks](how-it-w
   of song walks' tempos per part.
 
 **Song walks** (How it works: [Walks](how-it-works/walks.md), `song.py`): a form whose parts
-come back, a palette of a song's few sounds, and the groove kept across jumps.
+come back, a palette of a song's few sounds, and the percussion kept across jumps (*Present*'s
+weight on the percussion block).
 
 - **McFee & Ellis (2014)**, *Analyzing song structure with spectral clustering*, above in
   [§6](#6-beats-self-similarity-sections): the starting song's own form (*From the start's song*).
@@ -491,7 +500,8 @@ come back, a palette of a song's few sounds, and the groove kept across jumps.
   Journal*, 27. Entropy: the "sounds used" of a song or a part is 2 to the entropy of its states,
   the number of equally used states that would be as varied.
 - **Schwarz (2007)** and **Jehan (2005)**, above: target and concatenation costs, here the jump's
-  closeness and join; the palette, the groove share and the returns are further costs of the same
+  closeness and join, measured on the blocks a walk weights; the palette, the quiet landings and the
+  returns are further costs of the same
   kind.
 
 ## 15. Portraits: songs as pictures
