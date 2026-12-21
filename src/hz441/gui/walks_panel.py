@@ -54,7 +54,8 @@ from ..audition import MAX_DECKS, SR, DeckSpec, typical_moment
 from ..shadow import ShadowStream, render_alone, write_wav
 from ..song import (INTRO, NAMED_FORMS, OUTRO, SongWalk, form_from_structure, parse_form, part_label, reroll,
                     rows_of, song_from_recipe, song_walk, to_song_recipe)
-from ..walk import (ENDING_LEAD, PRESETS, Ending, Walker, WalkOptions, from_recipe, recipe_options, remove, rows_near,
+from ..walk import (ENDING_LEAD, PRESETS, Ending, Walker, WalkOptions, from_recipe, old_piece, recipe_notes,
+                    recipe_options, remove, rows_near,
                     song_end_rows, song_rows, song_states, to_recipe)
 from .across_panel import _save_playlist
 from .audition_panel import BUFFER_FRAMES, AudioEngine
@@ -97,11 +98,11 @@ PART_COL, SONG_COL = 1, 2
 UNSAVED = ("weights",)          # options the panel does not set (the weights: Present for the space)
 OLD_JOURNEYS = {"focus": ("off", "focus"), "both": ("waypoints", "focus")}   # earlier settings: (journey, end)
 PRESET_TIPS = {
-    "Collage": "A jump every beat: a collage of many songs",
-    "Patchwork": "A jump every 4 beats, each a continuation of what would have come next",
-    "Drift": "Pieces of 4–16 beats cut at the best jump, judged on 4 beats back and 2 ahead",
-    "Wander": "Shorter pieces (2–8 beats), lightly smoothed: moves around more",
-    "DJ": "Long pieces (16–64 beats) joined at the best place, crossfaded over a beat, holding the key",
+    "Collage": "Pieces of half a second (about a beat): a collage of many songs",
+    "Patchwork": "Pieces of about 2 s, each a continuation of what would have come next",
+    "Drift": "Pieces of about 4 s cut at the best jump, judged on 4 beats back and 2 ahead",
+    "Wander": "Shorter pieces (about 2 s), lightly smoothed: moves around more",
+    "DJ": "Long pieces (about 12 s) joined at the best place, crossfaded over a beat, holding the key",
 }
 
 
@@ -444,20 +445,13 @@ class WalksPanel(QWidget):
                                   "and a tempo: @96 (BPM), @-10% (relative to the song's), @>80 (a gradual "
                                   "change over the part). Example: A32 B24 x x C16@>90 x")
 
-        self.pieces = QComboBox()
-        self.pieces.addItem("Fixed", "fixed")
-        self.pieces.addItem("Adaptive", "adaptive")
-        self.pieces.setToolTip("Fixed: a jump every N beats. Adaptive: pieces between Min and Max beats, "
-                               "cut where the jump joins best")
-        self.every = QSpinBox(minimum=1, maximum=64, suffix=" beats")
-        self.every.setToolTip("Beats per piece")
-        self.min_piece = QSpinBox(minimum=1, maximum=128)
-        self.min_piece.setToolTip("Shortest piece (beats)")
-        self.max_piece = QSpinBox(minimum=1, maximum=256)
-        self.max_piece.setToolTip("Longest piece (beats), unless the threshold lets it carry on")
-        self.threshold = QSpinBox(minimum=0, maximum=90, singleStep=10, suffix=" %", specialValueText="off")
-        self.threshold.setToolTip("Jump only where the join is among the best this share of the walk's own "
-                                  "jumps so far; otherwise the piece carries on (as long as its song lasts)")
+        self.piece = QDoubleSpinBox(minimum=0.25, maximum=60.0, singleStep=0.25, decimals=2, suffix=" s")
+        self.piece.setToolTip("How long pieces last: each ends between half and one and a half times this, "
+                              "at the beat where its jump joins best (sooner at a song's end, before silence "
+                              "or before its key changes)")
+        self.regularity = QSpinBox(minimum=0, maximum=100, singleStep=10, suffix=" %", specialValueText="off")
+        self.regularity.setToolTip("How much pieces keep to the length: lengths away from it cost (at 100 %, "
+                                   "half or twice the length costs as much as a typical jump)")
         self.look_back = QSpinBox(minimum=0, maximum=16, suffix=" beats")
         self.look_back.setToolTip("Smoothness: the beats just played are compared with what precedes each "
                                   "candidate in its own song")
@@ -555,8 +549,7 @@ class WalksPanel(QWidget):
         # The strip on the left; on the right the actions and the options in groups (some nested),
         # each a column of labelled controls, placed as newspaper columns. The splitter is remembered.
         rows: dict[str, _Row] = {}
-        cuts = _group("Cuts", [("Pieces:", self.pieces), ("Every:", self.every), ("Min:", self.min_piece),
-                               ("Max:", self.max_piece), ("Threshold:", self.threshold)], rows)
+        cuts = _group("Cuts", [("Length:", self.piece), ("Regularity:", self.regularity)], rows)
         jumps = _group("Jumps", [("Look back:", self.look_back), ("Look ahead:", self.look_ahead),
                                  ("Variety:", self.variety), ("Seed:", self.seed_row),
                                  ("No repeats:", self.no_repeat)], rows)
@@ -576,8 +569,7 @@ class WalksPanel(QWidget):
         }
         for name, tip in GROUP_TIPS.items():
             self.groups[name].setToolTip(tip)
-        self.every_pair, self.min_pair, self.max_pair = rows["Every:"], rows["Min:"], rows["Max:"]
-        self.threshold_pair, self.bpm_pair = rows["Threshold:"], rows["Beat:"]
+        self.bpm_pair = rows["Beat:"]
         self.state_pair, self.end_song_pair = rows["Walk/State:"], rows["Song:"]
         self.anchor_state_row = rows["Anchor/State:"]
         self.form_text_row = rows["Parts:"]
@@ -621,9 +613,8 @@ class WalksPanel(QWidget):
 
         self.preset.currentIndexChanged.connect(self._on_preset)
         self.splitter.splitterMoved.connect(self._on_layout_changed)
-        for w in (self.pieces, self.tempo):
-            w.currentIndexChanged.connect(self._on_option)
-        for w in (self.every, self.min_piece, self.max_piece, self.threshold, self.look_back, self.look_ahead,
+        self.tempo.currentIndexChanged.connect(self._on_option)
+        for w in (self.piece, self.regularity, self.look_back, self.look_ahead,
                   self.variety, self.seed, self.no_repeat, self.bpm, self.crossfade, self.momentum, self.key, self.anchor,
                   self.palette_box, self.palette_size):
             w.valueChanged.connect(self._on_option)
@@ -654,9 +645,9 @@ class WalksPanel(QWidget):
     def options(self) -> WalkOptions:
         beats = self.crossfade_unit.currentText() == "beats"
         return WalkOptions(
-            pieces=self.pieces.currentData(), every=self.every.value(), min_piece=self.min_piece.value(),
-            max_piece=self.max_piece.value(), look_back=self.look_back.value(), look_ahead=self.look_ahead.value(),
-            threshold=self.threshold.value() / 100.0, variety=self.variety.value(), seed=self.seed.value(),
+            piece=self.piece.value(), regularity=self.regularity.value() / 100.0,
+            look_back=self.look_back.value(), look_ahead=self.look_ahead.value(),
+            variety=self.variety.value(), seed=self.seed.value(),
             no_repeat=self.no_repeat.value(), other_songs=self.other_songs.isChecked(),
             crossfade=0.04 if beats else self.crossfade.value() / 1000.0,
             crossfade_beats=self.crossfade.value() if beats else 0.0,
@@ -667,11 +658,8 @@ class WalksPanel(QWidget):
     def set_options(self, o: WalkOptions) -> None:
         self._loading = True
         try:
-            self.pieces.setCurrentIndex(max(0, self.pieces.findData(o.pieces)))
-            self.every.setValue(o.every)
-            self.min_piece.setValue(o.min_piece)
-            self.max_piece.setValue(o.max_piece)
-            self.threshold.setValue(int(round(o.threshold * 100)))
+            self.piece.setValue(o.piece)
+            self.regularity.setValue(int(round(o.regularity * 100)))
             self.look_back.setValue(o.look_back)
             self.look_ahead.setValue(o.look_ahead)
             self.variety.setValue(o.variety)
@@ -739,10 +727,6 @@ class WalksPanel(QWidget):
             self._show_status("Options changed: New walk starts one with them.")
 
     def _update_enabled(self) -> None:
-        fixed = self.pieces.currentData() == "fixed"
-        self.every_pair.setVisible(fixed)
-        for w in (self.min_pair, self.max_pair, self.threshold_pair):
-            w.setVisible(not fixed)
         self.bpm_pair.setVisible(self.tempo.currentData() == "stretch")
         self.state_pair.setVisible(self.start_from.currentData() == "state")
         self.end_song_pair.setVisible(self.end.currentData() == "song_end")
@@ -1602,7 +1586,7 @@ class WalksPanel(QWidget):
         except (OSError, ValueError, TypeError) as exc:
             self._show_status(f"Not a walk recipe: {exc}")
             return
-        note = ""
+        note = "".join(f"; {n}" for n in recipe_notes(data))
         space = data.get("space", "")
         if space and space in self.state.space_names():
             self.space.setCurrentIndex(max(0, self.space.findData(space)))
@@ -1671,6 +1655,9 @@ class WalksPanel(QWidget):
                 values[f.name] = (v in (True, "true")) if isinstance(f.default, bool) else type(f.default)(v)
             except (TypeError, ValueError):
                 pass
+        if "piece" not in values and s.value("pieces") is not None:     # pieces in beats, before M34: once
+            old = {k: s.value(k) for k in ("pieces", "every", "min_piece", "max_piece")}
+            values["piece"] = old_piece(old, [])
         preset = s.value("preset", "Drift")
         base = PRESETS.get(preset, WalkOptions())
         self.set_options(dataclasses.replace(base, **values) if values else base)

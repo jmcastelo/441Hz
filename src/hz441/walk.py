@@ -19,13 +19,14 @@ search of `matching.py` on the weighted blocks joined (each block scaled by the 
 share of the weight over its scale), on the whole context around the cut (the look-back beats and
 the next beats of the song being left, as one window), then scored exactly.
 
-**Pieces** last either a *fixed* number of beats, or (*adaptive*) between `min_piece` and
-`max_piece` beats, cut at the beat whose best jump is best within that window. With a
-`threshold` (a share, e.g. 0.3), a window whose best jump is not within the best 30 % of the
-windows the walk has seen so far lets the piece carry on into the next window, so the walk jumps
-only where it joins well (as long as its song lasts, for at most `CARRY_LIMIT` windows). The
-threshold calibrates itself on the walk: jumps judged after other jumps (the look back then spans
-several songs) score worse than any sample of jumps taken from songs as they are.
+**Pieces** have one length, `piece` (seconds of walk, as played: stretched when the tempo is). Every
+beat at which a piece from the next beat would end between `PIECE_WINDOW` times it (half to one and
+a half) is a cut, each cut's jumps are found and steered, and the (cut, jump) pair of least cost is
+taken (with variety): the walk cuts where it joins best. With `regularity` ($`\beta`$, 0–1), a length
+away from `piece` costs $`\beta`$ times the cut's typical candidate score times
+$`(\log_2(\ell / L))^2`$ (1 at half or twice the length), so pieces keep nearer it. A piece ends sooner
+at its song's end, before silence, before a beat already played, or before its key breaks (holding
+the key); if even its first beat is longer than the window, it is one beat.
 
 **Tempo**: beats at their own lengths (*free*), or every piece *stretched* (pitch kept) so its
 beats last the walk's beat (set, or the starting song's), the ratio folded by factors of 2 into
@@ -64,8 +65,9 @@ classes (`Embedding.pitch_classes`); without them the option does nothing.
 dB further down.
 
 **Journeys** (`goals`: sets of beats, a song or the beats around a waypoint) route the walk through
-them in order, with the walk's own pieces (a Collage journey jumps every beat, a DJ one every 16–64
-beats). The route search is guided by a map of the space (`walk_map.WalkMap`, built once per look
+them in order, with the walk's own pieces (a Collage journey jumps about every beat, a DJ one about every 12
+seconds); the piece before the jump into a goal may wait for its best moment, up to `INTO_WINDOWS`
+times its window's span. The route search is guided by a map of the space (`walk_map.WalkMap`, built once per look
 back and ahead): from where a route lands, the best worst junction with which the goal can still
 be reached. At each jump the `BEAM` most promising routes go on, each to its `BRANCH` best songs;
 the jump into the goal is tried from every cut of every route at once (`jumps_into_many`), waiting
@@ -99,7 +101,7 @@ from .blocks import Blocks, Weights, as_weights, present
 from .matching import DECAY, Corpus, junction, pick
 from .shadow import Piece, ShadowPlan, _meta
 
-PIECES = ("fixed", "adaptive")
+PIECE_WINDOW = (0.5, 1.5)     # pieces last from this times `piece` to this times it
 TEMPOS = ("free", "stretch")
 GAIN_LIMITS = (-12.0, 12.0)   # dB, a piece's loudness correction towards the start's
 CANDIDATES = 60               # candidates scored per cut
@@ -110,8 +112,6 @@ QUIET_DB = 12.0               # quiet landings: dB under the start's loudness th
 QUIET_SPAN = 12.0             # quiet landings: dB further down that cost the most
 QUIET_AHEAD = 4               # quiet landings: the landing's beats whose loudness counts
 HISTORY = 64                  # beats played kept for the look back
-THRESHOLD_WARMUP = 8          # windows a walk sees before its threshold applies
-CARRY_LIMIT = 8               # a piece carries on for at most this many windows past a bad one
 REF_BEATS = 8                 # the start's loudness: over its first beats
 PALETTE_AHEAD = 8             # beats of a candidate whose states the palette looks at
 ENDING_BEATS = 32             # an ending: the walk journeys to a song's last audible beats
@@ -122,23 +122,21 @@ BEAM = 16                     # journeys: routes kept at each jump
 BRANCH = 4                    # journeys: songs tried from each route at each jump
 MAX_JUMPS = 96                # journeys: jumps at most between two goals
 TIME_COST = 0.0011            # journeys: a route's cost is its worst junction plus this per second
-INTO_WINDOWS = 3              # journeys: a jump into the goal may wait this many windows of a piece
+INTO_WINDOWS = 3              # journeys: a jump into the goal may wait this many windows' span of a piece
 BRIDGE_CUTS = 8               # journeys: cuts of a piece's window tried for jumps to other songs
 STALL_SECONDS = 30.0          # journeys: the search stops after routes this much longer find nothing better
 STEER_SAMPLE = 256            # anchor: beats of the anchor kept for distances
 TETHER_SPAN = 0.14            # anchor: a way back this much worse than usual costs the most
-RECIPE_VERSION = 1
+RECIPE_VERSION = 2            # 2: pieces by length (`piece`), jumps on blocks (`weights`), quiet landings
+OLD_BEAT = 0.47               # s: a typical beat, for a version 1 recipe's pieces in beats (no pieces to measure)
 
 
 @dataclass(frozen=True)
 class WalkOptions:
-    pieces: str = "adaptive"     # "fixed" or "adaptive"
-    every: int = 4               # fixed: beats per piece
-    min_piece: int = 4           # adaptive: shortest piece (beats)
-    max_piece: int = 16          # adaptive: longest piece, unless carrying on past a bad window
+    piece: float = 4.0           # s: the pieces' length (from half of it to one and a half times it)
+    regularity: float = 0.0      # 0–1: lengths away from `piece` cost (pieces keep nearer it)
     look_back: int = 4           # beats just played compared with the candidate's preceding beats
     look_ahead: int = 2          # beats that would have come next compared with the candidate's
-    threshold: float = 0.0       # adaptive: jump only within the best share of jumps (0 = off)
     variety: int = 3             # pick among the best this many (1 = always the best)
     seed: int = 0
     no_repeat: int = 6           # a song is not jumped to within this many pieces
@@ -157,12 +155,11 @@ class WalkOptions:
 
 
 PRESETS: dict[str, WalkOptions] = {
-    "Collage": WalkOptions(pieces="fixed", every=1, look_back=0, look_ahead=1, crossfade=0.008),
-    "Patchwork": WalkOptions(pieces="fixed", every=4, look_back=0, look_ahead=2, crossfade=0.02),
-    "Drift": WalkOptions(pieces="adaptive", min_piece=4, max_piece=16, look_back=4, look_ahead=2, crossfade=0.04),
-    "Wander": WalkOptions(pieces="adaptive", min_piece=2, max_piece=8, look_back=1, look_ahead=2, crossfade=0.04),
-    "DJ": WalkOptions(pieces="adaptive", min_piece=16, max_piece=64, look_back=8, look_ahead=4, crossfade_beats=1.0,
-                      key=1.0),
+    "Collage": WalkOptions(piece=0.5, look_back=0, look_ahead=1, crossfade=0.008),
+    "Patchwork": WalkOptions(piece=2.0, look_back=0, look_ahead=2, crossfade=0.02),
+    "Drift": WalkOptions(piece=4.0, look_back=4, look_ahead=2, crossfade=0.04),
+    "Wander": WalkOptions(piece=2.0, look_back=1, look_ahead=2, crossfade=0.04),
+    "DJ": WalkOptions(piece=12.0, look_back=8, look_ahead=4, crossfade_beats=1.0, key=1.0),
 }
 
 
@@ -358,8 +355,8 @@ class Walker:
         """A walk from the beat at `row` (the next audible one if it is silent; with `lead_in`, the
         first piece from its song's first beat); a journey through `goals`; `anchor`: the rows the
         anchor option pulls towards; `ending`: where it ends (see `Walk`)."""
-        if options.pieces not in PIECES:
-            raise ValueError(f"unknown pieces '{options.pieces}'")
+        if not options.piece > 0:
+            raise ValueError(f"a piece needs a length (not {options.piece} s)")
         if options.tempo not in TEMPOS:
             raise ValueError(f"unknown tempo '{options.tempo}'")
         return Walk(self, int(row), options, goals, anchor, ending, lead_in)
@@ -398,7 +395,6 @@ class Walker:
             kept.append(dataclasses.replace(p, at=w.time))
             w.time += p.length
         w.plan.extend(kept)
-        w.window_bests = [p.distance for p in kept[1:] if np.isfinite(p.distance)]
         last = kept[-1]
         q = last.row + max(1, last.beats) - 1
         if w._arriving:                                  # the journey had arrived: it ends there
@@ -573,7 +569,6 @@ class Walk:
         self.plan = ShadowPlan(tid, options, crossfade=crossfade)
         self.recent.append(int(cp.song[row]))   # the song playing counts as recent: no jump within it
         self.time = 0.0
-        self.window_bests: list[float] = []   # the best jump of every window seen (for the threshold)
         self.positions: list[np.ndarray] = []  # each piece's mean place in the space (momentum)
         n_states = int(emb.states.max()) + 1 if emb.states is not None and len(emb.states) else 0
         self.state_counts = np.zeros(n_states, int)   # beats played in each sound state (palette)
@@ -622,14 +617,6 @@ class Walk:
             ok[current] = False
         return ok
 
-    def _threshold(self) -> float:
-        """The best jump a window needs for the walk to jump there: within the best `threshold`
-        share of the windows this walk has seen (none needed before it has seen a few)."""
-        share = self.options.threshold
-        if self.options.pieces != "adaptive" or share <= 0 or len(self.window_bests) < THRESHOLD_WARMUP:
-            return np.inf
-        return float(np.quantile(self.window_bests, share))
-
     def _run_end(self, s: int, played: np.ndarray | None = None) -> int:
         """The last beat a piece starting at s may reach: before its song's end, silence, or a beat
         already played."""
@@ -643,23 +630,42 @@ class Walk:
             r = min(r, s + max(1, int(keys[2][s])) - 1)
         return r
 
-    def _windows(self, s: int, last: int, carry: bool = True) -> list[list[int]]:
-        """The cuts a piece from s may end at, window by window (the first; then, carrying on past
-        bad windows, the next ones)."""
-        o = self.options
-        if o.pieces == "fixed":
-            return [[min(s + max(1, o.every) - 1, last)]]
-        lo, hi = max(1, o.min_piece), max(1, o.max_piece, o.min_piece)
-        if s + lo - 1 >= last:
-            return [[last]]
-        windows, a = [], s + lo - 1
-        for _ in range(CARRY_LIMIT + 1 if carry else 1):
-            b = min(s + hi - 1 + len(windows) * (hi - lo + 1), last)
-            windows.append(list(range(a, b + 1)))
-            if b >= last:
-                break
-            a = b + 1
-        return windows
+    def _lengths(self, s: int, rows: np.ndarray) -> np.ndarray:
+        """How long the piece from s to each of `rows` lasts in the walk (stretched: at the walk's beat,
+        the ratio folded, as `_piece` plays it)."""
+        emb = self.walker.emb
+        ell = emb.times[rows] + emb.durations[rows] - emb.times[s]
+        if self.options.tempo != "stretch":
+            return ell
+        out = ell.astype(float).copy()
+        for i, (n, x) in enumerate(zip(rows - s + 1, ell)):
+            r = fold(self.beat * n / x) if x > 0 else 1.0
+            if abs(r - 1) > 1e-3:
+                out[i] = x * r
+        return out
+
+    def _cuts(self, s: int, last: int, reach: float = 1.0) -> tuple[np.ndarray, np.ndarray]:
+        """The beats a piece from s may end at (up to `last`), and the piece's length at each: those
+        within `PIECE_WINDOW` times `piece` (with `reach`, the window that many times as wide, from
+        the same shortest: a journey waiting for the jump into its goal); else the last beat if even
+        it is shorter, or the longest piece within the window's top (at least one beat)."""
+        lo, hi = (f * self.options.piece for f in PIECE_WINDOW)
+        hi = lo + reach * (hi - lo)
+        emb = self.walker.emb
+        stop = int(np.searchsorted(emb.times[s:last + 1] - emb.times[s], hi * 2.0 + 1.0, side="right"))
+        rows = np.arange(s, min(last, s + max(stop, 1) - 1) + 1)     # (a stretched beat may be up to √2 longer)
+        ell = self._lengths(s, rows)
+        ok = (ell >= lo) & (ell <= hi)
+        if ok.any():
+            return rows[ok], ell[ok]
+        if rows[-1] == last and ell[-1] < lo:
+            return rows[-1:], ell[-1:]
+        i = max(int(np.argmax(ell > hi)) - 1, 0) if (ell > hi).any() else len(rows) - 1
+        return rows[i:i + 1], ell[i:i + 1]
+
+    def _length_cost(self, ell: np.ndarray) -> np.ndarray:
+        """0 at `piece`, 1 at half or twice it: (log2 of the length over `piece`) squared."""
+        return np.log2(np.asarray(ell, float) / self.options.piece) ** 2
 
     def more(self, seconds: float, cancelled: Callable[[], bool] | None = None,
              extend: bool = True) -> list[WalkPiece]:
@@ -709,46 +715,54 @@ class Walk:
         return self._free_step()
 
     def _free_step(self) -> WalkPiece:
+        """The next piece and its jump: of every cut within the piece's window and every jump found
+        from it, the pair of least cost (steered, plus the length's cost with `regularity`), picked
+        among the best `variety` at a temperature relative to the best's cut's typical score."""
         w, cp, o = self.walker, self.walker.corpus, self.options
         s = self.next_row
         last = self._run_end(s)
         song = int(cp.song[s])
-        song_ok = self._song_ok(song)
-        windows = self._windows(s, last)
-        best = None                                   # (steered score, q, candidates, scores, steered)
-        for window in windows:
-            base = self.history[-HISTORY:]
-            cuts = [(q, base + list(range(s, q + 1))) for q in window]
-            for q, (c, sc) in zip(window, w.jumps(cuts, o, song_ok, self.played)):
-                if len(sc):
-                    st = self._steer(s, q, c, sc)
-                    if best is None or st.min() < best[0]:
-                        best = (float(st.min()), q, c, sc, st)
-            if best is None:
-                continue
-            passes = best[0] <= self._threshold()
-            self.window_bests.append(best[0])
-            if passes:
-                break
-        if best is None:                              # nowhere new to go: allow recent songs again
-            q = windows[0][-1] if o.pieces == "fixed" else windows[0][0]
-            cut = [(q, self.history[-HISTORY:] + list(range(s, q + 1)))]
+        cuts, ell = self._cuts(s, last)
+        base = self.history[-HISTORY:]
+        hist = [(int(q), base + list(range(s, int(q) + 1))) for q in cuts]
+        pairs = self._pairs(s, cuts, ell, w.jumps(hist, o, self._song_ok(song), self.played))
+        if pairs is None:                             # nowhere new to go: allow recent songs again
             relaxed = np.ones(cp.n_songs, bool)
             if o.other_songs:
                 relaxed[song] = False
-            c, sc = w.jumps(cut, o, relaxed, self.played)[0]
-            best = (0.0, q, c, sc, sc) if len(sc) else (0.0, last, np.zeros(0, int), np.zeros(0), np.zeros(0))
-        _, q, cands, scores, steered = best
-        own = (cands >= s) & (cands <= q)             # never back into the piece just played (its beats are
-        if own.any():                                 # marked played only below)
-            cands, scores, steered = cands[~own], scores[~own], steered[~own]
-        piece = self._piece(s, q)
-        if len(cands):
-            i = pick(steered, o.variety, self.rng, TEMPERATURE * float(np.median(scores)))
-            self._jump(int(cands[i]), float(scores[i]))
-        else:
+            pairs = self._pairs(s, cuts, ell, w.jumps(hist, o, relaxed, self.played))
+        if pairs is None:
+            piece = self._piece(s, int(cuts[-1]))
             self.next_row = -1
+            return piece
+        E, Q, C, S, M = pairs
+        best = int(np.argmin(E))
+        i = pick(E, o.variety, self.rng, TEMPERATURE * float(M[best]))
+        piece = self._piece(s, int(Q[i]))
+        self._jump(int(C[i]), float(S[i]))
         return piece
+
+    def _pairs(self, s: int, cuts: np.ndarray, ell: np.ndarray, found) -> tuple[np.ndarray, ...] | None:
+        """(cost, cut, landing, score, the cut's typical score) of every (cut, jump) pair; never back
+        into the piece itself (its beats are marked played only when it is). None if there are none."""
+        E, Q, C, S, M = [], [], [], [], []
+        for q, length, (c, sc) in zip(cuts, ell, found):
+            keep = ~((c >= s) & (c <= q))
+            c, sc = c[keep], sc[keep]
+            if not len(c):
+                continue
+            med = float(np.median(sc))
+            e = self._steer(s, int(q), c, sc)
+            if self.options.regularity > 0:
+                e = e + self.options.regularity * med * float(self._length_cost(length))
+            E.append(e)
+            Q.append(np.full(len(c), q))
+            C.append(c)
+            S.append(sc)
+            M.append(np.full(len(c), med))
+        if not E:
+            return None
+        return tuple(np.concatenate(x) for x in (E, Q, C, S, M))
 
     def _piece(self, s: int, q: int, ending: bool = False) -> WalkPiece:
         """The piece s..q, played: on the walk's timeline (the first from its song's first beat with
@@ -859,10 +873,16 @@ class Walk:
         `KEY_STEPS`, as a share of them) times the landing's clarity, plus half of how far short of a
         shortest piece its key holds."""
         places, clarity, hold = keys
-        shortest = max(1, self.options.every if self.options.pieces == "fixed" else self.options.min_piece)
+        shortest = self._beats_in(s, PIECE_WINDOW[0] * self.options.piece)
         away = np.minimum(np.maximum(K.steps(places[s], places[c]) - 1, 0), KEY_STEPS) / KEY_STEPS * clarity[c]
         short = np.maximum(shortest - hold[c].astype(np.int64), 0) / shortest
         return 0.5 * (away + short)
+
+    def _beats_in(self, s: int, seconds: float) -> int:
+        """Beats of s's song from s in a piece of `seconds` (at least one)."""
+        emb, end = self.walker.emb, int(self.walker.corpus.end[s])
+        t = emb.times[s:end] + emb.durations[s:end] - emb.times[s]
+        return max(1, int(np.searchsorted(t, seconds, side="right")))
 
     def _quiet_cost(self, c: np.ndarray) -> np.ndarray:
         """0–1 per candidate: how far its next beats (`QUIET_AHEAD`, in its song) are under the
@@ -963,10 +983,10 @@ class Walk:
                     out = [(first_cut, base)]
                     wait = out
                 else:
-                    windows = self._windows(r.s, self._run_end(r.s, played))
-                    out = [(q, base + list(range(r.s, q + 1))) for q in windows[0]]
-                    wait = out + [(q, base + list(range(r.s, q + 1)))
-                                  for win in windows[1:INTO_WINDOWS] for q in win]
+                    end = self._run_end(r.s, played)
+                    out = [(int(q), base + list(range(r.s, int(q) + 1))) for q in self._cuts(r.s, end)[0]]
+                    wait = [(int(q), base + list(range(r.s, int(q) + 1)))
+                            for q in self._cuts(r.s, end, INTO_WINDOWS)[0]]
                     if len(out) > BRIDGE_CUTS:           # bridges from a few cuts of the window
                         out = [out[i] for i in np.linspace(0, len(out) - 1, BRIDGE_CUTS).astype(int)]
                 ex = np.concatenate([np.asarray(r.extra, int), avoid_rows]) if first else np.asarray(r.extra, int)
@@ -1082,14 +1102,51 @@ def piece_data(p: Piece) -> dict:
 
 
 def recipe_options(data: dict) -> WalkOptions:
-    """A recipe's options (unknown ones ignored, missing ones the defaults)."""
+    """A recipe's options (unknown ones ignored, missing ones the defaults). A version 1 recipe's
+    (pieces in beats, jumps on the space's coordinates with a groove share) are converted for
+    planning on: jumps judged on *Present*, pieces of its pieces' median length, quiet landings off
+    (as it was made), its threshold dropped (`recipe_notes`); its pieces stay as they are."""
     if data.get("441hz") != "walk":
         raise ValueError("not a walk recipe")
     names = {f.name for f in dataclasses.fields(WalkOptions)}
-    given = {k: v for k, v in (data.get("options") or {}).items() if k in names}
+    raw = dict(data.get("options") or {})
+    given = {k: v for k, v in raw.items() if k in names}
+    if _version(data) < 2:
+        given.update(piece=old_piece(raw, data.get("pieces") or []), quiet=0.0, weights=())
     if "weights" in given:
         given["weights"] = as_weights((str(b), float(w)) for b, w in given["weights"])
     return WalkOptions(**given)
+
+
+def recipe_notes(data: dict) -> list[str]:
+    """What converting a recipe's options left out (`recipe_options`)."""
+    raw = dict(data.get("options") or {})
+    if _version(data) < 2 and float(raw.get("threshold", 0) or 0) > 0:
+        return [f"its threshold ({float(raw['threshold']):.0%}) is not used any more: pieces now end where "
+                "they join best within their length"]
+    return []
+
+
+def _version(data: dict) -> int:
+    try:
+        return int(data.get("version", 1))
+    except (TypeError, ValueError):
+        return 1
+
+
+def old_piece(raw: dict, pieces: list) -> float:
+    """A version 1 recipe's piece length (s): its pieces' median; without them, from its beats
+    (`OLD_BEAT` a beat: every N beats, or the geometric mean of its shortest and longest)."""
+    lengths = [float(p.get("length", 0) or 0) for p in pieces if isinstance(p, dict)]
+    lengths = [x for x in lengths if x > 0]
+    if lengths:
+        return round(float(np.median(lengths)), 2)
+    if raw.get("pieces") == "fixed":
+        beats = max(1, int(raw.get("every", 4) or 4))
+    else:
+        lo, hi = max(1, int(raw.get("min_piece", 4) or 4)), max(1, int(raw.get("max_piece", 16) or 16))
+        beats = (lo * max(lo, hi)) ** 0.5
+    return round(beats * OLD_BEAT, 2)
 
 
 def from_recipe(data: dict, emb, tracks: Mapping[int, object]) -> tuple[list[WalkPiece], list[str]]:

@@ -281,6 +281,28 @@ def test_new_walk_button_and_passage_markers_switch(project, monkeypatch):
     walks.set_options(walks.options())
     assert walks.palette_box.value() == 50 and walks.palette_size.value() == 9
     assert walks.palette_size.specialValueText().startswith("auto (")
+    # Cuts: one length in seconds, each preset its own, and a regularity; pieces in beats saved before
+    # are carried over to a length once.
+    assert walks.options().piece == 4.0
+    walks.preset.setCurrentIndex(walks.preset.findData("DJ"))
+    assert walks.piece.value() == 12.0 and walks.options().key == 1.0
+    walks.regularity.setValue(50)
+    assert walks.options().regularity == 0.5 and walks.preset.currentData() == "Custom"
+    walks.preset.setCurrentIndex(walks.preset.findData("Drift"))
+    assert walks.options().regularity == 0.0 and walks.piece.value() == 4.0
+    settings = QSettings()
+    settings.remove("walks/piece")
+    settings.setValue("walks/pieces", "fixed")
+    settings.setValue("walks/every", 4)
+    walks._restore()
+    assert abs(walks.piece.value() - 4 * 0.47) < 0.01
+    walks._save()                                      # saved as a length: not carried over again
+    settings.setValue("walks/every", 8)
+    walks._restore()
+    assert abs(walks.piece.value() - 4 * 0.47) < 0.01
+    for k in ("walks/pieces", "walks/every"):
+        settings.remove(k)
+    walks.preset.setCurrentIndex(walks.preset.findData("Drift"))
     # Song walks: the Form group; a form turns the palette on; planned whole, parts in the strip;
     # a part re-rolled; the recipe saved and loaded back as a song walk.
     from hz441.gui.walks_panel import PART_COL

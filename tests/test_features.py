@@ -160,7 +160,7 @@ def test_percussive_features_and_groove(project):
     # had just played).
     walker = Walker(emb, project.tracks(), project.walk_blocks(emb))
     for weights in ((("percussion", 1.0),), ()):
-        w = walker.start(emb.rows(tid).start, WalkOptions(pieces="adaptive", min_piece=2, max_piece=4, weights=weights))
+        w = walker.start(emb.rows(tid).start, WalkOptions(piece=1.5, weights=weights))
         w.more(20.0)
         rows = [r for p in w.plan.pieces for r in range(p.row, p.row + p.beats)]
         assert len(w.plan.pieces) > 2 and len(rows) == len(set(rows))

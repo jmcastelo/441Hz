@@ -37,32 +37,38 @@ def test_walk(project):
         return pieces
 
     # Look ahead: leaving "low", the best continuation is its copy at the next beat (distance 0).
-    o = WalkOptions(pieces="fixed", every=4, look_back=0, look_ahead=2, variety=1, no_repeat=0, other_songs=True)
+    o = WalkOptions(piece=2.0, look_back=0, look_ahead=2, variety=1, no_repeat=0, other_songs=True)
     plan = walker.walk(low.start + 2, o, seconds=6.0)
     pieces = check(plan, o)
     a, b = pieces[0], pieces[1]
     assert b.track_id == ids["low_copy"] and abs(b.start - (a.start + a.length)) < 0.05 and b.distance < 1e-3
     assert all(x.track_id != y.track_id for x, y in zip(pieces, pieces[1:]))     # other songs only
 
-    # Fixed pieces: every N beats, shorter only where the song (or its sound) ends.
-    o = WalkOptions(pieces="fixed", every=2, look_back=1, no_repeat=2)
+    # Pieces by length: between half and one and a half times it, shorter only where the song (or its
+    # sound, or its run before a beat played) ends; their median near it.
+    def within(pieces, length):
+        return np.mean([0.5 * length - 1e-6 <= p.length <= 1.5 * length + 1e-6 for p in pieces])
+
+    o = WalkOptions(piece=1.0, look_back=1, no_repeat=2)
     pieces = check(walker.walk(low.start, o, seconds=20.0), o)
-    assert sum(p.beats == 2 for p in pieces) >= 0.6 * len(pieces)      # (few songs: runs meet played beats)
+    assert within(pieces, 1.0) >= 0.8 and max(p.length for p in pieces) <= 1.5 + 1e-6
     # No repeats: a song is not jumped to within the last two pieces.
     songs = [p.track_id for p in pieces]
     assert all(songs[i] not in songs[max(1, i - 2):i] for i in range(1, len(songs)))
 
-    # Adaptive pieces: between min and max beats (shorter only at a run's end).
-    o = WalkOptions(pieces="adaptive", min_piece=3, max_piece=6, no_repeat=2)
+    o = WalkOptions(piece=2.0, no_repeat=2)
     pieces = check(walker.walk(low.start, o, seconds=20.0), o)
-    assert all(p.beats <= 6 for p in pieces) and sum(p.beats >= 3 for p in pieces) >= 0.8 * len(pieces)
-    # A threshold lets pieces carry on past a bad window.
-    o = WalkOptions(pieces="adaptive", min_piece=2, max_piece=3, threshold=0.05, no_repeat=2)
-    pieces = check(walker.walk(low.start, o, seconds=20.0), o)
-    assert max(p.beats for p in pieces) > 3
+    assert within(pieces, 2.0) >= 0.6 and max(p.length for p in pieces) <= 3.0 + 1e-6   # (few songs: runs
+    assert 1.0 <= np.median([p.length for p in pieces]) <= 3.0                          # meet played beats)
+    # Regularity keeps the lengths nearer the length: their spread (of log2 lengths) narrows.
+    def spread(regularity):
+        ls = [p.length for seed in range(4) for p in walker.walk(
+            low.start, dataclasses.replace(o, seed=seed, regularity=regularity), seconds=40.0).pieces[:-1]]
+        return np.mean(np.log2(np.array(ls) / 2.0) ** 2)
+    assert spread(1.0) < spread(0.0)
 
     # Endless: planned in stretches, it is the same walk as planned at once.
-    o = WalkOptions(pieces="adaptive", min_piece=2, max_piece=6, variety=3, seed=5, no_repeat=2)
+    o = WalkOptions(piece=2.0, variety=3, seed=5, no_repeat=2)
     once = walker.walk(low.start, o, seconds=24.0).pieces
     w = walker.start(low.start, o)
     for _ in range(4):
@@ -93,14 +99,15 @@ def test_walk(project):
 def test_walk_keeping(project):
     """A walk resumed from its pieces goes on as it did; a re-roll jumps elsewhere; a removed piece
     leaves the others one after another; a recipe gives the same pieces back."""
-    from hz441.walk import Walker, WalkOptions, from_recipe, recipe_options, remove, to_recipe
+    from hz441.walk import (OLD_BEAT, Walker, WalkOptions, from_recipe, old_piece, recipe_notes, recipe_options,
+                            remove, to_recipe)
 
     emb = project.load_embedding("all")
     ids = ids_by_label(project, emb)
     tracks = project.tracks()
     walker = Walker(emb, tracks, project.walk_blocks(emb))
     low = emb.rows(ids["low"])
-    o = WalkOptions(pieces="adaptive", min_piece=2, max_piece=6, variety=1, no_repeat=2)
+    o = WalkOptions(piece=2.0, variety=1, no_repeat=2)
     walk = walker.start(low.start, o)
     walk.more(30.0)
     pieces = walk.plan.pieces
@@ -149,7 +156,25 @@ def test_walk_keeping(project):
     # Weights kept: as (block, weight) pairs in the blocks' order.
     weighted = dataclasses.replace(o, weights=(("harmony", 2.0), ("timbre", 0.5)))
     data = json.loads(json.dumps(to_recipe(walk.plan, weighted, tracks)))
-    assert recipe_options(data) == weighted
+    assert recipe_options(data) == weighted and data["version"] == 2 and not recipe_notes(data)
+    # A version 1 recipe (pieces in beats, a groove share, a threshold): its pieces as they are, its
+    # options converted for planning on (its pieces' median length, Present, quiet landings off as it
+    # was made); the threshold noted as dropped.
+    v1 = json.loads(json.dumps(to_recipe(walk.plan, o, tracks)))
+    v1["version"] = 1
+    v1["options"] = {k: v for k, v in v1["options"].items() if k not in ("piece", "regularity", "quiet", "weights")}
+    v1["options"].update(pieces="adaptive", min_piece=2, max_piece=6, threshold=0.3, groove=0.25)
+    old = recipe_options(v1)
+    assert old.piece == round(float(np.median([p.length for p in pieces])), 2)
+    assert old.quiet == 0.0 and old.weights == () and old.look_back == o.look_back
+    assert "threshold" in recipe_notes(v1)[0]
+    back, missing = from_recipe(v1, emb, tracks)
+    assert not missing and [(p.row, p.beats) for p in back] == key
+    w = walker.resume(back, old)
+    w.more(10.0)
+    assert len(w.plan.pieces) > len(back)
+    assert old_piece({"pieces": "fixed", "every": 4}, []) == round(4 * OLD_BEAT, 2)
+    assert old_piece({"pieces": "adaptive", "min_piece": 4, "max_piece": 16}, []) == round(8 * OLD_BEAT, 2)
 
 
 def test_walk_steering(project, monkeypatch):
@@ -162,7 +187,7 @@ def test_walk_steering(project, monkeypatch):
     ids = ids_by_label(project, emb)
     walker = Walker(emb, project.tracks(), project.walk_blocks(emb))
     low = emb.rows(ids["low"])
-    o = WalkOptions(pieces="adaptive", min_piece=2, max_piece=4, variety=1, no_repeat=1)
+    o = WalkOptions(piece=1.5, variety=1, no_repeat=1)
 
     def rows_of(plan):
         rows = [r for p in plan.pieces for r in range(p.row, p.row + p.beats)]
@@ -198,11 +223,13 @@ def test_walk_steering(project, monkeypatch):
         for (q, hist), c, v in zip(cuts, bc, bs):
             cc, sc = walker.jumps_into(q, hist, goal, opts, played)
             assert c == cc[np.argmin(sc)] and abs(v - sc.min()) < 1e-5     # (float32 coordinates)
-    # The journey keeps the preset's pieces (fixed, 2 beats) until it arrives.
-    f = dataclasses.replace(o, pieces="fixed", every=2)
+    # The journey keeps the walk's pieces (here 1 s: at most 1.5 s) until it arrives; the piece before
+    # the jump into the goal may wait for it, up to `INTO_WINDOWS` windows' span (0.5 + 3 × 1 s).
+    f = dataclasses.replace(o, piece=1.0)
     wf = walker.start(low.start + 2, f, goals=[song_rows(emb, ids["high"])])
     wf.more(600.0)
-    assert wf.reached == 1 and all(p.beats <= 2 for p in wf.plan.pieces[:-1])
+    ps = wf.plan.pieces
+    assert wf.reached == 1 and all(p.length <= 1.5 + 1e-6 for p in ps[:-2]) and ps[-2].length <= 3.5 + 1e-6
     # Through a waypoint, then a song: within a few beats of the waypoint, then there.
     mixed = emb.rows(ids["mixed"])
     way = (mixed.start + mixed.stop) // 2
@@ -221,7 +248,7 @@ def test_walk_steering(project, monkeypatch):
     assert walker.resume(ps, o, goals=[rows_near(emb, way), song_rows(emb, ids["high"])]).ended
 
     # The anchor (to "low"): more of the walk in "low" and its copy than without.
-    o = WalkOptions(pieces="fixed", every=2, look_back=1, variety=3, seed=3, no_repeat=1)
+    o = WalkOptions(piece=1.0, look_back=1, variety=3, seed=3, no_repeat=1)
     def share_low(options):
         w = walker.start(low.start, options, anchor=song_rows(emb, ids["low"]))
         w.more(40.0)
@@ -290,7 +317,7 @@ def test_walk_holds_its_key(project):
         i += n
     clear = np.ones(emb.n_segments, np.float32)
     walker._keys = (art, clear, holds(art, clear, emb.offsets, emb.silent))
-    o = WalkOptions(pieces="adaptive", min_piece=2, max_piece=8, variety=1, no_repeat=1)
+    o = WalkOptions(piece=2.5, variety=1, no_repeat=1)
 
     def walks(options):
         out = []
@@ -336,7 +363,7 @@ def test_walk_start_and_end(project):
     emb = project.load_embedding("all")
     ids = ids_by_label(project, emb)
     walker = Walker(emb, project.tracks(), project.walk_blocks(emb))
-    o = WalkOptions(pieces="adaptive", min_piece=2, max_piece=4, variety=1, no_repeat=1)
+    o = WalkOptions(piece=1.5, variety=1, no_repeat=1)
     # The beginning: the first piece from the song's first beat, its silent intro included.
     quiet = emb.rows(ids["quiet_intro"])
     assert emb.silent[quiet.start]
@@ -414,7 +441,7 @@ def test_song_walk(project, monkeypatch):
     emb = project.load_embedding("all")
     ids = ids_by_label(project, emb)
     walker = Walker(emb, project.tracks(), project.walk_blocks(emb))
-    o = WalkOptions(pieces="adaptive", min_piece=2, max_piece=4, variety=1, no_repeat=1)
+    o = WalkOptions(piece=1.5, variety=1, no_repeat=1)
     form = "A8 B8 x x C6 x"
     low = emb.rows(ids["low"])
 
@@ -536,7 +563,7 @@ def test_walk_timeline(project):
     def context(tid):
         return SongContext(tid, emb, lambda name: emb, lambda name: None, project.store)
 
-    o = WalkOptions(pieces="adaptive", min_piece=2, max_piece=4, variety=1, no_repeat=1, tempo="stretch")
+    o = WalkOptions(piece=1.5, variety=1, no_repeat=1, tempo="stretch")
     w = walker.start(emb.rows(ids["low"]).start + 2, o)
     w.more(20.0)
     ps = w.plan.pieces
@@ -686,7 +713,7 @@ def test_walk_blocks(project, monkeypatch):
 
     # A block's scale changes nothing: its coordinates and its scale 4 times as large, the same walk.
     low = emb.rows(ids["low"])
-    o = WalkOptions(pieces="adaptive", min_piece=2, max_piece=4, variety=3, seed=2, no_repeat=1)
+    o = WalkOptions(piece=1.5, variety=3, seed=2, no_repeat=1)
     base = [(p.row, p.beats) for p in walker.walk(low.start, o, 30.0).pieces]
     scaled = Blocks({**blocks.parts, "timbre": blocks.parts["timbre"] * 4},
                     {**blocks.scale, "timbre": blocks.scale["timbre"] * 4}, blocks.space)
@@ -707,7 +734,7 @@ def test_walk_blocks(project, monkeypatch):
     places = rng.choice([0, 1, 6, 7], emb.n_segments).astype(np.int8)
     clear = np.ones(emb.n_segments, np.float32)
     keys = (places, clear, holds(places, clear, emb.offsets, emb.silent))
-    w = walker.start(low.start, dataclasses.replace(o, key=1.0, min_piece=8))
+    w = walker.start(low.start, dataclasses.replace(o, key=1.0, piece=8.0))
     c = np.flatnonzero(audible)
     cost = w._key_cost(low.start, c, keys)
     assert cost.min() >= 0.0 and cost.max() <= 1.0 and cost.max() > 0.5
