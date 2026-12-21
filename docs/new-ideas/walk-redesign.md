@@ -4,7 +4,9 @@
 
 > **Status: proposals** (2026-12-21), gathered from the spikes of [§16](walk-tuning.md) (16.7–16.9);
 > written first in Spanish, translated, and checked against the code (Appendix A.2). Ideas 1–6 and
-> the quiet pieces are planned as [M34](../gui-plan/m34.md), Idea 7 to be decided there by E2. In
+> the quiet pieces are planned as [M34](../gui-plan/m34.md); its step 0 measured E2 (Idea 7's convex
+> penalty: no gain, not built), E4 (the window $`[L/2, 3L/2]`$) and the beam with steering and key
+> (on at $`H = 2`$, routes by their mean). In
 > M34 the metric by blocks (Idea 6) is a tool for the user to shape walks rather than a quality to
 > prove: jumps are judged on blocks only, a space choosing which, today's score near enough one
 > setting of the weights (*Present*), and the ear's verdicts come from
