@@ -14,6 +14,7 @@ Every long operation takes a `progress(stage, done, total)` callback that may ra
 
 from __future__ import annotations
 
+import dataclasses
 import hashlib
 import json
 from collections.abc import Sequence
@@ -21,6 +22,7 @@ from pathlib import Path
 
 import numpy as np
 
+from .blocks import Blocks, read_blocks, space_blocks
 from .config import FeatureConfig, default_data_dir
 from .embedding.context import WINDOW as CONTEXT_WINDOW
 from .embedding.context import fit_context, is_context, states_signature
@@ -116,6 +118,7 @@ class Project:
         self.store = FeatureStore(self.data_dir, self.cfg)
         self._tracks: dict[int, Track] | None = None
         self._profiles: ProfileStore | None = None
+        self._blocks: tuple[tuple, Blocks] | None = None      # the last space's beats' blocks (walks)
         self._move_old_spaces()
 
     def _move_old_spaces(self) -> None:
@@ -512,6 +515,21 @@ class Project:
                 emb.pitch_classes = np.vstack(classes)
             emb.save(self.space_dir(sel) / f"{name}.npz")   # once: the next load reads them from the space
         return emb
+
+    def walk_blocks(self, emb: Embedding, sel: int = ALL_MUSIC) -> Blocks:
+        """The blocks walks judge jumps on (`blocks.py`) for a space's beats, read from the feature
+        files (about 2 s for 90 000 beats) and kept for the spaces of the same songs; with the blocks
+        the space chooses: its measures', or a context space's source's."""
+        key = (sel, _signature(emb.track_ids), int(emb.offsets[-1]))
+        if self._blocks is None or self._blocks[0] != key:
+            groups = tuple(sorted({m.source for m in MEASURES.values()}))
+            self._blocks = None
+            self._blocks = (key, read_blocks(lambda t: self.store.load(t, groups), emb))
+        measures = emb.measures
+        source = (emb.settings.get("context") or {}).get("source") if is_context(emb) else None
+        if source:
+            measures = space_measures(source, self.space_info(source, sel))
+        return dataclasses.replace(self._blocks[1], space=space_blocks(measures))
 
     def load_model(self, name: str = "all", sel: int = ALL_MUSIC):
         """A space's fitted model; None for a context space, which has none (nothing places a new

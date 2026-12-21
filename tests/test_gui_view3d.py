@@ -259,13 +259,13 @@ def test_new_walk_button_and_passage_markers_switch(project, monkeypatch):
     assert walks.journey.currentData() == "waypoints" and walks.end.currentData() == "focus"
     walks.journey.setCurrentIndex(walks.journey.findData("off"))
     walks.end.setCurrentIndex(walks.end.findData("anywhere"))
-    # The groove share: an option kept across presets; the walker is made with it.
-    assert walks.options().groove == 0.25
-    walks.groove.setValue(40)
-    walks.preset.setCurrentIndex(walks.preset.findData("DJ"))
-    assert walks.options().groove == 0.4 and walks.preset.currentData() == "DJ"
+    # The walker judges jumps on the space's blocks (from the project), Present by default; it is kept
+    # for the next walks in the same space and songs.
     walker = walks.planner._walker_for(emb, project.tracks(), None, walks.planner.gen, walks.options())
-    assert walker.corpus.groove == 0.4
+    assert walker.blocks.parts is project.walk_blocks(emb).parts and walks.options().weights == ()
+    assert walks.planner._walker_for(emb, project.tracks(), None, walks.planner.gen, walks.options()) is walker
+    from hz441.walk import Walker
+    walker = Walker(emb, project.tracks(), walker.blocks)              # a fresh one: no key track yet
     # A piece's rows name its key once the walker's key track is known.
     from types import SimpleNamespace
     keep_walk = walks.walk
@@ -275,7 +275,6 @@ def test_new_walk_button_and_passage_markers_switch(project, monkeypatch):
     walker.keys()
     assert walks._key_text(SimpleNamespace(row=row)).startswith("Key: ")
     walks.walk = keep_walk
-    walks.groove.setValue(25)
     walks.palette_size.setValue(9)
     walks.preset.setCurrentIndex(walks.preset.findData("Drift"))
     assert walks.options().palette_size == 9 and walks.preset.currentData() == "Drift"

@@ -1,6 +1,5 @@
 """Feature extraction: beats, notes, pitch, percussion, modulation, keys, frames, scaling exponents, batches."""
 
-import dataclasses
 import os
 
 import numpy as np
@@ -156,12 +155,12 @@ def test_percussive_features_and_groove(project):
     assert X.shape == (emb.n_segments, k + PERCUSSIVE_COLUMNS)
     assert np.isclose(X[audible, k:].var(axis=0).sum(), 0.25 * emb.coords[audible].var(axis=0).sum(), rtol=1e-3)
     assert Corpus(emb, groove=0.25).X.shape[1] == k + PERCUSSIVE_COLUMNS
-    # A walk judged with the groove keeps the rules (and without: with variety, a walk that ran out of
-    # songs once jumped back into the piece it had just played).
-    for share in (0.25, 0.0):
-        walker = Walker(emb, project.tracks(), groove=share)
-        w = walker.start(emb.rows(tid).start, dataclasses.replace(WalkOptions(pieces="adaptive", min_piece=2,
-                                                                              max_piece=4), groove=share))
+    # Walks judge jumps on blocks, the percussion one among them: on it alone, or as Present, a walk
+    # keeps the rules (with variety, a walk that ran out of songs once jumped back into the piece it
+    # had just played).
+    walker = Walker(emb, project.tracks(), project.walk_blocks(emb))
+    for weights in ((("percussion", 1.0),), ()):
+        w = walker.start(emb.rows(tid).start, WalkOptions(pieces="adaptive", min_piece=2, max_piece=4, weights=weights))
         w.more(20.0)
         rows = [r for p in w.plan.pieces for r in range(p.row, p.row + p.beats)]
         assert len(w.plan.pieces) > 2 and len(rows) == len(set(rows))

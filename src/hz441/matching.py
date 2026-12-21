@@ -7,7 +7,8 @@ is the mean of the n distances between corresponding beats in the space's full c
 **Window search.** Finding the passages closest to a given one is done in two stages:
 
 1. *Candidates*: every window of `m` beats is described by the means of up to four consecutive
-   sub-windows (so a window keeps its shape over time, coarsely), computed from prefix sums. A
+   sub-windows (so a window keeps its shape over time, coarsely), computed from running sums (in
+   32 bits, restarted at each song: windows never cross songs, and the sums stay small). A
    brute-force search over these descriptors (one table per window length `m`, cached; squared
    distances by matrix products in float32, a chunk of queries at a time) returns candidates for
    many queries at once. Window lengths are rounded down to `BUCKETS`, so a
@@ -18,8 +19,9 @@ is the mean of the n distances between corresponding beats in the space's full c
 its own song against the last beats played, each beat further back weighing `DECAY` times less
 (look back). The natural continuation of what was played joins perfectly (distance 0).
 
-**Variety.** Picking among the best k scores, weighted by exp(−(score − best) / `TEMPERATURE`),
-with a seeded random generator: k = 1 always takes the best.
+**Variety.** Picking among the best k scores, weighted by exp(−(score − best) / T), with a seeded
+random generator: k = 1 always takes the best. The shadow's T is `TEMPERATURE`; walks give their
+own, relative to their scores.
 
 No Qt here.
 """
@@ -35,7 +37,7 @@ import numpy as np
 BUCKETS = (1, 2, 3, 4, 6, 8, 12, 16, 24, 32, 48, 64)
 PARTS = 4              # sub-windows per window descriptor (fewer for shorter windows)
 DECAY = 0.75           # weight of each beat further back at a junction
-TEMPERATURE = 0.1      # variety: how much worse than the best a pick may be (in space distance)
+TEMPERATURE = 0.1      # variety (the shadow): how much worse than the best a pick may be (in space distance)
 KEEP_INDEXES = 3       # window indexes kept in memory (about 40 MB each for 150 000 beats)
 QUERY_CHUNK = 16       # queries searched together (each needs a row of distances to every window)
 MIN_AUDIBLE = 0.5      # a window needs at least this share of audible beats (and an audible first beat)
@@ -97,12 +99,13 @@ def groove_coords(emb, share: float) -> np.ndarray:
 
 class Corpus:
     """A space and the songs passages may come from (`pool`: track ids; None = all); with `groove`,
-    judged on the coordinates plus the percussive block at that share (`groove_coords`)."""
+    judged on the coordinates plus the percussive block at that share (`groove_coords`); with `X`,
+    on those coordinates instead (rows as the space's: walks search their weighted blocks)."""
 
-    def __init__(self, emb, pool: Iterable[int] | None = None, groove: float = 0.0):
+    def __init__(self, emb, pool: Iterable[int] | None = None, groove: float = 0.0, X: np.ndarray | None = None):
         self.emb = emb
         self.groove = float(groove)
-        self.X = np.ascontiguousarray(groove_coords(emb, groove), dtype=np.float32)
+        self.X = np.ascontiguousarray(groove_coords(emb, groove) if X is None else X, dtype=np.float32)
         n = len(self.X)
         counts = np.diff(emb.offsets)
         self.owner = np.repeat(emb.track_ids, counts)
@@ -111,7 +114,7 @@ class Corpus:
         self.end = np.repeat(emb.offsets[1:], counts)                     # row after each row's song
         self.audible = ~np.asarray(emb.silent, bool)
         self.in_pool = np.ones(n, bool) if pool is None else np.isin(self.owner, list(pool))
-        self._prefix = np.vstack([np.zeros((1, self.X.shape[1])), np.cumsum(self.X, axis=0, dtype=np.float64)])
+        self._prefix = _running_sums(self.X, emb.offsets)
         self._audible_prefix = np.concatenate([[0], np.cumsum(self.audible)])
         self._indexes: OrderedDict[int, _Table] = OrderedDict()
 
@@ -130,9 +133,9 @@ class Corpus:
         offs = _parts(m)
         P, d = self._prefix, self.X.shape[1]
         out = np.empty((len(rows), d * (len(offs) - 1)), np.float32)
-        step = 16384      # rows at a time: keeps the float64 intermediates small
+        step = 16384      # rows at a time
         for c in range(0, len(rows), step):
-            r = rows[c:c + step]
+            r = rows[c:c + step] + self.song[rows[c:c + step]]       # in the running sums: one row more per song
             for i, (a, b) in enumerate(zip(offs[:-1], offs[1:])):
                 out[c:c + len(r), i * d:(i + 1) * d] = (P[r + b] - P[r + a]) / (b - a)
         return out
@@ -197,33 +200,54 @@ class Corpus:
         return np.linalg.norm(diff, axis=2).mean(axis=1)
 
     def junction(self, history: Sequence[int], cands: np.ndarray, look_back: int) -> np.ndarray:
-        """How well each candidate joins what was played (`history`: rows played, oldest first):
-        its preceding beats in its own song against the last `look_back` beats played, each beat
-        further back weighing DECAY times less. A candidate at its song's start is compared by its
-        own first beat against the last beat played instead."""
-        cands = np.asarray(cands, int)
-        h = np.asarray(history[-look_back:], int) if look_back > 0 else np.zeros(0, int)
-        if not len(cands) or not len(h):
-            return np.zeros(len(cands))
-        back = len(h)
-        total = np.zeros(len(cands))
-        weight = np.zeros(len(cands))
-        for i in range(1, back + 1):          # i beats back
-            prev = cands - i
-            ok = prev >= self.start[cands]
-            w = DECAY ** (i - 1)
-            d = np.linalg.norm(self.X[np.where(ok, prev, cands)] - self.X[h[-i]], axis=1)
-            total += np.where(ok, w * d, 0.0)
-            weight += np.where(ok, w, 0.0)
-        first = np.linalg.norm(self.X[cands] - self.X[h[-1]], axis=1)
-        return np.where(weight > 0, total / np.maximum(weight, 1e-12), first)
+        """`junction` in this corpus's coordinates."""
+        return junction(self.X, self.start, history, cands, look_back)
 
 
-def pick(scores: np.ndarray, variety: int, rng: np.random.Generator) -> int:
-    """Index of the chosen score: among the `variety` best, weighted towards the best."""
+def _running_sums(X: np.ndarray, offsets: np.ndarray) -> np.ndarray:
+    """Running sums of X's rows in 32 bits, restarted at each song: song k's rows r give entries
+    r + k (a zero row before each song's first, the sum to its last row after it), so a window of
+    a song's rows [a, b) sums to P[b + k] − P[a + k]."""
+    n, d = X.shape
+    k = len(offsets) - 1
+    P = np.zeros((n + k, d), np.float32)
+    for s in range(k):
+        a, b = int(offsets[s]), int(offsets[s + 1])
+        if b > a:
+            P[a + s + 1:b + s + 1] = np.cumsum(X[a:b], axis=0, dtype=np.float64)
+    return P
+
+
+def junction(X: np.ndarray, start: np.ndarray, history: Sequence[int], cands: np.ndarray,
+             look_back: int) -> np.ndarray:
+    """How well each candidate joins what was played (`history`: rows played, oldest first), in
+    coordinates X (`start`: each row's song's first row): its preceding beats in its own song against
+    the last `look_back` beats played, each beat further back weighing DECAY times less. A candidate
+    at its song's start is compared by its own first beat against the last beat played instead."""
+    cands = np.asarray(cands, int)
+    h = np.asarray(history[-look_back:], int) if look_back > 0 else np.zeros(0, int)
+    if not len(cands) or not len(h):
+        return np.zeros(len(cands))
+    back = len(h)
+    total = np.zeros(len(cands))
+    weight = np.zeros(len(cands))
+    for i in range(1, back + 1):          # i beats back
+        prev = cands - i
+        ok = prev >= start[cands]
+        w = DECAY ** (i - 1)
+        d = np.linalg.norm(X[np.where(ok, prev, cands)] - X[h[-i]], axis=1)
+        total += np.where(ok, w * d, 0.0)
+        weight += np.where(ok, w, 0.0)
+    first = np.linalg.norm(X[cands] - X[h[-1]], axis=1)
+    return np.where(weight > 0, total / np.maximum(weight, 1e-12), first)
+
+
+def pick(scores: np.ndarray, variety: int, rng: np.random.Generator, temperature: float = TEMPERATURE) -> int:
+    """Index of the chosen score: among the `variety` best, weighted towards the best by
+    exp(−(score − best) / `temperature`)."""
     order = np.argsort(scores, kind="stable")
     if variety <= 1 or len(order) == 1:
         return int(order[0])
     top = order[:variety]
-    w = np.exp(-(scores[top] - scores[top[0]]) / TEMPERATURE)
+    w = np.exp(-(scores[top] - scores[top[0]]) / max(temperature, 1e-12))
     return int(top[rng.choice(len(top), p=w / w.sum())])

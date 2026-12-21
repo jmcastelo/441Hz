@@ -79,7 +79,7 @@ GROUP_TIPS = {                       # the option groups beside the strip
     "Walk": "Where it starts, how long it lasts, the waypoints it passes and how it ends",
     "Form": "A song walk: parts that come back, as songs have (or a free walk)",
     "Pieces": "How the walk is cut and joined (what presets set)",
-    "Sound": "Tempo, beat, crossfade, and how much jumps keep the groove",
+    "Sound": "Tempo, beat and crossfade",
     "Steering": "Momentum, key, palette and anchor: what weighs each jump",
 }
 LENGTHS = [(0, "Endless"), (60, "1 min"), (120, "2 min"), (300, "5 min"), (600, "10 min"), (1800, "30 min")]
@@ -94,6 +94,7 @@ FORMS = {"free": "Free walk", **{name: name for name in NAMED_FORMS}, "structure
 DEFAULT_CUSTOM = "A32 B32 x x C24 x x x"
 COLUMNS = ["At", "Part", "Song", "From", "Beats", "Junction"]
 PART_COL, SONG_COL = 1, 2
+UNSAVED = ("weights",)          # options the panel does not set (the weights: Present for the space)
 OLD_JOURNEYS = {"focus": ("off", "focus"), "both": ("waypoints", "focus")}   # earlier settings: (journey, end)
 PRESET_TIPS = {
     "Collage": "A jump every beat: a collage of many songs",
@@ -182,7 +183,7 @@ def _group(title: str, rows, handles: dict, nested=()) -> QGroupBox:
 def _preset_of(o: WalkOptions) -> str:
     """The preset these options are (the options presets leave alone aside), or Custom."""
     o = dataclasses.replace(o, seed=0, other_songs=False, tempo="free", beat=0.0, momentum=0.0, anchor=0.0,
-                            palette=0.0, palette_size=0, groove=WalkOptions().groove)
+                            palette=0.0, palette_size=0)
     return next((n for n, p in PRESETS.items() if p == o), CUSTOM)
 
 
@@ -192,18 +193,19 @@ class _Planner(QObject):
     planned = Signal(int, object, object, str)   # generation, walk, new pieces, error
     preparing = Signal(int)                      # generation: the map of joins is being built (journeys, anchor)
 
-    def __init__(self, parent=None):
+    def __init__(self, blocks, parent=None):
         super().__init__(parent)
+        self._blocks = blocks                    # emb -> the blocks its walks judge jumps on (`Project.walk_blocks`)
         self._pool = ThreadPoolExecutor(1, thread_name_prefix="walk-plan")
         self._walker: Walker | None = None
         self._key = None
         self.gen = 0
 
     def _walker_for(self, emb, tracks, pool, gen: int, options: WalkOptions, goals=(), ending=None) -> Walker:
-        key = (id(emb), None if pool is None else frozenset(pool), options.groove)
+        key = (id(emb), None if pool is None else frozenset(pool))
         if self._walker is None or self._key != key or self._walker.emb is not emb:
             self._walker, self._key = None, None
-            self._walker, self._key = Walker(emb, tracks, pool, options.groove), key
+            self._walker, self._key = Walker(emb, tracks, self._blocks(emb), pool), key
         walker = self._walker
         if walker.needs_map(options, goals, ending) and not walker.has_map(options):
             self.preparing.emit(gen)
@@ -332,7 +334,7 @@ class WalksPanel(QWidget):
         self.stream = ShadowStream()
         self.stream.pan = 0.0         # (the shadow's default is to the right)
         self.engine = AudioEngine(self.stream, self, name="walk-audio")
-        self.planner = _Planner(self)
+        self.planner = _Planner(lambda emb: state.project.walk_blocks(emb, state.sel), self)
         self.planner.planned.connect(self._on_planned)
         self.planner.preparing.connect(self._on_preparing)
         self.walk = None              # the walk playing (walk.Walk), planned on in the background
@@ -492,9 +494,6 @@ class WalksPanel(QWidget):
         self.palette_box.setToolTip("Keep the walk to a song's few sounds: once it has played the palette's size "
                                     "in sound states, jumps into states it has not played cost more, so it sounds "
                                     "like one piece rather than a medley (it still draws on many songs)")
-        self.groove = QSpinBox(minimum=0, maximum=100, singleStep=5, suffix=" %", specialValueText="off")
-        self.groove.setToolTip("How much jumps must also keep the groove (the rhythm inside the beat and the "
-                               "percussion), as a share of the sound; 25 % by default")
         self.palette_size = QSpinBox(minimum=0, maximum=256, specialValueText="auto")
         self.palette_size.setToolTip("Sound states the walk plays freely before new ones cost; auto: as many as "
                                      "this space's songs play (their median)")
@@ -571,8 +570,7 @@ class WalksPanel(QWidget):
                                     ("End:", self.end), ("Song:", self.end_song)], rows),
             "Form": _group("Form", [("Form:", self.form), ("Parts:", self.form_text)], rows),
             "Pieces": _group("Pieces", [("Preset:", self.preset)], rows, nested=[cuts, jumps]),
-            "Sound": _group("Sound", [("Tempo:", self.tempo), ("Beat:", self.bpm), ("Crossfade:", crossfade),
-                                      ("Groove:", self.groove)], rows),
+            "Sound": _group("Sound", [("Tempo:", self.tempo), ("Beat:", self.bpm), ("Crossfade:", crossfade)], rows),
             "Steering": _group("Steering", [("Momentum:", self.momentum), ("Key:", self.key)], rows,
                                nested=[palette, anchor]),
         }
@@ -627,7 +625,7 @@ class WalksPanel(QWidget):
             w.currentIndexChanged.connect(self._on_option)
         for w in (self.every, self.min_piece, self.max_piece, self.threshold, self.look_back, self.look_ahead,
                   self.variety, self.seed, self.no_repeat, self.bpm, self.crossfade, self.momentum, self.key, self.anchor,
-                  self.palette_box, self.palette_size, self.groove):
+                  self.palette_box, self.palette_size):
             w.valueChanged.connect(self._on_option)
         self.other_songs.toggled.connect(self._on_option)
         self.crossfade_unit.currentIndexChanged.connect(self._on_crossfade_unit)
@@ -664,8 +662,7 @@ class WalksPanel(QWidget):
             crossfade_beats=self.crossfade.value() if beats else 0.0,
             tempo=self.tempo.currentData(), beat=60.0 / self.bpm.value() if self.bpm.value() else 0.0,
             momentum=self.momentum.value() / 100.0, anchor=self.anchor.value() / 100.0, key=self.key.value() / 100.0,
-            palette=self.palette_box.value() / 100.0, palette_size=self.palette_size.value(),
-            groove=self.groove.value() / 100.0)
+            palette=self.palette_box.value() / 100.0, palette_size=self.palette_size.value())
 
     def set_options(self, o: WalkOptions) -> None:
         self._loading = True
@@ -688,7 +685,6 @@ class WalksPanel(QWidget):
             self.key.setValue(int(round(o.key * 100)))
             self.palette_box.setValue(int(round(o.palette * 100)))
             self.palette_size.setValue(o.palette_size)
-            self.groove.setValue(int(round(o.groove * 100)))
             beats = o.crossfade_beats > 0
             self.crossfade_unit.setCurrentIndex(1 if beats else 0)
             self._crossfade_range(beats)
@@ -725,7 +721,7 @@ class WalksPanel(QWidget):
         self.set_options(dataclasses.replace(PRESETS[name], seed=keep.seed, other_songs=keep.other_songs,
                                              tempo=keep.tempo, beat=keep.beat, momentum=keep.momentum,
                                              anchor=keep.anchor, palette=keep.palette,
-                                             palette_size=keep.palette_size, groove=keep.groove))
+                                             palette_size=keep.palette_size))
         self._on_option()
 
     def _matching_preset(self) -> str:
@@ -1666,6 +1662,8 @@ class WalksPanel(QWidget):
             self.splitter.restoreState(s.value("splitter"))
         values = {}
         for f in dataclasses.fields(WalkOptions):
+            if f.name in UNSAVED:
+                continue
             v = s.value(f.name)
             if v is None:
                 continue
@@ -1697,7 +1695,8 @@ class WalksPanel(QWidget):
         s.beginGroup("walks")
         o = self.options()
         for f in dataclasses.fields(WalkOptions):
-            s.setValue(f.name, getattr(o, f.name))
+            if f.name not in UNSAVED:
+                s.setValue(f.name, getattr(o, f.name))
         s.setValue("preset", self.preset.currentData())
         s.setValue("start", self.start_from.currentData())
         s.setValue("length", self.length.currentData())

@@ -2,16 +2,22 @@
 
 From a starting beat the walk plays on in its song, then **jumps** to a beat of another song (or
 elsewhere in the same one) that continues what was playing, and so on. A jump is judged on both
-sides of the cut, as a weighted mean of distances in the space's full coordinates:
+sides of the cut, as a weighted mean of distances:
 
 - **look ahead** (`look_ahead` beats): what *would have come next* in the song being left, against
   the candidate and its following beats, aligned beat by beat;
 - **look back** (`look_back` beats): what was just played, against the candidate's preceding beats
-  in its own song (`Corpus.junction`).
+  in its own song (`matching.junction`).
 
-Each beat further from the cut weighs `DECAY` times less. Candidates are found by the window search
-of `matching.py` on the whole context around the cut (the look-back beats and the next beats of the
-song being left, as one window), then scored exactly.
+Each beat further from the cut weighs `DECAY` times less. The distances are measured in each of
+the nine **blocks** of measures (`blocks.py`: spectrum, harmony, pitch, bass, timbre, dynamics,
+register, percussion, modulation), each divided by its scale (the median distance between two
+beats), and the blocks' scores are averaged with the walk's `weights`: by default *Present*, the
+space's own blocks at 1 and the percussion block raised (`blocks.present`). A score is so in units
+of a typical distance between two beats, whatever the weights. Candidates are found by the window
+search of `matching.py` on the weighted blocks joined (each block scaled by the square root of its
+share of the weight over its scale), on the whole context around the cut (the look-back beats and
+the next beats of the song being left, as one window), then scored exactly.
 
 **Pieces** last either a *fixed* number of beats, or (*adaptive*) between `min_piece` and
 `max_piece` beats, cut at the beat whose best jump is best within that window. With a
@@ -48,10 +54,14 @@ two or three times as many, a medley of sound worlds).
 **Key** (`analysis.keys`: each beat's place on the circle of fifths, a major key with its relative
 minor, and how clear it is): a walk that holds its key ends each piece before its key breaks (a
 clear beat more than one step round the circle from where the piece started; `keys.holds`), and a
-landing costs, times the strength, one unit per step beyond one from the key the piece held (times
-the landing's clarity), plus up to one for landing where the key will not hold for a shortest
-piece. Journeys' and endings' pieces hold too; their routes know no keys. Needs the space's pitch
+landing costs, times the strength, half of: the steps beyond one from the key the piece held, up to
+`KEY_STEPS` of them, as a share of `KEY_STEPS`, times the landing's clarity; plus up to one for
+landing where the key will not hold for a shortest piece. Journeys' and endings' pieces hold too; their routes know no keys. Needs the space's pitch
 classes (`Embedding.pitch_classes`); without them the option does nothing.
+
+**Quiet landings**: a landing whose next beats are more than `QUIET_DB` under the start's loudness
+(more than the gain can make up) costs, times the strength (`quiet`), up to one, reached `QUIET_SPAN`
+dB further down.
 
 **Journeys** (`goals`: sets of beats, a song or the beats around a waypoint) route the walk through
 them in order, with the walk's own pieces (a Collage journey jumps every beat, a DJ one every 16–64
@@ -85,13 +95,20 @@ from pathlib import Path
 import numpy as np
 
 from .analysis import keys as K
-from .matching import DECAY, GROOVE_SHARE, Corpus, pick
+from .blocks import Blocks, Weights, as_weights, present
+from .matching import DECAY, Corpus, junction, pick
 from .shadow import Piece, ShadowPlan, _meta
 
 PIECES = ("fixed", "adaptive")
 TEMPOS = ("free", "stretch")
 GAIN_LIMITS = (-12.0, 12.0)   # dB, a piece's loudness correction towards the start's
 CANDIDATES = 60               # candidates scored per cut
+TEMPERATURE = 0.047           # variety: a pick's temperature, a share of the cut's typical candidate score
+KEEP_JUDGES = 2               # weightings (their search indexes) a Walker keeps
+KEY_STEPS = 3                 # key: steps beyond one from the key that cost the most
+QUIET_DB = 12.0               # quiet landings: dB under the start's loudness that cost nothing (the gain's reach)
+QUIET_SPAN = 12.0             # quiet landings: dB further down that cost the most
+QUIET_AHEAD = 4               # quiet landings: the landing's beats whose loudness counts
 HISTORY = 64                  # beats played kept for the look back
 THRESHOLD_WARMUP = 8          # windows a walk sees before its threshold applies
 CARRY_LIMIT = 8               # a piece carries on for at most this many windows past a bad one
@@ -104,12 +121,12 @@ ARRIVAL_BEATS = 32            # a journey ends with this much of its last goal
 BEAM = 16                     # journeys: routes kept at each jump
 BRANCH = 4                    # journeys: songs tried from each route at each jump
 MAX_JUMPS = 96                # journeys: jumps at most between two goals
-TIME_COST = 0.004             # journeys: a route's cost is its worst junction plus this per second
+TIME_COST = 0.0011            # journeys: a route's cost is its worst junction plus this per second
 INTO_WINDOWS = 3              # journeys: a jump into the goal may wait this many windows of a piece
 BRIDGE_CUTS = 8               # journeys: cuts of a piece's window tried for jumps to other songs
 STALL_SECONDS = 30.0          # journeys: the search stops after routes this much longer find nothing better
 STEER_SAMPLE = 256            # anchor: beats of the anchor kept for distances
-TETHER_SPAN = 0.5             # anchor: a way back this much worse than usual costs the most
+TETHER_SPAN = 0.14            # anchor: a way back this much worse than usual costs the most
 RECIPE_VERSION = 1
 
 
@@ -135,7 +152,8 @@ class WalkOptions:
     palette: float = 0.0         # 0–1: prefer jumps into sound states the walk has played already
     palette_size: int = 0        # sound states played freely before new ones cost; 0: as the space's songs
     key: float = 0.0             # 0–1: hold the key (pieces end before it breaks; landings away from it cost)
-    groove: float = GROOVE_SHARE  # the percussive block's share in judging jumps (the Walker is made with it)
+    quiet: float = 1.0           # 0–1: landings far quieter than the start (beyond the gain's reach) cost
+    weights: Weights = ()        # (block, weight) pairs jumps are judged on; () = Present for the space
 
 
 PRESETS: dict[str, WalkOptions] = {
@@ -178,6 +196,58 @@ def _weights(n: int) -> np.ndarray:
     return DECAY ** np.arange(n)
 
 
+def _functional(X: np.ndarray, start: np.ndarray, q: int, history: list[int], c: np.ndarray, back: int,
+                after: int) -> np.ndarray:
+    """A jump's score in coordinates X, after q to each candidate c: its `after` next beats against
+    those that would have come next, and its junction with the last `back` beats of `history`, each
+    beat further from the cut weighing `DECAY` times less."""
+    total = np.zeros(len(c))
+    weight = 0.0
+    if after:
+        wa = _weights(after)
+        d = np.linalg.norm(X[c[:, None] + np.arange(after)] - X[q + 1:q + 1 + after][None], axis=2)
+        total += d @ wa
+        weight += wa.sum()
+    if back:
+        wb = _weights(min(back, len(history))).sum()
+        total += junction(X, start, history, c, back) * wb
+        weight += wb
+    return total / max(weight, 1e-12)
+
+
+def _functional_many(X: np.ndarray, start: np.ndarray, cuts: list[tuple[int, list[int]]], qs: np.ndarray,
+                     after: np.ndarray, used: np.ndarray, G: np.ndarray) -> np.ndarray:
+    """`_functional` for every cut (q, history; its beats after and of history compared) against
+    every row of G at once: (cuts, rows)."""
+    from scipy.spatial.distance import cdist
+
+    Q = len(cuts)
+    total = np.zeros((Q, len(G)))
+    weight = np.zeros(Q)
+    wa = _weights(int(after.max()))
+    for k in range(int(after.max())):                       # what would have come next
+        on = after > k
+        total[on] += wa[k] * cdist(X[qs[on] + 1 + k], X[np.minimum(G + k, len(X) - 1)])
+        weight[on] += wa[k]
+    if used.max() > 0:                                       # what was just played (`matching.junction`)
+        jt = np.zeros((Q, len(G)))
+        jw = np.zeros((Q, len(G)))
+        for i in range(1, int(used.max()) + 1):
+            on = used >= i
+            prev = G - i
+            ok = prev >= start[G]
+            d = cdist(X[[h[-i] for (_, h), o in zip(cuts, on) if o]], X[np.where(ok, prev, G)])
+            jt[on] += DECAY ** (i - 1) * d * ok
+            jw[on] += DECAY ** (i - 1) * ok
+        has = used > 0
+        first = cdist(X[[h[-1] if h else 0 for _, h in cuts]], X[G])
+        joined = np.where(jw > 0, jt / np.maximum(jw, 1e-12), first)
+        wb = np.array([_weights(int(n)).sum() for n in used])
+        total += np.where(has[:, None], joined * wb[:, None], 0.0)
+        weight += wb
+    return total / np.maximum(weight, 1e-12)[:, None]
+
+
 def song_states(emb) -> int:
     """The median number of sound states a song of the space plays (on its audible beats); 0 when
     the space has no states."""
@@ -192,20 +262,54 @@ def song_states(emb) -> int:
     return int(round(np.median(per_song))) if len(per_song) else 0
 
 
-class Walker:
-    """Walks within one space (an `Embedding`) and a pool of songs; `tracks` as in `ShadowMatcher`.
-    `groove`: the percussive block's share in judging jumps (`matching.groove_coords`; a walk's
-    `WalkOptions.groove` is for whoever makes the Walker). The search indexes are built on first use
-    and kept for the next walks."""
+class _Judge:
+    """Jumps judged on weighted blocks: each block's coordinates and its coefficient (its share of
+    the weight over its scale), and the window search on the blocks joined (each scaled by the square
+    root of its coefficient times its scale, so that the search's squared distance is the weighted
+    blocks' in quadrature)."""
 
-    def __init__(self, emb, tracks: Mapping[int, object], pool: Iterable[int] | None = None, groove: float = 0.0):
+    def __init__(self, walker: Walker, weights: Weights):
+        blocks, emb = walker.blocks, walker.emb
+        total = sum(w for _, w in weights)
+        self.weights = weights
+        self.terms = [(blocks.parts[b], w / total / blocks.scale[b]) for b, w in weights]
+        X = np.hstack([blocks.parts[b] * np.float32(np.sqrt(w / total) / blocks.scale[b]) for b, w in weights])
+        self.search = Corpus(emb, (), X=X)
+        self.search.in_pool = walker.corpus.in_pool
+
+
+class Walker:
+    """Walks within one space (an `Embedding`) and a pool of songs; `tracks` as in `ShadowMatcher`;
+    `blocks`: the blocks' coordinates for the space's beats and the blocks the space chooses
+    (`blocks.Blocks`, from `Project.walk_blocks`). Jumps are judged on weighted blocks (a walk's
+    `WalkOptions.weights`, *Present* by default); momentum, the anchor and the map's regions are in
+    the space's coordinates. The search indexes are built on first use and kept for the next walks
+    (those of `KEEP_JUDGES` weightings)."""
+
+    def __init__(self, emb, tracks: Mapping[int, object], blocks: Blocks, pool: Iterable[int] | None = None):
         self.emb = emb
-        self.corpus = Corpus(emb, pool, groove)          # with `groove`: jumps also keep the groove
+        self.blocks = blocks
+        self.corpus = Corpus(emb, pool)                  # the space's coordinates: momentum, anchor, rows
         self.meta = [_meta(tracks[int(t)]) if int(t) in tracks else ("", f"#{t}") for t in emb.track_ids]
         self.loud = emb.scalar("loudness")
-        self._maps: dict[tuple[int, int], object] = {}
+        self._maps: dict[tuple, object] = {}
+        self._judges: dict[Weights, _Judge] = {}
         self.song_states = song_states(emb)
         self._keys: tuple[np.ndarray, np.ndarray, np.ndarray] | None = None
+
+    def weights(self, options: WalkOptions) -> Weights:
+        """The blocks jumps are judged on and their weights: the options', or *Present* for the space."""
+        w = as_weights(options.weights) if options.weights else ()
+        return w or present(self.blocks.space)
+
+    def judge(self, options: WalkOptions) -> _Judge:
+        """The judge of these options' weights (made on first use; the last `KEEP_JUDGES` kept)."""
+        w = self.weights(options)
+        judge = self._judges.pop(w, None) or _Judge(self, w)
+        self._judges[w] = judge
+        while len(self._judges) > KEEP_JUDGES:
+            self._judges.pop(next(iter(self._judges)))
+        return judge
 
     @property
     def has_keys(self) -> bool:
@@ -225,8 +329,11 @@ class Walker:
         """Sound states a walk plays freely before new ones cost: the option, or the space's songs'."""
         return options.palette_size if options.palette_size > 0 else self.song_states
 
+    def _map_key(self, options: WalkOptions) -> tuple:
+        return options.look_back, options.look_ahead, self.weights(options)
+
     def has_map(self, options: WalkOptions) -> bool:
-        return (options.look_back, options.look_ahead) in self._maps
+        return self._map_key(options) in self._maps
 
     @staticmethod
     def needs_map(options: WalkOptions, goals=(), ending: Ending | None = None) -> bool:
@@ -235,10 +342,10 @@ class Walker:
 
     def journey_map(self, options: WalkOptions, cancelled: Callable[[], bool] | None = None):
         """The map journeys are routed by (`walk_map.WalkMap`), for these options' look back and
-        ahead: built on first use (about 10 s for 300 songs), then kept."""
+        ahead and weights: built on first use (about 10 s for 300 songs), then kept."""
         from .walk_map import WalkMap
 
-        key = (options.look_back, options.look_ahead)
+        key = self._map_key(options)
         if key not in self._maps:
             m = WalkMap(self, options, cancelled)
             if not m.complete:
@@ -319,7 +426,7 @@ class Walker:
         if ok.any():
             c, sc = c[ok], sc[ok]
         if len(c):
-            i = pick(sc, options.variety, w.rng)
+            i = pick(sc, options.variety, w.rng, TEMPERATURE * float(np.median(sc)))
             w.next_row, w.next_score = int(c[i]), float(sc[i])
             w.recent.append(int(cp.song[w.next_row]))
         else:
@@ -346,13 +453,14 @@ class Walker:
         """For each cut (q, history: rows played up to and including q), the candidate first rows
         of the next piece and their scores (lower is better)."""
         cp = self.corpus
+        search = self.judge(options).search
         ctx = [self._context(q, options.look_back, options.look_ahead) for q, _ in cuts]
         out: list = [None] * len(cuts)
         by_n: dict[int, list[int]] = {}
         for i, (_w, before, after) in enumerate(ctx):
             by_n.setdefault(before + after, []).append(i)
         for n, idx in by_n.items():
-            found = cp.candidates([ctx[i][0] for i in idx], n, song_ok, k=k)
+            found = search.candidates([ctx[i][0] for i in idx], n, song_ok, k=k)
             for i, windows in zip(idx, found):
                 q, history = cuts[i]
                 _w, before, after = ctx[i]
@@ -364,24 +472,16 @@ class Walker:
         return out
 
     def _score(self, q: int, history: list[int], c: np.ndarray, options: WalkOptions, after: int) -> np.ndarray:
-        """Scores of jumping after q to the candidates c (their `after` next beats in their song)."""
-        cp, X = self.corpus, self.corpus.X
+        """Scores of jumping after q to the candidates c (their `after` next beats in their song):
+        each block's, over its scale, averaged with the weights."""
         if not len(c):
             return np.zeros(0)
-        total = np.zeros(len(c))
-        weight = 0.0
-        if after:
-            wa = _weights(after)
-            nxt = X[q + 1:q + 1 + after]
-            d = np.linalg.norm(X[c[:, None] + np.arange(after)] - nxt[None], axis=2)
-            total += d @ wa
-            weight += wa.sum()
+        start = self.corpus.start
         back = options.look_back if after else max(1, options.look_back)
-        if back:
-            wb = _weights(min(back, len(history))).sum()
-            total += cp.junction(history, c, back) * wb
-            weight += wb
-        return total / max(weight, 1e-12)
+        total = np.zeros(len(c))
+        for X, coef in self.judge(options).terms:
+            total += coef * _functional(X, start, q, history, c, back, after)
+        return total
 
     def jumps_into(self, q: int, history: list[int], rows: np.ndarray, options: WalkOptions,
                    played: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
@@ -398,41 +498,18 @@ class Walker:
         caller) to jump to and its score, exactly as `jumps` scores (-1 and inf where none fits);
         `exclude`: per cut, a mask over `rows` it may not jump to (or None). All cuts at once (a
         journey's routes)."""
-        from scipy.spatial.distance import cdist
-
-        cp, X = self.corpus, self.corpus.X
+        cp = self.corpus
         G = np.asarray(rows, int)
         Q = len(cuts)
         if not Q or not len(G):
             return np.full(Q, -1), np.full(Q, np.inf)
         qs = np.array([q for q, _ in cuts])
         after = np.array([self._context(int(q), options.look_back, options.look_ahead)[2] for q in qs])
-        total = np.zeros((Q, len(G)))
-        weight = np.zeros(Q)
-        wa = _weights(int(after.max()))
-        for k in range(int(after.max())):                       # what would have come next
-            on = after > k
-            total[on] += wa[k] * cdist(X[qs[on] + 1 + k], X[np.minimum(G + k, len(X) - 1)])
-            weight[on] += wa[k]
         back = np.where(after > 0, options.look_back, max(1, options.look_back))
         used = np.minimum(back, [len(h) for _, h in cuts])       # beats of history compared
-        if used.max() > 0:                                       # what was just played (`Corpus.junction`)
-            jt = np.zeros((Q, len(G)))
-            jw = np.zeros((Q, len(G)))
-            for i in range(1, int(used.max()) + 1):
-                on = used >= i
-                prev = G - i
-                ok = prev >= cp.start[G]
-                d = cdist(X[[h[-i] for (_, h), o in zip(cuts, on) if o]], X[np.where(ok, prev, G)])
-                jt[on] += DECAY ** (i - 1) * d * ok
-                jw[on] += DECAY ** (i - 1) * ok
-            has = used > 0
-            first = cdist(X[[h[-1] if h else 0 for _, h in cuts]], X[G])
-            junction = np.where(jw > 0, jt / np.maximum(jw, 1e-12), first)
-            wb = np.array([_weights(int(n)).sum() for n in used])
-            total += np.where(has[:, None], junction * wb[:, None], 0.0)
-            weight += wb
-        score = total / np.maximum(weight, 1e-12)[:, None]
+        score = np.zeros((Q, len(G)))
+        for X, coef in self.judge(options).terms:
+            score += coef * _functional_many(X, cp.start, cuts, qs, after, used, G)
         bad = (G[None] == qs[:, None] + 1) | (G[None] + after[:, None] > cp.end[G][None])
         if exclude is not None:
             for i, ex in enumerate(exclude):
@@ -667,7 +744,7 @@ class Walk:
             cands, scores, steered = cands[~own], scores[~own], steered[~own]
         piece = self._piece(s, q)
         if len(cands):
-            i = pick(steered, o.variety, self.rng)
+            i = pick(steered, o.variety, self.rng, TEMPERATURE * float(np.median(scores)))
             self._jump(int(cands[i]), float(scores[i]))
         else:
             self.next_row = -1
@@ -748,11 +825,11 @@ class Walk:
     # --- steering -----------------------------------------------------------------------------
 
     def _steer(self, s: int, q: int, c: np.ndarray, sc: np.ndarray) -> np.ndarray:
-        """Scores with momentum, anchor and palette added: each a cost from 0 to 1 times its
-        strength, in units of the cut's typical candidate score."""
+        """Scores with momentum, anchor, palette, key and quiet landings added: each a cost from
+        0 to 1 times its strength (the anchor's two), in units of the cut's typical candidate score."""
         o = self.options
         keys = self.walker.keys() if o.key > 0 else None
-        if (o.momentum <= 0 and o.anchor <= 0 and o.palette <= 0 and keys is None) or not len(c):
+        if (o.momentum <= 0 and o.anchor <= 0 and o.palette <= 0 and o.quiet <= 0 and keys is None) or not len(c):
             return sc
         cp, X = self.walker.corpus, self.walker.corpus.X
         ahead = np.minimum(c[:, None] + np.arange(4), cp.end[c][:, None] - 1)
@@ -773,16 +850,27 @@ class Walk:
             cost += o.palette * self._palette_cost(c)
         if keys is not None:
             cost += o.key * self._key_cost(s, c, keys)
+        if o.quiet > 0:
+            cost += o.quiet * self._quiet_cost(c)
         return sc + float(np.median(sc)) * cost
 
     def _key_cost(self, s: int, c: np.ndarray, keys) -> np.ndarray:
-        """Per candidate: a step beyond one from the key the piece from s held, times the landing's
-        clarity, each; plus up to one for a landing whose key holds less than a shortest piece."""
+        """0–1 per candidate: half of its steps beyond one from the key the piece from s held (up to
+        `KEY_STEPS`, as a share of them) times the landing's clarity, plus half of how far short of a
+        shortest piece its key holds."""
         places, clarity, hold = keys
         shortest = max(1, self.options.every if self.options.pieces == "fixed" else self.options.min_piece)
-        away = np.maximum(K.steps(places[s], places[c]) - 1, 0) * clarity[c]
+        away = np.minimum(np.maximum(K.steps(places[s], places[c]) - 1, 0), KEY_STEPS) / KEY_STEPS * clarity[c]
         short = np.maximum(shortest - hold[c].astype(np.int64), 0) / shortest
-        return away + short
+        return 0.5 * (away + short)
+
+    def _quiet_cost(self, c: np.ndarray) -> np.ndarray:
+        """0–1 per candidate: how far its next beats (`QUIET_AHEAD`, in its song) are under the
+        start's loudness beyond `QUIET_DB`, as a share of `QUIET_SPAN`."""
+        cp = self.walker.corpus
+        ahead = np.minimum(c[:, None] + np.arange(QUIET_AHEAD), cp.end[c][:, None] - 1)
+        under = self.ref_loudness - self.walker.loud[ahead].mean(axis=1)
+        return np.clip((under - QUIET_DB) / QUIET_SPAN, 0.0, 1.0)
 
     def _count_states(self, rows: np.ndarray) -> None:
         if not len(self.state_counts):
@@ -933,7 +1021,7 @@ class Walk:
         if not done:
             return []
         costs = np.array([d[0] for d in done])
-        return done[pick(costs, o.variety, self.rng)][2]
+        return done[pick(costs, o.variety, self.rng, TEMPERATURE * float(np.median(costs)))][2]
 
 
 def song_rows(emb, track_id: int) -> np.ndarray:
@@ -998,7 +1086,10 @@ def recipe_options(data: dict) -> WalkOptions:
     if data.get("441hz") != "walk":
         raise ValueError("not a walk recipe")
     names = {f.name for f in dataclasses.fields(WalkOptions)}
-    return WalkOptions(**{k: v for k, v in (data.get("options") or {}).items() if k in names})
+    given = {k: v for k, v in (data.get("options") or {}).items() if k in names}
+    if "weights" in given:
+        given["weights"] = as_weights((str(b), float(w)) for b, w in given["weights"])
+    return WalkOptions(**given)
 
 
 def from_recipe(data: dict, emb, tracks: Mapping[int, object]) -> tuple[list[WalkPiece], list[str]]:

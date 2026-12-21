@@ -1,0 +1,121 @@
+"""The nine blocks of measures, each on its own: what walks judge their jumps on.
+
+A space weighs its measures by *blocks* (`embedding.measures`: spectrum, harmony, pitch, bass,
+timbre, dynamics, register, percussion, modulation) and mixes them in one PCA. Walks instead keep
+the blocks apart, so that a jump can be judged on a weighted choice of them (`walk.py`):
+
+- each block's columns, for the selection's beats, are read from the feature files, standardised
+  over the audible beats and reduced by PCA to at most `DIMENSIONS` (94 dimensions in all);
+- each block's **scale** ν is the median distance between two random audible beats in it, so
+  that dividing a block's distances by it puts every block on one ruler.
+
+A space chooses which blocks judge (`space_blocks`: the blocks its measures belong to; a context
+space its source's), and *Present* (`present`) is those blocks at 1 with the percussion block
+raised to keep the share of the weight it has in the space of every measure (2.5 against 1 for
+each of the other eight: the weights that rank jumps most like the walks before blocks, which
+added the percussive measures to a space's coordinates at a quarter of their variance).
+
+Reading and reducing takes about 2 s for 90 000 beats on one core (6–7 s for 300 000); the
+blocks of a selection are kept by the project (`Project.walk_blocks`). No Qt here.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Iterable, Mapping
+from dataclasses import dataclass, field
+
+import numpy as np
+
+from .embedding.measures import MEASURES, measure_values
+
+BLOCKS: tuple[str, ...] = ("spectrum", "harmony", "pitch", "bass", "timbre", "dynamics", "register",
+                           "percussion", "modulation")
+DIMENSIONS = 12           # a block's coordinates: at most this many principal components
+SCALE_PAIRS = 200_000     # random pairs of audible beats measured for a block's scale
+PERCUSSION = 2.5          # Present: the percussion block's weight when the eight others are at 1
+PERCUSSION_SHARE = PERCUSSION / (PERCUSSION + len(BLOCKS) - 1)   # its share of the weight, in any space
+
+Weights = tuple[tuple[str, float], ...]
+
+
+@dataclass
+class Blocks:
+    """The blocks' coordinates for a space's beats (rows as the space's), their scales, and the
+    blocks the space chooses (`space`)."""
+    parts: dict[str, np.ndarray]          # block -> (N, ≤ DIMENSIONS) float32
+    scale: dict[str, float]               # block -> median distance between two audible beats
+    space: tuple[str, ...] = field(default=BLOCKS)
+
+
+def block_of(measure: str) -> str:
+    return MEASURES[measure].block
+
+
+def space_blocks(measures: Iterable[str]) -> tuple[str, ...]:
+    """The blocks a space's measures belong to, in `BLOCKS` order (all of them if none is known)."""
+    have = {block_of(m) for m in measures if m in MEASURES}
+    return tuple(b for b in BLOCKS if b in have) or BLOCKS
+
+
+def present(space: Iterable[str]) -> Weights:
+    """*Present*: the space's blocks at 1, the percussion block at `PERCUSSION_SHARE` of the weight
+    (2.5 when the eight others are at 1); the percussion block alone if the space has nothing else."""
+    space = tuple(space)
+    others = [b for b in space if b != "percussion"]
+    if not others:
+        return (("percussion", 1.0),)
+    perc = PERCUSSION_SHARE * len(others) / (1 - PERCUSSION_SHARE)
+    return as_weights({**{b: 1.0 for b in others}, "percussion": round(perc, 4)})
+
+
+def as_weights(weights: Mapping[str, float] | Iterable) -> Weights:
+    """Weights in `BLOCKS` order, only those above 0 (from a mapping or (block, weight) pairs)."""
+    w = dict(weights.items() if isinstance(weights, Mapping) else weights)
+    unknown = set(w) - set(BLOCKS)
+    if unknown:
+        raise ValueError(f"unknown blocks {sorted(unknown)}; choose from {list(BLOCKS)}")
+    return tuple((b, float(w[b])) for b in BLOCKS if b in w and float(w[b]) > 0)
+
+
+def read_blocks(load: Callable[[int], object], emb) -> Blocks:
+    """The blocks of `emb`'s beats: `load(track_id)` gives a track's per-beat features (with every
+    group the measures need), rows as the space's."""
+    names = {b: [m for m in MEASURES if block_of(m) == b] for b in BLOCKS}
+    per_block: dict[str, list[np.ndarray]] = {b: [] for b in BLOCKS}
+    for i, tid in enumerate(emb.track_ids):
+        feats = load(int(tid))
+        n = int(emb.offsets[i + 1] - emb.offsets[i])
+        for b in BLOCKS:
+            x = np.hstack([np.nan_to_num(measure_values(feats, m)) for m in names[b]]).astype(np.float32)
+            if len(x) != n:
+                raise ValueError(f"track {tid}: {len(x)} beats in its features, {n} in the space")
+            per_block[b].append(x)
+    audible = ~np.asarray(emb.silent, bool)
+    if not audible.any():
+        audible = np.ones(len(audible), bool)
+    parts, scale = {}, {}
+    for b in BLOCKS:
+        parts[b] = reduce(np.vstack(per_block[b]), audible)
+        scale[b] = median_distance(parts[b], audible)
+    return Blocks(parts, scale)
+
+
+def reduce(x: np.ndarray, audible: np.ndarray, dims: int = DIMENSIONS) -> np.ndarray:
+    """Columns standardised over the audible rows, then their first `dims` principal components."""
+    from sklearn.decomposition import PCA
+
+    ref = x[audible]
+    sd = ref.std(axis=0)
+    z = (x - ref.mean(axis=0)) / np.where(sd > 1e-9, sd, 1.0)
+    if z.shape[1] > dims and len(ref) > dims:
+        pca = PCA(n_components=dims, svd_solver="randomized", random_state=0).fit(z[audible])
+        z = pca.transform(z)
+    return np.ascontiguousarray(z, np.float32)
+
+
+def median_distance(x: np.ndarray, audible: np.ndarray, pairs: int = SCALE_PAIRS, seed: int = 0) -> float:
+    """The median distance between two random audible rows (1 if it is 0)."""
+    idx = np.flatnonzero(audible)
+    rng = np.random.default_rng(seed)
+    a, b = rng.choice(idx, pairs), rng.choice(idx, pairs)
+    return float(np.median(np.linalg.norm(x[a] - x[b], axis=1))) or 1.0

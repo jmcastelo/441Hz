@@ -17,7 +17,7 @@ def test_walk(project):
     emb = project.load_embedding("all")
     ids = ids_by_label(project, emb)
     tracks = project.tracks()
-    walker = Walker(emb, tracks)
+    walker = Walker(emb, tracks, project.walk_blocks(emb))
     low = emb.rows(ids["low"])
 
     def check(plan, options):
@@ -98,7 +98,7 @@ def test_walk_keeping(project):
     emb = project.load_embedding("all")
     ids = ids_by_label(project, emb)
     tracks = project.tracks()
-    walker = Walker(emb, tracks)
+    walker = Walker(emb, tracks, project.walk_blocks(emb))
     low = emb.rows(ids["low"])
     o = WalkOptions(pieces="adaptive", min_piece=2, max_piece=6, variety=1, no_repeat=2)
     walk = walker.start(low.start, o)
@@ -145,7 +145,11 @@ def test_walk_keeping(project):
     with pytest.raises(ValueError):
         recipe_options({"441hz": "shadow"})
     assert recipe_options(dict(data, options=dict(data["options"], future=1))) == o
-    assert dataclasses.asdict(o) == data["options"]
+    assert json.loads(json.dumps(dataclasses.asdict(o))) == data["options"]
+    # Weights kept: as (block, weight) pairs in the blocks' order.
+    weighted = dataclasses.replace(o, weights=(("harmony", 2.0), ("timbre", 0.5)))
+    data = json.loads(json.dumps(to_recipe(walk.plan, weighted, tracks)))
+    assert recipe_options(data) == weighted
 
 
 def test_walk_steering(project, monkeypatch):
@@ -156,7 +160,7 @@ def test_walk_steering(project, monkeypatch):
 
     emb = project.load_embedding("all")
     ids = ids_by_label(project, emb)
-    walker = Walker(emb, project.tracks())
+    walker = Walker(emb, project.tracks(), project.walk_blocks(emb))
     low = emb.rows(ids["low"])
     o = WalkOptions(pieces="adaptive", min_piece=2, max_piece=4, variety=1, no_repeat=1)
 
@@ -270,7 +274,7 @@ def test_walk_holds_its_key(project):
 
     emb = project.load_embedding("all")
     assert emb.pitch_classes is not None
-    walker = Walker(emb, project.tracks())
+    walker = Walker(emb, project.tracks(), project.walk_blocks(emb))
     assert walker.has_keys
     places, clarity, hold = walker.keys()                 # from the space's pitch classes
     assert len(places) == len(clarity) == len(hold) == emb.n_segments and hold.min() >= 1
@@ -311,13 +315,13 @@ def test_walk_holds_its_key(project):
     assert held_on == 1.0 and held_off < 1.0
     assert landed_on >= 0.9 and landed_on > landed_off
     # Off, the key track is never asked for; without pitch classes the option does nothing.
-    bare = Walker(dataclasses.replace(emb, pitch_classes=None), project.tracks())
+    bare = Walker(dataclasses.replace(emb, pitch_classes=None), project.tracks(), project.walk_blocks(emb))
     assert not bare.has_keys and bare.keys() is None
     start = int(np.flatnonzero(~emb.silent)[3])
     plain = bare.walk(start, o, 60.0).pieces
     keyed = bare.walk(start, dataclasses.replace(o, key=1.0), 60.0).pieces
     assert [(p.row, p.beats) for p in plain] == [(p.row, p.beats) for p in keyed]
-    fresh = Walker(emb, project.tracks())
+    fresh = Walker(emb, project.tracks(), project.walk_blocks(emb))
     fresh.walk(start, o, 30.0)
     assert fresh._keys is None
     assert PRESETS["DJ"].key == 1.0 and all(p.key == 0 for n, p in PRESETS.items() if n != "DJ")
@@ -331,7 +335,7 @@ def test_walk_start_and_end(project):
 
     emb = project.load_embedding("all")
     ids = ids_by_label(project, emb)
-    walker = Walker(emb, project.tracks())
+    walker = Walker(emb, project.tracks(), project.walk_blocks(emb))
     o = WalkOptions(pieces="adaptive", min_piece=2, max_piece=4, variety=1, no_repeat=1)
     # The beginning: the first piece from the song's first beat, its silent intro included.
     quiet = emb.rows(ids["quiet_intro"])
@@ -409,7 +413,7 @@ def test_song_walk(project, monkeypatch):
 
     emb = project.load_embedding("all")
     ids = ids_by_label(project, emb)
-    walker = Walker(emb, project.tracks())
+    walker = Walker(emb, project.tracks(), project.walk_blocks(emb))
     o = WalkOptions(pieces="adaptive", min_piece=2, max_piece=4, variety=1, no_repeat=1)
     form = "A8 B8 x x C6 x"
     low = emb.rows(ids["low"])
@@ -437,7 +441,10 @@ def test_song_walk(project, monkeypatch):
             continue
         body = sw.bodies[t[0]]
         got = [p for p in ps if p.part == t]
-        assert [(p.row, p.beats) for p in got[1:]] == [(p.row, p.beats) for p in body[1:]]
+        mine, theirs = [(p.row, p.beats) for p in got[1:]], [(p.row, p.beats) for p in body[1:]]
+        assert len(mine) <= len(theirs) and mine[:-1] == theirs[:len(mine) - 1]
+        if mine:                                       # the next return may cut into its last beats
+            assert mine[-1][0] == theirs[len(mine) - 1][0] and mine[-1][1] <= theirs[len(mine) - 1][1]
         assert body[0].row - S.LAND_BEFORE <= got[0].row < body[0].row + S.HEAD
         assert got[0].row + got[0].beats == body[0].row + body[0].beats
     for a, _b in zip(tags, tags[1:]):                   # the part before a return keeps some of itself
@@ -524,7 +531,7 @@ def test_walk_timeline(project):
 
     emb = project.load_embedding("all")
     ids = ids_by_label(project, emb)
-    walker = Walker(emb, project.tracks())
+    walker = Walker(emb, project.tracks(), project.walk_blocks(emb))
 
     def context(tid):
         return SongContext(tid, emb, lambda name: emb, lambda name: None, project.store)
@@ -606,3 +613,120 @@ def test_walk_timeline(project):
     marks = WT.walk_series("walk:junction", sw.plan.pieces, context, emb).marks
     assert marks.sum() == len(sw.returns)
     assert WT.walk_series("walk:parts", ps, context, emb).values.max() == -1     # a walk has no parts
+
+
+def test_walk_blocks(project, monkeypatch):
+    """Jumps judged on blocks: each block read for the space's beats, on its own scale; the blocks a
+    space chooses; Present; the search on the weighted blocks joined (running sums in 32 bits,
+    restarted per song); Present ranks jumps much as the space's coordinates with the percussive
+    block appended did; a block's scale changes nothing, a block at weight 0 nothing either; the
+    steering costs are within [0, 1]; quiet landings are avoided."""
+    from hz441 import walk as W
+    from hz441.blocks import BLOCKS, PERCUSSION, Blocks, as_weights, present, space_blocks
+    from hz441.embedding import STANDARD_SPACES
+    from hz441.analysis.keys import holds
+    from hz441.matching import Corpus, groove_coords
+    from hz441.walk import Walker, WalkOptions
+
+    emb = project.load_embedding("all")
+    ids = ids_by_label(project, emb)
+    blocks = project.walk_blocks(emb)
+    assert project.walk_blocks(emb).parts is blocks.parts               # kept for the spaces of the same songs
+    for b in BLOCKS:
+        assert blocks.parts[b].shape[0] == emb.n_segments and blocks.parts[b].shape[1] <= 12
+        assert blocks.parts[b].dtype == np.float32 and blocks.scale[b] > 0
+    # The blocks a space chooses: its measures'; a context space's source's.
+    assert space_blocks(STANDARD_SPACES["all"]) == BLOCKS == blocks.space
+    assert space_blocks(STANDARD_SPACES["pitch"]) == ("pitch", "bass", "register")
+    assert space_blocks(STANDARD_SPACES["harmony"]) == ("harmony",)
+    real_info = project.space_info
+    monkeypatch.setattr(project, "space_info",
+                        lambda name, sel=1: {"measures": ["harmony", "bass"]} if name == "mine" else real_info(name, sel))
+    context = dataclasses.replace(emb, measures=("context",), settings={"context": {"source": "mine"}})
+    assert project.walk_blocks(context).space == ("harmony", "bass")
+    monkeypatch.undo()
+    # Present: the space's blocks at 1, percussion at the share it has with all nine.
+    assert present(BLOCKS) == as_weights({**{b: 1.0 for b in BLOCKS}, "percussion": PERCUSSION})
+    h = dict(present(("harmony",)))
+    assert abs(h["percussion"] / sum(h.values()) - PERCUSSION / (PERCUSSION + 8)) < 1e-4
+    assert present(("percussion",)) == (("percussion", 1.0),)
+    walker = Walker(emb, project.tracks(), blocks)
+    assert walker.weights(WalkOptions()) == present(BLOCKS)
+    with pytest.raises(ValueError):
+        as_weights({"melody": 1.0})
+
+    # The window search's descriptors from 32-bit running sums restarted per song: as in 64 bits.
+    X = blocks.parts["timbre"]
+    cp = Corpus(emb, X=X)
+    rows = cp.window_rows(6)
+    ref = np.vstack([np.zeros((1, X.shape[1])), np.cumsum(X.astype(np.float64), axis=0)])
+    offs = np.round(np.linspace(0, 6, 5)).astype(int)
+    want = np.hstack([(ref[rows + b] - ref[rows + a]) / (b - a) for a, b in zip(offs[:-1], offs[1:])])
+    assert np.abs(cp.descriptors(rows, 6) - want).max() < 1e-4 * np.abs(want).max()
+
+    # Present against the space's coordinates with the percussive block at a quarter of their variance
+    # (the walks before blocks): every audible beat of the other songs, from cuts in every song.
+    old = groove_coords(emb, 0.25)
+    o = W.PRESETS["Drift"]
+    rng = np.random.default_rng(4)
+    audible = ~emb.silent
+    rhos = []
+    for t in emb.track_ids:
+        sl = emb.rows(int(t))
+        for q in rng.choice(np.arange(sl.start + 4, sl.stop - 3), 6, replace=False):
+            if not audible[q - 3:q + 3].all():
+                continue
+            c = np.flatnonzero(audible & (cp.song != cp.song[q]))
+            c = c[c + 2 <= cp.end[c]]
+            hist = list(range(q - 3, q + 1))
+            new = walker._score(int(q), hist, c, o, 2)
+            was = W._functional(old, cp.start, int(q), hist, c, 4, 2)
+            rhos.append(np.corrcoef(np.argsort(np.argsort(new)), np.argsort(np.argsort(was)))[0, 1])
+    assert len(rhos) > 10 and np.median(rhos) > 0.9          # (0.99 when written)
+
+    # A block's scale changes nothing: its coordinates and its scale 4 times as large, the same walk.
+    low = emb.rows(ids["low"])
+    o = WalkOptions(pieces="adaptive", min_piece=2, max_piece=4, variety=3, seed=2, no_repeat=1)
+    base = [(p.row, p.beats) for p in walker.walk(low.start, o, 30.0).pieces]
+    scaled = Blocks({**blocks.parts, "timbre": blocks.parts["timbre"] * 4},
+                    {**blocks.scale, "timbre": blocks.scale["timbre"] * 4}, blocks.space)
+    assert [(p.row, p.beats) for p in Walker(emb, project.tracks(), scaled).walk(low.start, o, 30.0).pieces] == base
+    # A block at weight 0 is not used: noise in it changes nothing, and it is not searched.
+    w0 = dataclasses.replace(o, weights=(("harmony", 1.0), ("timbre", 2.0), ("spectrum", 0.0)))
+    assert walker.weights(w0) == (("harmony", 1.0), ("timbre", 2.0))
+    assert walker.judge(w0).search.X.shape[1] == blocks.parts["harmony"].shape[1] + blocks.parts["timbre"].shape[1]
+    noisy = Blocks({**blocks.parts, "spectrum": rng.standard_normal(blocks.parts["spectrum"].shape).astype(np.float32)},
+                   blocks.scale, blocks.space)
+    a = [(p.row, p.beats) for p in walker.walk(low.start, w0, 30.0).pieces]
+    assert [(p.row, p.beats) for p in Walker(emb, project.tracks(), noisy).walk(low.start, w0, 30.0).pieces] == a
+    assert a != base                                    # (other weights, another walk)
+    assert len(walker._judges) <= W.KEEP_JUDGES
+
+    # The steering costs are within [0, 1]: the key's (an artificial key track: far, clear, short) and
+    # the quiet landings'.
+    places = rng.choice([0, 1, 6, 7], emb.n_segments).astype(np.int8)
+    clear = np.ones(emb.n_segments, np.float32)
+    keys = (places, clear, holds(places, clear, emb.offsets, emb.silent))
+    w = walker.start(low.start, dataclasses.replace(o, key=1.0, min_piece=8))
+    c = np.flatnonzero(audible)
+    cost = w._key_cost(low.start, c, keys)
+    assert cost.min() >= 0.0 and cost.max() <= 1.0 and cost.max() > 0.5
+    quiet = w._quiet_cost(c)
+    assert quiet.min() >= 0.0 and quiet.max() <= 1.0
+
+    # Quiet landings: "high" made 40 dB quieter, walks from "low" land in it less often with the cost.
+    loud = walker.loud.copy()
+    walker.loud = loud.copy()
+    high = emb.rows(ids["high"])
+    walker.loud[high.start:high.stop] -= 40.0
+    assert w._quiet_cost(np.array([high.start + 4]))[0] == 1.0
+
+    def landed(strength):
+        n = 0
+        for seed in range(4):
+            ps = walker.walk(low.start, dataclasses.replace(o, seed=seed, quiet=strength), 40.0).pieces
+            n += sum(p.track_id == ids["high"] for p in ps[1:])
+        return n
+    off, on = landed(0.0), landed(1.0)
+    walker.loud = loud
+    assert on < off and on <= 1
