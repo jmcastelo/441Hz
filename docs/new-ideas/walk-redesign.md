@@ -681,6 +681,50 @@ The referee tells a good walk from a bad one clearly, but **stops agreeing with 
 are song-like: in the 14 decided pairs, the walk with the lower seam was preferred only 5 times. It
 serves as a diagnostic and as a floor ("no worse than about 50"), not as an objective to minimise.
 
+### 17.10.4 A check after M34: does a junction score mean the same in every setting?
+
+M34's score divides each block's distances by its median distance between two random beats and
+averages the weighted blocks, so a junction reads 0 where the song goes on and 1 as far as two random
+beats, whatever the weights. Whether the same number means an equally good join in every setting was
+checked against two fixed referees (2026-12-21; development library, "all"; `scratchpad/m34/check_units.py`,
+read-only; 80 walks of 60 s per setting from the same starts, planning ahead off, so that each
+junction is the one chosen at its cut): (A) 17.10.1's seam on the joined coordinates of the walks before
+M34, and (B) a neutral seam, the nine blocks at equal weight, each step divided by its block's median
+step within songs, both as percentiles of songs' own steps. $`\rho`$ is Spearman's between the
+junction score and the neutral seam over all junctions:
+
+| Setting | Junctions | Score (median) | Seam A | Seam B | $`\rho`$ | Score where seam B is 40–60 |
+|---|---|---|---|---|---|---|
+| Drift, *Present* | 994 | 0.50 | 36.7 | 46.6 | 0.57 | 0.50 |
+| Drift, *Full Spectrum* | 986 | 0.49 | 39.6 | 48.0 | 0.55 | 0.50 |
+| Drift, *Present*, look back 1 | 949 | 0.45 | 34.0 | 43.7 | 0.57 | 0.46 |
+| Drift, *Present*, look back 8 | 980 | 0.53 | 41.1 | 52.1 | 0.58 | 0.53 |
+| Patchwork, *Present* | 1 882 | 0.42 | 51.6 | 60.4 | 0.44 | 0.41 |
+| Drift, *Rhythm Lock* | 989 | 0.41 | 65.0 | 77.1 | 0.47 | 0.37 |
+| Drift, *Dynamic Pulse* | 1 021 | 0.35 | 71.3 | 78.7 | 0.46 | 0.31 |
+| Drift, *Timbral Drift* | 1 015 | 0.32 | 74.1 | 75.8 | 0.45 | 0.29 |
+| Drift, *Harmonic Lock* | 986 | 0.32 | 82.5 | 85.1 | 0.10 | 0.32 |
+
+- **Among settings that judge on all the blocks** (*Present*, *Full Spectrum*, other look backs,
+  Patchwork) a number means nearly the same join: a seam of 40–60 at a score of 0.41–0.53, and scores
+  of 0.4–0.5 at neutral seams of 37–48 (0.5–0.7 at 58–65). The look back moves a score by a few
+  hundredths, as it should (more beats compared, a little further apart on average).
+- **Settings that judge on a few blocks score lower and join worse overall.** *Harmonic Lock*'s
+  median junction of 0.32 is at the 85th percentile of songs' steps on all the blocks; *Present*'s 0.50
+  at the 47th. Their score is an honest measure of what they ask for (their own blocks) and says little
+  of the rest: under *Harmonic Lock* it hardly tells good joins from rough ones overall ($`\rho`$ 0.10).
+  A junction number is therefore comparable *within* a choice of blocks, not *across* choices.
+- **The partial presets join roughly overall** (neutral seams 76–85, near *Patchwork*'s jolts or
+  beyond, with pieces of 4 s). Their floors (*Rhythm Lock*'s 0.1 of spectrum and harmony, "so the joins
+  stay musical") are too light to keep the other blocks in check; whether that is heard as rough or as
+  the point of the preset is for the ear.
+
+To compare jumps across settings, the Walks panel could show beside the score a **seam** on a fixed
+ruler: the junction's step on the nine blocks at equal weight, as a percentile of songs' own steps
+(50: as ordinary as a song's next beat). It costs one lookup per junction (the sorted steps of the
+space's songs, about 300 000 numbers, computed with the blocks). The score then says how well a jump
+fits what the walk was asked to keep, and the seam how smooth it is overall.
+
 ## 17.11 Idea 9: A Transition's Length by How Percussive the Music Is
 
 *Evidence: measured in part.*
