@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import QObject, Signal
+import numpy as np
+from PySide6.QtCore import QObject, QSettings, Signal
 from PySide6.QtGui import QColor
 
+from ..analysis.state_colors import PALETTES
+from ..analysis.state_colors import palette as state_rgb
 from ..embedding.model import Embedding
 from ..library import ALL_MUSIC
 from ..project import Project
@@ -22,6 +25,7 @@ class AppState(QObject):
     embeddingChanged = Signal(object)      # Embedding
     shownChanged = Signal(list)            # [track_id, ...] checked in the song list: drawn and compared
     focusChanged = Signal(int)             # the one song being looked at (Song, Timelines…; -1 for none)
+    stateColorsChanged = Signal()          # the palette of the sound states (View › State colours) changed
     followChanged = Signal(int)            # the song a walk plays that the one-song views follow (-1 for none)
     currentTrackChanged = Signal(int)      # the song loaded in the player (-1 for none)
     positionChanged = Signal(float)        # playback position in seconds
@@ -75,6 +79,9 @@ class AppState(QObject):
 
         self.chords = ChordFinder(self)           # the chord options and the songs' chords, shared by panels
         self._state_info: dict = {}
+        saved = QSettings().value("state_colors", "sound")
+        self.state_colors: str = saved if saved in PALETTES else "sound"   # "sound" or "distinct"
+        self._palettes: dict = {}                    # (id(emb), name) -> (emb, (k, 4) palette)
         self._song_stats: dict = {}      # (selection, space name, id) → analysis.song_stats.SongStats
         self._song_stats_waiting: dict = {}   # key → (job title, callbacks): being computed in a job
         self._song_stats_runners: list = []   # job runners whose failures and cancels are followed
@@ -182,6 +189,29 @@ class AppState(QObject):
         self._spaces.clear()
         self._models.clear()
         self._state_info: dict = {}
+
+    def set_state_colors(self, name: str) -> None:
+        """The palette of the sound states everywhere (`analysis.state_colors`): "sound" or "distinct"."""
+        if name in PALETTES and name != self.state_colors:
+            self.state_colors = name
+            QSettings().setValue("state_colors", name)
+            self.stateColorsChanged.emit()
+
+    def state_palette(self, emb: Embedding | None = None) -> np.ndarray:
+        """(k, 4) float32 RGBA of a space's states (default: the current space) in the chosen
+        palette; at least one colour."""
+        emb = emb if emb is not None else self.embedding
+        k = emb.n_states if emb is not None else 0
+        key = (id(emb), self.state_colors)
+        hit = self._palettes.get(key)
+        if hit is None or hit[0] is not emb:
+            rgb = state_rgb(self.state_colors, None if emb is None else emb.state_centers, max(k, 1))
+            out = np.ones((len(rgb), 4), np.float32)
+            out[:, :3] = rgb
+            if len(self._palettes) > 16:
+                self._palettes.clear()
+            hit = self._palettes[key] = (emb, out)
+        return hit[1]
 
     def state_info(self, emb: Embedding | None = None):
         """Facts about a space's sound states (StateInfo; default: the current space), or None."""

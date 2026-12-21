@@ -8,11 +8,19 @@ import sys
 import shiboken6
 from PySide6.QtCore import QSettings, Qt, QTimer
 from PySide6.QtGui import QActionGroup, QKeySequence
-from PySide6.QtWidgets import (QApplication, QComboBox, QFileDialog, QFrame, QLabel, QMainWindow, QMessageBox,
-                               QPushButton, QToolBar, QVBoxLayout, QWidget)
-
-from .. import NAME, SLUG, SUBTITLE
-from ..config import FeatureConfig
+from PySide6.QtWidgets import (
+    QApplication,
+    QComboBox,
+    QFileDialog,
+    QFrame,
+    QLabel,
+    QMainWindow,
+    QMessageBox,
+    QPushButton,
+    QToolBar,
+    QVBoxLayout,
+    QWidget,
+)
 
 # pygfx canvases schedule their draws through rendercanvas's Qt loop. By default it times delayed
 # calls in a helper thread, which can fire into Qt objects already deleted when the app quits
@@ -20,34 +28,38 @@ from ..config import FeatureConfig
 # (rendercanvas only prefers the thread for timing accuracy on Windows).
 from rendercanvas.qt import loop as _canvas_loop  # noqa: E402
 
+from .. import NAME, SLUG, SUBTITLE
+from ..analysis.state_colors import PALETTES
+from ..config import FeatureConfig
+
 _canvas_loop._use_call_later_via_thread = False
 from ..embedding.measures import MEASURES
 from ..library import ALL_MUSIC
 from ..project import Project
+from .across_panel import AcrossPanel
+from .audition_panel import AuditionPanel
 from .components_panel import ComponentsPanel
 from .dialogs import FailedFilesDialog, FitDialog, LayoutsDialog, SelectionDialog, SourcesDialog
 from .job_bar import JobBar
-from .layout import Docking
 from .jobs import JobRunner
+from .layout import Docking
 from .library_panel import LibraryPanel
 from .map_panel import MapPanel
-from .player import Player
-from .across_panel import AcrossPanel
-from .audition_panel import AuditionPanel
-from .shadow_panel import ShadowPanel
-from .walks_panel import WalksPanel
-from .song_panel import SongPanel
-from .states_panel import StatesPanel
-from .portraits_panel import PortraitsPanel
-from .stats_panel import StatsPanel
 from .meters_panel import MetersPanel
-from .timelines_panel import TimelinesPanel
+from .player import Player
+from .portraits_panel import PortraitsPanel
+from .scene3d import ROTATIONS, rotation, set_rotation
+from .shadow_panel import ShadowPanel
+from .song_panel import SongPanel
 from .space_view import SpaceView
 from .spectrogram3d import SpectrogramSurface
-from .scene3d import ROTATIONS, rotation, set_rotation
 from .state import AppState
+from .states_panel import StatesPanel
+from .stats_panel import StatsPanel
 from .style import install as install_style
+from .timelines_panel import TimelinesPanel
 from .transport import Transport
+from .walks_panel import WalksPanel
 
 
 def _ask(dialog) -> int:
@@ -220,6 +232,20 @@ class MainWindow(QMainWindow):
                                                       "so they can be rolled over and seen from any side")
         self.rotation_actions["orbit"].setToolTip("Left-drag turns the 3D scenes about the up axis and tilts "
                                                   "them, short of the poles; Z stays up")
+        colors_menu = view_menu.addMenu("State &colours")
+        colors_menu.setToolTipsVisible(True)
+        colors_group = QActionGroup(self)
+        self.state_color_actions = {}
+        for name, label in PALETTES.items():
+            action = colors_menu.addAction(label, lambda n=name: self.state.set_state_colors(n))
+            action.setCheckable(True)
+            action.setChecked(name == self.state.state_colors)
+            colors_group.addAction(action)
+            self.state_color_actions[name] = action
+        self.state_color_actions["sound"].setToolTip("States that sound alike get similar colours (their place "
+                                                     "in the space as a colour): families of shades show regions")
+        self.state_color_actions["distinct"].setToolTip("Every state its own hue, unrelated to how it sounds: "
+                                                        "exact repeats of one state stand out")
         view_menu.addAction("Save 3D view as image…", self._save_image, QKeySequence("Ctrl+Shift+S"))
         help_menu = self.menuBar().addMenu("&Help")
         help_menu.addAction("About", self._about)

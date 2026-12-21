@@ -9,15 +9,12 @@ reading order, `w` to a row: beat b in row ⌊b / w⌋, column b mod w. Wrapping
 width is a way of finding a period by eye: at a repeat's length like stacks on like in vertical
 stripes, and one beat off the stripes lean.
 
-Each cell is coloured by a **measure** of its beat: a category (the sound state, its colour by sound,
-the part's letter, the key's place with its clarity) or a value (the scalar measures every space
+Each cell is coloured by a **measure** of its beat: a category (the sound state, in the states'
+palette, `state_colors`; the part's letter; the key's place with its clarity) or a value (the scalar measures every space
 stores, the key's clarity, and the speed: the distance from the previous beat in the space), scaled to
 0–1 by the 5th and 95th percentiles of the song's audible beats (to find patterns within it) or of the
 space's (so that songs compare).
-
-The palette **by sound** gives states that sound alike similar colours: the state centres' first three
-principal components, each over its 95th percentile in absolute value, as CIELAB (a*, b* from the first
-two, L* from the third), converted to sRGB. No Qt.
+No Qt.
 """
 
 from __future__ import annotations
@@ -34,10 +31,8 @@ MAX_WIDTH = 128                 # the longest row in sequence
 BAR_CHOICES = (1, 2, 4)         # groups a row by parts, besides Auto (0)
 LENGTH_GROUPS = (1, 2, 4, 8)    # suggested row lengths: the group times these
 RECUR_AGREE = 0.75              # a row recurs when another agrees in this share of its cells
-SOUND_L = (62.0, 18.0)          # the palette by sound: L* = a + b · u3 …
-SOUND_AB = 48.0                 # … a* = this · u1, b* = this · u2
 
-CATEGORIES = {"state": "State", "sound": "State by sound", "part": "Part", "key": "Key"}
+CATEGORIES = {"state": "State", "part": "Part", "key": "Key"}
 EXTRA_VALUES = {"clarity": "Key clarity", "speed": "Speed"}
 
 
@@ -140,7 +135,7 @@ def raw_values(emb, track_id: int, key: str) -> np.ndarray:
     none), a float for a value (NaN none)."""
     sl = emb.rows(track_id)
     n = sl.stop - sl.start
-    if key in ("state", "sound"):
+    if key == "state":
         return np.asarray(emb.states[sl]).astype(np.int64) if emb.states is not None else np.full(n, -1)
     if key == "part":
         return np.asarray(emb.parts[sl]).astype(np.int64) if getattr(emb, "parts", None) is not None \
@@ -180,42 +175,6 @@ def unit(values: np.ndarray, audible: np.ndarray, scale: tuple[float, float] | N
     v = np.asarray(values, np.float64)
     lo, hi = scale if scale is not None else percentiles(v[np.asarray(audible, bool)])
     return np.clip((v - lo) / max(hi - lo, 1e-12), 0.0, 1.0)
-
-
-# --- the palette by sound -------------------------------------------------------------------------
-
-def lab_to_rgb(lab: np.ndarray) -> np.ndarray:
-    """CIELAB (D65) to sRGB in 0–1, clipped."""
-    lab = np.asarray(lab, np.float64)
-    fy = (lab[:, 0] + 16) / 116
-    fx, fz = fy + lab[:, 1] / 500, fy - lab[:, 2] / 200
-    d = 6 / 29
-
-    def finv(t):
-        return np.where(t > d, t ** 3, 3 * d * d * (t - 4 / 29))
-    xyz = np.stack([0.95047 * finv(fx), finv(fy), 1.08883 * finv(fz)], axis=1)
-    m = np.array([[3.2406, -1.5372, -0.4986], [-0.9689, 1.8758, 0.0415], [0.0557, -0.2040, 1.0570]])
-    lin = xyz @ m.T
-    rgb = np.where(lin <= 0.0031308, 12.92 * lin, 1.055 * np.clip(lin, 0, None) ** (1 / 2.4) - 0.055)
-    return np.clip(rgb, 0.0, 1.0)
-
-
-def sound_palette(centers: np.ndarray) -> np.ndarray:
-    """(k, 3) an sRGB colour a state, similar for states whose centres are near."""
-    c = np.asarray(centers, np.float64)
-    k = len(c)
-    if k == 0:
-        return np.zeros((0, 3))
-    c = c - c.mean(axis=0)
-    u = np.zeros((k, 3))
-    if k > 1:
-        _, _, vt = np.linalg.svd(c, full_matrices=False)
-        m = min(3, vt.shape[0])
-        u[:, :m] = c @ vt[:m].T
-        u /= np.maximum(np.percentile(np.abs(u), 95, axis=0), 1e-12)
-    lab = np.column_stack([SOUND_L[0] + SOUND_L[1] * np.clip(u[:, 2], -1, 1),
-                           SOUND_AB * u[:, 0], SOUND_AB * u[:, 1]])
-    return lab_to_rgb(lab)
 
 
 # --- a measure of the tapestry ---------------------------------------------------------------------

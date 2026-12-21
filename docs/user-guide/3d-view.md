@@ -29,6 +29,11 @@ their defaults.
   - *Orbit* turns it about the vertical axis and tilts it up to just short of straight above or
     below, so Z stays up. Switching to *Orbit* levels the camera again.
 - **View → Reset camera** returns to the starting view, level.
+- **View → State colours** sets the sound states' colours in every view at once (remembered):
+  - *By sound* (the default): states that sound alike get similar colours, so the colours mark
+    regions of the space and a song that keeps to one region is drawn in shades of one family;
+  - *Distinct*: every state its own hue, unrelated to how it sounds, so exact repeats of one state
+    stand out. See [How it works](../how-it-works/sound-states.md#colours-and-order).
 - **Hover** a point or a path: song, time, state, colour value, and its X, Y and Z values in their
   units (e.g. `X −14 dB · Y 1.8 kHz · Z E3`; components as plain numbers). **Click** it (without dragging):
   hear that beat alone; **double-click**: play the song on from that beat. (After a beat, **Space**

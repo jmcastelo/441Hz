@@ -11,6 +11,10 @@
 - Play a song with **Similar sounds** on, and the cloud restricted to one artist.
 - Turn on the **State map**, colour by **Sound state**, and follow a song's ring hopping from
   state to state.
+- Colour a 3D view by **Sound state** and switch **View → State colours** between *By sound* and
+  *Distinct*: by sound, the cloud falls into regions of colour; distinct, exact repeats stand out.
+  Then set the States panel to **Order: by sound** and look for blocks in its transition map:
+  alike states that hand over to each other.
 - In the **harmony** space, compare two cover versions of the same song in *Compare two songs*;
   then do the same in the **timbre** space.
 - Open *Everything* (Ctrl+6), switch Portraits to **Herbarium** and order by **Year**: do an

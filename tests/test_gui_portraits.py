@@ -870,3 +870,65 @@ def test_views_follow_the_walk(project, monkeypatch):
     assert w.state.follow == -1 and shown() == (other,) * 3
     assert not errors, errors
     w.close()
+
+
+def test_state_colours_everywhere(project, monkeypatch):
+    """View › State colours: by sound by default, remembered; Distinct recolours the 3D view, the Song
+    panel's state strip, the States panel and the tapestry at once; the States panel orders states
+    most used first or by sound."""
+    from PySide6.QtCore import QSettings
+
+    from hz441.analysis.state_colors import by_sound, distinct
+    from hz441.gui.space_view import SILENT_RGBA
+
+    app, w, errors = _window(project, monkeypatch)
+    emb, state = w.state.embedding, w.state
+    k = emb.n_states
+    assert state.state_colors == "sound" and w.state_color_actions["sound"].isChecked()
+    assert np.allclose(state.state_palette()[:, :3], by_sound(emb.state_centers), atol=1e-6)
+    view = w.docking.docks[w.docking.views[0]].widget()
+    song, states = w.docking.docks["song"].widget(), w.docking.docks["states"].widget()
+    panel = w.portraits
+    tid = int(emb.track_ids[1])
+    state.set_focus(tid)
+    panel.view_box.setCurrentIndex(panel.view_box.findData("tapestry"))
+    view.color_mode.setCurrentIndex(view.color_mode.findData("state"))
+    for _ in range(5):
+        app.processEvents()
+    rows = emb.rows(tid)
+    s = emb.states[rows]
+    audible = s >= 0
+
+    def strand():
+        return next(st for st in panel.tapestry_view.weave.strands if st.key == "state").rgb
+
+    def strip_colours():
+        return {tuple(int(v) for v in c) for c in song.state_img.image[:, 0, :3]}
+
+    def allowed():
+        pal = (np.vstack([state.state_palette(), SILENT_RGBA]) * 255).astype(np.uint8)[:, :3]
+        return {tuple(int(v) for v in c) for c in pal}
+
+    assert np.allclose(view._segment_colors(rows)[audible, :3], by_sound(emb.state_centers)[s[audible]], atol=1e-6)
+    assert np.allclose(strand()[audible], by_sound(emb.state_centers)[s[audible]], atol=1e-6)
+    before = strip_colours()
+    w.state_color_actions["distinct"].trigger()
+    app.processEvents()
+    assert state.state_colors == "distinct" and QSettings().value("state_colors") == "distinct"
+    assert np.allclose(view._segment_colors(rows)[audible, :3], distinct(k)[s[audible]], atol=1e-6)
+    assert np.allclose(strand()[audible], distinct(k)[s[audible]], atol=1e-6)
+    after = strip_colours()
+    assert after != before and after <= allowed()
+    info = state.state_info()
+    strip = states.strip.image[:, 0, :3]
+    assert np.array_equal(strip, (distinct(k)[info.order] * 255).astype(np.uint8))
+    states.order_box.setCurrentIndex(states.order_box.findData("sound"))
+    strip = states.strip.image[:, 0, :3]
+    assert np.array_equal(strip, (distinct(k)[info.by_sound] * 255).astype(np.uint8))
+    assert sorted(info.by_sound) == list(range(k)) and QSettings().value("states/order") is not None
+    w.state_color_actions["sound"].trigger()
+    app.processEvents()
+    strip = states.strip.image[:, 0, :3]
+    assert np.array_equal(strip, (state.state_palette()[info.by_sound, :3] * 255).astype(np.uint8))
+    assert not errors, errors
+    w.close()

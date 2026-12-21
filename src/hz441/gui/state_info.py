@@ -6,6 +6,7 @@ import numpy as np
 
 from ..analysis.states import (changes, longest_run, state_histograms, state_profiles, state_shares, stretches,
                                transition_counts)
+from ..analysis.state_colors import sound_order
 from ..analysis.state_names import state_words
 from ..embedding.measures import MEASURES
 from ..embedding.model import Embedding
@@ -33,8 +34,9 @@ class StateInfo:
         self.stay = stay                                       # chance of staying, per segment
         self.histograms = state_histograms(emb)                # (T, K)
         self.n_songs = (self.histograms > 0.01).sum(axis=0)    # songs spending >1 % of their time there
-        # Order for displays: most used states first.
+        # Order for displays: most used states first (or alike states together, `by_sound`).
         self.order = np.argsort(-self.shares)
+        self._by_sound: np.ndarray | None = None
         self.named: list[str] | None = None
         if model is not None and emb.state_centers is not None:
             try:
@@ -42,6 +44,15 @@ class StateInfo:
                 self.named = state_words(model, emb.state_centers, self.shares, **extra)
             except Exception:  # noqa: BLE001 - a model that does not fit the space: fall back
                 self.named = None
+
+    @property
+    def by_sound(self) -> np.ndarray:
+        """The states along a path through their colours by sound (`state_colors.sound_order`), so
+        that alike states sit together; most used first without centres."""
+        if self._by_sound is None:
+            c = self.emb.state_centers
+            self._by_sound = sound_order(c) if c is not None and len(c) == self.n else self.order
+        return self._by_sound
 
     def words(self, s: int) -> str:
         """What the state sounds like, from its space's own measures (e.g. 'around A major', 'warm,

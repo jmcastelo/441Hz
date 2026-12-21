@@ -1,7 +1,7 @@
 """The sound states of the current space, across the current selection.
 
-Left: which states each song uses (rows = songs, columns = states, most used states first; the
-strip on top shows each state's colour, as in the 3D view). Right: how states follow each other
+Left: which states each song uses (rows = songs, columns = states, most used states first or by
+sound, alike states side by side; the strip on top shows each state's colour, as in the 3D view). Right: how states follow each other
 (row = from, column = to; self-repeats left out), for the whole selection or just the playing song.
 States are named by their number and what they sound like ("3 · loud, bright"), over the columns
 and beside the transition rows. Clicks play "tours", one excerpt after another at its own length
@@ -23,7 +23,6 @@ from PySide6.QtWidgets import QComboBox, QHBoxLayout, QLabel, QSplitter, QToolTi
 from ..analysis.states import transition_counts
 from ..audition import DeckSpec
 from .plot_names import label_rows
-from .space_view import state_palette
 from .colorbar import attach, image_bar, set_levels
 from .plot_style import bare, frame
 from .persist import remember
@@ -140,8 +139,19 @@ class StatesPanel(QWidget):
         self.scope.addItem("Transitions: focused song", "song")
         remember(self.scope, "states/scope")
         self.scope.currentIndexChanged.connect(lambda _i: self._show_transitions())
+        self.order_box = QComboBox()
+        self.order_box.addItem("Order: most used first", "use")
+        self.order_box.addItem("Order: by sound", "sound")
+        self.order_box.setItemData(0, "The states from the most used in the selection to the least",
+                                   Qt.ItemDataRole.ToolTipRole)
+        self.order_box.setItemData(1, "Alike states side by side (a path through their colours by sound), so "
+                                      "related states show as neighbouring columns and blocks",
+                                   Qt.ItemDataRole.ToolTipRole)
+        remember(self.order_box, "states/order")
+        self.order_box.currentIndexChanged.connect(lambda _i: self._show())
         top = QHBoxLayout()
         top.addWidget(self.title, 1)
+        top.addWidget(self.order_box)
         top.addWidget(self.songs)
         top.addWidget(self.scope)
 
@@ -152,7 +162,7 @@ class StatesPanel(QWidget):
         self.usage.addItem(self.strip)
         self.usage_bar = image_bar("viridis", "share of the song's time (%)")
         attach(self.usage_bar, self.usage_img, self.usage.getPlotItem())
-        self.usage.setLabel("bottom", "state (most used first)")
+        self.usage.setLabel("bottom", "state")
 
         self.trans = _plot()
         self.trans.setAspectLocked(True)
@@ -200,11 +210,16 @@ class StatesPanel(QWidget):
             plot.scene().sigMouseMoved.connect(lambda pos, plot=plot, f=hover: self._moved(plot, pos, f))
             plot.scene().sigMouseClicked.connect(lambda ev, plot=plot, f=click: self._clicked(plot, ev, f))
         state.embeddingChanged.connect(lambda _e: self._show())
+        state.stateColorsChanged.connect(self._show)
         state.shownChanged.connect(lambda _ids: self._show_usage())
         state.focusChanged.connect(lambda _t: (self._show_usage(), self._show_transitions()))
         state.tourChanged.connect(self._on_tour)
         self.trans.getPlotItem().vb.sigResized.connect(self._label_trans_rows)
         self.trans.installEventFilter(self)
+
+    def order(self, info) -> np.ndarray:
+        """The states in display order: most used first, or by sound (`StateInfo.by_sound`)."""
+        return info.by_sound if self.order_box.currentData() == "sound" else info.order
 
     # --- drawing ----------------------------------------------------------------------
 
@@ -221,10 +236,10 @@ class StatesPanel(QWidget):
             self.trans.getAxis("left").setWidth(None)
             return
         used = int((info.shares > 0).sum())
-        top = info.order[:5]
+        top = info.order[:5]                    # (most used, whatever the display order)
         self.title.setText(f"Space '{emb.name}': {info.n} states ({emb.settings.get('state_model', '?')}), "
                            f"{used} in use; the 5 most used cover {info.shares[top].sum():.0%} of the time")
-        names = [info.name(int(s)) for s in info.order]
+        names = [info.name(int(s)) for s in self.order(info)]
         self._trans_rows_mode = None
         self.usage_names.set_names(names)
         self.trans_names.set_names(names)
@@ -254,7 +269,7 @@ class StatesPanel(QWidget):
             axis.setTicks([[]])
             axis.setWidth(None)
         else:
-            label_rows(axis, [info.name(int(s)) if mode == "names" else str(int(s)) for s in info.order],
+            label_rows(axis, [info.name(int(s)) if mode == "names" else str(int(s)) for s in self.order(info)],
                        self.font(), max_width=160)
 
     def _show_usage(self) -> None:
@@ -276,14 +291,14 @@ class StatesPanel(QWidget):
             self.usage.getAxis("left").setTicks([[]])
         else:
             index = {int(t): i for i, t in enumerate(emb.track_ids)}
-            h = info.histograms[[index[t] for t in rows]][:, info.order]       # (songs, states)
+            h = info.histograms[[index[t] for t in rows]][:, self.order(info)]       # (songs, states)
             hi = max(float(h.max()) * 100, 1e-6)
             self.usage_img.setImage(h.T.astype(np.float32) * 100, levels=(0, hi))
             set_levels(self.usage_bar, 0, hi)
             self.usage_img.setRect(0, 0, k, len(rows))
             label_rows(self.usage.getAxis("left"),
                        [self.state.label(t) for t in rows] if len(rows) <= LABEL_ROWS else [], self.font())
-        colors = (state_palette(k)[info.order] * 255).astype(np.uint8)
+        colors = (self.state.state_palette(info.emb)[:k][self.order(info)] * 255).astype(np.uint8)
         strip_h = max(0.6, 0.04 * max(len(rows), 1))
         self.strip.setImage(colors[:, None, :])
         self.strip.setRect(0, -strip_h - 0.1, k, strip_h)
@@ -304,12 +319,12 @@ class StatesPanel(QWidget):
         np.fill_diagonal(moves, 0)
         probs = moves / np.maximum(moves.sum(axis=1, keepdims=True), 1e-9)
         self._trans = (counts, probs)
-        img = probs[np.ix_(info.order, info.order)]
+        img = probs[np.ix_(self.order(info), self.order(info))]
         hi = max(float(np.percentile(img, 99.5)) * 100, 1e-6)
         self.trans_img.setImage(img.T.astype(np.float32) * 100, levels=(0, hi))
         set_levels(self.trans_bar, 0, hi)
         self.trans_img.setRect(0, 0, k, k)
-        colors = (state_palette(k)[info.order] * 255).astype(np.uint8)
+        colors = (self.state.state_palette(info.emb)[:k][self.order(info)] * 255).astype(np.uint8)
         w = max(0.6, k * 0.03)
         self.trans_strip_x.setImage(colors[:, None, :])
         self.trans_strip_x.setRect(0, -w - 0.1, k, w)
@@ -365,14 +380,14 @@ class StatesPanel(QWidget):
         if column < 0 or info is None:
             QToolTip.hideText()
             return
-        QToolTip.showText(QCursor.pos(), self._state_tip(int(info.order[column])), self)
+        QToolTip.showText(QCursor.pos(), self._state_tip(int(self.order(info)[column])), self)
 
     def _usage_hover(self, cell) -> None:
         if cell is None:
             QToolTip.hideText()
             return
         info, emb = self.state.state_info(), self.state.embedding
-        s = int(info.order[cell[0]])
+        s = int(self.order(info)[cell[0]])
         if cell[1] == -1:
             QToolTip.showText(QCursor.pos(), self._state_tip(s), self.usage)
             return
@@ -387,7 +402,7 @@ class StatesPanel(QWidget):
         info = self.state.state_info()
         if info is None or not 0 <= column < info.n:
             return
-        s = int(info.order[column])
+        s = int(self.order(info)[column])
         if _shift():
             self.state.send_to_decks([DeckSpec(t, at) for t, at in info.examples(s, prefer=self.state.focus)],
                                      replace=True)
@@ -401,7 +416,7 @@ class StatesPanel(QWidget):
             self._state_click(cell[0])
             return
         info = self.state.state_info()
-        s, tid = int(info.order[cell[0]]), self.rows[cell[1]]
+        s, tid = int(self.order(info)[cell[0]]), self.rows[cell[1]]
         if _shift():
             self.state.send_to_decks([DeckSpec(t, at) for t, at in info.examples(s, prefer=tid)], replace=True)
             return
@@ -413,9 +428,9 @@ class StatesPanel(QWidget):
             return
         info = self.state.state_info()
         if -1 in cell:
-            QToolTip.showText(QCursor.pos(), self._state_tip(int(info.order[max(cell)])), self.trans)
+            QToolTip.showText(QCursor.pos(), self._state_tip(int(self.order(info)[max(cell)])), self.trans)
             return
-        a, b = int(info.order[cell[1]]), int(info.order[cell[0]])
+        a, b = int(self.order(info)[cell[1]]), int(self.order(info)[cell[0]])
         counts, probs = self._trans
         where = "the focused song" if self._song_scope() >= 0 else "the selection"
         QToolTip.showText(QCursor.pos(), f"{info.name(a)} → {info.name(b)}\n{probs[a, b]:.0%} of the changes "
@@ -433,7 +448,7 @@ class StatesPanel(QWidget):
             self._state_click(max(cell))
             return
         info = self.state.state_info()
-        a, b = int(info.order[cell[1]]), int(info.order[cell[0]])
+        a, b = int(self.order(info)[cell[1]]), int(self.order(info)[cell[0]])
         if _shift():
             self.state.send_to_decks([DeckSpec(tid, self._before_change(tid, t, a)) for tid, t in
                                       info.examples(a, prefer=self.state.focus, then=b)], replace=True)

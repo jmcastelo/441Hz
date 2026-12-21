@@ -302,6 +302,7 @@ class PortraitsPanel(QWidget):
         self.herbarium.songClicked.connect(self.state.set_focus)
         self.herbarium.songDoubleClicked.connect(lambda tid: self.state.request_seek(tid, 0.0))
         state.embeddingChanged.connect(lambda _e: self._on_space())
+        state.stateColorsChanged.connect(self._on_state_colors)
         state.focusChanged.connect(lambda _t: self._choose())
         state.followChanged.connect(lambda _t: self._choose())
         state.shownChanged.connect(lambda _ids: self._choose())
@@ -354,7 +355,7 @@ class PortraitsPanel(QWidget):
         if emb is None:
             return None
         if self._weave_ctx is None or self._weave_ctx.emb is not emb:
-            self._weave_ctx = WeaveContext(emb)
+            self._weave_ctx = WeaveContext(emb, self.state.state_palette(emb))
             self._weaves.clear()
             self._paths.clear()
         return self._weave_ctx
@@ -475,6 +476,14 @@ class PortraitsPanel(QWidget):
             msg = ("No space loaded" if emb is None else NO_PERCUSSION if self.rscales() is None
                    else "No song: click one in Songs")
             self.wheel_view.set_wheel(None, None, message=msg)
+
+    def _on_state_colors(self) -> None:
+        """Tapestries are woven in the states' colours: woven again."""
+        self._weave_ctx = None
+        self._weaves.clear()
+        if self.mode() == "tapestry":
+            self._show_tapestry()
+        self._refill_herbarium()
 
     def _on_space(self) -> None:
         self._track = -1

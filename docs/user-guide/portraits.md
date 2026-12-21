@@ -129,9 +129,9 @@ measure. Rows that repeat stack into a motif, and a new section changes the patt
   in another key shows in all of them. Several tapestries are laid out in a grid that follows the
   view's shape: a row in a wide view, a column in a tall one, rows of two or three in between,
   whichever gives the largest cells. The menu has:
-  - *Categories*: **State** (the sound state, in the colours of the 3D view and the Song panel),
-    **State by sound** (states that sound alike get similar colours: quieter than *State* in one song,
-    but across the herbarium artists come out in colour families), **Part** (the Form track's
+  - *Categories*: **State** (the sound state, in the colours of the 3D view and the Song panel, as
+    chosen in **View → State colours**: by sound, so that across the herbarium artists come out in
+    colour families, or distinct), **Part** (the Form track's
     colours), **Key** (as in the portrait: the hue is the place on the circle of fifths, grey where
     the key is unclear);
   - every value a space stores for a beat (loudness, brightness, register, the drums, and so on, in

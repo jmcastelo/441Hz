@@ -954,10 +954,41 @@ def test_rhythm_wheels(project):
     assert W.rhythm_scales(SimpleNamespace(percussive=None)) is None
 
 
+def test_state_colors(project):
+    """The states' palettes: distinct as before (golden-angle hues); by sound, near states near colours;
+    CIELAB both ways; the order by sound a permutation along a shorter path than the states' numbers;
+    distinct without centres."""
+    from PySide6.QtGui import QColor
+
+    from hz441.analysis import state_colors as SC
+
+    old = np.array([QColor.fromHslF((i * 0.618034) % 1.0, 0.75, 0.62 if i % 2 == 0 else 0.48).getRgbF()[:3]
+                    for i in range(20)])
+    assert np.allclose(SC.distinct(20), old, atol=1e-3) and SC.distinct(0).shape == (0, 3)
+    centres = np.vstack([np.zeros(6), np.full(6, 0.05), np.full(6, 5.0), np.r_[5.0, -5, 0, 0, 0, 0]])
+    pal = SC.by_sound(centres)
+    assert pal.shape == (4, 3) and ((pal >= 0) & (pal <= 1)).all()
+    assert np.linalg.norm(pal[0] - pal[1]) < np.linalg.norm(pal[0] - pal[2])
+    lab = np.array([[50.0, 20, -30], [70, -10, 40]])
+    assert np.allclose(SC.rgb_to_lab(SC.lab_to_rgb(lab)), lab, atol=0.05)
+    assert np.allclose(SC.palette("sound", None, 5), SC.distinct(5))
+    assert np.allclose(SC.palette("distinct", centres, 4), SC.distinct(4))
+
+    emb = project.load_embedding("all")
+    order = SC.sound_order(emb.state_centers)
+    assert sorted(order) == list(range(emb.n_states))
+    lab = SC.rgb_to_lab(SC.by_sound(emb.state_centers))
+
+    def length(o):
+        return np.linalg.norm(np.diff(lab[o], axis=0), axis=1).sum()
+    assert length(order) < length(np.arange(emb.n_states))
+    assert len(SC.sound_order(centres[:2])) == 2
+
+
 def test_tapestries(project):
     """Tapestries: by parts, each part starts a new row with its first beat at its place in the group;
     in sequence beat b at row ⌊b/w⌋, column b mod w; a repeated pattern recurs in every row; the song's
-    scale spans 0–1; near states get near colours by sound; the suggested lengths; a real space."""
+    scale spans 0–1; the suggested lengths; a real space."""
     from types import SimpleNamespace
 
     from hz441.analysis import tapestry as T
@@ -989,10 +1020,6 @@ def test_tapestries(project):
     assert np.isclose(u.min(), 0) and np.isclose(u.max(), 1) and u[50] == pytest.approx(0.5)
     assert np.allclose(T.unit(v, np.ones(101, bool), (-50.0, 0.0)), (v + 50) / 50)
 
-    centres = np.vstack([np.zeros(6), np.full(6, 0.05), np.full(6, 5.0), np.r_[5.0, -5, 0, 0, 0, 0]])
-    pal = T.sound_palette(centres)
-    assert pal.shape == (4, 3) and ((pal >= 0) & (pal <= 1)).all()
-    assert np.linalg.norm(pal[0] - pal[1]) < np.linalg.norm(pal[0] - pal[2])
     assert T.suggested_lengths(4, 6) == [4, 6, 8, 16, 32] and T.suggested_lengths(3, 12) == [3, 6, 12, 24]
     assert set(T.value_measures()) >= set(SCALARS) | {"clarity", "speed"} and T.is_category("key")
 
@@ -1007,7 +1034,7 @@ def test_tapestries(project):
     assert (speed >= 0).all() and speed[0] == speed[1]
     lo, hi = T.space_scale(emb, "loudness")
     assert lo < hi and T.space_scale(emb, "speed")[1] > 0
-    assert T.sound_palette(emb.state_centers).shape == (emb.n_states, 3)
+    assert "sound" not in T.CATEGORIES                  # the states' palette is chosen for every view
     assert T.raw_values(SimpleNamespace(rows=lambda _t: slice(0, 3), parts=None), 0, "part").tolist() == [-1] * 3
 
 

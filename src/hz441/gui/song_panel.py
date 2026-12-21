@@ -40,7 +40,7 @@ from ..analysis.structure import track_structure
 from ..audition import DeckSpec
 from .chord_options import ChordForm, ChordsButton
 from .form_strip import describe_part, draw_form, form_rgba, part_at, part_bounds
-from .space_view import SILENT_RGBA, state_palette
+from .space_view import SILENT_RGBA
 from .colorbar import attach, image_bar, set_levels
 from .plot_style import frame, limit
 from .persist import remember
@@ -258,6 +258,7 @@ class SongPanel(QWidget):
         self.strips.scene().sigMouseClicked.connect(self._click_strips)
         self.strips.scene().sigMouseMoved.connect(self._hover_strips)
         state.embeddingChanged.connect(lambda _e: self._choose_track(force=True))
+        state.stateColorsChanged.connect(lambda: self._choose_track(force=True))
         state.focusChanged.connect(lambda _t: self._choose_track())
         state.followChanged.connect(lambda _t: self._choose_track())
         state.currentTrackChanged.connect(lambda _t: self._move_playhead(self.state.position))
@@ -325,7 +326,7 @@ class SongPanel(QWidget):
         # State timeline.
         if emb.states is not None:
             states = emb.states[rows]
-            colors = state_palette(emb.n_states)[np.maximum(states, 0)]
+            colors = self.state.state_palette(emb)[np.maximum(states, 0)]
             colors[states < 0] = SILENT_RGBA
             sidx, _ = time_grid(times, self.duration, GRID_BINS * 2)
             self.state_img.setImage((colors[sidx][:, None, :] * 255).astype(np.uint8))

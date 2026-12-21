@@ -73,6 +73,7 @@ A few conventions are shared by all the pages.
     - [k-means](sound-states.md#k-means)
     - [Gaussian mixture](sound-states.md#gaussian-mixture)
     - [Sticky hidden Markov model](sound-states.md#sticky-hidden-markov-model)
+  - [Colours and order](sound-states.md#colours-and-order)
   - [Context spaces](sound-states.md#context-spaces)
 - [Inside one song](inside-one-song.md)
   - [Self-similarity](inside-one-song.md#self-similarity)

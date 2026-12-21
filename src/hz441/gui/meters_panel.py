@@ -31,7 +31,6 @@ from ..analysis.timeline import PITCH_CLASSES
 from ..embedding.measures import SCALARS
 from ..features.pitch import MIDI_LOW, N_NOTES, N_OCTAVES, note_name
 from .frames import beat_seconds
-from .space_view import state_palette
 from .state import AppState
 
 COMPONENT_RANGE = 3.0     # centre-zero meters span ± this many times the selection's spread
@@ -500,7 +499,6 @@ class MetersPanel(QWidget):
         self._scale: LibraryScale | None = None
         self._last_pos: float | None = None
         self._clock = QElapsedTimer()
-        self._palette: list[QColor] = []
         settings = QSettings()
 
         self.title = QLabel()
@@ -763,9 +761,7 @@ class MetersPanel(QWidget):
             self._set_lamp_note("Silence")
             return
         info = self.state.state_info(emb)
-        if len(self._palette) != emb.n_states:
-            self._palette = [QColor.fromRgbF(*c) for c in state_palette(emb.n_states)]
-        color = self._palette[s]
+        color = QColor.fromRgbF(*self.state.state_palette(emb)[s])
         sure = f"sure {emb.state_confidence[row]:.0%} · " if emb.state_confidence is not None else ""
         share = f"{info.shares[s]:.1%} of the selection's time" if info is not None else ""
         words = info.words(s) if info is not None else ""

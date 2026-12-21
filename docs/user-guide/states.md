@@ -16,7 +16,9 @@ The names stand over the columns, and beside the transition rows when they are t
 (else their numbers).
 
 - **Usage** (left): rows are songs (*checked and focused*, or *all*, up to 400, in alphabetical
-  order), columns are states, most used first; brighter cells mean more of the song's time in that
+  order), columns are states, in the order chosen at the top: **most used first**, or **by sound**
+  (alike states side by side, along a path through their colours, so related states form
+  neighbouring columns and blocks in both maps); brighter cells mean more of the song's time in that
   state. The strip on top shows the state colours.
 - **Transitions** (right): row = from, column = to; brighter means that state more often moves on
   to that one (staying in the same state is left out). For the *whole selection* or the *focused

@@ -88,15 +88,6 @@ def _fmt_time(seconds: float) -> str:
     return f"{m}:{s:02d}"
 
 
-def state_palette(n: int) -> np.ndarray:
-    """n distinguishable colours (golden-angle hues, alternating lightness), (n, 4) float32."""
-    out = np.empty((max(n, 1), 4), np.float32)
-    for i in range(len(out)):
-        c = QColor.fromHslF((i * 0.618034) % 1.0, 0.75, 0.62 if i % 2 == 0 else 0.48)
-        out[i] = (c.redF(), c.greenF(), c.blueF(), 1.0)
-    return out
-
-
 def _caption(src: AxisSource, mixed_spaces: bool) -> str:
     """3D axis label: 'PC2', or 'harmony PC1' when axes come from several spaces."""
     if src.kind in ("measure", "time", "tonnetz") or not mixed_spaces:
@@ -394,6 +385,7 @@ class SpaceView(QWidget):
         layout.addLayout(status)
 
         state.embeddingChanged.connect(self._on_toolbar_space)
+        state.stateColorsChanged.connect(self._on_state_colors)
         state.shownChanged.connect(self._on_shown)
         # Bound methods only (no lambdas): extra views are deleted when closed, and Qt then drops
         # connections to their methods automatically, but not to lambdas.
@@ -649,7 +641,7 @@ class SpaceView(QWidget):
             if emb.states is None:
                 return None
             s = emb.states[rows]
-            out = state_palette(emb.n_states)[np.maximum(s, 0)]
+            out = self.state.state_palette(emb)[np.maximum(s, 0)]
             out[s < 0] = SILENT_RGBA
             return out
         v = self._raw_values(mode)
@@ -661,6 +653,11 @@ class SpaceView(QWidget):
         out = cmap.map(np.clip((x - lo) / (hi - lo), 0, 1), mode="float").astype(np.float32)
         out[emb.silent[rows]] = SILENT_RGBA
         return out
+
+    def _on_state_colors(self) -> None:
+        if self.emb is not None:
+            self._on_colors_changed()
+            self._update_state_map()
 
     def _on_colors_changed(self, *_):
         mode = self._mode()
@@ -1014,7 +1011,7 @@ class SpaceView(QWidget):
         xyz[used] /= counts[used, None]
         xyz[~used] = np.nan
         self._node_xyz = xyz.astype(np.float32)
-        colors = state_palette(k).copy()
+        colors = self.state.state_palette(self.emb)[:k].copy()
         colors[:, 3] = 0.85
         sizes = (6 + 16 * np.sqrt(info.shares / max(info.shares.max(), 1e-9))).astype(np.float32)
         self.state_nodes.geometry = gfx.Geometry(positions=self._node_xyz, colors=colors, sizes=sizes)

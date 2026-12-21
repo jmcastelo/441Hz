@@ -373,8 +373,8 @@ for several beats: short rows of states show horizontal bands of held sounds rat
 
 **Measures and colours.** A cell can show any measure every space stores for its beat:
 
-- the **sound state**, in the program's state palette (as in the 3D view and the Song panel), or in
-  the palette **by sound** (below);
+- the **sound state**, in the program's state palette (as in the 3D view and the Song panel: by
+  sound or distinct, [Colours and order](sound-states.md#colours-and-order));
 - the **part**, in the letters' colours of the Form track;
 - the **key**, its place on the circle of fifths as hue and its clarity as saturation, as in the
   portrait;
@@ -390,22 +390,12 @@ a third to two thirds of the library's, so on the library's scale a loud song is
 patterns are lost) or of the **space** (so that songs compare, as portraits do; the herbarium always
 uses it). Silent beats are dark, beats without a value (no notes for the register) grey.
 
-**The palette by sound.** The state palette gives every state a distinct hue (golden-angle steps
-round the colour wheel), which shows exact repeats but gives states that sound alike unrelated
-colours: the Spearman correlation between the distance of two states' centres and the CIELAB
-distance of their colours is 0.00 (median colour difference ΔE 97). The palette by sound places the
-states' colours as the states themselves lie: with $`u_{s,1}, u_{s,2}, u_{s,3}`$ the first three
-principal components of the space's state centres, each divided by its 95th percentile in absolute
-value, state $`s`$ has the CIELAB colour
-
-```math
-L^* = 62 + 18\,\mathrm{clip}(u_{s,3}, -1, 1), \qquad a^* = 48\,u_{s,1}, \qquad b^* = 48\,u_{s,2},
-```
-
-converted to sRGB and clipped. Near states get near colours (correlation 0.83) at the price of
-contrast (median ΔE 40). Within one song the state palette shows more; across the herbarium the
-palette by sound groups the artists in colour families (Aindulmedir reds, Björk blues, *Carmina
-Burana* ochres), which the state palette's confetti hides.
+**States by sound.** The Tapestry first offered a second state palette, *by sound*, which places the
+states' colours as the states lie (on the reference library near states got near colours, correlation
+0.83 against 0.00, at the price of contrast, median ΔE 40 against 97). Across the herbarium it groups
+the artists in colour families (Aindulmedir reds, Björk blues, *Carmina Burana* ochres), which the
+distinct palette's confetti hides. It is now the program's palette for every view, with more contrast
+([Colours and order](sound-states.md#colours-and-order)).
 
 **Interaction.** The strands are drawn at the same layout and cell size, each named with its scale,
 in a grid of $`c`$ columns and $`\lceil k/c \rceil`$ rows for $`k`$ strands: of the column counts

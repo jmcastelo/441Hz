@@ -50,7 +50,7 @@ from .colorbar import image_bar, set_levels
 from .form_strip import describe_part, draw_form, form_rgba, part_at, part_bounds
 from .flow_layout import FlowLayout, pair
 from .plot_names import label_rows
-from .space_view import SILENT_RGBA, state_palette
+from .space_view import SILENT_RGBA
 from .plot_style import frame, limit, numbered
 from .persist import remember
 from .state import AppState
@@ -332,6 +332,7 @@ class TimelinesPanel(QWidget):
         self._show_mode_controls()
 
         state.embeddingChanged.connect(self._on_embedding)
+        state.stateColorsChanged.connect(lambda: self.state.embedding is not None and self._draw())
         state.focusChanged.connect(lambda _t: self._choose())
         state.followChanged.connect(lambda _t: self.mode.currentData() == "song" and self._choose())
         state.currentTrackChanged.connect(lambda _t: self._move_playhead(self.state.position))
@@ -471,6 +472,13 @@ class TimelinesPanel(QWidget):
         self._relabel()
         self._fill_sources()
         self._choose(force=True)
+
+    def _state_colors(self, n: int) -> np.ndarray:
+        """(≥ n, 4) the current space's state colours (grey past its states)."""
+        pal = self.state.state_palette()
+        if len(pal) < n:
+            pal = np.vstack([pal, np.tile(np.float32([0.5, 0.5, 0.5, 1.0]), (n - len(pal), 1))])
+        return pal
 
     def _choose(self, force: bool = False) -> None:
         emb = self.state.embedding
@@ -728,7 +736,7 @@ class TimelinesPanel(QWidget):
                 p.setYRange(0, 1, padding=0.02)
             return
         if s.kind == "strip":
-            colors = state_palette(max(int(s.values.max()) + 1, 1))[np.maximum(s.values, 0)]
+            colors = self._state_colors(int(s.values.max()) + 1)[np.maximum(s.values, 0)]
             colors[s.values < 0] = SILENT_RGBA
             idx, _ = time_grid(s.times, s.duration, MAX_COLUMNS)
             img = pg.ImageItem((colors[idx][:, None, :] * 255).astype(np.uint8))
@@ -889,8 +897,7 @@ class TimelinesPanel(QWidget):
         if first is None:
             return
         if first.kind == "strip":
-            n = max(int(max(series[t].values.max() for t in rows)) + 1, 1)
-            palette = state_palette(n)
+            palette = self._state_colors(int(max(series[t].values.max() for t in rows)) + 1)
             rgba = np.zeros((len(rows), GRID, 4), np.float32)
             for i, tid in enumerate(rows):
                 v = resample(series[tid], grid, self._x_of[tid][1](grid))

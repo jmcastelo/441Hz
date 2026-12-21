@@ -197,6 +197,51 @@ from the timelines (how often state *i* is followed by state *j*), for the views
 states follow which. Note that the model is not trained as a full HMM (there is no Baum–Welch
 re-estimation): the emissions come from the mixture and the transitions are set by p_stay.
 
+## Colours and order
+
+Every view draws a state in one colour, so the palette decides what a timeline or a cloud of points
+shows at a glance. Two palettes are offered (`analysis/state_colors.py`; View › State colours).
+
+**Distinct.** State $`s`$ has hue $`0.618\,s \bmod 1`$ (golden-angle steps round the colour wheel),
+saturation 0.75 and lightness 0.62 or 0.48 in turn, so that states numbered next to each other
+differ. The colours are unrelated to the sound: the Spearman correlation $`\rho`$ between the
+distance of two states' centres and the CIELAB distance $`\Delta E`$ of their colours is 0.00.
+
+**By sound** (the default). The colours are placed as the states lie. With $`u_{s,1}, u_{s,2},
+u_{s,3}`$ the first three principal components of the space's state centres, each divided by its
+95th percentile in absolute value, state $`s`$ has the CIELAB colour
+
+```math
+L^* = 58 + 26\,\mathrm{clip}(u_{s,3}, -1, 1), \qquad a^* = 80\,u_{s,1}, \qquad b^* = 80\,u_{s,2},
+```
+
+converted to sRGB and clipped (`SOUND_L`, `SOUND_AB`). Colour families then mark regions of the space,
+and a song that keeps to one region is drawn in shades of one family.
+
+The cost is contrast, and with many states neither palette keeps every pair apart. Over the
+development library's nine spaces with states (32–96 states each; 2026-12-21):
+
+| Palette | $`\rho`$ | Median $`\Delta E`$, all pairs | Each state's least $`\Delta E`$ (median) | Pairs under $`\Delta E`$ 10 |
+|---|---|---|---|---|
+| Distinct | −0.04–0.02 | 96 | 6.4 | 1.8 % |
+| By sound, $`L^* = 62 \pm 18`$, $`a^*, b^*`$ ±48 (the Tapestry's before) | 0.54–0.92 | 42 | 8.1 | 2.4 % |
+| **By sound**, $`L^* = 58 \pm 26`$, $`a^*, b^*`$ ±80 | 0.45–0.88 | 62 | 10.6 | 1.3 % |
+| Hue from the angle of $`(u_1, u_2)`$, full chroma | 0.29–0.62 | 78 | 4.9 | 4 % |
+| Hues along a path through the states | 0.21–0.61 | 80 | 6 | 3 % |
+
+$`\Delta E \approx 2`$ is a just visible difference, 10 a clear one. The distinct palette's nearest
+pairs are no further apart than the palette by sound's: 64 golden-angle steps already crowd the
+wheel. The wider palette by sound clips almost nothing and keeps the nearest pairs furthest apart.
+What it gives up is the confetti: exact repeats of one state stand out less in a song that stays
+among alike states, which is what *Distinct* is for.
+
+**Order by sound.** Lists of states (the States panel) can put alike states side by side
+(`sound_order`): a path through the states' colours by sound in CIELAB, from the darkest, each step
+to the nearest state not yet visited, then shortened by 2-opt (reversing a stretch of the path where
+that shortens it). Three dimensions do not fold onto a line without jumps: on the development
+library a step along the path has a median $`\Delta E`$ of 12–16, the largest 31–66. It takes 1–2 ms for 96
+states.
+
 ## Context spaces
 
 A sound state describes one beat. Often, though, what matters is the **passage** a beat belongs

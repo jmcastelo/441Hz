@@ -23,14 +23,14 @@ from PySide6.QtCore import QPointF, QRect, QRectF, QSettings, Qt, Signal
 from PySide6.QtGui import QAction, QColor, QFont, QImage, QPaintEngine, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import QMenu, QToolButton, QToolTip
 
-from ..analysis import keys as K
 from ..analysis import key_path as KP
+from ..analysis import keys as K
 from ..analysis import tapestry as T
 from ..analysis.meters import format_value
+from ..analysis.state_colors import palette
 from ..embedding.measures import MEASURES
 from .form_strip import form_rgba
 from .portrait_view import BACKGROUND, DIM, HAND, LEGEND_EDGE, LEGEND_FILL, TEXT, PortraitView, _point
-from .space_view import state_palette
 
 SILENT = (0.10, 0.10, 0.12)        # a silent beat's cell
 NO_VALUE = (0.22, 0.22, 0.25)      # a beat without a value (no notes for the register, …)
@@ -78,18 +78,15 @@ def hsl_rgb(h: np.ndarray, s: np.ndarray, lightness: np.ndarray) -> np.ndarray:
 # --- strands ---------------------------------------------------------------------------------------
 
 class WeaveContext:
-    """What a space's tapestries share, worked out once: the palette by sound and the space's scales."""
+    """What a space's tapestries share, worked out once: the states' colours and the space's scales.
+    `states`: (k, 3) or (k, 4) colours of the states (`AppState.state_palette`); default by sound."""
 
-    def __init__(self, emb):
+    def __init__(self, emb, states: np.ndarray | None = None):
         self.emb = emb
-        self._sound: np.ndarray | None = None
+        if states is None:
+            states = palette("sound", emb.state_centers, max(emb.n_states, 1))
+        self.states = np.asarray(states, np.float64)[:, :3]
         self._scales: dict[str, tuple[float, float]] = {}
-
-    def sound(self) -> np.ndarray:
-        if self._sound is None:
-            centres = self.emb.state_centers if self.emb.state_centers is not None else np.zeros((0, 1))
-            self._sound = T.sound_palette(centres)
-        return self._sound
 
     def scale(self, key: str) -> tuple[float, float]:
         if key not in self._scales:
@@ -141,13 +138,8 @@ def make_strand(ctx: WeaveContext, track_id: int, key: str, audible: np.ndarray,
     n = len(raw)
     clarity = None
     if key == "state":
-        pal = state_palette(max(emb.n_states, 1))[:, :3].astype(np.float64)
+        pal = ctx.states
         rgb = pal[np.clip(raw, 0, len(pal) - 1)]
-        rgb[raw < 0] = NO_VALUE
-        label = _label(key)
-    elif key == "sound":
-        pal = ctx.sound()
-        rgb = pal[np.clip(raw, 0, max(len(pal) - 1, 0))] if len(pal) else np.tile(NO_VALUE, (n, 1))
         rgb[raw < 0] = NO_VALUE
         label = _label(key)
     elif key == "part":
@@ -382,7 +374,7 @@ def describe_weave_beat(weave: Weave, b: int) -> str:
         return lines[0] + "  silence"
     for st in weave.strands:
         v = st.raw[b]
-        if st.key in ("state", "sound"):
+        if st.key == "state":
             text = f"State {int(v) + 1}" if v >= 0 else "–"
         elif st.key == "part":
             text = chr(ord("A") + int(v)) if v >= 0 else "–"
