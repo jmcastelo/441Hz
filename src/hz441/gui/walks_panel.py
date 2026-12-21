@@ -67,6 +67,7 @@ from .space_pool import SpacePool
 from .state import AppState
 
 LATENCY = BUFFER_FRAMES / SR
+FOLLOW_AFTER = 1.0      # s a piece sounds before the one-song views follow it (Follow the walk)
 PREFETCH = 4           # pieces (the current one and the next) analysed ahead for the Meters
 PLAN_AHEAD = 20.0      # s: plan more when less than this is planned ahead of the walk
 PLAN_CHUNK = 30.0      # s planned at a time
@@ -441,6 +442,14 @@ class WalksPanel(QWidget):
         self.keep_menu.setToolTipsVisible(True)
         self.keep_menu.aboutToShow.connect(self._update_keep)
         self.keep_button.setMenu(self.keep_menu)
+        self.follow = QCheckBox("Follow the walk")
+        self.follow.setToolTip("The Song and Portraits panels and Timelines' one song show the song the walk "
+                               "plays, its playhead where the walk is in it (each piece once it has played "
+                               f"{FOLLOW_AFTER:g} s, so the briefest are skipped). Clicking a song shows it "
+                               "until the next piece")
+        self.follow.setChecked(QSettings().value("walks/follow", True, type=bool))
+        self.follow.toggled.connect(self._on_follow)
+        self._followed = None                       # the piece the views were last made to follow
         self.preset = QComboBox()
         for name in PRESETS:
             self.preset.addItem(name, name)
@@ -653,6 +662,8 @@ class WalksPanel(QWidget):
         actions = QHBoxLayout()
         for w in (self.play_button, self.stop_button, self.new_button, self.keep_button):
             actions.addWidget(w)
+        actions.addSpacing(8)
+        actions.addWidget(self.follow)
         actions.addStretch(1)
         holder = QWidget()
         columns = ColumnFlowLayout(holder, spacing=8)
@@ -1318,6 +1329,8 @@ class WalksPanel(QWidget):
         if self._made_current is not None and self.state.current_track == self._made_current:
             self.state.set_current_track(-1)
         self._made_current = None
+        self._followed = None
+        self.state.set_follow(-1)                   # the views go back to the focused song
         self._show_status("Stopped. Press Play for a walk from the chosen start.")
 
     def _on_sound(self, source: str) -> None:
@@ -1325,6 +1338,8 @@ class WalksPanel(QWidget):
         if source != "walk":
             self.pause()
             self._made_current = None
+            self._followed = None
+            self.state.set_follow(-1)
 
     def seek(self, seconds: float) -> None:
         """Play the walk from this time on its clock (playing on if it plays; a walk over plays again)."""
@@ -1391,6 +1406,17 @@ class WalksPanel(QWidget):
         self.state.set_position(position)
         if piece is not self._now_piece:
             self._show_now(piece, plan)
+        if self.follow.isChecked() and piece is not self._followed and t - piece.at >= FOLLOW_AFTER:
+            self._followed = piece                  # once a piece: a song clicked meanwhile stays shown
+            self.state.set_follow(piece.track_id)
+
+    def _on_follow(self, on: bool) -> None:
+        QSettings().setValue("walks/follow", on)
+        self._followed = None
+        if not on:
+            self.state.set_follow(-1)
+        elif self.walk is not None and self._now_piece is not None:
+            self._tick_now()
 
     def _prefetch(self, piece=None) -> None:
         """The current and next pieces analysed frame by frame (just their spans: a fraction of a

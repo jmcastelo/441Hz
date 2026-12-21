@@ -805,3 +805,68 @@ def test_tapestry_and_key_path_in_the_panel(project, monkeypatch, tmp_path):
         w.close()
         if "tapestry ctx" in project.embeddings():
             project.delete_space("tapestry ctx")
+
+
+def test_views_follow_the_walk(project, monkeypatch):
+    """Follow the walk: once a piece has sounded FOLLOW_AFTER s, the Song and Portraits panels and
+    Timelines' one song show its song, the playhead where the walk is in it; a song focused meanwhile
+    stays until the next piece; a long song followed has no recurrence until focused; unticking or
+    stopping goes back to the focused song."""
+    import hz441.gui.song_panel as song_panel
+    from hz441.gui.walks_panel import FOLLOW_AFTER
+
+    app, w, errors = _window(project, monkeypatch)
+    walks = w.docking.docks["walks"].widget()
+    song, timelines, portraits = w.docking.docks["song"].widget(), w.docking.docks["timelines"].widget(), w.portraits
+    assert walks.follow.isChecked()                                   # on by default
+    w.state.set_focus(int(w.state.embedding.track_ids[0]))
+    walks.start_from.setCurrentIndex(walks.start_from.findData("focus"))
+    walks.new_button.click()
+    _settle(app, lambda: walks.walk is not None and not walks._planning, 20)
+    walks.pause()
+    assert walks.walk is not None, walks.status.text()
+    pieces = [p for p in walks.walk.plan.pieces if p.length > FOLLOW_AFTER + 0.3]
+    first = pieces[0]
+    second = next(p for p in pieces if p.track_id != first.track_id)
+    emb = w.state.embedding
+    other = next(int(t) for t in emb.track_ids if t not in (first.track_id, second.track_id))
+    w.state.set_focus(other)
+    timelines.mode.setCurrentIndex(timelines.mode.findData("song"))
+
+    def shown():
+        return portraits._track, song.track, timelines.track
+
+    walks._tick_now(first.at + FOLLOW_AFTER / 2)                       # too early: the focused song
+    assert w.state.follow == -1 and shown() == (other,) * 3
+    walks._tick_now(first.at + FOLLOW_AFTER + 0.1)
+    assert w.state.follow == first.track_id and shown() == (first.track_id,) * 3
+    assert portraits.portrait_view.playhead == w.state.position
+    k = first.source_length / first.length if first.source_length else 1.0
+    assert np.isclose(w.state.position, first.start + (FOLLOW_AFTER + 0.1) * k)
+    w.state.set_focus(other)                                          # clicked: shown until the next piece
+    walks._tick_now(first.at + FOLLOW_AFTER + 0.2)
+    assert w.state.follow == -1 and shown() == (other,) * 3
+    walks._tick_now(second.at + FOLLOW_AFTER + 0.1)
+    assert shown() == (second.track_id,) * 3
+    # A long song followed: no recurrence (it would hold up the walk) until it is focused.
+    monkeypatch.setattr(song_panel, "FOLLOW_RECURRENCE", 0)
+    walks._tick_now(first.at + FOLLOW_AFTER + 0.1)
+    assert song.track == first.track_id and song.recurrence is None
+    assert song.rec_info.text().startswith("recurrence: not worked out while following a walk")
+    w.state.set_focus(first.track_id)
+    assert song.track == first.track_id and not song.rec_info.text().startswith("recurrence: not worked out")
+    # Unticked, or the walk stopped: back to the focused song.
+    w.state.set_focus(other)
+    walks._tick_now(second.at + FOLLOW_AFTER + 0.1)
+    assert shown() == (second.track_id,) * 3
+    walks.follow.setChecked(False)
+    assert w.state.follow == -1 and shown() == (other,) * 3
+    walks._tick_now(first.at + FOLLOW_AFTER + 0.1)
+    assert w.state.follow == -1
+    walks.follow.setChecked(True)
+    walks._tick_now(second.at + FOLLOW_AFTER + 0.1)
+    assert w.state.follow == second.track_id
+    walks.stop()
+    assert w.state.follow == -1 and shown() == (other,) * 3
+    assert not errors, errors
+    w.close()

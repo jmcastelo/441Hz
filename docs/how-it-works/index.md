@@ -184,6 +184,7 @@ A few conventions are shared by all the pages.
     - [Presets](walks.md#presets)
   - [Guard rails](walks.md#guard-rails)
   - [Sound](walks.md#sound)
+  - [Following a walk in the views](walks.md#following-a-walk-in-the-views)
   - [Endless walks](walks.md#endless-walks)
   - [Keeping a walk](walks.md#keeping-a-walk)
   - [Steering](walks.md#steering)

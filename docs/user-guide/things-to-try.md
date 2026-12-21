@@ -93,6 +93,9 @@
   *Collage*, then *DJ*. Re-roll a jump you do not like from the strip, and save the recipe of the
   one you keep.
 - A long *DJ* walk with **Anchor** at 50 % on the starting song wanders off and comes home.
+- Open the Portraits panel on **Tapestry** or **Key path** beside a *Drift* walk with **Follow the
+  walk** on: each piece's song comes up with the playhead at the passage playing, so you see where in
+  each song the walk lands and leaves.
 - Start a *Drift* walk with **Key** off, then again with the same seed and **Key** at 100 %: the
   second one moves between neighbouring keys, as a song modulates, instead of cutting across them.
   Hover over its pieces in the list to see the keys it passes through.

@@ -363,6 +363,33 @@ In a Drift walk from *Here Comes Your Man* the ratios ranged over 0.74–1.35. S
 shadow's [phase vocoder](shadow-voice.md#fitting-a-passage-into-its-block) (Laroche & Dolson 1999):
 about 6 ms of one processor core for a 2-second piece. A crossfade set in beats follows the common beat.
 
+## Following a walk in the views
+
+While a walk plays, the piece it is in is the program's playing song and its place in that song
+the playhead ($`s + (t - t_0)\,k`$ for a piece starting at walk time $`t_0`$ from song time $`s`$,
+$`k`$ its stretch), so every view that draws the playing song follows it. The one-song views (Song,
+Portraits, Timelines' one song) show the *focused* song, though, and would show the walk only while
+it happens to be in that song. With *Follow the walk* on they show the walk's song instead
+(`AppState.follow`, read through `viewed_song`), without moving the focus, which the song list,
+the Map and the walk's own start and end read.
+
+A change of song costs each view its per-song work. Timed on the development library for a song of
+the median length, of the 90th percentile and the longest (484, 953 and 3 983 beats):
+
+| Work | Median | 90th percentile | Longest |
+|---|---|---|---|
+| Portrait | 2 ms | 5 ms | 20 ms |
+| Self-similarity and novelty | 1 ms | 2 ms | 8 ms |
+| Rhythm wheel | 3 ms | 5 ms | 27 ms |
+| Recurrence | 7 ms | 26 ms | 603 ms |
+
+A few tens of milliseconds for most songs, which pieces of 2–12 s afford easily; *Collage*'s
+half-second pieces do not, so a piece is followed only once it has sounded `FOLLOW_AFTER` (1 s), and
+the briefest are skipped. The recurrence grows with the square of the song's audible beats (0.14 s
+at 1 910), so above `FOLLOW_RECURRENCE` (2 000 audible beats, 3 of the 535 songs) a followed song is
+shown without it, and gets it when focused. A song focused while following (clicked anywhere)
+holds the views until the next piece.
+
 ## Endless walks
 
 A walk keeps its state: the beats played, the last 64 beats (its history, for the look back), the

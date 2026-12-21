@@ -11,7 +11,8 @@ rhythm, as a **rhythm wheel**; its beats woven in rows, as a **tapestry**; or it
 
 ## Portrait
 
-**View: Portrait** shows the focused song (as the Song panel and Timelines do). Time runs clockwise
+**View: Portrait** shows the focused song (as the Song panel and Timelines do), or during a walk
+with [Follow the walk](walks.md) on the song the walk plays, its playhead where the walk is in it. Time runs clockwise
 from twelve o'clock, one turn the whole song, and a ribbon goes round the circle, one wedge a beat:
 
 - its **distance from the centre** is the register: high notes farther out;

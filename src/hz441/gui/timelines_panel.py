@@ -2,7 +2,8 @@
 
 Two modes:
 - *One song, several tracks*: stacked tracks (curves, images, the state strip) for the focused
-  song (clicked in the song list or played; else the first checked one). Tracks are added from a menu, reordered by
+  song (clicked in the song list or played; else the first checked one; the song a walk plays
+  while the Walks panel's *Follow the walk* is on). Tracks are added from a menu, reordered by
   dragging in the list, removed with Delete; arrangements are kept as presets.
 - *One track, several songs*: the checked songs overlaid as curves (in their colours) or stacked as
   rows of an image. Time in seconds, as a percentage of each song, or aligned to a reference song
@@ -332,6 +333,7 @@ class TimelinesPanel(QWidget):
 
         state.embeddingChanged.connect(self._on_embedding)
         state.focusChanged.connect(lambda _t: self._choose())
+        state.followChanged.connect(lambda _t: self.mode.currentData() == "song" and self._choose())
         state.currentTrackChanged.connect(lambda _t: self._move_playhead(self.state.position))
         state.shownChanged.connect(lambda _ids: self._choose())
         state.positionChanged.connect(self._move_playhead)
@@ -479,7 +481,7 @@ class TimelinesPanel(QWidget):
                 self._draw()
             return
         if self.mode.currentData() == "song":
-            tid = self.state.focused_song()
+            tid = self.state.viewed_song()
             if tid != self.track or force:
                 self.track = tid
                 self._draw()

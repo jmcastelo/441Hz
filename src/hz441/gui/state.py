@@ -22,6 +22,7 @@ class AppState(QObject):
     embeddingChanged = Signal(object)      # Embedding
     shownChanged = Signal(list)            # [track_id, ...] checked in the song list: drawn and compared
     focusChanged = Signal(int)             # the one song being looked at (Song, Timelines…; -1 for none)
+    followChanged = Signal(int)            # the song a walk plays that the one-song views follow (-1 for none)
     currentTrackChanged = Signal(int)      # the song loaded in the player (-1 for none)
     positionChanged = Signal(float)        # playback position in seconds
     seekRequested = Signal(int, float)     # (track_id, seconds): somebody wants to play this
@@ -53,6 +54,7 @@ class AppState(QObject):
         self._shown_undo: list[list[int]] = []      # earlier checked songs, for Undo (the last at the end)
         self._shown_redo: list[list[int]] = []
         self.focus: int = -1
+        self.follow: int = -1                       # the walk's song the one-song views show instead (-1: none)
         self.current_track: int = -1
         self.position: float = 0.0
         self.markers: tuple[int, list[int]] | None = None
@@ -240,11 +242,31 @@ class AppState(QObject):
         self.shownChanged.emit(list(ids))
 
     def set_focus(self, track_id: int) -> None:
-        """The song the one-song panels show and Play plays (clicked in the song list, or played)."""
+        """The song the one-song panels show and Play plays (clicked in the song list, or played).
+        Focusing a song (even the same one again) stops the views following a walk until its next piece."""
         track_id = int(track_id)
+        followed, self.follow = self.follow, -1
         if track_id != self.focus:
             self.focus = track_id
             self.focusChanged.emit(track_id)
+        if followed >= 0:
+            self.followChanged.emit(-1)
+
+    def set_follow(self, track_id: int) -> None:
+        """The song a walk plays now, which the one-song views (Song, Portraits, Timelines' one song)
+        show instead of the focused song while the Walks panel's *Follow the walk* is on; -1: none."""
+        track_id = int(track_id)
+        if track_id != self.follow:
+            self.follow = track_id
+            self.followChanged.emit(track_id)
+
+    def viewed_song(self) -> int:
+        """The song the one-song views show: the one a walk plays (`follow`) if it is in the current
+        space, else `focused_song`."""
+        emb = self.embedding
+        if emb is not None and self.follow >= 0 and self.follow in emb:
+            return self.follow
+        return self.focused_song()
 
     def focused_song(self) -> int:
         """The focused song if it is in the current space, else the first checked one, else -1."""

@@ -22,6 +22,9 @@ application's `ChordFinder`, in the background, at the chord options shared with
 context space they are measured in its source space: a context space places each beat by the states
 of the ±w beats around it, so its returns are sections coming back (which the rim shows), not passages
 played again. Herbarium: a click focuses a song, a double-click plays it.
+
+While a walk plays with the Walks panel's *Follow the walk* on, the portrait, wheel, tapestry and key
+path show the walk's song instead (`AppState.viewed_song`), its playhead where the walk is in it.
 """
 
 from __future__ import annotations
@@ -300,6 +303,7 @@ class PortraitsPanel(QWidget):
         self.herbarium.songDoubleClicked.connect(lambda tid: self.state.request_seek(tid, 0.0))
         state.embeddingChanged.connect(lambda _e: self._on_space())
         state.focusChanged.connect(lambda _t: self._choose())
+        state.followChanged.connect(lambda _t: self._choose())
         state.shownChanged.connect(lambda _ids: self._choose())
         state.libraryChanged.connect(lambda: self._refill_herbarium())
         state.currentTrackChanged.connect(lambda _t: self._on_playing())
@@ -478,7 +482,7 @@ class PortraitsPanel(QWidget):
         self._refill_herbarium()
 
     def _choose(self) -> None:
-        tid = self.state.focused_song()
+        tid = self.state.viewed_song()
         if tid == self._track:
             return
         self._track = tid

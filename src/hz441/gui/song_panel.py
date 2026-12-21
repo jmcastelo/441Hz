@@ -1,7 +1,8 @@
 """Inside one song: self-similarity or recurrence, sound-state timeline, form, novelty and sections.
 
 Shows the focused song (clicked in the song list, or played; else the first checked one) in the
-current space.
+current space, or the song a walk plays while the Walks panel's *Follow the walk* is on (a song
+above `FOLLOW_RECURRENCE` audible beats then without its recurrence, which would hold up the walk).
 Every view follows the playhead; clicking any of them plays from that moment. (Spectrograms and
 other measures over time are in the Timelines panel.)
 
@@ -47,6 +48,7 @@ from .state import AppState
 
 MAX_SEGMENTS = 2000   # longer recordings are pooled before the self-similarity matrix
 GRID_BINS = 1200      # time resolution of the images
+FOLLOW_RECURRENCE = 2000   # audible beats above which a song followed in a walk gets no recurrence (0.14 s)
 PLAYHEAD = pg.mkPen("#ffffff", width=1.5)
 BOUNDARY = pg.mkPen("#f5a623", width=1, style=Qt.PenStyle.DashLine)
 RETURN = pg.mkPen("#ffffff", width=1.5, style=Qt.PenStyle.DashLine)    # the longest return, outlined
@@ -191,6 +193,7 @@ class SongPanel(QWidget):
         self.return_line = pg.PlotDataItem(pen=RETURN, connect="finite")
         self.ssm_plot.addItem(self.return_line)
         self.recurrence = None                # the song's (`analysis.recurrence.Recurrence`), or None
+        self._rqa_skipped = False             # not worked out: a long song followed in a walk
         self._ssm = None                      # (image, levels) of the self-similarity
         self._labels = np.zeros(0, int)       # each beat's part letter (A = 0; −1: none)
         self.cross_v = pg.InfiniteLine(angle=90, pen=PLAYHEAD)
@@ -256,6 +259,7 @@ class SongPanel(QWidget):
         self.strips.scene().sigMouseMoved.connect(self._hover_strips)
         state.embeddingChanged.connect(lambda _e: self._choose_track(force=True))
         state.focusChanged.connect(lambda _t: self._choose_track())
+        state.followChanged.connect(lambda _t: self._choose_track())
         state.currentTrackChanged.connect(lambda _t: self._move_playhead(self.state.position))
         state.shownChanged.connect(lambda _ids: self._choose_track())
         state.positionChanged.connect(self._move_playhead)
@@ -266,8 +270,8 @@ class SongPanel(QWidget):
         emb = self.state.embedding
         if emb is None:
             return
-        tid = self.state.focused_song()
-        if tid != self.track or force:
+        tid = self.state.viewed_song()
+        if tid != self.track or force or (self._rqa_skipped and tid != self.state.follow):
             self.track = tid
             self._analyse()
 
@@ -341,7 +345,9 @@ class SongPanel(QWidget):
             self._labels[p.start:p.end] = ord(p.label) - ord("A")
 
         # Recurrence: its plot is drawn when chosen, its line always.
-        self.recurrence = song_rqa(emb, tid)
+        audible = int((~emb.silent[rows]).sum())
+        self._rqa_skipped = tid == self.state.follow and audible > FOLLOW_RECURRENCE
+        self.recurrence = None if self._rqa_skipped else song_rqa(emb, tid)
         self.returns = None
         self._ask_returns()
 
@@ -410,6 +416,10 @@ class SongPanel(QWidget):
         """The second line: the song's recurrence measures and repeat period (fixed), and its longest
         return (under the chord options)."""
         rec = self.recurrence
+        if self._rqa_skipped:
+            self.rec_info.setText("recurrence: not worked out while following a walk (a long song); click the "
+                                  "song to see it")
+            return
         if rec is None:
             audible = int((~emb.silent[emb.rows(tid)]).sum())
             self.rec_info.setText(f"recurrence: needs {MIN_BEATS} to {MAX_BEATS} audible beats ({audible})")

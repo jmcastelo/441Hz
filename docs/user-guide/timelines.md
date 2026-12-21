@@ -8,7 +8,8 @@ follows the mouse across all tracks, and the time under it is shown next to the 
 several songs shown as rows: also which song, and, in % or aligned time, its own time there). **Click** anywhere to play from that moment; scroll over a track to zoom in time,
 drag to move (within the song: zooming out stops when all of it shows).
 
-**One song, several tracks** (the focused song, or the first checked one).
+**One song, several tracks** (the focused song, or the first checked one; during a walk with
+*Follow the walk* on, the song the walk plays).
 Tracks are stacked under each other:
 
 - curves: the sixteen single measures (register with its axis in note names, brightness and

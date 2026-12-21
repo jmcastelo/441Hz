@@ -17,7 +17,8 @@ of. The title says how much of the variation they explain together.
 ## Song
 
 The focused song (or, when none is or it is not in the current space, the first checked one),
-seen from inside.
+seen from inside; during a walk with *Follow the walk* on, the song the walk plays (see
+[Walks](walks.md)).
 
 - **Self-similarity matrix** (left): both axes are time; a bright point at (x, y) means the
   moments x and y sound alike. Repeated sections show as bright squares and diagonal stripes

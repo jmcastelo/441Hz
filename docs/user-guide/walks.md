@@ -17,9 +17,18 @@ player. The walk, the player and the Audition board never play together: startin
 others. While a walk plays, its piece is the program's playing song, so the 3D views, Timelines and
 Meters follow it.
 
+**Follow the walk** (beside **Keep**, on by default) makes the one-song views show the song the walk
+is in: the Song panel, the Portraits panel (portrait, rhythm wheel, tapestry, key path) and Timelines'
+*One song*, each with its playhead where the walk is in that song. They change song once a piece has
+played for a second, so the briefest pieces of a *Collage* walk are skipped rather than flashed by.
+Clicking a song (in Songs, the Map, the herbarium…) shows it instead until the next piece comes; Stop,
+playing something else or unticking the box goes back to the focused song. A song longer than 2 000
+beats is shown in the Song panel without its recurrence while followed (working it out would hold
+up the walk); click the song to see it.
+
 The walk's pieces are listed on the left and the controls are on the right; drag the divider
 between them to share the width (the panel remembers it). Above the controls are **Play**, **Stop**, **New
-walk** and **Keep**; the options are in groups: **Songs**, **Walk** (start, length, journey and
+walk**, **Keep** and **Follow the walk**; the options are in groups: **Songs**, **Walk** (start, length, journey and
 waypoints, end), **Form** (song walks), **Pieces** (the preset, with *Cuts* and *Jumps*), **Judge jumps
 by** (what a jump must keep), **Sound** and **Steering** (momentum, key and quiet landings, with
 *Palette* and *Anchor*). The groups fill a column from top to bottom, then the next one, as in
