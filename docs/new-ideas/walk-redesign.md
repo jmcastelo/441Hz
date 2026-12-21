@@ -3,8 +3,11 @@
 # 17. Redesigning walks: what changes
 
 > **Status: proposals** (2026-12-21), gathered from the spikes of [§16](walk-tuning.md) (16.7–16.9);
-> written first in Spanish, translated, and checked against the code (Appendix A.2). Steps 0–2 of
-> 17.13 are planned as [M34](../gui-plan/m34.md).
+> written first in Spanish, translated, and checked against the code (Appendix A.2). Ideas 1–6 and
+> the quiet pieces are planned as [M34](../gui-plan/m34.md), Idea 7 to be decided there by E2. In
+> M34 the metric by blocks (Idea 6) is a tool for the user to shape walks rather than a quality to
+> prove: today's score is one setting of its weights (*Present*), and the ear's verdicts come from
+> using the walks widely, not from blind pairs before building.
 
 This section sets out **only** what would change in 441Hz's walks: what is proposed, why, with what
 mathematics and on what evidence. It takes the present design as known (`walk.py`, `matching.py`,
@@ -798,8 +801,11 @@ fill the 3D view, so a candidate's cost is not readable from its place and is be
 | 3 | Experiments E1–E5 (below) before Ideas 6, 7 and 9 are built | They have no measure yet |
 | 4 | The 3D view | A diagnostic; it changes no result |
 
-Steps 0–2 are planned as [M34](../gui-plan/m34.md). *Cut* or *blend* as a walk's choice (17.11)
-needs no experiment and could come with any of them.
+[M34](../gui-plan/m34.md) reorders this: E1, E2 and E4, the beam with steering and key, and the
+quiet pieces are measured first (its step 0), then steps 0–2 and Idea 6 are built together, Idea 6
+as the user's tool with today's score as its *Present* setting; E3's blind pairs give way to the
+user's own use of the walks. *Cut* or *blend* as a walk's choice (17.11) needs no experiment and is
+left for a small milestone of its own.
 
 ### 17.13.2 Experiments
 

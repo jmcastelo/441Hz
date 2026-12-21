@@ -52,7 +52,7 @@ view of whole songs.
   - [M31 – Tapestries and key paths: a song's sounds in bars, its harmony as a line (done)](m31.md)
   - [M32 – Tunable chords: a song's repeats, found as the user chooses (done)](m32.md)
   - [M33 – Returns in the Song panel: the recurrence plot read with the chord options (done)](m33.md)
-  - [M34 – Walks redesigned: separate costs, one length in seconds, a beam for short pieces](m34.md)
+  - [M34 – Walks redesigned: jumps judged on chosen measures, one length in seconds, planning ahead](m34.md)
 - [Remembered controls (done)](remembered-controls.md)
 - [Open, decided and scale notes](open.md)
   - [Open](open.md#open)
