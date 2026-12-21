@@ -217,7 +217,7 @@ def test_new_walk_button_and_passage_markers_switch(project, monkeypatch):
     assert walks.options().key == 0.5 and walks.preset.currentData() != "DJ"
     walks.preset.setCurrentIndex(walks.preset.findData("DJ"))
     assert walks.key.value() == 100 and walks.preset.currentData() == "DJ"
-    # The strip on the left, the options on the right in groups (newspaper columns); the splitter
+    # The strip on the left, the options on the right in groups (one column, scrolled); the splitter
     # remembered.
     assert walks.splitter.widget(0).isAncestorOf(walks.strip) and walks.splitter.widget(1).isAncestorOf(walks.preset)
     assert walks.groups["Steering"].isAncestorOf(walks.palette_box) and walks.palette_box.isVisibleTo(walks)

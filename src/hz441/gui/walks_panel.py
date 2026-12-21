@@ -12,7 +12,7 @@ the board never play together (`AppState.soundStarted`); Space pauses whichever 
 
 The strip of pieces is on the left and the controls on the right (a splitter between them): the
 actions (Play, New walk, Keep) above the options in groups (Songs, Walk, Pieces, Sound, Steering;
-some with groups nested), each a column of labelled controls, placed as newspaper columns.
+some with groups nested), each a column of labelled controls, in one column that scrolls.
 
 A walk may start at the focused song's very beginning, and end anywhere, at the focused song (a
 journey there) or at a song's end (an `Ending`: routed to its last beats from half a minute before
@@ -61,7 +61,6 @@ from ..walk import (ENDING_LEAD, PRESETS, Ending, Walker, WalkOptions, from_reci
                     song_end_rows, song_rows, song_states, to_recipe)
 from .across_panel import _save_playlist
 from .audition_panel import BUFFER_FRAMES, AudioEngine
-from .flow_layout import ColumnFlowLayout
 from .picker import PickerCombo
 from .space_pool import SpacePool
 from .state import AppState
@@ -172,7 +171,7 @@ def _row_of(*widgets) -> QWidget:
 
 def _group(title: str, rows, handles: dict, nested=()) -> QGroupBox:
     """A group box: a form of labelled controls (a bare widget spans the row), then nested groups
-    side by side.
+    under it.
     Each row's handle goes into `handles` by its label, also as "title/label"."""
     box = QGroupBox(title)
     v = QVBoxLayout(box)
@@ -192,13 +191,8 @@ def _group(title: str, rows, handles: dict, nested=()) -> QGroupBox:
         else:
             form.addRow(r)
     v.addLayout(form)
-    if nested:                                    # side by side: a group stays a few rows tall
-        h = QHBoxLayout()
-        for child in nested:
-            h.addWidget(child, 0, Qt.AlignmentFlag.AlignTop)
-        h.addStretch(1)
-        v.addLayout(h)
-    v.addStretch(1)
+    for child in nested:
+        v.addWidget(child)
     return box
 
 
@@ -630,7 +624,7 @@ class WalksPanel(QWidget):
         self.seed_row = _row_of(self.seed, new_seed)
         waypoints = _row_of(self.waypoints_label, self.clear_waypoints)
         # The strip on the left; on the right the actions and the options in groups (some nested),
-        # each a column of labelled controls, placed as newspaper columns. The splitter is remembered.
+        # each a column of labelled controls, in one column that scrolls. The splitter is remembered.
         rows: dict[str, _Row] = {}
         cuts = _group("Cuts", [("Length:", self.piece), ("Regularity:", self.regularity)], rows)
         jumps = _group("Jumps", [("Look back:", self.look_back), ("Look ahead:", self.look_ahead),
@@ -666,10 +660,13 @@ class WalksPanel(QWidget):
         actions.addWidget(self.follow)
         actions.addStretch(1)
         holder = QWidget()
-        columns = ColumnFlowLayout(holder, spacing=8)
+        column = QVBoxLayout(holder)                  # one column, scrolled
+        column.setContentsMargins(0, 0, 0, 0)
+        column.setSpacing(8)
         for box in self.groups.values():
-            columns.addWidget(box)
-        scroll = QScrollArea(widgetResizable=True, frameShape=QFrame.Shape.NoFrame)   # scrolls when they do not fit
+            column.addWidget(box)
+        column.addStretch(1)
+        scroll = QScrollArea(widgetResizable=True, frameShape=QFrame.Shape.NoFrame)
         scroll.setWidget(holder)
         controls = QWidget()
         cl = QVBoxLayout(controls)

@@ -31,8 +31,8 @@ between them to share the width (the panel remembers it). Above the controls are
 walk**, **Keep** and **Follow the walk**; the options are in groups: **Songs**, **Walk** (start, length, journey and
 waypoints, end), **Form** (song walks), **Pieces** (the preset, with *Cuts* and *Jumps*), **Judge jumps
 by** (what a jump must keep), **Sound** and **Steering** (momentum, key and quiet landings, with
-*Palette* and *Anchor*). The groups fill a column from top to bottom, then the next one, as in
-a newspaper, so a wide, short panel shows them side by side; they scroll when they do not fit.
+*Palette* and *Anchor*). The groups are stacked in one column, nested groups under their group;
+scroll it (or drag the divider to give the strip more room) when they do not fit.
 
 **Start**: *the playing moment* (in the player, on the decks or in a walk), *the focused song* (its
 most typical moment), *the focused song's beginning* (from its very start, so the walk opens as a
