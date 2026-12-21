@@ -21,7 +21,7 @@ Feature vectors across the library are standardized ($`\mu=0, \sigma=1`$) and bl
 
 ## Status and Priorities
 
-Each proposal below was checked against the code as of 2026-12-14, and the table kept up to date as milestones were built (M17–M26; §11 was spiked after M26 and parked; §12 was spiked after M27 and partly built as M28; §13 is an idea, not yet spiked; §14 was spiked after M28 and its pictures built as M29 and M30, with two more built as M31; §15 is an idea after M32, not yet spiked, resting in part on §12's spike of cross-recurrence, and its Song panel part built as M33; §16 was spiked after M33). Each section ends with an **Assessment** note, and the ideas that were tried with a **Spike** on the user's library; in short:
+Each proposal below was checked against the code as of 2026-12-14, and the table kept up to date as milestones were built (M17–M26; §11 was spiked after M26 and parked; §12 was spiked after M27 and partly built as M28; §13 is an idea, not yet spiked; §14 was spiked after M28 and its pictures built as M29 and M30, with two more built as M31; §15 is an idea after M32, not yet spiked, resting in part on §12's spike of cross-recurrence, and its Song panel part built as M33; §16 was spiked after M33; §17 gathers §16's proposals, checked against the code, and is planned in part as M34). Each section ends with an **Assessment** note, and the ideas that were tried with a **Spike** on the user's library; in short:
 
 | § | Proposal | Verdict | Why |
 |---|---|---|---|
@@ -52,6 +52,7 @@ Each proposal below was checked against the code as of 2026-12-14, and the table
 | 14 | Seeing a song: portraits, a herbarium, arcs, a tapestry, key paths, phase portraits, ridgelines, a pitch helix, rhythm wheels, groove signatures | **Built in part** (M29; spiked); rhythm wheels **built** (M30; spiked); tapestry and key path **built** (M31; spiked) | Spike: seven measures in one radial portrait (register as radius, loudness as thickness, key as hue, clarity as saturation, brightness as lightness, parts on the rim, repeats of 8 beats or more as chords), scaled to the library so the portraits compare; 5–21 ms a portrait, 2.3 s for 535 thumbnails. Rhythm: each beat's stored groove folded on groups of 4 (or 3) beats, one ring a group; half the songs draw clear spokes (steadiness ≥ 0.5), signatures with 1, 2 or 3 points a beat; 1 s for the library's data; where a group starts is a weak guess. Tapestry: rows of one group restarting at each part (parts do not fall on whole groups), 69 % of rows recur in the song; a palette by sound groups artists in a grid. Any per-beat measure, in sequence at a chosen row length, as small multiples: stripes at a repeat's length, leaning one beat off. Key path: the pitch-class centroid on the circle of fifths over 8 beats, within a step of the key track in 76 % of beats, its focus, spread and length tell artists apart. The other pictures are ideas |
 | 15 | The chord options elsewhere: the Song panel's recurrence plot, shared passages between two songs (cross-recurrence), Similar passages | **Built in part** (15.3 as M33; spiked); the rest an idea (cross-recurrence spiked in §12.3.5) | The recurrence plot is the chords' own matrix: returns outlined and the longest return under the options, one set of options with the portrait (do); between songs the same five steps on a cross-recurrence plot find shared passages, but held sounds, double tempo and a null model between songs need a spike; Similar passages takes length, held windows, a match's extent and a trimmed distance, not the threshold; the structure labels and the library statistics stay fixed |
 | 16 | Tuning walks: the options as an optimisation (a fixed referee; reshaping the costs, the groove and the pieces; a receding-horizon beam) | **Spiked and listened to**: the beam **maybe** for walks of short pieces, **not** for Drift as it is; a piece length in seconds and separate costs **do** when walks are next reworked; the search **no** | A referee of seams as percentiles of songs' own beat-to-beat changes ranks random jumps (98), Patchwork (52) and Drift (34) clearly. Of the quality knobs, candidates per cut change nothing, the groove share is an intent weight, look back and ahead are one axis. A beam 3 pieces ahead brings seams 38 → 29 (Drift-like) and 34 → 25 (Patchwork-like). In 15 blind pairs the differences were small; mild preferences for Drift over its beam 4 to 1 (the beam narrows the walk; one went 2 sound states) and for the Patchwork-like beam over Patchwork 3 to 1; the lower seam won only 5 of 14 decided pairs, so the referee is not the ear once seams are song-like. Quiet pieces noted as a separate fix. §16.9: parallel passages between songs (cross-recurrence at a song's own step: 13 % of cuts have one of 8+ beats) as long, beat-aligned crossfades of 2–7 s: preferred where the music is sustained, a cut preferred where busy drums overlap; their length by the percussive share (cut at 0.40, shortened from 0.30) 2 to 2, the share not telling a busy kit from a drum machine under sustained sound; long crossfades worth offering as a choice |
+| 17 | Redesigning walks: what changes (separate costs on fixed rulers, steering in [0, 1], one length in seconds, a relative temperature, a beam for short pieces; a metric by blocks, convex penalties, a referee, transitions by percussiveness, a 3D view of decisions) | **Proposals**, from §16's spikes, checked against the code; ideas 1–5 and the quiet pieces **planned** as M34 | Ideas 1, 3, 4 measured (ρ 0.967 with today's score; one length with no cost as good or better; the temperature buys nothing), idea 2 reasoned (the key's cost reaches 6, the anchor's 2), the beam favoured by ear for short pieces only. The block metric needs its recall measured (E1), $`L_2`$ and TOPSIS set aside, a convex penalty to try (E2); transitions by the percussive share failed (2 to 2), so *cut* or *blend* as a choice first and a measure of clashing drums (E5) |
 
 ## Contents
 
@@ -134,7 +135,21 @@ Each proposal below was checked against the code as of 2026-12-14, and the table
   - [16.7 Spike](walk-tuning.md#167-spike)
   - [16.8 Assessment](walk-tuning.md#168-assessment)
   - [16.9 Longer Transitions: Parallel Passages Between Songs](walk-tuning.md#169-longer-transitions-parallel-passages-between-songs)
-- [17. References](references.md)
+- [17. Redesigning walks: what changes](walk-redesign.md)
+  - [17.1 Summary](walk-redesign.md#171-summary)
+  - [17.2 Where Walks Stand: What a Walk Scores Today](walk-redesign.md#172-where-walks-stand-what-a-walk-scores-today)
+  - [17.3 Idea 1: Separate Costs, Each on a Fixed Ruler](walk-redesign.md#173-idea-1-separate-costs-each-on-a-fixed-ruler)
+  - [17.4 Idea 2: Every Steering Cost in [0, 1]](walk-redesign.md#174-idea-2-every-steering-cost-in-0-1)
+  - [17.5 Idea 3: One Target Length Instead of Five Options](walk-redesign.md#175-idea-3-one-target-length-instead-of-five-options)
+  - [17.6 Idea 4: Variety with a Relative Temperature](walk-redesign.md#176-idea-4-variety-with-a-relative-temperature)
+  - [17.7 Idea 5: Planning with a Receding-Horizon Beam](walk-redesign.md#177-idea-5-planning-with-a-receding-horizon-beam)
+  - [17.8 Idea 6: A Metric by Blocks, with Presets](walk-redesign.md#178-idea-6-a-metric-by-blocks-with-presets)
+  - [17.9 Idea 7: How Costs Are Added (Sums, Norms, TOPSIS)](walk-redesign.md#179-idea-7-how-costs-are-added-sums-norms-topsis)
+  - [17.10 Idea 8: An Absolute Referee in Percentiles](walk-redesign.md#1710-idea-8-an-absolute-referee-in-percentiles)
+  - [17.11 Idea 9: A Transition's Length by How Percussive the Music Is](walk-redesign.md#1711-idea-9-a-transitions-length-by-how-percussive-the-music-is)
+  - [17.12 Idea 10: A 3D View of the Space of Decisions](walk-redesign.md#1712-idea-10-a-3d-view-of-the-space-of-decisions)
+  - [17.13 Order of Work and Experiments](walk-redesign.md#1713-order-of-work-and-experiments)
+- [18. References](references.md)
   - [Music Information Retrieval & Signal Processing](references.md#music-information-retrieval--signal-processing)
   - [Structural Segmentation & Discriminant Models](references.md#structural-segmentation--discriminant-models)
   - [Manifold Learning & Dimensionality Reduction Literature](references.md#manifold-learning--dimensionality-reduction-literature)
@@ -144,3 +159,4 @@ Each proposal below was checked against the code as of 2026-12-14, and the table
   - [Seeing a song (§14)](references.md#seeing-a-song-14)
   - [Repeats and shared passages (§15)](references.md#repeats-and-shared-passages-15)
   - [Walks as an optimisation (§16)](references.md#walks-as-an-optimisation-16)
+  - [Redesigning walks (§17)](references.md#redesigning-walks-17)

@@ -1,6 +1,6 @@
-[New ideas](index.md) › 17. References
+[New ideas](index.md) › 18. References
 
-# 17. References
+# 18. References
 
 ## Music Information Retrieval & Signal Processing
 1. McFee, B., Raffel, C., Liang, D., Ellis, D. P., McVicar, M., Battenberg, E., & Nieto, O. (2015). *librosa: Audio and music signal analysis in Python*. In Proceedings of the 14th Python in Science Conference (SciPy 2015), pp. 18-25.
@@ -98,6 +98,11 @@
 77. Schwarz, D. (2007). *Corpus-based concatenative synthesis*. IEEE Signal Processing Magazine, 24(2), 92–104.
 78. Bradley, R. A., & Terry, M. E. (1952). *Rank analysis of incomplete block designs: I. The method of paired comparisons*. Biometrika, 39(3/4), 324–345.
 
+## Redesigning walks (§17)
+79. Hwang, C. L., & Yoon, K. (1981). *Multiple Attribute Decision Making: Methods and Applications*. Springer-Verlag (TOPSIS).
+
+Hunt & Black (1996), Schwarz (2007) and Miettinen (1999), above under §16, are cited in §17 too.
+
 ---
 
-← [16. Tuning walks: the options as an optimisation](walk-tuning.md) · [Contents](index.md)
+← [17. Redesigning walks: what changes](walk-redesign.md) · [Contents](index.md)

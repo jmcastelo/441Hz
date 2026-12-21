@@ -19,4 +19,4 @@ spin boxes, sliders, QSplitter, QTabWidget):
 
 ---
 
-← [M33 – Returns in the Song panel: the recurrence plot read with the chord options (done)](m33.md) · [Contents](index.md) · [Open, decided and scale notes](open.md) →
+← [M34 – Walks redesigned: separate costs, one length in seconds, a beam for short pieces](m34.md) · [Contents](index.md) · [Open, decided and scale notes](open.md) →

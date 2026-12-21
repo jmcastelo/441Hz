@@ -5,7 +5,7 @@
 > **Status: spiked** (2026-12-18/19, after [M33](../gui-plan/m33.md)): the quality knobs against a
 > fixed referee, separate costs against the joined distance, and a prototype walk (separate costs,
 > a piece length in seconds, a temperature) planned greedily and by a beam, and blind listening
-> pairs (16.7); parallel passages between songs as longer transitions, and their length by the percussive share, listened to (16.9).
+> pairs (16.7); parallel passages between songs as longer transitions, and their length by the percussive share, listened to (16.9). Its proposals are gathered, with what would change in the code, in [§17](walk-redesign.md).
 
 ## 16.1 The Idea
 
@@ -607,4 +607,4 @@ choice (*cut*, *blend*) before any automatic rule decides between them.
 
 ---
 
-← [15. Repeats and shared passages: the chord options elsewhere](repeats-elsewhere.md) · [Contents](index.md) · [17. References](references.md) →
+← [15. Repeats and shared passages: the chord options elsewhere](repeats-elsewhere.md) · [Contents](index.md) · [17. Redesigning walks: what changes](walk-redesign.md) →
