@@ -1,7 +1,6 @@
 """Spaces: fitting, weights, components, states, layouts, context spaces, axes."""
 
 import dataclasses
-import json
 import os
 
 import numpy as np
@@ -134,36 +133,6 @@ def test_layouts(project, monkeypatch):
     (project.space_dir() / "layouts_test.npz").unlink()
 
 
-@LAYOUTS
-def test_legacy_umap_loads_under_its_name(project, tmp_path):
-    from hz441.embedding.axes import saved_key_candidates
-    from hz441.project import _upgrade_info
-
-    emb = project.load_embedding("all")
-    emb.save(tmp_path / "x.npz")
-    with np.load(tmp_path / "x.npz", allow_pickle=False) as z:
-        arrays = dict(z)
-    xyz = np.random.default_rng(0).normal(size=(emb.n_segments, 3)).astype(np.float32)
-    for density, name in ((True, "densmap"), (False, "umap"), (None, "umap")):     # M17 densMAP, plain, pre-M17
-        settings = json.loads(str(arrays["settings"])) if "settings" in arrays else {}
-        settings["umap"] = {"init": "pca"} if density is None else {"init": "pca", "density": density}
-        old = {k: v for k, v in arrays.items() if not k.startswith("layout_")}
-        old.update(umap=xyz, settings=np.array(json.dumps(settings)))
-        np.savez(tmp_path / "old.npz", **old)
-        back = type(emb).load(tmp_path / "old.npz")
-        assert list(back.layouts) == [name] and np.allclose(back.layouts[name], xyz)
-        assert "umap" not in back.settings
-        assert back.settings["layouts"][name]["init"] == "pca"
-    info = _upgrade_info({"settings": {"umap": True, "umap_density": True, "n_states": 4},
-                          "layouts": {"pca": {}, "umap": {"neighbours": 0.1}}})
-    assert info["settings"] == {"layouts": ["densmap"], "n_states": 4}
-    assert set(info["layouts"]) == {"pca", "densmap"}
-    assert _upgrade_info({"settings": {"umap": False}})["settings"] == {"layouts": []}
-    assert _upgrade_info({"settings": {"umap": True}})["settings"] == {"layouts": ["umap"]}
-    assert saved_key_candidates("umap:all:1") == ["layout:all:umap:1", "layout:all:densmap:1"]
-    assert saved_key_candidates("pc:all:1") == ["pc:all:1"]
-
-
 def test_layout_quality():
     from hz441.embedding.layout_quality import describe, layout_quality
 
@@ -204,15 +173,6 @@ def test_layouts_measured_and_computed_alone(project):
     info = project.space_info("layout_test")
     assert set(info["layouts"]) == {"pca", "umap", "pacmap", "tsne"}
     assert info["settings"]["layouts"] == ["umap", "pacmap", "tsne"] and info["settings"]["tsne_exaggeration"] == 2.0
-    # A space described in M17 terms reads in the new ones.
-    path = project.space_dir() / "layout_test.json"
-    old = json.loads(path.read_text())
-    old["settings"].pop("layouts")
-    old["settings"].update(umap=True, umap_density=True)
-    old["layouts"] = {"pca": old["layouts"]["pca"], "umap": old["layouts"]["umap"]}
-    path.write_text(json.dumps(old))
-    info = project.space_info("layout_test")
-    assert info["settings"]["layouts"] == ["densmap"] and set(info["layouts"]) == {"pca", "densmap"}
     project.delete_space("layout_test")
 
 
@@ -390,15 +350,6 @@ def test_axes_mix_sources(project):
     assert [t for _, t in axis_ticks(AxisSource.time(True), 0, 1)] == ["0%", "25%", "50%", "75%", "100%"]
     assert [t for _, t in axis_ticks(AxisSource.time(), 0, 250)] == ["0:00", "1:00", "2:00", "3:00", "4:00"]
     project.delete_space("harmony")
-
-
-def test_scalars_filled_for_old_embeddings(project):
-    path = project.data_dir / "embeddings" / project.cfg.key / "all.npz"
-    emb = project.load_embedding("all")
-    expected = emb.scalars.copy()
-    emb.scalars = None
-    emb.save(path)
-    assert np.allclose(project.load_embedding("all").scalars, expected)
 
 
 def test_hmm_states_are_smoother(project):

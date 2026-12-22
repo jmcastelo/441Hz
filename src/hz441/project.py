@@ -77,22 +77,6 @@ def _source(info: dict) -> str | None:
     return info["context"].get("source") if is_context(info) else None
 
 
-def _upgrade_info(info: dict) -> dict:
-    """A space's description as named layouts describe it. Before them a space had one UMAP
-    (settings `umap`, and since M17 `umap_density`: a densMAP), and its measures were under 'umap'."""
-    settings = info.get("settings")
-    if not isinstance(settings, dict) or "umap" not in settings:
-        return info
-    density = bool(settings.pop("umap_density", False))
-    had = bool(settings.pop("umap"))
-    name = "densmap" if density else "umap"
-    settings.setdefault("layouts", [name] if had else [])
-    measures = info.get("layouts")
-    if isinstance(measures, dict) and "umap" in measures and name != "umap":
-        measures[name] = measures.pop("umap")
-    return info
-
-
 def _correlations(coords: np.ndarray, values: np.ndarray, silent: np.ndarray) -> np.ndarray:
     """(k, m) Pearson correlation of each component with each column of `values`, audible rows."""
     a = coords[~silent].astype(np.float64)
@@ -123,19 +107,8 @@ class Project:
         self._tracks: dict[int, Track] | None = None
         self._profiles: ProfileStore | None = None
         self._blocks: tuple[tuple, Blocks] | None = None      # the last space's beats' blocks (walks)
-        self._move_old_spaces()
         for f in embedding_dir(self.data_dir, self.cfg.key).glob("s*/*.model.pkl"):
             convert_pickled_model(f)
-
-    def _move_old_spaces(self) -> None:
-        """Spaces saved before selections existed belong to 'All music'."""
-        root = embedding_dir(self.data_dir, self.cfg.key)
-        old = [f for f in root.glob("*") if f.is_file()] if root.exists() else []
-        if old:
-            target = self.space_dir(ALL_MUSIC)
-            target.mkdir(parents=True, exist_ok=True)
-            for f in old:
-                f.replace(target / f.name)
 
     def close(self) -> None:
         self.library.close()
@@ -506,7 +479,7 @@ class Project:
 
     def space_info(self, name: str, sel: int = ALL_MUSIC) -> dict:
         path = self.space_dir(sel) / f"{name}.json"
-        return _upgrade_info(json.loads(path.read_text())) if path.exists() else {}
+        return json.loads(path.read_text()) if path.exists() else {}
 
     def stale_spaces(self, sel: int = ALL_MUSIC) -> list[str]:
         """Spaces fitted on a different set of songs than the selection's analysed songs now, or before one

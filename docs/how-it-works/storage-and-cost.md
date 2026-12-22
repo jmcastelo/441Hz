@@ -107,7 +107,6 @@ space whose model is missing or cannot be read is also refitted. Two other
 cases make a space out of date: a standard space fitted as the standard whose definition has changed
 since (it follows the definition as it is now), and a [context space](sound-states.md#context-spaces)
 whose source's states have changed since (the description keeps a signature of the source's states).
-Spaces saved before selections existed are moved into *All music* (`s1`) when the program starts.
 A space saved before song forms gets them at start-up, in the background, or from *Update library*
 (the description records the way its forms were made: `"forms": 1`), without being refitted.
 Values added to spaces since (scalar measures, the Tonnetz, the percussive block, the pitch-class

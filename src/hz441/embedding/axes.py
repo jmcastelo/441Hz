@@ -96,15 +96,6 @@ class AxisSource:
         return f"PC{self.index + 1}" if self.kind == "pc" else f"{layout_label(self.layout)} {self.index + 1}"
 
 
-def saved_key_candidates(key: str) -> list[str]:
-    """The keys an axis saved in an earlier session stands for, best first: a UMAP axis saved before
-    named layouts ('umap:<space>:<i>') is the space's UMAP if it has one, else its densMAP."""
-    parts = str(key).split(":")
-    if parts[0] == "umap" and len(parts) == 3:
-        return [f"layout:{parts[1]}:umap:{parts[2]}", f"layout:{parts[1]}:densmap:{parts[2]}"]
-    return [str(key)]
-
-
 def describe(source: AxisSource, emb: Embedding | None) -> str:
     """Readable description, e.g. 'PC2 · loudness (11%)' for a component of `emb`."""
     if source.kind in ("measure", "time", "tonnetz"):

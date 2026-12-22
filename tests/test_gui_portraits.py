@@ -292,36 +292,6 @@ def test_herbarium(project, monkeypatch):
     w.close()
 
 
-def test_portraits_beside_the_3d_view(project, monkeypatch):
-    """Everything and Walks dock Portraits beside the 3D view, in its row; the other layouts pin it."""
-    import traceback
-
-    from PySide6.QtCore import QPoint
-
-    from hz441.gui.layout import LAYOUTS
-
-    app, w, errors = _window(project, monkeypatch)
-    docks = w.docking.docks
-    for name in ("Everything", "Walks"):
-        w.docking.builtin[name].trigger()
-        for _ in range(20):
-            app.processEvents()
-        portraits, view = docks["portraits"], docks[w.docking.views[0]]
-        assert not portraits.isAutoHide() and portraits.isVisible(), name
-        top = lambda d: d.mapTo(w, QPoint(0, 0))
-        assert abs(top(portraits).y() - top(view).y()) < 5, name                 # the same row
-        assert top(portraits).x() >= top(view).x() + view.width() - 5, name      # to its right
-        assert portraits.width() > 300 and view.width() > 300, name
-    assert all(spec["portraits"] == ("pin-right",) for name, (_tip, spec) in LAYOUTS.items()
-               if name not in ("Everything", "Walks"))
-    w.docking.builtin["Explore"].trigger()
-    for _ in range(10):
-        app.processEvents()
-    assert docks["portraits"].isAutoHide()
-    assert not errors, "".join(traceback.format_exception(*errors[0]))
-    w.close()
-
-
 def test_chords_in_a_context_space(project, monkeypatch):
     """A context space's portrait takes its chords from the source space (where the beats are placed
     by their own sound), and the legend says so."""

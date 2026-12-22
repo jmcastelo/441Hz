@@ -24,7 +24,7 @@ from sklearn.neighbors import NearestNeighbors
 
 from ..analysis.meters import format_value
 from ..embedding.axes import (TONNETZ_AXES, AxisSource, axis_ticks, describe, display_coords, display_scales,
-                              saved_key_candidates, values)
+                              values)
 from ..embedding.measures import MEASURES, SCALARS
 from ..embedding.layout_quality import describe as quality_text
 from ..embedding.layouts import label as layout_label
@@ -842,8 +842,6 @@ class SpaceView(QWidget):
         if None in previous:
             # First load: restore last session's axes, if they still exist.
             keys = list(self._settings().value("axes") or QSettings().value("axes") or [])
-            keys = [next((c for c in saved_key_candidates(k) if self.axis_boxes[0].findData(c) >= 0), k)
-                    for k in keys]
         elif all(s.kind in ("pc", "layout") for s in previous) and len({(s.space, s.layout) for s in previous}) == 1:
             # The axes showed one space's components or layout: show the same of the new base (its
             # components if it has not that layout).

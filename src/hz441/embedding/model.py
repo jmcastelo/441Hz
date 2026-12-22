@@ -187,11 +187,6 @@ class Embedding:
         with np.load(path) as d:
             settings = json.loads(str(d["settings"]))
             layouts = {k[len("layout_"):]: d[k] for k in d.files if k.startswith("layout_")}
-            if "umap" in d.files:          # saved before named layouts: one UMAP, a densMAP if M17 made it
-                old = settings.pop("umap", {})
-                name = "densmap" if isinstance(old, dict) and old.get("density") else "umap"
-                layouts.setdefault(name, d["umap"])
-                settings.setdefault("layouts", {}).setdefault(name, old if isinstance(old, dict) else {})
             return cls(
                 name=str(d["name"]), measures=tuple(json.loads(str(d["measures"]))),
                 settings=settings, coords=d["coords"],

@@ -254,12 +254,6 @@ def test_new_walk_button_and_passage_markers_switch(project, monkeypatch):
     walks.end.setCurrentIndex(walks.end.findData("anywhere"))
     assert not walks.end_song_pair.isVisibleTo(walks)
     walks.start_from.setCurrentIndex(walks.start_from.findData("now"))
-    # Earlier journey settings: the focused song goes to End.
-    QSettings().setValue("walks/journey", "both")
-    walks._restore()
-    assert walks.journey.currentData() == "waypoints" and walks.end.currentData() == "focus"
-    walks.journey.setCurrentIndex(walks.journey.findData("off"))
-    walks.end.setCurrentIndex(walks.end.findData("anywhere"))
     # The walker judges jumps on the space's blocks (from the project), Present by default; it is kept
     # for the next walks in the same space and songs.
     walker = walks.planner._walker_for(emb, project.tracks(), None, walks.planner.gen, walks.options())
@@ -282,8 +276,7 @@ def test_new_walk_button_and_passage_markers_switch(project, monkeypatch):
     walks.set_options(walks.options())
     assert walks.palette_box.value() == 50 and walks.palette_size.value() == 9
     assert walks.palette_size.specialValueText().startswith("auto (")
-    # Cuts: one length in seconds, each preset its own, and a regularity; pieces in beats saved before
-    # are carried over to a length once.
+    # Cuts: one length in seconds, each preset its own, and a regularity.
     assert walks.options().piece == 4.0
     walks.preset.setCurrentIndex(walks.preset.findData("DJ"))
     assert walks.piece.value() == 12.0 and walks.options().key == 1.0
@@ -291,23 +284,10 @@ def test_new_walk_button_and_passage_markers_switch(project, monkeypatch):
     assert walks.options().regularity == 0.5 and walks.preset.currentData() == "Custom"
     walks.preset.setCurrentIndex(walks.preset.findData("Drift"))
     assert walks.options().regularity == 0.0 and walks.piece.value() == 4.0
-    settings = QSettings()
-    settings.remove("walks/piece")
-    settings.setValue("walks/pieces", "fixed")
-    settings.setValue("walks/every", 4)
-    walks._restore()
-    assert abs(walks.piece.value() - 4 * 0.47) < 0.01
-    walks._save()                                      # saved as a length: not carried over again
-    settings.setValue("walks/every", 8)
-    walks._restore()
-    assert abs(walks.piece.value() - 4 * 0.47) < 0.01
-    for k in ("walks/pieces", "walks/every"):
-        settings.remove(k)
     walks.preset.setCurrentIndex(walks.preset.findData("Drift"))
     # Judge jumps by: Present stores no weights (it follows the space); a score sets the boxes, a changed
-    # weight makes it Custom; weights, planning and quiet landings are kept across presets and saved; a
-    # groove share saved before is carried over once.
-    from hz441.blocks import PERCUSSION, PRESENT, score_weights
+    # weight makes it Custom; weights, planning and quiet landings are kept across presets and saved.
+    from hz441.blocks import PRESENT, score_weights
     from hz441.gui.walks_panel import COLUMNS
     space = walks._space_blocks()
     o = walks.options()
@@ -335,11 +315,6 @@ def test_new_walk_button_and_passage_markers_switch(project, monkeypatch):
     walks._save()
     walks._restore()
     assert walks.options().weights == ()
-    settings.remove("walks/weights")
-    settings.setValue("walks/groove", 0.5)
-    walks._restore()
-    assert dict(walks.options().weights)["percussion"] == PERCUSSION * 2 and walks.judge.currentData() == "Custom"
-    settings.remove("walks/groove")
     walks.set_options(dataclasses.replace(walks.options(), weights=()))
     walks.preset.setCurrentIndex(walks.preset.findData("Drift"))
     assert walks.strip.horizontalHeaderItem(COLUMNS.index("Junction")).toolTip().startswith("How well")

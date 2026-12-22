@@ -55,8 +55,8 @@ from ..audition import MAX_DECKS, SR, DeckSpec, typical_moment
 from ..shadow import ShadowStream, render_alone, write_wav
 from ..song import (INTRO, NAMED_FORMS, OUTRO, SongWalk, form_from_structure, parse_form, part_label, reroll,
                     rows_of, song_from_recipe, song_walk, to_song_recipe)
-from ..blocks import BLOCKS, LABELS, PERCUSSION, PRESENT, SCORES, SPACE, as_weights, score_weights
-from ..walk import (ENDING_LEAD, PRESETS, Ending, Walker, WalkOptions, from_recipe, old_piece, recipe_notes,
+from ..blocks import BLOCKS, LABELS, PRESENT, SCORES, SPACE, as_weights, score_weights
+from ..walk import (ENDING_LEAD, PRESETS, Ending, Walker, WalkOptions, from_recipe, recipe_notes,
                     recipe_options, remove, rows_near,
                     song_end_rows, song_rows, song_states, to_recipe)
 from .across_panel import _save_playlist
@@ -116,7 +116,6 @@ SEAM_TIP = ("How smooth the jump is on a fixed ruler, whatever the blocks judge 
             "played to the first beat landed, on all nine blocks alike, as a percentile of the changes between "
             "consecutive beats within songs (50: as ordinary as a song's next beat; 0: smaller than any; "
             "100: larger than any)")
-OLD_JOURNEYS = {"focus": ("off", "focus"), "both": ("waypoints", "focus")}   # earlier settings: (journey, end)
 PRESET_TIPS = {
     "Collage": "Pieces of half a second (about a beat): a collage of many songs",
     "Patchwork": "Pieces of about 2 s, each a continuation of what would have come next",
@@ -211,20 +210,6 @@ def _parse_weights(text) -> tuple:
         return as_weights({k: float(v) for k, v in pairs})
     except (TypeError, ValueError):
         return ()
-
-
-def _old_groove(share, space) -> tuple:
-    """A groove share saved before M34, as weights: Present (for the default 25 %), else the space's
-    Present with the percussion block's weight scaled by the share (none at 0)."""
-    try:
-        share = float(share)
-    except (TypeError, ValueError):
-        return ()
-    if abs(share - 0.25) < 1e-6:
-        return ()
-    w = dict(score_weights(PRESENT, space))
-    w["percussion"] = w.get("percussion", PERCUSSION) * share / 0.25
-    return as_weights(w)
 
 
 class _Planner(QObject):
@@ -1841,21 +1826,14 @@ class WalksPanel(QWidget):
         judge = s.value("judge")
         if judge in SCORES or judge == SPACE:                           # a named score: for the space shown
             values["weights"] = score_weights(judge, self._space_blocks())
-        if s.value("weights") is None and s.value("groove") is not None:  # a groove share, before M34: once
-            values["weights"] = _old_groove(s.value("groove"), self._space_blocks())
-        if "piece" not in values and s.value("pieces") is not None:     # pieces in beats, before M34: once
-            old = {k: s.value(k) for k in ("pieces", "every", "min_piece", "max_piece")}
-            values["piece"] = old_piece(old, [])
         preset = s.value("preset", "Drift")
         base = PRESETS.get(preset, WalkOptions())
         self.set_options(dataclasses.replace(base, **values) if values else base)
         self.start_from.setCurrentIndex(max(0, self.start_from.findData(s.value("start", "now"))))
         self.length.setCurrentIndex(max(0, self.length.findData(int(s.value("length", 0)))))
         self.anchor_to.setCurrentIndex(max(0, self.anchor_to.findData(s.value("anchor_to", "start"))))
-        journey, end = s.value("journey", "off"), s.value("end", "anywhere")
-        journey, end = OLD_JOURNEYS.get(journey, (journey, end))
-        self.journey.setCurrentIndex(max(0, self.journey.findData(journey)))
-        self.end.setCurrentIndex(max(0, self.end.findData(end)))
+        self.journey.setCurrentIndex(max(0, self.journey.findData(s.value("journey", "off"))))
+        self.end.setCurrentIndex(max(0, self.end.findData(s.value("end", "anywhere"))))
         form = s.value("form", "free")
         self.form.setCurrentIndex(max(0, self.form.findData(form)))
         self.form_text.setText(NAMED_FORMS.get(form, s.value("custom_form", DEFAULT_CUSTOM)))

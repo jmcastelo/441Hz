@@ -100,8 +100,7 @@ weights' ratios matter; *off* leaves a block out). **Score** fills them in:
 Change any weight and the score shows *Custom* (or the score the weights match). *Present* and the
 space's blocks follow the walk's **Space**: in *harmony* a jump is judged on harmony (with
 percussion, under *Present*), in *all* on the nine. The space still gives the walk its sound states,
-key and directions, whatever the weights. The weights are remembered; an old *Groove* setting is
-carried over once (25 % as *Present*, otherwise *Custom* with the percussion weight scaled).
+key and directions, whatever the weights. The weights are remembered.
 
 **Sound** (group):
 

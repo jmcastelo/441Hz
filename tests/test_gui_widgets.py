@@ -368,9 +368,9 @@ def test_unselected_tab_labels_read_on_a_dark_desktop():
         app.setPalette(before)
 
 
-def test_walks_layout(project, monkeypatch):
-    """The Walks layout (Ctrl+9): as Everything, with the Timelines and the Walks panel side by side under
-    the 3D view."""
+def test_everything_and_walks_layouts(project, monkeypatch):
+    """Everything and Walks dock Portraits beside the 3D view, in its row (the other layouts pin it). Walks
+    (Ctrl+9) is as Everything, with the Timelines and the Walks panel side by side under the 3D view."""
     import sys
     import traceback
 
@@ -389,17 +389,24 @@ def test_walks_layout(project, monkeypatch):
     w = MainWindow(project)
     w.resize(1600, 1000)
     w.show()
-    act = w.docking.builtin["Walks"]
-    assert list(LAYOUTS).index("Walks") == 8 and act.shortcut().toString() == "Ctrl+9"
-    act.trigger()
-    for _ in range(20):
-        app.processEvents()
+    for _ in range(10):
+        app.processEvents()                        # shown at its size before a layout is chosen
+    assert list(LAYOUTS).index("Walks") == 8 and w.docking.builtin["Walks"].shortcut().toString() == "Ctrl+9"
     docks = w.docking.docks
+    top = lambda d: d.mapTo(w, QPoint(0, 0))
+    for name in ("Everything", "Walks"):
+        w.docking.builtin[name].trigger()
+        for _ in range(20):
+            app.processEvents()
+        portraits, view = docks["portraits"], docks[w.docking.views[0]]
+        assert not portraits.isAutoHide() and portraits.isVisible(), name
+        assert abs(top(portraits).y() - top(view).y()) < 5, name                 # the same row
+        assert top(portraits).x() >= top(view).x() + view.width() - 5, name      # to its right
+        assert portraits.width() > 300 and view.width() > 300, name
     timelines, walks, view = docks["timelines"], docks["walks"], docks[w.docking.views[0]]
     for d in (timelines, walks):
         assert not d.isAutoHide() and not d.isClosed() and d.isCurrentTab() and d.isVisible()
     assert timelines.dockAreaWidget() is not walks.dockAreaWidget()
-    top = lambda d: d.mapTo(w, QPoint(0, 0))
     assert abs(top(timelines).y() - top(walks).y()) < 5 and top(walks).x() > top(timelines).x() + 300
     assert top(timelines).y() > top(view).y() + view.height() - 5                 # under the 3D view
     assert walks.width() > 300 and timelines.width() > 300
@@ -407,6 +414,13 @@ def test_walks_layout(project, monkeypatch):
     everything = LAYOUTS["Everything"][1]
     for key in everything:
         assert not docks[key].isAutoHide() and not docks[key].isClosed(), key
+    # The other layouts pin Portraits.
+    assert all(spec["portraits"] == ("pin-right",) for name, (_tip, spec) in LAYOUTS.items()
+               if name not in ("Everything", "Walks"))
+    w.docking.builtin["Explore"].trigger()
+    for _ in range(10):
+        app.processEvents()
+    assert docks["portraits"].isAutoHide()
     assert not errors, "".join(traceback.format_exception(*errors[0]))
     w.close()
     QSettings().clear()

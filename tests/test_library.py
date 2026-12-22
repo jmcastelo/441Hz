@@ -215,21 +215,6 @@ def test_files_are_found_in_name_order(tmp_path, monkeypatch):
     assert found == ["0.wav", "a/z.mp3", "a/c/3.wav", "b/1.flac", "b/2.wav"]
 
 
-def test_old_spaces_move_to_all_music(tmp_path):
-    from hz441.embedding.model import embedding_dir
-
-    data = tmp_path / "data"
-    p = Project(data)
-    root = embedding_dir(data, p.cfg.key)
-    p.close()
-    root.mkdir(parents=True, exist_ok=True)
-    for suffix in (".npz", ".json", ".model.pkl"):
-        (root / f"all{suffix}").write_bytes(b"x")
-    p = Project(data)
-    assert sorted(f.name for f in p.space_dir().iterdir()) == ["all.json", "all.model.pkl", "all.npz"]
-    assert not any(f.is_file() for f in root.iterdir())
-
-
 def test_data_folder_and_recipe_marker(tmp_path, monkeypatch):
     from hz441.config import default_data_dir
     from hz441.walk import recipe_options
