@@ -67,7 +67,7 @@ reformat):
 .venv/bin/ruff check src tests
 ```
 
-GitHub runs both every night on a clean machine, with Python 3.12 and 3.14 and the versions in
+GitHub runs both every Monday on a clean machine, with Python 3.12 and 3.14 and the versions in
 `constraints.txt` (`.github/workflows/tests.yml`); the badge at the top of the README shows the last
 result. *Actions → Tests → Run workflow* runs them at once, with the newest libraries if asked, which
 tells whether it is safe to upgrade. After upgrading, run the tests and write the new versions in

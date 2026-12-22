@@ -1,10 +1,10 @@
-# The tests on a clean machine, on the oldest and the newest Python supported: every night, and on
+# The tests on a clean machine, on the oldest and the newest Python supported: every Monday, and on
 # demand (Actions → Tests → Run workflow). Not on every push: there can be dozens a day.
 name: Tests
 
 on:
   schedule:
-    - cron: "23 3 * * *"        # UTC
+    - cron: "23 3 * * 1"        # Mondays, 3:23 UTC
   workflow_dispatch:
     inputs:
       latest:
