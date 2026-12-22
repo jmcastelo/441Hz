@@ -92,9 +92,7 @@ the walk:
 - **Seam**: the change across the cut, $`\delta_t = \lVert \mathbf{x}_{t+1} - \mathbf{x}_t \rVert`$,
   and over a few beats, the distance between the means of the $`w`$ beats either side,
 
-  ```math
-  \Delta_t = \Bigl\lVert \frac{1}{w} \sum_{k=1}^{w} \mathbf{x}_{t+k} - \frac{1}{w} \sum_{k=0}^{w-1} \mathbf{x}_{t-k} \Bigr\rVert ,
-  ```
+  $`\displaystyle \Delta_t = \Bigl\lVert \frac{1}{w} \sum_{k=1}^{w} \mathbf{x}_{t+k} - \frac{1}{w} \sum_{k=0}^{w-1} \mathbf{x}_{t-k} \Bigr\rVert ,`$
 
   each as a percentile among the same quantities at every beat of the space's songs. A seam at the
   50th percentile is as ordinary a change as a song makes from one beat to the next; one at the

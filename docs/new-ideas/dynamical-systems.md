@@ -705,9 +705,7 @@ joint recurrence (12.3.7), cross-recurrence (12.3.5) and loudness return maps.
 1. **Recurrence rate by lag** (Marwan et al. 2007, where it is the $`\tau`$-recurrence rate): the
    share of the pairs of beats $`\tau`$ apart that recur,
 
-   ```math
-   \mathrm{RR}(\tau) = \frac{1}{n - \tau} \sum_{i=1}^{n-\tau} R_{i,\,i+\tau} ,
-   ```
+   $`\displaystyle \mathrm{RR}(\tau) = \frac{1}{n - \tau} \sum_{i=1}^{n-\tau} R_{i,\,i+\tau} ,`$
 
    the space's version of the autocorrelation. Its highest peak gives the song's **repeat period**:
    an 8-beat riff, a 32-beat verse. It comes almost free from the matrix M28 computes anyway, and it

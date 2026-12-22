@@ -238,9 +238,7 @@ Notes:
   piece. It is the cause of limit 2 of 17.2.4. A version that saturates three steps beyond the
   first (from there, "far" is "far"):
 
-  ```math
-  \hat C_{\mathrm{key}} = \frac{1}{2} \left[ \frac{\min\bigl(\max(d - 1, 0),\ 3\bigr)}{3}\, c_c + \frac{\max(m - h_c, 0)}{m} \right] \in [0, 1] .
-  ```
+  $`\displaystyle \hat C_{\mathrm{key}} = \frac{1}{2} \left[ \frac{\min\bigl(\max(d - 1, 0),\ 3\bigr)}{3}\, c_c + \frac{\max(m - h_c, 0)}{m} \right] \in [0, 1] .`$
 
   The simpler and more faithful alternative is to divide today's cost by 6. The saturation (3 steps)
   is to be set with the referee's key column of 16.7.
@@ -437,9 +435,7 @@ Summoning in a row with 2 sound states (seam 19, the smoothest of all, and not l
 - **Not for long pieces** (*Drift*, *DJ*), unless with a cost against narrowing. To try: the palette
   the other way round, a cost for going back into states played lately,
 
-  ```math
-  \hat C_{\mathrm{div}}(c) = \frac{\#\{k < 8:\ q_{c+k} \in \mathcal{V}_{30\,\mathrm{s}}\}}{\#\{k < 8:\ q_{c+k}\ \text{known}\}},
-  ```
+  $`\displaystyle \hat C_{\mathrm{div}}(c) = \frac{\#\{k < 8:\ q_{c+k} \in \mathcal{V}_{30\,\mathrm{s}}\}}{\#\{k < 8:\ q_{c+k}\ \text{known}\}},`$
 
   with $`\mathcal{V}_{30\,\mathrm{s}}`$ the states played in the last 30 s (a guess, to be set).
 - A route's cost as a **mean** lets one poor join be paid for by good ones; journeys use the
@@ -512,10 +508,8 @@ Indexing the 257 columns with the 4 parts of each descriptor (1 028 dimensions) 
   window length**. Only the blocks with $`w_b > 0`$ are built.
 - The candidates are the union of each active block's neighbours, $`K`$ shared by weight:
 
-  ```math
-  \mathcal{C}(q) = \bigcup_{b:\ w_b > 0} \mathcal{N}^{(b)}_{K_b}(q),
-  \qquad K_b = \max\Bigl(20,\ \Bigl\lceil K\, \frac{w_b}{\sum_j w_j} \Bigr\rceil\Bigr),
-  ```
+  $`\displaystyle \mathcal{C}(q) = \bigcup_{b:\ w_b > 0} \mathcal{N}^{(b)}_{K_b}(q),`$ &emsp;
+  $`\displaystyle K_b = \max\Bigl(20,\ \Bigl\lceil K\, \frac{w_b}{\sum_j w_j} \Bigr\rceil\Bigr),`$
 
   then scored exactly with the full $`S_q`$. The floor of 20 comes from 16.7: from 20 to 240
   candidates, no measure changed.
@@ -768,8 +762,7 @@ f = \mathrm{clip}\left( \frac{p_{\mathrm{hi}} - p}{p_{\mathrm{hi}} - p_{\mathrm{
 \qquad
 T_{\mathrm{cf}} =
 \begin{cases}
-f\, T_\parallel & \text{if } f\, n_\parallel \ge 4, \\
-40\ \mathrm{ms} & \text{otherwise,}
+f\, T_\parallel & \text{if } f\, n_\parallel \ge 4, \\ 40\ \mathrm{ms} & \text{otherwise,}
 \end{cases}
 ```
 

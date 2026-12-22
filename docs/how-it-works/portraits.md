@@ -119,9 +119,7 @@ menu exposes (`analysis/chords.py`; defaults in bold):
    when beat $`i`$ recurs with every beat after it up to $`j`$, or beat $`j`$ with every beat before it
    back to $`i`$,
 
-   ```math
-   R_{i+4,\,i} = \dots = R_{j,\,i} = 1 \quad\text{or}\quad R_{i,\,j} = \dots = R_{j-4,\,j} = 1 .
-   ```
+   $`\displaystyle R_{i+4,\,i} = \dots = R_{j,\,i} = 1 \quad\text{or}\quad R_{i,\,j} = \dots = R_{j-4,\,j} = 1 .`$
 
    A block away from the band is something else: a held passage that comes back (a chord sustained
    at bar 1 and again at bar 41). *Drop blocks* leaves out every cell on a vertical or horizontal
@@ -134,10 +132,8 @@ menu exposes (`analysis/chords.py`; defaults in bold):
    **shortest line**, 2–16 beats, **4**), starting at beat $`i`$ and $`L`$ cells long, gives the
    returns
 
-   ```math
-   [\,i + mk,\ i + mk + \lambda_m) \to [\,i + (m+1)k,\ i + (m+1)k + \lambda_m),\qquad
-   \lambda_m = \min(k,\ L - mk),\quad m = 0, 1, \dots
-   ```
+   $`\displaystyle [\,i + mk,\ i + mk + \lambda_m) \to [\,i + (m+1)k,\ i + (m+1)k + \lambda_m),`$ &emsp;
+   $`\displaystyle \lambda_m = \min(k,\ L - mk),\quad m = 0, 1, \dots`$
 
    so that a loop is joined copy to copy and a riff repeated bar after bar does not count as one long
    return; those of at least the **shortest chord** (4–64 beats, **8**) are kept. **Show** chooses

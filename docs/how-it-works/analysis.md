@@ -966,15 +966,16 @@ name) and the spread in semitones. A segment without notes takes the song's medi
 spread over the segments that have notes; a song without any notes, C4 (MIDI 60) and 0. Unlike
 brightness, which noise and drums also raise, the register follows only the notes.
 
-**Scalars.** Loudness, brightness and noisiness are logarithms of the segment means, each with a
-floor so that silence gives a finite value:
+**Scalars.** Loudness, brightness and noisiness are logarithms of the segment means (written
+$`\langle\cdot\rangle_i`$ here, the $`\bar y_i`$ of [Features](#features)), each with a floor so that silence gives a
+finite value:
 
 ```math
-\text{loudness}_i = 20 \log_{10} \max(\overline{\mathrm{rms}}_i,\ 10^{-5})\ \text{dB},
+\text{loudness}_i = 20 \log_{10} \max(\langle\mathrm{rms}\rangle_i,\ 10^{-5})\ \text{dB},
 \qquad
-\text{brightness}_i = \log_2 \max(\overline{\mathrm{centroid}}_i,\ 20\ \text{Hz}),
+\text{brightness}_i = \log_2 \max(\langle\mathrm{centroid}\rangle_i,\ 20\ \text{Hz}),
 \qquad
-\text{noisiness}_i = \log_{10} \max(\overline{\mathrm{flatness}}_i,\ 10^{-6}).
+\text{noisiness}_i = \log_{10} \max(\langle\mathrm{flatness}\rangle_i,\ 10^{-6}).
 ```
 
 The loudness floor is −100 dB. Logarithms make equal ratios count equally: a step of 6 dB is a
@@ -1109,8 +1110,7 @@ distance between consecutive Tonnetz positions, a per-beat version of Harte, San
 ```math
 \Delta_i =
 \begin{cases}
-\lVert \boldsymbol\zeta_i - \boldsymbol\zeta_{i-1} \rVert & \text{if segments } i \text{ and } i-1 \text{ both have notes},\\
-0 & \text{otherwise, and for a song's first segment.}
+\lVert \boldsymbol\zeta_i - \boldsymbol\zeta_{i-1} \rVert & \text{if segments } i \text{ and } i-1 \text{ both have notes},\\ 0 & \text{otherwise, and for a song's first segment.}
 \end{cases}
 ```
 
@@ -1139,10 +1139,10 @@ of its variance on telling silence from sound.
 **−50 dB** (music typically sits around −20 dB) is **silent**:
 
 ```math
-\text{silent}_i \iff 20 \log_{10} \max(\overline{\mathrm{rms}}_i,\ 10^{-5}) < -50\ \text{dB},
+\text{silent}_i \iff 20 \log_{10} \max(\langle\mathrm{rms}\rangle_i,\ 10^{-5}) < -50\ \text{dB},
 ```
 
-that is, a mean RMS below about 0.003 of full scale. Silent segments are kept in the trajectories
+that is, a mean RMS $`\langle\mathrm{rms}\rangle_i`$ below about 0.003 of full scale. Silent segments are kept in the trajectories
 (so time stays continuous) but left out of fitting, of the sound states (their state is "silence"),
 of the correlations, and of the searches for similar sounds and passages: all silences sound alike,
 so they would only match each other and pull components towards "is it silent?". (Self-similarity,

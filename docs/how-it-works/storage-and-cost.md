@@ -156,9 +156,7 @@ another machine:
   4 cores ran 3.1 times as fast as one, since the second thread of each core adds little. The
   wall-clock time is then, roughly,
 
-  ```math
-  t \approx \frac{c \cdot M}{P},
-  ```
+  $`\displaystyle t \approx \frac{c \cdot M}{P},`$
 
   for $`M`$ minutes of music, $`c`$ the seconds of one core per minute of music, and $`P`$ the
   physical cores (less a little, for the core the program keeps free and for the shared memory).
@@ -168,9 +166,7 @@ another machine:
   on one thread and $`t_8`$ with eight, the parallel part is
   $`p = (t_1 - t_8) / (1 - 1/8)`$, the serial part $`t_1 - p`$, and on $`n`$ threads
 
-  ```math
-  t_n = (t_1 - p) + \frac{p}{n} .
-  ```
+  $`\displaystyle t_n = (t_1 - p) + \frac{p}{n} .`$
 
   The second thread of a core is counted as a thread, as on the reference, whose 8 threads are
   4 cores.

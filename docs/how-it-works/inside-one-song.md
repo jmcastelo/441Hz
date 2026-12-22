@@ -152,8 +152,7 @@ the same links and affinities) is
 
 ```math
 R_{ij} = \begin{cases}
-\exp\!\bigl(-d_{ij} / \varepsilon\bigr) & \text{if } |i - j| \ge 3 \text{ and } i, j \text{ are mutual } k\text{-nearest neighbours}, \\
-0 & \text{otherwise.}
+\exp\!\bigl(-d_{ij} / \varepsilon\bigr) & \text{if } |i - j| \ge 3 \text{ and } i, j \text{ are mutual } k\text{-nearest neighbours}, \\ 0 & \text{otherwise.}
 \end{cases}
 ```
 
