@@ -455,16 +455,19 @@ def test_rhythm_wheel(project, monkeypatch, tmp_path):
         w.state.set_position(float(wh.times[b]))
         assert view.playhead == float(wh.times[b])
         view.repaint()
-        corners = wh.span(b)                            # the hand enters the outline as the beat starts
-        assert np.isclose(corners[0], wh.hand(float(wh.times[b]))) and len(corners) == STEPS + 2
-        assert np.isclose(corners[-1] - corners[0], 2 * np.pi / wh.group)
-        assert np.allclose(corners[1:-1], [wh.angles(b, k)[1] for k in range(STEPS)])
+        corners = wh.edges(b)                           # of the beat's cells
+        assert len(corners) == STEPS + 1 and np.isclose(corners[-1] - corners[0], 2 * np.pi / wh.group)
+        # The outline moves to a beat as the hand crosses its first edge, half a step before it sounds.
+        d, step = float(wh.durations[b]), 0.5 / STEPS
+        edge = float(wh.times[b]) + (1 - step) * d
+        assert wh.beat_under_hand(edge - 1e-3) == b and wh.beat_under_hand(edge + 1e-3) == b + 1
+        assert np.isclose(np.cos(wh.hand(edge) - wh.edges(b + 1)[0]), 1)
+        assert wh.beat_under_hand(float(wh.times[b])) == b and wh.beat_under_hand(1e9) == len(wh.times) - 1
         outline = sector(0, 0, 1, 2, corners)          # through every step's corner, out and back
         assert outline.elementCount() == 2 * len(corners) + 1
         for k, a in enumerate(corners):
             pt = outline.elementAt(1 + k)
-            r = 2 * (np.cos(corners[1] - corners[0]) if k in (0, len(corners) - 1) else 1)     # half way along a cell
-            assert np.isclose(pt.x, r * np.sin(a)) and np.isclose(pt.y, -r * np.cos(a))
+            assert np.isclose(pt.x, 2 * np.sin(a)) and np.isclose(pt.y, -2 * np.cos(a))
         # Group and Turn: another wheel; Colour: another picture of the same wheel.
         panel.group_box.setCurrentIndex(panel.group_box.findData(3))
         assert view.wheel.group == 3 and not view.wheel.auto_group

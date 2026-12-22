@@ -96,10 +96,10 @@ class Wheel:
         a = STEPS * int(self.place[b]) + k - 0.5
         return 2 * np.pi * a / n, 2 * np.pi * (a + 1) / n
 
-    def span(self, b: int) -> list[float]:
-        """Beat b from its tick to the next, as the hand goes: the two ticks and the cells' edges between."""
-        n, first = STEPS * self.group, STEPS * int(self.place[b])
-        return [2 * np.pi * (first + a) / n for a in (0, *(k + 0.5 for k in range(STEPS)), STEPS)]
+    def edges(self, b: int) -> list[float]:
+        """The edges of beat b's cells, in order: from half a step before its tick to half a step before the
+        next."""
+        return [self.angles(b, k)[0] for k in range(STEPS)] + [self.angles(b, STEPS - 1)[1]]
 
     def radii(self, j: int) -> tuple[float, float]:
         """Ring j, as shares of the wheel's radius."""
@@ -119,6 +119,13 @@ class Wheel:
     def beat_of(self, seconds: float) -> int:
         """The beat playing at `seconds`."""
         return int(np.clip(np.searchsorted(self.times, seconds, side="right") - 1, 0, len(self.times) - 1))
+
+    def beat_under_hand(self, seconds: float) -> int:
+        """The beat whose cells the hand is in: the next one from half a step before it starts, since a
+        beat's first cell is centred on its tick."""
+        b = self.beat_of(seconds)
+        late = seconds - self.times[b] >= (1 - 0.5 / STEPS) * float(self.durations[b])
+        return min(b + 1, len(self.times) - 1) if late else b
 
     def hand(self, seconds: float) -> float:
         """The angle of a moment: its beat's place in the group, and how far into the beat it is (on the

@@ -53,16 +53,13 @@ def _cell(cx: float, cy: float, ri: float, ro: float, a0: float, a1: float) -> Q
 
 
 def sector(cx: float, cy: float, ri: float, ro: float, angles: list[float]) -> QPainterPath:
-    """The outline of a beat in one ring (`angles`: `Wheel.span`): out along its tick, along the rim through the
-    corners of its cells, in along the next tick, and back along the inner edge. The cells' edges are straight
-    and the ticks lie half way along them, a little inside the ring's radii."""
-    flat = math.cos(angles[1] - angles[0])
-    shares = [flat] + [1.0] * (len(angles) - 2) + [flat]
-    path = QPainterPath(_point(cx, cy, ri * flat, angles[0]))
-    for a, s in zip(angles, shares):
-        path.lineTo(_point(cx, cy, ro * s, a))
-    for a, s in zip(reversed(angles), shares):
-        path.lineTo(_point(cx, cy, ri * s, a))
+    """The outline of neighbouring cells of one ring: out along the first edge, along the rim through
+    every cell's corners (`angles`, in order), and back along the inner edge, as the cells are drawn."""
+    path = QPainterPath(_point(cx, cy, ri, angles[0]))
+    for a in angles:
+        path.lineTo(_point(cx, cy, ro, a))
+    for a in reversed(angles):
+        path.lineTo(_point(cx, cy, ri, a))
     path.closeSubpath()
     return path
 
@@ -229,8 +226,8 @@ def paint_wheel_legend(p: QPainter, w: Wheel, sc: RhythmScales, x: float, y: flo
 
 
 class WheelView(PortraitView):
-    """One song's rhythm wheel, as large as fits; the playhead outlines the playing beat, from its tick to the
-    next, and points to the moment in it; hover, clicks, the legend and export as in the portrait."""
+    """One song's rhythm wheel, as large as fits; the playhead points to the moment in the group and
+    outlines the cells of the beat it is in; hover, clicks, the legend and export as in the portrait."""
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -266,11 +263,11 @@ class WheelView(PortraitView):
         w = self.wheel
         if w is None or not len(w.times):
             return
-        b = w.beat_of(self.playhead)
+        b = w.beat_under_hand(self.playhead)
         r0, r1 = w.radii(int(w.ring[b]))
         p.setPen(QPen(HAND, 1.5))
         p.setBrush(Qt.BrushStyle.NoBrush)
-        p.drawPath(sector(cx, cy, r0 * radius, r1 * radius, w.span(b)))
+        p.drawPath(sector(cx, cy, r0 * radius, r1 * radius, w.edges(b)))
         theta = w.hand(self.playhead)
         p.setPen(QPen(HAND, 1.0))
         p.drawLine(_point(cx, cy, 0.04 * radius, theta), _point(cx, cy, RING_IN * radius * 0.9, theta))
