@@ -665,7 +665,7 @@ its two copies 5 / 31 / 144 s apart: Summoning's *Dor Daedeloth* brings back its
 | Entropy rate and LZ complexity of the state changes | Later: some new information (entropy rate ρ 0.70 with sounds used), not enough to add now |
 | Loudness return maps | Later, perhaps as a small view; the windowed curves say most of it |
 | Using RQA to tune song walks' returns (§11) | Later, with §11 |
-| Beat-length return maps, Poincaré SD1 / SD2, DFA of beat lengths | No, until beat lengths are robust to the tracker's double and half tempo |
+| Beat-length return maps, Poincaré SD1 / SD2, DFA of beat lengths | No, until beat lengths are robust to the tracker's double and half tempo. **Tried again** with beats at their hits: *Jitter* became a statistic ([M37](../gui-plan/m37.md)), the map still no (12.5.1) |
 | Permutation entropy, sample entropy | No: no spread per beat |
 | Conditional entropy of states, share staying | No: state changes a minute already |
 | Entropy of diagonals, $`L_{\max}`$, TT | No as statistics: $`L`$ says the same, or little spread |
@@ -696,6 +696,26 @@ starts from it.
 | The library-wide threshold | ρ 0.78–0.80 with the per-song one | Agreed |
 | Lyapunov exponent, correlation dimension, delay embedding | Unreliable on a few hundred beats; the space is the state already | Agreed for the first two; delay embedding helped cross-recurrence (12.3.5), where it compares phrases rather than moments |
 | Poincaré sections, recurrence networks | No musical reading found | Recurrence networks: agreed, they restate RQA as graph measures (Donner et al. 2010). Poincaré sections: perhaps, if the section is chosen musically (12.5.3) |
+
+**Beat-length return maps, tried again** (M37's second spike, 463 songs). Since [M36](../gui-plan/m36.md)
+beats lie at their hits, to a few milliseconds, so the maps can be drawn. They are readable now, and show
+three things:
+
+- a **tilt** against the diagonal for programmed music, where a late beat is followed by a short length
+  because the next one is on time again (Goldfrapp's *Number 1*), and along it where the tempo
+  moves (Hiromi's *Kung-Fu World Champion*). As the robust correlation of successive lengths,
+  $`(\mathrm{SD2}^2 - \mathrm{SD1}^2) / (\mathrm{SD2}^2 + \mathrm{SD1}^2)`$, it runs from −0.67 to +0.68 (5th and 95th
+  percentiles). But it is one number, the halves of a song agree on it less (ρ 0.66) than on *Jitter*
+  (0.87), and once *Jitter* and *Unsteadiness* are taken away, at 0.42. Errors in the hits also push it towards −0.5, as
+  a clock does;
+- one **cloud per tempo** along the diagonal (The Who's *A Quick One*), which is plainer as a tempo
+  against time;
+- small **side clouds** about a sixth of a beat off (Miles Davis's *Jilli*), probably beats placed on a hit of
+  another layer: the analysis, not the music.
+
+As a test of whether the picture holds more than the numbers, each first half of a song was matched with
+all the second halves: by the maps its own came first for 9 % of 445 songs (median rank 46), by *Jitter* and
+*Unsteadiness* alone for 5 % (median rank 37). So the map is not built.
 
 Left for later in the verdicts: the entropy rate and Lempel–Ziv complexity of the state changes,
 joint recurrence (12.3.7), cross-recurrence (12.3.5) and loudness return maps.

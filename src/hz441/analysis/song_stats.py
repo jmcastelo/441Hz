@@ -1,6 +1,6 @@
 """Song statistics: a space's songs in numbers, for the Statistics panel (M27).
 
-Each song gets `STATS` (27 numbers in seven groups, plus its home key), from what a space stores per
+Each song gets `STATS` (28 numbers in seven groups, plus its home key), from what a space stores per
 beat and from the song summaries; nothing is stored. Silent beats are left out throughout.
 
 - **Key**, from the key track (`analysis.keys`: each beat's place on the circle of fifths, a major
@@ -20,7 +20,8 @@ beat and from the song summaries; nothing is stored. Silent beats are left out t
   `recurrence.MAX_BEATS` audible beats. They take most of the time (about 20 ms a song).
 - **Tempo**: BPM from the median beat; unsteadiness, the interquartile range of the beat lengths
   over their median; drift, the slope of the beat length over the song as % a minute (positive:
-  faster), from a straight-line fit of log beat length against time.
+  faster), from a straight-line fit of log beat length against time; and the **jitter** of the
+  beats, in ms (`analysis.timing`, from the song summaries, if given).
 - **Sound**: loudness (median, dB) and its dynamic range (90th minus 10th percentile), brightness
   and onsets (medians), state changes a minute, and the **smoothness** of loudness and of brightness
   (their short-scale DFA exponents, `features.fluctuation`, from the song summaries, if given).
@@ -125,6 +126,9 @@ STATS: tuple[SongStat, ...] = (
              "interquartile range over their median (0: a steady beat)", _num),
     SongStat("drift", "Tempo", "Drift", "% / min", "How its tempo changes over the song (a straight-line fit): "
              "above 0 it speeds up", _signed),
+    SongStat("jitter", "Tempo", "Jitter", "ms", "How far its beats typically fall from where the beats round "
+             "them say they were due, a slow change of tempo left out: about 1 for a machine, more for looser "
+             "playing (missing when fewer than half its beats start at a clear hit)", _one),
     SongStat("loudness", "Sound", "Loudness", "dB", "Median loudness", _one),
     SongStat("dynamic_range", "Sound", "Dynamic range", "dB", "90th minus 10th percentile of the loudness", _one),
     SongStat("loudness_smoothness", "Sound", "Loudness smoothness", "", "How the loudness moves within a bar or "
@@ -174,7 +178,7 @@ class SongStats:
 
 
 # The statistics read from the song summaries (`analysis.profiles`): statistic → summary column.
-FROM_SUMMARIES = {"bass": "bass.amount", "loudness_smoothness": "scaling.loudness",
+FROM_SUMMARIES = {"bass": "bass.amount", "jitter": "jitter", "loudness_smoothness": "scaling.loudness",
                   "brightness_smoothness": "scaling.brightness"}
 
 

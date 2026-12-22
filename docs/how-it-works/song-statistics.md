@@ -9,7 +9,7 @@ and how the selection differs from the whole library. Such questions came up aga
 the walks learnt to hold their key ([Walks](walks.md#holding-the-key)), each answered by a table in
 a scratch script. Some answers are worth having at hand (Bob Dylan holds his home key on 73 % of his
 clear beats, Queen on 48 %), and so is sorting a selection by any of them. The **Statistics** panel
-gives every song of a space 27 numbers and its home key, and shows them as a table, distributions,
+gives every song of a space 28 numbers and its home key, and shows them as a table, distributions,
 groups, the home keys on the circle of fifths, the sections pooled and a profile of what sets the
 selection apart; the Map can place songs by them.
 
@@ -138,6 +138,63 @@ library, it runs from 2.6 to 9.2 % (10th and 90th percentiles), lowest for machi
 Never Know*, 0.4 %) and high where the pulse is free (Art Tatum's *Kerry Dance*, 12 %) or the metre
 changes (Meshuggah's *Transfixion*, 30 %).
 
+#### Jitter
+
+*Unsteadiness* mixes two things a listener tells apart: the tempo's changes, which are slow, and each beat
+falling a little early or late, which is quick. A tight band that changes tempo and a loose one that keeps
+it can have the same value. **Jitter** is the second alone (`analysis/timing.py`): how far a beat falls from
+where the beats round it say it was due.
+
+Take beat $`b`$, starting at $`t_b`$, and the $`n`$ beats at clear hits
+([Segments](analysis.md#segments)) among the four before it and the four after it, at offsets
+$`x_j \in \{-4, \dots, 4\} \setminus \{0\}`$ beats and times $`t_j`$. Over so few beats the tempo is taken as
+even, so the times lie near a straight line; the line $`f + s\,x`$ fitted to them by least squares says that
+beat $`b`$ was due at $`f`$. Its deviation is
+
+```math
+e_b = \frac{t_b - f}{\sqrt{1 + \dfrac{1}{n} + \dfrac{\bar x^2}{\sum_j (x_j - \bar x)^2}}} .
+```
+
+The root corrects for the line being fitted to beats that jitter too: if every beat strays independently
+with the spread $`\sigma`$, $`t_b - f`$ has the spread $`\sigma`$ times that root, and $`e_b`$ has $`\sigma`$. The
+song's jitter is the robust spread of its deviations, in milliseconds,
+
+```math
+J_s = 1.4826 \cdot \mathrm{med}_b \, \bigl| e_b - \mathrm{med}_{b'} e_{b'} \bigr| ,
+```
+
+which equals the standard deviation for normal deviations and ignores the odd beat placed on a wrong hit.
+
+A beat counts if it lies at a clear hit inside the pulse, with at least two clear beats on each side, and
+if all the beat lengths round it are within 25 % of their median: a missed beat or a new tempo is not
+jitter. A song needs 40 such beats, and at least half of its beats at clear hits. That leaves 72 of the 535
+songs without a value, mostly Purcell, Orff, Holst and Vivaldi, whose soft entries give no moment to
+measure.
+
+*On the library*: 5.7 / 12.8 / 24.7 ms (10th / median / 90th percentile). The lowest are machines
+(Goldfrapp's *Fly Me Away* 0.9 ms, *Ride a White Horse* 1.1), so the measurement itself adds about a
+millisecond at most when the hits are sharp; the highest play freely (Art Tatum's *Kerry Dance* 45). Artists'
+medians run from Björk's 5.1 and Goldfrapp's 5.3 through The Beatles' 12.3 and Queen's 13.1 to Art Tatum's
+27.7. The two halves of a song agree at ρ 0.87. It correlates with *Unsteadiness* at 0.75, and the songs where
+the two part show what each means:
+
+| Song | Jitter | Unsteadiness | |
+|---|---|---|---|
+| Queen, *Seven Seas of Rhye* | 9.3 ms | 12.3 % | tight, with changes of tempo |
+| Miles Davis, *Big Time* | 27.0 ms | 3.7 % | an even tempo, loosely played |
+
+Four beats on either side repeat best between halves (1, 2 and 8 were tried). Milliseconds were kept rather
+than a share of the beat, which says more of what *Unsteadiness* already does (ρ 0.83).
+
+Two limits. It describes a whole song: over stretches of 32 beats the even and the odd beats hardly
+agree (ρ 0.30), so there is no Timelines track of it. And it is the jitter of the *hits found*: where a
+beat's strongest attack is sometimes the kick and sometimes a hand drum beside it, their distance counts.
+In *Big Time* a tenth of the beats lie more than a tenth of a beat off, probably on hits of another layer; without
+them its jitter would be 23 ms.
+
+The timing of human playing also has a memory, long fluctuations like $`1/f`$ (Hennig et al. 2011), which one
+number a song does not describe.
+
 ### Sound and harmony
 
 From the per-beat [measures](analysis.md#measures) of the space and its sound states.
@@ -184,7 +241,7 @@ songs).
 
 | Statistics | Artist $`\eta^2`$ | Use |
 |---|---|---|
-| loudness, brightness, bass amount, sounds used, harmonic change | 0.51–0.75 | characterise artists |
+| loudness, brightness, bass amount, jitter, sounds used, harmonic change | 0.51–0.75 | characterise artists |
 | repeats, repetition, onsets, duration, loudness and brightness smoothness, dynamic range, clear beats, stays, repeat length | 0.31–0.47 | both |
 | state changes, unsteadiness, hold, sections, section length, parts a minute, drift | 0.18–0.26 | vary from song to song |
 | home share, places used, key changes, major lean, tempo | 0.12–0.17 | vary from song to song |
@@ -192,7 +249,8 @@ songs).
 (*Repeats* 0.47, the two smoothnesses 0.40 and 0.38, *Stays* and *Repeat length* 0.31: these five
 from M28's second spike on the same songs, at feature version 7, the exponents from the audio.
 *Drift* was measured with the first and last segments still in its line, and all three tempo statistics
-with one tempo a song.)
+with one tempo a song. *Jitter* came with M37: 0.55 over its 463 songs, on which *Unsteadiness*, measured
+again, has 0.45.)
 
 Sound tells artists apart; key and form vary within an artist's songs, so they are better for
 sorting and finding. Artists' medians show the range: Art Tatum uses 4.4 sound states and Queen
@@ -263,7 +321,7 @@ different, often skewed, distributions, and a percentile reads the same for all 
 
 ## In the Map
 
-The 27 statistics are also a [perspective](songs-as-points.md#perspective) item of the Map, *Song
+The 28 statistics are also a [perspective](songs-as-points.md#perspective) item of the Map, *Song
 statistics (current space)*: each standardised as the other items, a missing value replaced by the
 median so that a song without a clear key sits at the middle of the key statistics
 ([Missing values](songs-as-points.md#missing-values-standardising-and-capping)). On the scratch

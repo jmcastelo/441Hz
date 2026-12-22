@@ -16,6 +16,8 @@ silent beats left out (the spaces' silence rule; a song that is all silence keep
   class;
 - the short-scale DFA exponents of ten frame series (`features.fluctuation`: loudness, brightness
   and the others, how each moves within a bar or two), from the feature file's metadata;
+- the pulse jitter (`analysis.timing`: how far the beats fall from where their neighbours say they
+  were due), from the beats' times and clear hits;
 - tempo (BPM) and duration (s).
 
 Every column is a `Stat` with a label and a formatter. Summaries for the whole catalog are kept in
@@ -42,6 +44,7 @@ from ..features.pitch import N_OCTAVES, bass_classes, has_notes, tonnetz
 from ..features.store import FeatureStore
 from ..progress import Progress, report
 from .meters import FIFTHS, format_value
+from .timing import jitter
 
 QUANTILES = (0.1, 0.5, 0.9)
 Q_NAMES = ("p10", "median", "p90")
@@ -49,8 +52,8 @@ Q_LABELS = ("10th percentile", "median", "90th percentile")
 PITCHES = ("C", "C♯", "D", "E♭", "E", "F", "F♯", "G", "A♭", "A", "B♭", "B")
 INTERVALS = ("unison", "minor second", "major second", "minor third", "major third", "fourth", "tritone", "fifth",
              "minor sixth", "major sixth", "minor seventh", "major seventh")
-VERSION = 5      # bump when the summary changes: stored summaries are then recomputed (4: modulation;
-                 # 5: scaling exponents)
+VERSION = 6      # bump when the summary changes: stored summaries are then recomputed (4: modulation;
+                 # 5: scaling exponents; 6: jitter)
 
 
 def _fmt_num(v: float) -> str:
@@ -63,6 +66,10 @@ def _fmt_share(v: float) -> str:
 
 def _fmt_bpm(v: float) -> str:
     return f"{v:.0f} BPM" if np.isfinite(v) and v > 0 else "–"
+
+
+def _fmt_ms(v: float) -> str:
+    return f"{v:.1f} ms" if np.isfinite(v) else "–"
 
 
 def _fmt_depth(v: float) -> str:
@@ -114,6 +121,7 @@ def stat_columns(cfg: FeatureConfig) -> list[Stat]:
     for s in SCALING_SERIES:
         stats.append(Stat(f"scaling.{s}", f"Scaling exponent of {SCALING_LABELS[s]} (0.37–2 s)", "scaling",
                           lambda v: f"{v:.2f}" if np.isfinite(v) else "–"))
+    stats.append(Stat("jitter", "Pulse jitter", "jitter", _fmt_ms))
     stats.append(Stat("tempo", "Tempo", "tempo", _fmt_bpm))
     stats.append(Stat("duration", "Duration", "duration", _fmt_duration))
     return stats
@@ -184,6 +192,7 @@ def summarise(feats: TrackFeatures, silence_db: float = DEFAULT_SILENCE_DB) -> n
         parts += [np.full(N_OCTAVES, np.nan), [np.nan], np.full(12, np.nan)]
     parts.append(mean(measure_values(feats, "modulation")))
     parts.append([feats.scaling.get(s, np.nan) for s in SCALING_SERIES])
+    parts.append([jitter(feats.times, feats.hits, feats.ends)])
     parts.append([feats.tempo if feats.tempo > 0 else np.nan, feats.duration])
     return np.concatenate([np.asarray(p, dtype=np.float64) for p in parts]).astype(np.float32)
 

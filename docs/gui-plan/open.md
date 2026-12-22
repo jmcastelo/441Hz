@@ -59,7 +59,7 @@ analysis on disk until *Music → Remove old analyses…*.
 | | Idea | What it gives | State |
 |---|---|---|---|
 | 1 | [Long lead-ins and endings cut into beats](#1-long-lead-ins-and-endings) | An ending no longer counts as one beat | **Built** ([M35](m35.md), version 9) |
-| 2 | [Finer beat times](#2-finer-beat-times) | Beats at their hits; expressive timing | **Built** ([M36](m36.md), version 10); measures of timing open |
+| 2 | [Finer beat times](#2-finer-beat-times) | Beats at their hits; expressive timing | **Built** ([M36](m36.md), version 10); *Jitter* ([M37](m37.md)); swing open |
 | 3 | [Melody pitch](#3-melody-pitch) | The tune as a line, and a measure of it | Spike; a first look is discouraging |
 | 4 | [Voice and instruments](#4-voice-and-instruments) | Voice or instrumental; instrument names | Spike designed; a pretrained model |
 | 5 | [Bar starts](#5-bar-starts) | True bars in the rhythm wheels and tapestries | Spike; probably a trained model |
@@ -75,10 +75,10 @@ song came with it.
 ### 2. Finer beat times
 
 **Built** as [M36](m36.md): each beat is placed at its hit, to a few milliseconds, from envelopes the
-analysis already computed. Still open, and now possible without a new analysis (which beats lie at a
-clear hit is stored): return maps of beat lengths and measures of timing beyond *Unsteadiness* and
-*Drift* ([New ideas §12.5.1](../new-ideas/dynamical-systems.md#1251-the-tools-turned-down-again)).
-Swing needs the times of the off-beats too, which would be found the same way.
+analysis already computed. A measure of timing followed, *Jitter* ([M37](m37.md)); return maps of beat lengths
+were tried again and turned down
+([New ideas §12.5.1](../new-ideas/dynamical-systems.md#1251-the-tools-turned-down-again)). Still open:
+swing, which needs the times of the off-beats too. They would be found the same way, in a new analysis.
 
 ### 3. Melody pitch
 

@@ -2,7 +2,7 @@
 
 # Statistics
 
-The **Statistics** panel puts a selection of songs in numbers: each song's home key and 27
+The **Statistics** panel puts a selection of songs in numbers: each song's home key and 28
 statistics of its key, sections, recurrence, tempo, sound and harmony, in a table you can sort, with views of
 how they spread, how artists or albums differ, which keys the songs are in, how their sections
 behave and what sets the selection apart from the rest. Open it with *View → Panels → Statistics*;
@@ -28,13 +28,16 @@ while it is hidden.
 ## The table
 
 One row per song: **Artist**, **Title**, **Home key** (*G / Em*: a major key with its relative
-minor; hover it for the full name) and the 27 statistics, grouped as *Key*, *Sections*,
+minor; hover it for the full name) and the 28 statistics, grouped as *Key*, *Sections*,
 *Recurrence* (**Repeats**: passages that come back as passages, such as loops and riffs; **Stays**:
 staying in one sound, such as held chords and drones; **Repeat length**: how long a repeat runs, in
-beats), *Tempo*, *Sound* (with **Loudness smoothness** and **Brightness smoothness**: how the level
+beats), *Tempo* (with **Jitter**: how many milliseconds its beats typically fall from where the beats
+round them say they were due, about 1 for a machine, 13 for a typical song, 30 and more for free playing),
+*Sound* (with **Loudness smoothness** and **Brightness smoothness**: how the level
 moves within a bar or two, about 0.6 for choppy, punchy songs, 1 for most, 1.5 for smooth swells),
 *Harmony* and *Song*. *Repetition* counts repeats and stays alike; *Repeats* and *Stays* tell them
-apart. Songs with fewer than 64 audible beats have no recurrence statistics. Hover a column header for what it measures. Click a header to
+apart. Songs with fewer than 64 audible beats have no recurrence statistics, and songs whose beats mostly lack a
+clear hit (much orchestral and sung music) no *Jitter*. Hover a column header for what it measures. Click a header to
 sort (songs without a value go last) and to show that statistic in the view. The status line says
 how many songs there are and how many have no clear key (their key statistics show "–").
 

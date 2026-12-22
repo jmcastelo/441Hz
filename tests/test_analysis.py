@@ -68,9 +68,9 @@ def test_song_stats():
                     composition=np.ones((2, 1)), scalar_corr=np.zeros((2, 3)), states=states,
                     state_centers=np.zeros((3, 2)), scalars=scalars, parts=parts, form=form,
                     pitch_classes=pc.astype(np.float16))
-    st = song_stats(emb, {"bass": {10: 0.4}, "loudness_smoothness": {10: 1.25, 20: 0.7}})
-    assert len(STATS) == len(set(KEYS)) == 27 and all(s.tip for s in STATS)
-    assert st.values.shape == (4, 27) and st.row(30) == 2 and st.row(99) == -1
+    st = song_stats(emb, {"bass": {10: 0.4}, "loudness_smoothness": {10: 1.25, 20: 0.7}, "jitter": {10: 6.25}})
+    assert len(STATS) == len(set(KEYS)) == 28 and all(s.tip for s in STATS)
+    assert st.values.shape == (4, 28) and st.row(30) == 2 and st.row(99) == -1
 
     def v(tid, k):
         return st.values[st.row(tid), KEYS.index(k)]
@@ -86,6 +86,7 @@ def test_song_stats():
     assert np.isclose(v(10, "dynamic_range"), np.subtract(*np.percentile(np.linspace(-30, -10, n)[:128], [90, 10])))
     assert v(10, "state_changes") > 0 and np.isclose(v(10, "bass"), 0.4) and np.isnan(v(20, "bass"))
     assert v(10, "loudness_smoothness") == 1.25 and np.isnan(v(30, "brightness_smoothness"))
+    assert v(10, "jitter") == 6.25 and np.isnan(v(20, "jitter")) and BY_KEY["jitter"].text(6.25) == "6.2 ms"
     # Recurrence: the loop repeats and does not stay; the held sounds stay and hardly repeat; song 30 (40
     # beats) is too short.
     assert v(10, "repeats") > 0.5 and v(10, "stays") < 0.1 and v(10, "repeat_length") > 4
@@ -247,6 +248,7 @@ def test_song_summaries(project):
     ids = project.analysed_ids()
     prof = project.song_profiles()
     assert prof.track_ids.tolist() == ids and prof.values.shape == (len(ids), len(prof.stats))
+    assert np.isnan(prof.column("jitter")).all() and prof.stat("jitter").fmt(np.nan) == "–"    # songs too short
     labels = {project.label(t): t for t in ids}
     low, high = prof.row(labels["low"]), prof.row(labels["high"])
     j = {s.key: i for i, s in enumerate(prof.stats)}
@@ -281,10 +283,44 @@ def test_song_summaries(project):
     os.utime(path, (path.stat().st_atime, path.stat().st_mtime + 10))
     assert store.stale(ids) == [t]
     again = store.get(ids)
-    assert np.allclose(again.values, prof.values) and store.stale(ids) == []
+    assert np.allclose(again.values, prof.values, equal_nan=True) and store.stale(ids) == []
     store.forget([t])
     assert ProfileStore(project.store).stale(ids) == [t]          # forgetting is stored
     assert t in store.get(ids)                                    # and the song is summarised again
+
+
+def test_pulse_jitter():
+    """How far beats fall from where their neighbours say they were due: none for a machine, the spread
+    of independent deviations, a slow change of tempo and the odd misplaced beat left out; missing for
+    songs with few beats at clear hits."""
+    from hz441.analysis.timing import MIN_BEATS, NEAR, deviations, jitter
+
+    rng = np.random.default_rng(1)
+    n = 600
+    even, hits = 0.5 * np.arange(n), np.ones(n, bool)
+    assert jitter(even, hits) < 1e-6                                # a machine
+    late = rng.normal(0, 0.010, n)
+    assert abs(jitter(even + late, hits) - 10) < 1.2                # 10 ms, whatever the fit takes away
+    some = rng.random(n) < 0.7                                      # the same from the clear beats alone
+    assert abs(jitter(even + late, some) - 10) < 1.8
+    speeding = np.cumsum(0.5 * np.exp(-0.2 * np.arange(n) / n))     # 18 % faster by the end
+    assert jitter(speeding, hits) < 0.1
+    assert abs(jitter(speeding + late, hits) - jitter(even + late, hits)) < 0.5
+    # A beat 30 ms late is read as that, its neighbours hardly moved; a missed beat gives none near it.
+    one = even.copy()
+    one[300] += 0.030
+    d = 1000 * deviations(one, hits)
+    assert np.isnan(d[:NEAR]).all() and np.isnan(d[-NEAR:]).all() and np.isfinite(d[NEAR:-NEAR]).all()
+    assert np.nanargmax(np.abs(d)) == 300 and 25 < d[300] < 30 and np.abs(np.delete(d, 300)[NEAR:-NEAR]).max() < 5
+    gap = np.delete(even, 300)
+    d = deviations(gap, hits[1:])
+    assert np.isnan(d[300 - NEAR:300 + NEAR]).all() and np.nanmax(np.abs(d)) < 1e-9
+    # The lead-in and the end do not count; too few beats, or too few clear ones, give none.
+    ragged = even.copy()
+    ragged[:400] += rng.normal(0, 0.02, 400)
+    assert jitter(ragged, hits, (405, 0)) < 1e-6 and jitter(ragged, hits) > 5
+    assert np.isnan(jitter(even[:MIN_BEATS - 1], hits[:MIN_BEATS - 1])) and np.isnan(jitter(even, np.arange(n) % 5 < 2))
+    assert np.isnan(jitter(even, np.zeros(0, bool)))                # features without hits
 
 
 def test_song_map_of_no_songs(tmp_path):
@@ -299,7 +335,7 @@ def test_song_map_of_no_songs(tmp_path):
     assert len(profiles) == 0
     with warnings.catch_warnings():
         warnings.simplefilter("error")
-        x, columns = perspective_matrix(profiles, list(ITEMS), np.zeros((0, 4)), np.zeros((0, 3)), np.zeros((0, 27)))
+        x, columns = perspective_matrix(profiles, list(ITEMS), np.zeros((0, 4)), np.zeros((0, 3)), np.zeros((0, 28)))
         m = song_map(x, profiles.track_ids, columns)
     assert x.shape[0] == 0 and columns and m.coords.shape == (0, 3)
 
