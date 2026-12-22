@@ -59,6 +59,53 @@ def test_meter_readings(project):
         assert 0 <= r.notes.min() and r.notes.max() <= 1 and 0 <= r.energy.min() and r.energy.max() <= 1
         assert 24 + int(np.argmax(r.notes)) == note and r.bass == note
         assert abs(r.register - note) < 1
+        # The vector meters: A3, A5 and E4 lie above C3, so there is nearly no bass (the note estimates
+        # leak a little below); the timbre outlines are as wide as the spectrum; the modulation
+        # spectrum has its 6 × 5 cells.
+        assert r.bass_classes.shape == (12,) and float(r.bass_classes.sum()) < 0.1
+        assert r.timbre.shape == r.perc_timbre.shape == (project.cfg.n_mels,) and r.modulation.shape == (30,)
+        assert np.isfinite(r.timbre).all() and np.isfinite(r.perc_timbre).all()
+
+
+def test_meter_scales_timbre_chords_and_groove(project):
+    """The timbre outline inverts the MFCCs without their level; the chromatic circle's chord keeps its
+    shape when transposed; the fixed scales clip; the groove meter shows each place's last beat."""
+    import librosa
+
+    from hz441.analysis.meters import (BASS_FULL, MOD_RANGE, TIMBRE_DB, bass_level, chord_shape,
+                                       groove_targets, modulation_level, timbre_envelope, timbre_level)
+    from hz441.analysis.rhythm_wheel import STEPS, rhythm_scales, rhythm_wheel
+
+    rng = np.random.default_rng(0)
+    log_mel = rng.normal(0, 10, (64, 5))                           # (bands, frames), as librosa has it
+    full = librosa.feature.mfcc(S=log_mel, n_mfcc=64).T            # every coefficient: an exact inverse
+    assert np.allclose(timbre_envelope(full, 64), (log_mel - log_mel.mean(axis=0)).T, atol=1e-3)
+    smooth = np.cos(np.linspace(0, 2 * np.pi, 64))[:, None] * 20 + 5   # a smooth outline, 20 coefficients
+    env = timbre_envelope(librosa.feature.mfcc(S=smooth, n_mfcc=20).T, 64)[0]
+    assert np.corrcoef(env, smooth[:, 0])[0, 1] > 0.99 and abs(env.mean()) < 1e-3
+
+    assert chord_shape(np.eye(12)[[0, 4, 7]].sum(0)) == [0, 4, 7]                 # C major
+    d_major = chord_shape(np.eye(12)[[2, 6, 9]].sum(0))
+    assert np.array_equal(np.diff(d_major), np.diff([0, 4, 7]))                   # the same triangle, turned
+    assert chord_shape(np.zeros(12)) == [] and chord_shape(np.array([1.0] + [0.2] * 11)) == [0]
+
+    assert timbre_level([2 * TIMBRE_DB, -TIMBRE_DB / 2]).tolist() == [1.0, -0.5]
+    assert bass_level([BASS_FULL / 2, 1.0]).tolist() == [0.5, 1.0]
+    assert modulation_level([MOD_RANGE[0] - 1, MOD_RANGE[1]]).tolist() == [0.0, 1.0]
+
+    emb = project.load_embedding("all")
+    tid = int(emb.track_ids[0])
+    wheel = rhythm_wheel(emb, tid, rhythm_scales(emb))
+    L = wheel.group
+    b0 = min(len(wheel.times) - 1, 2 * L + 1)
+    t = float(wheel.times[b0] + 0.3 * wheel.durations[b0])          # a third of the way into the beat
+    values, hand = groove_targets(wheel, t)
+    q0, k0 = int(wheel.place[b0]), int(0.3 * STEPS)
+    assert values.shape == (L * STEPS,) and hand == pytest.approx(wheel.hand(t))
+    assert np.allclose(values[q0 * STEPS:q0 * STEPS + k0 + 1], wheel.strength[b0, :k0 + 1])   # passed: this beat
+    assert np.allclose(values[q0 * STEPS + k0 + 1:(q0 + 1) * STEPS], wheel.strength[b0 - L, k0 + 1:])   # to come
+    if q0 > 0:
+        assert np.allclose(values[(q0 - 1) * STEPS:q0 * STEPS], wheel.strength[b0 - 1])
 
 
 def test_meter_ballistics_and_chroma_wheel():

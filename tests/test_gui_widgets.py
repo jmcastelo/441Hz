@@ -507,6 +507,28 @@ def test_meters_in_a_context_space(project, monkeypatch):
         want = meters._scale.standardise(emb.coords[emb.segment_at(tid, t)])[:n]
         assert n and np.allclose(meters.space.raw, want) and np.abs(meters.space.raw).sum() > 0
         assert np.isfinite(meters.levels.raw).any() and meters.space.lamp is not None
+        # Every meter gets its values; the groove's from the song's rhythm wheel in this space.
+        from hz441.gui.meters_panel import SECTIONS
+
+        targets = meters._targets(t)
+        assert list(targets) == list(SECTIONS)
+        assert targets["Bass"].shape == (12,) and targets["Modulation"].shape == (30,)
+        assert targets["Timbre"].shape == (2 * w.state.project.cfg.n_mels,)
+        assert targets["Groove"].shape == (8 * meters._wheel.group,) and meters.groove.hand is not None
+        assert np.abs(targets["Timbre"]).max() <= 1 and 0 <= targets["Modulation"].min()
+        # The Show menu hides a meter (remembered); the chromatic circle is a mode of Harmony and Bass.
+        meters.show_actions["Modulation"].setChecked(False)
+        assert "Modulation" not in meters.shown() and not meters.sections["Modulation"].isVisibleTo(meters)
+        assert QSettings().value("meters/hidden") in (["Modulation"], "Modulation")
+        meters.show_actions["Modulation"].setChecked(True)
+        assert meters.sections["Modulation"].isVisibleTo(meters)
+        for box, meter in ((meters.harmony_mode, meters.harmony), (meters.bass_mode, meters.bass)):
+            box.setCurrentIndex(box.findData("chromatic"))
+            assert meter.mode == "chromatic"
+            meter.grab()                                    # paints
+        assert QSettings().value("meters/bass") == "chromatic"
+        for name in SECTIONS:
+            meters.meters[name].grab()
         assert not errors, "".join(traceback.format_exception(*errors[0]))
     finally:
         w.close()

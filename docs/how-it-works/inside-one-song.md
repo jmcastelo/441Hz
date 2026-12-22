@@ -750,8 +750,10 @@ song's path along its length.
 ## Meters
 
 `analysis/meters.py`. The Meters show the playing instant: how loud, bright, noisy and so on the
-sound is now, its spectrum, its chroma on the circle of fifths, the notes sounding, and where it
-lies in the space.
+sound is now, its spectrum, its chroma on the circle of fifths or the chromatic circle, the notes
+sounding, the bass, the timbre of the sound and of its drums, the groove, the modulation, and where
+it lies in the space. Every measure of more than one number has a meter of its own, drawn in the form
+that suits it; the scalar measures share the *Levels*.
 
 ### Reading the instant
 
@@ -798,6 +800,55 @@ quieter notes too). Both tops are song-wide (see *Excerpts*). The **register** i
 Register measure; the **bass** is the lowest semitone at least 0.3 of the strongest (scaled) note,
 shown only while there are notes.
 
+The **chromatic circle** places the twelve pitch classes in order of pitch, C at the top and each
+semitone 30° further clockwise, coloured as on the circle of fifths. It draws, on the rim, the
+polygon of the pitch classes at least half as strong as the strongest (`chord_shape`; when the
+strongest fills at least 15 % of the meter). On this circle transposing a chord turns its polygon
+without changing it, so a chord's kind is its shape: a major triad, pitch classes $`\{r, r + 4,
+r + 7\}`$, is always the same triangle, a minor triad its mirror image, a diminished seventh a square,
+an augmented triad an equilateral triangle, a whole-tone scale a hexagon. The circle of fifths, which
+the same pitch classes visit in the order $`7m \bmod 12`$, shows instead how near in key they are.
+
+The **bass** meter reads the Bass measure: the notes below C3 folded into one octave, as shares of
+all the notes sounding (`pitch.bass_classes`), so it says both which pitch classes the bass plays and
+how much bass there is (their sum, printed above the meter). It is full at a share of 0.6 in one pitch
+class (`BASS_FULL`): on the reference library (85 742 audible beats) the strongest bass pitch class
+is a median 20 % of the notes and 52 % at the 95th percentile.
+
+The **timbre** meter shows what the timbre measures encode. The MFCCs $`c_0, \dots, c_{K-1}`$ of a
+frame are the orthonormal type-II discrete cosine transform of its log-mel spectrum $`L_m`$
+($`M = 64`$ bands, in dB), and the timbre measures drop $`c_0`$, which is the level. Inverting the
+transform with $`c_0 = 0`$ and the coefficients beyond $`K`$ at zero gives the spectrum's **outline**
+about its mean level (`timbre_envelope`),
+
+```math
+E_m = \sqrt{\tfrac{2}{M}} \sum_{k=1}^{K-1} c_k \cos\Bigl(\frac{\pi k (2m + 1)}{2M}\Bigr), \qquad m = 0, \dots, M - 1,
+```
+
+the mel spectrum smoothed across frequency, its fine detail (the separate partials) removed. With
+$`K = 20`$ for the whole sound it follows $`L_m - \bar L`$ at a correlation of 0.98 on the reference
+library; the percussive part's 13 coefficients give the drums' outline. Both are drawn on a fixed
+scale of ±40 dB (`TIMBRE_DB`), where the library's 1st and 99th percentiles lie at −39 and +39 dB
+(the percussive part's at −36 and +35). A bright sound rises to the right, a dark one falls; humps are
+resonances and formants.
+
+The **groove** meter is the song's [rhythm wheel](portraits.md#rhythm-wheels) for one group of
+beats, per beat as stored with the space: $`8L`$ places round the circle, each as long as the
+strength $`s_{b,k}`$ of the hits there. Each place shows the beat that last filled it
+(`groove_targets`): with the playhead in beat $`b_0`$ at place $`q_0`$ of its group and step $`k_0`$
+of the beat, place $`(q, k)`$ shows beat
+
+```math
+b(q, k) = \begin{cases} b_0 - (q_0 - q) & \text{if } q < q_0 \text{ or } (q = q_0 \text{ and } k \le k_0), \\ b_0 - (q_0 - q) - L & \text{otherwise,} \end{cases}
+```
+
+so the group is filled in as the hand passes, over the song's groove signature (the mean of
+$`s`$ at each place) drawn as a faint outline.
+
+The **modulation** meter is the modulation spectrum (6 frequency bands × 5 rates, the log₁₀ power of
+the modulation depth; see [the modulation spectrum](analysis.md#the-modulation-spectrum)) as a heat
+grid, mapped linearly from −3.0 to −0.4 (`MOD_RANGE`), the library's 5th and 99th percentiles.
+
 ### Meter motion
 
 Raw readings jump from frame to frame; a meter that followed them would be unreadable. Each meter
@@ -811,10 +862,12 @@ v \leftarrow v + (y - v)\bigl(1 - e^{-\Delta t / \tau}\bigr),
 ```
 
 A rising target is followed with a time constant $`\tau_\uparrow`$ of 10 ms and a falling one with
-$`\tau_\downarrow`$ = 300 ms (250 ms for harmony); components, centred on zero, take 50 ms away from
-zero and 150 ms back. Fast rise and slow fall make attacks visible and keep levels readable. Peaks
-are marked and **held** for a second (0.6 s for harmony; components have no hold), then fall at 0.6
-of the meter's range per second until they meet the value.
+$`\tau_\downarrow`$ = 300 ms (250 ms for harmony and bass); components, centred on zero, take 50 ms away from
+zero and 150 ms back; the timbre outlines rise in 30 ms and fall in 200 ms, the groove's places in
+20 and 250 ms, the modulation's cells in 50 and 300 ms. Fast rise and slow fall make attacks visible
+and keep levels readable. Peaks are marked and **held** for a second (0.6 s for harmony and bass;
+components, timbre, groove and modulation have no hold), then fall at 0.6 of the meter's range per
+second until they meet the value.
 
 ---
 

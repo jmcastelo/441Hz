@@ -82,6 +82,10 @@
 - Focus a song and play its **nearest** songs in the *Harmony* perspective, then in *Sound states*.
 - In the Map's **Axes** layout, put **register** on X and **pitch spread** on Y: high and narrow
   (a solo voice or flute) against low and wide (a full band with bass).
+- Play a song with chords and set the Meters' Harmony to **Chromatic circle**: watch the polygon's
+  shape as the chords change (a triangle that only turns stays major or minor), with **Bass** on the
+  same circle below it. Then play a song with drums and watch **Groove** fill in each bar over the
+  song's average pattern, and **Timbre**'s percussion line when a hi-hat gives way to a kick.
 - Play a song with the Meters' Harmony in **Octaves: grid** and *Notes*: follow the bass line in
   the bottom rows while the chords sit above it. Switch to *Energy* to see the overtones the notes
   explain away.

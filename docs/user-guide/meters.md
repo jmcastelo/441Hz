@@ -20,10 +20,15 @@ playhead, so clicking around in a paused song shows each moment.
 - **Spectrum**: the level in each of the 64 mel bands, on a fixed scale from −60 to +30 dB (the
   same for every song, so a quiet master looks quieter), with peak marks.
 - **Harmony**: the strength of each pitch class (1 = the strongest at this moment), as **Bars**
-  (C to B) or as a **Circle of fifths** (C at the top, then G, D, A… clockwise; neighbouring keys
-  are neighbours on the circle and share similar colours). On the circle, the arrow points to the
-  tonal centre of what sounds and grows the clearer it is; it shrinks when every pitch class
-  sounds alike (noise, drums). Two more modes show every semitone from C1 to B7, octave by octave,
+  (C to B), as a **Circle of fifths** (C at the top, then G, D, A… clockwise; neighbouring keys
+  are neighbours on the circle and share similar colours) or as a **Chromatic circle** (C at the
+  top, then C♯, D, E♭… clockwise, in order of pitch, with the same colours). On the circle of
+  fifths, the arrow points to the tonal centre of what sounds and grows the clearer it is; it
+  shrinks when every pitch class sounds alike (noise, drums). On the chromatic circle, a polygon on
+  the rim joins the pitch classes at least half as strong as the strongest: the **shape of the
+  chord**. Every chord of a kind has the same shape, only turned: a major triad is always the same
+  triangle and a minor one its mirror image, a diminished seventh is a square, an augmented triad
+  an equilateral triangle. Two more modes show every semitone from C1 to B7, octave by octave,
   so you see not only which notes but how high: **Octaves: grid** (pitch classes across, octaves
   up) and **Octaves: spiral** (C at the top, then C♯, D… clockwise, one turn per octave, the low
   octaves inside). The menu beside the mode picks **Notes** (the notes estimated from the sound,
@@ -33,6 +38,25 @@ playhead, so clicking around in a paused song shows each moment.
   note. The **register** (mean pitch of the notes) is a dashed line across the grid, named on the
   right, or a diamond on the spiral; the **bass**, the lowest note at least a third as strong as
   the strongest, is outlined.
+- **Bass**: which pitch classes the bass plays (the notes below C3, folded into one octave) and how
+  much bass there is: each pitch class as a share of all the notes sounding, full at 60 %, with the
+  bass's total share above the meter (*bass 32 % of the notes*). As **Bars**, on the **Circle of
+  fifths** or on the **Chromatic circle**, as for Harmony.
+- **Timbre**: the outline of the spectrum that the timbre measures describe, its level taken away,
+  from −40 to +40 dB across the frequencies: filled for the whole sound, a line for its percussive
+  part (the drums' own colour). A bright sound rises to the right and a dark one falls; humps are
+  resonances, such as a voice's formants. Where Spectrum shows every band's level, Timbre shows
+  the smooth shape that makes a sound recognisable at any loudness.
+- **Groove**: the song's rhythm wheel (as in [Portraits](portraits.md)) for one group of 4 beats
+  (or 3): 8 places a beat, clockwise from the top, each as long as the drums hit there. The hand
+  turns with the music; behind it the places show this group's hits, ahead of it the group
+  before's, and a faint outline shows the song's average groove, so you see the pattern and
+  whether this bar keeps to it. The group and the tempo are above. Where a group starts is a
+  guess: the beat with the strongest hits is at the top. Needs the song in the current space.
+- **Modulation**: how much each band of the sound flickers (6 rows, low to high) at each rate
+  (5 columns, 1.5 to 48 times a second), dark for steady and red for strong: a tremolo or a Leslie
+  lights the 3–12 Hz columns, speech and chant the 3–6 Hz ones in the middle bands, rolls and
+  cymbals the fast ones high up. Its depth and rate as single numbers are in Levels.
 - **Space**: a lamp with the current **sound state** (its colour as in the 3D view, its number
   and description, how sure the state model is, and how common the state is), and centre-zero
   meters for the first components of the current space (choose how many beside the title). Zero
@@ -41,8 +65,8 @@ playhead, so clicking around in a paused song shows each moment.
   component meters move once a beat: such a space places beats by the sound states around them,
   not by their sound, so they read the playing beat's place in it rather than each moment's sound.
 
-The meters are laid out in one column (scroll if the panel is short), or in two when the panel is
-wide.
+**Show** (top right) chooses which meters the panel shows; the choice is remembered. The meters are
+laid out in one column (scroll if the panel is short), or in two when the panel is wide.
 
 ---
 
