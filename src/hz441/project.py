@@ -23,6 +23,7 @@ from pathlib import Path
 
 import numpy as np
 
+from . import old_analyses
 from .blocks import Blocks, read_blocks, space_blocks
 from .config import FeatureConfig, default_data_dir
 from .embedding.context import WINDOW as CONTEXT_WINDOW
@@ -41,6 +42,7 @@ from .features.pitch import pitch_classes as pitch_class_shares
 from .features.pitch import tonnetz as pitch_tonnetz
 from .features.store import FeatureStore
 from .library import ALL_MUSIC, Library, ScanResult, Selection, Track
+from .old_analyses import Analysis
 from .progress import Progress, report
 from .versions import WATCHED, installed
 
@@ -199,6 +201,15 @@ class Project:
 
     def space_dir(self, sel: int = ALL_MUSIC) -> Path:
         return embedding_dir(self.data_dir, self.cfg.key) / f"s{int(sel)}"
+
+    # --- old analyses -----------------------------------------------------------------
+
+    def old_analyses(self) -> list[Analysis]:
+        """What other feature versions or parameters left in the data folder (`old_analyses.py`)."""
+        return old_analyses.find(self.data_dir, self.library, self.cfg.key)
+
+    def delete_old_analysis(self, key: str) -> None:
+        old_analyses.remove(self.data_dir, self.library, key, self.cfg.key)
 
     # --- pipeline ---------------------------------------------------------------------
 

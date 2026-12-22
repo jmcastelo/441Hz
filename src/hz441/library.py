@@ -535,6 +535,19 @@ class Library:
                                (config_key,))
         return {r["track_id"]: json.loads(r["versions"] or "{}").get(package, "") for r in rows}
 
+    def analysis_keys(self) -> list[str]:
+        """The configurations songs were analysed with."""
+        return [r[0] for r in self.db.execute("SELECT DISTINCT config_key FROM features")]
+
+    def count_analysed(self, config_key: str) -> int:
+        return self.db.execute("SELECT COUNT(*) FROM features WHERE config_key = ? AND status = 'ok'",
+                               (config_key,)).fetchone()[0]
+
+    def forget_analysis(self, config_key: str) -> None:
+        """Drop every song's record of one configuration."""
+        with self.db:
+            self.db.execute("DELETE FROM features WHERE config_key = ?", (config_key,))
+
     def stats(self, config_key: str) -> dict:
         total = self.db.execute("SELECT COUNT(*) FROM tracks").fetchone()[0]
         counts = dict(self.db.execute(

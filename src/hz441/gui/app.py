@@ -35,12 +35,14 @@ from ..config import FeatureConfig
 _canvas_loop._use_call_later_via_thread = False
 from ..embedding.measures import MEASURES
 from ..library import ALL_MUSIC
+from ..old_analyses import size_text
 from ..project import Project
 from ..versions import WATCHED, installed
 from .across_panel import AcrossPanel
 from .audition_panel import AuditionPanel
 from .components_panel import ComponentsPanel
-from .dialogs import FailedFilesDialog, FitDialog, LayoutsDialog, SelectionDialog, SourcesDialog
+from .dialogs import (FailedFilesDialog, FitDialog, LayoutsDialog, OldAnalysesDialog, SelectionDialog,
+                      SourcesDialog)
 from .job_bar import JobBar
 from .jobs import JobRunner
 from .layout import Docking
@@ -184,6 +186,8 @@ class MainWindow(QMainWindow):
         self.update_action.setShortcut(QKeySequence("Ctrl+U"))
         self.update_action.setToolTip("Scan folders, analyse new files, fit missing and out-of-date spaces")
         self.retry_action = music_menu.addAction("&Retry failed files", self._retry_failed)
+        self.old_action = music_menu.addAction("Remove &old analyses…", self._remove_old_analyses)
+        self.old_action.setToolTip("See what other versions of the analysis left in the data folder, and delete it")
         music_menu.addSeparator()
         music_menu.addAction("&Quit", self.close, QKeySequence.StandardKey.Quit)
 
@@ -335,6 +339,26 @@ class MainWindow(QMainWindow):
                     "fitted": project.update_spaces(progress=progress)}
 
         self.jobs.submit("Analysing songs again", job, self._library_updated)
+
+    def _remove_old_analyses(self) -> None:
+        found = self.project.old_analyses()
+        if not found:
+            self.statusBar().showMessage("No old analyses: the data folder holds only the current one", 8000)
+            return
+        dialog = OldAnalysesDialog(found, self.project.cfg, self)
+        _ask(dialog)
+        chosen = dialog.chosen
+        if not chosen:
+            return
+
+        def job(project, progress):
+            for i, a in enumerate(chosen):
+                progress("Deleting old analyses", i, len(chosen))
+                project.delete_old_analysis(a.key)
+            return sum(a.size for a in chosen)
+
+        self.jobs.submit("Deleting old analyses", job, lambda n: self.statusBar().showMessage(
+            f"Old analyses deleted: {size_text(n)} freed", 10000))
 
     def _show_failed(self) -> None:
         _ask(FailedFilesDialog(self.project.library.errors(self.project.cfg.key), self))
@@ -641,7 +665,7 @@ class MainWindow(QMainWindow):
         self.versions_button.setEnabled(not self.jobs.busy)
 
     def _on_busy(self, busy: bool) -> None:
-        for action in (self.update_action, self.fit_action, self.refit_action, self.layouts_action,
+        for action in (self.update_action, self.old_action, self.fit_action, self.refit_action, self.layouts_action,
                        self.delete_action, self.delete_sel_action):
             action.setEnabled(not busy)
         self._refresh_summary()

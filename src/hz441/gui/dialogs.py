@@ -1,8 +1,9 @@
-"""Dialogs: music folders, selections, fitting a space, failed files."""
+"""Dialogs: music folders, selections, fitting a space, failed files, old analyses."""
 
 from __future__ import annotations
 
 import os
+from datetime import datetime
 from pathlib import Path
 
 from PySide6.QtCore import Qt
@@ -13,12 +14,14 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, 
                                QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
 from .. import NAME
+from ..config import FeatureConfig
 from ..embedding.context import WINDOW, WINDOW_RANGE, context_name, fit_context, is_context
 from ..embedding.layout_quality import describe as quality_text
 from ..embedding.layouts import LAYOUTS, TSNE_DOF, TSNE_EXAGGERATION, estimate_seconds
 from ..embedding.measures import DYNAMICS, MEASURES, MODULATION, PERCUSSIVE, STANDARD_SPACES, measure_width
 from ..embedding.model import DEFAULT_SILENCE_DB, suggest_n_states
 from ..library import ALL_MUSIC, RULE_FIELDS, RULE_OPS, Selection
+from ..old_analyses import Analysis, size_text
 from ..project import Project, space_measures
 from .jobs import JobRunner
 
@@ -824,6 +827,82 @@ class SelectionDialog(QDialog):
     def result_spec(self) -> dict:
         return {"name": self.name.text().strip(), "kind": self.kind.currentData(),
                 "definition": self.definition(), "standard": self.standard.currentData()}
+
+
+class OldAnalysesDialog(QDialog):
+    """The analyses other versions of the program left (`old_analyses`), to tick and delete. Nothing is
+    ticked at first, and nothing is deleted here: `chosen` says what was asked for."""
+
+    HEADERS = ("Analysis", "Songs", "Spaces", "Last written", "Size")
+
+    def __init__(self, found: list[Analysis], cfg: FeatureConfig, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("Old analyses")
+        self.found = found
+        self.chosen: list[Analysis] = []
+        intro = QLabel("Features and spaces left by other versions of the analysis. This version of "
+                       f"{NAME} does not use them; an earlier one would, and without them would have to analyse "
+                       "the songs again. Your music files, the current analysis and its spaces are not touched.")
+        intro.setWordWrap(True)
+        self.table = QTableWidget(len(found), len(self.HEADERS))
+        self.table.setHorizontalHeaderLabels(list(self.HEADERS))
+        self.table.verticalHeader().hide()
+        self.table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+        self.table.setSelectionMode(QTableWidget.SelectionMode.NoSelection)
+        for i, a in enumerate(found):
+            songs = f"{a.songs:,}" + ("" if a.catalogued else " (not in the catalog)")
+            when = datetime.fromtimestamp(a.newest).strftime("%Y-%m-%d") if a.newest else "–"
+            cells = (a.describe(cfg).capitalize(), songs, str(len(a.spaces)), when, size_text(a.size))
+            tip = f"Folder name: {a.key}" + ("\nSpaces (by selection): " + ", ".join(a.spaces) if a.spaces else "")
+            if not a.catalogued and a.songs:
+                tip += "\nNo song of the catalog is recorded with this analysis."
+            for j, text in enumerate(cells):
+                item = QTableWidgetItem(text)
+                item.setToolTip(tip)
+                item.setFlags(Qt.ItemFlag.ItemIsEnabled)
+                if j == 0:
+                    item.setFlags(Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsUserCheckable)
+                    item.setCheckState(Qt.CheckState.Unchecked)
+                elif j != 3:
+                    item.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+                self.table.setItem(i, j, item)
+        self.table.resizeColumnsToContents()
+        self.total = QLabel()
+        box = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
+        self.delete_button = box.addButton("Delete…", QDialogButtonBox.ButtonRole.DestructiveRole)
+        self.delete_button.setAutoDefault(False)
+        self.delete_button.clicked.connect(self._delete)
+        box.rejected.connect(self.reject)
+        self.table.itemChanged.connect(self._on_ticked)
+        layout = QVBoxLayout(self)
+        layout.addWidget(intro)
+        layout.addWidget(self.table)
+        layout.addWidget(self.total)
+        layout.addWidget(box)
+        self.resize(720, 360)
+        self._on_ticked()
+
+    def ticked(self) -> list[Analysis]:
+        return [a for i, a in enumerate(self.found) if self.table.item(i, 0).checkState() == Qt.CheckState.Checked]
+
+    def _on_ticked(self, *_) -> None:
+        ticked = self.ticked()
+        self.delete_button.setEnabled(bool(ticked))
+        self.total.setText(f"{size_text(sum(a.size for a in ticked))} ticked of "
+                           f"{size_text(sum(a.size for a in self.found))}")
+
+    def _delete(self) -> None:
+        ticked = self.ticked()
+        n = len(ticked)
+        if QMessageBox.question(
+                self, "Delete old analyses",
+                f"Delete {'this analysis' if n == 1 else f'these {n} analyses'} and "
+                f"{'its' if n == 1 else 'their'} spaces ({size_text(sum(a.size for a in ticked))})?\n"
+                "This cannot be undone.",
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                QMessageBox.StandardButton.No) == QMessageBox.StandardButton.Yes:
+            self.chosen = ticked
+            self.accept()
 
 
 class FailedFilesDialog(QDialog):

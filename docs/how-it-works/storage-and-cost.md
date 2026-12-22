@@ -58,7 +58,11 @@ extraction parameters (`config.py`): the first 10 hexadecimal digits of the SHA-
 written as JSON, which include a version number bumped whenever the extracted feature set changes
 (now 8, since the scaling exponents were added; 7 brought the modulation spectrum). The parameters are also saved beside the files, as
 `config.json`. Changing any parameter therefore starts a separate cache instead of mixing
-incompatible features, and the old cache stays usable if the parameters are set back.
+incompatible features, and the old cache stays usable if the parameters are set back. Old caches are
+kept until deleted with *Music → Remove old analyses…* (`old_analyses.py`), which removes the
+`features/` and `embeddings/` folders of the chosen parameters and then their rows in the catalog, so
+that an interrupted deletion is still listed. It never offers the cache in use, and only considers
+folders named like such a hash.
 
 **When the libraries have changed.** The key covers our parameters, not the libraries that compute
 the features: another version of librosa can place the beats elsewhere or measure the sound a little

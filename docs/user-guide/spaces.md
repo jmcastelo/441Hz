@@ -66,6 +66,13 @@ comparable: beats may fall elsewhere and measures differ a little. The button sa
 used and offers to **analyse again** those songs and refit their spaces. It takes as long as their
 first analysis, can be cancelled and continued, and is never done unasked.
 
+When a new version of 441Hz changes the analysis, every song is analysed anew and the old features
+and spaces stay on the disk, unused. **Music → Remove old analyses…** lists them, with their songs,
+spaces, date and size: tick the ones to delete (none is at first) and confirm. The analysis in use is
+not in the list, and your music files are never touched. "Not in the catalog" marks an analysis that no
+song of the present catalog is recorded with. Deleting cannot be undone; only an older version of
+441Hz could have used them, and it would analyse the songs again.
+
 Fitting a space also labels every song's parts in it and measures its form (about 0.06 s of one
 processor core a song, so about 9 s a space for 160 songs). Spaces fitted before this get their song forms once, in the background, when the
 program starts (a *Song forms* job; Update library does it too); until then the Song panel and

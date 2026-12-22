@@ -27,6 +27,7 @@ The library code has no Qt and is tested on its own:
 config.py          FeatureConfig (extraction parameters, cache key), data directory
 library.py         catalog (SQLite): music folders, files, tags, analysis status, selections
 versions.py        the libraries that analyse the songs, recorded with each analysis
+old_analyses.py    caches left by other versions of the analysis: listed, and deleted on request
 audio.py           decoding with ffmpeg (libsndfile as fallback)
 features/          per-beat extraction (extract.py), the parallel batch (batch.py), the per-song
                    feature cache (store.py), per-frame analysis of one song (frames.py)

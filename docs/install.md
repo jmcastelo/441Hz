@@ -99,6 +99,9 @@ The folder holds:
 | `features/<config>/` | one file of features per song (about 0.15 MB for a 4-minute song), in sub-folders of a thousand; `profiles.npz`, the song summaries of the Map |
 | `embeddings/<config>/s<id>/` | the fitted spaces of each selection: coordinates of every segment, states, model (about 0.05 MB per song and space) |
 
+There is one `<config>` for each version of the analysis that has been used; *Music → Remove old
+analyses…* deletes the ones no longer in use.
+
 Your music files are only read, never modified. Deleting the data folder resets 441Hz
 completely; everything is recomputed on the next *Update library*. Window layout and other
 preferences are kept separately by Qt (on Linux in `~/.config/441hz/441Hz.conf`).

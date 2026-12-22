@@ -368,3 +368,95 @@ def test_models_are_plain_arrays(project, tmp_path):
     finally:
         (tmp_path / "kept").rename(f)
     assert "all" not in project.stale_spaces()
+
+
+def _old_analyses(tmp_path):
+    """A project with the current analysis (empty) and two old ones: one in the catalog, one not."""
+    import json
+
+    from hz441.config import FeatureConfig
+
+    music = tmp_path / "music"
+    music.mkdir()
+    sf.write(music / "song.wav", tone_song([220], seconds_each=2.0), SR)
+    p = Project(tmp_path / "data")
+    p.add_source(music)
+    p.scan()
+    tid = p.library.tracks()[0].id
+    keys = []
+    for cfg, songs in ((FeatureConfig(version=1), 1), (FeatureConfig(version=2, n_mels=40), 3)):
+        keys.append(cfg.key)
+        folder = p.data_dir / "features" / cfg.key
+        (folder / "0000").mkdir(parents=True)
+        (folder / "config.json").write_text(json.dumps(cfg.to_dict()))
+        (folder / "profiles.npz").write_bytes(b"x" * 100)
+        for i in range(songs):
+            (folder / "0000" / f"{i}.npz").write_bytes(b"x" * 1000)
+        spaces = p.data_dir / "embeddings" / cfg.key / "s1"
+        spaces.mkdir(parents=True)
+        for name in ("all.npz", "all.model.pkl", "all.json"):
+            (spaces / name).write_bytes(b"x" * 2000)
+    p.library.record_features(tid, keys[0], status="ok")
+    p.library.record_features(tid, p.cfg.key, status="ok")
+    return p, tid, keys
+
+
+def test_old_analyses(tmp_path):
+    from hz441.old_analyses import size_text
+
+    p, tid, (one, two) = _old_analyses(tmp_path)
+    for name in ("notes", "0123456789ab"):               # not named like a key: not ours to list or delete
+        (p.data_dir / "features" / name).mkdir()
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "1.npz").write_bytes(b"x")
+    (p.data_dir / "features" / "aaaaaaaaaa").symlink_to(outside)
+    found = {a.key: a for a in p.old_analyses()}
+    assert set(found) == {one, two}
+    assert (found[one].songs, found[one].catalogued, found[one].spaces) == (1, 1, ["s1/all"])
+    assert (found[two].songs, found[two].catalogued) == (3, 0) and found[two].size > 3 * 1000 + 100 + 3 * 2000
+    assert found[one].describe(p.cfg) == "version 1" and found[two].describe(p.cfg) == "version 2, n_mels 40"
+    # Neither the one in use nor anything else can be deleted.
+    for key in (p.cfg.key, "notes", "0123456789ab", "", "..", "../features"):
+        with pytest.raises(ValueError):
+            p.delete_old_analysis(key)
+    p.delete_old_analysis(one)
+    assert [a.key for a in p.old_analyses()] == [two] and p.library.analysis_keys() == [p.cfg.key]
+    assert not (p.data_dir / "features" / one).exists() and not (p.data_dir / "embeddings" / one).exists()
+    assert p.store.root.exists() and p.analysed_ids() == [tid] and (outside / "1.npz").exists()
+    # Only its record in the catalog left: still listed, and goes too.
+    p.library.record_features(tid, one, status="ok")
+    assert {a.key for a in p.old_analyses()} == {one, two}
+    p.delete_old_analysis(one)
+    p.delete_old_analysis(two)
+    assert p.old_analyses() == [] and (p.data_dir / "features" / "notes").exists()
+    assert [size_text(n) for n in (0, 999, 93_400_000, 2_410_000_000)] == ["0 bytes", "999 bytes", "93 MB", "2.4 GB"]
+    p.close()
+
+
+def test_old_analyses_dialog(tmp_path, monkeypatch):
+    from PySide6.QtCore import Qt
+    from PySide6.QtWidgets import QApplication, QMessageBox
+
+    from hz441.gui.dialogs import OldAnalysesDialog
+
+    QApplication.instance() or QApplication([])
+    p, _, (one, two) = _old_analyses(tmp_path)
+    d = OldAnalysesDialog(p.old_analyses(), p.cfg)
+    assert d.ticked() == [] and not d.delete_button.isEnabled()
+    row = next(i for i, a in enumerate(d.found) if a.key == two)
+    assert d.table.item(row, 0).text() == "Version 2, n_mels 40" and "not in the catalog" in d.table.item(row, 1).text()
+    d.table.item(row, 0).setCheckState(Qt.CheckState.Checked)
+    assert d.delete_button.isEnabled() and [a.key for a in d.ticked()] == [two]
+    asked = []
+
+    def answer(button):
+        return lambda *args: asked.append(args) or button
+
+    monkeypatch.setattr(QMessageBox, "question", answer(QMessageBox.StandardButton.No))
+    d.delete_button.click()
+    assert d.chosen == [] and "cannot be undone" in asked[0][2] and asked[0][-1] == QMessageBox.StandardButton.No
+    monkeypatch.setattr(QMessageBox, "question", answer(QMessageBox.StandardButton.Yes))
+    d.delete_button.click()
+    assert [a.key for a in d.chosen] == [two] and len(p.old_analyses()) == 2      # the caller deletes
+    p.close()
