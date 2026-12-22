@@ -978,7 +978,7 @@ def test_rhythm_wheels(project):
                            on_pulse=lambda _s: np.ones(n, bool))
     sc = W.rhythm_scales(stub)
     w = W.rhythm_wheel(stub, 7, sc)
-    assert w.auto_group and w.group == 3 and w.phase == 2 and w.turn == 0
+    assert w.auto_group and w.pattern.found and w.group == 3 and w.phase == 2 and w.turn == 0
     assert w.strength[70, 0] > w.strength[10, 0]        # louder drums, stronger
     assert np.isclose(w.tempo, 120.0) and w.steadiness > 0.9 and w.level > 0
     peaks = set(np.flatnonzero(w.signature > W.PEAK_OVER * w.signature.mean()).tolist())
@@ -988,6 +988,8 @@ def test_rhythm_wheels(project):
     assert (np.diff(w.ring) >= 0).all()
     turned = W.rhythm_wheel(stub, 7, sc, turn=1)
     assert turned.phase == 0 and turned.turn == 1
+    five = W.rhythm_wheel(stub, 7, sc, group=5)
+    assert five.group == 5 and len(five.signature) == 40 and five.place.max() == 4 and five.pattern.group == 3
     four = W.rhythm_wheel(stub, 7, sc, group=4)
     assert four.group == 4 and not four.auto_group and len(four.signature) == 32
     b = 40
@@ -1014,6 +1016,47 @@ def test_rhythm_wheels(project):
     assert real.group in W.GROUPS and real.strength.shape == (len(real.times), W.STEPS)
     assert ((real.strength >= 0) & (real.strength <= 1)).all()
     assert W.rhythm_scales(SimpleNamespace(percussive=None)) is None
+
+
+def test_beat_patterns():
+    """The beats a rhythm takes to come round: cycles of 3, 4, 5 and 7 beats among random differences; twice 7
+    where the beats alternate at double speed; 4, not found, for a rhythm without a cycle, one beat alike, a
+    song too short or one whose beats do not count; the likeness highest at the cycle."""
+    from hz441.analysis.pattern import LAGS, USUAL, beat_pattern, likeness
+
+    rng = np.random.default_rng(4)
+    n = 400
+
+    def song(cycle, noise=1.0):
+        bars = rng.normal(size=(cycle, 8))
+        return np.abs(1 + 0.5 * (bars[np.arange(n) % cycle] + noise * rng.normal(size=(n, 8))))
+
+    every = np.ones(n, bool)
+    for cycle in (3, 4, 5, 7):
+        g = song(cycle)
+        got = beat_pattern(g, every)
+        assert got.group == cycle and got.found and got.likeness.shape == (LAGS,)
+        assert (int(np.argmax(got.likeness)) + 1) % cycle == 0
+    # A cycle of 7 whose beats are tracked twice as fast: strong and weak beats alternate, and only 14 beats on
+    # does everything come round.
+    pattern = np.tile(np.array([[2.0] + [0.2] * 7, [0.2] * 4 + [1.0] + [0.2] * 3]), (7, 1))
+    pattern[[2, 6, 8], 2] += 1.2
+    g = np.abs(pattern[np.arange(n) % 14] + 0.2 * rng.normal(size=(n, 8)))
+    assert beat_pattern(g, every).group == 14
+    # Nothing to find.
+    random = beat_pattern(rng.random((n, 8)), every)
+    assert random.group == USUAL == 4
+    same = beat_pattern(np.ones((n, 8)), every)
+    assert same.group == 4 and not same.found
+    short = beat_pattern(song(3)[:30], every[:30])
+    assert short.group == 4 and not short.found and np.isnan(short.likeness).all()
+    assert not beat_pattern(song(3), np.zeros(n, bool)).found
+    # Beats that do not count are left out: noise in half the song changes nothing where the rest is clear.
+    g = song(5, noise=0.3)
+    g[200:] = 50 * rng.random((200, 8))
+    assert beat_pattern(g, np.arange(n) < 200).group == 5
+    whole, parts = likeness(song(3), every)
+    assert whole.shape == (LAGS + 3,) and np.isnan(whole[0]) and parts.shape == (8, LAGS + 3)
 
 
 def test_state_colors(project):

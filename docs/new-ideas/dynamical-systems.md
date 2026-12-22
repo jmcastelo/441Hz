@@ -781,6 +781,34 @@ would mean anything (12.2.2); but two choices of section might:
 Both are untested: something for a spike once M28 is built, with the walks as a check (a song
 walk replays its transitions exactly, so its crossings should cluster; a free walk's should not).
 
+### 12.5.4 Return maps of rhythm
+
+The beat-length map (12.5.1) had little to show because beats are nearly equal by definition; a rhythm
+is in what happens between them. The next spike therefore mapped the gaps between **all the hits**, in beats:
+every clear attack in the audio (the peaks of the rise that places the beats, [M36](../gui-plan/m36.md)), each gap
+$`d_i`$ against the next. Straight eighths fall at (½, ½), swung ones at (⅔, ⅓) and (⅓, ⅔), a dotted figure at (¾, ¼) and
+(¼, ¾), a clave on a closed path. Phase space plots of this kind are used in the study of
+rhythm (Ravignani & Norton 2017).
+
+- **The hits land where they should.** On synthetic drums over a chord every pattern was found in its
+  places, to 2.5 ms. On songs, the straight ones read as straight and steady shuffles as shuffles.
+- **As a picture: no.** It is clear for steady songs and a fog for busy ones, and holds no more than the wheel.
+  Matching the halves of 535 songs, a half's own other half comes first in 27 % by the map and in 31 % by the mean
+  groove the wheel already draws. The places of the hits within the beat alone give 30 %: *which gap follows
+  which*, the part only a return map has, adds nothing.
+- **Swing: yes, one day.** Where the off-beat falls between two beats, as a share: 0.50 in *Ride a White
+  Horse*, 0.65 in *With a Little Help from My Friends*, 0.67 in *When I'm Sixty-Four*, 0.69 in *Ooh La La*. In the 251
+  songs with such an off-beat in at least a fifth of their beats, the halves agree on straight or swung (above 0.57)
+  in 95 %. It needs the audio (0.6 s a song), so it would come with the next new analysis.
+- **Every $`k`$-th gap: the cycle, but counted in beats.** At the lag of a pattern's length every point falls on
+  the diagonal. Counted in hits this works on synthetic drums (a clave closes at 5, a gallop at 3) and fails on songs,
+  where one missed hit shifts all that follow. Counted in beats, with each beat's rhythm as the state, it finds
+  *Mars* at 5, Roopak taal at 14 and Jhaptal at 10. This is **built**: the [rhythm wheel's
+  group](../how-it-works/portraits.md#rhythm-wheels) ([M38](../gui-plan/m38.md)).
+
+The last is also half of the stroboscopic section of 12.5.3: the period of the metre is known now, its phase,
+where the bar starts, still is not.
+
 ---
 
 ← [11. Key plans and returns in song walks](key-plans.md) · [Contents](index.md) · [13. Instruments and voice](instruments.md) →

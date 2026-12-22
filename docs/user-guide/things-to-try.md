@@ -24,6 +24,9 @@
 - Switch Portraits to **Herbarium**, **Pictures: Grooves**, and order by **Points a beat**: the
   songs without drums come first and the shuffles last. Focus a star with many points and open the
   **Rhythm wheel**: do the spokes fall where you tap your foot? If not, **Turn** it.
+- Look for a song that is not in 4: a waltz, Holst's *Mars* (5), a *gat* in Roopak taal (7, folded on 14). In
+  the **Rhythm wheel**, compare **Group** on *Auto* and on *4 beats*: the spokes smear where the group is
+  wrong. Then try *8 beats* on a song in 4 whose legend has its tallest bar at 8.
 - Focus a song with a clear chorus and switch Portraits to **Tapestry**, **Layout: Sequential**.
   Step **Row** one beat at a time (or pick a length under **Try**) until the colours stand in
   vertical stripes: that row is as long as what repeats. Then tick **Loudness** and **Key** in

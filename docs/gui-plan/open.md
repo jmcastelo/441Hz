@@ -59,7 +59,7 @@ analysis on disk until *Music → Remove old analyses…*.
 | | Idea | What it gives | State |
 |---|---|---|---|
 | 1 | [Long lead-ins and endings cut into beats](#1-long-lead-ins-and-endings) | An ending no longer counts as one beat | **Built** ([M35](m35.md), version 9) |
-| 2 | [Finer beat times](#2-finer-beat-times) | Beats at their hits; expressive timing | **Built** ([M36](m36.md), version 10); *Jitter* ([M37](m37.md)); swing open |
+| 2 | [Finer beat times](#2-finer-beat-times) | Beats at their hits; expressive timing | **Built** ([M36](m36.md), version 10); *Jitter* ([M37](m37.md)); swing spiked, for the next analysis |
 | 3 | [Melody pitch](#3-melody-pitch) | The tune as a line, and a measure of it | Spike; a first look is discouraging |
 | 4 | [Voice and instruments](#4-voice-and-instruments) | Voice or instrumental; instrument names | Spike designed; a pretrained model |
 | 5 | [Bar starts](#5-bar-starts) | True bars in the rhythm wheels and tapestries | Spike; probably a trained model |
@@ -78,7 +78,9 @@ song came with it.
 analysis already computed. A measure of timing followed, *Jitter* ([M37](m37.md)); return maps of beat lengths
 were tried again and turned down
 ([New ideas §12.5.1](../new-ideas/dynamical-systems.md#1251-the-tools-turned-down-again)). Still open:
-swing, which needs the times of the off-beats too. They would be found the same way, in a new analysis.
+**swing**, where the off-beat falls between two beats. A spike read it well in the 251 songs with enough clear off-beats
+([New ideas §12.5.4](../new-ideas/dynamical-systems.md#1254-return-maps-of-rhythm)). It needs the times of the off-beats, from
+the audio, so it would come as a song statistic with the next new analysis.
 
 ### 3. Melody pitch
 
@@ -103,7 +105,8 @@ version for the rest.
 
 ### 5. Bar starts
 
-Beats are tracked, bars are not: the rhythm wheels turn by the strongest beat, a weak guess, and song
+Beats are tracked, and how many the rhythm takes to come round is known ([M38](m38.md)), but not where a bar
+starts: the rhythm wheels turn by the strongest beat, a weak guess, and song
 walks count their parts in beats. Reading the bar's first beat from harmonic change failed ([M21](m21.md): the
 two halves of a song agree in 43 % of the songs, chance 25 %). A trained downbeat tracker probably
 could, for a dependency and a model file. The *spike*: the same agreement between halves, and by ear

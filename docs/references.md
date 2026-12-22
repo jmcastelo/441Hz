@@ -202,6 +202,13 @@ How it works: [Segments](how-it-works/analysis.md#segments), [Inside one song](h
   The self-similarity matrix of the Song panel.
 - **Foote, J. (2000).** Automatic audio segmentation using a measure of audio novelty. *Proc. IEEE
   ICME*. The checkerboard kernel and novelty curve. Its peaks are the section boundaries.
+- **Foote, J., & Uchihashi, S. (2001).** The beat spectrum: a new approach to rhythm analysis. *Proc. IEEE
+  ICME*. The likeness of a song to itself against the lag, whose peaks are its rhythm's periods; the
+  rhythm wheel's [group](how-it-works/portraits.md#rhythm-wheels) is read from one counted in beats.
+- **Ravignani, A., & Norton, P. (2017).** Measuring rhythmic complexity: a primer to quantify and compare
+  temporal structure in speech, movement, and animal vocalizations. *Journal of Language Evolution*, 2(1).
+  Among other tools, the phase space plot: each interval between events against the next, as in the
+  [rhythm map](new-ideas/dynamical-systems.md#1254-return-maps-of-rhythm) tried here.
 - **Paulus, J., Müller, M., & Klapuri, A. (2010).** Audio-based music structure analysis.
   *Proc. ISMIR*. A survey of finding sections, repetitions and homogeneous parts.
 - **Nieto, O., Mysore, G. J., Wang, C., Smith, J. B. L., Schlüter, J., Grill, T., & McFee, B.

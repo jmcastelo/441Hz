@@ -48,8 +48,8 @@ playhead, so clicking around in a paused song shows each moment.
   part (the drums' own colour). A bright sound rises to the right and a dark one falls; humps are
   resonances, such as a voice's formants. Where Spectrum shows every band's level, Timbre shows
   the smooth shape that makes a sound recognisable at any loudness.
-- **Groove**: the song's rhythm wheel (as in [Portraits](portraits.md)) for one group of 4 beats
-  (or 3): 8 places a beat, clockwise, with each beat's hit centred on its number, each as long as the
+- **Groove**: the song's rhythm wheel (as in [Portraits](portraits.md)) for one group of beats
+  (as many as its rhythm takes to come round, 4 in most songs): 8 places a beat, clockwise, with each beat's hit centred on its number, each as long as the
   drums hit there. The hand
   turns with the music; behind it the places show this group's hits, ahead of it the group
   before's, and a faint outline shows the song's average groove, so you see the pattern and

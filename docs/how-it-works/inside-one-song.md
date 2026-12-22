@@ -836,7 +836,7 @@ scale of ±40 dB (`TIMBRE_DB`), where the library's 1st and 99th percentiles lie
 resonances and formants.
 
 The **groove** meter is the song's [rhythm wheel](portraits.md#rhythm-wheels) for one group of
-beats, per beat as stored with the space: $`8L`$ places round the circle, each as long as the
+beats (its [group](portraits.md#rhythm-wheels), chosen from the rhythm), per beat as stored with the space: $`8L`$ places round the circle, each as long as the
 strength $`s_{b,k}`$ of the hits there. Each place shows the beat that last filled it
 (`groove_targets`): with the playhead in beat $`b_0`$ at place $`q_0`$ of its group and step $`k_0`$
 of the beat, place $`(q, k)`$ shows beat

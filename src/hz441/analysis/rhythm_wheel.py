@@ -2,7 +2,7 @@
 
 Each beat stores its **groove**, the percussive onsets at `STEPS` places across the beat over their
 mean, and its percussive loudness (`Embedding.percussive`, the same in every space). A rhythm wheel
-folds the song on a group of `L` beats (4, or 3), as a metre is felt: angle is the place in the group,
+folds the song on a group of `L` beats (4 in most songs), as a metre is felt: angle is the place in the group,
 `8 L` steps clockwise, the first centred on twelve o'clock (so a beat's hit is centred on its tick), and each group is a ring, from the centre (the song's start)
 to the rim (its end). Step k of beat b is as bright as the drums hit there,
 
@@ -12,7 +12,8 @@ with g the groove, whose first place is the beat's hit, q95 its 95th percentile 
 loudness scaled by its 5th and 95th percentiles, both over the space's audible beats, so the wheels of
 a space compare.
 
-The group is 3 when the grooves are most alike three beats apart, else 4; where a group starts is
+The group is the number of beats the rhythm takes to come round (`analysis.pattern`: 3, 4, 5 or 7, or 10
+or 14 where the beats go twice as fast as the metre; 4 unless another stands out). Where a group starts is
 not measured (no downbeats), so the wheel is turned to put the beat with the strongest hits at
 twelve o'clock (ranked on the unclipped hits), a weak guess that `turn` moves by whole beats. The **groove signature** is the
 mean strength at each of the `8 L` steps over the song's full groups, with its quartiles. The group, the
@@ -28,12 +29,13 @@ import numpy as np
 
 from ..embedding.measures import PERCUSSIVE_COLUMNS
 from ..features.extract import GROOVE_STEPS
+from .pattern import Pattern, beat_pattern
 
 STEPS = GROOVE_STEPS            # places across a beat
 GROOVE = slice(0, STEPS)        # the groove's columns in `Embedding.percussive`
 LOUDNESS = 8 + 12               # the percussive loudness (dB) after the groove and the drums' timbre
 LOW_Q, HIGH_Q = 5.0, 95.0
-GROUPS = (3, 4)                 # the groups a wheel folds on
+GROUPS = (3, 4, 5, 6, 7, 8, 10, 12, 14, 16)     # the groups a wheel can fold on
 RING_IN, RING_OUT = 0.14, 0.94  # the rings' radii, as shares of the wheel's radius
 PEAK_OVER = 1.15                # a signature's point: a peak above this many times its mean
 MIN_GROUPS = 2                  # full groups needed for a signature and the measures
@@ -85,6 +87,7 @@ class Wheel:
     signature: np.ndarray       # (8 L,) the mean strength at each step of the group
     low: np.ndarray             # (8 L,) its 25th percentile
     high: np.ndarray            # (8 L,) its 75th percentile
+    pattern: Pattern            # the group the rhythm comes round in, and the likeness it is read from
 
     def angles(self, b: int, k: int) -> tuple[float, float]:
         """The edges of step k of beat b, radians clockwise from twelve o'clock: a beat's first step is
@@ -130,18 +133,6 @@ def _strength(perc: np.ndarray, audible: np.ndarray, sc: RhythmScales) -> tuple[
     return s, g, loud
 
 
-def best_group(groove: np.ndarray, audible: np.ndarray) -> int:
-    """3 when the centred grooves are most alike three beats apart, else 4."""
-    gz = groove - groove.mean(axis=1, keepdims=True)
-    sim = {}
-    for lag in (2, 3, 4):
-        if len(gz) <= lag:
-            return 4
-        both = audible[:-lag] & audible[lag:]
-        sim[lag] = float(np.mean(np.sum(gz[:-lag] * gz[lag:], axis=1) * both))
-    return 3 if sim[3] > max(sim[2], sim[4]) else 4
-
-
 def strongest_phase(hits: np.ndarray, group: int) -> int:
     """The phase whose beats have the strongest hits at their start (`hits`: per beat, unclipped, so
     that hits beyond the scale still rank)."""
@@ -151,7 +142,7 @@ def strongest_phase(hits: np.ndarray, group: int) -> int:
 
 
 def rhythm_wheel(emb, track_id: int, sc: RhythmScales, group: int | None = None, turn: int = 0) -> Wheel:
-    """The song's wheel: `group` beats a ring (None: chosen from the grooves), turned `turn` beats from
+    """The song's wheel: `group` beats a ring (None: the one its rhythm comes round in), turned `turn` beats from
     the strongest beat."""
     sl = emb.rows(track_id)
     perc = np.asarray(emb.percussive[sl])
@@ -163,7 +154,8 @@ def rhythm_wheel(emb, track_id: int, sc: RhythmScales, group: int | None = None,
     auto = group not in GROUPS
     pulse = emb.on_pulse(sl)
     counted = audible & pulse
-    L = best_group(groove, counted) if auto else int(group)
+    pattern = beat_pattern(groove, counted)
+    L = pattern.group if auto else int(group)
     p = (strongest_phase(groove[:, 0] * loud * counted, L) + int(turn)) % L if n else 0
     b = np.arange(n)
     shifted = b - p + (L if p else 0)           # the beats before the phase make a first, partial ring
@@ -196,4 +188,4 @@ def rhythm_wheel(emb, track_id: int, sc: RhythmScales, group: int | None = None,
                  loudness=perc[:, LOUDNESS].astype(np.float64), audible=audible, parts=parts, group=L,
                  auto_group=auto, phase=p, turn=int(turn) % L, ring=ring, place=place, rings=rings,
                  tempo=tempo, steadiness=steadiness, level=level, points=points,
-                 signature=sig, low=low, high=high)
+                 signature=sig, low=low, high=high, pattern=pattern)

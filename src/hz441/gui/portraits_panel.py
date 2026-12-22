@@ -6,8 +6,8 @@ ones, an artist or an album) as a grid, in an order (artist and album, year, a m
 a glance. Every portrait of a space is drawn on the same scale (the space's 5th and 95th
 percentiles), so a quiet song looks quiet next to a loud one.
 
-A rhythm wheel (`analysis.rhythm_wheel`) folds the focused song on groups of 3 or 4 beats, one ring a
-group, each step as bright as the drums hit there; the herbarium can show groove signatures (each
+A rhythm wheel (`analysis.rhythm_wheel`) folds the focused song on groups of beats (as many as its
+rhythm takes to come round, or as chosen), one ring a group, each step as bright as the drums hit there; the herbarium can show groove signatures (each
 song's wheel averaged into one curve) instead of portraits, and be ordered by rhythm.
 
 A tapestry (`analysis.tapestry`) weaves the focused song's beats in rows, by parts or in sequence,
@@ -60,7 +60,7 @@ BARS = {0: "Auto", 1: "1 group", 2: "2 groups", 4: "4 groups"}
 SCALES = {"song": "Song", "space": "Space"}
 PATHS = {"chords": "Chords (8 beats)", "sections": "Sections (32 beats)"}
 PICTURES = {"portraits": "Portraits", "grooves": "Grooves", "tapestries": "Tapestries", "keypaths": "Key paths"}
-GROUPS = {0: "Auto", 3: "3 beats", 4: "4 beats"}
+GROUPS = {0: "Auto", **{n: f"{n} beats" for n in RW.GROUPS}}
 RIBBONS = {"hairy": "Hairy", "smooth": "Smooth"}
 LIBRARY_ORDERS = {"artist": "Artist and album", "year": "Year", "title": "Title", "duration": "Duration"}
 PORTRAIT_ORDERS = {"loudness": "Loudness", "brightness": "Brightness", "register": "Register",
@@ -119,11 +119,13 @@ class PortraitsPanel(QWidget):
         self.group_box = QComboBox()
         for key, label in GROUPS.items():
             self.group_box.addItem(label, key)
-        self.group_box.setToolTip("The beats in a group (a ring of the wheel). Auto: 3 when the grooves are most "
-                                  "alike three beats apart, else 4")
+        self.group_box.setToolTip("The beats in a group (a ring of the wheel). Auto: the beats the rhythm takes to "
+                                  "come round (3, 4, 5 or 7, or 10 or 14 where the beats go twice as fast as "
+                                  "the metre), 4 unless another stands out. The wheel's legend shows how alike "
+                                  "the beats are at each distance: its peaks are the groups worth trying")
         remember(self.group_box, "portraits/group")
         self.turn_box = QSpinBox()
-        self.turn_box.setRange(0, 3)
+        self.turn_box.setRange(0, max(RW.GROUPS) - 1)     # then the shown song's group: `_fit_turn`
         self.turn_box.setWrapping(True)
         self.turn_box.setSuffix(" beats")
         self.turn_box.setToolTip("Turn the wheel by whole beats. At 0 the beat with the strongest hits is at "
@@ -471,11 +473,20 @@ class PortraitsPanel(QWidget):
         tid, emb = self._track, self.state.embedding
         w = self.wheel(tid)
         if w is not None:
+            self._fit_turn(w.group)
             self.wheel_view.set_wheel(w, self.rscales(), self.state.label(tid))
         else:
             msg = ("No space loaded" if emb is None else NO_PERCUSSION if self.rscales() is None
                    else "No song: click one in Songs")
             self.wheel_view.set_wheel(None, None, message=msg)
+
+    def _fit_turn(self, group: int) -> None:
+        """Turn goes once round the shown song's group; a turn past it is the same wheel as what is left."""
+        turn = self.turn_box.value() % group
+        self.turn_box.blockSignals(True)
+        self.turn_box.setRange(0, group - 1)
+        self.turn_box.setValue(turn)
+        self.turn_box.blockSignals(False)
 
     def _on_state_colors(self) -> None:
         """Tapestries are woven in the states' colours: woven again."""

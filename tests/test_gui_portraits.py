@@ -467,6 +467,14 @@ def test_rhythm_wheel(project, monkeypatch, tmp_path):
         phase = view.wheel.phase
         panel.turn_box.setValue(1)
         assert view.wheel.turn == 1 and view.wheel.phase == (phase + 1) % 3
+        assert panel.turn_box.maximum() == 2            # once round the group
+        panel.group_box.setCurrentIndex(panel.group_box.findData(7))
+        panel.turn_box.setValue(5)
+        assert view.wheel.group == 7 and view.wheel.turn == 5 and panel.turn_box.maximum() == 6
+        view.repaint()
+        panel.group_box.setCurrentIndex(panel.group_box.findData(3))
+        assert view.wheel.turn == panel.turn_box.value() == 2       # five beats on in threes
+        panel.turn_box.setValue(1)
         png, svg, parts = tmp_path / "w.png", tmp_path / "w.svg", tmp_path / "parts.png"
         view.save(str(png), size=500)
         panel.colour_box.setCurrentIndex(panel.colour_box.findData("parts"))

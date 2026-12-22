@@ -85,7 +85,7 @@ have no real repeats) is in [How it works: Parts and repeats](../how-it-works/po
 **View: Rhythm wheel** shows how the focused song moves. Each beat stores where the drums hit inside
 it; the wheel folds the song on a group of beats, as a bar is felt:
 
-- the **angle** is the place in a group of 4 beats (or 3), clockwise, with ticks on the rim at the
+- the **angle** is the place in a group of beats (4 in most songs), clockwise, with ticks on the rim at the
   beats, each in the middle of its beat's first cell, where the hit is;
 - each **ring** is one group, from the centre (the song's start) to the rim (its end);
 - each cell's **colour** is how hard the drums hit there.
@@ -94,10 +94,12 @@ A steady groove draws spokes; a fill, a break or a new section breaks the rings.
 drums is dim. The legend gives the tempo (beats a minute), the groove's **steadiness**, its **points
 a beat** (1: on the beats; 2: eighths; 3: a shuffle or triplets) and the drum level.
 
-- **Group**: *Auto* chooses 3 beats when the grooves are most alike three beats apart, else 4; or
-  set *3 beats* or *4 beats*.
+- **Group**: *Auto* folds the song on the beats its rhythm takes to come round: 3, 4, 5 or 7 (10 or 14 when the
+  tracked beats go twice as fast), and 4 when no other stands out. Or set it, from 3 to 16 beats. The
+  bars at the foot of the legend help: they show how alike the rhythm is 1 to 24 beats on, with the group's
+  multiples lit. A tall unlit bar is a group worth trying: at 8, a pattern two bars long.
 - **Turn**: bars are not measured, so the beat with the strongest hits is put at twelve o'clock. If
-  you hear the bar start elsewhere, turn the wheel by whole beats.
+  you hear the bar start elsewhere, turn the wheel by whole beats, up to once round the group.
 - **Colour**: *Strength* (dark violet to yellow) or *Parts* (each part's colour, as in the Form
   track, lighter where the drums hit harder), which shows the sections as bands of rings.
 - Hover a beat to read its time, its place in the group, its percussive loudness and its strengths.

@@ -56,6 +56,7 @@ view of whole songs.
   - [M35 – Beats that follow the tempo, to a song's very ends (done)](m35.md)
   - [M36 – Beats at their hits (done)](m36.md)
   - [M37 – Jitter: how tightly a song is played (done)](m37.md)
+  - [M38 – The beats a rhythm takes to come round (done)](m38.md)
 - [Remembered controls (done)](remembered-controls.md)
 - [Open, decided and scale notes](open.md)
   - [Open](open.md#open)

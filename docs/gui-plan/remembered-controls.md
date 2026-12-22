@@ -19,4 +19,4 @@ spin boxes, sliders, QSplitter, QTabWidget):
 
 ---
 
-← [M37 – Jitter: how tightly a song is played (done)](m37.md) · [Contents](index.md) · [Open, decided and scale notes](open.md) →
+← [M38 – The beats a rhythm takes to come round (done)](m38.md) · [Contents](index.md) · [Open, decided and scale notes](open.md) →

@@ -272,12 +272,45 @@ s_{b,k} = \mathrm{clip}\!\left(\frac{g_{b,k}}{q_{95}(g)},\ 0,\ 1\right)\,\nu(\el
 and 0 for a silent beat. A song without drums is dim and a loud, steady groove bright, on one scale
 for the whole space, as portraits are.
 
-**Group.** With $`\tilde g_b`$ the beat's groove minus its mean and $`S(\Delta)`$ the mean of
-$`\langle \tilde g_b, \tilde g_{b+\Delta} \rangle`$ over the song, the group is $`L = 3`$ when
-$`S(3) > \max(S(2), S(4))`$, else $`L = 4`$. Grooves recur every 4 beats (or 2) in 82 % of
-the 107 songs and every 3 in 18 %. A group of 3 goes with a less steady groove (median steadiness
-0.56 against 0.82) and fewer drums (level 0.14 against 0.20), so it is a guess:
-**Group** can set 3 or 4 beats instead.
+**Group.** The wheel shows a pattern only if it is folded on the number of beats the rhythm takes to come
+round. A return map finds that number: a series drawn against itself $`\Delta`$ steps later falls on the
+diagonal when $`\Delta`$ is its period. Here the series is the rhythm, beat by beat (`analysis/pattern.py`). With
+$`z_b = g_b - \langle g \rangle`$ the beat's groove less the song's mean groove (what all beats share says
+nothing about a cycle) and $`\hat z_b = z_b / (\lVert z_b \rVert + 0.3\, \mathrm{med} \lVert z \rVert)`$, which keeps a
+beat close to the mean small, the **likeness** of beats $`\Delta`$ apart is
+
+```math
+S(\Delta) = \mathrm{mean}_b\ \langle \hat z_b, \hat z_{b+\Delta} \rangle, \qquad \Delta = 1, \dots, 24 .
+```
+
+A cycle of $`L`$ beats lifts $`S`$ at $`L, 2L, 3L, \dots`$ above the lags between, so what counts is not
+how high $`S(L)`$ is but how far it stands above its neighbours, the **rise**
+
+```math
+\rho(L) = \mathrm{mean}_{k L \le 24} \left[ S(kL) - \tfrac12 \bigl( S(kL - 1) + S(kL + 1) \bigr) \right] .
+```
+
+The song is also cut into 8 stretches; the mean of their rises over its standard error, $`t(L)`$, says
+how sure it is. Of 3, 4, 5 and 7, the group is the one with the largest rise if $`t > 2`$, and for the rare 5
+and 7 also $`\rho > 0.06`$; otherwise it is 4. Fours are so common that anything else needs evidence.
+
+The tracked beats may go twice as fast as the metre. An odd cycle then comes round on a beat only every
+other time, and strong and weak beats alternate, which looks like a 4. So 10 and 14 are tried as well, against the lags two
+beats away, where an alternation cancels out ($`t > 3`$, $`\rho > 0.06`$).
+
+*On the library* (535 songs): 4 in 485, 3 in 42, 5 in 3 (Holst's *Mars*, Kala Ramnath's *gat* in Jhaptal, a taal of
+10 beats, and Meshuggah's *Acrid Placidity*), 7 in 4 and 14 in one (Ramnath's *gat* in Roopak, a taal of 7). In 143 songs
+no group stands out, and 4 is only the default: Art Tatum's free playing (28 songs of 36), Purcell, Orff and Holst, and half of
+Meshuggah's. On 58 songs whose metre
+is known (12 of them not in 4) it is right in all, where the rule before it, 3 if $`S(3) > \max(S(2), S(4))`$ else
+4, was right in 52. Some of those songs set the thresholds, so expect less on others. The attacks
+measured finely from the audio, a separate check, give a cycle that the whole song and both its halves
+share in 462 songs; the group agrees with it in 98 % of them.
+
+The wheel's legend draws $`S(\Delta)`$ as bars with the group's multiples lit, so its choice can be
+judged, and another tried with **Group**: 3 to 8, 10, 12, 14 or 16 beats. *Burning Down the House* has its
+highest bars at 8 and 16: a pattern two bars long, which a group of 8 shows whole. The tapestry folds on the same
+group.
 
 **Turn.** Where a bar starts is not measured. The wheel puts at twelve o'clock the phase whose beats
 have the strongest hits at their start,
@@ -320,7 +353,7 @@ The legend also gives the median tempo, $`60/\mathrm{median}(d_b)`$ beats a minu
 drawn per beat: the beats' durations vary little (a coefficient of variation of 0.05 at the median
 song), which *Unsteadiness* and *Drift* tell better in numbers.
 
-**Cost** (one core of the development PC): a song's wheel 2 ms (the library 1.2 s); drawing it at
+**Cost** (one core of the development PC): a song's wheel 3 ms, 1 of them for its group (the library 1.7 s); drawing it at
 800 pixels about 20 ms; 107 signatures at 110 pixels 0.05 s.
 
 ## Tapestries
@@ -364,7 +397,7 @@ stacks its blocks at 16 beats a row and leans them at 15 and 17; *Fight* shows v
 and 96 beats, its phrase and its period, and nothing at 16. Measured with the states, the row length
 from 8 to 64 beats whose cells best agree with the cell above is a multiple of the wheel's group in
 73 % of songs (27 % by chance) and of the song's repeat period
-([Recurrence plots](inside-one-song.md#recurrence-plots)) in 54 %, so these are the lengths offered
+([Recurrence plots](inside-one-song.md#recurrence-plots)) in 54 % (measured when the group was only 3 or 4), so these are the lengths offered
 to try: the group times 1, 2, 4 and 8, and the repeat period. The agreement is modest (28 % of the
 cells at the best length, 24 % one beat off, 15 % at the median length), because a state often holds
 for several beats: short rows of states show horizontal bands of held sounds rather than columns.

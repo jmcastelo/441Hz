@@ -634,7 +634,8 @@ class GrooveMeter(_Meter):
         self.caption = ""
         self.note = ""
         self.setMinimumHeight(190)
-        self.setToolTip("Groove: the rhythm inside the beats of one bar-like group (4 beats, or 3), 8 places a "
+        self.setToolTip("Groove: the rhythm inside the beats of one bar-like group (the beats the song's rhythm takes to come "
+                        "round, 4 in most), 8 places a "
                         "beat clockwise, each beat's hit centred on its number, each as long as the drums hit "
                         "there (the song's rhythm wheel, as in Portraits). The places behind the hand are this group's, those "
                         "ahead the group before's; the faint outline is the song's mean groove. Where a group "

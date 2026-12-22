@@ -5,7 +5,8 @@
 cell, at its place in the group (angle) and in its group's ring (radius), coloured by its strength,
 on the inferno colour map (*Strength*) or as the lightness of its part's colour (*Parts*); ticks on
 the rim mark the beats. `paint_signature` draws the mean strength round the group as a closed curve,
-with a translucent band between its quartiles, and spokes at the beats.
+with a translucent band between its quartiles, and spokes at the beats. The wheel's legend shows the
+likeness the group is read from (`paint_likeness`).
 """
 
 from __future__ import annotations
@@ -16,6 +17,7 @@ import numpy as np
 from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import QColor, QFont, QLinearGradient, QPainter, QPainterPath, QPen
 
+from ..analysis.pattern import LAGS
 from ..analysis.rhythm_wheel import RING_IN, RING_OUT, STEPS, RhythmScales, Wheel
 from .form_strip import form_rgba
 from .portrait_view import BACKGROUND, DIM, HAND, LEGEND_EDGE, LEGEND_FILL, TEXT, PortraitView, _point
@@ -26,6 +28,8 @@ TICK = QColor(255, 255, 255, 90)
 SIGNATURE = QColor(255, 190, 90)
 SIGNATURE_BAND = QColor(255, 170, 60, 70)
 SIG_IN, SIG_SPAN = 0.25, 0.70      # a signature's radius: SIG_IN + SIG_SPAN · strength (shares)
+LIKE_BAR, LIKE_GROUP = QColor(255, 255, 255, 70), QColor(255, 190, 90)     # its bars; those of the group
+LIKE_WIDTH, LIKE_HEIGHT = 11.0, 44.0                                       # a bar's place, the bars' height
 _INFERNO: list[QColor] = []
 
 
@@ -147,6 +151,31 @@ def wheel_summary(w: Wheel) -> str:
             f"drum level {w.level:.2f}")
 
 
+def _why(w: Wheel) -> str:
+    if not w.auto_group:
+        return "chosen"
+    return "its rhythm comes round in them" if w.pattern.found else "the usual: no other group stands out"
+
+
+def paint_likeness(p: QPainter, w: Wheel, x: float, y: float) -> None:
+    """How alike the grooves of beats 1 to `LAGS` apart are, as bars from (x, y), the group's multiples lit and
+    numbered."""
+    v = w.pattern.likeness
+    low, high = min(0.0, float(v.min())), max(0.0, float(v.max()))
+    unit = LIKE_HEIGHT / max(high - low, 1e-9)
+    base = y + high * unit
+    fm = p.fontMetrics()
+    for i, value in enumerate(v):
+        lit = (i + 1) % w.group == 0
+        left = x + i * LIKE_WIDTH
+        size = max(abs(float(value)) * unit, 0.5)
+        p.fillRect(QRectF(left + 1.5, base - size if value >= 0 else base, LIKE_WIDTH - 3, size),
+                   LIKE_GROUP if lit else LIKE_BAR)
+        if lit:
+            p.drawText(QRectF(left - 10, y + LIKE_HEIGHT + 1, LIKE_WIDTH + 20, fm.height()),
+                       Qt.AlignmentFlag.AlignCenter, str(i + 1))
+
+
 def paint_wheel_legend(p: QPainter, w: Wheel, sc: RhythmScales, x: float, y: float, colour: str) -> QRectF:
     """The channels in a frame whose top left is (x, y), over the wheel; a colour bar for *Strength*."""
     p.save()
@@ -154,10 +183,9 @@ def paint_wheel_legend(p: QPainter, w: Wheel, sc: RhythmScales, x: float, y: flo
     font.setPointSizeF(8.5)
     p.setFont(font)
     fm = p.fontMetrics()
-    how = "chosen from the grooves" if w.auto_group else "chosen"
     turn = "the beat with the strongest hits" if w.turn == 0 else f"turned {w.turn} from the strongest beat"
     rows = [
-        f"Angle: the place in a group of {w.group} beats ({how}), clockwise",
+        f"Angle: the place in a group of {w.group} beats ({_why(w)}), clockwise",
         f"At twelve o'clock: {turn}",
         "Rings: one a group, from the centre (start) to the rim (end)",
         f"Colour: how hard the drums hit (groove × percussive loudness {sc.loud_low:.0f} to {sc.loud_high:.0f} dB)"
@@ -165,10 +193,15 @@ def paint_wheel_legend(p: QPainter, w: Wheel, sc: RhythmScales, x: float, y: flo
         "Colour: the part (A B A …); lightness: how hard the drums hit",
         wheel_summary(w).capitalize(),
     ]
+    curve = bool(np.isfinite(w.pattern.likeness).all())
+    if curve:
+        rows.append(f"How alike the rhythm is 1 to {LAGS} beats on (lit: whole groups)")
     pad, bar = 8.0, 10.0
-    width = max(fm.horizontalAdvance(r) for r in rows) + 2 * pad
+    width = max(max(fm.horizontalAdvance(r) for r in rows), LIKE_WIDTH * LAGS if curve else 0) + 2 * pad
     top = bar + 6 if colour == "strength" else 0.0
     height = pad + top + len(rows) * (fm.height() + 1) + pad
+    if curve:
+        height += 4 + LIKE_HEIGHT + fm.height()
     frame = QRectF(x, y, width, height)
     p.setRenderHint(QPainter.RenderHint.Antialiasing)
     p.setPen(QPen(LEGEND_EDGE, 1.0))
@@ -186,6 +219,8 @@ def paint_wheel_legend(p: QPainter, w: Wheel, sc: RhythmScales, x: float, y: flo
     for row in rows:
         p.drawText(QPointF(x + pad, ty + fm.ascent()), row)
         ty += fm.height() + 1
+    if curve:
+        paint_likeness(p, w, x + pad, ty + 4)
     p.restore()
     return frame
 
