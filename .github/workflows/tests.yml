@@ -1,0 +1,59 @@
+# The tests on a clean machine, on the oldest and the newest Python supported: every night, and on
+# demand (Actions → Tests → Run workflow). Not on every push: there can be dozens a day.
+name: Tests
+
+on:
+  schedule:
+    - cron: "23 3 * * *"        # UTC
+  workflow_dispatch:
+    inputs:
+      latest:
+        description: "Newest versions of the libraries (instead of constraints.txt)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.12", "3.14"]
+    name: Python ${{ matrix.python }}
+    env:
+      QT_QPA_PLATFORM: offscreen      # no screen
+      # No graphics card: Mesa's software Vulkan draws the 3D views (its software OpenGL lacks a
+      # feature that pygfx asks for, FLOAT32_FILTERABLE).
+      WGPU_BACKEND_TYPE: Vulkan
+      HZ441_TEST_TIMEOUT: "300"       # seconds a test: numba compiles everything anew here
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+          cache-dependency-path: |
+            constraints.txt
+            pyproject.toml
+      - name: System libraries (ffmpeg, Mesa, what Qt loads)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg fonts-dejavu-core \
+            libegl1 libgl1 libgl1-mesa-dri libvulkan1 mesa-vulkan-drivers \
+            libdbus-1-3 libfontconfig1 libglib2.0-0 libpulse0 libxkbcommon0 libxkbcommon-x11-0 libxcb-cursor0
+      - name: Install 441Hz
+        run: pip install -e ".[dev]" ${{ inputs.latest && ' ' || '-c constraints.txt' }}
+      - name: Lint
+        run: ruff check src tests
+      - name: Tests
+        run: python -m pytest -q -rf

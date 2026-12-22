@@ -2,7 +2,7 @@
 
 ## Requirements
 
-- **Python 3.11 or newer.**
+- **Python 3.12 or newer** (as librosa, numpy, scipy and scikit-learn require).
 - **ffmpeg** on the `PATH`, to decode audio. Any format ffmpeg reads works: MP3, FLAC, WAV, Ogg,
   Opus, M4A/AAC, WMA, AIFF. Without ffmpeg, only the formats libsndfile reads (WAV, FLAC, Ogg,
   AIFF) can be analysed.
@@ -38,6 +38,14 @@ faiss-cpu, about 70 MB) and openTSNE (3D layouts). PySide6 and
 PySide6-QtAds are pinned to exact versions (see [Troubleshooting](#troubleshooting)), pygfx to
 0.18.x (its API still changes).
 
+This takes the newest versions of those libraries. To install exactly the ones 441Hz was last tested
+with, listed in `constraints.txt` (if a new release breaks something, or for the same results on two
+computers), add them as constraints:
+
+```bash
+.venv/bin/pip install -e . -c constraints.txt
+```
+
 For running the tests, install the development extra and run pytest:
 
 ```bash
@@ -58,6 +66,12 @@ reformat):
 ```bash
 .venv/bin/ruff check src tests
 ```
+
+GitHub runs both every night on a clean machine, with Python 3.12 and 3.14 and the versions in
+`constraints.txt` (`.github/workflows/tests.yml`); the badge at the top of the README shows the last
+result. *Actions → Tests → Run workflow* runs them at once, with the newest libraries if asked, which
+tells whether it is safe to upgrade. After upgrading, run the tests and write the new versions in
+`constraints.txt`.
 
 ## Run
 

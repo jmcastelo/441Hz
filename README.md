@@ -1,5 +1,10 @@
 # 441Hz
 
+[![Tests](https://github.com/jmcastelo/441Hz/actions/workflows/tests.yml/badge.svg)](https://github.com/jmcastelo/441Hz/actions/workflows/tests.yml)
+[![Python 3.12 or newer](https://img.shields.io/badge/python-3.12%2B-blue)](docs/install.md#requirements)
+[![Platform: Linux](https://img.shields.io/badge/platform-Linux-lightgrey)](docs/install.md#requirements)
+[![Licence: GPL v3 or later](https://img.shields.io/badge/licence-GPL--3.0--or--later-blue)](LICENSE)
+
 — *A slightly sharp music explorer.*
 
 Explore how the songs of your music library sound. 441Hz analyses every song, places
@@ -51,7 +56,7 @@ and pyqtgraph for 2D.
 
 ## Quick start
 
-Requires Python ≥ 3.11, ffmpeg, and a GPU with Vulkan, Metal, Direct3D 12 or OpenGL (wgpu falls
+Requires Python ≥ 3.12, ffmpeg, and a GPU with Vulkan, Metal, Direct3D 12 or OpenGL (wgpu falls
 back to OpenGL when no Vulkan driver is installed).
 
 ```bash
