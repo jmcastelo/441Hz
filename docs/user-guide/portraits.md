@@ -86,7 +86,7 @@ have no real repeats) is in [How it works: Parts and repeats](../how-it-works/po
 it; the wheel folds the song on a group of beats, as a bar is felt:
 
 - the **angle** is the place in a group of 4 beats (or 3), clockwise, with ticks on the rim at the
-  beats;
+  beats, each in the middle of its beat's first cell, where the hit is;
 - each **ring** is one group, from the centre (the song's start) to the rim (its end);
 - each cell's **colour** is how hard the drums hit there.
 

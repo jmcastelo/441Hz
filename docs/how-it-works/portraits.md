@@ -292,12 +292,12 @@ ranked unclipped so that hits beyond the scale still count. The strongest beat i
 others at the median (1.05–1.40 from the 10th to the 90th percentile; at least 1.2 in 35 % of songs),
 a weak guess, so **Turn** moves it by whole beats.
 
-**Geometry.** Step $`k`$ of beat $`b`$ is a cell from the angle $`2\pi\,(8q + k)/(8L)`$ to
-$`2\pi\,(8q + k + 1)/(8L)`$, clockwise from twelve o'clock, with $`q = (b - p) \bmod L`$ the beat's
+**Geometry.** Step $`k`$ of beat $`b`$ is a cell from the angle $`2\pi\,(8q + k - \tfrac12)/(8L)`$ to
+$`2\pi\,(8q + k + \tfrac12)/(8L)`$, clockwise from twelve o'clock, with $`q = (b - p) \bmod L`$ the beat's
 place in its group, in ring $`j = \lfloor (b - p)/L \rfloor`$ (plus one when $`p > 0`$: the beats
 before the phase make a first, partial ring). The rings share the radii from 0.14 to 0.94 of the
 wheel's radius equally, so the song runs from the centre to the rim, and a long song has thinner
-rings. Ticks on the rim mark the beats. *Strength* colours a cell on the inferno colour map (dark
+rings. Ticks on the rim mark the beats, each at the centre of its beat's first cell, where the hit is. *Strength* colours a cell on the inferno colour map (dark
 violet to yellow, ordered and even in lightness); *Parts* gives it the hue of its beat's letter in
 the Form track, with lightness $`0.08 + 0.6\,s_{b,k}`$, so the sections show as bands of rings. A
 steady groove draws spokes; a fill or a break tears the rings.

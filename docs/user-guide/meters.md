@@ -49,7 +49,8 @@ playhead, so clicking around in a paused song shows each moment.
   resonances, such as a voice's formants. Where Spectrum shows every band's level, Timbre shows
   the smooth shape that makes a sound recognisable at any loudness.
 - **Groove**: the song's rhythm wheel (as in [Portraits](portraits.md)) for one group of 4 beats
-  (or 3): 8 places a beat, clockwise from the top, each as long as the drums hit there. The hand
+  (or 3): 8 places a beat, clockwise, with each beat's hit centred on its number, each as long as the
+  drums hit there. The hand
   turns with the music; behind it the places show this group's hits, ahead of it the group
   before's, and a faint outline shows the song's average groove, so you see the pattern and
   whether this bar keeps to it. The group and the tempo are above. Where a group starts is a

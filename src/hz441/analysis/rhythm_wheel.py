@@ -3,7 +3,7 @@
 Each beat stores its **groove**, the percussive onsets at `STEPS` places across the beat over their
 mean, and its percussive loudness (`Embedding.percussive`, the same in every space). A rhythm wheel
 folds the song on a group of `L` beats (4, or 3), as a metre is felt: angle is the place in the group,
-`8 L` steps clockwise from twelve o'clock, and each group is a ring, from the centre (the song's start)
+`8 L` steps clockwise, the first centred on twelve o'clock (so a beat's hit is centred on its tick), and each group is a ring, from the centre (the song's start)
 to the rim (its end). Step k of beat b is as bright as the drums hit there,
 
     s_{b,k} = clip(g_{b,k} / q95(g), 0, 1) · ν(ℓ_b),
@@ -89,9 +89,10 @@ class Wheel:
     high: np.ndarray            # (8 L,) its 75th percentile
 
     def angles(self, b: int, k: int) -> tuple[float, float]:
-        """Step k of beat b, radians clockwise from twelve o'clock."""
+        """The edges of step k of beat b, radians clockwise from twelve o'clock: a beat's first step is
+        centred on the beat's tick."""
         n = STEPS * self.group
-        a = STEPS * int(self.place[b]) + k
+        a = STEPS * int(self.place[b]) + k - 0.5
         return 2 * np.pi * a / n, 2 * np.pi * (a + 1) / n
 
     def radii(self, j: int) -> tuple[float, float]:
@@ -104,7 +105,8 @@ class Wheel:
         if not RING_IN <= radius < RING_OUT or not len(self.times):
             return None
         j = int((radius - RING_IN) / (RING_OUT - RING_IN) * self.rings)
-        q = int((angle % (2 * np.pi)) / (2 * np.pi) * self.group) % self.group
+        half = np.pi / (STEPS * self.group)                 # the first step begins half a step early
+        q = int(((angle + half) % (2 * np.pi)) / (2 * np.pi) * self.group) % self.group
         hits = np.flatnonzero((self.ring == j) & (self.place == q))
         return int(hits[0]) if len(hits) else None
 
@@ -113,7 +115,8 @@ class Wheel:
         return int(np.clip(np.searchsorted(self.times, seconds, side="right") - 1, 0, len(self.times) - 1))
 
     def hand(self, seconds: float) -> float:
-        """The angle of a moment: its beat's place in the group, and how far into the beat it is."""
+        """The angle of a moment: its beat's place in the group, and how far into the beat it is (on the
+        beat's tick as it starts)."""
         b = self.beat_of(seconds)
         frac = np.clip((seconds - self.times[b]) / max(float(self.durations[b]), 1e-6), 0.0, 1.0)
         return 2 * np.pi * (int(self.place[b]) + float(frac)) / self.group

@@ -106,6 +106,10 @@ def test_meter_scales_timbre_chords_and_groove(project):
     assert np.allclose(values[q0 * STEPS + k0 + 1:(q0 + 1) * STEPS], wheel.strength[b0 - L, k0 + 1:])   # to come
     if q0 > 0:
         assert np.allclose(values[(q0 - 1) * STEPS:q0 * STEPS], wheel.strength[b0 - 1])
+    # Just before the next beat its hit shows already, under the hand (each step is centred on its place).
+    late, _hand = groove_targets(wheel, float(wheel.times[b0] + 0.97 * wheel.durations[b0]))
+    assert late[(q0 + 1) % L * STEPS] == pytest.approx(wheel.strength[b0 + 1, 0])
+    assert np.allclose(late[q0 * STEPS + 1:(q0 + 1) * STEPS], wheel.strength[b0, 1:])
 
 
 def test_meter_ballistics_and_chroma_wheel():

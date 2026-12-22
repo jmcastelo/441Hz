@@ -958,6 +958,10 @@ def test_rhythm_wheels(project):
     a0, a1 = w.angles(b, 3)
     r0, r1 = w.radii(int(w.ring[b]))
     assert w.beat_at((a0 + a1) / 2, (r0 + r1) / 2) == b
+    top = int(w.group * 5 + w.phase)                     # a beat at twelve o'clock: its hit centred there
+    assert w.place[top] == 0 and np.isclose(sum(w.angles(top, 0)), 0) and w.angles(top, 0)[0] < 0
+    mid = sum(w.radii(int(w.ring[top]))) / 2
+    assert w.beat_at(-0.01, mid) == w.beat_at(0.01, mid) == top
     assert w.beat_of(w.times[b] + 0.1) == b and np.isclose(w.hand(w.times[b]), 2 * np.pi * w.place[b] / 3)
     # Beats carried on through a held ending are drawn, but do not count in the signature.
     perc[90:, W.GROOVE] = np.roll(perc[90:, W.GROOVE], 2, axis=1)

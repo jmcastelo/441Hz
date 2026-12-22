@@ -239,7 +239,8 @@ def groove_targets(wheel, t: float) -> tuple[np.ndarray, float]:
     """The groove meter at song time `t` from the song's rhythm wheel (`analysis.rhythm_wheel`):
     (L · 8 strengths 0..1, the hand's angle in radians clockwise from twelve o'clock). Each place of the
     group shows the beat that last filled it: the places the playhead has passed in the current group
-    show this group's beats, those still to come the group before's."""
+    show this group's beats, those still to come the group before's. A step is drawn centred on its place,
+    so it fills in half a step ahead: a beat's first, its hit, just before the beat starts, as it sounds."""
     from .rhythm_wheel import STEPS
 
     L = wheel.group
@@ -247,9 +248,11 @@ def groove_targets(wheel, t: float) -> tuple[np.ndarray, float]:
     if not len(wheel.times):
         return out, 0.0
     b0 = wheel.beat_of(t)
-    q0 = int(wheel.place[b0])
     frac = float(np.clip((t - wheel.times[b0]) / max(float(wheel.durations[b0]), 1e-6), 0.0, 1.0))
-    k0 = min(int(frac * STEPS), STEPS - 1)
+    k0 = int(frac * STEPS + 0.5)                    # the step under the hand
+    if k0 == STEPS:
+        b0, k0 = (b0 + 1, 0) if b0 + 1 < len(wheel.times) else (b0, STEPS - 1)
+    q0 = int(wheel.place[b0])
     for q in range(L):
         for k in range(STEPS):
             passed = q < q0 or (q == q0 and k <= k0)

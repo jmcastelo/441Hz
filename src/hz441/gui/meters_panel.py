@@ -635,8 +635,8 @@ class GrooveMeter(_Meter):
         self.note = ""
         self.setMinimumHeight(190)
         self.setToolTip("Groove: the rhythm inside the beats of one bar-like group (4 beats, or 3), 8 places a "
-                        "beat clockwise from twelve o'clock, each as long as the drums hit there (the song's "
-                        "rhythm wheel, as in Portraits). The places behind the hand are this group's, those "
+                        "beat clockwise, each beat's hit centred on its number, each as long as the drums hit "
+                        "there (the song's rhythm wheel, as in Portraits). The places behind the hand are this group's, those "
                         "ahead the group before's; the faint outline is the song's mean groove. Where a group "
                         "starts is a guess: the beat with the strongest hits is put at the top.")
 
@@ -665,11 +665,14 @@ class GrooveMeter(_Meter):
                        self.note)
             p.end()
             return
+        p.setPen(QPen(dim, 1))
+        for q in range(group):                             # the beats, under the steps centred on them
+            p.drawLine(point(inner, q / group), point(radius, q / group))
         for i in range(n):
             v = float(np.clip(self.ball.value[i], 0, 1))
             if v <= 0.005:
                 continue
-            a0, a1 = (i + 0.08) / n, (i + 0.92) / n
+            a0, a1 = (i - 0.42) / n, (i + 0.42) / n      # centred on its place: a beat's first on the tick
             outer = inner + (radius - inner) * v
             wedge = [point(inner, a0 + (a1 - a0) * j / 3) for j in range(4)]
             wedge += [point(outer, a1 - (a1 - a0) * j / 3) for j in range(4)]
@@ -682,11 +685,10 @@ class GrooveMeter(_Meter):
             p.setPen(QPen(dim, 1.2))
             p.setBrush(Qt.BrushStyle.NoBrush)
             sig = np.clip(self.signature, 0, 1)
-            p.drawPolygon(QPolygonF([point(inner + (radius - inner) * float(sig[i]), (i + 0.5) / n) for i in range(n)]))
-        p.setPen(QPen(dim, 1))
+            p.drawPolygon(QPolygonF([point(inner + (radius - inner) * float(sig[i]), i / n) for i in range(n)]))
+        p.setPen(dim)
         for q in range(group):
-            p.drawLine(point(inner, q / group), point(radius, q / group))
-            c = point(radius + 10, (q + 0.5 / STEPS) / group)
+            c = point(radius + 10, q / group)
             p.drawText(QRectF(c.x() - 10, c.y() - 8, 20, 16), Qt.AlignmentFlag.AlignCenter, str(q + 1))
         if self.hand is not None:
             pen = QPen(text, 2)
