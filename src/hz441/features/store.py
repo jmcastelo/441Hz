@@ -27,6 +27,16 @@ class FeatureStore:
     def exists(self, track_id: int) -> bool:
         return self.path(track_id).exists()
 
+    def newest(self, track_ids) -> int:
+        """The date (ns) of the newest of these songs' files (0 if none)."""
+        out = 0
+        for t in track_ids:
+            try:
+                out = max(out, self.path(int(t)).stat().st_mtime_ns)
+            except OSError:
+                continue
+        return out
+
     def delete(self, track_id: int) -> None:
         self.path(track_id).unlink(missing_ok=True)
 

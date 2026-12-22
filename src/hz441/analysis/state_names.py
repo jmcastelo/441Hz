@@ -87,12 +87,11 @@ def _regions(profile: np.ndarray, freqs: np.ndarray) -> list[tuple[str, str, np.
 
 def measure_profiles(model, centers: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     """The states' centres mapped back to the space's input columns: (standardised, raw) values."""
-    pca = model.pca
-    k = pca.components_.shape[0]
+    k = len(model.components)
     c = np.zeros((len(centers), k))
     c[:, :min(k, centers.shape[1])] = centers[:, :k]
-    z = pca.inverse_transform(c) / model.weights
-    raw = z * model.scaler.scale_ + model.scaler.mean_
+    z = model.standardised(c)
+    raw = z * model.scale + model.mean
     return z, raw
 
 
@@ -118,7 +117,7 @@ def state_words(model, centers: np.ndarray, shares: np.ndarray, n_mels: int = 64
             from scipy.fft import idct
 
             coef = np.zeros((n, len(cols) + 1))
-            coef[:, 1:] = raw[:, cols] - model.scaler.mean_[cols]
+            coef[:, 1:] = raw[:, cols] - model.mean[cols]
             envelope = idct(coef, type=2, n=n_mels, norm="ortho", axis=1)
             descriptors += _regions(envelope, mel_centres(n_mels, fmin, fmax))
         elif name == "harmony":

@@ -12,8 +12,9 @@ from __future__ import annotations
 
 import json
 import pickle
+import warnings
 from collections.abc import Iterator, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, fields
 from pathlib import Path
 
 import numpy as np
@@ -28,27 +29,35 @@ from ..progress import Progress, report
 from .measures import (MEASURES, PERCUSSIVE_GROUPS, SCALARS, check, column_measures, loudness_db, measure_values,
                        percussive_block, required_groups, space_matrix, space_weights)
 
+MODEL_SUFFIX = ".model"     # a space's model: a NumPy archive (not .npz: those are the spaces)
 DEFAULT_SILENCE_DB = -50.0  # segments quieter than this are silence (music sits around -20 dB)
 
 
 @dataclass
 class EmbeddingModel:
+    """What places material in a space: standardise its input columns, weight them, rotate them onto the
+    components. Plain arrays (no scikit-learn objects), so a saved model opens with any version of it."""
+
     measures: tuple[str, ...]
-    scaler: StandardScaler
-    weights: np.ndarray
-    pca: IncrementalPCA
-    columns: np.ndarray  # measure index (into `measures`) of every input column
+    columns: np.ndarray     # (d,) measure index (into `measures`) of every input column
+    mean: np.ndarray        # (d,) the columns' mean and standard deviation (1 where constant)
+    scale: np.ndarray
+    weights: np.ndarray     # (d,) the block weights
+    center: np.ndarray      # (d,) mean of the weighted columns
+    components: np.ndarray  # (k, d) the principal axes
+    explained_variance_ratio: np.ndarray    # (k,)
 
     def transform(self, x: np.ndarray) -> np.ndarray:
-        return self.pca.transform(self.scaler.transform(x) * self.weights).astype(np.float32)
+        z = (np.asarray(x, np.float64) - self.mean) / self.scale * self.weights
+        return ((z - self.center) @ self.components.T).astype(np.float32)
 
-    @property
-    def explained_variance_ratio(self) -> np.ndarray:
-        return self.pca.explained_variance_ratio_
+    def standardised(self, coords: np.ndarray) -> np.ndarray:
+        """Coordinates mapped back to standardised input columns (what the kept components hold of them)."""
+        return (coords @ self.components + self.center) / self.weights
 
     def composition(self) -> np.ndarray:
         """(k, n_measures): share of each component's squared loadings per measure (rows sum to 1)."""
-        sq = self.pca.components_ ** 2
+        sq = self.components ** 2
         out = np.zeros((sq.shape[0], len(self.measures)))
         for i in range(len(self.measures)):
             out[:, i] = sq[:, self.columns == i].sum(axis=1)
@@ -255,7 +264,13 @@ def fit_model(store: FeatureStore, track_ids: Sequence[int], measures: Sequence[
     if not hasattr(pca, "components_"):
         raise ValueError("not enough segments to fit the model")
 
-    return EmbeddingModel(measures=measures, scaler=scaler, weights=weights, pca=pca, columns=columns)
+    return _model(measures, columns, weights, scaler, pca)
+
+
+def _model(measures, columns, weights, scaler: StandardScaler, pca: IncrementalPCA) -> EmbeddingModel:
+    return EmbeddingModel(measures=tuple(measures), columns=np.asarray(columns), mean=scaler.mean_,
+                          scale=scaler.scale_, weights=np.asarray(weights), center=pca.mean_,
+                          components=pca.components_, explained_variance_ratio=pca.explained_variance_ratio_)
 
 
 def embed_tracks(model: EmbeddingModel, store: FeatureStore, track_ids: Sequence[int], name: str,
@@ -263,7 +278,7 @@ def embed_tracks(model: EmbeddingModel, store: FeatureStore, track_ids: Sequence
     """Project every segment; mark silence; correlate components with the scalar measures."""
     groups = tuple(set(required_groups(model.measures)) | {MEASURES[s].source for s in SCALARS} | {"notes"}
                    | set(PERCUSSIVE_GROUPS))
-    k = model.pca.n_components_
+    k = len(model.components)
     coords, times, durations, silent, scalars, tonnetz, offsets, kept = [], [], [], [], [], [], [0], []
     percussive, classes = [], []
     # Running sums for Pearson correlations between components (k) and scalars (S), non-silent rows.
@@ -465,13 +480,33 @@ def embedding_dir(data_dir: str | Path, config_key: str) -> Path:
 def save_model(model: EmbeddingModel, path: str | Path) -> None:
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    with open(path, "wb") as fh:
-        pickle.dump(model, fh)
+    tmp = path.with_name(path.name + ".tmp")
+    with open(tmp, "wb") as fh:             # a file object: savez would add .npz to a name
+        np.savez(fh, **{f.name: np.asarray(getattr(model, f.name)) for f in fields(EmbeddingModel)})
+    tmp.replace(path)
 
 
 def load_model(path: str | Path) -> EmbeddingModel:
-    with open(path, "rb") as fh:
-        return pickle.load(fh)
+    with np.load(path) as data:             # arrays only: nothing in the file can run
+        values = {f.name: data[f.name] for f in fields(EmbeddingModel)}
+    values["measures"] = tuple(str(m) for m in values["measures"])
+    return EmbeddingModel(**values)
+
+
+def convert_pickled_model(path: Path) -> bool:
+    """A model saved as a pickle of scikit-learn objects (`<space>.model.pkl`, until December 2026) saved
+    again as arrays, and the pickle removed. False if it no longer opens: the space is then due to be
+    fitted again."""
+    try:
+        with warnings.catch_warnings(), open(path, "rb") as fh:
+            warnings.simplefilter("ignore")     # scikit-learn's, about its version
+            old = vars(pickle.load(fh))
+        save_model(_model(old["measures"], old["columns"], old["weights"], old["scaler"], old["pca"]),
+                   path.with_name(path.name.removesuffix(".model.pkl") + MODEL_SUFFIX))
+    except Exception:  # noqa: BLE001 - a pickle can fail in any way
+        return False
+    path.unlink()
+    return True
 
 
 def list_embeddings(data_dir: str | Path, config_key: str) -> list[str]:

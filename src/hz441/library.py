@@ -25,6 +25,7 @@ from pathlib import Path
 
 from .config import AUDIO_EXTENSIONS
 from .progress import Progress, report
+from .versions import installed_before
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS tracks (
@@ -47,6 +48,7 @@ CREATE TABLE IF NOT EXISTS features (
     segmentation TEXT,                   -- grid actually used: 'beats' or 'fixed'
     n_segments   INTEGER,
     updated      REAL NOT NULL,
+    versions     TEXT,                   -- JSON: the libraries that analysed it (versions.py); NULL: unknown
     PRIMARY KEY (track_id, config_key)
 );
 CREATE TABLE IF NOT EXISTS sources (
@@ -368,6 +370,13 @@ class Library:
             for col, kind in TRACK_COLUMNS.items():
                 if col not in have:
                     self.db.execute(f"ALTER TABLE tracks ADD COLUMN {col} {kind}")
+            if "versions" not in {r["name"] for r in self.db.execute("PRAGMA table_info(features)")}:
+                # Songs analysed before versions were recorded: known where the library now installed was
+                # already there when the song was analysed.
+                self.db.execute("ALTER TABLE features ADD COLUMN versions TEXT")
+                rows = self.db.execute("SELECT rowid, updated FROM features WHERE status = 'ok'").fetchall()
+                known = [(json.dumps(v), r["rowid"]) for r in rows if (v := installed_before(r["updated"]))]
+                self.db.executemany("UPDATE features SET versions = ? WHERE rowid = ?", known)
             self.db.execute(
                 "INSERT OR IGNORE INTO selections (id, name, kind, definition, standard, created) "
                 "VALUES (?, 'All music', 'all', '{}', 'five', ?)", (ALL_MUSIC, time.time()))
@@ -504,14 +513,27 @@ class Library:
 
     def record_features(self, track_id: int, config_key: str, *, status: str, error: str | None = None,
                         duration: float | None = None, tempo: float | None = None,
-                        segmentation: str | None = None, n_segments: int | None = None) -> None:
+                        segmentation: str | None = None, n_segments: int | None = None,
+                        versions: dict[str, str] | None = None) -> None:
         with self.db:
             self.db.execute(
                 "INSERT OR REPLACE INTO features "
-                "(track_id, config_key, status, error, duration, tempo, segmentation, n_segments, updated) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                (track_id, config_key, status, error, duration, tempo, segmentation, n_segments, time.time()),
+                "(track_id, config_key, status, error, duration, tempo, segmentation, n_segments, updated, versions) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (track_id, config_key, status, error, duration, tempo, segmentation, n_segments, time.time(),
+                 json.dumps(versions) if versions else None),
             )
+
+    def analysis_times(self, config_key: str) -> dict[int, float]:
+        """{track id: when it was analysed} of the analysed songs."""
+        return dict(self.db.execute("SELECT track_id, updated FROM features WHERE config_key = ? AND status = 'ok'",
+                                    (config_key,)).fetchall())
+
+    def analysis_versions(self, config_key: str, package: str) -> dict[int, str]:
+        """{track id: the version of `package` that analysed it ("" if unknown)} of the analysed songs."""
+        rows = self.db.execute("SELECT track_id, versions FROM features WHERE config_key = ? AND status = 'ok'",
+                               (config_key,))
+        return {r["track_id"]: json.loads(r["versions"] or "{}").get(package, "") for r in rows}
 
     def stats(self, config_key: str) -> dict:
         total = self.db.execute("SELECT COUNT(*) FROM tracks").fetchone()[0]

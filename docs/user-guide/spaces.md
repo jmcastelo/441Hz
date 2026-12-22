@@ -56,9 +56,15 @@ refits it right after its source; if the source is deleted it stays as it is.
 
 **Music → Update library** (Ctrl+U) scans the music folders again, analyses new and changed
 files, forgets removed ones, and, in every selection, fits missing standard spaces and refits the
-spaces that no longer match the selection's songs. The status bar lists what is due ("to fit:
+spaces that no longer match the selection's songs (songs added, removed or analysed again). The status bar lists what is due ("to fit:
 Pixies/all, …"). **Music → Music folders…** adds or removes folders. **Music → Retry failed
 files** tries the files that could not be decoded again.
+
+After an upgrade of librosa, the library that analyses the sound, an orange **N analysed with another
+librosa…** button appears in the status bar. Songs analysed with different versions are not strictly
+comparable: beats may fall elsewhere and measures differ a little. The button says which versions were
+used and offers to **analyse again** those songs and refit their spaces. It takes as long as their
+first analysis, can be cancelled and continued, and is never done unasked.
 
 Fitting a space also labels every song's parts in it and measures its form (about 0.06 s of one
 processor core a song, so about 9 s a space for 160 songs). Spaces fitted before this get their song forms once, in the background, when the

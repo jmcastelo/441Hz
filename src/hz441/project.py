@@ -17,6 +17,7 @@ from __future__ import annotations
 import dataclasses
 import hashlib
 import json
+from collections import Counter
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -30,8 +31,8 @@ from .embedding.layout_quality import measure_layouts
 from .embedding.layouts import fit_layouts, ordered
 from .embedding.measures import (MEASURES, PERCUSSIVE_GROUPS, SCALARS, STANDARD_SPACES, check, measure_values,
                                  percussive_block)
-from .embedding.model import (DEFAULT_SILENCE_DB, Embedding, embed_tracks, embedding_dir, fit_model, fit_states,
-                              load_model, save_model, write_info)
+from .embedding.model import (DEFAULT_SILENCE_DB, MODEL_SUFFIX, Embedding, convert_pickled_model, embed_tracks,
+                              embedding_dir, fit_model, fit_states, load_model, save_model, write_info)
 from .analysis.form import form_measures
 from .analysis.profiles import Profiles, ProfileStore
 from .analysis.structure import label_songs
@@ -41,6 +42,7 @@ from .features.pitch import tonnetz as pitch_tonnetz
 from .features.store import FeatureStore
 from .library import ALL_MUSIC, Library, ScanResult, Selection, Track
 from .progress import Progress, report
+from .versions import WATCHED, installed
 
 
 FORMS_VERSION = 1      # how song forms are made (`analysis.structure`, `analysis.form`); a space whose
@@ -120,6 +122,8 @@ class Project:
         self._profiles: ProfileStore | None = None
         self._blocks: tuple[tuple, Blocks] | None = None      # the last space's beats' blocks (walks)
         self._move_old_spaces()
+        for f in embedding_dir(self.data_dir, self.cfg.key).glob("s*/*.model.pkl"):
+            convert_pickled_model(f)
 
     def _move_old_spaces(self) -> None:
         """Spaces saved before selections existed belong to 'All music'."""
@@ -209,14 +213,42 @@ class Project:
         return result
 
     def extract(self, workers: int | None = None, retry_errors: bool = False,
-                progress: Progress | None = None) -> tuple[int, int]:
-        """Features for every track lacking them, on all cores. Returns (n_ok, n_errors)."""
+                progress: Progress | None = None, again: bool = False) -> tuple[int, int]:
+        """Features for every track lacking them, on all cores. Returns (n_ok, n_errors).
+
+        `again`: instead, for the songs analysed with other library versions (`other_versions`) whose file
+        is there. Each keeps its old features until the new ones are ready, so a cancelled run leaves the
+        rest as they were and the next one goes on with them."""
+        tracks = None
+        if again:
+            other = self._analysed_with_others()
+            tracks = [t for t in self.library.tracks() if t.id in other and Path(t.path).exists()]
+
         def on_track(done, total, _track, _outcome):
             if progress:
                 progress("Extracting features", done, total)
 
         return extract_library(self.library, self.cfg, workers=workers, retry_errors=retry_errors,
-                               progress=on_track)
+                               tracks=tracks, progress=on_track)
+
+    def _analysed_with_others(self) -> dict[int, str]:
+        """{track id: librosa's version, "" if unknown} of the songs not analysed with the one installed.
+        Unknown ones count once some are known (until then nothing says that they differ)."""
+        used = self.library.analysis_versions(self.cfg.key, WATCHED)
+        if not any(used.values()):
+            return {}
+        now = installed().get(WATCHED)
+        return {tid: v for tid, v in used.items() if v != now}
+
+    def other_versions(self) -> dict[str, int]:
+        """{librosa's version ("" if unknown): songs analysed with it}, for the versions other than the
+        one installed: empty when the whole library was analysed alike."""
+        return dict(Counter(self._analysed_with_others().values()))
+
+    def _newest_analysis(self, track_ids) -> float:
+        """When the last of these songs was analysed (0 if none)."""
+        times = self.library.analysis_times(self.cfg.key)
+        return max((times.get(int(t), 0.0) for t in track_ids), default=0.0)
 
     def analysed_ids(self) -> list[int]:
         return [t.id for t in self.library.analysed(self.cfg.key)]
@@ -243,7 +275,7 @@ class Project:
                                             tsne_exaggeration, tsne_dof, progress)
         out = self.space_dir(sel)
         emb.save(out / f"{name}.npz")
-        save_model(model, out / f"{name}.model.pkl")
+        save_model(model, out / f"{name}{MODEL_SUFFIX}")
         write_info(out / f"{name}.json", {
             "name": name,
             "selection": int(sel),
@@ -251,6 +283,7 @@ class Project:
             "standard": STANDARD_SPACES.get(name) == measures,
             "tracks": len(emb.track_ids),
             "tracks_signature": _signature(emb.track_ids),
+            "analysed": self._newest_analysis(emb.track_ids),
             "segments": emb.n_segments,
             "silent_segments": int(emb.silent.sum()),
             "n_components": int(emb.coords.shape[1]),
@@ -309,7 +342,7 @@ class Project:
                                             tsne_exaggeration, tsne_dof, progress)
         out = self.space_dir(sel)
         emb.save(out / f"{name}.npz")
-        (out / f"{name}.model.pkl").unlink(missing_ok=True)      # a sound space of that name, replaced
+        (out / f"{name}{MODEL_SUFFIX}").unlink(missing_ok=True)      # a sound space of that name, replaced
         context = emb.settings["context"]
         write_info(out / f"{name}.json", {
             "name": name,
@@ -319,6 +352,7 @@ class Project:
             "context": {k: context[k] for k in ("source", "window", "states", "states_signature")},
             "tracks": len(emb.track_ids),
             "tracks_signature": _signature(emb.track_ids),
+            "analysed": self._newest_analysis(emb.track_ids),
             "segments": emb.n_segments,
             "silent_segments": int(emb.silent.sum()),
             "n_components": int(emb.coords.shape[1]),
@@ -382,7 +416,8 @@ class Project:
         existing = set(self.embeddings(sel))
         infos = {n: self.space_info(n, sel) for n in existing}
         todo = [n for n in self.standard_spaces(sel) if n not in existing]
-        todo += [n for n in self.embeddings(sel) if force or n in self.stale_spaces(sel)]
+        stale = self.embeddings(sel) if force else self.stale_spaces(sel)
+        todo += [n for n in self.embeddings(sel) if n in stale]
         # A context space whose source is due is due too.
         due = set(todo)
         todo += [n for n in self.embeddings(sel) if _source(infos[n]) in due]
@@ -463,13 +498,23 @@ class Project:
         return _upgrade_info(json.loads(path.read_text())) if path.exists() else {}
 
     def stale_spaces(self, sel: int = ALL_MUSIC) -> list[str]:
-        """Spaces fitted on a different set of songs than the selection's analysed songs now, standard
-        spaces whose definition has changed since they were fitted (`space_measures`), and context
-        spaces whose source's states have changed since (its source refitted)."""
-        sig = _signature(self.selection_ids(sel))
+        """Spaces fitted on a different set of songs than the selection's analysed songs now, or before one
+        of them was analysed again, standard spaces whose definition has changed since they were fitted
+        (`space_measures`), sound spaces without their model, and context spaces whose source's states have
+        changed since (its source refitted)."""
+        ids = self.selection_ids(sel)
+        sig, newest = _signature(ids), self._newest_analysis(ids)
+        d = self.space_dir(sel)
+
+        def fitted_on(n: str) -> float:
+            """The newest analysis a space was fitted on (before that was recorded: its description's date)."""
+            path = d / f"{n}.json"
+            return infos[n].get("analysed") or (path.stat().st_mtime if path.exists() else 0.0)
+
         names = self.embeddings(sel)
         infos = {n: self.space_info(n, sel) for n in names}
-        stale = [n for n in names if infos[n].get("tracks_signature") != sig
+        stale = [n for n in names if infos[n].get("tracks_signature") != sig or newest > fitted_on(n)
+                 or (not is_context(infos[n]) and not (d / f"{n}{MODEL_SUFFIX}").exists())
                  or (not is_context(infos[n]) and infos[n].get("measures")
                      and tuple(infos[n]["measures"]) != space_measures(n, infos[n]))]
         for n in names:
@@ -482,7 +527,7 @@ class Project:
 
     def delete_space(self, name: str, sel: int = ALL_MUSIC) -> None:
         d = self.space_dir(sel)
-        for suffix in (".npz", ".model.pkl", ".json"):
+        for suffix in (".npz", MODEL_SUFFIX, ".model.pkl", ".json"):
             (d / f"{name}{suffix}").unlink(missing_ok=True)
 
     def load_embedding(self, name: str = "all", sel: int = ALL_MUSIC) -> Embedding:
@@ -518,9 +563,10 @@ class Project:
 
     def walk_blocks(self, emb: Embedding, sel: int = ALL_MUSIC) -> Blocks:
         """The blocks walks judge jumps on (`blocks.py`) for a space's beats, read from the feature
-        files (about 2 s for 90 000 beats) and kept for the spaces of the same songs; with the blocks
-        the space chooses: its measures', or a context space's source's."""
-        key = (sel, _signature(emb.track_ids), int(emb.offsets[-1]))
+        files (about 2 s for 90 000 beats) and kept for the spaces of the same songs (read again when one
+        is analysed again); with the blocks the space chooses: its measures', or a context space's source's.
+        Called from the walks' thread, so it does not touch the catalog (SQLite)."""
+        key = (sel, _signature(emb.track_ids), int(emb.offsets[-1]), self.store.newest(emb.track_ids))
         if self._blocks is None or self._blocks[0] != key:
             groups = tuple(sorted({m.source for m in MEASURES.values()}))
             self._blocks = None
@@ -539,7 +585,7 @@ class Project:
     def load_model(self, name: str = "all", sel: int = ALL_MUSIC):
         """A space's fitted model; None for a context space, which has none (nothing places a new
         song's frames in it)."""
-        path = self.space_dir(sel) / f"{name}.model.pkl"
+        path = self.space_dir(sel) / f"{name}{MODEL_SUFFIX}"
         if not path.exists() and is_context(self.space_info(name, sel)):
             return None
         return load_model(path)
@@ -549,4 +595,5 @@ class Project:
         s["sources"] = len(self.sources())
         s["spaces"] = len(self.embeddings())
         s["selections"] = len(self.selections())
+        s["other_versions"] = self.other_versions()
         return s

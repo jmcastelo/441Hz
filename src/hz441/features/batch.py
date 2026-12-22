@@ -14,6 +14,7 @@ from ..audio import load_audio
 from ..config import FeatureConfig
 from ..library import Library, Track
 from ..progress import Cancelled
+from ..versions import installed
 from .extract import extract_features
 from .store import FeatureStore
 
@@ -153,7 +154,7 @@ def extract_library(
             n_ok += 1
             library.record_features(out.track_id, cfg.key, status="ok", duration=out.duration,
                                     tempo=out.tempo, segmentation=out.segmentation,
-                                    n_segments=out.n_segments)
+                                    n_segments=out.n_segments, versions=installed())
         else:
             n_err += 1
             library.record_features(out.track_id, cfg.key, status="error", error=out.error)

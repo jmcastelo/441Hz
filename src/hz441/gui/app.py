@@ -36,6 +36,7 @@ _canvas_loop._use_call_later_via_thread = False
 from ..embedding.measures import MEASURES
 from ..library import ALL_MUSIC
 from ..project import Project
+from ..versions import WATCHED, installed
 from .across_panel import AcrossPanel
 from .audition_panel import AuditionPanel
 from .components_panel import ComponentsPanel
@@ -167,6 +168,11 @@ class MainWindow(QMainWindow):
         self.failed_button.clicked.connect(self._show_failed)
         self.statusBar().addWidget(self.summary)
         self.statusBar().addWidget(self.failed_button)
+        self.versions_button = QPushButton()       # songs analysed with another librosa
+        self.versions_button.setFlat(True)
+        self.versions_button.setStyleSheet("color: #d9822b;")
+        self.versions_button.clicked.connect(self._ask_analyse_again)
+        self.statusBar().addWidget(self.versions_button)
         self.job_bar = JobBar(self.jobs)
         self.statusBar().addPermanentWidget(self.job_bar, 1)     # its widgets in the middle (job_bar)
         self.statusBar().messageChanged.connect(self.job_bar.make_room)
@@ -301,6 +307,34 @@ class MainWindow(QMainWindow):
                     "fitted": project.update_spaces(progress=progress)}
 
         self.jobs.submit("Retrying failed files", job, self._library_updated)
+
+    def _ask_analyse_again(self) -> None:
+        """Songs analysed with another version of librosa: what that means, and an offer to redo them."""
+        other = self.project.other_versions()
+        n = sum(other.values())
+        if not n or self.jobs.busy:
+            return
+        used = "\n".join(f"  {k} song{'s' * (k != 1)}: librosa {v or '(unknown version)'}"
+                         for v, k in sorted(other.items()))
+        box = QMessageBox(QMessageBox.Icon.Information, "Songs analysed with another librosa",
+                          f"librosa {installed().get(WATCHED, '?')}, installed now, did not analyse these songs:\n\n"
+                          f"{used}\n\nVersions of librosa can place beats and measure sound a little differently, "
+                          "so songs analysed with different ones are not strictly comparable.\n\n"
+                          "Analysing them again takes as long as their first analysis, and their spaces are then "
+                          "fitted again. If you cancel it, it goes on from there next time.", parent=self)
+        again = box.addButton("Analyse again", QMessageBox.ButtonRole.AcceptRole)
+        box.addButton(QMessageBox.StandardButton.Close)
+        _ask(box)
+        if box.clickedButton() is again:
+            self._analyse_again()
+
+    def _analyse_again(self) -> None:
+        def job(project, progress):
+            ok, err = project.extract(again=True, progress=progress)
+            return {"added": 0, "updated": 0, "removed": 0, "analysed": ok, "failed": err,
+                    "fitted": project.update_spaces(progress=progress)}
+
+        self.jobs.submit("Analysing songs again", job, self._library_updated)
 
     def _show_failed(self) -> None:
         _ask(FailedFilesDialog(self.project.library.errors(self.project.cfg.key), self))
@@ -601,6 +635,10 @@ class MainWindow(QMainWindow):
         self.failed_button.setText(f"{s['error']} failed…")
         self.failed_button.setVisible(s["error"] > 0)
         self.retry_action.setEnabled(s["error"] > 0 and not self.jobs.busy)
+        other = sum(s["other_versions"].values())
+        self.versions_button.setText(f"{other:,} analysed with another librosa…")
+        self.versions_button.setVisible(other > 0)
+        self.versions_button.setEnabled(not self.jobs.busy)
 
     def _on_busy(self, busy: bool) -> None:
         for action in (self.update_action, self.fit_action, self.refit_action, self.layouts_action,

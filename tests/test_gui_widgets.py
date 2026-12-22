@@ -560,3 +560,44 @@ def test_meters_in_a_context_space(project, monkeypatch):
         w.close()
         project.delete_space("meters ctx")
         QSettings().clear()
+
+
+def test_songs_analysed_with_another_librosa(project, monkeypatch):
+    """The status bar says when songs were analysed with another librosa, and offers to do it again."""
+    from PySide6.QtCore import QSettings
+    from PySide6.QtWidgets import QApplication, QMessageBox
+
+    from hz441 import project as project_module
+    from hz441.gui import app as app_module
+
+    app = QApplication.instance() or QApplication([])
+    app.setOrganizationName("441hz-tests")
+    QSettings().clear()
+    w = app_module.MainWindow(project)
+    try:
+        w.show()
+        assert not w.versions_button.isVisible()
+        newer = {**project_module.installed(), "librosa": "99.0"}
+        for module in (project_module, app_module):
+            monkeypatch.setattr(module, "installed", lambda: newer)
+        w._refresh_summary()
+        n = len(project.analysed_ids())
+        assert w.versions_button.isVisible() and w.versions_button.text().startswith(f"{n} analysed")
+        texts, titles = [], []
+        monkeypatch.setattr(w.jobs, "submit", lambda title, *_: titles.append(title))
+
+        def answer(role):
+            def run(box):
+                texts.append(box.text())
+                next(b for b in box.buttons() if box.buttonRole(b) == role).click()
+            return run
+
+        monkeypatch.setattr(app_module, "_ask", answer(QMessageBox.ButtonRole.RejectRole))
+        w.versions_button.click()
+        assert "librosa 99.0" in texts[0] and f"{n} songs: librosa" in texts[0] and titles == []
+        monkeypatch.setattr(app_module, "_ask", answer(QMessageBox.ButtonRole.AcceptRole))
+        w.versions_button.click()
+        assert titles == ["Analysing songs again"]
+    finally:
+        w.close()
+        QSettings().clear()

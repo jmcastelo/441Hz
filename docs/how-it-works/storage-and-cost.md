@@ -60,6 +60,19 @@ written as JSON, which include a version number bumped whenever the extracted fe
 `config.json`. Changing any parameter therefore starts a separate cache instead of mixing
 incompatible features, and the old cache stays usable if the parameters are set back.
 
+**When the libraries have changed.** The key covers our parameters, not the libraries that compute
+the features: another version of librosa can place the beats elsewhere or measure the sound a little
+differently, and songs analysed before and after an upgrade would then share a cache. So the catalog
+records, with each song's analysis, the versions that made it (`versions.py`: librosa, numba, NumPy,
+SciPy, soundfile, soxr, and ffmpeg, the decoder). When songs were analysed with a librosa other than
+the one installed, the window says how many and offers to analyse them again
+([Keeping the library up to date](../user-guide/spaces.md#keeping-the-library-up-to-date)); nothing is
+discarded by itself. Only librosa's version is compared, since it holds the algorithms (beat tracking,
+onsets, tuning, the transforms and their defaults); the others do its arithmetic or decode the audio,
+and their versions are kept to trace a difference. For songs analysed before versions were recorded,
+a library's version is taken as the installed one if it was installed before the analysis, and is
+otherwise unknown; unknown versions count as different once the version of any song is known.
+
 ### Spaces
 
 **Spaces** are stored under `embeddings/<config>/s<selection id>/`, per feature configuration and per
@@ -70,13 +83,19 @@ selection. Each space has three files:
   (twelve 2-byte numbers, about 7 MB for 300 000 beats; walks [hold their key](walks.md#holding-the-key)
   from them), the percussive block, the letter of its song's part (one byte) and the 3D layouts; for every song, its three
   [form measures](inside-one-song.md#form-measures); plus the space's description of its components;
-- `.model.pkl`: the fitted model (the standardisation, the block weights and the PCA), which
-  places new material in the space (the per-frame views use it; a context space has none);
+- `.model`: the fitted model, which places new material in the space (the per-frame views use it; a
+  context space has none): a NumPy archive with the means and deviations of the standardisation, the
+  block weights, and the centre and axes of the PCA. They are plain arrays, so the file opens with any
+  version of scikit-learn, and opening it cannot run code, as opening a pickle can. Models pickled by
+  earlier versions (`.model.pkl`) are converted when the program starts;
 - `.json`: a description with the settings and a **signature** of the songs it was fitted on.
 
 **When the songs have changed.** The signature is the first 16 hexadecimal digits of the SHA-1 of the
 sorted ids of the songs fitted on. When the selection's analysed songs change, the signature computed
-from them no longer matches, and *Update library* refits the space with its own settings. Two other
+from them no longer matches, and *Update library* refits the space with its own settings. The
+description also records when the newest of those analyses was made: a song analysed again since (its
+file changed, or another librosa) makes the space out of date too, although the songs are the same. A
+space whose model is missing or cannot be read is also refitted. Two other
 cases make a space out of date: a standard space fitted as the standard whose definition has changed
 since (it follows the definition as it is now), and a [context space](sound-states.md#context-spaces)
 whose source's states have changed since (the description keeps a signature of the source's states).

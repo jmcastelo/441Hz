@@ -3,6 +3,7 @@
 import os
 from pathlib import Path
 
+import numpy as np
 import pytest
 import soundfile as sf
 
@@ -267,3 +268,103 @@ def test_selection_without_songs_can_be_deleted(project, tmp_path, monkeypatch):
     w.close()
     shiboken6.delete(w)                                                  # as run() does at exit
     assert not shiboken6.isValid(w)
+
+
+def test_analysis_versions_and_analysing_again(tmp_path, monkeypatch):
+    """Every analysis records the libraries that made it; songs from another librosa are found, analysed
+    again on request, and their spaces are then due."""
+    from hz441 import project as project_module
+    from hz441.features import batch
+    from hz441.versions import WATCHED, installed, installed_before
+
+    music = tmp_path / "music"
+    music.mkdir()
+    for i, f in enumerate((220, 247, 262)):
+        sf.write(music / f"song {i}.wav", tone_song([f, f * 1.5], seconds_each=4.0, seed=i), SR)
+    p = Project(tmp_path / "data")
+    p.add_source(music)
+    p.scan()
+    assert p.extract(workers=1) == (3, 0)
+    ids = p.analysed_ids()
+    now = installed()[WATCHED]
+    assert set(installed()) >= {"librosa", "numpy", "scipy"}
+    assert set(p.library.analysis_versions(p.cfg.key, WATCHED).values()) == {now}
+    assert p.other_versions() == {} and p.extract(again=True) == (0, 0)
+    p.fit("all", ("timbre", "loudness"), n_components=3, n_states=4)
+    assert "all" not in p.stale_spaces()
+    # Another librosa is installed: every song differs; one analysed with it, the other two do.
+    newer = {**installed(), WATCHED: "99.0"}
+    for module in (project_module, batch):
+        monkeypatch.setattr(module, "installed", lambda: newer)
+    assert p.other_versions() == {now: 3} == p.status()["other_versions"]
+    p.library.record_features(ids[0], p.cfg.key, status="ok", versions=newer)
+    assert p.other_versions() == {now: 2} and "all" in p.stale_spaces()
+    # A song whose file is away keeps its analysis; the other is analysed again.
+    path = p.tracks()[ids[1]].path
+    os.rename(path, path + ".away")
+    before = p.store.path(ids[2]).stat().st_mtime_ns
+    assert p.extract(workers=1, again=True) == (1, 0) and p.other_versions() == {now: 1}
+    assert p.store.path(ids[2]).stat().st_mtime_ns > before and p.analysed_ids() == ids
+    os.rename(path + ".away", path)
+    assert p.extract(workers=1, again=True) == (1, 0) and p.other_versions() == {}
+    assert "all" in p.spaces_to_fit()
+    p.update_spaces(only=["all"])
+    assert "all" not in p.stale_spaces()
+    # A catalog from before versions were recorded: known where the installed library was already there.
+    db = p.library.db
+    with db:
+        db.execute("ALTER TABLE features DROP COLUMN versions")
+        db.execute("UPDATE features SET updated = 1000 WHERE track_id = ?", (ids[0],))
+    p.close()
+    assert installed_before(1000.0) == {}
+    p = Project(tmp_path / "data")
+    used = p.library.analysis_versions(p.cfg.key, WATCHED)
+    assert used == {ids[0]: "", ids[1]: now, ids[2]: now} and p.other_versions() == {"": 1, now: 2}
+    with p.library.db:                       # nothing known: nothing says that they differ
+        p.library.db.execute("UPDATE features SET versions = NULL")
+    assert p.other_versions() == {}
+    p.close()
+
+
+def test_models_are_plain_arrays(project, tmp_path):
+    """A space's model opens without scikit-learn's objects; one pickled by an earlier version is converted,
+    and one that no longer opens makes its space due."""
+    import pickle
+
+    from sklearn.decomposition import IncrementalPCA
+    from sklearn.preprocessing import StandardScaler
+
+    from hz441.embedding.model import EmbeddingModel, _model, convert_pickled_model, load_model, save_model
+
+    saved = project.load_model("all")
+    emb = project.load_embedding("all")
+    assert isinstance(saved.measures, tuple) and np.allclose(saved.explained_variance_ratio, emb.explained_variance_ratio)
+    assert np.allclose(np.linalg.norm(saved.components, axis=1), 1)
+    # The same numbers as scikit-learn's.
+    x = np.random.default_rng(0).normal(size=(200, 6)) * [1, 2, 3, 4, 5, 6] + 10
+    w = np.array([1, 1, 0.5, 0.5, 2, 2.0])
+    scaler = StandardScaler().fit(x)
+    pca = IncrementalPCA(n_components=3).fit(scaler.transform(x) * w)
+    want = pca.transform(scaler.transform(x) * w)
+    model = _model(("a", "b"), np.array([0, 0, 0, 1, 1, 1]), w, scaler, pca)
+    assert np.allclose(model.transform(x), want, atol=1e-5)
+    assert np.allclose(model.standardised(want), pca.inverse_transform(want) / w)
+    save_model(model, tmp_path / "a.model")
+    assert np.array_equal(load_model(tmp_path / "a.model").transform(x), model.transform(x))
+    # The old file: a pickle of a model holding the scaler and the PCA themselves.
+    old = EmbeddingModel.__new__(EmbeddingModel)
+    vars(old).update(measures=("a", "b"), columns=model.columns, weights=w, scaler=scaler, pca=pca)
+    (tmp_path / "b.model.pkl").write_bytes(pickle.dumps(old))
+    assert convert_pickled_model(tmp_path / "b.model.pkl")
+    assert sorted(f.name for f in tmp_path.iterdir()) == ["a.model", "b.model"]
+    assert np.array_equal(load_model(tmp_path / "b.model").transform(x), model.transform(x))
+    (tmp_path / "c.model.pkl").write_bytes(b"x")
+    assert not convert_pickled_model(tmp_path / "c.model.pkl") and (tmp_path / "c.model.pkl").exists()
+    # A sound space without its model is due.
+    f = project.space_dir() / "all.model"
+    f.rename(tmp_path / "kept")
+    try:
+        assert "all" in project.stale_spaces()
+    finally:
+        (tmp_path / "kept").rename(f)
+    assert "all" not in project.stale_spaces()
