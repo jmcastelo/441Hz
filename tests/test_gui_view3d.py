@@ -449,7 +449,7 @@ def test_new_walk_button_and_passage_markers_switch(project, monkeypatch):
     for _ in range(5):
         app.processEvents()
     assert tl.title.text().startswith("Walk ·")                # redrawn for the new walk
-    walks._clear()
+    walks.stop()                                               # (a plan on its way is dropped)
     app.processEvents()
     assert tl.title.text().startswith("No walk") and not tl.plots
     tl.mode.setCurrentIndex(tl.mode.findData("song"))
