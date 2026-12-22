@@ -96,6 +96,11 @@ class Wheel:
         a = STEPS * int(self.place[b]) + k - 0.5
         return 2 * np.pi * a / n, 2 * np.pi * (a + 1) / n
 
+    def span(self, b: int) -> list[float]:
+        """Beat b from its tick to the next, as the hand goes: the two ticks and the cells' edges between."""
+        n, first = STEPS * self.group, STEPS * int(self.place[b])
+        return [2 * np.pi * (first + a) / n for a in (0, *(k + 0.5 for k in range(STEPS)), STEPS)]
+
     def radii(self, j: int) -> tuple[float, float]:
         """Ring j, as shares of the wheel's radius."""
         dr = (RING_OUT - RING_IN) / max(self.rings, 1)

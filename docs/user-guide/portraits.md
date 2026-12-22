@@ -103,9 +103,9 @@ a beat** (1: on the beats; 2: eighths; 3: a shuffle or triplets) and the drum le
 - **Colour**: *Strength* (dark violet to yellow) or *Parts* (each part's colour, as in the Form
   track, lighter where the drums hit harder), which shows the sections as bands of rings.
 - Hover a beat to read its time, its place in the group, its percussive loudness and its strengths.
-  **Click** to play it, **double-click** to play on. While the song plays, the playing beat's cells
-  are outlined, following the curve of its ring, and a short hand in the centre points to its place
-  in the group.
+  **Click** to play it, **double-click** to play on. While the song plays, the playing beat
+  is outlined on its ring, from its tick to the next, and a short hand in the centre turns with the music:
+  it enters the outline as the beat starts and leaves it as the beat ends.
 - **Legend** and **Save image…** work as for the portrait.
 
 Wheels work in every space, context spaces included. How they are made is in [How it works:
