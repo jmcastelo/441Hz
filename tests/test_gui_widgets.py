@@ -472,8 +472,9 @@ def test_meters_in_a_context_space(project, monkeypatch):
     import traceback
 
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
-    from PySide6.QtCore import QSettings
+    from PySide6.QtCore import QEvent, QSettings
     from PySide6.QtWidgets import QApplication
+    from shiboken6 import isValid
 
     from hz441.gui.app import MainWindow
 
@@ -544,6 +545,16 @@ def test_meters_in_a_context_space(project, monkeypatch):
         for _ in range(10):
             app.processEvents()
         assert meters.shown() == list(SECTIONS) and "meters" in w.state.frames._following
+        # Quitting with the meters moving: closing deletes the panels before the object that reads for them.
+        meters._last_pos = None
+        meters._wake()
+        assert meters.timer.isActive()
+        w.close()
+        app.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+        assert not any(isValid(panel) for panel in meters.panels.values())
+        assert not meters.timer.isActive() and "meters" not in w.state.frames._following
+        meters._wake()
+        meters._tick()
         assert not errors, "".join(traceback.format_exception(*errors[0]))
     finally:
         w.close()

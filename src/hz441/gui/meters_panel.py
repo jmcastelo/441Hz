@@ -802,6 +802,7 @@ class Meters(QObject):
         self._scale: LibraryScale | None = None
         self._last_pos: float | None = None
         self._following = False
+        self._closed = False
         self._title = ""
         self._clock = QElapsedTimer()
         settings = QSettings()
@@ -871,8 +872,17 @@ class Meters(QObject):
         state.frames.failed.connect(self._on_frames)
 
     def shown(self) -> list[str]:
-        """The meters whose panels are shown, in order."""
+        """The meters whose panels are shown, in order (none once shut down)."""
+        if self._closed:
+            return []
         return [name for name in SECTIONS if self.panels[name].isVisible()]
+
+    def shutdown(self) -> None:
+        """Stop for good: the window is closing and its docks are about to delete the panels, while
+        this object, its clock and its signals last as long as the window."""
+        self._closed = True
+        self.timer.stop()
+        self._on_panel_shown()
 
     def _on_panel_shown(self) -> None:
         """A meter panel shown or hidden: the song's frames followed while any is shown."""
