@@ -5,7 +5,7 @@
 ## The window
 
 The window is made of panels: one or more **3D views**, Songs, Components, Song, Across songs,
-Timelines, Meters, Audition, Shadow, Walks, Map, Statistics, Portraits, States and 3D surface. All of them can be arranged freely:
+Timelines, the eight Meters, Audition, Shadow, Walks, Map, Statistics, Portraits, States and 3D surface. All of them can be arranged freely:
 
 - drag a panel by its tab to another side of the window or onto another panel; drop targets
   appear while you drag;
@@ -14,22 +14,24 @@ Timelines, Meters, Audition, Shadow, Walks, Map, Statistics, Portraits, States a
   out over the other panels when you click it (drag its inner border to resize it; it slides back
   when you click elsewhere). To give it a place of its own, pushing the others aside, click the
   pin button again in its title bar; the float button gives it its own window; the cross closes it;
-- **View → Panels** shows or hides each panel.
+- **View → Panels** shows or hides each panel; its **Meters** submenu each meter, and all of them
+  as a grid beside the 3D views ([Meters](meters.md)).
 
 **View → Layouts** arranges the panels for one task at a time:
 
-Layouts put the 3D views in the middle, side by side; panels a layout does not mention are closed.
+Layouts put the 3D views in the middle, side by side; panels a layout does not mention are closed
+(the Meters too, in the layouts without them).
 The 3D surface is in none of them (it opens from Timelines), and extra maps stay where they are.
 
 | Layout | Shortcut | Shows | On the edges |
 |---|---|---|---|
 | Explore (default) | Ctrl+1 | 3D view, Songs | everything else |
 | 3D only | Ctrl+2 | 3D view | all panels |
-| Inside a song | Ctrl+3 | 3D view, Songs, Timelines and Song (tabs), Meters | the rest |
+| Inside a song | Ctrl+3 | 3D view, Songs, Timelines and Song (tabs), the Meters (a grid of two columns) | the rest |
 | Across songs | Ctrl+4 | 3D view, Songs, Across songs | the rest |
 | Sound states | Ctrl+5 | 3D view, Songs, States | the rest |
-| Everything | Ctrl+6 | all panels but the 3D surface, Portraits beside the 3D view | none |
-| Listen | Ctrl+7 | 3D view, Songs, Audition, Shadow and Walks (tabs), Across songs and Meters (tabs) | the rest |
+| Everything | Ctrl+6 | all panels but the 3D surface (the Meters as tabs), Portraits beside the 3D view | none |
+| Listen | Ctrl+7 | 3D view, Songs, Audition, Shadow and Walks (tabs), Across songs, the Meters (a grid of two columns) | the rest |
 | Songs map | Ctrl+8 | 3D view, Songs, Map, Audition | the rest |
 | Walks | Ctrl+9 | as Everything, with Timelines and Walks side by side under the 3D view | none |
 

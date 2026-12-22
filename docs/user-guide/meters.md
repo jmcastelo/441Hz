@@ -3,7 +3,8 @@
 # Meters
 
 The measures of the playing song at the playing instant, in the spirit of an amplifier's VU
-meters. They read the same per-frame analysis as Timelines, so they appear about a second after a
+meters. Each meter is a panel of its own, so it can be docked, stacked as tabs, floated or pinned
+like any other (see [The window](window.md)). They read the same per-frame analysis as Timelines, so they appear about a second after a
 song starts ("Analysing … frame by frame" meanwhile; the analysis takes about 0.8 s of one processor
 core per minute of music, so a few seconds for a long song). During a walk only the pieces are
 analysed (a fraction of a second each), the next ones while the current one plays, so the meters follow the walk without a pause. When paused they hold the values at the
@@ -59,14 +60,31 @@ playhead, so clicking around in a paused song shows each moment.
   cymbals the fast ones high up. Its depth and rate as single numbers are in Levels.
 - **Space**: a lamp with the current **sound state** (its colour as in the 3D view, its number
   and description, how sure the state model is, and how common the state is), and centre-zero
-  meters for the first components of the current space (choose how many beside the title). Zero
+  meters for the first components of the current space (choose how many at the top right). Zero
   is the selection's average sound; ticks mark one and two times the selection's typical spread
   along that component. The value on the right is in those units. In a **context space** the
   component meters move once a beat: such a space places beats by the sound states around them,
   not by their sound, so they read the playing beat's place in it rather than each moment's sound.
 
-**Show** (top right) chooses which meters the panel shows; the choice is remembered. The meters are
-laid out in one column (scroll if the panel is short), or in two when the panel is wide.
+## Arranging the meters
+
+Every meter panel names the playing song at its top left, beside the meter's own controls (the
+modes of Harmony and Bass, the number of components of Space; the choices are remembered). A meter
+taller than its panel scrolls.
+
+- The layouts **Inside a song** and **Listen** dock all eight as a **grid** of two columns at the
+  window's right, the full height of the window: Levels and Spectrum, Harmony and Bass, Timbre and
+  Groove, Modulation and Space & state. **Everything** and **Walks** stack them as tabs on the
+  right; the other layouts close them.
+- **View → Panels → Meters** shows or hides each meter (one that was closed or pinned is docked
+  to the right of the 3D views), and **All meters beside the 3D view** docks the whole grid there,
+  whatever the layout.
+- Any other arrangement is a matter of dragging: drop a meter on another's tab to stack them, on
+  one of its edges to split the space, or outside the window to float it (on a second screen, for
+  example). *View → Layouts → Save current layout as…* keeps the arrangement.
+
+The song's per-frame analysis is read once for all the meters shown, and only while at least one
+is shown: with every meter closed or pinned and slid in, nothing is analysed for them.
 
 ---
 

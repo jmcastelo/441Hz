@@ -13,9 +13,11 @@ The player is not a panel: it is a fixed bar under the docking area (see app.py)
 from __future__ import annotations
 
 import PySide6QtAds as ads
-from PySide6.QtCore import QSettings, QTimer
+from PySide6.QtCore import QSettings, Qt, QTimer
 from PySide6.QtGui import QAction, QKeySequence
 from PySide6.QtWidgets import QInputDialog, QMenu, QMessageBox, QSplitter, QWidget
+
+from .meters_panel import METER_KEYS
 
 A = ads.DockWidgetArea
 F = ads.CDockWidget.DockWidgetFeature
@@ -25,49 +27,65 @@ EDGE = {"left": ads.SideBarLeft, "right": ads.SideBarRight, "bottom": ads.SideBa
 # was in when pinned, which after re-arranging can be a sliver.
 PIN_SHARE = {ads.SideBarLeft: 0.22, ads.SideBarRight: 0.36, ads.SideBarBottom: 0.42}
 
+
+
+def METERS_GRID(share: float) -> dict[str, tuple]:  # noqa: N802 - read as a placement in LAYOUTS
+    """Every meter docked in a grid of `GRID_COLUMNS` columns at the window's right, with that share of
+    its width."""
+    return {key: ("grid", share) for key in METER_KEYS.values()}
+
+
+def METERS_TABS(share: float) -> dict[str, tuple]:  # noqa: N802
+    """Every meter as a tab of the right side's panels."""
+    return {key: ("right", share) for key in METER_KEYS.values()}
+
+
+GRID_COLUMNS = 2
 # name -> (description, {panel: placement}); placement: ("left"|"right"|"bottom", share) docked with
 # that share of the window, ("bottom-right", share) docked to the right of the bottom panels with
 # that share of their width, ("views-right", share) docked to the right of the 3D views, in their row,
-# with that share of it, or ("pin-left"|"pin-right"|"pin-bottom",) pinned to that edge.
+# with that share of it, ("grid", share) docked in a grid of GRID_COLUMNS columns at the window's right, in
+# the order listed, with that share of its width, or ("pin-left"|"pin-right"|"pin-bottom",) pinned to
+# that edge.
 # Panels listed under the same docked side are stacked as tabs (the first one listed in front). The 3D
 # views always take the middle, side by side; panels a layout does not list are closed.
 LAYOUTS: dict[str, tuple[str, dict[str, tuple]]] = {
     "Explore": ("The 3D view with the song list; everything else on the edges", {
         "library": ("left", 0.18), "across": ("pin-right",), "components": ("pin-right",),
         "song": ("pin-bottom",), "timelines": ("pin-bottom",), "states": ("pin-bottom",),
-        "meters": ("pin-right",), "audition": ("pin-bottom",), "shadow": ("pin-bottom",), "walks": ("pin-bottom",), "stats": ("pin-bottom",), "map": ("pin-right",), "portraits": ("pin-right",)}),
+        "audition": ("pin-bottom",), "shadow": ("pin-bottom",), "walks": ("pin-bottom",), "stats": ("pin-bottom",), "map": ("pin-right",), "portraits": ("pin-right",)}),
     "3D only": ("Just the 3D view; all panels on the edges", {
         "library": ("pin-left",), "across": ("pin-right",), "components": ("pin-right",),
         "song": ("pin-bottom",), "timelines": ("pin-bottom",), "states": ("pin-bottom",),
-        "meters": ("pin-right",), "audition": ("pin-bottom",), "shadow": ("pin-bottom",), "walks": ("pin-bottom",), "stats": ("pin-bottom",), "map": ("pin-right",), "portraits": ("pin-right",)}),
+        "audition": ("pin-bottom",), "shadow": ("pin-bottom",), "walks": ("pin-bottom",), "stats": ("pin-bottom",), "map": ("pin-right",), "portraits": ("pin-right",)}),
     "Inside a song": ("The playing song's timelines and structure under the 3D view, its meters beside it", {
         "library": ("left", 0.16), "timelines": ("bottom", 0.5), "song": ("bottom", 0.5),
-        "meters": ("right", 0.24), "states": ("pin-bottom",), "across": ("pin-right",),
+        **METERS_GRID(0.36), "states": ("pin-bottom",), "across": ("pin-right",),
         "components": ("pin-right",), "audition": ("pin-bottom",), "shadow": ("pin-bottom",), "walks": ("pin-bottom",), "stats": ("pin-bottom",), "map": ("pin-right",), "portraits": ("pin-right",)}),
     "Across songs": ("Similar passages, song comparison and similar songs beside the 3D view", {
         "library": ("left", 0.16), "across": ("right", 0.4), "components": ("pin-right",),
         "song": ("pin-bottom",), "timelines": ("pin-bottom",), "states": ("pin-bottom",),
-        "meters": ("pin-right",), "audition": ("pin-bottom",), "shadow": ("pin-bottom",), "walks": ("pin-bottom",), "stats": ("pin-bottom",), "map": ("pin-right",), "portraits": ("pin-right",)}),
+        "audition": ("pin-bottom",), "shadow": ("pin-bottom",), "walks": ("pin-bottom",), "stats": ("pin-bottom",), "map": ("pin-right",), "portraits": ("pin-right",)}),
     "Sound states": ("State usage and transitions under the 3D view (turn on its State map)", {
         "library": ("left", 0.16), "states": ("bottom", 0.45), "song": ("pin-bottom",),
         "timelines": ("pin-bottom",), "components": ("pin-right",), "across": ("pin-right",),
-        "meters": ("pin-right",), "audition": ("pin-bottom",), "shadow": ("pin-bottom",), "walks": ("pin-bottom",), "stats": ("pin-bottom",), "map": ("pin-right",), "portraits": ("pin-right",)}),
+        "audition": ("pin-bottom",), "shadow": ("pin-bottom",), "walks": ("pin-bottom",), "stats": ("pin-bottom",), "map": ("pin-right",), "portraits": ("pin-right",)}),
     "Everything": ("All panels docked at once", {
-        "library": ("left", 0.17), "across": ("right", 0.3), "components": ("right", 0.3), "meters": ("right", 0.3), "map": ("right", 0.3),
+        "library": ("left", 0.17), "across": ("right", 0.3), "components": ("right", 0.3), **METERS_TABS(0.3), "map": ("right", 0.3),
         "timelines": ("bottom", 0.4), "song": ("bottom", 0.4), "states": ("bottom", 0.4),
         "audition": ("bottom", 0.4), "shadow": ("bottom", 0.4), "walks": ("bottom", 0.4), "stats": ("bottom", 0.4),
         "portraits": ("views-right", 0.5)}),
     "Listen": ("Songs side by side by ear: the Audition decks under the 3D view, passages and meters beside it", {
         "library": ("left", 0.16), "audition": ("bottom", 0.38), "shadow": ("bottom", 0.38), "walks": ("bottom", 0.38),
-        "across": ("right", 0.28), "meters": ("right", 0.28), "song": ("pin-bottom",), "timelines": ("pin-bottom",),
+        "across": ("right", 0.24), **METERS_GRID(0.32), "song": ("pin-bottom",), "timelines": ("pin-bottom",),
         "states": ("pin-bottom",), "stats": ("pin-bottom",), "components": ("pin-right",), "map": ("pin-right",), "portraits": ("pin-right",)}),
     "Songs map": ("Every song as a point beside the 3D view, the song list on the left, the decks below", {
         "library": ("left", 0.16), "map": ("right", 0.5), "audition": ("bottom", 0.3), "shadow": ("pin-bottom",), "walks": ("pin-bottom",),
-        "across": ("pin-right",), "components": ("pin-right",), "meters": ("pin-right",),
+        "across": ("pin-right",), "components": ("pin-right",),
         "song": ("pin-bottom",), "timelines": ("pin-bottom",), "states": ("pin-bottom",), "stats": ("pin-bottom",),
         "portraits": ("pin-right",)}),
     "Walks": ("As Everything, with the Timelines and the Walks panel side by side under the 3D view", {
-        "library": ("left", 0.17), "across": ("right", 0.3), "components": ("right", 0.3), "meters": ("right", 0.3), "map": ("right", 0.3),
+        "library": ("left", 0.17), "across": ("right", 0.3), "components": ("right", 0.3), **METERS_TABS(0.3), "map": ("right", 0.3),
         "timelines": ("bottom", 0.45), "song": ("bottom", 0.45), "states": ("bottom", 0.45),
         "audition": ("bottom", 0.45), "shadow": ("bottom", 0.45), "stats": ("bottom", 0.45),
         "walks": ("bottom-right", 0.5), "portraits": ("views-right", 0.5)}),
@@ -206,8 +224,15 @@ class Docking:
                 self.manager.addDockWidget(A.RightDockWidgetArea, d, views[0].dockAreaWidget())
         areas: dict[str, ads.CDockAreaWidget] = {}
         shares: dict[str, float] = {}
-        # Beside the views first (it splits their row), then left/right, then bottom (which spans the width).
-        for side in ("views-right", "left", "right", "bottom", "bottom-right"):
+        # Beside the views first (it splits their row), then left/right, then bottom (which spans the width),
+        # then the grid (full height, at the right).
+        for side in ("views-right", "left", "right", "bottom", "grid", "bottom-right"):
+            if side == "grid":
+                grid = [self.docks[k] for k in spec if spec[k][0] == "grid"]
+                if grid:
+                    areas[side] = self._dock_grid(grid)
+                    shares[side] = spec[next(k for k in spec if spec[k][0] == "grid")][1]
+                continue
             for key in self.order:
                 where = spec.get(key)
                 if where is None or where[0] != side:
@@ -242,7 +267,70 @@ class Docking:
                 continue
             first = next(k for k in spec if spec[k][0] == side)   # as listed in the layout
             self.docks[first].setAsCurrentTab()
-        QTimer.singleShot(0, lambda: (self._size(areas, shares), self._even_views(), self._size_pinned()))
+        grid = areas.pop("grid", None)
+        QTimer.singleShot(0, lambda: (self._size(areas, shares), self._even_views(), self._size_pinned(),
+                                      grid and self._size_grid(grid, shares["grid"])))
+
+    # --- grids of panels -------------------------------------------------------------
+
+    def _dock_grid(self, docks: list[ads.CDockWidget], beside=None,
+                   columns: int = GRID_COLUMNS) -> list[ads.CDockAreaWidget]:
+        """Dock panels in a grid, row by row, at the window's right (or right of the area `beside`);
+        the top area of each column."""
+        tops: list[ads.CDockAreaWidget] = []
+        last: list = [None] * columns
+        for i, d in enumerate(docks):
+            d.setAutoHide(False)
+            d.toggleView(True)
+            c = i % columns
+            if i == 0:
+                area = (self.manager.addDockWidget(A.RightDockWidgetArea, d, beside) if beside is not None
+                        else self.manager.addDockWidget(A.RightDockWidgetArea, d))
+            elif i < columns:
+                area = self.manager.addDockWidget(A.RightDockWidgetArea, d, tops[-1])
+            else:
+                area = self.manager.addDockWidget(A.BottomDockWidgetArea, d, last[c])
+            if i < columns:
+                tops.append(area)
+            last[c] = area
+        return tops
+
+    def _size_grid(self, tops: list[ads.CDockAreaWidget], share: float) -> None:
+        """The grid's columns share `share` of their row evenly; each column's panels, its height."""
+        columns = []
+        for area in tops:
+            w = area
+            while w.parentWidget() is not None and isinstance(w.parentWidget(), QSplitter) \
+                    and w.parentWidget().orientation() == Qt.Orientation.Vertical:
+                w = w.parentWidget()
+            if isinstance(w, QSplitter):         # a column of several panels: rows even
+                n = w.count()
+                w.setSizes([max(1, sum(w.sizes()) // n)] * n)
+            columns.append(w)
+        row = columns[0].parentWidget() if columns else None
+        if not isinstance(row, QSplitter) or any(c.parentWidget() is not row for c in columns):
+            return
+        sizes = row.sizes()
+        total = sum(sizes)
+        idx = [row.indexOf(c) for c in columns]
+        rest = total - sum(sizes[i] for i in idx)
+        each = int(total * share / len(idx))
+        others = total - each * len(idx)
+        row.setSizes([each if j in idx else max(1, int(s * others / max(rest, 1)))
+                      for j, s in enumerate(sizes)])
+
+    def show_grid(self, keys: list[str], share: float = 0.36) -> None:
+        """Dock these panels as a grid to the right of the 3D views (wherever they were)."""
+        docks = [self.docks[k] for k in keys]
+        for d in docks:                      # out of wherever they are, so the grid starts afresh
+            if d.isAutoHide():
+                d.setAutoHide(False)
+            d.toggleView(False)
+        views = [self.docks[k] for k in self.views if not self.docks[k].isClosed()]
+        beside = views[-1].dockAreaWidget() if views else None
+        tops = self._dock_grid(docks, beside)
+        docks[0].setAsCurrentTab()
+        QTimer.singleShot(0, lambda: self._size_grid(tops, share))
 
     def _size(self, areas: dict, shares: dict) -> None:
         """Give each docked side its share of the window (QtAds builds the splitters itself)."""

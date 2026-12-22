@@ -45,7 +45,7 @@ from .jobs import JobRunner
 from .layout import Docking
 from .library_panel import LibraryPanel
 from .map_panel import MapPanel
-from .meters_panel import MetersPanel
+from .meters_panel import METER_KEYS, METER_TITLES, Meters
 from .player import Player
 from .portraits_panel import PortraitsPanel
 from .scene3d import ROTATIONS, rotation, set_rotation
@@ -107,7 +107,9 @@ class MainWindow(QMainWindow):
         timelines = TimelinesPanel(self.state)
         self.docking.add("timelines", "Timelines", timelines)
         self.docking.add("states", "States", StatesPanel(self.state))
-        self.docking.add("meters", "Meters", MetersPanel(self.state))
+        self.meters = Meters(self.state, self)
+        for name, panel in self.meters.panels.items():
+            self.docking.add(METER_KEYS[name], METER_TITLES[name], panel)
         self.audition = AuditionPanel(self.state, self.player)
         self.docking.add("audition", "Audition", self.audition)
         self.shadow = ShadowPanel(self.state, self.player)
@@ -211,8 +213,10 @@ class MainWindow(QMainWindow):
         view_menu.addAction("New &map", self._new_map)
         panels = view_menu.addMenu("&Panels")
         panels.addAction(self.docking.docks["view1"].toggleViewAction())
-        for action in self.docking.toggle_actions():
+        meter_keys = list(METER_KEYS.values())
+        for action in self.docking.toggle_actions([k for k in self.docking.order if k not in meter_keys]):
             panels.addAction(action)
+        self._meters_menu(panels.addMenu("&Meters"), meter_keys)
         layouts = view_menu.addMenu("&Layouts")
         self.addActions(list(self.docking.builtin.values()))
         layouts.aboutToShow.connect(lambda: self.docking.fill_menu(layouts, self))
@@ -605,6 +609,28 @@ class MainWindow(QMainWindow):
         self._refresh_summary()
 
     # --- window -----------------------------------------------------------------------
+
+    def _meters_menu(self, menu, keys: list[str]) -> None:
+        """One check per meter panel (shown beside the 3D views when it was closed or pinned) and all
+        of them as a grid there."""
+        for key in keys:
+            d = self.docking.docks[key]
+            action = menu.addAction(d.windowTitle())
+            action.setCheckable(True)
+            action.setChecked(not d.isClosed())
+            action.toggled.connect(lambda on, key=key: self._toggle_meter(key, on))
+            d.viewToggled.connect(action.setChecked)
+        menu.addSeparator()
+        menu.addAction("&All meters beside the 3D view", lambda: self.docking.show_grid(keys)).setToolTip(
+            "Every meter docked as a grid to the right of the 3D views")
+        menu.setToolTipsVisible(True)
+
+    def _toggle_meter(self, key: str, on: bool) -> None:
+        d = self.docking.docks[key]
+        if on and d.isClosed():
+            self.docking.show_beside_views(key)
+        elif not on and not d.isClosed():
+            d.toggleView(False)
 
     # --- 3D views ---------------------------------------------------------------------
 

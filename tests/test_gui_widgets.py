@@ -463,8 +463,10 @@ def test_job_bar_in_the_middle(project, monkeypatch):
 
 
 def test_meters_in_a_context_space(project, monkeypatch):
-    """The Meters' component meters move in a context space too: it has no model to place the frames
-    in it, so they read the playing beat's stored coordinates. Levels and the state lamp as in any space."""
+    """The meters' component meters move in a context space too: it has no model to place the frames
+    in it, so they read the playing beat's stored coordinates. Levels and the state lamp as in any space.
+    Each meter is a panel: *Inside a song* docks them as a grid of two columns beside the 3D view, other
+    layouts close them, and the song's frames are followed only while one is shown."""
     import sys
     import time
     import traceback
@@ -485,11 +487,21 @@ def test_meters_in_a_context_space(project, monkeypatch):
     try:
         w.resize(1600, 1000)
         w.show()
-        w.docking.builtin["Everything"].trigger()
-        w.docking.docks["meters"].setAsCurrentTab()
+        from hz441.gui.meters_panel import METER_KEYS, SECTIONS
+
+        w.docking.builtin["Inside a song"].trigger()
         for _ in range(10):
             app.processEvents()
-        meters = w.docking.docks["meters"].widget()
+        meters = w.meters
+        docks = [w.docking.docks[METER_KEYS[name]] for name in SECTIONS]
+        assert all(not d.isClosed() and not d.isAutoHide() for d in docks)
+        assert meters.shown() == list(SECTIONS) and w.state.frames._following >= {"meters"}
+        view = w.docking.docks["view1"].dockAreaWidget()
+        corner = [d.dockAreaWidget().mapTo(w, d.dockAreaWidget().rect().topLeft()) for d in docks]
+        assert all(c.x() > view.mapTo(w, view.rect().topLeft()).x() for c in corner)
+        assert corner[0].x() < corner[1].x() and corner[0].x() == corner[2].x() == corner[6].x()
+        assert corner[1].x() == corner[3].x() == corner[7].x() and corner[0].y() == corner[1].y()
+        assert corner[0].y() < corner[2].y() < corner[4].y() < corner[6].y()
         w.state.load_embedding("meters ctx")
         emb = w.state.embedding
         assert w.state.get_model("meters ctx") is None
@@ -508,20 +520,13 @@ def test_meters_in_a_context_space(project, monkeypatch):
         assert n and np.allclose(meters.space.raw, want) and np.abs(meters.space.raw).sum() > 0
         assert np.isfinite(meters.levels.raw).any() and meters.space.lamp is not None
         # Every meter gets its values; the groove's from the song's rhythm wheel in this space.
-        from hz441.gui.meters_panel import SECTIONS
-
         targets = meters._targets(t)
         assert list(targets) == list(SECTIONS)
         assert targets["Bass"].shape == (12,) and targets["Modulation"].shape == (30,)
         assert targets["Timbre"].shape == (2 * w.state.project.cfg.n_mels,)
         assert targets["Groove"].shape == (8 * meters._wheel.group,) and meters.groove.hand is not None
         assert np.abs(targets["Timbre"]).max() <= 1 and 0 <= targets["Modulation"].min()
-        # The Show menu hides a meter (remembered); the chromatic circle is a mode of Harmony and Bass.
-        meters.show_actions["Modulation"].setChecked(False)
-        assert "Modulation" not in meters.shown() and not meters.sections["Modulation"].isVisibleTo(meters)
-        assert QSettings().value("meters/hidden") in (["Modulation"], "Modulation")
-        meters.show_actions["Modulation"].setChecked(True)
-        assert meters.sections["Modulation"].isVisibleTo(meters)
+        # The chromatic circle is a mode of Harmony and Bass (remembered).
         for box, meter in ((meters.harmony_mode, meters.harmony), (meters.bass_mode, meters.bass)):
             box.setCurrentIndex(box.findData("chromatic"))
             assert meter.mode == "chromatic"
@@ -529,6 +534,16 @@ def test_meters_in_a_context_space(project, monkeypatch):
         assert QSettings().value("meters/bass") == "chromatic"
         for name in SECTIONS:
             meters.meters[name].grab()
+        # Closing every meter panel stops following the song; the menu's grid brings them all back.
+        w.docking.builtin["Across songs"].trigger()
+        for _ in range(10):
+            app.processEvents()
+        assert all(d.isClosed() for d in docks) and not meters.shown()
+        assert "meters" not in w.state.frames._following
+        w.docking.show_grid(list(METER_KEYS.values()))
+        for _ in range(10):
+            app.processEvents()
+        assert meters.shown() == list(SECTIONS) and "meters" in w.state.frames._following
         assert not errors, "".join(traceback.format_exception(*errors[0]))
     finally:
         w.close()

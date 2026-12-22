@@ -1,6 +1,8 @@
-"""Meters: the measures of the playing song at the playing instant, like an amplifier's VU meters.
+"""Meters: the measures of the playing song at the playing instant, like an amplifier's VU meters,
+each a panel of its own (`MeterPanel`, docked, tabbed, floated or pinned like any panel; keys in
+`METER_KEYS`):
 
-- Levels: the ten scalar measures as percentiles of the selection (50 % = typical), with real
+- Levels: the sixteen scalar measures as percentiles of the selection (50 % = typical), with real
   values on the scale; fast rise, slow fall, peak-hold marks.
 - Spectrum: 64 mel bands in dB.
 - Harmony: 12 pitch-class bars, a wheel on the circle of fifths or on the chromatic circle (with the
@@ -20,8 +22,8 @@
   coordinates instead, moving once a beat.
 
 Values come from the per-frame analysis of the song (shared with Timelines; about a second after a
-song starts). The panel only animates while it is visible and something moves; the meters shown are chosen in its
-*Show* menu.
+song starts), read once for every meter panel shown by `Meters`; the meters animate only while one
+of them is visible and something moves.
 """
 
 from __future__ import annotations
@@ -29,10 +31,10 @@ from __future__ import annotations
 import math
 
 import numpy as np
-from PySide6.QtCore import QElapsedTimer, QPointF, QRectF, QSettings, Qt, QTimer
+from PySide6.QtCore import QElapsedTimer, QObject, QPointF, QRectF, QSettings, Qt, QTimer
 from PySide6.QtGui import QColor, QFont, QLinearGradient, QPainter, QPalette, QPen, QPolygonF
-from PySide6.QtWidgets import (QComboBox, QFrame, QGridLayout, QHBoxLayout, QLabel, QMenu, QScrollArea,
-                               QSpinBox, QToolButton, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QComboBox, QFrame, QHBoxLayout, QLabel, QScrollArea,
+                               QSpinBox, QVBoxLayout, QWidget)
 
 from ..analysis.meters import (BASS_FULL, CHORD_LEVEL, FIFTHS, MOD_RANGE, SPECTRUM_DB, TIMBRE_DB, Ballistics,
                                LibraryScale, SongMeters, bass_level, chord_shape, chroma_vector, format_value,
@@ -51,8 +53,8 @@ NEG_COLOR, POS_COLOR = QColor("#4e9cf5"), QColor("#f5a623")
 CHORD_FLOOR = 0.15        # the chromatic circle draws the chord when its strongest pitch class is this full
 HEAT = ((0.0, "#1d2a44"), (0.35, "#2e9d4a"), (0.65, "#c9d43a"), (0.85, "#f5a623"), (1.0, "#f25f5c"))
 SECTIONS = ("Levels", "Spectrum", "Harmony", "Bass", "Timbre", "Groove", "Modulation", "Space")
-STRETCH = {"Levels": 3, "Spectrum": 2, "Harmony": 2, "Bass": 2, "Timbre": 2, "Groove": 2, "Modulation": 2,
-           "Space": 2}
+METER_KEYS = {name: f"meter_{name.lower()}" for name in SECTIONS}     # each meter's panel (`layout.Docking`)
+METER_TITLES = {**{name: name for name in SECTIONS}, "Space": "Space & state"}
 
 
 def _dim(widget: QWidget) -> QColor:
@@ -743,26 +745,55 @@ class ModulationMeter(_Meter):
         p.end()
 
 
-def _section(title: str, widget: QWidget, *controls: QWidget) -> QWidget:
-    """A meter under a bold title, with its own controls on the title's line."""
-    box = QWidget()
-    lay = QVBoxLayout(box)
-    lay.setContentsMargins(2, 2, 2, 6)
-    lay.setSpacing(2)
-    head = QHBoxLayout()
-    label = QLabel(title)
-    font = label.font()
-    font.setBold(True)
-    label.setFont(font)
-    head.addWidget(label, 1)
-    for c in controls:
-        head.addWidget(c)
-    lay.addLayout(head)
-    lay.addWidget(widget, 1)
-    return box
+class MeterPanel(QWidget):
+    """One meter as a panel of its own: the playing song's name and the meter's controls over it. The
+    shared `Meters` reads the song for every meter panel shown."""
+
+    def __init__(self, owner: "Meters", name: str, meter: QWidget, controls=()):
+        super().__init__()
+        self.owner, self.name, self.meter = owner, name, meter
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(4, 2, 4, 4)
+        lay.setSpacing(2)
+        head = QHBoxLayout()
+        self.song = QLabel()
+        self.song.setTextFormat(Qt.TextFormat.PlainText)
+        palette = self.song.palette()
+        palette.setColor(QPalette.ColorRole.WindowText, _dim(self))
+        self.song.setPalette(palette)
+        self.song.setMinimumWidth(40)
+        head.addWidget(self.song, 1)
+        for c in controls:
+            head.addWidget(c)
+        lay.addLayout(head)
+        scroll = QScrollArea(widgetResizable=True, frameShape=QFrame.Shape.NoFrame)   # a short panel scrolls
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        scroll.setWidget(meter)
+        lay.addWidget(scroll, 1)
+
+    def set_song(self, text: str) -> None:
+        self.song.setToolTip(text)
+        self.song.setText(self.song.fontMetrics().elidedText(text, Qt.TextElideMode.ElideRight,
+                                                             max(40, self.song.width())))
+
+    def resizeEvent(self, event) -> None:  # noqa: N802
+        super().resizeEvent(event)
+        self.set_song(self.song.toolTip())
+
+    def showEvent(self, event) -> None:  # noqa: N802
+        super().showEvent(event)
+        self.owner._on_panel_shown()
+
+    def hideEvent(self, event) -> None:  # noqa: N802
+        super().hideEvent(event)
+        self.owner._on_panel_shown()
 
 
-class MetersPanel(QWidget):
+class Meters(QObject):
+    """The measures of the playing song at the playing instant, for the meter panels (`panels`): one
+    reading of the per-frame analysis, one clock, shared by every meter panel shown; nothing is read
+    while none is."""
+
     def __init__(self, state: AppState, parent=None):
         super().__init__(parent)
         self.state = state
@@ -770,11 +801,11 @@ class MetersPanel(QWidget):
         self._meters_key: tuple | None = None
         self._scale: LibraryScale | None = None
         self._last_pos: float | None = None
+        self._following = False
+        self._title = ""
         self._clock = QElapsedTimer()
         settings = QSettings()
 
-        self.title = QLabel()
-        self.title.setWordWrap(True)
         self.harmony_mode = QComboBox()
         self.harmony_mode.addItem("Bars", "bars")
         self.harmony_mode.addItem("Circle of fifths", "wheel")
@@ -817,45 +848,13 @@ class MetersPanel(QWidget):
         self.space = SpaceMeter()
         self._wheel_key: tuple | None = None
         self._wheel = None                          # the playing song's rhythm wheel (`rhythm_wheel.Wheel`)
-        self._rhythm_scales: tuple | None = None    # (id(emb), RhythmScales or None)
+        self._rhythm_scales: tuple | None = None    # (emb, RhythmScales or None)
         self.meters = {"Levels": self.levels, "Spectrum": self.spectrum, "Harmony": self.harmony,
                        "Bass": self.bass, "Timbre": self.timbre, "Groove": self.groove,
                        "Modulation": self.modulation, "Space": self.space}
         controls = {"Harmony": (self.pitch_source, self.harmony_mode), "Bass": (self.bass_mode,),
                     "Space": (self.n_comp,)}
-        self.sections = {name: _section(name, self.meters[name], *controls.get(name, ())) for name in SECTIONS}
-        hidden = settings.value("meters/hidden", [])
-        hidden = [hidden] if isinstance(hidden, str) else list(hidden or [])
-        self.show_button = QToolButton(text="Show", popupMode=QToolButton.ToolButtonPopupMode.InstantPopup)
-        self.show_button.setToolTip("Which meters the panel shows")
-        menu = QMenu(self.show_button)
-        self.show_actions = {}
-        for name in SECTIONS:
-            action = menu.addAction(name)
-            action.setCheckable(True)
-            action.setChecked(name not in hidden)
-            action.toggled.connect(self._on_shown)
-            self.show_actions[name] = action
-        self.show_button.setMenu(menu)
-        self._columns = 0
-        self._placed: tuple = ()
-
-        body = QWidget()
-        self.grid = QGridLayout(body)
-        self.grid.setContentsMargins(0, 0, 0, 0)
-        self.scroll = QScrollArea()
-        self.scroll.setWidget(body)
-        self.scroll.setWidgetResizable(True)
-        self.scroll.setFrameShape(QFrame.Shape.NoFrame)
-        self.scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(4, 4, 4, 4)
-        top = QHBoxLayout()
-        top.addWidget(self.title, 1)
-        top.addWidget(self.show_button, 0, Qt.AlignmentFlag.AlignTop)
-        layout.addLayout(top)
-        layout.addWidget(self.scroll, 1)
-        self._arrange()
+        self.panels = {name: MeterPanel(self, name, self.meters[name], controls.get(name, ())) for name in SECTIONS}
 
         self.timer = QTimer(self)
         self.timer.setInterval(33)
@@ -870,50 +869,26 @@ class MetersPanel(QWidget):
         state.positionChanged.connect(self._wake)
         state.frames.ready.connect(self._on_frames)
         state.frames.failed.connect(self._on_frames)
-        self._refresh()
-
-    # --- layout -----------------------------------------------------------------------
 
     def shown(self) -> list[str]:
-        """The meters shown, in order."""
-        return [name for name in SECTIONS if self.show_actions[name].isChecked()]
+        """The meters whose panels are shown, in order."""
+        return [name for name in SECTIONS if self.panels[name].isVisible()]
 
-    def _arrange(self) -> None:
-        columns = 2 if self.width() > 720 and self.width() > 1.1 * self.height() else 1
-        shown = tuple(self.shown())
-        if columns == self._columns and shown == self._placed:
-            return
-        self._columns, self._placed = columns, shown
-        for name, s in self.sections.items():
-            self.grid.removeWidget(s)
-            s.setVisible(name in shown)
-        for i in range(len(SECTIONS)):
-            self.grid.setRowStretch(i, 0)
-        self.grid.setColumnStretch(0, 1)
-        self.grid.setColumnStretch(1, 1 if columns == 2 else 0)
-        for i, name in enumerate(shown):
-            row, col = (i // 2, i % 2) if columns == 2 else (i, 0)
-            self.grid.addWidget(self.sections[name], row, col)
-            self.grid.setRowStretch(row, max(self.grid.rowStretch(row), STRETCH[name]))
+    def _on_panel_shown(self) -> None:
+        """A meter panel shown or hidden: the song's frames followed while any is shown."""
+        following = bool(self.shown())
+        if following != self._following:
+            self._following = following
+            self.state.frames.follow("meters", following)
+            if not following:
+                self.state.frames.want("meters", [])   # nothing shown: no song kept or prefetched for us
+        if following:
+            self._refresh()
 
-    def _on_shown(self, _on: bool = False) -> None:
-        QSettings().setValue("meters/hidden", [n for n in SECTIONS if n not in self.shown()])
-        self._arrange()
-        self._wake()
-
-    def resizeEvent(self, event) -> None:  # noqa: N802
-        super().resizeEvent(event)
-        self._arrange()
-
-    def showEvent(self, event) -> None:  # noqa: N802
-        super().showEvent(event)
-        self.state.frames.follow("meters", True)
-        self._refresh()
-
-    def hideEvent(self, event) -> None:  # noqa: N802
-        super().hideEvent(event)
-        self.state.frames.follow("meters", False)   # nothing shown: no song kept or prefetched for us
-        self.state.frames.want("meters", [])
+    def _set_title(self, text: str) -> None:
+        self._title = text
+        for panel in self.panels.values():
+            panel.set_song(text)
 
     # --- controls ---------------------------------------------------------------------
 
@@ -954,7 +929,7 @@ class MetersPanel(QWidget):
     def _refresh(self, *_) -> None:
         """Make sure the playing song's analysis is there (or asked for), then redraw."""
         tid, emb = self.state.current_track, self.state.embedding
-        if not self.isVisible():
+        if not self.shown():
             return
         if emb is not None and (self._scale is None or self._scale.name != emb.name):
             self._scale = LibraryScale(emb)
@@ -964,7 +939,7 @@ class MetersPanel(QWidget):
         frames.want("meters", [tid] if tid >= 0 else [])
         if tid < 0:
             self._meters = None
-            self.title.setText("Play a song: its measures show here as it plays.")
+            self._set_title("Play a song: its measures show here as it plays.")
             self._set_lamp_note("")
             self._wake()
             return
@@ -978,8 +953,8 @@ class MetersPanel(QWidget):
             self._meters = None
             if ff is None:
                 err = frames.error(tid)
-                self.title.setText(f"Could not analyse {self.state.label(tid)}: {err}" if err else
-                                   f"Analysing {self.state.label(tid)} frame by frame…")
+                self._set_title(f"Could not analyse {self.state.label(tid)}: {err}" if err else
+                                f"Analysing {self.state.label(tid)} frame by frame…")
                 return
             model = None
             if emb is not None:
@@ -989,7 +964,7 @@ class MetersPanel(QWidget):
                     model = None
             self._meters = SongMeters(ff, model)
             self._meters_key = key
-        self.title.setText(self.state.label(tid))
+        self._set_title(self.state.label(tid))
         self._wake()
 
     def _update_components(self) -> None:
@@ -1007,13 +982,13 @@ class MetersPanel(QWidget):
     # --- animation --------------------------------------------------------------------
 
     def _wake(self, *_) -> None:
-        if self.isVisible() and not self.timer.isActive():
+        if self.shown() and not self.timer.isActive():
             self._clock.restart()
             self.timer.start()
             self._tick()
 
     def _tick(self) -> None:
-        if not self.isVisible():
+        if not self.shown():
             self.timer.stop()
             return
         dt = min(0.1, max(0.001, self._clock.restart() / 1000.0))

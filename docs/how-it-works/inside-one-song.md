@@ -753,7 +753,11 @@ song's path along its length.
 sound is now, its spectrum, its chroma on the circle of fifths or the chromatic circle, the notes
 sounding, the bass, the timbre of the sound and of its drums, the groove, the modulation, and where
 it lies in the space. Every measure of more than one number has a meter of its own, drawn in the form
-that suits it; the scalar measures share the *Levels*.
+that suits it; the scalar measures share the *Levels*. Each meter is a dock panel of its own
+(`MeterPanel` in `gui/meters_panel.py`), but one object (`Meters`) reads the song for all of them:
+it follows the song's per-frame analysis while any meter panel is shown, takes one reading per
+redraw and hands each shown meter its part, so the song is read once however many meters are shown
+(a meter behind another's tab is not drawn).
 
 ### Reading the instant
 
