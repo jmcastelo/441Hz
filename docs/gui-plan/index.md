@@ -56,5 +56,6 @@ view of whole songs.
 - [Remembered controls (done)](remembered-controls.md)
 - [Open, decided and scale notes](open.md)
   - [Open](open.md#open)
+  - [Ideas that need a new analysis](open.md#ideas-that-need-a-new-analysis)
   - [Decided](open.md#decided)
   - [Scale notes](open.md#scale-notes)

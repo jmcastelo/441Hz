@@ -21,7 +21,7 @@ Feature vectors across the library are standardized ($`\mu=0, \sigma=1`$) and bl
 
 ## Status and Priorities
 
-Each proposal below was checked against the code as of 2026-12-14, and the table kept up to date as milestones were built (M17–M26; §11 was spiked after M26 and parked; §12 was spiked after M27 and partly built as M28; §13 is an idea, not yet spiked; §14 was spiked after M28 and its pictures built as M29 and M30, with two more built as M31; §15 is an idea after M32, not yet spiked, resting in part on §12's spike of cross-recurrence, and its Song panel part built as M33; §16 was spiked after M33; §17 gathers §16's proposals, checked against the code, and is built in part as M34). Each section ends with an **Assessment** note, and the ideas that were tried with a **Spike** on the user's library; in short:
+Each proposal below was checked against the code as of 2026-12-14, and the table kept up to date as milestones were built (M17–M26; §11 was spiked after M26 and parked; §12 was spiked after M27 and partly built as M28; §13 is an idea, not yet spiked; §14 was spiked after M28 and its pictures built as M29 and M30, with two more built as M31; §15 is an idea after M32, not yet spiked, resting in part on §12's spike of cross-recurrence, and its Song panel part built as M33; §16 was spiked after M33; §17 gathers §16's proposals, checked against the code, and is built in part as M34). Each section ends with an **Assessment** note, and the ideas that were tried with a **Spike** on the user's library; the ideas that need the songs analysed again are gathered, in order, in the [development notes](../gui-plan/open.md#ideas-that-need-a-new-analysis). In short:
 
 | § | Proposal | Verdict | Why |
 |---|---|---|---|
