@@ -314,8 +314,12 @@ to the song's loudness, the shadow at full level is as loud as the song.
 
 ### Crossfades
 
-Each piece is decoded by ffmpeg with **half a crossfade** of extra audio on each side, and faded in
-and out over it, so consecutive pieces overlap by one crossfade centred on their cut. The fades are
+A cut lies where a beat starts, 8 ms before its hit ([Segments](analysis.md#segments)). A crossfade
+centred on it would let the end of one piece sound over the next one's hit and bring that hit in half
+faded, so the crossfade comes **before** the cut: its middle is half a crossfade early (20 ms at most, `EARLY`), and
+one of up to 40 ms is over as the new piece's first hit sounds whole. Each piece is decoded by ffmpeg
+with that extra audio before it, and faded in and out, so consecutive pieces overlap by one crossfade.
+Longer crossfades, as *DJ*'s of a beat, stay almost centred: there both songs' hits fall together. The fades are
 **equal-power**: over a crossfade of $`X`$ samples the fade-in is
 $`\sqrt{t/X}`$ and the fade-out $`\sqrt{1 - t/X}`$, so the sum of their squares, the power of two
 uncorrelated signals mixed, stays 1 through the overlap. The crossfade is set in milliseconds or in

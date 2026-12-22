@@ -259,13 +259,11 @@ again (London 2012). Rhythms drawn on a circle are the necklaces of rhythm geome
 where a pattern's shape is its rhythm. The code is in `analysis/rhythm_wheel.py` and
 `gui/rhythm_view.py`.
 
-**Strength.** The beats' boundaries lie about a sixteenth of a beat after the hit: unshifted, the
-song's mean groove peaks at the last of the 8 places in 75 % of the library's songs. So the groove
-is moved one place later (the last place of beat $`b - 1`$ becomes the first of beat $`b`$), and
-the peak then falls on a beat in 85 % of songs. With $`g_{b,k}`$ the moved groove, $`q_{95}(g)`$ its
-95th percentile over the space's audible beats (2.78 on the development PC's library), $`\ell_b`$
-the beat's percussive loudness and $`\nu`$ its scaling by the space's 5th and 95th percentiles
-(−51.3 and −17.7 dB), step $`k`$ of beat $`b`$ is as strong as
+**Strength.** A beat's groove begins at its hit, so the first of its 8 places is the beat itself: the
+song's mean groove peaks there in all of 107 songs (every fifth of the development PC's library).
+With $`g_{b,k}`$ the groove, $`q_{95}(g)`$ its 95th percentile over the space's audible beats (3.33 on
+those songs), $`\ell_b`$ the beat's percussive loudness and $`\nu`$ its scaling by the space's 5th and
+95th percentiles (−51.3 and −17.5 dB), step $`k`$ of beat $`b`$ is as strong as
 
 ```math
 s_{b,k} = \mathrm{clip}\!\left(\frac{g_{b,k}}{q_{95}(g)},\ 0,\ 1\right)\,\nu(\ell_b),
@@ -274,11 +272,11 @@ s_{b,k} = \mathrm{clip}\!\left(\frac{g_{b,k}}{q_{95}(g)},\ 0,\ 1\right)\,\nu(\el
 and 0 for a silent beat. A song without drums is dim and a loud, steady groove bright, on one scale
 for the whole space, as portraits are.
 
-**Group.** With $`\tilde g_b`$ the beat's moved groove minus its mean and $`S(\Delta)`$ the mean of
+**Group.** With $`\tilde g_b`$ the beat's groove minus its mean and $`S(\Delta)`$ the mean of
 $`\langle \tilde g_b, \tilde g_{b+\Delta} \rangle`$ over the song, the group is $`L = 3`$ when
-$`S(3) > \max(S(2), S(4))`$, else $`L = 4`$. Grooves recur every 4 beats (or 2) in 84 % of the
-library's songs and every 3 in 16 %. A group of 3 goes with a less steady groove (median steadiness
-0.44 against 0.53), not with fewer drums (percussive level 0.23 against 0.24), so it is a guess:
+$`S(3) > \max(S(2), S(4))`$, else $`L = 4`$. Grooves recur every 4 beats (or 2) in 82 % of
+the 107 songs and every 3 in 18 %. A group of 3 goes with a less steady groove (median steadiness
+0.56 against 0.82) and fewer drums (level 0.14 against 0.20), so it is a guess:
 **Group** can set 3 or 4 beats instead.
 
 **Turn.** Where a bar starts is not measured. The wheel puts at twelve o'clock the phase whose beats
@@ -289,7 +287,7 @@ p = \arg\max_{p}\ \mathrm{mean}_{b \,\equiv\, p \ (\mathrm{mod}\ L)}\ g_{b,0}\,\
 ```
 
 ranked unclipped so that hits beyond the scale still count. The strongest beat is 1.15 times the
-others at the median (1.05–1.40 from the 10th to the 90th percentile; at least 1.2 in 35 % of songs),
+others at the median (1.05–1.33 from the 10th to the 90th percentile; at least 1.2 in 32 % of songs),
 a weak guess, so **Turn** moves it by whole beats.
 
 **Geometry.** Step $`k`$ of beat $`b`$ is a cell from the angle $`2\pi\,(8q + k - \tfrac12)/(8L)`$ to
@@ -297,7 +295,7 @@ $`2\pi\,(8q + k + \tfrac12)/(8L)`$, clockwise from twelve o'clock, with $`q = (b
 place in its group, in ring $`j = \lfloor (b - p)/L \rfloor`$ (plus one when $`p > 0`$: the beats
 before the phase make a first, partial ring). The rings share the radii from 0.14 to 0.94 of the
 wheel's radius equally, so the song runs from the centre to the rim, and a long song has thinner
-rings. Ticks on the rim mark the beats, each at the centre of its beat's first cell, where the hit is. *Strength* colours a cell on the inferno colour map (dark
+rings. Ticks on the rim mark the beats, each at the centre of its beat's first cell, the hit. *Strength* colours a cell on the inferno colour map (dark
 violet to yellow, ordered and even in lightness); *Parts* gives it the hue of its beat's letter in
 the Form track, with lightness $`0.08 + 0.6\,s_{b,k}`$, so the sections show as bands of rings. A
 steady groove draws spokes; a fill or a break tears the rings.
@@ -311,16 +309,16 @@ percentiles at each of the $`8L`$ steps make one closed curve at the radius $`R\
 with a translucent band between the percentiles and spokes at the beats: the song's rhythm as a
 shape. Three measures come with it:
 
-- **steadiness**, the median correlation of a group's $`8L`$ strengths with $`m`$: 0.52 at the
-  median song (0.22–0.73); at least 0.5 in 53 % of songs, which draw clear spokes;
-- **points a beat**, the peaks of $`m`$ above 1.15 times its mean, divided by $`L`$: 1 in 33 % of
-  songs (*Magical Mystery Tour*, Holst's *Mars*), 2 in 45 % (eighths: most of Pixies), 3 in 3 %
-  (shuffles and triplets: *Lonely Boy*, *Break On Through*, *Mr. Pastorius*), none in 2 %;
+- **steadiness**, the median correlation of a group's $`8L`$ strengths with $`m`$: 0.78 at the
+  median song (0.39–0.93); at least 0.5 in 85 % of songs, which draw clear spokes;
+- **points a beat**, the peaks of $`m`$ above 1.15 times its mean, divided by $`L`$: 1 in 23 % of
+  songs (Holst's *Mars*), 2 in 34 % (eighths: *Hello, Goodbye*, *You're My Best Friend*), 3 in 3 %, and
+  in between in the rest;
 - **drum level**, the mean of $`m`$.
 
 The legend also gives the median tempo, $`60/\mathrm{median}(d_b)`$ beats a minute. It is not
-drawn per beat: the beats' durations vary too much from one beat to the next (a coefficient of
-variation of 0.35 at the median song).
+drawn per beat: the beats' durations vary little (a coefficient of variation of 0.05 at the median
+song), which *Unsteadiness* and *Drift* tell better in numbers.
 
 **Cost** (one core of the development PC): a song's wheel 2 ms (the library 1.2 s); drawing it at
 800 pixels about 20 ms; 107 signatures at 110 pixels 0.05 s.

@@ -455,6 +455,7 @@ Frames are grouped into **segments, one per beat**:
 
 - the song's **tempo** is followed along the song, from the onset strength;
 - the **beats** are tracked by librosa (`beat_track`) at that tempo, to the very ends of the song;
+- each beat is **placed at its hit**, to a few milliseconds;
 - beats shorter than **0.2 s** are merged with the next one (tempo doubling on fast songs);
 - if fewer than 4 beats, or fewer than one beat every 3 s, fall on clear onsets (ambient music, speech,
   noise), the song is cut instead into **fixed 0.5 s segments**.
@@ -511,8 +512,39 @@ beat in a space, `Embedding.pulse`), and tempo, unsteadiness, drift ([Song
 statistics](song-statistics.md#tempo)) and the rhythm wheels' measures ([Portraits](portraits.md))
 leave them out. They are 2 % of the audible beats.
 
-The segments are then formed from the beat frames:
+**Beats at their hits.** The tracked beats have two faults of time. They lie on frames, 23 ms apart,
+about 5 % of a beat at 120 beats per minute, while players move a beat by 1–2 % (Hennig et al. 2011).
+And they come late: the 93 ms window that separates notes well smears a hit in time, and over a dense
+sound the onset strength peaks only when the hit is well inside it. On synthetic drums with known
+times the beats fall 24 to 39 ms after the hits, later the denser the sound around, and on the library 39 ms (35–42
+from the 10th to the 90th percentile of songs).
+
+A shorter window tells the time better, and one is computed already: the [modulation
+spectrum](#the-modulation-spectrum) reads the amplitude envelopes $`e_j`$ of six frequency bands every
+5.8 ms, through windows of 12 and 23 ms. From them comes the **rise** of the sound,
+
+```math
+\rho(i) = \sum_{j=1}^{6} \max\bigl(0,\ \ln e_j(i) - \ln e_j(i - 2)\bigr),
+```
+
+each envelope kept above a thousandth of its peak (`rises`). For each beat (`find_hits`):
+
+1. the highest rise from 90 ms before the tracked beat to 40 ms after it is found, and the median over the song
+   of how far it lies from the beat is the song's **usual delay**;
+2. the highest rise is found again, weighted by a Gaussian of 20 ms around the usual delay, so that a
+   beat takes its own hit and not a neighbouring one; a parabola through the peak places it between values;
+3. if that rise is over 3 times the song's median one, it is a **clear hit**; otherwise (a soft
+   entry, a held chord) the beat moves by the usual delay of the song's clear hits.
+
+A beat then starts **8 ms before its hit** (`LEAD`), so that whatever plays from a beat, a loop, a
+walk's piece or a click on a point, begins with the attack. On synthetic drums played with deviations
+of 10 ms, the error falls from 8.6 ms (a robust standard deviation) to 0.5. On the library, 81 % of a song's
+segments start at a clear hit (41–96 %); which ones is stored (`TrackFeatures.hits`). How it was
+chosen, and heard: [M36](../gui-plan/m36.md).
+
+The segments are then formed from the beats:
 - the first segment starts at frame 0, so the lead-in before the first beat is a segment too;
+- the averages below are taken over whole frames, each start rounded to the nearest;
 - walking through the beats in order, a beat starts a new segment only if it lies at least
   9 frames (0.2 s) after the start of the previous one; otherwise it is dropped and the short beat
   joins the one after it;
@@ -617,16 +649,18 @@ one part or the other.
   log-mel spectrum);
 - its **MFCC**, 13 coefficients of the same folded log spectrum: the timbre of the hits.
 
-**The groove.** Per beat, the **groove** is the percussive onset strength at the middle of each
-eighth of the beat, over their mean. For a segment spanning frames $`a`$ to $`b`$ (at least 2
+**The groove.** Per beat, the **groove** is the percussive onset strength at the hit and at each
+eighth of the beat after it, over their mean. For a segment spanning frames $`a`$ to $`b`$ (at least 2
 frames), the eight places are
 
 ```math
-q_m = a + (b - a)\,\frac{m + \tfrac12}{8}, \qquad m = 0, \dots, 7,
+q_m = a + \delta + (b - a)\,\frac{m}{8}, \qquad m = 0, \dots, 7,
 ```
 
-at which the percussive onset strength $`\hat o`$ is read by linear interpolation between frames,
-and the groove is
+with $`\delta`$ 41 ms in frames: the beat starts 8 ms before its hit, and the percussive onset strength
+peaks 33 ms after a hit (27–36 from the 10th to the 90th percentile of 60 songs; `ONSET_LAG`). There
+the percussive onset strength $`\hat o`$ is read by linear interpolation between frames, and the
+groove is
 
 ```math
 g_m = \frac{\hat o(q_m)}{\frac18 \sum_{m'=0}^{7} \hat o(q_{m'})}

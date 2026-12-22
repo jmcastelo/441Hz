@@ -19,4 +19,4 @@ spin boxes, sliders, QSplitter, QTabWidget):
 
 ---
 
-← [M35 – Beats that follow the tempo, to a song's very ends (done)](m35.md) · [Contents](index.md) · [Open, decided and scale notes](open.md) →
+← [M36 – Beats at their hits (done)](m36.md) · [Contents](index.md) · [Open, decided and scale notes](open.md) →

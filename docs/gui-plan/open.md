@@ -12,7 +12,7 @@ Left for later, from the milestones above:
 - Walks: compatibility from other spaces (a jump judged in one space, checked for key, tempo or
   loudness in others); journeys saved in recipes.
 - Moving the 3D views onto `Scene3D`, as the Map's 3D layout uses.
-- Whatever needs the songs analysed again (finer beat times, melody pitch, …): in order,
+- Whatever needs the songs analysed again (melody pitch, voice and instruments, …): in order,
   [below](#ideas-that-need-a-new-analysis).
 - Timelines, *one track, several songs*: offer the image tracks too (spectrogram, harmony,
   timbre, spectral shape, pitch energy, notes, pitch, bass), not only curves and states; e.g. a
@@ -46,8 +46,8 @@ Left for later, from the milestones above:
 ## Ideas that need a new analysis
 
 Everything else open works from what is already stored; these need the songs' audio again, that is, a
-new feature version (`FeatureConfig.version` in `config.py`, now 9). They are in the order proposed on
-2026-12-22: the first is built, the others need a spike before any plan. The
+new feature version (`FeatureConfig.version` in `config.py`, now 10). They are in the order proposed on
+2026-12-22: the first two are built, the others need a spike before any plan. The
 measurements are from a copy of the reference library (161 songs, 88 513 segments, 708 minutes,
 feature version 8, the *all* space).
 
@@ -59,7 +59,7 @@ analysis on disk until *Music → Remove old analyses…*.
 | | Idea | What it gives | State |
 |---|---|---|---|
 | 1 | [Long lead-ins and endings cut into beats](#1-long-lead-ins-and-endings) | An ending no longer counts as one beat | **Built** ([M35](m35.md), version 9) |
-| 2 | [Finer beat times](#2-finer-beat-times) | Expressive timing: rushing, dragging, swing | Spike: are the refined times accurate enough? |
+| 2 | [Finer beat times](#2-finer-beat-times) | Beats at their hits; expressive timing | **Built** ([M36](m36.md), version 10); measures of timing open |
 | 3 | [Melody pitch](#3-melody-pitch) | The tune as a line, and a measure of it | Spike; a first look is discouraging |
 | 4 | [Voice and instruments](#4-voice-and-instruments) | Voice or instrumental; instrument names | Spike designed; a pretrained model |
 | 5 | [Bar starts](#5-bar-starts) | True bars in the rhythm wheels and tapestries | Spike; probably a trained model |
@@ -74,18 +74,11 @@ song came with it.
 
 ### 2. Finer beat times
 
-Beat times lie on the analysis frames: 512 samples at 22 050 Hz, 23 ms, about 5 % of a beat at
-120 beats per minute, while expressive timing moves a beat by 1–2 % (Hennig et al. 2011). Refining each
-beat below a frame, from the shape of the onset envelope's peak or from an envelope with a finer hop
-around each beat, would open the measures of timing that were turned down for this reason: return maps
-of beat lengths, how steady a song's pulse is, swing
-([New ideas §12.5.1](../new-ideas/dynamical-systems.md#1251-the-tools-turned-down-again)). No new
-dependency.
-
-*Spike*: the refined times against a click track with known deviations of 5–20 ms, then the agreement
-between a song's halves; a drum machine should come out steadier than a live band. The tracker itself
-favours an even spacing, which may limit what refining can recover. The segments can stay on frames,
-with the refined times stored beside them, so that nothing else changes.
+**Built** as [M36](m36.md): each beat is placed at its hit, to a few milliseconds, from envelopes the
+analysis already computed. Still open, and now possible without a new analysis (which beats lie at a
+clear hit is stored): return maps of beat lengths and measures of timing beyond *Unsteadiness* and
+*Drift* ([New ideas §12.5.1](../new-ideas/dynamical-systems.md#1251-the-tools-turned-down-again)).
+Swing needs the times of the off-beats too, which would be found the same way.
 
 ### 3. Melody pitch
 

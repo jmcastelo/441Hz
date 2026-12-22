@@ -848,9 +848,7 @@ b(q, k) = \begin{cases} b_0 - (q_0 - q) & \text{if } q < q_0 \text{ or } (q = q_
 so the group is filled in as the hand passes. Each place is drawn centred on its angle, a beat's first
 on the beat's number, so $`k_0`$ is the step nearest the hand, $`\lfloor 8f + \tfrac12 \rfloor`$ with
 $`f`$ the share of the beat gone by; from the last sixteenth of a beat on it is the next beat's first
-step. That is also when its hit sounds: the beats' boundaries lie about a sixteenth of a beat after it
-([Rhythm wheels](portraits.md#rhythm-wheels)). Over the bars, the song's
-groove signature (the mean of $`s`$ at each place) is drawn as a faint outline.
+step. Over the bars, the song's groove signature (the mean of $`s`$ at each place) is drawn as a faint outline.
 
 The **modulation** meter is the modulation spectrum (6 frequency bands × 5 rates, the log₁₀ power of
 the modulation depth; see [the modulation spectrum](analysis.md#the-modulation-spectrum)) as a heat

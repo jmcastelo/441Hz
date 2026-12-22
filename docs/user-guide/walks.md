@@ -69,6 +69,7 @@ an album).
   and twice this, where the jump joins best, so they come out about 15 % longer than it, typically.
   **Regularity** keeps them nearer the length, at some cost in how well they join (*off* by
   default).
+  Each cut falls just before a beat's hit, so a piece enters on its own attack.
 - *Jumps*: a jump is judged on both sides of the cut: **Look ahead**, what would have come next in
   the song being left against the candidate and its next beats; **Look back**, the beats just
   played against what precedes the candidate in its own song. More beats, smoother jumps.

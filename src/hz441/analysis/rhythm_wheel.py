@@ -8,10 +8,9 @@ to the rim (its end). Step k of beat b is as bright as the drums hit there,
 
     s_{b,k} = clip(g_{b,k} / q95(g), 0, 1) · ν(ℓ_b),
 
-with g the groove moved one place later (`SHIFT`: the beats' boundaries lie about a sixteenth of a
-beat after the hit, so the hit is read at a beat's last place; moved, it opens the next beat), q95
-its 95th percentile and ν the percussive loudness scaled by its 5th and 95th percentiles, both over
-the space's audible beats, so the wheels of a space compare.
+with g the groove, whose first place is the beat's hit, q95 its 95th percentile and ν the percussive
+loudness scaled by its 5th and 95th percentiles, both over the space's audible beats, so the wheels of
+a space compare.
 
 The group is 3 when the grooves are most alike three beats apart, else 4; where a group starts is
 not measured (no downbeats), so the wheel is turned to put the beat with the strongest hits at
@@ -33,7 +32,6 @@ from ..features.extract import GROOVE_STEPS
 STEPS = GROOVE_STEPS            # places across a beat
 GROOVE = slice(0, STEPS)        # the groove's columns in `Embedding.percussive`
 LOUDNESS = 8 + 12               # the percussive loudness (dB) after the groove and the drums' timbre
-SHIFT = 1                       # places the groove is moved later
 LOW_Q, HIGH_Q = 5.0, 95.0
 GROUPS = (3, 4)                 # the groups a wheel folds on
 RING_IN, RING_OUT = 0.14, 0.94  # the rings' radii, as shares of the wheel's radius
@@ -123,21 +121,18 @@ class Wheel:
 
 
 def _strength(perc: np.ndarray, audible: np.ndarray, sc: RhythmScales) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """(the strengths s, the moved groove g, the scaled loudness ν(ℓ))."""
+    """(the strengths s, the groove g, the scaled loudness ν(ℓ))."""
     g = perc[:, GROOVE].astype(np.float64)
-    moved = np.roll(g.reshape(-1), SHIFT).reshape(g.shape)
-    if len(moved):
-        moved[0, :SHIFT] = 1.0                       # before the song: an even beat
     loud = np.clip((perc[:, LOUDNESS].astype(np.float64) - sc.loud_low)
                    / max(sc.loud_high - sc.loud_low, 1e-9), 0.0, 1.0)
-    s = np.clip(moved / sc.groove_high, 0.0, 1.0) * loud[:, None]
+    s = np.clip(g / sc.groove_high, 0.0, 1.0) * loud[:, None]
     s[~audible] = 0.0
-    return s, moved, loud
+    return s, g, loud
 
 
-def best_group(moved: np.ndarray, audible: np.ndarray) -> int:
+def best_group(groove: np.ndarray, audible: np.ndarray) -> int:
     """3 when the centred grooves are most alike three beats apart, else 4."""
-    gz = moved - moved.mean(axis=1, keepdims=True)
+    gz = groove - groove.mean(axis=1, keepdims=True)
     sim = {}
     for lag in (2, 3, 4):
         if len(gz) <= lag:
@@ -164,12 +159,12 @@ def rhythm_wheel(emb, track_id: int, sc: RhythmScales, group: int | None = None,
     times = np.asarray(emb.times[sl], np.float64)
     durations = np.asarray(emb.durations[sl], np.float64)
     n = len(times)
-    s, moved, loud = _strength(perc, audible, sc)
+    s, groove, loud = _strength(perc, audible, sc)
     auto = group not in GROUPS
     pulse = emb.on_pulse(sl)
     counted = audible & pulse
-    L = best_group(moved, counted) if auto else int(group)
-    p = (strongest_phase(moved[:, 0] * loud * counted, L) + int(turn)) % L if n else 0
+    L = best_group(groove, counted) if auto else int(group)
+    p = (strongest_phase(groove[:, 0] * loud * counted, L) + int(turn)) % L if n else 0
     b = np.arange(n)
     shifted = b - p + (L if p else 0)           # the beats before the phase make a first, partial ring
     ring, place = shifted // L, (b - p) % L

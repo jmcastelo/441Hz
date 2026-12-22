@@ -56,7 +56,7 @@ from scipy.fft import rfft, rfftfreq
 from scipy.signal import get_window
 
 from ..config import FeatureConfig
-from .beats import track_beats
+from .beats import LEAD, place_beats, track_beats
 from .fluctuation import scaling_exponents
 from .pitch import estimate_tuning, pitch_groups, song_stats
 
@@ -66,6 +66,7 @@ FEATURE_GROUPS = ("mel", "pitch", "notes", "chroma", "mfcc", "rms", "centroid", 
 PERC_SPLIT = 3            # the separation's mel bands: this many per band of `mel`
 PERC_KERNEL = (31, 17)    # its median filters: frames (harmonic), bands (percussive)
 GROOVE_STEPS = 8          # places across a beat where the groove reads the percussive onsets
+ONSET_LAG = 0.033         # s: the percussive onset strength peaks this long after a hit (its 93 ms window)
 P_MFCC = 13               # coefficients of the percussive MFCC
 MOD_BANDS = (30.0, 150.0, 400.0, 1000.0, 2500.0, 6000.0, 11000.0)   # Hz: the modulation's six bands
 MOD_RATES = (1.5, 3.0, 6.0, 12.0, 24.0, 48.0)       # Hz: its five octave bands of rate
@@ -91,6 +92,9 @@ class TrackFeatures:
     # How many segments at the start and at the end are not beats on clear onsets (`features.beats`): the
     # lead-in and the beats of a fade or a held ending, where the tempo is carried on.
     ends: tuple[int, int] = (0, 0)
+    # (n,) bool: segments that start at a clear hit of their own, so their start is exact to a few ms; the
+    # others were moved by the song's usual delay (`features.beats.place_beats`).
+    hits: np.ndarray = field(default_factory=lambda: np.zeros(0, bool))
     # The song-wide values its per-frame analysis depends on (`pitch.song_stats`), so an excerpt
     # can be analysed frame by frame exactly as the whole song would be.
     frame_song: dict = field(default_factory=dict)
@@ -117,8 +121,9 @@ def group_width(name: str, cfg: FeatureConfig) -> int:
 
 def segment_boundaries(n_frames: int, frame_rate: float, cfg: FeatureConfig,
                        beat_frames: np.ndarray | None, tracked: int | None = None) -> tuple[np.ndarray, str]:
-    """Frame indices where segments start, plus the grid name actually used. `tracked`: how many of the
-    beats are on clear onsets (None: all), which decides whether the song has a usable pulse."""
+    """Where segments start, in frames (fractions of one, as the beats), plus the grid name actually used.
+    `tracked`: how many of the beats are on clear onsets (None: all), which decides whether the song has a
+    usable pulse."""
     duration = n_frames / frame_rate
     use_beats = (
         cfg.segmentation == "beats"
@@ -127,17 +132,17 @@ def segment_boundaries(n_frames: int, frame_rate: float, cfg: FeatureConfig,
         and (len(beat_frames) if tracked is None else tracked) >= max(4, duration / 3.0)
     )
     if use_beats:
-        starts = np.unique(np.concatenate([[0], beat_frames.astype(int)]))
+        starts = np.unique(np.concatenate([[0], beat_frames]))
         starts = starts[starts < n_frames]
         # Merge segments that are too short into the following one.
         min_len = max(1, int(round(cfg.min_segment_seconds * frame_rate)))
         kept = [starts[0]]
         for s in starts[1:]:
-            if s - kept[-1] >= min_len:
+            if s - kept[-1] >= min_len - 0.5:
                 kept.append(s)
-        if len(kept) > 1 and n_frames - kept[-1] < min_len:     # …and a short remainder into the last beat
+        if len(kept) > 1 and n_frames - kept[-1] < min_len - 0.5:     # …and a short remainder into the last beat
             kept.pop()
-        return np.asarray(kept, dtype=int), "beats"
+        return np.asarray(kept), "beats"
     step = max(1, int(round(cfg.segment_seconds * frame_rate)))
     return np.arange(0, n_frames, step, dtype=int), "fixed"
 
@@ -224,11 +229,10 @@ def modulation_at(envelopes: np.ndarray, rate: float, centres: np.ndarray, chunk
     return out.reshape(len(at), n_bands * n_rates)
 
 
-def modulation_segments(signal: np.ndarray, sr: int, starts: np.ndarray, n_frames: int,
+def modulation_segments(env: np.ndarray, rate: float, starts: np.ndarray, n_frames: int,
                         frame_rate: float) -> np.ndarray:
-    """The modulation spectrum of each segment, over a window centred on it."""
+    """The modulation spectrum of each segment, over a window centred on it, from the bands' envelopes."""
     lengths = np.diff(np.append(starts, n_frames))
-    env, rate = modulation_envelopes(signal, sr)
     return modulation_at(env, rate, (starts + lengths / 2.0) / frame_rate)
 
 
@@ -252,27 +256,28 @@ def percussive_groups(power: np.ndarray, rms: np.ndarray, cfg: FeatureConfig) ->
     }
 
 
-def _groove_at(onset: np.ndarray, a: np.ndarray, b: np.ndarray) -> np.ndarray:
-    """The percussive onsets at `GROOVE_STEPS` places across each span [a, b) of frames (the middle
-    of each step), over their mean: (n, GROOVE_STEPS), 1 where the beat is even."""
+def _groove_at(onset: np.ndarray, a: np.ndarray, b: np.ndarray, frame_rate: float) -> np.ndarray:
+    """The percussive onsets at `GROOVE_STEPS` places across each beat [a, b) (frames), the first at its
+    hit, over their mean: (n, GROOVE_STEPS), 1 where the beat is even. A beat starts `LEAD` before its hit,
+    whose onset strength peaks `ONSET_LAG` after it."""
     a, b = a.astype(np.float64), np.maximum(b, a + 2).astype(np.float64)
-    steps = (np.arange(GROOVE_STEPS) + 0.5) / GROOVE_STEPS
-    places = a[:, None] + (b - a)[:, None] * steps[None, :]
+    steps = np.arange(GROOVE_STEPS) / GROOVE_STEPS
+    places = a[:, None] + (b - a)[:, None] * steps[None, :] + (LEAD + ONSET_LAG) * frame_rate
     g = np.interp(places, np.arange(len(onset)), onset)
     return (g / np.maximum(g.mean(axis=1, keepdims=True), 1e-6)).astype(np.float32)
 
 
-def groove_segments(onset: np.ndarray, starts: np.ndarray) -> np.ndarray:
+def groove_segments(onset: np.ndarray, starts: np.ndarray, frame_rate: float) -> np.ndarray:
     """The groove of each segment (beat) from the frames' percussive onsets."""
     ends = np.append(starts[1:], len(onset))
-    return _groove_at(onset, starts, ends)
+    return _groove_at(onset, starts, ends, frame_rate)
 
 
-def groove_frames(onset: np.ndarray, size: int) -> np.ndarray:
+def groove_frames(onset: np.ndarray, size: int, frame_rate: float) -> np.ndarray:
     """The groove read from each frame over the next `size` frames (about a beat): per frame, as
     per beat when the frame starts a beat."""
     a = np.arange(len(onset))
-    return _groove_at(onset, a, a + size)
+    return _groove_at(onset, a, a + size, frame_rate)
 
 
 # Scales on which within-segment variation is measured (match embedding.measures).
@@ -336,16 +341,20 @@ def extract_features(signal: np.ndarray, cfg: FeatureConfig) -> TrackFeatures:
     frames, onset_env, tuning = frame_groups(signal, cfg)
     n_frames = frames["mel"].shape[1]
 
-    beats = track_beats(onset_env, cfg) if cfg.segmentation == "beats" else None
+    env, rate = modulation_envelopes(signal, sr)
+    beats = (place_beats(track_beats(onset_env, cfg), env, rate, frame_rate) if cfg.segmentation == "beats"
+             else None)
     starts, grid = segment_boundaries(n_frames, frame_rate, cfg, beats and beats.frames, beats and beats.tracked)
     # The last clear beat runs to one that is not, so its length is not measured either.
     ends = ((int(np.sum(starts < beats.first)), int(np.sum(starts >= beats.last))) if grid == "beats"
             else (0, 1))                                      # a fixed grid ends in a remainder
-    groups = {name: _segment_mean(value, starts) for name, value in frames.items()}
+    hits = np.isin(starts, beats.frames[beats.hit]) if grid == "beats" else np.zeros(len(starts), bool)
+    cuts = np.round(starts).astype(int)                       # whole frames, for the averages
+    groups = {name: _segment_mean(value, cuts) for name, value in frames.items()}
     for name, scale in _STD_SCALES.items():
-        groups[f"{name}_std"] = _segment_std(scale(frames[name]), starts)
-    groups["groove"] = groove_segments(frames["p_onset"][0], starts)
-    groups["modulation"] = modulation_segments(signal, sr, starts, n_frames, frame_rate)
+        groups[f"{name}_std"] = _segment_std(scale(frames[name]), cuts)
+    groups["groove"] = groove_segments(frames["p_onset"][0], starts, frame_rate)
+    groups["modulation"] = modulation_segments(env, rate, starts, n_frames, frame_rate)
 
     times = starts / frame_rate
     durations = np.diff(np.append(starts, n_frames)) / frame_rate
@@ -357,6 +366,7 @@ def extract_features(signal: np.ndarray, cfg: FeatureConfig) -> TrackFeatures:
         tempo=beats.tempo if grid == "beats" else 0.0,
         segmentation=grid,
         ends=ends,
+        hits=hits,
         frame_song=song_stats(frames["notes"].T, frames["pitch"].T, tuning),
         scaling=scaling_exponents(frames),
     )

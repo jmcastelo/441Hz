@@ -48,6 +48,7 @@ class FeatureStore:
             tmp,
             times=feats.times,
             durations=feats.durations,
+            hits=feats.hits,
             meta=np.array(json.dumps({"duration": feats.duration, "tempo": feats.tempo,
                                       "segmentation": feats.segmentation, "ends": feats.ends,
                                       "frame_song": feats.frame_song, "scaling": feats.scaling})),
@@ -73,6 +74,7 @@ class FeatureStore:
             return TrackFeatures(
                 times=data["times"],
                 durations=data["durations"],
+                hits=data["hits"] if "hits" in data.files else np.zeros(0, bool),
                 groups={n: data[f"g_{n}"] for n in names},
                 **meta,
             )

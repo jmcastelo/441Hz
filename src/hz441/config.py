@@ -62,7 +62,9 @@ class FeatureConfig:
     # 8: the short-scale DFA exponents of ten frame series (features/fluctuation.py: `scaling`).
     # 9: beats led by a tempo that may change along the song, and kept to its very ends (features/beats.py),
     #    with how many at each end are not on clear onsets (`TrackFeatures.ends`).
-    version: int = 9
+    # 10: each beat starts just before its hit, to a few ms (`beats.place_beats`; it fell some 39 ms after
+    #    it, on the frames' grid), and the groove is read from the hit.
+    version: int = 10
 
     @property
     def key(self) -> str:

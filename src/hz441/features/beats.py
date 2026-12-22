@@ -11,6 +11,12 @@ The tracker also drops the beats at a song's ends whose onsets are weak (a fade,
 coda), which left everything after the last one kept as a single segment, some over a minute long. All
 of them are kept, and the ones it would have dropped are told apart (`Beats.first`, `Beats.last`):
 there the tempo is mostly carried on, not heard, so what measures the pulse leaves them out.
+
+The tracker works on the frames of the analysis, 23 ms apart, whose window of 93 ms makes the onset
+strength peak late: its beats fall some 39 ms after the hits, give or take half a frame. So each is
+then moved to its hit (`place_beats`), the sharpest rise near it of the six band envelopes that the
+modulation spectrum is read from (a value every 6 ms, windows of 12 and 23 ms), and starts just before
+it (`LEAD`). A beat with no clear hit moves by its song's usual delay.
 """
 
 from __future__ import annotations
@@ -29,14 +35,22 @@ SLOWEST, FASTEST = 30.0, 287.0    # beats a minute the path may take
 CHANGE = 10.0                 # the cost of an octave's change of tempo, in seconds of perfect repetition
 LEAN = 0.05                   # the leaning towards the whole song's tempo, a second…
 LEAN_WIDTH = 0.5              # …at this many octaves from it
+LEAD = 0.008                  # s: a beat starts this long before its hit, so what plays from it has the attack
+HIT_FROM, HIT_TO = -0.09, 0.04    # s: where a beat's hit is looked for, from the tracked beat
+HIT_NEAR = 0.02               # s: …mostly this near the song's usual delay
+HIT_CLEAR = 3.0               # a rise this many times the song's median one is a clear hit
+USUAL_DELAY = 0.039           # s: the tracked beats' delay in a song with too few clear hits
+FEW_HITS = 8
+RISE_FLOOR = 1e-3             # of a band's peak: quieter changes are no rises
 
 
 @dataclass
 class Beats:
-    frames: np.ndarray        # every beat, in frames
-    first: int                # frame of the first and last beats on clear onsets (0 and -1: none)
-    last: int
+    frames: np.ndarray        # every beat, in frames (fractions of one once placed)
+    first: float              # frame of the first and last beats on clear onsets (0 and -1: none)
+    last: float
     tempo: float              # median tempo between them, beats a minute (0: no beats)
+    hit: np.ndarray | None = None     # bool: beats placed at a clear hit of their own
 
     @property
     def tracked(self) -> int:
@@ -84,3 +98,56 @@ def track_beats(onset_env: np.ndarray, cfg: FeatureConfig) -> Beats:
         return Beats(every, 0, -1, 0.0)
     first, last = int(clear[0]), int(clear[-1])
     return Beats(every, first, last, float(np.median(tempo[first:last + 1])))
+
+
+def rises(envelopes: np.ndarray) -> np.ndarray:
+    """How sharply the sound rises at each value of the bands' amplitude envelopes (bands, m): the sum
+    over the bands of the growth of their log amplitude over two values."""
+    top = envelopes.max(axis=1, keepdims=True)
+    level = np.log(np.maximum(envelopes, RISE_FLOOR * top + 1e-7))
+    out = np.zeros(envelopes.shape[1])
+    out[2:] = np.maximum(level[:, 2:] - level[:, :-2], 0.0).sum(axis=0)
+    return out
+
+
+def find_hits(envelopes: np.ndarray, rate: float, beats: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """(the time of each beat's hit, whether it is a clear one), from tracked beat times (s) and the
+    bands' envelopes at `rate` values a second. The highest rise around each beat gives the song's
+    usual delay; then the highest near that delay, placed between values by a parabola through it."""
+    beats = np.asarray(beats, np.float64)
+    rise = rises(envelopes)
+    if not len(beats) or len(rise) < 3:
+        return beats - USUAL_DELAY, np.zeros(len(beats), bool)
+    at = (np.round(beats * rate).astype(int)[:, None]
+          + np.arange(int(np.floor(HIT_FROM * rate)), int(np.ceil(HIT_TO * rate)) + 1))
+    inside = (at >= 1) & (at < len(rise) - 1)
+    at = np.clip(at, 1, len(rise) - 2)
+    near = np.where(inside, rise[at], 0.0)
+    from_beat = at / rate - beats[:, None]
+    every = np.arange(len(beats))
+
+    def highest(weight) -> tuple[np.ndarray, np.ndarray]:
+        i = at[every, (near * weight).argmax(axis=1)]
+        a, b, c = rise[i - 1], rise[i], rise[i + 1]
+        bend = a - 2 * b + c
+        shift = np.where(bend < 0, 0.5 * (a - c) / np.where(bend < 0, bend, -1.0), 0.0)
+        return (i + np.clip(shift, -0.5, 0.5)) / rate, b * inside.any(axis=1)
+
+    usual = float(np.median(highest(1.0)[0] - beats))
+    hits, height = highest(np.exp(-0.5 * ((from_beat - usual) / HIT_NEAR) ** 2))
+    clear = height > HIT_CLEAR * max(float(np.median(rise)), 1e-6)
+    delay = float(np.median((hits - beats)[clear])) if clear.sum() >= FEW_HITS else -USUAL_DELAY
+    return np.where(clear, hits, beats + delay), clear
+
+
+def place_beats(beats: Beats, envelopes: np.ndarray, rate: float, frame_rate: float) -> Beats:
+    """The beats moved to start just before their hits, in fractions of a frame."""
+    if not len(beats.frames):
+        return beats
+    hits, clear = find_hits(envelopes, rate, beats.frames / frame_rate)
+    placed = np.maximum.accumulate(np.maximum(hits - LEAD, 0.0)) * frame_rate
+    ends = {}
+    for name in ("first", "last"):
+        i = np.flatnonzero(beats.frames == getattr(beats, name))
+        ends[name] = float(placed[i[0]]) if len(i) else getattr(beats, name)
+    return Beats(placed, ends["first"], ends["last"], beats.tempo, clear)

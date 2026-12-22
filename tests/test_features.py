@@ -157,6 +157,37 @@ def test_beats_reach_the_end_of_a_song():
     assert segment_boundaries(1000, SR / 512, cfg, np.append(np.arange(0, 990, 30), 996))[0][-1] == 960
 
 
+def test_beats_start_at_their_hits():
+    """Uneven hits over a held chord: the tracked beats lie on frames, late; placed, each starts just before
+    its hit, to a millisecond or two. Without hits they move by the usual delay."""
+    from hz441.features.beats import LEAD, USUAL_DELAY, find_hits, place_beats
+    from hz441.features.extract import extract_features, modulation_envelopes
+
+    g = np.random.default_rng(1)
+    hits = 1.0 + np.arange(40) * 0.55 + g.normal(0, 0.01, 40)
+    t = np.arange(int(24 * SR)) / SR
+    y = 0.05 * sum(np.sin(2 * np.pi * f * t) for f in (220.0, 277.2, 329.6)) + g.normal(0, 0.01, len(t))
+    burst = np.arange(int(0.2 * SR)) / SR
+    for h in hits:
+        i = int(round(h * SR))
+        y[i:i + len(burst)] += 0.5 * g.normal(size=len(burst)) * np.exp(-burst / 0.04)
+    y = y.astype(np.float32)
+    cfg = FeatureConfig()
+    f = extract_features(y, cfg)
+    assert f.segmentation == "beats" and len(f.hits) == f.n_segments
+    starts = f.times[f.hits]
+    assert len(starts) >= 36
+    error = (starts[:, None] - hits[None])[np.arange(len(starts)), np.abs(starts[:, None] - hits[None]).argmin(axis=1)]
+    assert abs(np.median(error) + LEAD) < 0.006 and np.std(error) < 0.003           # a frame is 0.023 s
+    assert np.median(f["groove"][f.hits, 0]) > 2 * np.median(f["groove"][f.hits, 1:])      # read from the hit
+    # No hits: the usual delay, whatever small rises there are, and never before the song.
+    env, rate = modulation_envelopes(np.zeros(SR * 5, np.float32), SR)
+    late, clear = find_hits(env, rate, np.array([1.0, 2.0]))
+    assert not clear.any() and np.allclose(late, np.array([1.0, 2.0]) - USUAL_DELAY)
+    none = place_beats(track_beats(np.zeros(200, np.float32), cfg), env, rate, SR / 512)
+    assert len(none.frames) == 0
+
+
 def test_percussive_features_and_groove(project):
     """The percussive analysis: the groove reads each beat's click at its start; the percussive
     groups per beat and per frame; the block stored with a space and added to walks' coordinates."""
@@ -252,8 +283,7 @@ def test_modulation(project):
     frame = np.round((f.times + f.durations / 2) * ff.frame_rate).astype(int)
     assert np.corrcoef(ff["modulation"][frame].ravel(), f["modulation"].ravel())[0, 1] > 0.99
     frame_rate = project.cfg.sample_rate / project.cfg.hop_length
-    starts = np.round(f.times * frame_rate).astype(int)
-    again = modulation_segments(signal, sr, starts, ff.n_frames, frame_rate)
+    again = modulation_segments(*modulation_envelopes(signal, sr), f.times * frame_rate, ff.n_frames, frame_rate)
     assert np.allclose(again, f["modulation"], atol=1e-4)
     # In the space: the two scalars stored with it.
     assert np.allclose(emb.scalar("mod_rate")[emb.rows(tid)], measure_values(f, "mod_rate")[:, 0], atol=1e-5)

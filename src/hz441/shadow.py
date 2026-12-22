@@ -61,6 +61,7 @@ MIN_FILL = 0.06        # s: shorter gaps are not filled (the passage runs on)
 AHEAD = 6.0            # s of pieces decoded ahead of the live voice
 KEEP_BEHIND = 1.0      # s of decoded pieces kept behind it (a short seek back finds them)
 ENTER_FADE = int(0.005 * SR)   # fade-in of a piece first heard part-way (after a seek or a late decode)
+EARLY = 0.02           # s: a crossfade's middle comes before the cut by half of it, at most this
 BALANCE_DB = 30.0      # dB the balance control turns the quieter voice down at its ends (then off)
 CANDIDATES = 100       # passages scored per block
 GAIN_LIMITS = (-24.0, 12.0)   # dB, a piece's loudness correction
@@ -365,15 +366,22 @@ def stretch(x: np.ndarray, n: int) -> np.ndarray:
     return y[:n] if len(y) >= n else np.concatenate([y, np.zeros((n - len(y), 2), np.float32)])
 
 
+def _early(crossfade: float) -> float:
+    """How long before a cut's middle its crossfade is centred: half of it, so that it ends at the cut and
+    the new piece's first hit, just after it, comes in whole; up to `EARLY` for long ones."""
+    return min(crossfade / 2, EARLY)
+
+
 def piece_audio(p: Piece, path: str, crossfade: float) -> tuple[int, np.ndarray]:
-    """A piece's sound, float32 stereo at SR, gain applied, decoded with half a crossfade on each
-    side and faded in and out over it (equal power); and the sample of the playing song's time at
+    """A piece's sound, float32 stereo at SR, gain applied, decoded with the crossfades at its ends
+    (`_early`: they end at the cuts, where the beats start) and faded in and out over them (equal power); and the sample of the playing song's time at
     which it starts. A stretched piece (`source_length`) is decoded at its own length, margins
     included, and stretched to `length`. A piece in a fade-out (`fade`) is faded along it."""
     xf = max(1, int(crossfade * SR))
     k = p.source_length / p.length if p.source_length > 0 and p.length > 0 else 1.0
-    lead = min(crossfade / 2, p.start / k)
-    total = p.length + lead + crossfade / 2              # what it plays, margins included
+    early = _early(crossfade)
+    lead = min(crossfade / 2 + early, p.start / k)
+    total = p.length + lead + crossfade / 2 - early      # what it plays, margins included
     x = decode_excerpt(path, p.start - lead * k, total * k)
     x = x.astype(np.float32) / 32768
     if k != 1.0:                                         # (by the ratio: the song may end sooner)

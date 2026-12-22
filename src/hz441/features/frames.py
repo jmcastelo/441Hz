@@ -79,7 +79,7 @@ def frame_features(signal: np.ndarray, cfg: FeatureConfig, beat_seconds: float =
     size = max(2, int(round(beat_seconds * frame_rate)))
     for name, scale in _STD_SCALES.items():
         groups[f"{name}_std"] = _rolling_std(scale(frames[name]).T, size)
-    groups["groove"] = groove_frames(frames["p_onset"][0], size)     # read over the beat from each frame
+    groups["groove"] = groove_frames(frames["p_onset"][0], size, frame_rate)     # read over the beat from each frame
     env, rate = modulation_envelopes(signal, cfg.sample_rate)
     n = frames["rms"].shape[1]
     groups["modulation"] = modulation_at(env, rate, np.arange(n) / frame_rate)

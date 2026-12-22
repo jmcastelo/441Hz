@@ -749,8 +749,10 @@ def test_stretch(project):
     path = tracks[ids["low"]].path
     # A stretched piece plays its length (margins included), where it is placed.
     p = Piece(at=10.0, length=2.0, track_id=ids["low"], start=4.0, gain_db=0.0, distance=0.0, source_length=1.4)
+    # Its crossfade is over at the cut, where its first beat starts; a long one is centred just before it.
     start, x = piece_audio(p, path, 0.04)
-    assert abs(len(x) - round(2.04 * SR)) <= 1 and start == round(9.98 * SR)
+    assert abs(len(x) - round(2.04 * SR)) <= 1 and start == round(9.96 * SR)
+    assert piece_audio(p, path, 0.5)[0] == round((10.0 - 0.25 - 0.02) * SR)
     plain = piece_audio(Piece(10.0, 2.0, ids["low"], 4.0, 0.0, 0.0), path, 0.04)[1]
     assert abs(len(plain) - len(x)) <= 1
 
@@ -916,7 +918,7 @@ def test_chords():
 
 
 def test_rhythm_wheels(project):
-    """Rhythm wheels: the hit at a beat's last place moved to the next beat's first; a groove that comes
+    """Rhythm wheels: the hit at a beat's first place; a groove that comes
     round every 3 beats folds on 3, its strongest beat at twelve o'clock, and `turn` moves it; louder
     drums are stronger; the signature's points where the hits are; rings from the centre outwards; a
     beat found by its angle and ring; and a real space's wheel."""
@@ -927,9 +929,9 @@ def test_rhythm_wheels(project):
 
     n = 121
     g = np.full((n, W.STEPS), 0.2)
-    g[:, 7] = 3.0                                       # a hit read at the beat's last place
-    g[1::3, 7] = 6.0                                    # … strongest before beats 2, 5, 8 …
-    g[0::3, 3] = 4.0                                    # an off-beat in every third beat
+    g[:, 0] = 3.0                                       # the beat's hit
+    g[2::3, 0] = 6.0                                    # … strongest on beats 2, 5, 8 …
+    g[0::3, 4] = 4.0                                    # an off-beat in every third beat
     g /= g.mean(axis=1, keepdims=True)
     perc = np.zeros((n, PERCUSSIVE_COLUMNS), np.float32)
     perc[:, W.GROOVE] = g
@@ -941,13 +943,11 @@ def test_rhythm_wheels(project):
     sc = W.rhythm_scales(stub)
     w = W.rhythm_wheel(stub, 7, sc)
     assert w.auto_group and w.group == 3 and w.phase == 2 and w.turn == 0
-    moved = np.roll(g.reshape(-1), W.SHIFT).reshape(g.shape)
-    assert np.allclose(moved[1:, 0], g[:-1, 7])         # the last place opens the next beat
     assert w.strength[70, 0] > w.strength[10, 0]        # louder drums, stronger
     assert np.isclose(w.tempo, 120.0) and w.steadiness > 0.9 and w.level > 0
     peaks = set(np.flatnonzero(w.signature > W.PEAK_OVER * w.signature.mean()).tolist())
     assert {0, 8, 16} <= peaks                           # the beats' hits …
-    assert (8 * ((0 - w.phase) % 3) + 4) in peaks        # … and the off-beat (place 3, moved to 4)
+    assert (8 * ((0 - w.phase) % 3) + 4) in peaks        # … and the off-beat
     assert w.place[w.phase] == 0 and w.ring[0] == 0 and w.ring[w.phase] == 1 and w.rings == w.ring.max() + 1
     assert (np.diff(w.ring) >= 0).all()
     turned = W.rhythm_wheel(stub, 7, sc, turn=1)

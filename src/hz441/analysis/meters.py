@@ -240,7 +240,7 @@ def groove_targets(wheel, t: float) -> tuple[np.ndarray, float]:
     (L · 8 strengths 0..1, the hand's angle in radians clockwise from twelve o'clock). Each place of the
     group shows the beat that last filled it: the places the playhead has passed in the current group
     show this group's beats, those still to come the group before's. A step is drawn centred on its place,
-    so it fills in half a step ahead: a beat's first, its hit, just before the beat starts, as it sounds."""
+    so it fills in as the hand enters it, half a step ahead."""
     from .rhythm_wheel import STEPS
 
     L = wheel.group

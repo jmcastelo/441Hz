@@ -132,6 +132,12 @@ Since the beats follow a tempo that may change, *Drift* sees changes it used to 
 percentiles are −1.3 and +1.8 % a minute, where one tempo a song gave −0.7 and +1.1. The median
 unsteadiness is 5 % either way.
 
+Beats placed at their hits ([Segments](analysis.md#segments)) make *Unsteadiness* a measure of playing.
+On whole frames it could only take a few values (0, 3, 5 %…); now, on every fifth song of the
+library, it runs from 2.6 to 9.2 % (10th and 90th percentiles), lowest for machines (Goldfrapp's *You
+Never Know*, 0.4 %) and high where the pulse is free (Art Tatum's *Kerry Dance*, 12 %) or the metre
+changes (Meshuggah's *Transfixion*, 30 %).
+
 ### Sound and harmony
 
 From the per-beat [measures](analysis.md#measures) of the space and its sound states.

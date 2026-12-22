@@ -107,7 +107,7 @@ def test_walk_keeping(project):
     tracks = project.tracks()
     walker = Walker(emb, tracks, project.walk_blocks(emb))
     low = emb.rows(ids["low"])
-    o = WalkOptions(piece=2.0, variety=1, no_repeat=2)
+    o = WalkOptions(piece=2.0, variety=1, no_repeat=2, plan_ahead=0)    # (planned ahead, a jump need not be the best alone)
     walk = walker.start(low.start, o)
     walk.more(30.0)
     pieces = walk.plan.pieces
@@ -509,7 +509,7 @@ def test_song_walk(project, monkeypatch):
         for p in body[:-1]:
             src = p.source_length or p.length
             want = fold((base / 1.2 if label == "B" else base) * p.beats / src)
-            assert p.length / src == pytest.approx(want, rel=1e-6)
+            assert p.length / src == pytest.approx(want, rel=1.1e-3)      # (within 0.1 % it is left as it is)
     assert len(tf.bodies["B"]) > 1
     # Intro and outro: from the song's first beat; to another song's end, played to its last beat.
     quiet = emb.rows(ids["quiet_intro"])
@@ -566,7 +566,7 @@ def test_walk_timeline(project):
     def context(tid):
         return SongContext(tid, emb, lambda name: emb, lambda name: None, project.store)
 
-    o = WalkOptions(piece=1.5, variety=1, no_repeat=1, tempo="stretch")
+    o = WalkOptions(piece=1.5, variety=1, no_repeat=1, tempo="stretch", beat=0.45)
     w = walker.start(emb.rows(ids["low"]).start + 2, o)
     w.more(20.0)
     ps = w.plan.pieces
