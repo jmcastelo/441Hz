@@ -120,6 +120,8 @@
 - Start a *Drift* walk with **Key** off, then again with the same seed and **Key** at 100 %: the
   second one moves between neighbouring keys, as a song modulates, instead of cutting across them.
   Hover over its pieces in the list to see the keys it passes through.
+- Tap your foot through a *Patchwork* walk with **Bar** *off*, then through the same seed with **Bar** at 100 %: how often
+  must you start counting again?
 - Start a *Drift* walk from a song with a strong beat, then walk again with the same seed under
   each **Judge jumps by** score: *Rhythm Lock* keeps the drums going whatever the chords do,
   *Harmonic Lock* keeps the chords whatever the drums do, *Timbral Drift* keeps the instruments,

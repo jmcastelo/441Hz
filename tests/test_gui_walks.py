@@ -69,6 +69,16 @@ def test_walk_options(project, monkeypatch):
     assert walks.options().key == 0.5 and walks.preset.currentData() != "DJ"
     walks.preset.setCurrentIndex(walks.preset.findData("DJ"))
     assert walks.key.value() == 100 and walks.preset.currentData() == "DJ"
+    # The bar: kept by default, across presets too; the other options' match with a preset does not depend on it.
+    assert walks.groups["Steering"].isAncestorOf(walks.bar) and walks.bar.value() == 100 and walks.options().bar == 1.0
+    walks.bar.setValue(25)
+    assert walks.options().bar == 0.25 and walks.preset.currentData() == "DJ"
+    walks.preset.setCurrentIndex(walks.preset.findData("Drift"))
+    assert walks.options().bar == 0.25 and walks.preset.currentData() == "Drift"
+    walks.set_options(walks.options())
+    assert walks.bar.value() == 25
+    walks.bar.setValue(100)
+    walks.preset.setCurrentIndex(walks.preset.findData("DJ"))
     # The strip on the left, the options on the right in groups (one column, scrolled); the splitter
     # remembered.
     assert walks.splitter.widget(0).isAncestorOf(walks.strip) and walks.splitter.widget(1).isAncestorOf(walks.preset)
@@ -120,6 +130,16 @@ def test_walk_options(project, monkeypatch):
     assert walks._key_text(SimpleNamespace(row=row)) == ""            # not computed: nothing said
     walker.keys()
     assert walks._key_text(SimpleNamespace(row=row)).startswith("Key: ")
+    # … and the beat of its bar it starts on, against the one due.
+    assert walks._bar_text(SimpleNamespace(row=row)) == ""
+    n = emb.n_segments
+    walker._bars = (np.arange(n) % 4, np.full(n, 4), np.ones(n))
+    piece = lambda r, beats=1: SimpleNamespace(row=r, beats=beats)
+    assert walks._bar_text(piece(8)) == "Starts on beat 1 of 4"
+    assert walks._bar_text(piece(9), piece(2, 3)) == "Starts on beat 2 of 4, as due"
+    assert walks._bar_text(piece(9), piece(2, 4)) == "Starts on beat 2 of 4 (beat 3 of 4 was due)"
+    walker._bars[2][9] = 0.3
+    assert walks._bar_text(piece(9), piece(2, 3)) == "Bar: not clear"
     walks.walk = keep_walk
     walks.palette_size.setValue(9)
     walks.preset.setCurrentIndex(walks.preset.findData("Drift"))

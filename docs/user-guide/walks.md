@@ -30,7 +30,7 @@ The walk's pieces are listed on the left and the controls are on the right; drag
 between them to share the width (the panel remembers it). Above the controls are **Play**, **Stop**, **New
 walk**, **Keep** and **Follow the walk**; the options are in groups: **Songs**, **Walk** (start, length, journey and
 waypoints, end), **Form** (song walks), **Pieces** (the preset, with *Cuts* and *Jumps*), **Judge jumps
-by** (what a jump must keep), **Sound** and **Steering** (momentum, key and quiet landings, with
+by** (what a jump must keep), **Sound** and **Steering** (momentum, key, bar and quiet landings, with
 *Palette* and *Anchor*). The groups are stacked in one column, nested groups under their group;
 scroll it (or drag the divider to give the strip more room) when they do not fit.
 
@@ -56,7 +56,7 @@ its fade included, as a song ends. The walk may last up to a minute longer than 
 | Wander | pieces of about 2 s, lightly smoothed: it moves around more |
 | DJ | pieces of about 12 s, crossfaded over a beat, holding the key |
 
-The score (*Judge jumps by*), planning ahead and quiet landings stay as you set them when you
+The score (*Judge jumps by*), planning ahead, the bar and quiet landings stay as you set them when you
 change the preset, as momentum and the anchor do.
 
 **Where it goes**: **Space** (the toolbar's or another: in *timbre* a walk stays with the
@@ -122,6 +122,12 @@ key and directions, whatever the weights. The weights are remembered.
   Passages with no clear key (drums, noise, chromatic runs) join anything. While a walk holds its
   key, hovering over a piece in the list names its key (*Key: E♭ major / C minor*). Song walks hold
   it too.
+- **Bar** (100 % by default) keeps the count going across jumps: after beat 2 of a bar, the walk lands on a beat 3, so
+  your foot need not start again. Between songs whose bars differ in length it waits for the bar to end and lands on a first beat.
+  Passages whose bar is not clear (free playing, lead-ins) join anything. The joins are a touch less smooth for it;
+  *off* lets jumps land on any beat. Hover over a piece in the list to read which beat it starts on, and
+  which was due if it is another. The bars are those of the
+  [rhythm wheel](portraits.md#rhythm-wheel).
 - **Palette** keeps the walk to a few sounds, as a song does: once it has played its **Size** in
   sound states, jumps into beats whose sounds it has not played yet cost more. *off* by default; at
   100 % a walk comes back to its sounds rather than collecting new ones. Size *auto* (the default)

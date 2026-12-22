@@ -120,6 +120,10 @@ def test_walk_keeping(project):
     assert w.next_row == pieces[3].row
     w.more(6.0)
     assert w.plan.pieces[3].row == pieces[3].row
+    # The jump picked anew is steered like the others: here by the bar and by the way the walk heads.
+    for steered in (dataclasses.replace(o, bar=0.0), dataclasses.replace(o, momentum=1.0)):
+        ps = walker.walk(low.start, steered, 30.0).pieces
+        assert [walker.resume(ps[:k], steered).next_row for k in (2, 3, 4)] == [ps[k].row for k in (2, 3, 4)]
     # Re-rolled: another destination, never a beat already played.
     w = walker.resume(pieces[:3], o, avoid=[pieces[3].row], attempt=1)
     assert w.next_row not in (-1, pieces[3].row)
@@ -352,6 +356,53 @@ def test_walk_holds_its_key(project):
     fresh.walk(start, o, 30.0)
     assert fresh._keys is None
     assert PRESETS["DJ"].key == 1.0 and all(p.key == 0 for n, p in PRESETS.items() if n != "DJ")
+
+
+def test_walk_keeps_the_bar(project):
+    """Kept, a walk's jumps land on the beat of the bar that was due; between bars of different lengths only on a
+    first beat after a whole bar; beats whose bar is not known join anything; off, or without percussive measures,
+    walks are as before."""
+    from hz441.analysis.bars import broken, space_bars
+    from hz441.walk import PRESETS, Walker, WalkOptions
+
+    emb = project.load_embedding("all")
+    n = emb.n_segments
+    walker = Walker(emb, project.tracks(), project.walk_blocks(emb))
+    assert walker.has_bars
+    place, group, sure = walker.bars()
+    assert len(place) == len(group) == len(sure) == n and (place < group).all() and walker.bars()[0] is place
+    assert all(np.array_equal(a, b) for a, b in zip(space_bars(emb), (place, group, sure)))
+    # The cost: nothing on the due beat, how sure both places are elsewhere.
+    p, g, s = np.array([1, 2, 3, 0, 2, 0]), np.array([4, 4, 4, 3, 3, 4]), np.array([1, 0.8, 0.5, 1, 1, 0.0])
+    assert broken(p, g, s, 0, np.arange(1, 6)).tolist() == [0, 0.5, 1, 1, 0]      # due: 3 of 4; the last not known
+    assert broken(p, g, s, 4, np.array([5, 1, 3])).tolist() == [0, 0.8, 0]        # a whole 3: any first beat
+    # Artificial bars, all sure, and half the songs in 3.
+    song = np.repeat(np.arange(len(emb.track_ids)), np.diff(emb.offsets))
+    beats = np.where(song % 2, 3, 4)
+    walker._bars = ((np.arange(n) - emb.offsets[song]) % beats, beats, np.ones(n))
+    o = WalkOptions(piece=2.0, variety=1, no_repeat=1, plan_ahead=0)
+    rng = np.random.default_rng(8)
+    starts = rng.choice(np.flatnonzero(~emb.silent)[:-50], 6)
+
+    def kept(options):
+        out = []
+        for start in starts:
+            ps = walker.walk(int(start), options, 40.0).pieces
+            out += [broken(*walker._bars, a.row + a.beats - 1, np.array([b.row]))[0] == 0 for a, b in zip(ps, ps[1:])]
+        return np.mean(out)
+
+    on, off = kept(o), kept(dataclasses.replace(o, bar=0.0))
+    assert o.bar == 1.0 and on >= 0.9 and on > off + 0.2
+    walker._bars[2][:] = 0.0                              # nothing known: as without the option
+    row = int(starts[0])
+    same = [[(p.row, p.beats) for p in walker.walk(row, dataclasses.replace(o, bar=b), 40.0).pieces] for b in (0.0, 1.0)]
+    assert same[0] == same[1]
+    bare = Walker(dataclasses.replace(emb, percussive=None), project.tracks(), project.walk_blocks(emb))
+    assert not bare.has_bars and bare.bars() is None and bare.walk(row, o, 20.0).pieces
+    fresh = Walker(emb, project.tracks(), project.walk_blocks(emb))
+    fresh.walk(row, dataclasses.replace(o, bar=0.0), 20.0)
+    assert fresh._bars is None
+    assert all(x.bar == 1.0 for x in PRESETS.values())
 
 
 def test_walk_start_and_end(project):

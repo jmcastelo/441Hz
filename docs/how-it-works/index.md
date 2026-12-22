@@ -193,6 +193,7 @@ A few conventions are shared by all the pages.
     - [Anchor and tether](walks.md#anchor-and-tether)
     - [Palette](walks.md#palette)
     - [Holding the key](walks.md#holding-the-key)
+    - [Keeping the bar](walks.md#keeping-the-bar)
     - [Quiet landings](walks.md#quiet-landings)
   - [The map of joins](walks.md#the-map-of-joins)
   - [Journeys](walks.md#journeys)

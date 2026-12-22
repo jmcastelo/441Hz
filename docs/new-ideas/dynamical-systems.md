@@ -840,11 +840,11 @@ First beats right (F above 0.7), of 20 songs, each judged by weights fitted to t
   the lowest confidence. Heard, "every other bar starts a bit soon": its rhythm comes round best at 14 beats, which
   bars of 8 and 6 would explain and the 7 and 7 chosen would not.
 - **Walks lose the bar.** Of 455 jumps between songs whose bars are clear on both sides, 34 % land on the beat of the bar
-  that was due, chance about 25 %. With a cost for losing it, all do, and the [seams](../how-it-works/walks.md#the-seam) are
-  no worse than the noise can tell (about 3 points of 100 lower, ± 2.5).
+  that was due, chance about 25 %. A cost for losing it puts this right for slightly rougher joins
+  ([Keeping the bar](../how-it-works/walks.md#keeping-the-bar)).
 
-This is **built** in the [rhythm wheel](../how-it-works/portraits.md#rhythm-wheels), the tapestry and the Groove meter
-([M39](../gui-plan/m39.md)). The stroboscopic section, one point a bar, can be tried now.
+This is **built** in the [rhythm wheel](../how-it-works/portraits.md#rhythm-wheels), the tapestry, the Groove meter and
+walks ([M39](../gui-plan/m39.md)). The stroboscopic section, one point a bar, can be tried now.
 
 ---
 

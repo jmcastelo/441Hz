@@ -405,7 +405,7 @@ reference processor and the first chunk about 1.3 s; greedily, about a fifth of 
 
 **Re-rolling and removing.** A re-roll or a removal rebuilds the walk from the pieces kept
 (`Walker.resume`): they are re-timed from 0, their beats marked played, their songs recent, their
-states counted. The jump after the last kept piece is then picked again, with a random generator
+states counted. The jump after the last kept piece is then picked again, steered as any other, with a random generator
 seeded by the seed, the number of pieces kept and the attempt, and never to a beat already tried
 there. After a removal, the piece that followed the removed one joins another piece now, so its
 junction is unknown (shown as "—").
@@ -421,21 +421,21 @@ Recipes are at version 2 (`RECIPE_VERSION`), with the weights (none for *Present
 regularity, planning ahead and quiet landings. A version 1 recipe, from before M34, keeps its
 pieces exactly as they were; its options are converted so that it can be planned on: the length is
 the median of its pieces' lengths (or its beats at 0.47 s a beat if it has none, `old_piece`), the
-score *Present*, planning ahead and quiet landings off as it was made, and the key's strength as it
+score *Present*, planning ahead, the bar and quiet landings off as it was made, and the key's strength as it
 was. Its threshold has no counterpart, and loading it says so (`recipe_notes`).
 
 ## Steering
 
-Left to itself, a walk goes wherever the best jumps lead. Five options steer it, each a **cost**
+Left to itself, a walk goes wherever the best jumps lead. Six options steer it, each a **cost**
 added to every candidate's score before the cut and the jump are chosen (`Walk._steer`); the
 junction shown stays the plain one. The costs are measured in units of the cut's **typical
 candidate score**, the median $`\tilde S_q`$ of the scores of the cut's candidates, so that a
 strength means the same thing in any space, any weighting and with any look back. With strengths
-$`\mu`$ (momentum), $`\alpha`$ (anchor), $`\pi`$ (palette), $`\kappa`$ (key) and $`\eta`$ (quiet
+$`\mu`$ (momentum), $`\alpha`$ (anchor), $`\pi`$ (palette), $`\kappa`$ (key), $`\rho`$ (bar) and $`\eta`$ (quiet
 landings), all 0–1, the steered score is
 
 ```math
-S'_q(c) = S_q(c) + \tilde S_q \,\Bigl[ \mu\, C_{\text{mom}}(c) + \alpha \bigl( C_{\text{anc}}(c) + C_{\text{teth}}(c) \bigr) + \pi\, C_{\text{pal}}(c) + \kappa\, C_{\text{key}}(c) + \eta\, C_{\text{quiet}}(c) \Bigr],
+S'_q(c) = S_q(c) + \tilde S_q \,\Bigl[ \mu\, C_{\text{mom}}(c) + \alpha \bigl( C_{\text{anc}}(c) + C_{\text{teth}}(c) \bigr) + \pi\, C_{\text{pal}}(c) + \kappa\, C_{\text{key}}(c) + \rho\, C_{\text{bar}}(c) + \eta\, C_{\text{quiet}}(c) \Bigr],
 ```
 
 each cost $`C`$ lying between 0 and 1, so a strength of 1 adds at most one typical score (the
@@ -633,6 +633,35 @@ The key track is computed when a walk first needs it, from the space's pitch cla
 second for 300 000 beats); a space saved before them reads them from the analysis when it is first
 opened.
 
+### Keeping the bar
+
+A listener counts along without trying: after two comes three. A jump that lands on another beat of the bar
+trips the count even when the sounds match, and left alone walks do it most of the time: of the jumps between beats
+whose bars are clear, 31 % land on the beat that was due, little more than the 25 % of chance in fours. **Bar**
+(`WalkOptions.bar`, 100 % by default) makes such landings cost. Every beat $`b`$ has a place $`q_b`$ in a bar of
+$`L_b`$ beats and a sureness $`p_b`$ between 0 and 1
+([where the bar starts](portraits.md#rhythm-wheels)). After a piece that ends on beat $`a`$, the beat **due** is
+$`d = (q_a + 1) \bmod L_a`$, and a landing $`c`$ costs
+
+```math
+C_{\text{bar}}(c) = \begin{cases} 0 & q_c = d \ \text{ and } \ (L_c = L_a \ \text{ or } \ d = 0), \\ p_a\, p_c & \text{otherwise.} \end{cases}
+```
+
+Between songs whose bars differ in length only a new bar after a whole one is free: a waltz enters when
+the four has been counted out. The product of the two sureness values makes the cost fade where the bar is
+not known, so free playing, drones and lead-ins join anything, as unclear keys do. It is a cost on the landing alone;
+as every cut in a piece's window is tried, the piece may also wait a beat for a good landing.
+
+*What it costs.* On the development PC's library (30 pairs of walks, the same start and seed, six of each preset),
+every jump between clear bars landed on the beat due. From the same cuts (about 250 for each of three presets), the
+best jump that keeps the bar scored 2–5 % of a typical score worse than the best of all, and its
+[seam](#the-seam) was 1.3–2.5 points higher; over whole walks, 3.1 ± 1.4 points. Three candidates in four are
+turned away, and finding 60 more that fit did not lower the price, so it is not a lack of candidates. Walks
+land a little oftener where the bar is not clear (16 % of jumps against 9 %).
+
+The bars are worked out when a walk first needs them (about 1.5 s for 540 songs). Hovering over a piece in the list tells which beat it
+starts on, and which was due if another. Routes to waypoints and endings know no bars, as they know no keys.
+
 ### Quiet landings
 
 A piece's [gain](#sound) brings it to the start's loudness only within ±12 dB; a passage further
@@ -794,8 +823,8 @@ also come from a song's own structure ([labelled structure](inside-one-song.md#l
 as stored with the space):
 its labels in order, at most 16 slots, each part's length that of its label's first section clipped
 to 12–64 beats. Parts are counted in beats: when they were built, bars could not be read (harmonic change alone
-agreed between a song's two halves for only 43 % of songs, against 25 % by chance). They can now, in most songs
-([Rhythm wheels](portraits.md#rhythm-wheels)), but walks do not use them yet.
+agreed between a song's two halves for only 43 % of songs, against 25 % by chance). They can now, in most songs, and jumps keep [the bar](#keeping-the-bar), but forms are still
+counted in beats.
 
 ### Parts and returns
 

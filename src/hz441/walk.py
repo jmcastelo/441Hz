@@ -72,6 +72,11 @@ landing costs, times the strength, half of: the steps beyond one from the key th
 landing where the key will not hold for a shortest piece. Journeys' and endings' pieces hold too; their routes know no keys. Needs the space's pitch
 classes (`Embedding.pitch_classes`); without them the option does nothing.
 
+**Bar** (`analysis.bars`: each beat's place in its bar and how sure it is): a landing on another beat of the
+bar than the one due after the last beat played costs, times the strength (`bar`), how sure both places are, up
+to one; between songs whose bars differ in length only a first beat after a whole bar is free. Beats whose bar
+is not known join anything. Journeys' routes know no bars either. Needs the space's percussive measures.
+
 **Quiet landings**: a landing whose next beats are more than `QUIET_DB` under the start's loudness
 (more than the gain can make up) costs, times the strength (`quiet`), up to one, reached `QUIET_SPAN`
 dB further down.
@@ -109,6 +114,7 @@ from pathlib import Path
 
 import numpy as np
 
+from .analysis import bars as B
 from .analysis import keys as K
 from .blocks import Blocks, Weights, as_weights, present
 from .matching import DECAY, Corpus, junction, pick
@@ -166,6 +172,7 @@ class WalkOptions:
     palette: float = 0.0         # 0–1: prefer jumps into sound states the walk has played already
     palette_size: int = 0        # sound states played freely before new ones cost; 0: as the space's songs
     key: float = 0.0             # 0–1: hold the key (pieces end before it breaks; landings away from it cost)
+    bar: float = 1.0             # 0–1: keep the bar (landings on another beat of it than the one due cost)
     quiet: float = 1.0           # 0–1: landings far quieter than the start (beyond the gain's reach) cost
     weights: Weights = ()        # (block, weight) pairs jumps are judged on; () = Present for the space
 
@@ -309,6 +316,7 @@ class Walker:
         self._judges: dict[Weights, _Judge] = {}
         self.song_states = song_states(emb)
         self._keys: tuple[np.ndarray, np.ndarray, np.ndarray] | None = None
+        self._bars: tuple[np.ndarray, np.ndarray, np.ndarray] | None = None
 
     def weights(self, options: WalkOptions) -> Weights:
         """The blocks jumps are judged on and their weights: the options', or *Present* for the space."""
@@ -337,6 +345,18 @@ class Walker:
             places, clarity = K.key_track(emb.pitch_classes, emb.offsets, emb.silent)
             self._keys = (places, clarity, K.holds(places, clarity, emb.offsets, emb.silent))
         return self._keys
+
+    @property
+    def has_bars(self) -> bool:
+        """Whether walks can keep the bar (the space has its beats' percussive measures)."""
+        return self._bars is not None or getattr(self.emb, "percussive", None) is not None
+
+    def bars(self) -> tuple[np.ndarray, np.ndarray, np.ndarray] | None:
+        """Each beat's place in its bar, the bar's beats and how sure the place is (`analysis.bars`), computed on
+        first use (about 1.5 s for 540 songs); None without percussive measures."""
+        if self._bars is None and self.has_bars:
+            self._bars = B.space_bars(self.emb)
+        return self._bars
 
     def palette_size(self, options: WalkOptions) -> int:
         """Sound states a walk plays freely before new ones cost: the option, or the space's songs'."""
@@ -387,7 +407,7 @@ class Walker:
                attempt: int = 0, goals: Iterable[np.ndarray] = (), anchor: np.ndarray | None = None,
                ending: Ending | None = None) -> Walk:
         """A walk made of `pieces` (copies, re-timed one after the other from 0), going on from
-        the end of the last with a jump picked anew: never to the rows in `avoid` (unless there is
+        the end of the last with a jump picked anew, steered as any other: never to the rows in `avoid` (unless there is
         nowhere else), picked with a seed of its own (`options.seed`, the pieces kept, `attempt`).
         A journey (`goals`, as given to `start`) goes on to the goals its pieces have not reached; an
         `ending` is journeyed to if its time has come."""
@@ -438,7 +458,10 @@ class Walker:
         if ok.any():
             c, sc = c[ok], sc[ok]
         if len(c):
-            i = pick(sc, options.variety, w.rng, TEMPERATURE * float(np.median(sc)))
+            here = w.positions.pop()                     # steered as while planning: from the pieces before
+            cost = w._steer(last.row, q, c, sc)
+            w.positions.append(here)
+            i = pick(cost, options.variety, w.rng, TEMPERATURE * float(np.median(sc)))
             w.next_row, w.next_score = int(c[i]), float(sc[i])
             w.recent.append(int(cp.song[w.next_row]))
         else:
@@ -904,11 +927,13 @@ class Walk:
     # --- steering -----------------------------------------------------------------------------
 
     def _steer(self, s: int, q: int, c: np.ndarray, sc: np.ndarray) -> np.ndarray:
-        """Scores with momentum, anchor, palette, key and quiet landings added: each a cost from
+        """Scores with momentum, anchor, palette, key, bar and quiet landings added: each a cost from
         0 to 1 times its strength (the anchor's two), in units of the cut's typical candidate score."""
         o = self.options
         keys = self.walker.keys() if o.key > 0 else None
-        if (o.momentum <= 0 and o.anchor <= 0 and o.palette <= 0 and o.quiet <= 0 and keys is None) or not len(c):
+        bars = self.walker.bars() if o.bar > 0 else None
+        if not len(c) or (o.momentum <= 0 and o.anchor <= 0 and o.palette <= 0 and o.quiet <= 0
+                          and keys is None and bars is None):
             return sc
         cp, X = self.walker.corpus, self.walker.corpus.X
         ahead = np.minimum(c[:, None] + np.arange(4), cp.end[c][:, None] - 1)
@@ -929,6 +954,8 @@ class Walk:
             cost += o.palette * self._palette_cost(c)
         if keys is not None:
             cost += o.key * self._key_cost(s, c, keys)
+        if bars is not None:
+            cost += o.bar * B.broken(*bars, q, c)
         if o.quiet > 0:
             cost += o.quiet * self._quiet_cost(c)
         return sc + float(np.median(sc)) * cost
@@ -1169,7 +1196,7 @@ def piece_data(p: Piece) -> dict:
 def recipe_options(data: dict) -> WalkOptions:
     """A recipe's options (unknown ones ignored, missing ones the defaults). A version 1 recipe's
     (pieces in beats, jumps on the space's coordinates with a groove share) are converted for
-    planning on: jumps judged on *Present*, pieces of its pieces' median length, quiet landings off
+    planning on: jumps judged on *Present*, pieces of its pieces' median length, the bar and quiet landings off
     (as it was made), its threshold dropped (`recipe_notes`); its pieces stay as they are."""
     if data.get("441hz") != "walk":
         raise ValueError("not a walk recipe")
@@ -1177,7 +1204,8 @@ def recipe_options(data: dict) -> WalkOptions:
     raw = dict(data.get("options") or {})
     given = {k: v for k, v in raw.items() if k in names}
     if _version(data) < 2:
-        given.update(piece=old_piece(raw, data.get("pieces") or []), quiet=0.0, weights=(), plan_ahead=0)
+        given.update(piece=old_piece(raw, data.get("pieces") or []), bar=0.0, quiet=0.0, weights=(),
+                     plan_ahead=0)
     if "weights" in given:
         given["weights"] = as_weights((str(b), float(w)) for b, w in given["weights"])
     return WalkOptions(**given)

@@ -30,12 +30,14 @@ import numpy as np
 from numba import njit
 
 from ..embedding.measures import SCALARS
+from .pattern import beat_pattern
 
 CONTEXT = 2             # beats on each side whose clues count
 SLIP = 2e-3             # the chance that the count starts anew at a beat
 LIMIT = 4.0             # a clue's standardised value is clipped to ±this
 SURE = 0.9              # a song's bars are found when half its counted beats are at least this sure
-TIMBRE = slice(8, 20)   # the drums' timbre in `Embedding.percussive`; the groove is before, the loudness after
+GROOVE = slice(0, 8)    # the columns of `Embedding.percussive`: the groove,
+TIMBRE = slice(8, 20)   # the drums' timbre and their loudness
 LOUDNESS = 20
 
 CLUES = ("hit", "off-beat", "drum loudness", "hit × loudness", "loudness step", "brightness step",
@@ -172,3 +174,24 @@ def song_bars(emb, track_id: int, group: int) -> Bars:
     place[:a] = (place[a] - np.arange(a, 0, -1)) % group
     place[e:] = (place[e - 1] + 1 + np.arange(n - e)) % group
     return Bars(group, as_count(place, group), sure, bool(np.median(sure[a:e]) >= SURE))
+
+
+def space_bars(emb) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Of every beat of a space: its place in its bar, the beats of that bar (the song's group,
+    `analysis.pattern`) and how sure the place is."""
+    n = len(emb.times)
+    place, group, sure = np.zeros(n, np.int64), np.ones(n, np.int64), np.zeros(n)
+    for tid in emb.track_ids:
+        sl = emb.rows(int(tid))
+        counted = ~np.asarray(emb.silent[sl], bool) & np.asarray(emb.on_pulse(sl), bool)
+        b = song_bars(emb, int(tid), beat_pattern(emb.percussive[sl][:, GROOVE], counted).group)
+        place[sl], group[sl], sure[sl] = b.place, b.group, b.sure
+    return place, group, sure
+
+
+def broken(place: np.ndarray, group: np.ndarray, sure: np.ndarray, q: int, c: np.ndarray) -> np.ndarray:
+    """0–1 for each beat `c` played after beat `q`: how surely it breaks the bar. The beat due is the one after
+    q's; where the bars differ in length, only a first beat after a whole bar is."""
+    nxt = (place[q] + 1) % group[q]
+    kept = (place[c] == nxt) & ((group[c] == group[q]) | (nxt == 0))
+    return np.where(kept, 0.0, sure[q] * sure[c])
