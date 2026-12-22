@@ -793,8 +793,9 @@ default), *Verse–chorus* (`A B A B C B`), *AABA* (`A A B A`) and *Rondo* (`A B
 also come from a song's own structure ([labelled structure](inside-one-song.md#labelled-structure), McFee & Ellis 2014,
 as stored with the space):
 its labels in order, at most 16 slots, each part's length that of its label's first section clipped
-to 12–64 beats. Bars cannot be read reliably from the beats (a downbeat estimate agreed between a
-song's two halves for only 43 % of songs, against 25 % by chance), so parts are counted in beats.
+to 12–64 beats. Parts are counted in beats: when they were built, bars could not be read (harmonic change alone
+agreed between a song's two halves for only 43 % of songs, against 25 % by chance). They can now, in most songs
+([Rhythm wheels](portraits.md#rhythm-wheels)), but walks do not use them yet.
 
 ### Parts and returns
 

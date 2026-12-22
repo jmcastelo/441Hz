@@ -638,8 +638,9 @@ class GrooveMeter(_Meter):
                         "round, 4 in most), 8 places a "
                         "beat clockwise, each beat's hit centred on its number, each as long as the drums hit "
                         "there (the song's rhythm wheel, as in Portraits). The places behind the hand are this group's, those "
-                        "ahead the group before's; the faint outline is the song's mean groove. Where a group "
-                        "starts is a guess: the beat with the strongest hits is put at the top.")
+                        "ahead the group before's; the faint outline is the song's mean groove. At the top is "
+                        "the bar's first beat, read from the drums, the harmony and the loudness; the "
+                        "wheel's legend says how sure it is.")
 
     def paintEvent(self, _event) -> None:  # noqa: N802
         p = QPainter(self)

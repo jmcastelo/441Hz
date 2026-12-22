@@ -62,7 +62,7 @@ analysis on disk until *Music → Remove old analyses…*.
 | 2 | [Finer beat times](#2-finer-beat-times) | Beats at their hits; expressive timing | **Built** ([M36](m36.md), version 10); *Jitter* ([M37](m37.md)); swing spiked, for the next analysis |
 | 3 | [Melody pitch](#3-melody-pitch) | The tune as a line, and a measure of it | Spike; a first look is discouraging |
 | 4 | [Voice and instruments](#4-voice-and-instruments) | Voice or instrumental; instrument names | Spike designed; a pretrained model |
-| 5 | [Bar starts](#5-bar-starts) | True bars in the rhythm wheels and tapestries | Spike; probably a trained model |
+| 5 | [Bar starts](#5-bar-starts) | True bars in the rhythm wheels and tapestries | **Built** ([M39](m39.md)), without a new analysis; walks next |
 | 6 | [Loudness bursts and complexity](#6-loudness-bursts-and-complexity) | Two song statistics | Speculative |
 
 ### 1. Long lead-ins and endings
@@ -105,12 +105,11 @@ version for the rest.
 
 ### 5. Bar starts
 
-Beats are tracked, and how many the rhythm takes to come round is known ([M38](m38.md)), but not where a bar
-starts: the rhythm wheels turn by the strongest beat, a weak guess, and song
-walks count their parts in beats. Reading the bar's first beat from harmonic change failed ([M21](m21.md): the
-two halves of a song agree in 43 % of the songs, chance 25 %). A trained downbeat tracker probably
-could, for a dependency and a model file. The *spike*: the same agreement between halves, and by ear
-on songs in 3 and in 4; its cost a minute of music. It would also serve the section a bar of
+**Built** as [M39](m39.md), in the rhythm wheels, the tapestries and the Groove meter, and without the trained model
+expected here: eleven clues from the stored measures, weighed together, find the bars of 17 of 20 annotated songs
+([New ideas §12.5.5](../new-ideas/dynamical-systems.md#1255-where-the-bar-starts)). Still open: walks that keep the bar;
+parts of the form that begin on a bar's first beat (only 31 % do, so their boundaries are often a beat or more off); forms
+counted in bars; and the section a bar of
 [New ideas §12.5.3](../new-ideas/dynamical-systems.md#1253-poincaré-sections).
 
 ### 6. Loudness bursts and complexity

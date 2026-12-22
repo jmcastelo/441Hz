@@ -253,12 +253,15 @@ def groove_targets(wheel, t: float) -> tuple[np.ndarray, float]:
     if k0 == STEPS:
         b0, k0 = (b0 + 1, 0) if b0 + 1 < len(wheel.times) else (b0, STEPS - 1)
     q0 = int(wheel.place[b0])
+    near = np.arange(max(0, b0 - 4 * L), b0 + 1)    # a bar cut short leaves places to an earlier group
     for q in range(L):
+        at = near[wheel.place[near] == q]
+        if not len(at):
+            continue
         for k in range(STEPS):
-            passed = q < q0 or (q == q0 and k <= k0)
-            b = b0 - (q0 - q) - (0 if passed else L)
-            if 0 <= b < len(wheel.strength) and (b <= b0):
-                out[q * STEPS + k] = wheel.strength[b, k]
+            last = at[-1] if q != q0 or k <= k0 else at[-2] if len(at) > 1 else -1
+            if last >= 0:
+                out[q * STEPS + k] = wheel.strength[last, k]
     return out, wheel.hand(t)
 
 

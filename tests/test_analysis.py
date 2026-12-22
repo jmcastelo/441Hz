@@ -955,7 +955,7 @@ def test_chords():
 
 def test_rhythm_wheels(project):
     """Rhythm wheels: the hit at a beat's first place; a groove that comes
-    round every 3 beats folds on 3, its strongest beat at twelve o'clock, and `turn` moves it; louder
+    round every 3 beats folds on 3, the beat where the harmony changes at twelve o'clock, and `turn` moves it; louder
     drums are stronger; the signature's points where the hits are; rings from the centre outwards; a
     beat found by its angle and ring; and a real space's wheel."""
     from types import SimpleNamespace
@@ -973,7 +973,8 @@ def test_rhythm_wheels(project):
     perc[:, W.GROOVE] = g
     perc[:, W.LOUDNESS] = -20.0
     perc[60:, W.LOUDNESS] = -10.0                       # louder drums in the second half
-    stub = SimpleNamespace(percussive=perc, silent=np.zeros(n, bool), times=np.arange(n) * 0.5,
+    chords = np.eye(12)[(np.arange(n) + 1) // 3 % 12]    # a new chord on beats 2, 5, 8 …
+    stub = SimpleNamespace(percussive=perc, pitch_classes=chords, silent=np.zeros(n, bool), times=np.arange(n) * 0.5,
                            durations=np.full(n, 0.5), parts=None, rows=lambda _t: slice(0, n),
                            on_pulse=lambda _s: np.ones(n, bool))
     sc = W.rhythm_scales(stub)
@@ -986,6 +987,7 @@ def test_rhythm_wheels(project):
     assert (8 * ((0 - w.phase) % 3) + 4) in peaks        # … and the off-beat
     assert w.place[w.phase] == 0 and w.ring[0] == 0 and w.ring[w.phase] == 1 and w.rings == w.ring.max() + 1
     assert (np.diff(w.ring) >= 0).all()
+    assert w.bars.found and w.sure > 0.9 and np.array_equal(w.count, w.ring * 3 + w.place)
     turned = W.rhythm_wheel(stub, 7, sc, turn=1)
     assert turned.phase == 0 and turned.turn == 1
     five = W.rhythm_wheel(stub, 7, sc, group=5)
@@ -1016,6 +1018,55 @@ def test_rhythm_wheels(project):
     assert real.group in W.GROUPS and real.strength.shape == (len(real.times), W.STEPS)
     assert ((real.strength >= 0) & (real.strength <= 1)).all()
     assert W.rhythm_scales(SimpleNamespace(percussive=None)) is None
+
+
+def test_bars(project):
+    """Where bars start: the beat where the harmony changes and the loudness steps, in groups of 3, 4, 5 and 7;
+    a short bar in the middle shifts the rest and skips places in the count; the lead-in and the ending are
+    counted on; a song with nothing to find, or without a pulse, is not found; a real space."""
+    from types import SimpleNamespace
+
+    from hz441.analysis import bars as Q
+    from hz441.embedding.measures import PERCUSSIVE_COLUMNS
+
+    rng = np.random.default_rng(2)
+    n = 240
+
+    def song(first, clear=True):
+        """A song whose bars start at the beats `first`."""
+        starts = np.isin(np.arange(n), first)
+        perc = rng.normal(0, 0.1, (n, PERCUSSIVE_COLUMNS))
+        chords = np.eye(12)[(np.cumsum(starts) * 5) % 12] + 0.05 * rng.random((n, 12))
+        return SimpleNamespace(percussive=perc, pitch_classes=chords if clear else rng.random((n, 12)),
+                               rows=lambda _t: slice(0, n),
+                               on_pulse=lambda _s: (np.arange(n) >= 6) & (np.arange(n) < 230))
+
+    for group in (3, 4, 5, 7):
+        first = np.arange(2, n, group)
+        got = Q.song_bars(song(first), 0, group)
+        assert got.group == group and got.found and np.array_equal(np.flatnonzero(got.place == 0), first)
+        assert (np.diff(got.count) == 1).all()
+        assert (got.sure[:6] == 0).all() and (got.sure[230:] == 0).all() and got.sure[6:230].min() > 1 / group
+    # One bar of 2 beats among fours: the bars after it start where they should.
+    odd = np.r_[np.arange(0, 120, 4), np.arange(122, n, 4)]
+    got = Q.song_bars(song(odd), 0, 4)
+    assert np.mean(np.isin(np.flatnonzero(got.place == 0), odd)) > 0.95 and got.place[200] == (200 - 122) % 4
+    step = np.diff(got.count)
+    assert (step >= 1).all() and (step > 1).sum() == 1 and step.max() == 3
+    # Nothing to find.
+    assert not Q.song_bars(song(odd, clear=False), 0, 4).found
+    still = song(odd)
+    still.on_pulse = lambda _s: np.zeros(n, bool)
+    none = Q.song_bars(still, 0, 4)
+    assert not none.found and none.sure.max() == 0 and np.array_equal(none.count, np.arange(n))
+    assert Q.as_count(np.array([3, 0, 1, 0, 1, 2]), 4).tolist() == [3, 4, 5, 8, 9, 10]
+    assert Q.change(np.eye(3)[[0, 0, 1, 1]], 1).round(6).tolist() == [0, 0, 1, 0]
+    # A real space.
+    emb = project.load_embedding("all")
+    for i, tid in enumerate(int(t) for t in emb.track_ids):
+        b, sl = Q.song_bars(emb, tid, 3 + i % 2), emb.rows(tid)
+        assert len(b.count) == sl.stop - sl.start and b.group == 3 + i % 2 and b.place.max() < b.group
+        assert ((b.sure >= 0) & (b.sure <= 1)).all() and (np.diff(b.count) >= 1).all()
 
 
 def test_beat_patterns():
@@ -1099,15 +1150,17 @@ def test_tapestries(project):
     from hz441.analysis import tapestry as T
 
     parts = np.array([0] * 10 + [1] * 7 + [0] * 11)
-    lay = T.by_parts(len(parts), parts, group=4, phase=1, bars=1)
+    lay = T.by_parts(len(parts), parts, group=4, count=np.arange(28) + 3, bars=1)
     assert lay.width == 4 and lay.by_parts and [m[1] for m in lay.margins] == [0, 1, 0]
-    assert lay.col[1] == 0 and lay.col[0] == 3                # the phase starts a group
+    assert lay.col[1] == 0 and lay.col[0] == 3                # beat 1 starts a bar
     for a in (0, 10, 17):                                     # each part on a new row
         assert lay.row[a] > lay.row[a - 1] if a else lay.row[a] == 0
         assert lay.col[a] == (a - 1) % 4
     assert (np.diff(lay.row) >= 0).all() and lay.rows == lay.row.max() + 1
     assert lay.beat_at(int(lay.row[12]), int(lay.col[12])) == 12
-    wide = T.by_parts(400, None, group=4, phase=0)            # Auto: about square
+    short = T.by_parts(8, None, group=4, count=np.array([0, 1, 2, 3, 4, 5, 8, 9]), bars=1)   # a bar of 2 beats
+    assert short.row.tolist() == [0, 0, 0, 0, 1, 1, 2, 2] and short.col.tolist() == [0, 1, 2, 3, 0, 1, 0, 1]
+    wide = T.by_parts(400, None, group=4, count=np.arange(400))            # Auto: about square
     assert wide.width == 4 * T.auto_bars(400, 4) == 20 and wide.rows == 20
 
     seq = T.sequential(50, 16)
@@ -1115,10 +1168,10 @@ def test_tapestries(project):
     assert T.sequential(10, 1000).width == T.MAX_WIDTH
 
     states = np.tile([3, 1, 4, 1], 30)
-    assert T.recurring_rows(states, None, 4, 0) == 1.0
+    assert T.recurring_rows(states, None, 4, np.arange(120)) == 1.0
     rng = np.random.default_rng(0)
-    assert T.recurring_rows(rng.integers(0, 64, 120), None, 4, 0) < 0.2
-    assert np.isnan(T.recurring_rows(states[:4], None, 4, 0))
+    assert T.recurring_rows(rng.integers(0, 64, 120), None, 4, np.arange(120)) < 0.2
+    assert np.isnan(T.recurring_rows(states[:4], None, 4, np.arange(4)))
 
     v = np.linspace(-30, -10, 101)
     u = T.unit(v, np.ones(101, bool))

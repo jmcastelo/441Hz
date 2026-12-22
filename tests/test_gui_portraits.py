@@ -554,7 +554,7 @@ def test_tapestry_and_key_path_views(project, tmp_path):
     b = int(np.flatnonzero(weave.audible)[n // 2])
     geoms = view._geoms()
     assert len(geoms) == 2 and (geoms[1].x, geoms[1].y) != (geoms[0].x, geoms[0].y)
-    four = make_weave(ctx, tid, T.by_parts(n, np.asarray(emb.parts[emb.rows(tid)]), 4, 0),
+    four = make_weave(ctx, tid, T.by_parts(n, np.asarray(emb.parts[emb.rows(tid)]), 4, np.arange(n)),
                       ["state", "loudness", "key", "part"])
     for size, shape in (((2000, 300), (4, 1)), ((300, 2000), (1, 4))):   # the grid follows the area
         assert grid_shape(four, *size) == shape
@@ -583,7 +583,7 @@ def test_tapestry_and_key_path_views(project, tmp_path):
     view.save(str(png), size=400)
     img = QImage(str(png))
     assert img.width() == 400 and len({img.pixel(x, y) for x in range(0, 400, 5) for y in range(40, 360, 5)}) > 10
-    parts = make_weave(ctx, tid, T.by_parts(n, np.asarray(emb.parts[emb.rows(tid)]), 4, 0), ["key"])
+    parts = make_weave(ctx, tid, T.by_parts(n, np.asarray(emb.parts[emb.rows(tid)]), 4, np.arange(n)), ["key"])
     view.set_weave(parts, "song")
     view.set_playhead(None)
     view.hover = None

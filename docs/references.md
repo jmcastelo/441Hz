@@ -205,6 +205,15 @@ How it works: [Segments](how-it-works/analysis.md#segments), [Inside one song](h
 - **Foote, J., & Uchihashi, S. (2001).** The beat spectrum: a new approach to rhythm analysis. *Proc. IEEE
   ICME*. The likeness of a song to itself against the lag, whose peaks are its rhythm's periods; the
   rhythm wheel's [group](how-it-works/portraits.md#rhythm-wheels) is read from one counted in beats.
+- **Goto, M. (2001).** An audio-based real-time beat tracking system for music with or without drum-sounds.
+  *Journal of New Music Research*, 30(2). Finds the bar from drum patterns and from where chords change, two of the clues to
+  a [bar's first beat](how-it-works/portraits.md#rhythm-wheels).
+- **Böck, S., Krebs, F., & Widmer, G. (2016).** Joint beat and downbeat tracking with recurrent neural networks.
+  *Proc. ISMIR*. A trained network followed by a probabilistic model of the bar; the program keeps the second idea, with simple
+  clues in the network's place.
+- **Mauch, M., Cannam, C., Davies, M., Dixon, S., Harte, C., Kolozali, S., Tidhar, D., & Sandler, M. (2009).** OMRAS2
+  metadata project 2009. *Proc. ISMIR (late-breaking)*. The Isophonics annotations; their beats and bars of the
+  Beatles' songs set the weights of the clues.
 - **Ravignani, A., & Norton, P. (2017).** Measuring rhythmic complexity: a primer to quantify and compare
   temporal structure in speech, movement, and animal vocalizations. *Journal of Language Evolution*, 2(1).
   Among other tools, the phase space plot: each interval between events against the next, as in the

@@ -1,10 +1,11 @@
 """A song's tapestry: one cell a beat, woven in rows, coloured by any measure of the beat.
 
 Two **layouts** place the beats. *By parts* folds the song on the rhythm wheel's group of `L` beats
-(and its phase `p`, the beat at the start of a row): a row holds `W` groups, every part of the form
-starts a new row, and beat b of a part that starts at beat a lies in column ((a − p) mod L) + (b − a)
-of the part's rows, wrapping every `W L` columns, so the beats keep their place in the group and the
-parts their own rows (they seldom last a whole number of groups). *Sequential* lays the beats out in
+and its count of beats c, whose remainder by `L` is a beat's place in the bar: a row holds `W` groups, every
+part of the form starts a new row, and beat b of a part that starts at beat a lies in column
+(c_a mod L) + (c_b − c_a) of the part's rows, wrapping every `W L` columns, so the beats keep their place in
+the bar (a bar cut short leaves empty cells) and the parts their own rows (they seldom last a whole number of
+groups). *Sequential* lays the beats out in
 reading order, `w` to a row: beat b in row ⌊b / w⌋, column b mod w. Wrapping a sequence at a chosen
 width is a way of finding a period by eye: at a repeat's length like stacks on like in vertical
 stripes, and one beat off the stripes lean.
@@ -79,19 +80,19 @@ def _runs(parts: np.ndarray | None, n: int) -> list[tuple[int, int, int]]:
     return [(int(a), int(b), int(lab[a])) for a, b in zip(firsts, ends)]
 
 
-def by_parts(n: int, parts: np.ndarray | None, group: int, phase: int, bars: int = 0) -> Layout:
-    """Rows of `bars` groups (0: `auto_bars`), each part on new rows, its first beat at its place."""
+def by_parts(n: int, parts: np.ndarray | None, group: int, count: np.ndarray, bars: int = 0) -> Layout:
+    """Rows of `bars` groups (0: `auto_bars`), each part on new rows, its first beat at its place (`count`:
+    the beats' running number, `rhythm_wheel.Wheel.count`)."""
     L = max(1, int(group))
     width = L * (bars if bars > 0 else auto_bars(n, L))
     row, col = np.zeros(n, np.int64), np.zeros(n, np.int64)
     margins, r = [], 0
     for a, e, letter in _runs(parts, n):
         margins.append((r, letter))
-        start = (a - phase) % L
-        k = np.arange(e - a) + start
+        k = count[a:e] - count[a] + count[a] % L
         row[a:e] = r + k // width
         col[a:e] = k % width
-        r += int((start + e - a - 1) // width) + 1
+        r += int(k[-1] // width) + 1
     return Layout(row=row, col=col, rows=r, width=width, group=L, by_parts=True, margins=margins)
 
 
@@ -179,11 +180,11 @@ def unit(values: np.ndarray, audible: np.ndarray, scale: tuple[float, float] | N
 
 # --- a measure of the tapestry ---------------------------------------------------------------------
 
-def recurring_rows(states: np.ndarray, parts: np.ndarray | None, group: int, phase: int) -> float:
+def recurring_rows(states: np.ndarray, parts: np.ndarray | None, group: int, count: np.ndarray) -> float:
     """The share of full rows of one group (by parts) that agree with another row of the song in at
     least `RECUR_AGREE` of their cells; NaN with fewer than two."""
     n = len(states)
-    lay = by_parts(n, parts, group, phase, bars=1)
+    lay = by_parts(n, parts, group, count, bars=1)
     rows = []
     for r in range(lay.rows):
         idx = np.flatnonzero(lay.row == r)

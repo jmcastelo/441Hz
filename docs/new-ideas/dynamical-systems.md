@@ -768,7 +768,8 @@ would mean anything (12.2.2); but two choices of section might:
   makes the points tightest. A loop locked to the bar collapses onto a few points, a phrase of four
   bars onto a cycle of four, and music that shifts against the bar (or a wrong $`p`$) smears; the
   spread of the section, against that at the other phases, would say how bar-locked a song is.
-  The program tracks beats but not downbeats, so the phase has to come from the section itself.
+  The program tracked beats but not downbeats when this was written, so the phase had to come from the section itself;
+  most songs' bars are known now (12.5.5).
 - **A plane across the song's main path.** The hyperplane through the song's centroid
   $`\bar{\mathbf{x}}`$ normal to its first principal direction $`\mathbf{u}`$, crossed when
   $`(\mathbf{x}_t - \bar{\mathbf{x}}) \cdot \mathbf{u}`$ changes sign: often the passage
@@ -806,8 +807,44 @@ rhythm (Ravignani & Norton 2017).
   *Mars* at 5, Roopak taal at 14 and Jhaptal at 10. This is **built**: the [rhythm wheel's
   group](../how-it-works/portraits.md#rhythm-wheels) ([M38](../gui-plan/m38.md)).
 
-The last is also half of the stroboscopic section of 12.5.3: the period of the metre is known now, its phase,
-where the bar starts, still is not.
+The last is also half of the stroboscopic section of 12.5.3: the period of the metre. Its phase, where the bar
+starts, came next.
+
+### 12.5.5 Where the bar starts
+
+One clue at a time had failed: harmonic change agreed between a song's halves in 43 % of songs
+([M21](../gui-plan/m21.md)), and the strongest beat, which turned the rhythm wheels, is as often the snare. A
+trained downbeat tracker seemed the only way, for a dependency and a model file. The spike asked whether **all the clues
+together** would do, and needed songs whose bars are known: the public annotations of the Beatles' albums (Mauch
+et al. 2009). They were timed on other releases, so each song was matched to its annotation by a speed and an offset, and
+checked against the marked chords; 20 of 24 matched beyond doubt.
+
+First beats right (F above 0.7), of 20 songs, each judged by weights fitted to the others:
+
+| Clue | Mean F | Songs right |
+|---|---|---|
+| The strongest beat (as it was) | 0.23 | 2 |
+| Strongest kick | 0.66 | 10 |
+| Chord change over 2 beats | 0.74 | 11 |
+| Drums, weighed together | 0.77 | 12 |
+| Harmony, weighed together | 0.69 | 12 |
+| 18 clues, the drums' from the audio | 0.80 | 14 |
+| **11 clues from what a space stores, 2 beats of context** | **0.86** | **17** |
+
+- **Nothing new to analyse.** What the spaces store does as well as the attacks read again from the audio, and the shorter
+  context (2 beats on each side, not 4) does better, having less to learn from 20 songs.
+- **Beyond the Beatles** there is nothing to check against, so two judges were compared, one hearing only the
+  drums and one only the harmony. They agree in 50 % of the songs, chance 25 %; where the evidence is
+  clearest (103 songs), in 84 %.
+- **By ear**, 12 excerpts by other artists with a click on every first beat: 11 right. The twelfth, Meshuggah's *Obsidian*, had been given
+  the lowest confidence. Heard, "every other bar starts a bit soon": its rhythm comes round best at 14 beats, which
+  bars of 8 and 6 would explain and the 7 and 7 chosen would not.
+- **Walks lose the bar.** Of 455 jumps between songs whose bars are clear on both sides, 34 % land on the beat of the bar
+  that was due, chance about 25 %. With a cost for losing it, all do, and the [seams](../how-it-works/walks.md#the-seam) are
+  no worse than the noise can tell (about 3 points of 100 lower, ± 2.5).
+
+This is **built** in the [rhythm wheel](../how-it-works/portraits.md#rhythm-wheels), the tapestry and the Groove meter
+([M39](../gui-plan/m39.md)). The stroboscopic section, one point a bar, can be tried now.
 
 ---
 

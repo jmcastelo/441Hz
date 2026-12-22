@@ -19,4 +19,4 @@ spin boxes, sliders, QSplitter, QTabWidget):
 
 ---
 
-← [M38 – The beats a rhythm takes to come round (done)](m38.md) · [Contents](index.md) · [Open, decided and scale notes](open.md) →
+← [M39 – Where the bar starts (walks to come)](m39.md) · [Contents](index.md) · [Open, decided and scale notes](open.md) →

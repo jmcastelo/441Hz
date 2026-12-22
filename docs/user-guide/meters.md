@@ -53,8 +53,8 @@ playhead, so clicking around in a paused song shows each moment.
   drums hit there. The hand
   turns with the music; behind it the places show this group's hits, ahead of it the group
   before's, and a faint outline shows the song's average groove, so you see the pattern and
-  whether this bar keeps to it. The group and the tempo are above. Where a group starts is a
-  guess: the beat with the strongest hits is at the top. Needs the song in the current space.
+  whether this bar keeps to it. The group and the tempo are above. The bar's first beat
+  is at the top (the rhythm wheel's legend says how sure that is). Needs the song in the current space.
 - **Modulation**: how much each band of the sound flickers (6 rows, low to high) at each rate
   (5 columns, 1.5 to 48 times a second), dark for steady and red for strong: a tremolo or a Leslie
   lights the 3–12 Hz columns, speech and chant the 3–6 Hz ones in the middle bands, rolls and

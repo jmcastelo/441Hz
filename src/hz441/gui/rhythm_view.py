@@ -157,6 +157,12 @@ def _why(w: Wheel) -> str:
     return "its rhythm comes round in them" if w.pattern.found else "the usual: no other group stands out"
 
 
+def _first(w: Wheel) -> str:
+    """What is at twelve o'clock, and how sure it is."""
+    how = f"{100 * w.sure:.0f} % sure" if w.bars.found else "a guess: no beat stands out"
+    return f"the bar's first beat ({how})" if w.turn == 0 else f"turned {w.turn} from the bar's first beat ({how})"
+
+
 def paint_likeness(p: QPainter, w: Wheel, x: float, y: float) -> None:
     """How alike the grooves of beats 1 to `LAGS` apart are, as bars from (x, y), the group's multiples lit and
     numbered."""
@@ -183,10 +189,9 @@ def paint_wheel_legend(p: QPainter, w: Wheel, sc: RhythmScales, x: float, y: flo
     font.setPointSizeF(8.5)
     p.setFont(font)
     fm = p.fontMetrics()
-    turn = "the beat with the strongest hits" if w.turn == 0 else f"turned {w.turn} from the strongest beat"
     rows = [
         f"Angle: the place in a group of {w.group} beats ({_why(w)}), clockwise",
-        f"At twelve o'clock: {turn}",
+        f"At twelve o'clock: {_first(w)}",
         "Rings: one a group, from the centre (start) to the rim (end)",
         f"Colour: how hard the drums hit (groove × percussive loudness {sc.loud_low:.0f} to {sc.loud_high:.0f} dB)"
         if colour == "strength" else

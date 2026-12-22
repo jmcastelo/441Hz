@@ -128,8 +128,9 @@ class PortraitsPanel(QWidget):
         self.turn_box.setRange(0, max(RW.GROUPS) - 1)     # then the shown song's group: `_fit_turn`
         self.turn_box.setWrapping(True)
         self.turn_box.setSuffix(" beats")
-        self.turn_box.setToolTip("Turn the wheel by whole beats. At 0 the beat with the strongest hits is at "
-                                 "twelve o'clock (a guess: bars are not measured)")
+        self.turn_box.setToolTip("Turn the wheel by whole beats. At 0 the bar's first beat is at twelve o'clock, "
+                                 "read from the drums, the harmony and the loudness; the wheel's legend says "
+                                 "how sure it is")
         remember(self.turn_box, "portraits/turn")
         self.colour_box = QComboBox()
         for key, label in COLOURS.items():
@@ -362,11 +363,14 @@ class PortraitsPanel(QWidget):
             self._paths.clear()
         return self._weave_ctx
 
-    def _fold(self, tid: int) -> tuple[int, int]:
-        """(group, phase) the tapestry folds the song on: the rhythm wheel's with the Group and Turn chosen,
-        or 4 and 0 in a space without percussive measures."""
+    def _fold(self, tid: int) -> tuple[int, np.ndarray]:
+        """(group, count of the beats) the tapestry folds the song on: the rhythm wheel's with the Group and
+        Turn chosen, or 4 from the first beat in a space without percussive measures."""
         w = self.wheel(tid)
-        return (w.group, w.phase) if w is not None else (4, 0)
+        if w is not None:
+            return w.group, w.count
+        sl = self.state.embedding.rows(tid)
+        return 4, np.arange(sl.stop - sl.start)
 
     def tapestry_of(self, tid: int, keys: list[str] | None = None, scale: str | None = None):
         """The song's tapestry (a `Weave`) with the layout chosen, of `keys` (default: the measures chosen)
@@ -381,14 +385,14 @@ class PortraitsPanel(QWidget):
         if self.tapestry_layout == "sequential":
             shape: tuple = ("sequential", self.tapestry_beats)
         else:
-            shape = ("parts", *self._fold(tid), self.tapestry_bars)
+            shape = ("parts", self.group_box.currentData(), self.turn_box.value(), self.tapestry_bars)
         key = (tid, shape, tuple(keys), scale)
         if key not in self._weaves:
             if shape[0] == "sequential":
                 layout = T.sequential(n, shape[1])
             else:
                 parts = np.asarray(emb.parts[sl]) if getattr(emb, "parts", None) is not None else None
-                layout = T.by_parts(n, parts, shape[1], shape[2], shape[3])
+                layout = T.by_parts(n, parts, *self._fold(tid), self.tapestry_bars)
             self._weaves[key] = make_weave(ctx, tid, layout, keys, scale)
         return self._weaves[key]
 
@@ -639,7 +643,7 @@ class PortraitsPanel(QWidget):
         emb = self.state.embedding
         if emb is None or tid < 0 or tid not in emb:
             return []
-        group, _phase = self._fold(tid)
+        group, _count = self._fold(tid)
         period = self.repeat_period(tid)
         out = []
         for n in T.suggested_lengths(group, period):
@@ -689,7 +693,7 @@ class PortraitsPanel(QWidget):
                     out.append(np.nan)
                     continue
                 parts = np.asarray(emb.parts[emb.rows(tid)]) if getattr(emb, "parts", None) is not None else None
-                out.append(T.recurring_rows(np.asarray(emb.states[emb.rows(tid)]), parts, w.group, w.phase))
+                out.append(T.recurring_rows(np.asarray(emb.states[emb.rows(tid)]), parts, w.group, w.count))
             return np.array(out)
         if key.startswith("rhythm."):
             out = []

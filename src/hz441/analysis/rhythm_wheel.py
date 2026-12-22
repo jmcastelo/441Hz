@@ -13,12 +13,12 @@ loudness scaled by its 5th and 95th percentiles, both over the space's audible b
 a space compare.
 
 The group is the number of beats the rhythm takes to come round (`analysis.pattern`: 3, 4, 5 or 7, or 10
-or 14 where the beats go twice as fast as the metre; 4 unless another stands out). Where a group starts is
-not measured (no downbeats), so the wheel is turned to put the beat with the strongest hits at
-twelve o'clock (ranked on the unclipped hits), a weak guess that `turn` moves by whole beats. The **groove signature** is the
-mean strength at each of the `8 L` steps over the song's full groups, with its quartiles. The group, the
-turn and the signature are read from the beats on clear onsets (`Embedding.on_pulse`); the lead-in and
-the beats of a fade or a held ending are drawn, not counted. No Qt.
+or 14 where the beats go twice as fast as the metre; 4 unless another stands out). At twelve o'clock is the
+bar's first beat (`analysis.bars`), which `turn` moves by whole beats; where a bar is cut short, its ring has a
+gap and the next begins at twelve o'clock again. The **groove signature** is the mean strength at each of the
+`8 L` steps over the song's full groups, with its quartiles. The group, the first beats and the signature are
+read from the beats on clear onsets (`Embedding.on_pulse`); the lead-in and the beats of a fade or a held
+ending are drawn, not counted. No Qt.
 """
 
 from __future__ import annotations
@@ -29,6 +29,7 @@ import numpy as np
 
 from ..embedding.measures import PERCUSSIVE_COLUMNS
 from ..features.extract import GROOVE_STEPS
+from .bars import Bars, song_bars
 from .pattern import Pattern, beat_pattern
 
 STEPS = GROOVE_STEPS            # places across a beat
@@ -75,10 +76,11 @@ class Wheel:
     parts: np.ndarray | None    # (n,) the part's letter (A = 0; −1 none)
     group: int                  # L
     auto_group: bool            # L chosen from the grooves
-    phase: int                  # p: the first beat at twelve o'clock
-    turn: int                   # beats the wheel is turned from the strongest beat
+    phase: int                  # the first beat at twelve o'clock
+    turn: int                   # beats the wheel is turned from the bars' first beats
+    count: np.ndarray           # (n,) going up: j L + q (`bars.Bars.count`, turned)
     ring: np.ndarray            # (n,) j
-    place: np.ndarray           # (n,) q = (b − p) mod L
+    place: np.ndarray           # (n,) q
     rings: int
     tempo: float                # median beats a minute
     steadiness: float           # median correlation of a full group with the mean group (NaN: too few)
@@ -88,6 +90,13 @@ class Wheel:
     low: np.ndarray             # (8 L,) its 25th percentile
     high: np.ndarray            # (8 L,) its 75th percentile
     pattern: Pattern            # the group the rhythm comes round in, and the likeness it is read from
+    bars: Bars                  # where its bars start, and how sure that is
+
+    @property
+    def sure(self) -> float:
+        """How sure half the counted beats' places are, at least (0–1)."""
+        s = self.bars.sure[self.bars.sure > 0]
+        return float(np.median(s)) if len(s) else 0.0
 
     def angles(self, b: int, k: int) -> tuple[float, float]:
         """The edges of step k of beat b, radians clockwise from twelve o'clock: a beat's first step is
@@ -135,47 +144,43 @@ class Wheel:
         return 2 * np.pi * (int(self.place[b]) + float(frac)) / self.group
 
 
-def _strength(perc: np.ndarray, audible: np.ndarray, sc: RhythmScales) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """(the strengths s, the groove g, the scaled loudness ν(ℓ))."""
+def _strength(perc: np.ndarray, audible: np.ndarray, sc: RhythmScales) -> tuple[np.ndarray, np.ndarray]:
+    """(the strengths s, the groove g)."""
     g = perc[:, GROOVE].astype(np.float64)
     loud = np.clip((perc[:, LOUDNESS].astype(np.float64) - sc.loud_low)
                    / max(sc.loud_high - sc.loud_low, 1e-9), 0.0, 1.0)
     s = np.clip(g / sc.groove_high, 0.0, 1.0) * loud[:, None]
     s[~audible] = 0.0
-    return s, g, loud
-
-
-def strongest_phase(hits: np.ndarray, group: int) -> int:
-    """The phase whose beats have the strongest hits at their start (`hits`: per beat, unclipped, so
-    that hits beyond the scale still rank)."""
-    first = hits
-    means = [first[p::group].mean() if len(first[p::group]) else 0.0 for p in range(group)]
-    return int(np.argmax(means))
+    return s, g
 
 
 def rhythm_wheel(emb, track_id: int, sc: RhythmScales, group: int | None = None, turn: int = 0) -> Wheel:
     """The song's wheel: `group` beats a ring (None: the one its rhythm comes round in), turned `turn` beats from
-    the strongest beat."""
+    the bars' first beats."""
     sl = emb.rows(track_id)
     perc = np.asarray(emb.percussive[sl])
     audible = ~np.asarray(emb.silent[sl], bool)
     times = np.asarray(emb.times[sl], np.float64)
     durations = np.asarray(emb.durations[sl], np.float64)
     n = len(times)
-    s, groove, loud = _strength(perc, audible, sc)
+    s, groove = _strength(perc, audible, sc)
     auto = group not in GROUPS
     pulse = emb.on_pulse(sl)
     counted = audible & pulse
     pattern = beat_pattern(groove, counted)
     L = pattern.group if auto else int(group)
-    p = (strongest_phase(groove[:, 0] * loud * counted, L) + int(turn)) % L if n else 0
-    b = np.arange(n)
-    shifted = b - p + (L if p else 0)           # the beats before the phase make a first, partial ring
-    ring, place = shifted // L, (b - p) % L
+    bars = song_bars(emb, track_id, L)
+    count = bars.count - int(turn) % L
+    if n:
+        count -= count[0] // L * L              # the beats before the first full group make a partial ring
+    ring, place = count // L, count % L
     rings = int(ring.max()) + 1 if n else 0
-    whole = (n - p) // L
-    G = s[p:p + whole * L].reshape(whole, L * STEPS)
-    G = G[pulse[p:p + whole * L].reshape(whole, L).all(axis=1)]
+    firsts = np.flatnonzero(place == 0)
+    p = int(firsts[0]) if len(firsts) else 0
+    firsts = firsts[firsts + L <= n]                                    # full groups: every place, on the pulse
+    firsts = firsts[count[firsts + L - 1] - count[firsts] == L - 1]
+    rows = firsts[:, None] + np.arange(L)
+    G = s[rows[pulse[rows].all(axis=1)]].reshape(-1, L * STEPS)
     full = len(G)
     if full >= MIN_GROUPS:
         sig, low, high = G.mean(axis=0), np.percentile(G, 25, axis=0), np.percentile(G, 75, axis=0)
@@ -198,6 +203,6 @@ def rhythm_wheel(emb, track_id: int, sc: RhythmScales, group: int | None = None,
     parts = np.asarray(emb.parts[sl]) if getattr(emb, "parts", None) is not None else None
     return Wheel(track_id=int(track_id), times=times, durations=durations, strength=s,
                  loudness=perc[:, LOUDNESS].astype(np.float64), audible=audible, parts=parts, group=L,
-                 auto_group=auto, phase=p, turn=int(turn) % L, ring=ring, place=place, rings=rings,
+                 auto_group=auto, phase=p, turn=int(turn) % L, count=count, ring=ring, place=place, rings=rings,
                  tempo=tempo, steadiness=steadiness, level=level, points=points,
-                 signature=sig, low=low, high=high, pattern=pattern)
+                 signature=sig, low=low, high=high, pattern=pattern, bars=bars)

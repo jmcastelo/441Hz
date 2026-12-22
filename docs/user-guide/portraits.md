@@ -98,8 +98,11 @@ a beat** (1: on the beats; 2: eighths; 3: a shuffle or triplets) and the drum le
   tracked beats go twice as fast), and 4 when no other stands out. Or set it, from 3 to 16 beats. The
   bars at the foot of the legend help: they show how alike the rhythm is 1 to 24 beats on, with the group's
   multiples lit. A tall unlit bar is a group worth trying: at 8, a pattern two bars long.
-- **Turn**: bars are not measured, so the beat with the strongest hits is put at twelve o'clock. If
-  you hear the bar start elsewhere, turn the wheel by whole beats, up to once round the group.
+- **Twelve o'clock** is the bar's first beat, worked out from where the drums hit and where the harmony and the
+  loudness change. The snare, often the hardest hit, then falls on 2 and 4. The legend says how sure it is, or that it is
+  a guess, as in free playing and much classical music. A short bar leaves a gap in its ring, and the next starts at
+  the top again.
+- **Turn**: if you hear the bar start elsewhere, turn the wheel by whole beats, up to once round the group.
 - **Colour**: *Strength* (dark violet to yellow) or *Parts* (each part's colour, as in the Form
   track, lighter where the drums hit harder), which shows the sections as bands of rings.
 - Hover a beat to read its time, its place in the group, its percussive loudness and its strengths.

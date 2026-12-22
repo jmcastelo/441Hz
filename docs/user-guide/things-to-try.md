@@ -23,7 +23,10 @@
   keyless stretches, and try **Ribbon: Smooth** to see its sections.
 - Switch Portraits to **Herbarium**, **Pictures: Grooves**, and order by **Points a beat**: the
   songs without drums come first and the shuffles last. Focus a star with many points and open the
-  **Rhythm wheel**: do the spokes fall where you tap your foot? If not, **Turn** it.
+  **Rhythm wheel**: do the spokes fall where you tap your foot? Is the bar's first beat at the top? If not, **Turn** it.
+- Focus a rock song and open its **Rhythm wheel**: the snare should stand at three and nine o'clock (beats 2 and 4) and
+  the kick at the top. Play it and count along with the hand. Then look for a gap in a ring: a bar cut short, as in *A Day
+  in the Life*.
 - Look for a song that is not in 4: a waltz, Holst's *Mars* (5), a *gat* in Roopak taal (7, folded on 14). In
   the **Rhythm wheel**, compare **Group** on *Auto* and on *4 beats*: the spokes smear where the group is
   wrong. Then try *8 beats* on a song in 4 whose legend has its tallest bar at 8.

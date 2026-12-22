@@ -312,28 +312,59 @@ judged, and another tried with **Group**: 3 to 8, 10, 12, 14 or 16 beats. *Burni
 highest bars at 8 and 16: a pattern two bars long, which a group of 8 shows whole. The tapestry folds on the same
 group.
 
-**Turn.** Where a bar starts is not measured. The wheel puts at twelve o'clock the phase whose beats
-have the strongest hits at their start,
+**Where the bar starts.** A group folded on the right number of beats can still begin on the wrong one, and the
+ear knows at once which beat is the first. No single sign gives it away: the kick falls on beat 1 in many songs but the
+hardest hit is as often the snare, on 2 or 4; chords change on beat 1 more often than elsewhere (Goto 2001), but not
+in a song on one chord. Together, over a whole song, they do (`analysis/bars.py`).
+
+Eleven **clues** are read at every beat, all from what a space stores: the hit, the off-beat, the percussive loudness
+and the hit times that loudness; the steps in loudness and in brightness from the beat before; the change of harmony
+over 1, 2 and 4 beats and of the drums' timbre over 1; and whether a new part of the form begins. A change over $`k`$
+beats is $`1 - \cos`$ of the angle between the sum of the $`k`$ beats from here on and that of the $`k`$ before. Each clue
+is standardised over the song, $`x_{c,b}`$, clipped at ±4, and weighed at the beat and at two neighbours on each side into the
+**evidence** that beat $`b`$ is a first one, in log-odds:
 
 ```math
-p = \arg\max_{p}\ \mathrm{mean}_{b \,\equiv\, p \ (\mathrm{mod}\ L)}\ g_{b,0}\,\nu(\ell_b),
+z_b = w_0 + \sum_{c} \sum_{k=-2}^{2} w_{c,k}\, x_{c,\,b+k} .
 ```
 
-ranked unclipped so that hits beyond the scale still count. The strongest beat is 1.15 times the
-others at the median (1.05–1.33 from the 10th to the 90th percentile; at least 1.2 in 32 % of songs),
-a weak guess, so **Turn** moves it by whole beats.
+The 56 weights are a logistic regression fitted once to 20 Beatles songs whose bars are annotated (Mauch et al. 2009)
+and written in the code. The largest say what one would expect: the harmony, the drums' timbre and the loudness change *on* beat 1 and
+not on the beat after.
+
+One beat's evidence is weak, but first beats come every $`L`$ beats, so a song's adds up. The place $`q_b`$ of a beat in its
+bar goes round, $`q_{b+1} = q_b + 1 \bmod L`$, except that with a probability of 0.002 it starts anywhere: an odd
+bar, or a beat the tracker missed or added. This is a hidden Markov model of the bar, as downbeat trackers use
+(Böck et al. 2016), and its forward–backward recursion (Rabiner 1989) gives the probability of each place at each beat, given the whole song.
+The likeliest is the beat's place and its probability says how **sure** it is. When half of a song's beats are at
+least 90 % sure, its bars are *found*.
+
+The places are kept as a running count $`c_b`$, with $`q_b = c_b \bmod L`$: up by one a beat, and by more over the places
+that a short bar skips. After an odd bar, the next begins at twelve o'clock again.
+
+*How good is it?* With each song judged by weights fitted to the other 19, the first beats are right (F above 0.7) in 17 of
+the 20, F 0.86 on average (a little flattering, as the clues were chosen on the same songs); the strongest beat, used
+before, was right in 2. Beats at least 95 % sure were right 94 % of the time. The three misses change metre (*Good
+Morning Good Morning*, *Lucy in the Sky with Diamonds*, *All You Need Is Love*). Of 12 excerpts by other artists, judged
+by ear with a click on every first beat, 11 were right, and the twelfth, Meshuggah's *Obsidian*, was the least sure. On the development PC's library
+(542 songs) the bars are found in 384, 341 of them in 4; the typical one has one odd bar. In those fours the
+hardest hits fall on beat 1 in 43 % and on 2 or 4 in 52 %. Read on their own, the two halves of a found song join
+without a break in 70 % (chance 25 %, and an odd bar between them breaks the join as well). Where nothing
+stands out, as in free playing and much of the classical music, the first beat is a guess, and the legend says so.
+
+**Turn** moves twelve o'clock by whole beats from there, for the songs where the ear disagrees.
 
 **Geometry.** Step $`k`$ of beat $`b`$ is a cell from the angle $`2\pi\,(8q + k - \tfrac12)/(8L)`$ to
-$`2\pi\,(8q + k + \tfrac12)/(8L)`$, clockwise from twelve o'clock, with $`q = (b - p) \bmod L`$ the beat's
-place in its group, in ring $`j = \lfloor (b - p)/L \rfloor`$ (plus one when $`p > 0`$: the beats
-before the phase make a first, partial ring). The rings share the radii from 0.14 to 0.94 of the
+$`2\pi\,(8q + k + \tfrac12)/(8L)`$, clockwise from twelve o'clock, with $`q = c_b \bmod L`$ the beat's
+place in its bar and $`c_b`$ the running count above (less the **Turn**), in ring $`j = \lfloor c_b/L \rfloor`$: the beats
+before the first full bar make a partial ring, and a short bar leaves a gap in its own. The rings share the radii from 0.14 to 0.94 of the
 wheel's radius equally, so the song runs from the centre to the rim, and a long song has thinner
 rings. Ticks on the rim mark the beats, each at the centre of its beat's first cell, the hit. *Strength* colours a cell on the inferno colour map (dark
 violet to yellow, ordered and even in lightness); *Parts* gives it the hue of its beat's letter in
 the Form track, with lightness $`0.08 + 0.6\,s_{b,k}`$, so the sections show as bands of rings. A
 steady groove draws spokes; a fill or a break tears the rings.
 
-**What counts.** The group, the turn, the signature and its measures are read from the beats on clear
+**What counts.** The group, the bars' first beats, the signature and its measures are read from the beats on clear
 onsets. The lead-in, and the beats of a fade or a held ending, where the tracker carries the tempo on
 ([Segments](analysis.md#segments)), are drawn but not counted.
 
@@ -353,7 +384,7 @@ The legend also gives the median tempo, $`60/\mathrm{median}(d_b)`$ beats a minu
 drawn per beat: the beats' durations vary little (a coefficient of variation of 0.05 at the median
 song), which *Unsteadiness* and *Drift* tell better in numbers.
 
-**Cost** (one core of the development PC): a song's wheel 3 ms, 1 of them for its group (the library 1.7 s); drawing it at
+**Cost** (one core of the development PC): a song's wheel 4 ms, 1 of them for its group and 1 for its bars (542 songs 2.1 s); drawing it at
 800 pixels about 20 ms; 107 signatures at 110 pixels 0.05 s.
 
 ## Tapestries
@@ -367,16 +398,17 @@ measure of its beat, and several measures can be drawn side by side at the same 
 multiples (Tufte 1990), so that the eye can find what changes together. The code is in
 `analysis/tapestry.py` and `gui/tapestry_view.py`.
 
-**By parts.** The song is folded on the rhythm wheel's group of $`L`$ beats and its phase $`p`$ (its
+**By parts.** The song is folded on the rhythm wheel's group of $`L`$ beats, from its bars' first beats (its
 **Group** and **Turn** apply), and a row holds $`W`$ groups. The parts of the form seldom last a
 whole number of groups: on the reference PC's library (161 songs by 15 artists, the *all* space) only
 27 % of them do, about the chance $`1/L`$, and the start of a part falls at the start of a row of one
-group in 27 % of cases against 25 % by chance. Rows that ran on through the song would start most
+group in 27 % of cases against 25 % by chance (31 % from the bars' first beats, on the development PC's songs
+whose bars are found: the boundaries between parts are often a beat or more off). Rows that ran on through the song would start most
 parts in the middle of a row. So each part starts a new row, and its first beat keeps its place in
 the group: beat $`b`$ of a part that starts at beat $`a`$ lies in column
 
 ```math
-c_b = \big((a - p) \bmod L\big) + (b - a)
+(c_a \bmod L) + (c_b - c_a)
 ```
 
 of the part's rows, wrapping every $`WL`$ columns. A margin before the rows carries the part's letter
