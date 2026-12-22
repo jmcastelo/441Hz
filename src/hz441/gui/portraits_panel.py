@@ -535,6 +535,8 @@ class PortraitsPanel(QWidget):
             view.set_chords(view.chords, view.chords_from, new)
             return
         view.chord_options = new
+        if new.show == "off":
+            view.update_chord_style()        # hidden at once: nothing to wait for
         if self._track >= 0 and self.portrait(self._track) is not None:
             self._ask_chords(self._track)
 

@@ -366,6 +366,10 @@ class PortraitView(QWidget):
         self.bands = list(found.bands) if found is not None else []
         self._redraw()
 
+    def update_chord_style(self) -> None:
+        """`chord_options` changed what is drawn of the same chords."""
+        self._redraw()
+
     def set_legend(self, on: bool) -> None:
         self.legend = on
         self._redraw()

@@ -116,14 +116,17 @@ class ScanResult:
 
 
 def iter_audio_files(roots: Iterable[str | Path]) -> Iterator[Path]:
+    """The audio files under `roots`, in name order: the disk's own order differs from one computer to
+    another, and new songs are numbered in the order they are found."""
     for root in roots:
         root = Path(root).expanduser()
         if root.is_file():
             if root.suffix.lower() in AUDIO_EXTENSIONS:
                 yield root.resolve()
             continue
-        for dirpath, _dirnames, filenames in os.walk(root):
-            for name in filenames:
+        for dirpath, dirnames, filenames in os.walk(root):
+            dirnames.sort()                 # in place: os.walk then follows this order
+            for name in sorted(filenames):
                 if Path(name).suffix.lower() in AUDIO_EXTENSIONS:
                     yield (Path(dirpath) / name).resolve()
 

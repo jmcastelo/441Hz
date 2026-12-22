@@ -24,6 +24,10 @@ the files, each with its size, modification time and tags (title, artist, album,
 number, duration; read with mutagen); the analysis status and errors; and the selections (each
 definition as JSON, and the members of hand-made ones).
 
+**The order of the songs.** Folders are scanned in name order, so that new songs are numbered alike on
+every computer; the disk's own order differs from one to another. Songs already in the catalog keep
+their numbers.
+
 **When a file has changed.** A file counts as changed when its size or its modification time differs
 from the catalog's record; changed files are analysed again. Comparing these two numbers costs one
 `stat` per file, so a rescan of thousands of files is quick, and it never needs to read the audio.

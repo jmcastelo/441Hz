@@ -403,8 +403,15 @@ def test_scalars_filled_for_old_embeddings(project):
 
 def test_hmm_states_are_smoother(project):
     emb = project.load_embedding("all")
-    fit_states(emb, n_states=6, method="kmeans")
-    switches_km = int((np.diff(emb.states) != 0).sum())
+
+    def switches():                 # between consecutive audible beats of a song
+        t = np.arange(emb.n_segments - 1)
+        t = t[~np.isin(t + 1, emb.offsets) & ~emb.silent[:-1] & ~emb.silent[1:]]
+        return int((emb.states[t] != emb.states[t + 1]).sum())
+
+    # The same mixture without the stickiness: its likeliest path can then only switch as often or more.
+    fit_states(emb, n_states=6, method="gmm", sample=5000)
+    plain = switches()
     fit_states(emb, n_states=6, method="hmm", sample=5000, p_stay=0.95)
     active = ~emb.silent
     assert (emb.states[active] >= 0).all() and (emb.states[~active] == -1).all()
@@ -413,7 +420,7 @@ def test_hmm_states_are_smoother(project):
     rows = t.sum(axis=1)
     assert np.all(np.isclose(rows, 1.0, atol=1e-4) | (rows == 0)) and np.allclose(np.diag(t), 0)
     assert ((emb.state_confidence[active] > 0) & (emb.state_confidence[active] <= 1)).all()
-    assert int((np.diff(emb.states) != 0).sum()) <= switches_km
+    assert switches() <= plain
 
 
 def test_sticky_decoder_matches_plain_viterbi():

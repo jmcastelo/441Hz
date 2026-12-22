@@ -51,7 +51,8 @@ def test_map_point_size(project):
     m._auto_size = m._drawn_size = 3.0
     vb = m.plot.getViewBox()
     (x0, x1), (y0, y1) = vb.viewRange()
-    cx, cy = m.pos[1]
+    alone = next(i for i, t in enumerate(m.ids) if "mixed" in project.label(int(t)))   # low has a copy
+    cx, cy = m.pos[alone]
     vb.setRange(xRange=(cx - (x1 - x0) / 200, cx + (x1 - x0) / 200),
                 yRange=(cy - (y1 - y0) / 200, cy + (y1 - y0) / 200), padding=0)
     m._resize_points()                                                 # what the zoom's timer calls

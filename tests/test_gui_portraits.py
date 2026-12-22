@@ -325,6 +325,7 @@ def test_portraits_beside_the_3d_view(project, monkeypatch):
 def test_chords_in_a_context_space(project, monkeypatch):
     """A context space's portrait takes its chords from the source space (where the beats are placed
     by their own sound), and the legend says so."""
+    import time
     import traceback
 
     from PySide6.QtCore import QPointF
@@ -342,6 +343,8 @@ def test_chords_in_a_context_space(project, monkeypatch):
         return C.SongDistances(rows=np.arange(80), start=0, beats=80, d=np.ones((80, 80), np.float32))
 
     def find(sd, options, period=None):
+        if options.show == "off":
+            time.sleep(0.3)                          # a slow search: hiding the chords does not wait for it
         return C.Found([P.ChordBand(0, 8, 10, 18)], 1, 16 / 80, None)
 
     monkeypatch.setattr(C, "song_distances", distances)
@@ -409,6 +412,7 @@ def test_chords_in_a_context_space(project, monkeypatch):
         view.set_playhead(None)
         # The Chords button: only with the portrait; Show: Off, the picture loses its bands.
         assert panel.chords_button.isVisible() and panel.chords_button.text().startswith("Chords: All repeats")
+        view.setFixedSize(500, 400)          # a change of size would draw it anew by itself
         on = view.grab().toImage()
         panel.chord_form.show_box.setCurrentIndex(panel.chord_form.show_box.findData("off"))
         _settle(app, lambda: view.chord_options.show == "off")

@@ -196,6 +196,25 @@ def test_tags_guessed_from_the_path(tmp_path):
     lib.close()
 
 
+def test_files_are_found_in_name_order(tmp_path, monkeypatch):
+    """Songs are numbered in the same order on every computer, whatever order the disk lists them in."""
+    from hz441 import library
+
+    for name in ("b/2.wav", "b/1.flac", "a/z.mp3", "a/c/3.wav", "0.wav", "notes.txt"):
+        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / name).write_bytes(b"")
+    walk = os.walk
+
+    def listed_backwards(top):
+        for dirpath, dirnames, filenames in walk(top):
+            dirnames.sort(reverse=True)
+            yield dirpath, dirnames, sorted(filenames, reverse=True)
+
+    monkeypatch.setattr(library.os, "walk", listed_backwards)
+    found = [f.relative_to(tmp_path.resolve()).as_posix() for f in library.iter_audio_files([tmp_path])]
+    assert found == ["0.wav", "a/z.mp3", "a/c/3.wav", "b/1.flac", "b/2.wav"]
+
+
 def test_old_spaces_move_to_all_music(tmp_path):
     from hz441.embedding.model import embedding_dir
 
