@@ -99,6 +99,13 @@ def test_song_stats():
     assert BY_KEY["loudness_smoothness"].group == "Sound" and BY_KEY["stays"].text(0.123) == "0.12"
     assert v(30, "clear") == 0 and np.isnan(v(30, "home_share")) and np.isnan(v(30, "major"))
     assert np.isfinite(v(30, "bpm")) and np.isnan(st.values[3]).all()   # song 40: too short
+    # A long lead-in and a tail of 30 s are no beats: a steady song's drift stays 0.
+    ends = durations.copy()
+    ends[[0, 127]] = 5.0, 30.0
+    late = times.copy()
+    late[1:128] += 4.5
+    tail = song_stats(dataclasses_replace(emb, durations=ends, times=late))
+    assert abs(tail.values[0, KEYS.index("drift")]) < 1e-6 and np.isclose(tail.values[0, KEYS.index("bpm")], 120)
     # Sections with their places: song 10's B (G major) one step up from home.
     secs = sections(emb, st, 10)
     assert [(s.letter, s.beats) for s in secs] == [(0, 40), (1, 40), (0, 48)]

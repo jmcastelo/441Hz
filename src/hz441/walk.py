@@ -1,4 +1,4 @@
-"""Walks: new music stitched from consecutive pieces of the selection's songs.
+r"""Walks: new music stitched from consecutive pieces of the selection's songs.
 
 From a starting beat the walk plays on in its song, then **jumps** to a beat of another song (or
 elsewhere in the same one) that continues what was playing, and so on. A jump is judged on both
