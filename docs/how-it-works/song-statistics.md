@@ -104,16 +104,15 @@ loops ([On the library](inside-one-song.md#on-the-library-1)).
 
 ### Tempo
 
-From the beat durations $`\tau_t`$ (the beat tracker's; it may find double or half the felt tempo,
-which shows here as it does everywhere).
+From the durations $`\tau_t`$ of the audible beats on clear onsets (the beat tracker's; it may find
+double or half the felt tempo, which shows here as it does everywhere).
 
 - **Tempo**: $`60 / \tilde\tau`$ BPM, with $`\tilde\tau`$ the median beat duration.
 - **Unsteadiness**: the interquartile range of the beat durations over their median,
   $`(\tau_{(75)} - \tau_{(25)}) / \tilde\tau`$; 0 for a steady beat.
 - **Drift**: how the tempo changes over the song. A straight line fitted by least squares to the
   logarithm of the beat duration against time in minutes, $`\log \tau_t \approx \alpha + \gamma\, m_t`$
-  (with $`m_t`$ the beat's start in minutes, for songs of at least 32 audible beats, over all of them
-  but the song's first and last segments), gives the
+  (with $`m_t`$ the beat's start in minutes, for songs with at least 32 such beats), gives the
   change of the beat duration by a factor $`e^{\gamma}`$ a minute; the drift is the change of
   tempo, as a percentage a minute,
 
@@ -124,13 +123,14 @@ which shows here as it does everywhere).
 positive when the song speeds up. A logarithm makes a speeding up and a slowing down by the same
 ratio count alike, whatever the tempo.
 
-The song's first and last segments are left out of the line because they are not beats: the first is
-the lead-in before the first beat, and the last runs from the last beat found to the end of the
-recording ([Segments](analysis.md#segments)). A line fitted by least squares follows its ends closely, so a
-fade kept as one segment of half a minute would read as a song slowing down. On the reference
-library (161 songs) they moved the drift of 42 songs by more than 1 % a minute, the worst from
-−5.7 to −27.6, and turned the sign of 37. The tempo and the unsteadiness, a median and an
-interquartile range, hardly notice two segments and keep them all.
+The lead-in before the first clear beat and the beats of a fade or a held ending are left out, because
+there the tracker carries the tempo on instead of hearing it ([Segments](analysis.md#segments)). A
+line fitted by least squares follows its ends closely: with those beats in it, the drift of 35 of the
+535 songs moves by more than 0.5 % a minute, by up to 3.8, and that of 47 changes sign.
+
+Since the beats follow a tempo that may change, *Drift* sees changes it used to miss: its 10th and 90th
+percentiles are −1.3 and +1.8 % a minute, where one tempo a song gave −0.7 and +1.1. The median
+unsteadiness is 5 % either way.
 
 ### Sound and harmony
 
@@ -185,7 +185,8 @@ songs).
 
 (*Repeats* 0.47, the two smoothnesses 0.40 and 0.38, *Stays* and *Repeat length* 0.31: these five
 from M28's second spike on the same songs, at feature version 7, the exponents from the audio.
-*Drift* was measured with the first and last segments still in its line.)
+*Drift* was measured with the first and last segments still in its line, and all three tempo statistics
+with one tempo a song.)
 
 Sound tells artists apart; key and form vary within an artist's songs, so they are better for
 sorting and finding. Artists' medians show the range: Art Tatum uses 4.4 sound states and Queen

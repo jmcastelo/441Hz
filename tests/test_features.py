@@ -9,6 +9,7 @@ import soundfile as sf
 from hz441 import FeatureConfig, Project
 from hz441.features import extract_features
 from hz441.features.batch import CRASHED, extract_library, process_track
+from hz441.features.beats import tempo_path, track_beats
 from hz441.features.extract import segment_boundaries
 from hz441.progress import Cancelled
 
@@ -114,6 +115,46 @@ def test_short_beats_are_merged():
     starts, grid = segment_boundaries(1000, fr, cfg, beats)
     assert grid == "beats"
     assert np.diff(starts).min() >= round(0.2 * fr)
+
+
+def onsets(times, seconds, level=1.0, seed=0):
+    """An onset envelope with a hit at each time over a little noise."""
+    env = np.random.default_rng(seed).uniform(0, 0.05, int(seconds * SR / 512)).astype(np.float32)
+    env[np.round(np.asarray(times) * SR / 512).astype(int)] += level
+    return env
+
+
+def found(times, beats):
+    """The share of the times with a beat within 70 ms."""
+    return np.mean(np.abs(np.asarray(times)[:, None] - beats[None] * 512 / SR).min(axis=1) <= 0.07)
+
+
+def test_beats_follow_a_change_of_tempo():
+    """Both tempos of a song are tracked, and a steady song keeps one."""
+    cfg = FeatureConfig()
+    frame = 512 / SR                                                # beats of 28 and 22 frames: 92 and 117 a minute
+    slow, fast = np.arange(0.5, 40, 28 * frame), np.arange(40, 79.5, 22 * frame)
+    beats = track_beats(onsets(np.concatenate([slow, fast]), 80), cfg)
+    assert found(slow[4:-4], beats.frames) > 0.95 and found(fast[4:-4], beats.frames) > 0.95
+    path = tempo_path(onsets(slow, 40), cfg)
+    assert len(path) == int(40 * SR / 512) and np.ptp(path) == 0 and path[0] == pytest.approx(60 / (28 * frame))
+    silent = track_beats(np.zeros(500, np.float32), cfg)
+    assert len(silent.frames) == 0 and silent.tracked == 0 and silent.tempo == 0
+
+
+def test_beats_reach_the_end_of_a_song():
+    """A held ending is cut into beats, told apart from the clear ones; it does not make a pulse."""
+    cfg = FeatureConfig()
+    env = onsets(np.arange(0.5, 40, 0.5), 60)                       # 40 s of beats, 20 s held
+    beats = track_beats(env, cfg)
+    starts, grid = segment_boundaries(len(env), SR / 512, cfg, beats.frames, beats.tracked)
+    lengths = np.diff(np.append(starts, len(env)))
+    assert grid == "beats" and lengths.max() <= 2 * np.median(lengths) and lengths.min() >= round(0.2 * SR / 512)
+    assert 39 < beats.last * 512 / SR < 41 and beats.tempo == pytest.approx(120, rel=0.04)
+    assert 35 < np.sum(starts >= beats.last) < 45
+    assert segment_boundaries(len(env), SR / 512, cfg, beats.frames, 10)[1] == "fixed"
+    # A remainder shorter than the shortest segment joins the last beat.
+    assert segment_boundaries(1000, SR / 512, cfg, np.append(np.arange(0, 990, 30), 996))[0][-1] == 960
 
 
 def test_percussive_features_and_groove(project):

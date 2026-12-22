@@ -60,7 +60,9 @@ class FeatureConfig:
     # 6: the variable-Q grid moved by the whole tuning offset (it moved by a third of it: pitch, notes, chroma).
     # 7: the modulation spectrum (features/extract.py: `modulation`).
     # 8: the short-scale DFA exponents of ten frame series (features/fluctuation.py: `scaling`).
-    version: int = 8
+    # 9: beats led by a tempo that may change along the song, and kept to its very ends (features/beats.py),
+    #    with how many at each end are not on clear onsets (`TrackFeatures.ends`).
+    version: int = 9
 
     @property
     def key(self) -> str:

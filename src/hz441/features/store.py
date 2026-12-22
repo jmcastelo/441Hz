@@ -49,7 +49,7 @@ class FeatureStore:
             times=feats.times,
             durations=feats.durations,
             meta=np.array(json.dumps({"duration": feats.duration, "tempo": feats.tempo,
-                                      "segmentation": feats.segmentation,
+                                      "segmentation": feats.segmentation, "ends": feats.ends,
                                       "frame_song": feats.frame_song, "scaling": feats.scaling})),
             **{f"g_{name}": value for name, value in feats.groups.items()},
         )
@@ -66,6 +66,7 @@ class FeatureStore:
     def load(self, track_id: int, groups: tuple[str, ...] | None = None) -> TrackFeatures:
         with np.load(self.path(track_id)) as data:
             meta = json.loads(str(data["meta"]))
+            meta["ends"] = tuple(meta.get("ends", (0, 0)))
             names = [k[2:] for k in data.files if k.startswith("g_")]
             if groups is not None:
                 names = [n for n in names if n in groups]

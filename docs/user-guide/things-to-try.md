@@ -77,6 +77,8 @@
   smooth swells against choppy, punchy playing.
 - In Timelines, add **Repeats** and **Stays** from *Current space* and play a song with contrasting
   sections: the two curves trade places as it moves from a riff to a held passage.
+- Sort the **Statistics** table by **Drift** and play the songs at both ends: the ones that hurry and
+  the ones that slow down. Follow one in Timelines: its beats keep to the pulse as the tempo moves.
 - Open the Statistics panel once, then play a *Drift* walk and a *Verse–chorus* song walk, and read
   the end of the Walks panel's status line: how much does each read like a song?
 - Focus a song and play its **nearest** songs in the *Harmony* perspective, then in *Sound states*.

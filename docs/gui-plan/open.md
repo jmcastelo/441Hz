@@ -12,7 +12,7 @@ Left for later, from the milestones above:
 - Walks: compatibility from other spaces (a jump judged in one space, checked for key, tempo or
   loudness in others); journeys saved in recipes.
 - Moving the 3D views onto `Scene3D`, as the Map's 3D layout uses.
-- Whatever needs the songs analysed again (long lead-ins and endings, melody pitch, …): in order,
+- Whatever needs the songs analysed again (finer beat times, melody pitch, …): in order,
   [below](#ideas-that-need-a-new-analysis).
 - Timelines, *one track, several songs*: offer the image tracks too (spectrogram, harmony,
   timbre, spectral shape, pitch energy, notes, pitch, bass), not only curves and states; e.g. a
@@ -46,19 +46,19 @@ Left for later, from the milestones above:
 ## Ideas that need a new analysis
 
 Everything else open works from what is already stored; these need the songs' audio again, that is, a
-new feature version (`FeatureConfig.version` in `config.py`, now 8). They are in the order proposed on
-2026-12-22: the first is designed and ready to build, the others need a spike before any plan. The
+new feature version (`FeatureConfig.version` in `config.py`, now 9). They are in the order proposed on
+2026-12-22: the first is built, the others need a spike before any plan. The
 measurements are from a copy of the reference library (161 songs, 88 513 segments, 708 minutes,
 feature version 8, the *all* space).
 
 A new analysis is not expensive: at version 8 the reference library took 180 s with 7 workers and
-refitting every space 93 s. So the ideas need not wait to be bundled, and the first can go alone.
+refitting every space 93 s. So the ideas need not wait to be bundled.
 Each new version refits the spaces (a sound state may change number and colour) and leaves the old
 analysis on disk until *Music → Remove old analyses…*.
 
 | | Idea | What it gives | State |
 |---|---|---|---|
-| 1 | [Long lead-ins and endings cut into beats](#1-long-lead-ins-and-endings) | An ending no longer counts as one beat | **Ready to build** (version 9) |
+| 1 | [Long lead-ins and endings cut into beats](#1-long-lead-ins-and-endings) | An ending no longer counts as one beat | **Built** ([M35](m35.md), version 9) |
 | 2 | [Finer beat times](#2-finer-beat-times) | Expressive timing: rushing, dragging, swing | Spike: are the refined times accurate enough? |
 | 3 | [Melody pitch](#3-melody-pitch) | The tune as a line, and a measure of it | Spike; a first look is discouraging |
 | 4 | [Voice and instruments](#4-voice-and-instruments) | Voice or instrumental; instrument names | Spike designed; a pretrained model |
@@ -67,44 +67,10 @@ analysis on disk until *Music → Remove old analyses…*.
 
 ### 1. Long lead-ins and endings
 
-**The problem.** A segment is a beat, and its length varies little: 17 / 20 / 24 frames (10th / median
-/ 90th percentile) over the library, a song's beats within about ±5–10 % of its median. But the first
-segment (the lead-in before the first beat) and above all the **last** (from the last beat found to the
-end of the song) can be far longer: a fade or a free ending whose beats the tracker trimmed. Such a
-segment is averaged into one point: it counts as one beat in the spaces, states, distances, form and
-recurrence measures, but as its full duration in the duration-weighted song summaries.
-
-**How much.** Segments over twice their song's median beat:
-
-| | Number | Silent (already left out) | Audible | Length of the audible ones, 10th / median / 90th percentile / longest |
-|---|---|---|---|---|
-| First | 19 | 15 | 4 | 1.1 / 1.6 / 5.4 / 6.9 s |
-| Last | 136 | 43 | 93 | 1.7 / 8.4 / 18.7 / 51 s |
-
-There are none inside a song. The audible ones fall in 95 of the 161 songs and make up 1.1 % of a song
-in the median, over 6.8 % in a tenth of the songs and 21.9 % at most.
-
-**The design.**
-
-- In `segment_boundaries` (`features/extract.py`), on the beat grid only (the fixed grid has no long
-  segments): with $`m`$ the median length of the song's inner segments, in frames, a first or last
-  segment of $`L > 2m`$ frames is cut into $`n = \mathrm{round}(L / m)`$ pieces of equal length (their
-  starts rounded to frames), so that no short remainder is left. This adds about 1 836 audible
-  segments to the library, 2 %.
-- The pieces **are not beats**: their length says nothing about the tempo. *Drift*
-  (`analysis/song_stats.py`) leaves out a song's first and last segments for that reason, and would
-  have to leave out every piece. So the number of pieces of each end is stored with the song's
-  features and reaches the space. Whatever else reads beat lengths needs the same check (the walks'
-  tempo and stretching, the groove and the rhythm wheels, whose groups of 4 would run on into the
-  pieces).
-- To check on a copy of the library: the endings' paths in the 3D view, now one point; the sound
-  states and labelled parts of the ends; the song statistics before and after; walks that start at a
-  song's beginning or end with its ending; novelty and recurrence at the cuts, since the pieces of a
-  held chord resemble each other and may read as *Stays*.
-- With it: `version` 9 and its line in `config.py`; tests (a long tail cut, a silent one, a short one
-  left alone, the fixed grid unchanged, *Drift* unmoved); How it works,
-  [Features](../how-it-works/analysis.md#features) and [Song statistics](../how-it-works/song-statistics.md),
-  whose measured numbers move a little.
+**Built** as [M35](m35.md), in another way than planned here. A first or last segment much longer than
+a beat was to be cut into equal pieces; it turned out that librosa finds beats there and then drops
+them, so keeping them does the same with the tracker's own grid. A tempo that may change along the
+song came with it.
 
 ### 2. Finer beat times
 

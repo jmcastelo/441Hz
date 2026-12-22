@@ -302,6 +302,10 @@ violet to yellow, ordered and even in lightness); *Parts* gives it the hue of it
 the Form track, with lightness $`0.08 + 0.6\,s_{b,k}`$, so the sections show as bands of rings. A
 steady groove draws spokes; a fill or a break tears the rings.
 
+**What counts.** The group, the turn, the signature and its measures are read from the beats on clear
+onsets. The lead-in, and the beats of a fade or a held ending, where the tracker carries the tempo on
+([Segments](analysis.md#segments)), are drawn but not counted.
+
 **Groove signature.** Over the song's full groups, the mean strength $`m_i`$ and its 25th and 75th
 percentiles at each of the $`8L`$ steps make one closed curve at the radius $`R\,(0.25 + 0.7\,m_i)`$,
 with a translucent band between the percentiles and spokes at the beats: the song's rhythm as a

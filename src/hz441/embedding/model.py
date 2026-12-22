@@ -92,6 +92,8 @@ class Embedding:
     tonnetz: np.ndarray | None = None           # (N, 6) pitch classes on the circles of fifths and thirds
     pitch_classes: np.ndarray | None = None     # (N, 12) float16 shares of each pitch class (C first; 0: no notes)
     percussive: np.ndarray | None = None        # (N, 23) the percussive measures (`measures.percussive_block`)
+    pulse: np.ndarray | None = None             # (N,) bool: a beat on clear onsets; False for the lead-in and
+                                                # the beats of a fade or held ending (`TrackFeatures.ends`)
     parts: np.ndarray | None = None             # (N,) int8 each beat's part letter in its song's form (A = 0;
                                                 # `analysis.structure.label_songs`)
     form: np.ndarray | None = None              # (T, 3) each song's form measures (`analysis.form`)
@@ -155,7 +157,15 @@ class Embedding:
     # --- persistence ------------------------------------------------------------------
 
     _OPTIONAL = ("states", "state_centers", "state_confidence", "state_transitions", "scalars", "tonnetz",
-                 "pitch_classes", "percussive", "parts", "form")
+                 "pitch_classes", "percussive", "pulse", "parts", "form")
+
+    def on_pulse(self, sl: slice) -> np.ndarray:
+        """Which of a song's segments (its rows) are beats on clear onsets, whose length and place in the
+        bar can be trusted (without `pulse`: all but the first and the last)."""
+        if self.pulse is not None:
+            return np.asarray(self.pulse[sl], bool)
+        n = sl.stop - sl.start
+        return (np.arange(n) > 0) & (np.arange(n) < n - 1)
 
     def scalar(self, name: str) -> np.ndarray:
         """Values (N,) of one scalar measure (loudness, brightness, ...) for every segment."""
@@ -275,7 +285,7 @@ def embed_tracks(model: EmbeddingModel, store: FeatureStore, track_ids: Sequence
                    | set(PERCUSSIVE_GROUPS))
     k = len(model.components)
     coords, times, durations, silent, scalars, tonnetz, offsets, kept = [], [], [], [], [], [], [0], []
-    percussive, classes = [], []
+    percussive, classes, pulse = [], [], []
     # Running sums for Pearson correlations between components (k) and scalars (S), non-silent rows.
     n, sx, sxx = 0, np.zeros(k), np.zeros(k)
     sy, syy, sxy = np.zeros(len(SCALARS)), np.zeros(len(SCALARS)), np.zeros((k, len(SCALARS)))
@@ -289,6 +299,8 @@ def embed_tracks(model: EmbeddingModel, store: FeatureStore, track_ids: Sequence
             times.append(feats.times)
             durations.append(feats.durations)
             silent.append(quiet)
+            place = np.arange(len(x))
+            pulse.append((place >= feats.ends[0]) & (place < len(x) - feats.ends[1]))
             offsets.append(offsets[-1] + len(x))
             kept.append(tid)
             values = np.nan_to_num(np.column_stack([measure_values(feats, s)[:, 0] for s in SCALARS]))
@@ -329,6 +341,7 @@ def embed_tracks(model: EmbeddingModel, store: FeatureStore, track_ids: Sequence
         tonnetz=np.vstack(tonnetz),
         pitch_classes=np.vstack(classes),
         percussive=np.vstack(percussive),
+        pulse=np.concatenate(pulse),
     )
 
 

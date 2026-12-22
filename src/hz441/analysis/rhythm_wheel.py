@@ -16,7 +16,9 @@ the space's audible beats, so the wheels of a space compare.
 The group is 3 when the grooves are most alike three beats apart, else 4; where a group starts is
 not measured (no downbeats), so the wheel is turned to put the beat with the strongest hits at
 twelve o'clock (ranked on the unclipped hits), a weak guess that `turn` moves by whole beats. The **groove signature** is the
-mean strength at each of the `8 L` steps over the song's full groups, with its quartiles. No Qt.
+mean strength at each of the `8 L` steps over the song's full groups, with its quartiles. The group, the
+turn and the signature are read from the beats on clear onsets (`Embedding.on_pulse`); the lead-in and
+the beats of a fade or a held ending are drawn, not counted. No Qt.
 """
 
 from __future__ import annotations
@@ -161,14 +163,18 @@ def rhythm_wheel(emb, track_id: int, sc: RhythmScales, group: int | None = None,
     n = len(times)
     s, moved, loud = _strength(perc, audible, sc)
     auto = group not in GROUPS
-    L = best_group(moved, audible) if auto else int(group)
-    p = (strongest_phase(moved[:, 0] * loud * audible, L) + int(turn)) % L if n else 0
+    pulse = emb.on_pulse(sl)
+    counted = audible & pulse
+    L = best_group(moved, counted) if auto else int(group)
+    p = (strongest_phase(moved[:, 0] * loud * counted, L) + int(turn)) % L if n else 0
     b = np.arange(n)
     shifted = b - p + (L if p else 0)           # the beats before the phase make a first, partial ring
     ring, place = shifted // L, (b - p) % L
     rings = int(ring.max()) + 1 if n else 0
-    full = (n - p) // L
-    G = s[p:p + full * L].reshape(full, L * STEPS) if full else np.zeros((0, L * STEPS))
+    whole = (n - p) // L
+    G = s[p:p + whole * L].reshape(whole, L * STEPS)
+    G = G[pulse[p:p + whole * L].reshape(whole, L).all(axis=1)]
+    full = len(G)
     if full >= MIN_GROUPS:
         sig, low, high = G.mean(axis=0), np.percentile(G, 25, axis=0), np.percentile(G, 75, axis=0)
         live = G.std(axis=1) > 1e-9
@@ -185,7 +191,7 @@ def rhythm_wheel(emb, track_id: int, sc: RhythmScales, group: int | None = None,
     else:
         sig = low = high = np.zeros(L * STEPS)
         steadiness, level, points = np.nan, float(s[audible].mean()) if audible.any() else 0.0, 0.0
-    d = durations[audible & (durations > 0)]
+    d = durations[counted & (durations > 0)]
     tempo = float(60.0 / np.median(d)) if len(d) else 0.0
     parts = np.asarray(emb.parts[sl]) if getattr(emb, "parts", None) is not None else None
     return Wheel(track_id=int(track_id), times=times, durations=durations, strength=s,

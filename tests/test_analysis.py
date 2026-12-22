@@ -106,6 +106,13 @@ def test_song_stats():
     late[1:128] += 4.5
     tail = song_stats(dataclasses_replace(emb, durations=ends, times=late))
     assert abs(tail.values[0, KEYS.index("drift")]) < 1e-6 and np.isclose(tail.values[0, KEYS.index("bpm")], 120)
+    # Nor are the beats carried on through a held ending, whatever their length.
+    pulse = np.ones(n, bool)
+    pulse[90:128] = False
+    held = durations.copy()
+    held[90:128] = 0.8
+    carried = song_stats(dataclasses_replace(emb, durations=held, pulse=pulse))
+    assert abs(carried.values[0, KEYS.index("drift")]) < 1e-6 and carried.values[0, KEYS.index("unsteadiness")] == 0
     # Sections with their places: song 10's B (G major) one step up from home.
     secs = sections(emb, st, 10)
     assert [(s.letter, s.beats) for s in secs] == [(0, 40), (1, 40), (0, 48)]
@@ -929,7 +936,8 @@ def test_rhythm_wheels(project):
     perc[:, W.LOUDNESS] = -20.0
     perc[60:, W.LOUDNESS] = -10.0                       # louder drums in the second half
     stub = SimpleNamespace(percussive=perc, silent=np.zeros(n, bool), times=np.arange(n) * 0.5,
-                           durations=np.full(n, 0.5), parts=None, rows=lambda _t: slice(0, n))
+                           durations=np.full(n, 0.5), parts=None, rows=lambda _t: slice(0, n),
+                           on_pulse=lambda _s: np.ones(n, bool))
     sc = W.rhythm_scales(stub)
     w = W.rhythm_wheel(stub, 7, sc)
     assert w.auto_group and w.group == 3 and w.phase == 2 and w.turn == 0
@@ -951,6 +959,13 @@ def test_rhythm_wheels(project):
     r0, r1 = w.radii(int(w.ring[b]))
     assert w.beat_at((a0 + a1) / 2, (r0 + r1) / 2) == b
     assert w.beat_of(w.times[b] + 0.1) == b and np.isclose(w.hand(w.times[b]), 2 * np.pi * w.place[b] / 3)
+    # Beats carried on through a held ending are drawn, but do not count in the signature.
+    perc[90:, W.GROOVE] = np.roll(perc[90:, W.GROOVE], 2, axis=1)
+    stub.on_pulse = lambda _s: np.arange(n) < 90
+    ended = W.rhythm_wheel(stub, 7, sc)
+    assert ended.group == 3 and ended.phase == w.phase and len(ended.ring) == n and ended.strength[100].max() > 0
+    stub.on_pulse = lambda _s: np.ones(n, bool)
+    assert ended.steadiness > 0.9 and not np.allclose(ended.signature, W.rhythm_wheel(stub, 7, sc).signature)
     # A real space.
     emb = project.load_embedding("all")
     rs = W.rhythm_scales(emb)

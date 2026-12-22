@@ -60,7 +60,7 @@ renamed, so a crash never leaves a half-written one.
 **When the analysis has changed.** The files sit under a folder named after a hash of all the
 extraction parameters (`config.py`): the first 10 hexadecimal digits of the SHA-1 of the parameters
 written as JSON, which include a version number bumped whenever the extracted feature set changes
-(now 8, since the scaling exponents were added; 7 brought the modulation spectrum). The parameters are also saved beside the files, as
+(now 9, since the beats follow a tempo that may change; 8 brought the scaling exponents). The parameters are also saved beside the files, as
 `config.json`. Changing any parameter therefore starts a separate cache instead of mixing
 incompatible features, and the old cache stays usable if the parameters are set back. Old caches are
 kept until deleted with *Music → Remove old analyses…* (`old_analyses.py`), which removes the

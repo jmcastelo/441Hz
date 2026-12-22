@@ -56,6 +56,7 @@ from scipy.fft import rfft, rfftfreq
 from scipy.signal import get_window
 
 from ..config import FeatureConfig
+from .beats import track_beats
 from .fluctuation import scaling_exponents
 from .pitch import estimate_tuning, pitch_groups, song_stats
 
@@ -85,8 +86,11 @@ class TrackFeatures:
     durations: np.ndarray        # (n,) segment durations in seconds
     groups: dict[str, np.ndarray] = field(default_factory=dict)  # name -> (n, d) float32
     duration: float = 0.0        # track duration in seconds
-    tempo: float = 0.0           # estimated tempo in BPM (0 if none)
+    tempo: float = 0.0           # median tempo in BPM (0 if none)
     segmentation: str = "fixed"  # grid actually used
+    # How many segments at the start and at the end are not beats on clear onsets (`features.beats`): the
+    # lead-in and the beats of a fade or a held ending, where the tempo is carried on.
+    ends: tuple[int, int] = (0, 0)
     # The song-wide values its per-frame analysis depends on (`pitch.song_stats`), so an excerpt
     # can be analysed frame by frame exactly as the whole song would be.
     frame_song: dict = field(default_factory=dict)
@@ -112,14 +116,15 @@ def group_width(name: str, cfg: FeatureConfig) -> int:
 
 
 def segment_boundaries(n_frames: int, frame_rate: float, cfg: FeatureConfig,
-                       beat_frames: np.ndarray | None) -> tuple[np.ndarray, str]:
-    """Frame indices where segments start, plus the grid name actually used."""
+                       beat_frames: np.ndarray | None, tracked: int | None = None) -> tuple[np.ndarray, str]:
+    """Frame indices where segments start, plus the grid name actually used. `tracked`: how many of the
+    beats are on clear onsets (None: all), which decides whether the song has a usable pulse."""
     duration = n_frames / frame_rate
     use_beats = (
         cfg.segmentation == "beats"
         and beat_frames is not None
         # Fewer than one beat every 3 s means no usable pulse (ambient, speech, noise).
-        and len(beat_frames) >= max(4, duration / 3.0)
+        and (len(beat_frames) if tracked is None else tracked) >= max(4, duration / 3.0)
     )
     if use_beats:
         starts = np.unique(np.concatenate([[0], beat_frames.astype(int)]))
@@ -130,6 +135,8 @@ def segment_boundaries(n_frames: int, frame_rate: float, cfg: FeatureConfig,
         for s in starts[1:]:
             if s - kept[-1] >= min_len:
                 kept.append(s)
+        if len(kept) > 1 and n_frames - kept[-1] < min_len:     # …and a short remainder into the last beat
+            kept.pop()
         return np.asarray(kept, dtype=int), "beats"
     step = max(1, int(round(cfg.segment_seconds * frame_rate)))
     return np.arange(0, n_frames, step, dtype=int), "fixed"
@@ -329,13 +336,11 @@ def extract_features(signal: np.ndarray, cfg: FeatureConfig) -> TrackFeatures:
     frames, onset_env, tuning = frame_groups(signal, cfg)
     n_frames = frames["mel"].shape[1]
 
-    tempo, beat_frames = 0.0, None
-    if cfg.segmentation == "beats":
-        tempo_arr, beat_frames = librosa.beat.beat_track(onset_envelope=onset_env, sr=sr,
-                                                         hop_length=hop, units="frames")
-        tempo = float(np.atleast_1d(tempo_arr)[0])
-
-    starts, grid = segment_boundaries(n_frames, frame_rate, cfg, beat_frames)
+    beats = track_beats(onset_env, cfg) if cfg.segmentation == "beats" else None
+    starts, grid = segment_boundaries(n_frames, frame_rate, cfg, beats and beats.frames, beats and beats.tracked)
+    # The last clear beat runs to one that is not, so its length is not measured either.
+    ends = ((int(np.sum(starts < beats.first)), int(np.sum(starts >= beats.last))) if grid == "beats"
+            else (0, 1))                                      # a fixed grid ends in a remainder
     groups = {name: _segment_mean(value, starts) for name, value in frames.items()}
     for name, scale in _STD_SCALES.items():
         groups[f"{name}_std"] = _segment_std(scale(frames[name]), starts)
@@ -349,8 +354,9 @@ def extract_features(signal: np.ndarray, cfg: FeatureConfig) -> TrackFeatures:
         durations=durations.astype(np.float32),
         groups=groups,
         duration=duration,
-        tempo=tempo if grid == "beats" else 0.0,
+        tempo=beats.tempo if grid == "beats" else 0.0,
         segmentation=grid,
+        ends=ends,
         frame_song=song_stats(frames["notes"].T, frames["pitch"].T, tuning),
         scaling=scaling_exponents(frames),
     )

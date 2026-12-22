@@ -254,17 +254,16 @@ def song_stats(emb, summaries: dict[str, dict[int, float]] | None = None,
         if emb.form is not None:
             for k in ("parts_per_minute", "repetition", "sounds"):
                 values[i, col[k]] = emb.form[i, FORM_MEASURES.index(k)]
-        # Tempo.
-        med = float(np.median(dur))
+        # Tempo, from the beats on clear onsets: in the lead-in, a fade or a held ending the tracker carries
+        # the tempo on, and there its beats would tilt the line.
+        inner = emb.on_pulse(slice(a, b))[aud]
+        beat = dur[inner] if inner.any() else dur
+        med = float(np.median(beat))
         if med > 0:
             values[i, col["bpm"]] = 60.0 / med
-            q75, q25 = np.percentile(dur, [75, 25])
+            q75, q25 = np.percentile(beat, [75, 25])
             values[i, col["unsteadiness"]] = (q75 - q25) / med
-            # The song's first and last segments are not beats but its lead-in and its tail (the last up to
-            # a minute long): at the ends of the line they would tilt it, so the fit leaves them out.
-            beats = np.flatnonzero(aud)
-            inner = (beats > 0) & (beats < b - a - 1)
-            if len(times) >= 2 * MIN_BEATS and np.ptp(times[inner]) > 0:
+            if inner.sum() >= 2 * MIN_BEATS and np.ptp(times[inner]) > 0:
                 slope = np.polyfit(times[inner] / 60, np.log(np.maximum(dur[inner], 1e-6)), 1)[0]
                 values[i, col["drift"]] = -100 * (np.exp(slope) - 1)
         # Sound and harmony.

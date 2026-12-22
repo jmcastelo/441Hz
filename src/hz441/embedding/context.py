@@ -115,6 +115,7 @@ def fit_context(source: Embedding, window: int = WINDOW, n_components: int = 16,
         tonnetz=None if source.tonnetz is None else source.tonnetz.copy(),
         pitch_classes=None if source.pitch_classes is None else source.pitch_classes.copy(),
         percussive=None if source.percussive is None else source.percussive.copy(),
+        pulse=None if source.pulse is None else source.pulse.copy(),
     )
 
 

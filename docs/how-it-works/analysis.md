@@ -450,21 +450,21 @@ reference processor, see [Cost](storage-and-cost.md#cost)).
 more than 10 000 of them. Their timing also depends on tempo: the same riff played faster covers
 fewer frames. Musically, the natural unit is the **beat**.
 
-**What is done** (`features/extract.py`, `extract_features` and `segment_boundaries`). Frames are
-grouped into **segments, one per beat**:
+**What is done** (`features/beats.py`, `track_beats`; `features/extract.py`, `segment_boundaries`).
+Frames are grouped into **segments, one per beat**:
 
-- the beats are tracked by librosa (`beat_track`) on the onset strength;
+- the song's **tempo** is followed along the song, from the onset strength;
+- the **beats** are tracked by librosa (`beat_track`) at that tempo, to the very ends of the song;
 - beats shorter than **0.2 s** are merged with the next one (tempo doubling on fast songs);
-- if fewer than 4 beats, or fewer than one beat every 3 s, are found (ambient music, speech, noise), the song is cut
-  instead into **fixed 0.5 s segments**.
+- if fewer than 4 beats, or fewer than one beat every 3 s, fall on clear onsets (ambient music, speech,
+  noise), the song is cut instead into **fixed 0.5 s segments**.
 
-The beat tracker is that of Ellis (2007). It first estimates a global tempo, a beat period
-$`T^\ast`$, from the periodicity of the onset strength (librosa's prior favours tempos near
-120 beats per minute). It then chooses beat times $`t_1 < t_2 < \dots`$ that fall on strong onsets
-while keeping their spacing close to $`T^\ast`$, by maximising
+**The tracker** is that of Ellis (2007). Given the beat period $`T_t`$ expected at each frame, it
+chooses beat times $`t_1 < t_2 < \dots`$ that fall on strong onsets while keeping their spacing close
+to the period, by maximising
 
 ```math
-C(\{t_i\}) = \sum_i o(t_i) + \kappa \sum_{i > 1} F(t_i - t_{i-1},\ T^\ast),
+C(\{t_i\}) = \sum_i o(t_i) + \kappa \sum_{i > 1} F(t_i - t_{i-1},\ T_{t_i}),
 \qquad
 F(\Delta, T) = -\left(\ln \frac{\Delta}{T}\right)^2,
 ```
@@ -472,15 +472,53 @@ F(\Delta, T) = -\left(\ln \frac{\Delta}{T}\right)^2,
 where $`o`$ is the onset strength and $`\kappa`$ (librosa's *tightness*, 100) weighs regularity
 against onsets. The penalty $`F`$ is zero for a spacing equal to the period and grows with the
 logarithm of the ratio, so a beat half or twice as long as expected is equally penalised. The
-maximum is found exactly by dynamic programming. Weak beats at the very start and end are trimmed.
+maximum is found exactly by dynamic programming.
+
+**The tempo's path.** The tracker is only as good as the period it is given. librosa's default is one
+period for the whole song, the lag at which the onset strength repeats best on average, with a
+leaning towards 120 beats per minute. A song that changes tempo is then counted wrongly for part of
+its length, and one whose onsets half agree with 120 may be counted wrongly throughout, its beats
+falling now on the pulse, now between. So the period is a path through time (`tempo_path`). With
+$`r_s(l)`$ the autocorrelation of the onset strength at a lag of $`l`$ frames, over 8 s around second
+$`s`$ (averaged over 4 s), and $`b(l)`$ that lag's tempo, the path maximises
+
+```math
+\sum_s \left[\, r_s(l_s) - 0.05 \left(\frac{\log_2 b(l_s) - \log_2 b_0}{0.5}\right)^2 \right]
+ - 10 \sum_{s > 1} \left|\log_2 \frac{b(l_s)}{b(l_{s-1})}\right|,
+```
+
+again exactly, by dynamic programming (the Viterbi algorithm), over the lags from 30 to 287 beats per
+minute. The first term asks for a lag at which the onsets repeat *there*; the second leans weakly
+towards the whole song's tempo $`b_0`$ (librosa's estimate), to settle ties between a tempo and its
+double; the third makes a change of tempo cost, 1.4 for a change of 10 %, the gain of seven seconds
+that repeat better by 0.2. So the tempo moves only where the onsets keep asking for it.
+
+*On the library* (535 songs), the beats change little or not at all in 450 songs against one tempo, and
+clearly in 85: in 48 another tempo holds throughout (*Lonely Boy*: 83 beats per minute, not 112), in 37
+the tempo moves within the song (*A Quick One, While He's Away*). On 400 joins of two steady excerpts
+with tempos 7–37 % apart, both halves were tracked well (F-measure above 0.8, within 70 ms) in 73 % of
+the joins, against 17 % with one tempo. How it was chosen, and heard: [M35](../gui-plan/m35.md).
+
+**The ends of a song.** By default librosa also drops the beats at both ends whose onsets are weak: under half
+the root mean square of the onset strength at the song's beats. In a fade, a held chord or a quiet coda that
+drops them all, and what is left after the last beat made a single segment: 310 audible endings longer
+than two beats, 84 s in *I Am the Walrus*. The beats are all kept instead (`trim=False`). But at these ends
+the tracker mostly carries the tempo on rather than hears it: in only 39 of the 263 songs with enough of these
+beats did they fall on stronger onsets than beats tracked in the same ending with its frames
+shuffled. They are good for cutting an ending into comparable pieces, not for measuring a pulse. So
+the number of segments outside the clear beats is stored for each end (`TrackFeatures.ends`; per
+beat in a space, `Embedding.pulse`), and tempo, unsteadiness, drift ([Song
+statistics](song-statistics.md#tempo)) and the rhythm wheels' measures ([Portraits](portraits.md))
+leave them out. They are 2 % of the audible beats.
 
 The segments are then formed from the beat frames:
 - the first segment starts at frame 0, so the lead-in before the first beat is a segment too;
 - walking through the beats in order, a beat starts a new segment only if it lies at least
   9 frames (0.2 s) after the start of the previous one; otherwise it is dropped and the short beat
   joins the one after it;
-- the beat grid is used only if at least $`\max(4,\ D/3)`$ beats were found, $`D`$ being the song's
-  duration in seconds; otherwise the fixed grid takes its place, a segment every 22 frames
+- a remainder shorter than 9 frames after the last beat joins it;
+- the beat grid is used only if at least $`\max(4,\ D/3)`$ beats lie between the first and the last
+  on clear onsets, $`D`$ being the song's duration in seconds; otherwise the fixed grid takes its place, a segment every 22 frames
   (0.51 s), and the song's tempo is recorded as 0.
 
 Beat segments make the analysis tempo-invariant: the same riff played faster gives the same

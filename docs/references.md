@@ -196,8 +196,8 @@ How it works: [Measures](how-it-works/analysis.md#measures), [Display axes](how-
 How it works: [Segments](how-it-works/analysis.md#segments), [Inside one song](how-it-works/inside-one-song.md).
 
 - **Ellis, D. P. W. (2007).** Beat tracking by dynamic programming. *Journal of New Music
-  Research*, 36(1). The beat tracker (`librosa.beat.beat_track`); its beats are the program's
-  segments.
+  Research*, 36(1). The beat tracker (`librosa.beat.beat_track`), given a tempo that may
+  change along the song; its beats are the program's segments.
 - **Foote, J. (1999).** Visualizing music and audio using self-similarity. *Proc. ACM Multimedia*.
   The self-similarity matrix of the Song panel.
 - **Foote, J. (2000).** Automatic audio segmentation using a measure of audio novelty. *Proc. IEEE
