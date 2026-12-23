@@ -16,7 +16,8 @@ the circle of fifths. The herbarium can show tapestries (the first measure chose
 scale) or key paths, and be ordered by the key path's focus, spread and wandering (*Harmony*) or by
 the tapestry's recurring rows (*Rhythm*).
 
-Portrait and wheel: a click on a beat plays it, a double-click plays on from there (as in the 3D view);
+Portrait and wheel: a click on a beat plays it, a double-click plays on from there (as in the 3D view); on the
+portrait's rings, a click plays the part or the phrase, and it alone;
 the playhead is marked while the song plays; repeats are drawn as chords once worked out (by the
 application's `ChordFinder`, in the background, at the chord options shared with the Song panel). In a
 context space they are measured in its source space: a context space places each beat by the states

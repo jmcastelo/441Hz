@@ -36,6 +36,7 @@ PHRASES = 0.955       # the phrases' arcs, inside the parts'
 PHRASES_WIDTH = 0.014
 PHRASE_GAP = 0.005    # radians, each side
 PHRASE_LIGHT = 0.45   # every other phrase is this share of the way to white
+PIECE_LIGHT = QColor(255, 255, 255, 110)   # laid over the part or phrase under the mouse
 PHRASES_FROM = 150    # pixels: smaller portraits (the herbarium's) go without them
 RIM_GAP = 0.012       # the gap between two parts (radians, each side)
 CHORD_GAP = 0.012     # between a wedge's inner edge and its chord's end, as a share of the radius
@@ -80,12 +81,14 @@ def phrase_places(pt: Portrait) -> list[tuple[int, int, int, int, int]]:
 
 
 def _paint_arc(p: QPainter, pt: Portrait, a: int, b: int, cx: float, cy: float, r: float, width: float,
-               rgb: np.ndarray, gaps: tuple[float, float]) -> None:
+               colour: np.ndarray | QColor, gaps: tuple[float, float]) -> None:
     """Beats a to b (excluded) as an arc of radius r (pixels), less a gap (radians) at each end."""
     start, stop = float(pt.start[a]) + gaps[0], float(pt.end[b - 1]) - gaps[1]
     if stop <= start:
         return
-    pen = QPen(QColor.fromRgbF(*[float(v) for v in rgb]), width)
+    if not isinstance(colour, QColor):
+        colour = QColor.fromRgbF(*[float(v) for v in colour])
+    pen = QPen(colour, width)
     pen.setCapStyle(Qt.PenCapStyle.FlatCap)
     p.setPen(pen)
     p.setBrush(Qt.BrushStyle.NoBrush)
@@ -298,6 +301,32 @@ def describe_beat(pt: Portrait, i: int) -> str:
     return "\n".join(lines)
 
 
+def _clock(seconds: float) -> str:
+    return f"{int(seconds // 60)}:{int(seconds % 60):02d}"
+
+
+def piece_at(pt: Portrait, b: int, r: float, phrases: bool = True) -> tuple[int, int, bool] | None:
+    """The piece of the song whose arc is at beat b and radius r (share): (first beat, end beat, whether it is a
+    phrase), or None nearer the centre than the rings. `phrases`: their ring is drawn."""
+    if r <= OUTER or not pt.parts:
+        return None
+    phrase = phrases and bool(pt.phrases) and r < (PHRASES + PHRASES_WIDTH / 2 + RIM - RIM_WIDTH / 2) / 2
+    return next(((a, e, phrase) for a, e, _ in (pt.phrases if phrase else pt.parts) if a <= b < e), None)
+
+
+def describe_piece(pt: Portrait, a: int, e: int, phrase: bool) -> str:
+    """A part or a phrase, for a tooltip: which it is, its times, its beats."""
+    end = pt.times[e] if e < len(pt.times) else pt.times[0] + pt.duration
+    if phrase:
+        _, _, part, k, of = next(q for q in phrase_places(pt) if q[0] == a)
+        name = f"Phrase {k + 1} of {of} in part {chr(ord('A') + pt.parts[part][2])}"
+    else:
+        letter = next(v for x, _, v in pt.parts if x == a)
+        same = [x for x, _, v in pt.parts if v == letter]
+        name = f"Part {chr(ord('A') + letter)}" + (f" ({same.index(a) + 1} of {len(same)})" if len(same) > 1 else "")
+    return f"{name}\n{_clock(pt.times[a])}–{_clock(end)}, {_beats(e - a)}\nClick to play it"
+
+
 def paint_legend(p: QPainter, sc: Scales, x: float, y: float, chords: str | None = None) -> QRectF:
     """The channels and their scales in a frame whose top left is (x, y), over whatever is drawn there:
     a wheel of the twelve places, then a line a channel, on a dark background that lets the portrait
@@ -358,7 +387,8 @@ def paint_legend(p: QPainter, sc: Scales, x: float, y: float, chords: str | None
 class PortraitView(QWidget):
     """One song's portrait, as large as fits; the playhead as a hand; hover names a beat; a click plays
     it, a double-click plays on from it (`beatClicked(track, seconds, beat seconds)`,
-    `beatDoubleClicked(track, seconds)`)."""
+    `beatDoubleClicked(track, seconds)`). On the rings, the same with the part or the phrase, lit under the
+    mouse."""
 
     beatClicked = Signal(int, float, float)
     beatDoubleClicked = Signal(int, float)
@@ -378,6 +408,7 @@ class PortraitView(QWidget):
         self.message = "No song"
         self.legend = True
         self.playhead: float | None = None
+        self._piece: tuple[int, int, bool] | None = None      # the part or phrase under the mouse
         self._cache: QPixmap | None = None
 
     # --- content ---
@@ -386,6 +417,7 @@ class PortraitView(QWidget):
                      message: str = "No song") -> None:
         self.portrait, self.scales, self.title, self.message = portrait, scales, title, message
         self.chords, self.chords_from, self.bands = None, "", []
+        self._piece = None
         self._redraw()
 
     def set_chords(self, found: Found | None, source: str = "", options: ChordOptions | None = None) -> None:
@@ -460,7 +492,15 @@ class PortraitView(QWidget):
         p.end()
 
     def _paint_overlay(self, p: QPainter) -> None:
-        """Drawn over the cached picture on every paint (the tapestry's hovered cells); nothing here."""
+        """Drawn over the cached picture on every paint: the part or phrase under the mouse, lit."""
+        if self._piece is None or self.portrait is None:
+            return
+        a, e, phrase = self._piece
+        cx, cy, radius = self._frame(self.width(), self.height())
+        r, width = (PHRASES, PHRASES_WIDTH) if phrase else (RIM, RIM_WIDTH)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        gap = PHRASE_GAP if phrase else RIM_GAP
+        _paint_arc(p, self.portrait, a, e, cx, cy, r * radius, width * radius, PIECE_LIGHT, (gap, gap))
 
     def playing_beat(self) -> int | None:
         pt = self.portrait
@@ -519,33 +559,63 @@ class PortraitView(QWidget):
     def describe(self, b: int) -> str:
         return describe_beat(self.portrait, b)
 
+    def piece_under(self, x: float, y: float) -> tuple[int, int, bool] | None:
+        """The part or the phrase whose arc is under (x, y): (first beat, end beat, whether it is a phrase)."""
+        b = self.beat_under(x, y) if self.portrait is not None else None
+        if b is None:
+            return None
+        cx, cy, radius = self._frame(self.width(), self.height())
+        return piece_at(self.portrait, b, math.hypot(x - cx, y - cy) / radius, radius >= PHRASES_FROM)
+
+    def _beats_span(self, a: int, e: int) -> tuple[int, float, float]:
+        pt = self.portrait
+        end = pt.times[e] if e < len(pt.times) else pt.times[0] + pt.duration
+        return pt.track_id, float(pt.times[a]), float(end - pt.times[a])
+
     def beat_span(self, b: int) -> tuple[int, float, float]:
         """(track, start, duration) of beat b."""
-        pt = self.portrait
-        end = pt.times[b + 1] if b + 1 < len(pt.times) else pt.times[0] + pt.duration
-        return pt.track_id, float(pt.times[b]), float(end - pt.times[b])
+        return self._beats_span(b, b + 1)
+
+    def _span_under(self, x: float, y: float) -> tuple[int, float, float] | None:
+        """(track, start, duration) of what is under (x, y): a part or a phrase on the rings, else a beat."""
+        piece = self.piece_under(x, y)
+        if piece is not None:
+            return self._beats_span(piece[0], piece[1])
+        b = self.beat_under(x, y)
+        return None if b is None else self.beat_span(b)
+
+    def _set_piece(self, piece: tuple[int, int, bool] | None) -> None:
+        if piece != self._piece:
+            self._piece = piece
+            self.update()
 
     def mouseMoveEvent(self, event) -> None:  # noqa: N802 - Qt API
-        b = self.beat_under(event.position().x(), event.position().y())
+        x, y = event.position().x(), event.position().y()
+        self._set_piece(self.piece_under(x, y))
+        b = self.beat_under(x, y)
         if b is None:
             QToolTip.hideText()
         else:
-            QToolTip.showText(event.globalPosition().toPoint(), self.describe(b), self)
+            text = self.describe(b) if self._piece is None else describe_piece(self.portrait, *self._piece)
+            QToolTip.showText(event.globalPosition().toPoint(), text, self)
+
+    def leaveEvent(self, event) -> None:  # noqa: N802 - Qt API
+        self._set_piece(None)
+        super().leaveEvent(event)
 
     def mousePressEvent(self, event) -> None:  # noqa: N802 - Qt API
         if event.button() != Qt.MouseButton.LeftButton:
             return
-        b = self.beat_under(event.position().x(), event.position().y())
-        if b is not None:
-            self.beatClicked.emit(*self.beat_span(b))
+        span = self._span_under(event.position().x(), event.position().y())
+        if span is not None:
+            self.beatClicked.emit(*span)
 
     def mouseDoubleClickEvent(self, event) -> None:  # noqa: N802 - Qt API
         if event.button() != Qt.MouseButton.LeftButton:
             return
-        b = self.beat_under(event.position().x(), event.position().y())
-        if b is not None:
-            tid, start, _d = self.beat_span(b)
-            self.beatDoubleClicked.emit(tid, start)
+        span = self._span_under(event.position().x(), event.position().y())
+        if span is not None:
+            self.beatDoubleClicked.emit(span[0], span[1])
 
     # --- export ---
 

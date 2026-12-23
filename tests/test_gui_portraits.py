@@ -84,6 +84,27 @@ def test_portrait(project, monkeypatch, tmp_path):
     assert asked and asked[-1][0][0] == tid and np.isclose(asked[-1][0][1], pt.times[b])
     QTest.mouseDClick(view, Qt.MouseButton.LeftButton, pos=pos)
     assert seeks and seeks[-1] == (tid, float(pt.times[b]))
+    # On the rings, a click plays the whole part, or the phrase, and it alone; a double-click plays on from its start.
+    from hz441.gui import portrait_view as PV
+    w.portraits.resize(700, 700)
+    view.resize(640, 640)
+    cx, cy, radius = view._frame(view.width(), view.height())
+    assert radius >= PV.PHRASES_FROM
+    times = np.r_[pt.times, pt.times[0] + pt.duration]
+    for ring, pieces in ((RIM, pt.parts), (PV.PHRASES, pt.phrases)):
+        a, e, _ = pieces[-1]
+        pos = PV._point(cx, cy, ring * radius, (pt.start[a] + pt.end[e - 1]) / 2).toPoint()
+        assert view.piece_under(pos.x(), pos.y()) == (a, e, ring != RIM)
+        QTest.mouseClick(view, Qt.MouseButton.LeftButton, pos=pos)
+        assert asked[-1][0][0] == tid and np.allclose(asked[-1][0][1:], (times[a], times[e]))
+        QTest.mouseDClick(view, Qt.MouseButton.LeftButton, pos=pos)
+        assert seeks[-1] == (tid, float(times[a]))
+        assert "Click to play it" in PV.describe_piece(pt, a, e, ring != RIM)
+        dark = view.grab().toImage()
+        view._set_piece((a, e, ring != RIM))
+        assert view.grab().toImage().pixelColor(pos).lightness() > dark.pixelColor(pos).lightness()      # lit
+        view._set_piece(None)
+    assert view.piece_under(cx + 0.5 * radius, cy) is None
     # The playhead: only while this song plays.
     w.state.set_current_track(int(emb.track_ids[0]), 1.0)
     assert view.playhead is None
@@ -91,7 +112,6 @@ def test_portrait(project, monkeypatch, tmp_path):
     w.state.set_position(3.0)
     assert view.playhead == 3.0
     # Drawn over the picture: the playing beat lit, an arrowhead in the gap at the rim, no line.
-    from hz441.gui import portrait_view as PV
     b = view.playing_beat()
     assert b is not None and pt.start[b] <= pt.angle(3.0) < pt.end[b] + 1e-9
     lit = view.grab().toImage()

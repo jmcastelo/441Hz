@@ -43,6 +43,8 @@ Every portrait of a space is on the same scale, so a quiet song looks quiet next
   through). Turn it off for a clean picture.
 - Hover a beat to read its time, loudness, brightness, register, key, part and phrase (*Phrase 2 of 4 in it: 16 beats*). **Click** a beat to
   play it alone; **double-click** to play on from there, as in the 3D view.
+- The two rings work the same way with longer pieces: hover a **part** or a **phrase** to light it and read its times, **click** to
+  play it alone, from its first beat to its last, **double-click** to play on from its start.
 - While the song plays, the **playing beat** is lit in white, and a small **arrowhead** in the rim
   points to it. When the beat is part of a passage that returns, its chord lights up, and a thin
   **thread** runs through it to the same moment of the return (or, in the return, of its first

@@ -60,7 +60,7 @@
   crowd shrinks to small dots. Zoom into one clump and watch the points grow as they spread apart,
   until each can be hovered on its own.
 - Play a song in its **portrait** and watch the arrowhead pass from phrase to phrase on the inner ring. Do they fall where the singer
-  breathes?
+  breathes? Click a phrase, then the next: does each sound whole?
 - Set the Map's **Points** to **Sections (role)** and group by **Part letter**: find a loud chorus,
   then play its nearest sections, the parts that stand out the same way in other songs.
 - In the Song panel, **Shift+click** a part of the form and then its return: compare them on the
