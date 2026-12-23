@@ -293,6 +293,71 @@ def test_parts_follow_their_song(tmp_path):
     p.close()
 
 
+# --- the notes of the parts ----------------------------------------------------------
+
+def test_notes_of_a_part_as_of_the_mix(project):
+    """The whole mix taken for a part gives what the analysis stored: the same estimate over the same beats."""
+    from hz441.features.part_notes import beat_notes
+
+    for tid in project.analysed_ids()[:2]:
+        song = project.store.load(tid)
+        x = load_audio(project.tracks()[tid].path, project.cfg.sample_rate)
+        found = beat_notes(x, project.cfg, song.times, song.durations, song.frame_song["tuning"])
+        for name in ("notes", "pitch"):
+            assert np.allclose(found[name], song[name], atol=1e-3), name
+        short = beat_notes(x[:-600], project.cfg, song.times, song.durations, song.frame_song["tuning"])
+        assert short["notes"].shape == song["notes"].shape                  # a frame fewer
+
+
+def test_notes_of_the_parts(project, tmp_path):
+    """Read in processes, kept in the parts' folder, out of date when the song is analysed again."""
+    import os
+    import shutil
+
+    from hz441.features.part_notes import PITCHED, part_notes, read_notes, unread
+    from hz441.features.store import FeatureStore
+
+    a, b, c = project.analysed_ids()[:3]
+    key, tracks = project.cfg.key, project.tracks()
+    features, parts = FeatureStore(tmp_path, project.cfg), PartsStore(tmp_path)
+    for tid in (a, b):
+        features.path(tid).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(project.store.path(tid), features.path(tid))
+        x = load_audio(tracks[tid].path, SAMPLE_RATE, stereo=True)
+        parts.save(tid, [SHARES * x], x, {})
+    x = noise(1000)
+    parts.save(c, [SHARES * x], x, {})
+    assert unread(parts, features, [a, b, c, 999]) == [a, b]                # c has not been analysed
+    parts.sound(b, "voice").write_bytes(b"not music")
+    seen = []
+    done, failed = read_notes([tracks[a], tracks[b]], tmp_path, project.cfg, workers=1,
+                              progress=lambda *at: seen.append(at))
+    assert done == [a] and [t for t, _ in failed] == [b] and seen == [(1, 2), (2, 2)]
+    assert unread(parts, features, [a, b, c]) == [b]
+    song = features.load(a)
+    found = part_notes(parts, a, project.cfg, song.n_segments)
+    assert set(found) == set(PITCHED) and part_notes(parts, a, project.cfg, song.n_segments - 1) is None
+    # Each part is the mix, quieter: the same notes, by as much. (These songs are mono and parts are stereo, which ffmpeg
+    # makes mono 3 dB louder, as it does with a stereo song.)
+    song.groups["notes"] = song["notes"] * np.sqrt(2)
+    strong = song["notes"] > 0.2 * song["notes"].max()
+    for part, share in (("bass", 0.3), ("rest", 0.2), ("voice", 0.1)):
+        assert found[part]["notes"].dtype == np.float32
+        assert np.median(found[part]["notes"][strong] / song["notes"][strong]) == pytest.approx(share, rel=0.05)
+    assert not list(parts.path(a).glob("*tmp*"))
+
+    os.utime(features.path(a))                                              # analysed again
+    assert unread(parts, features, [a]) == [a]
+    parts.save_notes(a, "another", {"bass_notes": np.zeros((3, 84))})       # only one analysis's are kept
+    assert parts.notes(a, key) is None and parts.notes(a, "another")["bass_notes"].shape == (3, 84)
+    (parts.path(a) / f"notes-{key}.npz").write_bytes(b"cut short")
+    assert parts.notes(a, key) is None and part_notes(parts, a, project.cfg, song.n_segments) is None
+    parts.delete(a)
+    with pytest.raises(OSError):
+        parts.save_notes(a, key, {})
+    assert not parts.path(a).exists()                                       # a song removed meanwhile stays so
+
+
 # --- many songs, in other processes -------------------------------------------------
 
 # The real worker, with an engine that shares the sound out; songs named so make it fail, crash or take long.
@@ -619,7 +684,7 @@ def test_one_part_in_place_of_the_song(project, monkeypatch, tmp_path):
     """The bar's choice changes the file under the playhead, playing or paused; it stays from song to song, but one
     that has not been separated plays whole; parts that are removed give way to the song."""
     import shiboken6
-    from PySide6.QtCore import QSettings
+    from PySide6.QtCore import SIGNAL, QSettings
     from PySide6.QtWidgets import QApplication
 
     from helpers import ids_by_label
@@ -686,6 +751,17 @@ def test_one_part_in_place_of_the_song(project, monkeypatch, tmp_path):
         w.state.partsChanged.emit()
         assert file() == song and player.part == "" and chooser.isHidden()
         _wait(app, sounding)
+
+        # What plays follows the volume, also after another file or a seek; let go before Qt deletes it (`Player._let_go`).
+        def follows():
+            return player.audio.receivers(SIGNAL("volumeChanged(float)")) > 0
+
+        _wait(app, follows)
+        player.seek(1.0)
+        _wait(app, lambda: abs(player.media.position() - 1000) < 800)
+        assert follows()
+        player.shutdown()
+        assert not follows() and not player.playing
     finally:
         w.close()
         shiboken6.delete(w)
@@ -829,6 +905,17 @@ def test_separating_from_the_window(small, monkeypatch):
         assert len(p.parts.ids()) == 2 and "2 songs separated into parts, 1 could not be" in w.statusBar().currentMessage()
         assert shown[1].windowTitle() == "Files that could not be separated (1)"
         assert (p.model_dir / "net.onnx").exists()
+
+        # Then, and at every start, the notes of the parts that lack them.
+        todo = [[1, 2]]
+        monkeypatch.setattr(Project, "parts_unread", lambda self: todo[-1])
+        monkeypatch.setattr(Project, "read_parts", lambda self, progress: (todo.append([]), ([1], [(2, "no sound")]))[1])
+        w._separated(CPU, run.Outcome(done=[1, 2]), 1.0)
+        assert w.jobs.busy
+        _wait(app, lambda: not w.jobs.busy)
+        assert "parts of 1 song; 1 could not be: no sound" in w.statusBar().currentMessage()
+        w._read_parts()
+        assert not w.jobs.busy
         monkeypatch.setattr(QMessageBox, "question", lambda *a: QMessageBox.StandardButton.No)
         w.remove_parts_action.trigger()
         assert not w.jobs.busy and len(p.parts.ids()) == 2

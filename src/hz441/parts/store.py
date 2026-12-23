@@ -3,8 +3,10 @@
     parts/v1/0000/123/  drums.ogg  bass.ogg  rest.ogg  voice.ogg    the sound, in Vorbis
                         levels.npy                                  how loud each part is, every 0.1 s
                         info.json                                   what separated it, and the song's length
+                        notes-4342b02043.npz                        the notes of the pitched parts at each beat
 
-The levels are on a grid of time, not of beats, so that they outlive a change in the beats.
+The levels are on a grid of time, not of beats, so that they outlive a change in the beats. The notes
+(`features.part_notes`) follow the beats of one analysis, the one named; the program reads them again for another.
 """
 
 from __future__ import annotations
@@ -13,6 +15,7 @@ import json
 import os
 import re
 import shutil
+import zipfile
 from collections.abc import Iterable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -73,6 +76,38 @@ class PartsStore:
     def levels(self, track_id: int) -> np.ndarray:
         """(5, steps): the mean square of drums, bass, rest, voice and the whole mix in every 0.1 s."""
         return np.load(self.path(track_id) / "levels.npy")
+
+    def _notes(self, track_id: int, key: str) -> Path:
+        return self.path(track_id) / f"notes-{key}.npz"
+
+    def notes_written(self, track_id: int, key: str) -> int | None:
+        """When the notes for the analysis `key` were written (ns), if they were."""
+        try:
+            return self._notes(track_id, key).stat().st_mtime_ns
+        except OSError:
+            return None
+
+    def notes(self, track_id: int, key: str) -> dict[str, np.ndarray] | None:
+        """{name: (beats, 84)} as `save_notes` was given them; None if there are none, or they cannot be read."""
+        try:
+            with np.load(self._notes(track_id, key)) as data:
+                return {name: data[name].astype(np.float32) for name in data.files}
+        except (OSError, ValueError, KeyError, zipfile.BadZipFile):
+            return None
+
+    def save_notes(self, track_id: int, key: str, values: dict[str, np.ndarray]) -> None:
+        """Keep a separated song's notes, in place of those for any other analysis. Half precision: to 0.1 % of a note's
+        strength and 0.06 dB."""
+        path = self._notes(track_id, key)           # (its folder has to be there: a song removed meanwhile stays so)
+        partial = path.with_name("notes.tmp.npz")
+        try:
+            np.savez_compressed(partial, **{name: v.astype(np.float16) for name, v in values.items()})
+            os.replace(partial, path)
+        finally:
+            partial.unlink(missing_ok=True)
+        for old in path.parent.glob("notes-*.npz"):
+            if old != path:
+                old.unlink(missing_ok=True)
 
     def save(self, track_id: int, blocks: Iterable[np.ndarray], mix: np.ndarray, info: dict) -> None:
         """Write a song's parts as they come, `blocks` of (4, 2, samples) adding up to the stereo `mix`'s length. They

@@ -96,11 +96,28 @@ class Player(QObject):
         """Put `file` in the player at `seconds`, playing or not."""
         self._loaded_file = file
         self._pending_seek, self._loading_seen, self._starting = seconds, False, play
-        self.media.setSource(QUrl.fromLocalFile(file))
+        url = QUrl.fromLocalFile(file)
+        if url != self.media.source():      # (the same one again would change nothing, and not be connected anew)
+            self._let_go()
+        self.media.setSource(url)
         if self.media.mediaStatus() == QMediaPlayer.MediaStatus.LoadingMedia:
             self._loading_seen = True       # not announced when another file was still loading
         if play:
             self.media.play()
+
+    def _let_go(self) -> None:
+        """Before the sound that plays is thrown away (another file, or the end): take it off the volume.
+
+        Qt deletes it in a thread of its own, and there, holding one of Qt's locks, tells `self.audio` that it is no longer
+        connected. As that object was made in Python, this needs Python's lock, which the window may hold while it waits for
+        that same lock of Qt's: both then wait for ever. Disconnected beforehand, there is nothing to tell. The next sound
+        connects itself; one that only seeks stays connected, so this is not for seeking."""
+        QObject.disconnect(self.audio, None, None, None)
+
+    def shutdown(self) -> None:
+        """At quit: stop the sound."""
+        self._let_go()
+        self.media.stop()
 
     # --- one part in place of the song --------------------------------------------------
 

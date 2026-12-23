@@ -1,0 +1,99 @@
+"""The notes of a song's separated parts (M44), beat by beat.
+
+The bass, the rest and the voice (`PITCHED`; drums have no notes worth the name) go each through the same note
+estimate as the mix (`features.pitch`), in the mix's tuning, and are averaged over the song's own beats: for every
+part, the `notes` and the `pitch` (energy per semitone, dB) of each beat, 84 semitones from C1, as the mix has them.
+
+They are kept beside the parts' sound, marked with the analysis whose beats they follow (`PartsStore.save_notes`):
+when a song is analysed again they are out of date (`unread`), and are read again from the stored sound, without
+separating anything. About 1 % of the music's length on one core. No Qt.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Iterable
+from pathlib import Path
+
+import numpy as np
+
+from ..audio import load_audio
+from ..config import FeatureConfig
+from ..library import Track
+from ..parts.store import PartsStore
+from .batch import ExtractOutcome, Task, run_songs
+from .extract import _segment_mean
+from .pitch import pitch_groups
+from .store import FeatureStore
+
+PITCHED = ("bass", "rest", "voice")
+GROUPS = ("notes", "pitch")
+
+
+def beat_notes(signal: np.ndarray, cfg: FeatureConfig, times: np.ndarray, durations: np.ndarray,
+               tuning: float | None) -> dict[str, np.ndarray]:
+    """{"notes": (n, 84), "pitch": (n, 84) dB} of a part's mono `signal` over the song's n beats."""
+    rate = cfg.sample_rate / cfg.hop_length
+    n_frames = round(float(times[-1] + durations[-1]) * rate)
+    cuts = np.round(np.asarray(times, np.float64) * rate).astype(int)       # as `extract_features` cuts the mix
+    frames = pitch_groups(signal, cfg.sample_rate, cfg.hop_length, tuning=tuning)
+    out = {}
+    for name in GROUPS:
+        v = frames[name]
+        if v.shape[1] < n_frames:               # a frame or so fewer than the mix: the last one goes on
+            v = np.pad(v, ((0, 0), (0, n_frames - v.shape[1])), mode="edge")
+        out[name] = _segment_mean(v[:, :n_frames], cuts)
+    return out
+
+
+def read_song(track_id: int, _path: str, data_dir: str, cfg: FeatureConfig) -> ExtractOutcome:
+    """The notes of one song's parts, from their stored sound to the store (a `batch.Task`)."""
+    try:
+        store = PartsStore(data_dir)
+        song = FeatureStore(data_dir, cfg).load(track_id, groups=())
+        found = {}
+        for part in PITCHED:
+            signal = load_audio(store.sound(track_id, part), cfg.sample_rate)
+            for name, v in beat_notes(signal, cfg, song.times, song.durations, song.frame_song.get("tuning")).items():
+                found[f"{part}_{name}"] = v
+        store.save_notes(track_id, cfg.key, found)
+        return ExtractOutcome(track_id, True, n_segments=song.n_segments)
+    except Exception as exc:
+        return ExtractOutcome(track_id, False, error=f"{type(exc).__name__}: {exc}")
+
+
+def part_notes(store: PartsStore, track_id: int, cfg: FeatureConfig, beats: int) -> dict[str, dict[str, np.ndarray]] | None:
+    """{part: {"notes", "pitch"}} of a song with that many beats; None if they have not been read, or follow other beats."""
+    found = store.notes(track_id, cfg.key)
+    if found is None or any(len(found.get(f"{p}_{g}", ())) != beats for p in PITCHED for g in GROUPS):
+        return None
+    return {p: {g: found[f"{p}_{g}"] for g in GROUPS} for p in PITCHED}
+
+
+def unread(parts: PartsStore, features: FeatureStore, track_ids: Iterable[int]) -> list[int]:
+    """Those of these songs, analysed and separated, whose notes were not read yet, or before the last analysis."""
+    out = []
+    for tid in track_ids:
+        analysed = features.newest([tid])
+        if analysed and parts.exists(tid) and (parts.notes_written(tid, features.cfg.key) or 0) < analysed:
+            out.append(int(tid))
+    return out
+
+
+def read_notes(tracks: list[Track], data_dir: str | Path, cfg: FeatureConfig, workers: int | None = None,
+               progress: Callable[[int, int], None] | None = None, task: Task = read_song
+               ) -> tuple[list[int], list[tuple[int, str]]]:
+    """Read the notes of these songs' parts, in processes that give way to everything else. Returns the songs read, and
+    those that failed with the reason. `progress` may raise `Cancelled`: what is finished is kept."""
+    done: list[int] = []
+    failed: list[tuple[int, str]] = []
+
+    def record(out: ExtractOutcome) -> None:
+        if out.ok:
+            done.append(out.track_id)
+        else:
+            failed.append((out.track_id, out.error or "unknown error"))
+        if progress is not None:
+            progress(len(done) + len(failed), len(tracks))
+
+    run_songs(tracks, str(data_dir), cfg, task, record, workers, nice=10)
+    return done, failed

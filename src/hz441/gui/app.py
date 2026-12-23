@@ -68,6 +68,7 @@ from .walks_panel import WalksPanel
 
 
 SEPARATING = "Separating into parts"      # the job's title
+READING = "Reading the notes of the parts"
 
 
 def _ask(dialog) -> int:
@@ -279,7 +280,8 @@ class MainWindow(QMainWindow):
         self.jobs.failed.connect(lambda title, err: QMessageBox.warning(self, title, err))
         self.jobs.cancelled.connect(lambda title: self.statusBar().showMessage(
             f"{title}: cancelled. Finished work is kept; "
-            + ("separating again" if title == SEPARATING else "Update library") + " continues from there.", 8000))
+            + {SEPARATING: "separating again", READING: "the next start"}.get(title, "Update library")
+            + " continues from there.", 8000))
         self._restore()
         saved = int(QSettings().value("selection", ALL_MUSIC))
         self.state.set_selection(saved if self.project.selection(saved) is not None else ALL_MUSIC)
@@ -290,6 +292,7 @@ class MainWindow(QMainWindow):
             QTimer.singleShot(0, lambda: self._edit_sources(first_run=True))
         else:
             QTimer.singleShot(0, self._add_missing_forms)
+            QTimer.singleShot(0, self._read_parts)
 
     # --- library pipeline -------------------------------------------------------------
 
@@ -313,6 +316,7 @@ class MainWindow(QMainWindow):
             parts.append("fitted " + ", ".join(r["fitted"]))
         self.statusBar().showMessage("Library updated: " + (", ".join(parts) or "nothing changed"), 10000)
         self._after_change()
+        self._read_parts()                  # of songs analysed again
 
     def _retry_failed(self) -> None:
         def job(project, progress):
@@ -400,6 +404,21 @@ class MainWindow(QMainWindow):
         if bad:
             _ask(FailedFilesDialog([(tracks[t].path if t in tracks else f"#{t}", why) for t, why in outcome.failed],
                                    self, "separated"))
+        self._read_parts()
+
+    def _read_parts(self) -> None:
+        """The notes of the separated parts that lack them, in the background: after a separation, after an analysis that
+        changed the beats, and at the start for what was left."""
+        if not self.project.parts_unread():
+            return
+
+        def done(result):
+            read, failed = result
+            n = len(read)
+            self.statusBar().showMessage(f"Notes read from the parts of {n:,} song{'s' * (n != 1)}"
+                                         + (f"; {len(failed):,} could not be: {failed[0][1]}" if failed else ""), 10000)
+
+        self.jobs.submit(READING, lambda project, progress: project.read_parts(progress), done)
 
     def _remove_parts(self) -> None:
         size = self.project.parts.size()
@@ -860,7 +879,7 @@ class MainWindow(QMainWindow):
         s = QSettings()
         s.setValue("geometry", self.saveGeometry())
         s.setValue("windowState", self.saveState())
-        self.player.media.stop()
+        self.player.shutdown()
         for view in self.views.values():
             view.canvas.close()
         for panel in self.maps.values():

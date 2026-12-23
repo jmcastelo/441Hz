@@ -30,11 +30,13 @@ class ExtractOutcome:
     n_segments: int | None = None
 
 
-def _init_worker() -> None:
+def _init_worker(nice: int = 0) -> None:
     # One BLAS/FFT thread per process: parallelism comes from running many processes.
     from threadpoolctl import threadpool_limits
 
     threadpool_limits(1)
+    if nice and hasattr(os, "nice"):
+        os.nice(nice)
 
 
 # librosa compiles parts of its code with numba (`cache=True`) the first time they run and keeps the
@@ -68,7 +70,7 @@ def _numba_cache_files() -> list[Path]:
 
 
 def _one_at_a_time(tracks: list[Track], data_dir: str, cfg: FeatureConfig, task: Task,
-                   record: Callable[[ExtractOutcome], None], first: bool = False) -> int:
+                   record: Callable[[ExtractOutcome], None], first: bool = False, nice: int = 0) -> int:
     """Analyse `tracks` in order in a single worker process, `record`ing each outcome; a song that
     crashes the process is recorded as failed. Returns how many songs were handled.
 
@@ -81,7 +83,7 @@ def _one_at_a_time(tracks: list[Track], data_dir: str, cfg: FeatureConfig, task:
     try:
         while i < len(tracks):
             if pool is None:
-                pool = ProcessPoolExecutor(max_workers=1, initializer=_init_worker)
+                pool = ProcessPoolExecutor(max_workers=1, initializer=_init_worker, initargs=(nice,))
             t = tracks[i]
             try:
                 out = pool.submit(task, t.id, t.path, data_dir, cfg).result()
@@ -162,16 +164,23 @@ def extract_library(
         if progress:
             progress(done, len(todo), by_id[out.track_id], out)
 
-    pending = deque(todo[_one_at_a_time(todo, data_dir, cfg, task, record, first=True):])
-    workers = workers or max(1, (os.cpu_count() or 2) - 1)
-    while pending:
-        suspects = _run_pool(pending, min(workers, len(pending)), data_dir, cfg, task, record)
-        _one_at_a_time(suspects, data_dir, cfg, task, record)
+    run_songs(todo, data_dir, cfg, task, record, workers)
     return n_ok, n_err
 
 
+def run_songs(todo: list[Track], data_dir: str, cfg: FeatureConfig, task: Task,
+              record: Callable[[ExtractOutcome], None], workers: int | None = None, nice: int = 0) -> None:
+    """`task` on every song, in parallel, `record`ing each outcome in this process; one that crashes its process is
+    recorded as failed and the others go on. `nice`: how far the processes give way to other programs."""
+    pending = deque(todo[_one_at_a_time(todo, data_dir, cfg, task, record, first=True, nice=nice):])
+    workers = workers or max(1, (os.cpu_count() or 2) - 1)
+    while pending:
+        suspects = _run_pool(pending, min(workers, len(pending)), data_dir, cfg, task, record, nice)
+        _one_at_a_time(suspects, data_dir, cfg, task, record, nice=nice)
+
+
 def _run_pool(pending: deque[Track], workers: int, data_dir: str, cfg: FeatureConfig, task: Task,
-              record: Callable[[ExtractOutcome], None]) -> list[Track]:
+              record: Callable[[ExtractOutcome], None], nice: int = 0) -> list[Track]:
     """Analyse songs from `pending` in parallel until it is empty or a worker crashes. Returns the songs
     that were in flight when the pool broke (one of them crashed it), to be rerun one at a time.
 
@@ -179,7 +188,7 @@ def _run_pool(pending: deque[Track], workers: int, data_dir: str, cfg: FeatureCo
     """
     running: dict[Future, Track] = {}
     suspects: list[Track] = []
-    with ProcessPoolExecutor(max_workers=workers, initializer=_init_worker) as pool:
+    with ProcessPoolExecutor(max_workers=workers, initializer=_init_worker, initargs=(nice,)) as pool:
         try:
             broken = False
             while not broken and (pending or running):
@@ -202,4 +211,4 @@ def _run_pool(pending: deque[Track], workers: int, data_dir: str, cfg: FeatureCo
     return suspects
 
 
-__all__ = ["extract_library", "process_track", "ExtractOutcome"]
+__all__ = ["extract_library", "process_track", "run_songs", "ExtractOutcome"]

@@ -38,6 +38,7 @@ from .analysis.form import form_measures
 from .analysis.profiles import Profiles, ProfileStore
 from .analysis.structure import label_songs
 from .features.batch import extract_library
+from .features.part_notes import read_notes, unread
 from .features.pitch import pitch_classes as pitch_class_shares
 from .features.pitch import tonnetz as pitch_tonnetz
 from .features.store import FeatureStore
@@ -245,6 +246,18 @@ class Project:
         tracks = self.tracks()
         songs = [(t, tracks[t].path) for t in self.to_separate(track_ids) if t in tracks]
         return separate_songs(songs, self.data_dir, runner, self.model_dir, progress)
+
+    def parts_unread(self) -> list[int]:
+        """The analysed songs whose parts have no notes for this analysis yet (`features.part_notes`)."""
+        return unread(self.parts, self.store, self.analysed_ids())
+
+    def read_parts(self, progress: Progress | None = None, workers: int | None = None
+                   ) -> tuple[list[int], list[tuple[int, str]]]:
+        """Read the notes of every song's bass, rest and voice that lack them. Returns the songs read, and those that
+        failed with the reason. What is finished before a cancel is kept."""
+        tracks = self.tracks()
+        return read_notes([tracks[t] for t in self.parts_unread() if t in tracks], self.data_dir, self.cfg, workers,
+                          lambda done, total: report(progress, "Reading the notes of the parts", done, total))
 
     def remove_parts(self) -> None:
         """Delete every song's parts and the networks' files."""

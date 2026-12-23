@@ -42,9 +42,16 @@ def pytest_xdist_auto_num_workers(config):
 TEST_TIMEOUT = float(os.environ.get("HZ441_TEST_TIMEOUT", 60))
 
 
+def pytest_configure(config):
+    # Where the tracebacks go: a copy of the error output as it is now, for pytest catches it while a test runs, and what
+    # it has caught is lost with the process.
+    global _errors
+    _errors = os.fdopen(os.dup(2), "w")
+
+
 @pytest.hookimpl(wrapper=True)
 def pytest_runtest_protocol(item, nextitem):
-    faulthandler.dump_traceback_later(TEST_TIMEOUT, exit=True)
+    faulthandler.dump_traceback_later(TEST_TIMEOUT, exit=True, file=_errors)
     try:
         return (yield)
     finally:
