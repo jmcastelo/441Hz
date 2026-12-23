@@ -134,10 +134,11 @@ The songs that have been [separated into parts](parts.md) have a folder each in 
 - `drums.ogg`, `bass.ogg`, `rest.ogg` and `voice.ogg`: the sound, in Vorbis at about 340 kbit/s for the four together, 42 kB for each second of music. Compressed so, they give the
   same levels, tune and bass note as uncompressed;
 - `levels.npy`: the mean square of the four parts and of the mix in every 0.1 s, 5 rows of 4-byte numbers, about 50 kB for a 4-minute song;
+- `notes-<config>.npz`: the note estimates and the energy per semitone of the bass, the rest and the voice over each beat, in half precision, about 1.3 kB for each second of music;
 - `info.json`: the engine that separated it, the SHA-256 of the network's file and the song's length.
 
 They are kept apart from the features, with a version of their own (the `v1`), because the two change for different reasons: a new analysis must not throw away hours of separating, and need
-not, since the levels are on a grid of time and not of beats. A folder is written under another name and renamed when it is complete, so a song is separated whole or not at all. A song whose file has changed or
+not, since the levels are on a grid of time and not of beats. Only the notes follow the beats: their file is named after the analysis it belongs to, and when a song is analysed again they are read again from the stored sound. A folder is written under another name and renamed when it is complete, so a song is separated whole or not at all. A song whose file has changed or
 gone loses its parts when the library is updated. *Music → Remove separated parts…* deletes them all, with the network's file, which is in `models/`.
 
 ### Walks and the shadow
@@ -328,6 +329,9 @@ On the processor, one thread separates a little less than a second of music a se
 has. The dialog guesses so the first time, and then goes by the speed it measured. On the card, encoding the four parts takes as long as separating them, so each piece is encoded while the next one is separated.
 
 On the disk, 42 kB a second make 150 MB an hour, about 10 MB a song and 6 GB for the 542 songs, against 0.15 MB a song for its features. Reading the levels of a song takes well under a millisecond.
+
+**The notes of the parts** are read afterwards, in the background and at a lower priority than other programs: when a separation ends, when an analysis has changed the beats, and at the start for what is left. On the development PC a song of
+four minutes takes about 2 s of one core. With 19 processes, 41 songs (3 hours 47 minutes) took 42 s, 320 × real time, which makes some 8 minutes for the 542 songs, once, and 190 MB. Reading a song's chords, tune and bass note from them, and drawing them, takes 0.04 s.
 
 ---
 

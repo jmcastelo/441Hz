@@ -218,7 +218,7 @@ From the per-beat [measures](analysis.md#measures) of the space and its sound st
   it).
 - **Tune pitch**: the median pitch of the song's [tune](inside-one-song.md#the-tune), the line of the voice or the
   lead, over the audible beats that have one (at least 20), read from the summary and shown as a note name. It says how
-  high a song is sung or played: on the reference library Orff's and Purcell's choirs are among the highest.
+  high a song is sung or played. It is read from the whole mix for every song, separated or not, so that they compare. On the reference library Orff's and Purcell's choirs are among the highest.
 - **Voice**, **Drums** and **Bass**: the shares of the song in which each of these parts plays, for the songs [separated into parts](parts.md)
   (the others have no value). With $`e_w`$ the mean power of a part over the half second $`w`$ and $`e`$ that of the whole
   song, it plays where $`10 \log_{10}(e_w / e) > -30`$ dB; against the true parts of 50 songs this is right 96–99 % of the time. The voice may also be an

@@ -13,9 +13,7 @@ drag to move (within the song: zooming out stops when all of it shows).
 Tracks are stacked under each other:
 
 - curves: the sixteen single measures (register with its axis in note names, brightness and
-  modulation rate in hertz, modulation depth in percent), the **tune** (the pitch of the voice or the lead
-  instrument, as steps on an axis in note names, broken where there is none; it can slip to the accompaniment and
-  does not know whether anyone sings, see [How it works](../how-it-works/inside-one-song.md#the-tune)), the first four
+  modulation rate in hertz, modulation depth in percent), the **tune** and the **bass note** (below), the first four
   components of any space, **novelty** (as in
   the Song panel, with a fixed 10 s scale) and **speed** (how fast the song moves through the
   current space);
@@ -27,9 +25,27 @@ Tracks are stacked under each other:
 - for songs [separated into parts](parts.md): **who plays**, a row for the voice, the rest, the bass and the drums, brighter where each is louder, and
   each part's level as a curve, in dB beside the song's own loudness and all on one scale (under the dashed line, at −30 dB, it does not play). The *voice* may also be an
   instrument that leads like one, such as a trumpet;
+- for the same songs, the **chords** (below);
 - the **sound states** strip, and the **form**: the song's parts that come back as lettered bands, as
   in the [Song panel](components-and-song.md#song) (hover names the part and which time it plays;
   **Shift+click** two parts to put them on the Audition decks).
+
+**Tune and bass note** are lines of notes, drawn as steps on an axis in note names and broken where there is none.
+
+- The *tune* is the pitch of the voice or the lead instrument, and the *bass note* that of the bass.
+- In a song [separated into parts](parts.md) the tune follows the voice alone and stops when it does, and the bass note follows the bass. They are right in some 86 % and 91 % of the beats.
+- In other songs, and in those where a voice or a bass hardly plays, they are read from the whole mix. The tune is then right a little more often than not: it can slip to the accompaniment, and does not know whether anyone sings. The bass note is right in some 83 % of the beats.
+
+[How it works](../how-it-works/parts.md#the-tune-and-the-bass-note) explains both.
+
+**Chords** (separated songs, per beat) are a band whose
+
+- **colour** is the chord's place on the circle of fifths, as in the [portraits](portraits.md#portrait): chords that share notes have near colours. A minor chord has the colour of its relative major, darker: C major and A minor are both red;
+- **height** is how sure the program is. Above the dashed line, 50 %, a chord is more likely right than wrong;
+- **name** shows where there is room, so zoom in to read it: *F* is F major, *Am* is A minor. Hovering always tells the chord and how sure it is, also of the low, nameless ones.
+
+Only major and minor chords are told apart, and richer ones take the name of the nearest. Expect tall bands in pop and rock and low ones in jazz, funk and metal ([How it works](../how-it-works/parts.md#the-chords)). A gap is a passage without
+a chord. If the track says that the notes of the parts have not been read yet, that is being done in the background; it fills in by itself.
 
 **Add track** adds one, from the groups *Sound*, *Pitch*, *Dynamics and texture*, *Percussion* (the
 groove as an image, a row per eighth of the beat; the percussive timbre; loudness, share and
@@ -41,17 +57,17 @@ it stays in one sound over the 64 beats around each moment, on a fixed 0–1 sca
 see [How it works](../how-it-works/inside-one-song.md#along-the-song))
 and one per space; drag tracks in the list to reorder them; **Remove** or Delete takes one
 away. **Preset** puts in a ready arrangement (*Song*: spectrogram, states, form, novelty; *Dynamics*;
-*Variation*; *Pitch*: pitch energy, notes, tune, bass, register; *Harmony*; *Timbre*; *Modulation*:
+*Variation*; *Pitch*: pitch energy, notes, tune, bass note, bass, register; *Chords*: chords, bass note, tune, form; *Harmony*; *Timbre*; *Modulation*:
 the spectrum, depth and rate; *Parts*; *Components*); **Save…** keeps the current one under a name.
 Tracks added from *Current space* follow the toolbar's space (the list names the space in use).
 The tracks and every setting of the panel are kept between sessions.
 
 **One track, several songs** compares the songs checked in the Songs panel (up to 12; the focused
 one, if checked, comes first and is the *reference*). The track is one of the sixteen single measures,
-PC1–4 of the current space, the sound states, the form, speed, the tune or the level of a part:
+PC1–4 of the current space, the sound states, the form, speed, the tune, the bass note, the chords or the level of a part:
 
 - **Display**: *Overlay* draws one curve per song, in the song colours (the reference thicker, with
-  a legend); *Rows* stacks the songs as rows of an image (states and forms are always shown as rows).
+  a legend); *Rows* stacks the songs as rows of an image (states, forms and chords are always shown as rows).
 - **Time**: *Seconds*; *% of each song*, so beginnings and endings line up; or *Aligned to the
   reference*: every song's time is mapped onto the reference song's by the same alignment as
   [Compare two songs](across-songs.md#compare-two-songs), so matching moments line up, e.g. the choruses of two
@@ -85,9 +101,9 @@ shows meanwhile): until then a piece shows its per-beat values, and is blank in 
 43 values a second: the song's audio is analysed again in the background (about 0.8 s of one
 processor core per minute of music, a few seconds a song; "analysing the audio for per-frame values…" shows meanwhile). Spectrograms then show 128 bands instead of 64,
 and pitch energy and notes show every note, however short.
-States, form and novelty stay per beat.
+States, form, novelty and chords stay per beat. The tune and the bass note of a separated song come about a second after the rest.
 
-**Smoothing** averages over the given number of seconds (not the states or the form). **Follow playhead** keeps
+**Smoothing** averages over the given number of seconds (not the states, the form or the chords). **Follow playhead** keeps
 a window of the chosen width (default 30 s) centred on the playhead.
 
 **3D surface** opens the *3D surface* panel: the song as a landscape you can turn around, with the

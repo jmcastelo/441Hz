@@ -114,6 +114,8 @@ A few conventions are shared by all the pages.
   - [How good it is](parts.md#how-good-it-is)
   - [How loud each part plays](parts.md#how-loud-each-part-plays)
   - [What is read from them](parts.md#what-is-read-from-them)
+  - [The tune and the bass note](parts.md#the-tune-and-the-bass-note)
+  - [The chords](parts.md#the-chords)
 - [Across songs and state statistics](across-songs.md)
   - [Across songs](across-songs.md#across-songs)
     - [Similar passages](across-songs.md#similar-passages)

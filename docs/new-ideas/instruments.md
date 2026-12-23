@@ -5,7 +5,7 @@
 > **Status: spiked** (2026-12-22 and 23), as designed in 13.4 and with the melody added. The tune is built as
 > [M42](../gui-plan/m42.md); the parts of a song (drums, bass, voice and the rest), from a small trained
 > network, are built as [M43](../gui-plan/m43.md) (13.8). The tagger was left out (13.10).
-> Tune, bass and chords from the parts are planned as [M44](../gui-plan/m44.md) (13.9).
+> The tune, the bass note and the chords read from the parts are built as [M44](../gui-plan/m44.md) (13.9).
 
 ## 13.1 The Idea
 

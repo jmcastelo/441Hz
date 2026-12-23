@@ -2,7 +2,7 @@
 
 # Songs in four parts
 
-441Hz can separate a song into its **drums**, its **bass**, its **voice** and **the rest**, to show who plays, how loudly and when, and to let you hear each alone. It is
+441Hz can separate a song into its **drums**, its **bass**, its **voice** and **the rest**, to show who plays, how loudly and when, to follow its tune, its bass and its chords, and to let you hear each part alone. It is
 optional: it takes longer than the analysis, needs room on the disk and something else installed, and all the other panels work without it. [How it works](../how-it-works/parts.md) explains the
 method and how far to trust it.
 
@@ -32,14 +32,16 @@ If the dialog says that nothing can run it yet, install one of these:
 
 ## Where the parts show
 
-- **[Timelines](timelines.md)**: the preset *Parts* puts in **who plays**, a row a part, and the level of each as a curve.
+- **[Timelines](timelines.md)**: the preset *Parts* puts in **who plays**, a row a part, and the level of each as a curve. The preset *Chords* shows the **chords**, the **bass note** and the **tune**, read from the parts ([Timelines](timelines.md)).
 - **[Portraits](portraits.md#portrait)**: four lanes outside the rim, from the voice on the outside to the drums.
 - **[Statistics](statistics.md#the-table)**: *Voice*, *Drums* and *Bass*, the share of each song in which they play. From there, as any statistic, they can be an axis of the [Map](map.md#layouts).
 - **[The player](window.md#the-player)**: the list in the bar plays one part in place of the song, from the same moment.
 
 The *voice* may also be an instrument that leads like one, such as a trumpet or a violin. *The rest* is everything else: guitars, keyboards, strings, winds.
 
-A song that has not been separated says so in its Timelines tracks, has no lanes and no value in the statistics, and is heard whole.
+After a separation, the notes of the parts are read in the background, a second or so a song; the status bar shows it. The tune, the bass note and the chords are read from them.
+
+A song that has not been separated says so in its Timelines tracks (its tune and bass note are read from the whole song), has no lanes and no value in the statistics, and is heard whole.
 
 ## Removing the parts
 

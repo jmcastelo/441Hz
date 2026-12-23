@@ -38,4 +38,4 @@ across the library, the structure inside a song, songs made of the same sounds.
    and a map of the songs, each one point, placed by the measures you choose, in 2D, in 3D or as a
    distance matrix, with groups by artist, album, genre or decade, or a map of the songs' sections.
 5. **Parts** (optional). A small trained network separates songs into drums, bass, voice and the rest, which show who plays,
-   how loudly and when, and can each be heard alone.
+   how loudly and when, can each be heard alone, and give the tune, the bass note and the chords.

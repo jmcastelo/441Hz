@@ -21,7 +21,7 @@ summaries also carry each song's scaling exponents, how its loudness, brightness
 frame series fluctuate within a bar or two, computed from the frames at analysis time.
 
 Apart from all this, and only when asked, a trained network separates a song into its drums, bass, voice and the rest, whose
-levels say [who plays](parts.md). Nothing else in the diagram depends on it.
+levels say [who plays](parts.md), and whose notes give the tune, the bass note and the chords. Nothing else in the diagram depends on it.
 
 Each box is explained on the pages of [How it works](index.md): the left half of the diagram in
 [Analysis](analysis.md), the space in [Spaces, axes and layouts](spaces.md), and each reader of the
@@ -62,6 +62,7 @@ flowchart TB
     recurrence --> map
     file -.->|"optional: stereo, 44.1 kHz"| parts["A song in four parts<br/>drums, bass, voice, the rest"]
     parts -.-> levels["Who plays, how loudly"]
+    parts -.-> lines["Tune, bass note, chords"]
     levels -.-> map
 ```
 

@@ -579,7 +579,7 @@ How it works: [Portraits](how-it-works/portraits.md)
 
 ## 16. Separating a song into parts
 
-How it works: [A song in four parts](how-it-works/parts.md), `parts/`, `analysis/parts.py`.
+How it works: [A song in four parts](how-it-works/parts.md), `parts/`, `features/part_notes.py`, `analysis/parts.py`, `analysis/harmony.py`.
 
 - **Tong, W., Zhu, J., Chen, J., Kang, S., Jiang, T., Li, Y., Wu, Z., & Meng, H. (2024).** SCNet: sparse compression network for music source separation. *Proc. ICASSP*.
   <https://arxiv.org/abs/2401.13276>. The network, with the code and weights of its author, <https://github.com/starrytong/SCNet> (MIT licence).
@@ -587,6 +587,15 @@ How it works: [A song in four parts](how-it-works/parts.md), `parts/`, `analysis
 - **Le Roux, J., Wisdom, S., Erdogan, H., & Hershey, J. R. (2019).** SDR – half-baked or well done? *Proc. ICASSP*. <https://arxiv.org/abs/1811.02508>. The
   scale-invariant score.
 - **Défossez, A. (2021).** Hybrid spectrogram and waveform source separation. *Proc. ISMIR 2021 Workshop on Music Source Separation*. <https://arxiv.org/abs/2111.03600>. Demucs, the network it was compared with.
+
+**The tune, the bass note and the chords read from the parts**:
+
+- **Mauch, M., & Dixon, S. (2014).** pYIN: a fundamental frequency estimator using probabilistic threshold distributions. *Proc. ICASSP*. The tracker for one voice alone, run on the true voices and basses to have something to fit and judge the lines by.
+- **McFadden (1974)** (§4): the regression that weighs the clues of the lines, and of the chords.
+- **Fujishima (1999)** (§5): chords read from the strengths of the twelve pitch classes.
+- **Mauch et al. (2009)** (§6): the published chords of the Beatles and Queen the reader was fitted to.
+- **Rabiner (1989); Viterbi (1967)** (§9): how sure each chord is, by the forward–backward algorithm, and the path through the beats.
+- **Ottosson (2020)** (§15): one lightness for all major chords and another for all minor ones.
 
 ## 17. Software
 
