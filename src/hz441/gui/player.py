@@ -21,11 +21,16 @@ class Player(QObject):
     It also plays "tours": excerpts (track, start, end) one after another, with a short pause
     between them, stopping after the last. Requesting the same tour again skips to the next excerpt;
     any other seek, or pausing, ends it.
+
+    Of a song separated into parts it can play one (`part`, "" for the whole song) in its place: the
+    part's file is loaded under the same playhead. The choice stays from song to song; one that has
+    not been separated plays whole.
     """
 
     playingChanged = Signal(bool)
     durationChanged = Signal(float)   # seconds
     volumeChanged = Signal(float)     # the user's volume (0–1), which other voices follow too
+    partChanged = Signal()            # another part was chosen
 
     def __init__(self, state: AppState, parent=None):
         super().__init__(parent)
@@ -36,7 +41,10 @@ class Player(QObject):
         self._pending_seek: float | None = None
         self._loading_seen = False          # the new source has really started loading (see _on_status)
         self._loaded_track = -1
+        self._loaded_file = ""              # … and the file it plays: the song's own or a part's
+        self._starting = False              # loading, to play as soon as it can
         self._cued = False                  # the loaded song was cued (loaded paused), not played yet
+        self.part = ""                      # the part to play in place of the songs ("": the whole song)
         self.others: list = []  # other sound sources (Audition board, walks): Space pauses the one playing
         self._tour: list[tuple[int, float, float]] | None = None
         self._tour_key = None
@@ -55,6 +63,7 @@ class Player(QObject):
         state.seekRequested.connect(self.play_at)
         state.excerptsRequested.connect(self.play_excerpts)
         state.soundStarted.connect(lambda source: source != "player" and self.playing and self.media.pause())
+        state.libraryChanged.connect(self._on_parts)      # (also when parts are made or removed)
         for signal in (state.focusChanged, state.shownChanged, state.embeddingChanged):
             signal.connect(lambda *_: self.cue_focused())
 
@@ -80,9 +89,55 @@ class Player(QObject):
         if track is None:
             return
         self._loaded_track, self._cued = tid, True
-        self._pending_seek, self._loading_seen = 0.0, False
-        self.media.setSource(QUrl.fromLocalFile(track.path))
+        self._load(self._file(track), 0.0, play=False)
         self.state.set_current_track(tid, 0.0)
+
+    def _load(self, file: str, seconds: float, play: bool) -> None:
+        """Put `file` in the player at `seconds`, playing or not."""
+        self._loaded_file = file
+        self._pending_seek, self._loading_seen, self._starting = seconds, False, play
+        self.media.setSource(QUrl.fromLocalFile(file))
+        if self.media.mediaStatus() == QMediaPlayer.MediaStatus.LoadingMedia:
+            self._loading_seen = True       # not announced when another file was still loading
+        if play:
+            self.media.play()
+
+    # --- one part in place of the song --------------------------------------------------
+
+    def heard_part(self, track_id: int) -> str:
+        """The part that plays when this song does: the chosen one if the song has been separated, else ""."""
+        return self.part if self.part and self.state.project.parts.exists(track_id) else ""
+
+    def _file(self, track) -> str:
+        part = self.heard_part(track.id)
+        return str(self.state.project.parts.sound(track.id, part)) if part else track.path
+
+    def set_part(self, part: str) -> None:
+        """Play `part` ("" for the whole song) in place of the songs, the loaded one from the same moment on."""
+        if part != self.part:
+            self.part = part
+            self._reload()
+            self.partChanged.emit()
+
+    def _reload(self) -> None:
+        """Change the loaded song's file for the one it should play now, under the same playhead."""
+        track = self.state.project.tracks().get(self._loaded_track)
+        if track is None or self._file(track) == self._loaded_file:
+            return
+        if self._pending_seek is not None:
+            seconds = self._pending_seek
+        elif self.media.mediaStatus() == QMediaPlayer.MediaStatus.EndOfMedia:      # Play starts it again
+            seconds = 0.0
+        else:
+            seconds = self.media.position() / 1000.0
+        self._load(self._file(track), seconds, play=self.playing or self._starting)
+
+    def _on_parts(self) -> None:
+        """Songs may have been separated, or their parts removed: with none left, whole songs again."""
+        if self.part and not self.state.project.parts.ids():
+            self.set_part("")
+        else:
+            self._reload()
 
     def _set_position(self, seconds: float) -> None:
         """Seek the loaded song; while it is still loading, the seek waits for it (see _on_status)."""
@@ -98,12 +153,11 @@ class Player(QObject):
             if track is None:
                 return
             self._loaded_track = track_id
-            self._pending_seek = seconds
+            self._pending_seek = seconds            # (what follows the focus must not read the old song's position)
             self._loading_seen = False
             self.state.set_focus(track_id)          # playing a song from anywhere focuses it
             self.state.set_current_track(track_id)
-            self.media.setSource(QUrl.fromLocalFile(track.path))
-            self.media.play()
+            self._load(self._file(track), seconds, play=True)
         else:
             self._set_position(seconds)
             if not self.playing:
@@ -195,6 +249,8 @@ class Player(QObject):
         # So the pending seek waits until the new source has gone through LoadingMedia.
         if status == QMediaPlayer.MediaStatus.LoadingMedia:
             self._loading_seen = True
+        elif status == QMediaPlayer.MediaStatus.InvalidMedia:
+            self._starting = False
         loaded = status in (QMediaPlayer.MediaStatus.LoadedMedia, QMediaPlayer.MediaStatus.BufferedMedia)
         if loaded and self._pending_seek is not None and self._loading_seen:
             self.media.setPosition(int(self._pending_seek * 1000))
@@ -203,7 +259,7 @@ class Player(QObject):
     def _on_state(self, _state) -> None:
         playing = self.playing
         if playing:
-            self._cued = False
+            self._cued = self._starting = False
             self.state.soundStarted.emit("player")
             if self._loaded_track >= 0:             # its song is the current one again (after a walk, Stop)
                 self.state.set_current_track(self._loaded_track, self.media.position() / 1000.0)

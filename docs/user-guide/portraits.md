@@ -24,6 +24,8 @@ from twelve o'clock, one turn the whole song, and a ribbon goes round the circle
 - the **rim** shows the song's parts (A B A …) in the colours of the Form track;
 - a thinner **ring inside it** shows the phrases each part is made of, most of them 4 bars long, in the part's colour,
   every other one lighter;
+- outside the rim, for songs separated with **Music → Separate into parts…**, four thin **lanes** show who plays: from the outside in, the voice, the rest, the bass and the
+  drums, each brighter where it is louder and dark where it does not play;
 - **chords** join passages that return (8 beats or longer by default), drawn a moment after the
   song is chosen: each is a band that grows out of the passage's own wedges, through the centre, into its
   return's, shaded from the one's colours to the other's. Overlapping repeats are merged into one
@@ -45,6 +47,7 @@ Every portrait of a space is on the same scale, so a quiet song looks quiet next
   play it alone; **double-click** to play on from there, as in the 3D view.
 - The two rings work the same way with longer pieces: hover a **part** or a **phrase** to light it and read its times, **click** to
   play it alone, from its first beat to its last, **double-click** to play on from its start.
+- On the lanes, hover to read which part it is and how loud, beside the loudness of the whole song. To hear a part alone, choose it in [the player's bar](window.md#the-player).
 - While the song plays, the **playing beat** is lit in white, and a small **arrowhead** in the rim
   points to it. When the beat is part of a passage that returns, its chord lights up, and a thin
   **thread** runs through it to the same moment of the return (or, in the return, of its first

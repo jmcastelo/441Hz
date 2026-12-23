@@ -1,11 +1,12 @@
-"""Play/pause, seek slider, time and current track."""
+"""Play/pause, seek slider, time, current track, and which part of it is heard."""
 
 from __future__ import annotations
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QAction
-from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QSlider, QStyle, QToolButton, QWidget
+from PySide6.QtWidgets import QComboBox, QHBoxLayout, QLabel, QPushButton, QSlider, QStyle, QToolButton, QWidget
 
+from ..analysis.parts import LABELS
 from .player import Player
 from .persist import remember
 from .state import AppState
@@ -36,6 +37,11 @@ class Transport(QWidget):
         self.title = QLabel("No track")
         self.title.setMinimumWidth(200)
 
+        self.part = QComboBox()                 # hidden until a song has been separated into parts
+        self.part.addItem("Whole song", "")
+        for name, label in LABELS.items():
+            self.part.addItem(label, name)
+
         self.volume = QSlider(Qt.Orientation.Horizontal)
         self.volume.setRange(0, 100)
         self.volume.setValue(80)
@@ -50,6 +56,7 @@ class Transport(QWidget):
         layout.addWidget(self.title)
         layout.addWidget(self.slider, 1)
         layout.addWidget(self.time)
+        layout.addWidget(self.part)
         layout.addWidget(QLabel("Vol"))
         layout.addWidget(self.volume)
 
@@ -63,6 +70,10 @@ class Transport(QWidget):
         state.positionChanged.connect(self._on_position)
         state.currentTrackChanged.connect(lambda _t: self._on_track())
         state.focusChanged.connect(lambda _t: self._on_track())
+        self.part.activated.connect(lambda _i: player.set_part(self.part.currentData()))
+        player.partChanged.connect(self._show_part)
+        state.libraryChanged.connect(self._on_parts)      # (also when parts are made or removed)
+        self._on_parts()
 
     def add_toggle(self, action: QAction) -> QToolButton:
         """A button for a checkable action (the shadow voice), before the volume."""
@@ -73,12 +84,32 @@ class Transport(QWidget):
         return button
 
     def _on_track(self) -> None:
-        """The title names what Play acts on: the playing song, else the focused one."""
-        playing = self.player.playing
-        tid = self.state.current_track if playing or self.state.focus < 0 else self.state.focus
+        """The title names what Play acts on."""
+        tid = self._track()
         self.play.setEnabled(tid >= 0)
         self.title.setText(self.state.label(tid) if tid >= 0 else "No song")
         self.title.setToolTip(self.title.text())
+        self._show_part()
+
+    def _track(self) -> int:
+        """The song Play acts on: the playing one, else the focused one (-1: none)."""
+        playing = self.player.playing
+        return self.state.current_track if playing or self.state.focus < 0 else self.state.focus
+
+    def _on_parts(self) -> None:
+        self.part.setVisible(bool(self.state.project.parts.ids()))
+        self._show_part()
+
+    def _show_part(self) -> None:
+        """The part heard of the song Play acts on; a song that has not been separated is heard whole."""
+        if self.part.isHidden():
+            return
+        tid = self._track()
+        separated = tid >= 0 and self.state.project.parts.exists(tid)
+        self.part.setEnabled(separated)
+        self.part.setCurrentIndex(self.part.findData(self.player.heard_part(tid)))
+        self.part.setToolTip("Hear one part in place of the song, from the same moment on" if separated else
+                             "This song has not been separated into parts: it is heard whole")
 
     def _on_duration(self, seconds: float) -> None:
         self.duration = seconds

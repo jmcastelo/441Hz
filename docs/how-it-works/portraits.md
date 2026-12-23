@@ -109,6 +109,20 @@ Inside them a thinner ring, at **0.955**, shows the [phrases](inside-one-song.md
 lighter. The shade only tells neighbours apart: two phrases of one shade need not sound alike. The small portraits of the herbarium
 go without this ring, which would be a pixel or two wide.
 
+The form is read from the sound as a whole, and often what a listener notices is that somebody came in or fell silent. So a song that has been
+separated into drums, bass, voice and the rest gets four **lanes** just outside the rim, from **1.00** to **1.05** of the radius, next to the parts they are to be compared
+with. The voice is outermost, then the rest, the bass and the drums, as in the Timelines from top to bottom. With $`\ell_{pb}`$ the level of part $`p`$ over beat $`b`$, in dB
+beside the loudness of the whole song ([Parts](song-statistics.md#sound-harmony-tune-and-parts)), the lane is dark where the part does not play, $`\ell_{pb} \le -30`$ dB, and elsewhere its shade goes from
+a dark to a light grey with
+
+```math
+u_{pb} = \min\!\left(1,\ \frac{\ell_{pb} + 30}{30}\right)^{1.6} .
+```
+
+A straight scale ($`u`$ without the power) drew almost everything that plays in the same near-white: half of the beats of the drums of *Burning Down the House* lie
+above −2 dB, and of its voice above −14 dB. The power gives more of the shades to the loud end. The lanes are grey because every hue is taken, by the keys inside and by the
+letters on the rim. In *Burning Down the House* the voice's lane goes dark at the foot of the circle, from 1:53 to 2:08, in the middle of one part of the form.
+
 Repeats are drawn as chords: a chord joins a passage to its return, a run of beats that comes back
 later as a run. They are read from the song's recurrence plot in the space
 ([Recurrence plots](inside-one-song.md#recurrence-plots)), in steps whose parameters the **Chords**

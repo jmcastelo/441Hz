@@ -42,6 +42,7 @@ from ..analysis import key_path as KP
 from ..analysis import portrait as P
 from ..analysis import rhythm_wheel as RW
 from ..analysis import tapestry as T
+from ..analysis.parts import over_beats
 from ..analysis.song_stats import STATS
 from .flow_layout import FlowLayout, pair
 from .chord_options import ChordForm, ChordsButton
@@ -311,6 +312,7 @@ class PortraitsPanel(QWidget):
         state.followChanged.connect(lambda _t: self._choose())
         state.shownChanged.connect(lambda _ids: self._choose())
         state.libraryChanged.connect(lambda: self._refill_herbarium())
+        state.partsChanged.connect(lambda: self.portrait_view.set_lanes(self.part_levels(self._track)))
         state.currentTrackChanged.connect(lambda _t: self._on_playing())
         state.positionChanged.connect(lambda _s: self._move_playhead())
         self._on_view()
@@ -423,6 +425,14 @@ class PortraitsPanel(QWidget):
             self._portraits[key] = P.song_portrait(emb, tid, sc, smooth=self.smooth())
         return self._portraits[key]
 
+    def part_levels(self, tid: int) -> np.ndarray | None:
+        """(4, beats) how loud each part of the song is, in dB; None if it has not been separated."""
+        emb, parts = self.state.embedding, self.state.project.parts
+        if emb is None or tid < 0 or tid not in emb or not parts.exists(tid):
+            return None
+        rows = emb.rows(tid)
+        return over_beats(parts.levels(tid), emb.times[rows], emb.durations[rows])
+
     # --- the portrait ---
 
     def _on_view(self) -> None:
@@ -518,6 +528,7 @@ class PortraitsPanel(QWidget):
             self.portrait_view.set_portrait(None, None, message=msg)
         else:
             self.portrait_view.set_portrait(pt, self.scales(), self.state.label(tid))
+            self.portrait_view.set_lanes(self.part_levels(tid))
             self._ask_chords(tid)
         self._show_wheel()
         if self.mode() == "tapestry":

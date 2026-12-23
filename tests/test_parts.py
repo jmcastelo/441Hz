@@ -549,6 +549,145 @@ def test_parts_in_the_window(project, monkeypatch, tmp_path):
         QSettings().clear()
 
 
+def test_lanes_of_a_portrait(project, monkeypatch, tmp_path):
+    """Outside the rim, who plays: a lane a part, the voice outermost, once the song is separated."""
+    import shiboken6
+    from PySide6.QtCore import QSettings
+    from PySide6.QtWidgets import QApplication
+
+    from helpers import ids_by_label
+    from hz441.gui import portrait_view as PV
+    from hz441.gui.portraits_panel import PortraitsPanel
+    from hz441.gui.state import AppState
+
+    app = QApplication.instance() or QApplication([])
+    app.setOrganizationName("441hz-tests")
+    app.setApplicationName("441Hz")
+    QSettings().clear()
+    colours = PV.lane_colours(np.array([-60.0, -30.0, -29.0, -10.0, 0.0, 6.0]))[:, 0]
+    assert colours[0] == colours[1] < colours[2] < colours[3] < colours[4] == colours[5]
+    monkeypatch.setattr(project, "parts", PartsStore(tmp_path))
+    state = AppState(project)
+    state.load_embedding("all")
+    panel = PortraitsPanel(state)
+    try:
+        panel.resize(700, 800)
+        panel.show()
+        tid = ids_by_label(project, state.embedding)["mixed"]
+        state.set_focus(tid)
+        app.processEvents()
+        view = panel.portrait_view
+        cx, cy, radius = view._frame(view.width(), view.height())
+        assert PV.LANES > PV.RIM + PV.RIM_WIDTH / 2 and cx + PV.LANES_END * radius <= view.width()
+        assert cy + PV.LANES_END * radius <= view.height()
+
+        def lane(k, b):
+            middle = (view.portrait.start[b] + view.portrait.end[b]) / 2
+            return PV._point(cx, cy, (PV.LANES + k * PV.LANE_STEP + PV.LANE_WIDTH / 2) * radius, middle)
+
+        b = len(view.portrait.start) // 2
+        q = lane(3, b)
+        assert view.lanes is None and view.lane_under(q.x(), q.y()) is None
+        plain = view.grab().toImage()
+        x = load_audio(project.tracks()[tid].path, SAMPLE_RATE, stereo=True)
+        project.parts.save(tid, separate_blocks(Shares(), x), x, {})
+        state.partsChanged.emit()
+        assert view.lanes.shape == (4, len(view.portrait.start))
+        lit = view.grab().toImage()
+        for k, part in enumerate(("drums", "bass", "rest", "voice")):       # from the rim outwards
+            q = lane(k, b)
+            assert view.lane_under(q.x(), q.y()) == part and view.piece_under(q.x(), q.y()) is None
+            assert view.beat_under(q.x(), q.y()) == b and view._span_under(q.x(), q.y()) == view.beat_span(b)
+            assert lit.pixel(q.toPoint()) != plain.pixel(q.toPoint())
+            level = view.lanes[PARTS.index(part), b]
+            said = PV.describe_lane(view.portrait, view.lanes, b, part)
+            assert ("dB beside" in said) == (level > PV.PLAYS) and part.split()[-1] in said.lower()
+        project.parts.remove_all()
+        state.partsChanged.emit()
+        assert view.lanes is None and view.grab().toImage() == plain
+    finally:
+        panel.close()
+        shiboken6.delete(panel)
+        QSettings().clear()
+
+
+def test_one_part_in_place_of_the_song(project, monkeypatch, tmp_path):
+    """The bar's choice changes the file under the playhead, playing or paused; it stays from song to song, but one
+    that has not been separated plays whole; parts that are removed give way to the song."""
+    import shiboken6
+    from PySide6.QtCore import QSettings
+    from PySide6.QtWidgets import QApplication
+
+    from helpers import ids_by_label
+    from hz441.gui.app import MainWindow
+
+    app = QApplication.instance() or QApplication([])
+    app.setOrganizationName("441hz-tests")
+    app.setApplicationName("441Hz")
+    QSettings().clear()
+    monkeypatch.setattr(project, "parts", PartsStore(tmp_path))
+    w = MainWindow(project)
+    player, chooser = w.player, w.transport.part
+
+    def choose(part):
+        chooser.setCurrentIndex(chooser.findData(part))
+        chooser.activated.emit(chooser.currentIndex())
+
+    def file():
+        return player.media.source().toLocalFile()
+
+    try:
+        _wait(app, lambda: not w.jobs.busy)
+        tid, other = (ids_by_label(project, w.state.embedding)[name] for name in ("mixed", "high"))
+        song = project.tracks()[tid].path
+        w.state.set_focus(tid)
+        _wait(app, lambda: player._pending_seek is None)
+        assert chooser.isHidden() and file() == song
+        x = load_audio(song, SAMPLE_RATE, stereo=True)
+        project.parts.save(tid, separate_blocks(Shares(), x), x, {})
+        w.state.partsChanged.emit()
+        assert not chooser.isHidden() and chooser.isEnabled() and chooser.currentData() == "" and file() == song
+
+        player.seek(3.0)                                    # paused: it waits at the same moment
+        choose("voice")
+        assert file() == str(project.parts.sound(tid, "voice"))
+        _wait(app, lambda: player._pending_seek is None)
+        assert not player.playing and w.state.position == 3.0 and abs(player.media.position() - 3000) < 50
+        choose("bass")                                      # twice at once: the moment is not lost
+        choose("drums")
+        _wait(app, lambda: player._pending_seek is None)
+        assert file() == str(project.parts.sound(tid, "drums")) and abs(player.media.position() - 3000) < 50
+
+        w.state.request_seek(other, 1.0)                    # not separated: whole, and the bar says so
+        assert file() == project.tracks()[other].path and player.part == "drums"
+        assert not chooser.isEnabled() and chooser.currentData() == ""
+        w.state.request_seek(tid, 2.0)
+        assert file() == str(project.parts.sound(tid, "drums"))
+        assert chooser.isEnabled() and chooser.currentData() == "drums"
+
+        def sounding():
+            return player._pending_seek is None and player.playing
+
+        _wait(app, sounding)
+        before = w.state.position
+        choose("voice")                                     # playing: it goes on, from there
+        choose("")
+        assert file() == song
+        _wait(app, sounding)
+        assert before - 0.1 <= player.media.position() / 1000 <= before + 1.5
+
+        choose("voice")
+        _wait(app, sounding)
+        project.remove_parts()
+        w.state.partsChanged.emit()
+        assert file() == song and player.part == "" and chooser.isHidden()
+        _wait(app, sounding)
+    finally:
+        w.close()
+        shiboken6.delete(w)
+        QSettings().clear()
+
+
 # --- the window ---------------------------------------------------------------------
 
 

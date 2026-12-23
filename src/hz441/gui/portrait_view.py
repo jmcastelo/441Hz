@@ -9,6 +9,9 @@ when given, are bands joining a passage to its return (`paint_chords`): each end
 inner edge a small gap inside, runs straight towards the centre within the passage's angles, and the
 two ends meet in a curve with a waist inside the disk the ribbon never enters, so a band crosses only
 other bands; it is shaded from the passage's colour to its return's.
+
+Of a song that has been separated into parts, four thin **lanes** outside the rim show who plays (`paint_lanes`): the
+voice outermost, then the rest, the bass and the drums, each as bright as it is loud there.
 """
 
 from __future__ import annotations
@@ -18,13 +21,15 @@ from collections.abc import Callable
 
 import numpy as np
 from PySide6.QtCore import QPointF, QRectF, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QFont, QImage, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap
+from PySide6.QtGui import QColor, QFont, QImage, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap, QPolygonF
 from PySide6.QtWidgets import QScrollArea, QSizePolicy, QToolTip, QWidget
 
 from ..analysis import keys as K
 from ..analysis.meters import format_value
 from ..analysis.chords import ChordOptions, Found
+from ..analysis.parts import LABELS, PLAYS
 from ..analysis.portrait import OUTER, ChordBand, Portrait, Scales
+from ..parts import PARTS
 from .form_strip import form_rgba
 
 BACKGROUND = QColor("#121216")
@@ -38,6 +43,14 @@ PHRASE_GAP = 0.005    # radians, each side
 PHRASE_LIGHT = 0.45   # every other phrase is this share of the way to white
 PIECE_LIGHT = QColor(255, 255, 255, 110)   # laid over the part or phrase under the mouse
 PHRASES_FROM = 150    # pixels: smaller portraits (the herbarium's) go without them
+LANES = 0.999         # the lanes of who plays, outside the rim: where the innermost starts …
+LANE_STEP = 0.014     # … from one to the next …
+LANE_WIDTH = 0.011    # … and a lane's width
+LANES_END = LANES + (len(PARTS) - 1) * LANE_STEP + LANE_WIDTH
+LANE_REST = QColor("#1c1c22")      # a part that does not play
+LANE_SOFT = QColor("#36363f")      # … that only just does …
+LANE_LOUD = QColor("#d6d6e0")      # … and one as loud as the song is on the whole, or louder
+LANE_CURVE = 1.6      # above 1: more of the shades for the loud end, where most levels lie
 RIM_GAP = 0.012       # the gap between two parts (radians, each side)
 CHORD_GAP = 0.012     # between a wedge's inner edge and its chord's end, as a share of the radius
 CHORD_WAIST = 0.25    # a chord's curve: its control points at this share of the inner disk's radius
@@ -122,6 +135,45 @@ def paint_portrait(p: QPainter, pt: Portrait, cx: float, cy: float, radius: floa
     if chords:
         paint_chords(p, pt, chords, cx, cy, radius, style)
     p.restore()
+
+
+def lane_colours(levels: np.ndarray) -> np.ndarray:
+    """(…, 3) RGB in 0–255 of levels in dB beside the song's loudness."""
+    rest, soft, loud = (np.array(c.getRgb()[:3], np.float64) for c in (LANE_REST, LANE_SOFT, LANE_LOUD))
+    u = np.clip((np.asarray(levels) - PLAYS) / -PLAYS, 0.0, 1.0)[..., None] ** LANE_CURVE
+    return np.where(np.asarray(levels)[..., None] > PLAYS, soft + (loud - soft) * u, rest).round().astype(int)
+
+
+def paint_lanes(p: QPainter, pt: Portrait, levels: np.ndarray, cx: float, cy: float, radius: float) -> None:
+    """Who plays: `levels` ((4, beats) dB, `analysis.parts.over_beats`) as lanes outside the rim."""
+    p.save()
+    p.setPen(Qt.PenStyle.NoPen)
+    for lane, part in enumerate(reversed(LABELS)):          # outwards, so that the first label is outermost
+        ri = (LANES + lane * LANE_STEP) * radius
+        ro = ri + LANE_WIDTH * radius
+        rgb = lane_colours(levels[PARTS.index(part)])
+        for b in range(len(rgb)):
+            t0, t1 = float(pt.start[b]), float(pt.end[b])
+            if b + 1 < len(rgb):
+                t1 += 0.3 * (float(pt.end[b + 1]) - t1)     # under the next one: no seam between two beats
+            p.setBrush(QColor(*rgb[b].tolist()))
+            p.drawPolygon(QPolygonF([_point(cx, cy, ri, t0), _point(cx, cy, ro, t0), _point(cx, cy, ro, t1),
+                                     _point(cx, cy, ri, t1)]))
+    p.restore()
+
+
+def lane_at(r: float) -> str | None:
+    """The part whose lane is at radius r (share), if any."""
+    lane = int(math.floor((r - LANES) / LANE_STEP))
+    return list(reversed(LABELS))[lane] if 0 <= lane < len(LABELS) else None
+
+
+def describe_lane(pt: Portrait, levels: np.ndarray, b: int, part: str) -> str:
+    """How loud a part is at a beat, for a tooltip."""
+    m, s = divmod(pt.times[b], 60)
+    level = float(levels[PARTS.index(part), b])
+    said = f"{level:+.0f} dB beside the song's loudness".replace("-", "−") if level > PLAYS else "does not play"
+    return f"{int(m)}:{s:04.1f}\n{LABELS[part]}: {said}"
 
 
 def chord_disk(pt: Portrait) -> float:
@@ -327,10 +379,12 @@ def describe_piece(pt: Portrait, a: int, e: int, phrase: bool) -> str:
     return f"{name}\n{_clock(pt.times[a])}–{_clock(end)}, {_beats(e - a)}\nClick to play it"
 
 
-def paint_legend(p: QPainter, sc: Scales, x: float, y: float, chords: str | None = None) -> QRectF:
+def paint_legend(p: QPainter, sc: Scales, x: float, y: float, chords: str | None = None,
+                 lanes: bool = False) -> QRectF:
     """The channels and their scales in a frame whose top left is (x, y), over whatever is drawn there:
     a wheel of the twelve places, then a line a channel, on a dark background that lets the portrait
-    show through (`LEGEND_FILL`). `chords`: the chords' row (`chords_caption`), if they are shown.
+    show through (`LEGEND_FILL`). `chords`: the chords' row (`chords_caption`), if they are shown; `lanes`:
+    whether those of who plays are.
     Returns the frame."""
     p.save()
     font = QFont(p.font())
@@ -349,6 +403,8 @@ def paint_legend(p: QPainter, sc: Scales, x: float, y: float, chords: str | None
         f"{format_value('loudness', hi['loudness'])}",
         "Rim: the song's parts (A B A …); inside it, their phrases",
     ]
+    if lanes:
+        rows.append(f"Outside it, the brighter the louder: {', '.join(LABELS.values()).lower()} (innermost)")
     if chords:
         rows.append(chords)
     rows.append("Time: clockwise from the top")
@@ -403,6 +459,7 @@ class PortraitView(QWidget):
         self.chords: Found | None = None  # the chords found (None: being found)
         self.chords_from = ""             # the space the chords were found in, when not the current one
         self.chord_options = ChordOptions()
+        self.lanes: np.ndarray | None = None      # who plays: (4, beats) dB, of a song separated into parts
         self.bands: list[ChordBand] = []  # the chords as drawn
         self.title = ""
         self.message = "No song"
@@ -417,8 +474,15 @@ class PortraitView(QWidget):
                      message: str = "No song") -> None:
         self.portrait, self.scales, self.title, self.message = portrait, scales, title, message
         self.chords, self.chords_from, self.bands = None, "", []
+        self.lanes = None
         self._piece = None
         self._redraw()
+
+    def set_lanes(self, levels: np.ndarray | None) -> None:
+        """How loud each part of the song is at each beat (`analysis.parts.over_beats`), None if not separated."""
+        if levels is not None or self.lanes is not None:
+            self.lanes = levels
+            self._redraw()
 
     def set_chords(self, found: Found | None, source: str = "", options: ChordOptions | None = None) -> None:
         """The chords found for this portrait (`chords.find`), the space they were found in when not the
@@ -450,9 +514,10 @@ class PortraitView(QWidget):
 
     def _frame(self, w: float, h: float) -> tuple[float, float, float]:
         """(centre x, centre y, radius) for a canvas of w × h, a line for the title at the top (the legend
-        is drawn over the portrait, which keeps its size)."""
+        is drawn over the portrait, which keeps its size). The lanes have their room even when there are none, so that
+        songs compare."""
         top = 26.0
-        radius = max(10.0, min(w, h - top) / 2 * 0.96)
+        radius = max(10.0, min(w, h - top) / 2 * 0.99 / LANES_END)
         return w / 2, top + (h - top) / 2, radius
 
     def render(self, p: QPainter, w: float, h: float, chords: bool = True) -> None:
@@ -467,12 +532,14 @@ class PortraitView(QWidget):
         shown = chords and self.chord_options.show != "off"
         paint_portrait(p, self.portrait, cx, cy, radius, self.bands if shown and self.bands else None,
                        style=self.chord_options)
+        if self.lanes is not None:
+            paint_lanes(p, self.portrait, self.lanes, cx, cy, radius)
         p.setPen(TEXT)
         p.drawText(QRectF(8, 4, w - 16, 22), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
                    p.fontMetrics().elidedText(self.title, Qt.TextElideMode.ElideRight, int(w - 16)))
         if self.legend and self.scales is not None:
             row = chords_caption(self.chords, self.chord_options, self.chords_from) if shown else None
-            paint_legend(p, self.scales, 6, 30, row)
+            paint_legend(p, self.scales, 6, 30, row, self.lanes is not None)
 
     def paintEvent(self, _event) -> None:  # noqa: N802 - Qt API
         ratio = self.devicePixelRatioF()
@@ -552,7 +619,7 @@ class PortraitView(QWidget):
         cx, cy, radius = self._frame(self.width(), self.height())
         dx, dy = x - cx, y - cy
         r = math.hypot(dx, dy) / radius
-        if r < 0.1 or r > RIM + 0.03:
+        if r < 0.1 or r > (LANES_END if self.lanes is not None else RIM + 0.03):
             return None
         return pt.beat_at(math.atan2(dx, -dy))
 
@@ -562,10 +629,17 @@ class PortraitView(QWidget):
     def piece_under(self, x: float, y: float) -> tuple[int, int, bool] | None:
         """The part or the phrase whose arc is under (x, y): (first beat, end beat, whether it is a phrase)."""
         b = self.beat_under(x, y) if self.portrait is not None else None
-        if b is None:
+        if b is None or self.lane_under(x, y) is not None:
             return None
         cx, cy, radius = self._frame(self.width(), self.height())
         return piece_at(self.portrait, b, math.hypot(x - cx, y - cy) / radius, radius >= PHRASES_FROM)
+
+    def lane_under(self, x: float, y: float) -> str | None:
+        """The part whose lane is under (x, y)."""
+        if self.portrait is None or self.lanes is None:
+            return None
+        cx, cy, radius = self._frame(self.width(), self.height())
+        return lane_at(math.hypot(x - cx, y - cy) / radius)
 
     def _beats_span(self, a: int, e: int) -> tuple[int, float, float]:
         pt = self.portrait
@@ -596,7 +670,9 @@ class PortraitView(QWidget):
         if b is None:
             QToolTip.hideText()
         else:
-            text = self.describe(b) if self._piece is None else describe_piece(self.portrait, *self._piece)
+            lane = self.lane_under(x, y)
+            text = (describe_lane(self.portrait, self.lanes, b, lane) if lane is not None else
+                    self.describe(b) if self._piece is None else describe_piece(self.portrait, *self._piece))
             QToolTip.showText(event.globalPosition().toPoint(), text, self)
 
     def leaveEvent(self, event) -> None:  # noqa: N802 - Qt API
