@@ -392,6 +392,8 @@ class MainWindow(QMainWindow):
     def _separated(self, runner, outcome, seconds: float) -> None:
         tracks = self.project.tracks()
         remember_speed(runner, sum(tracks[t].duration or 0 for t in outcome.done if t in tracks), seconds)
+        if outcome.done:
+            self.state.partsChanged.emit()
         n, bad = len(outcome.done), len(outcome.failed)
         self.statusBar().showMessage(f"{n:,} song{'s' * (n != 1)} separated into parts"
                                      + (f", {bad:,} could not be" if bad else ""), 10000)
@@ -417,8 +419,11 @@ class MainWindow(QMainWindow):
             progress("Removing separated parts", 0, 0)
             project.remove_parts()
 
-        self.jobs.submit("Removing separated parts", job, lambda _: self.statusBar().showMessage(
-            f"Separated parts deleted: {size_text(size)} freed", 10000))
+        def done(_):
+            self.state.partsChanged.emit()
+            self.statusBar().showMessage(f"Separated parts deleted: {size_text(size)} freed", 10000)
+
+        self.jobs.submit("Removing separated parts", job, done)
 
     def _show_failed(self) -> None:
         _ask(FailedFilesDialog(self.project.library.errors(self.project.cfg.key), self))

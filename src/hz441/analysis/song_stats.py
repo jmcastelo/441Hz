@@ -1,6 +1,6 @@
 """Song statistics: a space's songs in numbers, for the Statistics panel (M27).
 
-Each song gets `STATS` (29 numbers in eight groups, plus its home key), from what a space stores per
+Each song gets `STATS` (32 numbers in nine groups, plus its home key), from what a space stores per
 beat and from the song summaries; nothing is stored. Silent beats are left out throughout.
 
 - **Key**, from the key track (`analysis.keys`: each beat's place on the circle of fifths, a major
@@ -28,6 +28,8 @@ beat and from the song summaries; nothing is stored. Silent beats are left out t
 - **Harmony**: harmonic change (median) and the bass amount (from the song summaries, if given).
 - **Tune** (`analysis.tune`, from the song summaries, if given): the median pitch of the line its voice or
   lead draws.
+- **Parts** (`analysis.parts`, if given): the shares of the song in which its voice, its drums and its bass play.
+  Missing for a song that has not been separated into parts.
 
 `sections` lists one song's sections with their places; `pooled_sections` gathers the offsets from
 home and the lengths of many songs' sections; `profile` sets a selection's medians against a
@@ -95,7 +97,7 @@ class SongStat:
         return f"{t} {self.unit}" if self.unit and t != "–" else t
 
 
-GROUPS = ("Key", "Sections", "Recurrence", "Tempo", "Sound", "Harmony", "Tune", "Song")
+GROUPS = ("Key", "Sections", "Recurrence", "Tempo", "Sound", "Harmony", "Tune", "Parts", "Song")
 
 STATS: tuple[SongStat, ...] = (
     SongStat("clear", "Key", "Clear beats", "", "The share of the song's beats whose key is clear (no notes, "
@@ -152,6 +154,12 @@ STATS: tuple[SongStat, ...] = (
     SongStat("bass", "Harmony", "Bass amount", "", "The share of its notes below C3", _share),
     SongStat("tune_pitch", "Tune", "Tune pitch", "", "The median pitch of its tune, the line its voice or lead "
              "draws between D3 and D6, or what is most like one while there is none", _note),
+    SongStat("voice_share", "Parts", "Voice", "", "The share of the song in which a voice sounds, or an instrument "
+             "that leads like one, such as a trumpet or a violin (songs separated into parts)", _share),
+    SongStat("drums_share", "Parts", "Drums", "", "The share of the song in which its drums play (songs separated "
+             "into parts)", _share),
+    SongStat("bass_share", "Parts", "Bass", "", "The share of the song in which its bass plays (songs separated "
+             "into parts)", _share),
     SongStat("duration", "Song", "Duration", "min", "Length without silence", _one),
 )
 KEYS = tuple(s.key for s in STATS)

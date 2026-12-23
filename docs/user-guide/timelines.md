@@ -24,6 +24,9 @@ Tracks are stacked under each other:
   to B7 (like a piano roll): **pitch energy** (the level of each semitone, overtones included) and
   **notes** (the notes estimated from it; see [How it works](../how-it-works/analysis.md#frames)), plus the
   **pitch** measure (each note's share of the beat's notes) and **bass** (one row per pitch class);
+- for songs separated with **Music → Separate into parts…**: **who plays**, a row for the voice, the rest, the bass and the drums, brighter where each is louder, and
+  each part's level as a curve, in dB beside the song's own loudness and all on one scale (under the dashed line, at −30 dB, it does not play). The *voice* may also be an
+  instrument that leads like one, such as a trumpet;
 - the **sound states** strip, and the **form**: the song's parts that come back as lettered bands, as
   in the [Song panel](components-and-song.md#song) (hover names the part and which time it plays;
   **Shift+click** two parts to put them on the Audition decks).
@@ -32,20 +35,20 @@ Tracks are stacked under each other:
 groove as an image, a row per eighth of the beat; the percussive timbre; loudness, share and
 activity), *Modulation* (the modulation spectrum as an image: six bands from the bass at the bottom
 to the treble at the top, each a stack of five rates, 1.5–3 Hz at its bottom to 24–48 Hz at its
-top; hover names the band and the rate; and its depth and rate as curves), *Current space*
+top; hover names the band and the rate; and its depth and rate as curves), *Parts*, *Current space*
 (its components, novelty, speed, and **Repeats** and **Stays**: how much the song loops and how much
 it stays in one sound over the 64 beats around each moment, on a fixed 0–1 scale, per beat only;
 see [How it works](../how-it-works/inside-one-song.md#along-the-song))
 and one per space; drag tracks in the list to reorder them; **Remove** or Delete takes one
 away. **Preset** puts in a ready arrangement (*Song*: spectrogram, states, form, novelty; *Dynamics*;
 *Variation*; *Pitch*: pitch energy, notes, tune, bass, register; *Harmony*; *Timbre*; *Modulation*:
-the spectrum, depth and rate; *Components*); **Save…** keeps the current one under a name.
+the spectrum, depth and rate; *Parts*; *Components*); **Save…** keeps the current one under a name.
 Tracks added from *Current space* follow the toolbar's space (the list names the space in use).
 The tracks and every setting of the panel are kept between sessions.
 
 **One track, several songs** compares the songs checked in the Songs panel (up to 12; the focused
 one, if checked, comes first and is the *reference*). The track is one of the sixteen single measures,
-PC1–4 of the current space, the sound states, the form or speed:
+PC1–4 of the current space, the sound states, the form, speed, the tune or the level of a part:
 
 - **Display**: *Overlay* draws one curve per song, in the song colours (the reference thicker, with
   a legend); *Rows* stacks the songs as rows of an image (states and forms are always shown as rows).

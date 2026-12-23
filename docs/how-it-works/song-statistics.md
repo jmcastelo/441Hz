@@ -9,13 +9,13 @@ and how the selection differs from the whole library. Such questions came up aga
 the walks learnt to hold their key ([Walks](walks.md#holding-the-key)), each answered by a table in
 a scratch script. Some answers are worth having at hand (Bob Dylan holds his home key on 73 % of his
 clear beats, Queen on 48 %), and so is sorting a selection by any of them. The **Statistics** panel
-gives every song of a space 29 numbers and its home key, and shows them as a table, distributions,
+gives every song of a space 32 numbers and its home key, and shows them as a table, distributions,
 groups, the home keys on the circle of fifths, the sections pooled and a profile of what sets the
 selection apart; the Map can place songs by them.
 
 `analysis/song_stats.py` computes the statistics from what a space already stores per beat, and
 reads four (the bass amount, the tune's pitch and the two smoothnesses) from the [song summaries](songs-as-points.md#summaries),
-so no song is analysed again and nothing new is stored; `gui/stats_panel.py` shows them (the
+and three from the songs' separated parts, where there are any, so no song is analysed again and nothing new is stored; `gui/stats_panel.py` shows them (the
 [Statistics panel](../user-guide/statistics.md)), and the Map reads them as a perspective item and
 as axes ([below](#in-the-map)). Silent beats are left out throughout. Let song $`s`$ have the audible
 beats $`t = 1, \dots, n_s`$ with durations $`\tau_t`$ and $`M_s = \sum_t \tau_t / 60`$ its length in
@@ -23,8 +23,8 @@ minutes.
 
 ## The statistics
 
-The statistics come in eight groups, *Key*, *Sections*, *Recurrence*, *Tempo*, *Sound*, *Harmony*, *Tune*
-and *Song* (the last four described together below), and each column header in the panel repeats
+The statistics come in nine groups, *Key*, *Sections*, *Recurrence*, *Tempo*, *Sound*, *Harmony*, *Tune*,
+*Parts* and *Song* (the last five described together below), and each column header in the panel repeats
 its definition.
 
 ### Key
@@ -195,7 +195,7 @@ them its jitter would be 23 ms.
 The timing of human playing also has a memory, long fluctuations like $`1/f`$ (Hennig et al. 2011), which one
 number a song does not describe.
 
-### Sound, harmony and tune
+### Sound, harmony, tune and parts
 
 From the per-beat [measures](analysis.md#measures) of the space and its sound states.
 
@@ -219,6 +219,11 @@ From the per-beat [measures](analysis.md#measures) of the space and its sound st
 - **Tune pitch**: the median pitch of the song's [tune](inside-one-song.md#the-tune), the line of the voice or the
   lead, over the audible beats that have one (at least 20), read from the summary and shown as a note name. It says how
   high a song is sung or played: on the reference library Orff's and Purcell's choirs are among the highest.
+- **Voice**, **Drums** and **Bass**: the shares of the song in which each of these parts plays, for the songs separated into parts
+  ([M43](../gui-plan/m43.md); the others have no value). With $`e_w`$ the mean power of a part over the half second $`w`$ and $`e`$ that of the whole
+  song, it plays where $`10 \log_{10}(e_w / e) > -30`$ dB; against the true parts of 50 songs this is right 96–99 % of the time. The voice may also be an
+  instrument that leads like one: 65 % of *Burning Down the House*, but also 66 % of Miles Davis's *Catembe*, which is his trumpet. Art Tatum's
+  solo piano has 0 % of all three.
 - **Duration**: $`M_s`$, without the silence.
 
 A song needs at least **16** audible beats for any statistic (64 for the recurrence statistics, and
@@ -325,7 +330,7 @@ different, often skewed, distributions, and a percentile reads the same for all 
 
 ## In the Map
 
-The 29 statistics are also a [perspective](songs-as-points.md#perspective) item of the Map, *Song
+The 32 statistics are also a [perspective](songs-as-points.md#perspective) item of the Map, *Song
 statistics (current space)*: each standardised as the other items, a missing value replaced by the
 median so that a song without a clear key sits at the middle of the key statistics
 ([Missing values](songs-as-points.md#missing-values-standardising-and-capping)). On the scratch

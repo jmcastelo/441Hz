@@ -38,7 +38,9 @@ from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDoubleS
 from ..analysis.align import Alignment, align
 from ..analysis.meters import format_value
 from ..analysis.similarity import time_grid
-from ..analysis.timeline import (RECURRENCE_TRACKS, Series, SongContext, needs_frames, resample, smooth, song_series,
+from ..analysis.parts import LABELS as PART_LABELS
+from ..analysis.parts import PLAYS
+from ..analysis.timeline import (RECURRENCE_TRACKS, Series, SongContext, is_part, needs_frames, resample, smooth, song_series,
                                  track_keys, track_label)
 from ..analysis.walk_timeline import (WALK_PRESET, WALK_TRACKS, piece_at, song_time, span_of, walk_label,
                                       walk_length, walk_series)
@@ -71,6 +73,7 @@ PRESETS: dict[str, list[str]] = {
     "Harmony": ["measure:harmony", "pc:harmony:0", "pc:harmony:1"],
     "Timbre": ["measure:timbre", "pc:timbre:0", "pc:timbre:1"],
     "Modulation": ["measure:modulation", "measure:mod_depth", "measure:mod_rate"],
+    "Parts": ["parts", *(f"part:{p}" for p in PART_LABELS), "form"],
     "Components": ["pc:@:0", "pc:@:1", "pc:@:2", "pc:@:3", "states"],
     "Walk": WALK_PRESET,
 }
@@ -78,11 +81,13 @@ WALK_REDRAW_MS = 1200   # The walk: redraw at most this often as the walk grows 
 FRAME_SECONDS = 512 / 22050   # a frame (per-frame walk images: columns no finer)
 STEM = "#3dd6d0"
 RETURN = "#f5a623"      # a song walk's returns among the junctions
+PART_RANGE = (-45.0, 8.0)       # dB beside the song's loudness: the scale of the parts' tracks, one for all
+NOT_SEPARATED = "not separated into parts yet (Music → Separate into parts…)"
 COLORMAPS = {"spectrogram": "magma", "measure:spectrum": "magma", "pitch_energy": "magma", "notes": "inferno"}
 # What the colours of an image track measure (others: the track's name and unit).
 BAR_LABELS = {"spectrogram": "level (dB)", "measure:spectrum": "dB vs. the average band",
               "measure:harmony": "pitch-class strength (0–1)", "measure:timbre": "MFCC value",
-              "pitch_energy": "dB", "notes": "strength (√)", "measure:pitch": "√ share",
+              "parts": "dB beside the song's loudness", "pitch_energy": "dB", "notes": "strength (√)", "measure:pitch": "√ share",
               "measure:bass": "share of notes", "measure:modulation": "log10 power of the depth"}
 # The 3D surface's caption across the bands, per track (others: frequency).
 BAND_CAPTIONS = {"measure:harmony": "pitch class →", "measure:timbre": "timbre coefficient →",
@@ -339,6 +344,7 @@ class TimelinesPanel(QWidget):
         state.shownChanged.connect(lambda _ids: self._choose())
         state.positionChanged.connect(self._move_playhead)
         state.frames.ready.connect(self._frames_ready)
+        state.partsChanged.connect(self._on_parts)
         state.walkPlanChanged.connect(self._on_walk_plan)
         state.walkTimeChanged.connect(lambda t: self.mode.currentData() == "walk" and self._move_playhead(t))
         state.frames.failed.connect(lambda tid, msg: self.info.setText(f"Could not analyse the audio: {msg}"))
@@ -461,6 +467,8 @@ class TimelinesPanel(QWidget):
         self.source.addItem("Sound states", "states")
         self.source.addItem("Speed", "speed")
         self.source.addItem("Tune", "tune")
+        for part in PART_LABELS:
+            self.source.addItem(track_label(f"part:{part}"), f"part:{part}")
         i = self.source.findData(current or QSettings().value("timelines/source"))
         self.source.setCurrentIndex(max(i, 0))
         self.source.blockSignals(False)
@@ -473,6 +481,12 @@ class TimelinesPanel(QWidget):
         self._relabel()
         self._fill_sources()
         self._choose(force=True)
+
+    def _on_parts(self) -> None:
+        """Songs were separated into parts, or no longer are."""
+        self._walk_cache.clear()
+        if any(is_part(k) for k in [*self.keys(), str(self.source.currentData())]):
+            self._draw()
 
     def _state_colors(self, n: int) -> np.ndarray:
         """(≥ n, 4) the current space's state colours (grey past its states)."""
@@ -510,7 +524,7 @@ class TimelinesPanel(QWidget):
         if per_frame:
             frames = self.state.frames.get(tid, float(np.median(emb.durations[emb.rows(tid)])))
         return SongContext(tid, emb, self.state.get_embedding, self.state.get_model, self.state.project.store,
-                           frames)
+                           frames, self.state.project.parts)
 
     def _frames_ready(self, tid: int) -> None:
         if self.resolution.currentData() != "frame":
@@ -730,12 +744,23 @@ class TimelinesPanel(QWidget):
         if s.kind == "form":
             draw_form(p, s.times, s.values, s.duration)
             return
+        if is_part(key) and not np.isfinite(s.values).any():
+            note = pg.TextItem(NOT_SEPARATED, color="#808088", anchor=(0, 0.5))
+            note.setPos(0.0, 0.5)
+            p.addItem(note)
+            p.setXRange(0, s.duration, padding=0)
+            p.setYRange(0, 1, padding=0)
+            p.getAxis("left").setTicks([[]])
+            return
         if s.kind == "curve":
             step = "right" if key == "tune" else None        # a note lasts its beat
             p.plot(s.times, s.values, pen=pg.mkPen("#3dd6d0", width=1.2), connect="finite", stepMode=step)
             _label_axis(p, key, s.values)
             if key in RECURRENCE_TRACKS:           # shares of the recurrences: one scale for both
                 p.setYRange(0, 1, padding=0.02)
+            elif is_part(key):                     # so that the parts compare; under the line, one does not play
+                p.addItem(pg.InfiniteLine(PLAYS, angle=0, pen=pg.mkPen("#55555f", style=Qt.PenStyle.DashLine)))
+                p.setYRange(*PART_RANGE, padding=0)
             return
         if s.kind == "strip":
             colors = self._state_colors(int(s.values.max()) + 1)[np.maximum(s.values, 0)]
@@ -757,6 +782,8 @@ class TimelinesPanel(QWidget):
             lo = hi - 60
         elif key == "notes":
             lo = 0.0
+        elif key == "parts":
+            lo, hi = PART_RANGE
         # The colour bar sits in a column of its own, so every track keeps the same width.
         bar = image_bar(COLORMAPS.get(key, "viridis"), bar_label(key, s))
         self.glw.addItem(bar, row=row, col=2)

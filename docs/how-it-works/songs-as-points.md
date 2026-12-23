@@ -58,8 +58,8 @@ The summary holds, for each aspect of the sound:
 | Modulation | the mean of each of its 30 values (the log power of the depth, per band and rate; shown as the rms depth it amounts to) | 30 |
 | Tempo, duration | BPM, and seconds | 1 + 1 |
 | Jitter | how far the beats fall from where their neighbours say they were due, in ms (not a perspective item; a [song statistic](song-statistics.md#tempo)) | 1 |
-| Tune | the median pitch of the [tune](inside-one-song.md#the-tune), as a MIDI number (not a perspective item; a [song statistic](song-statistics.md#sound-harmony-and-tune)) | 1 |
-| Scaling | the short-scale [scaling exponents](analysis.md#scaling-exponents) of ten frame series, computed at analysis time (not a perspective item; two are [song statistics](song-statistics.md#sound-harmony-and-tune)) | 10 |
+| Tune | the median pitch of the [tune](inside-one-song.md#the-tune), as a MIDI number (not a perspective item; a [song statistic](song-statistics.md#sound-harmony-tune-and-parts)) | 1 |
+| Scaling | the short-scale [scaling exponents](analysis.md#scaling-exponents) of ten frame series, computed at analysis time (not a perspective item; two are [song statistics](song-statistics.md#sound-harmony-tune-and-parts)) | 10 |
 
 That is **241** numbers a song, about 7 ms of one processor core to compute; they are computed when first needed and kept
 (see [Storage](storage-and-cost.md#storage-and-caching)), and recomputed when a song's features

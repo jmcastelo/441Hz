@@ -3,8 +3,8 @@
 # 13. Instruments and voice
 
 > **Status: spiked** (2026-12-22 and 23), as designed in 13.4 and with the melody added. The tune is built as
-> [M42](../gui-plan/m42.md); the parts of a song (drums, bass, voice and the rest) and the voice, from two small trained
-> models, are planned as [M43](../gui-plan/m43.md) (13.8).
+> [M42](../gui-plan/m42.md); the parts of a song (drums, bass, voice and the rest), from a small trained
+> network, are being built as [M43](../gui-plan/m43.md) (13.8). The tagger was left out (13.9).
 
 ## 13.1 The Idea
 
@@ -268,8 +268,8 @@ On 30 songs of the library, one an artist, the share found to be sung:
 | Craig Pruess, *Sri Suktam* (chant) | 86 % | 51 % | 57 % |
 | Jamendo test songs, moments told right | 93.8 % | 94.5 % | 93.8 % |
 
-Pianos, Holst and Vivaldi's sinfonia fall to 0 %. The detector learnt from pop songs and does not know choirs; the model's own singing tags do, and joining both is the best
-compromise found. (No library song has its sung passages marked: these are judged by knowing the songs.)
+Pianos, Holst and Vivaldi's sinfonia fall to 0 % with the detector. It learnt from pop songs and does not know choirs; the model's own singing tags do, and joining both is the best
+compromise found if one had to tell singing from the rest. (No library song has its sung passages marked: these are judged by knowing the songs.)
 
 **Naming the other instruments.** Given the rest instead of the mix, the tags tell better whether an instrument plays in 8 families of 9 (BabySlakh, AUC: piano 0.67 → 0.75,
 guitar 0.68 → 0.74, strings 0.50 → 0.60, brass 0.82 → 0.85, flute 0.63 → 0.66, saxophone 0.59 → 0.49). That is still too weak moment by moment, though these
@@ -294,13 +294,12 @@ take 85 % of the time there.
 | The tune from the stored notes | **Built** ([M42](../gui-plan/m42.md)) |
 | The tune followed down to A2 | No: better on karaoke songs, worse in real mixes |
 | Voice from the stored features | No: it learns records, not voices |
-| **Voice from a small pretrained model** | **Yes, next** ([M43](../gui-plan/m43.md)): 91 % of the moments from the mix, 94 % from the separated voice; practically every song. A Timelines track, the share of the song that is sung, a Map item, instrumental or sung in *Songs like this*, and something for walks to keep or avoid |
-| Instrument names from the same model | Later: as *prominent instruments* of a song, a few families, heard in the rest; not moment by moment |
+| Voice from a small pretrained model | No, once the parts are separated: the level of the voice part alone tells 93.8 % of the moments, with the model 94.5 %; a leading trumpet or violin counts as voice |
+| Instrument names from the same model | No: too unsure moment by moment, no help in separating, and whoever listens knows |
 | Separation from the program's own clues | No: 4 to 9 dB below a trained network, whatever was added |
 | **Separation by a small trained network (SCNet)** | **Yes, next** ([M43](../gui-plan/m43.md)): optional, on the card or the processor, stored apart |
 
-The model reads the audio at its own sample rate (32 kHz), so its results can be stored apart, without a new feature version. Knowing when
-someone sings would also help the tune: beats without a voice could be told apart from those with one.
+The tagger would be worth another look for something other than names: its inner description of a sound as a space of its own, for instance, which nobody has tried here.
 
 ---
 

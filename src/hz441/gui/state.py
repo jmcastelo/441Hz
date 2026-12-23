@@ -45,6 +45,7 @@ class AppState(QObject):
     waypointsChanged = Signal()            # the walk's waypoints (Ctrl+Shift+click in a 3D view) changed
     shadowChanged = Signal(object)         # (track_id, seconds) the shadow voice plays now, or None
     newSelectionRequested = Signal()       # make a hand-made selection of the checked songs (asks for a name)
+    partsChanged = Signal()                # songs were separated into parts, or their parts removed
     libraryChanged = Signal()              # a job changed the library (songs, tags, analyses): reload
     mapAxesRequested = Signal(str, str)    # (x, y) Map axis keys ("songstat.bpm"): show them on its Axes layout
 
@@ -86,6 +87,7 @@ class AppState(QObject):
         self._song_stats_waiting: dict = {}   # key → (job title, callbacks): being computed in a job
         self._song_stats_runners: list = []   # job runners whose failures and cancels are followed
         self.libraryChanged.connect(self._song_stats.clear)
+        self.partsChanged.connect(self.libraryChanged)          # what reads the song statistics reads them anew
 
     # --- song statistics (the Statistics panel and the Map) -----------------------------
 
@@ -393,10 +395,12 @@ class AppState(QObject):
 
 def _summaries(project, sel: int, progress=None, profiles=None) -> dict | None:
     """The song statistics read from the song summaries (`analysis.song_stats.summary_values`), computing
-    missing summaries; None when they are unavailable (those statistics are then missing)."""
+    missing summaries, and from the songs' separated parts; those unavailable are left missing."""
+    from ..analysis.parts import library_shares
     from ..analysis.song_stats import summary_values
 
+    parts = library_shares(project.parts, project.selection_ids(sel))
     try:
-        return summary_values(profiles if profiles is not None else project.song_profiles(sel, progress))
+        return summary_values(profiles if profiles is not None else project.song_profiles(sel, progress)) | parts
     except Exception:  # noqa: BLE001 - summaries unavailable: the statistics are left missing
-        return None
+        return parts

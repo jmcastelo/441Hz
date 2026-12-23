@@ -13,10 +13,13 @@ A *track* is named by a key:
                        beat, from its recurrence plot in the current space (`analysis.recurrence`)
     tune               the line of the song's voice or lead (`analysis.tune`), a MIDI number;
                        NaN where there is none
+    parts              who plays: the level of the song's four separated parts (`analysis.parts`;
+                       an image, a row each), for a song that has been separated (else NaN)
+    part:<name>        the level of one of them (drums, bass, rest, voice), a curve
     speed              how fast the song moves through the current space
 
 Values come per beat (the stored features and spaces: instant) or per frame (about 43 a second,
-from `features.frames`, analysed when needed). States, form, novelty, repeats and stays are per beat only.
+from `features.frames`, analysed when needed). States, form, novelty, repeats, stays and the parts are per beat only.
 """
 
 from __future__ import annotations
@@ -34,6 +37,10 @@ from ..embedding.model import Embedding, EmbeddingModel
 from ..features.frames import FrameFeatures
 from ..features.pitch import note_labels, notes_level
 from ..features.store import FeatureStore
+from ..parts import PARTS
+from ..parts.store import PartsStore
+from .parts import LABELS as PART_LABELS
+from .parts import over_beats
 from .similarity import novelty, pool, self_similarity
 from .tune import LEAP_BEAT, LEAP_FRAME, tune
 
@@ -65,6 +72,7 @@ class SongContext:
     model: Callable[[str], EmbeddingModel]          # its fitted model (for per-frame components)
     store: FeatureStore
     frames: FrameFeatures | None = None             # per-frame analysis, when available
+    parts: PartsStore | None = None                 # the separated parts, of the songs that have them
     _cache: dict = field(default_factory=dict)
 
     @property
@@ -97,6 +105,16 @@ class SongContext:
                 self._cache[key] = (emb.times[emb.rows(self.track_id)], emb.coords[emb.rows(self.track_id)])
         return self._cache[key]
 
+    def part_levels(self) -> np.ndarray:
+        """(4, beats) the level of each part in dB, NaN if the song has not been separated."""
+        if "parts" not in self._cache:
+            if self.parts is not None and self.parts.exists(self.track_id):
+                levels = over_beats(self.parts.levels(self.track_id), self.beat_times, self.emb.durations[self.rows])
+            else:
+                levels = np.full((len(PARTS), len(self.beat_times)), np.nan, np.float32)
+            self._cache["parts"] = levels
+        return self._cache["parts"]
+
 
 BEAT_ONLY = ("states", "form", "novelty", "repeats", "stays")
 RECURRENCE_TRACKS = {"repeats": "Repeats", "stays": "Stays"}
@@ -105,21 +123,28 @@ PITCH_IMAGES = {"pitch_energy": "pitch", "notes": "notes"}
 
 
 def needs_frames(key: str) -> bool:
-    """Whether a track can use the per-frame analysis (`BEAT_ONLY` tracks are per beat only)."""
-    return key not in BEAT_ONLY
+    """Whether a track can use the per-frame analysis (`BEAT_ONLY` tracks and the parts are per beat only)."""
+    return key not in BEAT_ONLY and not is_part(key)
+
+
+def is_part(key: str) -> bool:
+    """Whether a track is read from the song's separated parts."""
+    return key == "parts" or key.startswith("part:")
 
 
 def track_label(key: str, emb: Embedding | None = None) -> str:
     kind, _, rest = key.partition(":")
     if kind == "measure":
         return MEASURES[rest].label if rest in MEASURES else rest
+    if kind == "part":
+        return PART_LABELS[rest] + (" part" if rest != "rest" else "")
     if kind == "pc":
         space, _, k = rest.rpartition(":")
         space = emb.name if space == "@" and emb is not None else space
         return f"{space} PC{int(k) + 1}"
     return {"spectrogram": "Spectrogram", "pitch_energy": "Pitch energy", "notes": "Notes", "tune": "Tune",
             "states": "Sound states", "form": "Form", "novelty": "Novelty", "speed": "Speed",
-            **RECURRENCE_TRACKS}.get(key, key)
+            "parts": "Who plays", **RECURRENCE_TRACKS}.get(key, key)
 
 
 def track_keys(spaces: list[str], n_components: int = 4) -> list[tuple[str, list[tuple[str, str]]]]:
@@ -131,6 +156,8 @@ def track_keys(spaces: list[str], n_components: int = 4) -> list[tuple[str, list
         ("Dynamics and texture", [(MEASURES[s].label, f"measure:{s}") for s in DYNAMICS]),
         ("Percussion", [(MEASURES[m].label, f"measure:{m}") for m in PERCUSSIVE]),
         ("Modulation", [(MEASURES[m].label, f"measure:{m}") for m in MODULATION]),
+        ("Parts (separated songs)", [("Who plays", "parts")] + [(track_label(f"part:{p}"), f"part:{p}")
+                                                                for p in PART_LABELS]),
         ("Current space", [(f"PC{k + 1}", f"pc:@:{k}") for k in range(n_components)] +
          [("Sound states", "states"), ("Form (labelled parts)", "form"), ("Novelty", "novelty"),
           ("Speed", "speed"), ("Repeats", "repeats"), ("Stays", "stays")]),
@@ -156,6 +183,13 @@ def song_series(key: str, ctx: SongContext, per_frame: bool = False) -> Series:
             values = np.sqrt(np.maximum(values, 0.0))   # magnitudes: the root shows quieter notes too
         return Series("image", times, values, ctx.duration, label, rows=note_labels(),
                       unit="dB" if key == "pitch_energy" else "", per_frame=per_frame)
+    if is_part(key):
+        levels = ctx.part_levels()
+        if key != "parts":
+            return Series("curve", ctx.beat_times, levels[PARTS.index(rest)], ctx.duration, label, unit="dB")
+        order = list(PART_LABELS)[::-1]                 # an image's rows go from the bottom up
+        return Series("image", ctx.beat_times, levels[[PARTS.index(p) for p in order]].T, ctx.duration, label,
+                      rows=[PART_LABELS[p] for p in order], unit="dB")
     if key == "tune":
         if per_frame:
             notes, times = ctx.frames["notes"], ctx.frames.times
@@ -239,7 +273,7 @@ def song_speed(coords: np.ndarray, times: np.ndarray) -> np.ndarray:
 
 
 def smooth(series: Series, seconds: float) -> Series:
-    """Moving average over about `seconds` (curves and images; strips are left as they are). Where a curve has
+    """Moving average over about `seconds` (curves and images; strips are left as they are). Where a track has
     no value it keeps none, and its neighbours are averaged without it."""
     if seconds <= 0 or series.kind not in ("curve", "image") or len(series.times) < 3:
         return series
@@ -249,12 +283,11 @@ def smooth(series: Series, seconds: float) -> Series:
         return series
     values = series.values.astype(np.float64)
     gaps = ~np.isfinite(values)
-    if series.kind == "curve" and gaps.any():
-        held = uniform_filter1d(np.where(gaps, 0.0, 1.0), size, mode="nearest")
-        total = uniform_filter1d(np.where(gaps, 0.0, values), size, mode="nearest")
+    if gaps.any():
+        held = uniform_filter1d(np.where(gaps, 0.0, 1.0), size, axis=0, mode="nearest")
+        total = uniform_filter1d(np.where(gaps, 0.0, values), size, axis=0, mode="nearest")
         out = np.where(gaps, np.nan, total / np.maximum(held, 1e-9)).astype(np.float32)
         return dataclasses.replace(series, values=out)
-    values = np.nan_to_num(values)
     out = uniform_filter1d(values, size, axis=0, mode="nearest").astype(np.float32)
     return dataclasses.replace(series, values=out)
 

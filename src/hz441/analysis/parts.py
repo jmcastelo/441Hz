@@ -1,0 +1,82 @@
+"""Who plays, and how loudly (M43): the levels of a song's separated parts.
+
+The store (`parts.store`) keeps the mean square of the drums, the bass, the rest, the voice and the whole mix in every
+0.1 s of the songs that have been separated. Here they become
+
+- **levels** in dB beside the song's own loudness L = 10 log₁₀ (mean square of the whole mix): a part at 0 dB is as
+  loud at that moment as the song is on the whole. Over a beat the power is averaged, not the dB;
+- whether a part **plays**: over `WINDOW`, its level is above `PLAYS`. Against the true parts of 50 songs this is right
+  96–99 % of the time (New ideas §13.8);
+- the **shares** of a song in which the voice, the drums and the bass play, for the song statistics.
+
+The *voice* is what the separation takes for one: also a trumpet or a violin that leads like a singer. No Qt.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterable
+
+import numpy as np
+
+from ..parts import PARTS
+
+STEP = 0.1              # seconds of a stored level
+WINDOW = 5              # steps over which a part is judged to play (half a second)
+PLAYS = -30.0           # dB beside the song's loudness
+FLOOR = -60.0           # dB: anything quieter, and silence
+LABELS = {"voice": "Voice", "rest": "The rest", "bass": "Bass", "drums": "Drums"}    # from top to bottom
+SHARES = {"voice_share": "voice", "drums_share": "drums", "bass_share": "bass"}      # song statistic → part
+
+
+def relative_db(power: np.ndarray, song: float) -> np.ndarray:
+    """dB beside the song's mean power, not under `FLOOR`; all at `FLOOR` for a silent song."""
+    if not song > 0:
+        return np.full(np.shape(power), FLOOR, np.float32)
+    return np.maximum(10 * np.log10(np.maximum(power / song, 1e-12)), FLOOR).astype(np.float32)
+
+
+def song_power(levels: np.ndarray) -> float:
+    return float(levels[-1].mean()) if levels.shape[1] else 0.0
+
+
+def over_beats(levels: np.ndarray, times: np.ndarray, durations: np.ndarray) -> np.ndarray:
+    """(4, beats): each part's level in dB over each beat, in the order of `parts.PARTS`. A beat past the end of the
+    sound is silent."""
+    edges = STEP * np.arange(levels.shape[1] + 1)
+    total = np.concatenate([np.zeros((len(PARTS), 1)), np.cumsum(levels[:-1].astype(np.float64), axis=1) * STEP], axis=1)
+    start, end = np.asarray(times, np.float64), np.asarray(times, np.float64) + np.asarray(durations, np.float64)
+    power = np.stack([np.interp(end, edges, t) - np.interp(start, edges, t) for t in total])
+    return relative_db(power / np.maximum(end - start, 1e-9), song_power(levels))
+
+
+def plays(levels: np.ndarray) -> np.ndarray:
+    """(4, windows) whether each part plays, in each half second of the song."""
+    cuts = np.arange(0, levels.shape[1], WINDOW)
+    if not len(cuts):
+        return np.zeros((len(PARTS), 0), bool)
+    sums = np.add.reduceat(levels[:-1].astype(np.float64), cuts, axis=1)
+    return relative_db(sums / np.diff(np.append(cuts, levels.shape[1])), song_power(levels)) > PLAYS
+
+
+def shares(levels: np.ndarray) -> dict[str, float]:
+    """The share of the song in which each part of `SHARES` plays (NaN for a silent song)."""
+    on = plays(levels)
+    if not on.shape[1] or not song_power(levels) > 0:
+        return dict.fromkeys(SHARES, float("nan"))
+    return {key: float(on[PARTS.index(part)].mean()) for key, part in SHARES.items()}
+
+
+def library_shares(store, track_ids: Iterable[int]) -> dict[str, dict[int, float]]:
+    """`shares` of the songs that have been separated, as `song_stats` takes them: {statistic: {track id: value}}."""
+    out: dict[str, dict[int, float]] = {key: {} for key in SHARES}
+    have = store.ids()
+    for tid in track_ids:
+        if int(tid) not in have:
+            continue
+        try:
+            found = shares(store.levels(int(tid)))
+        except (OSError, ValueError):           # removed meanwhile, or damaged
+            continue
+        for key, value in found.items():
+            out[key][int(tid)] = value
+    return out

@@ -81,6 +81,9 @@ WORDS = {
     "form.sounds": ("more sounds", "fewer sounds"),
     "form.parts_per_minute": ("more sections", "fewer sections"),
     "songstat.tune_pitch": ("higher tune", "lower tune"),
+    "songstat.voice_share": ("more voice", "less voice"),
+    "songstat.drums_share": ("more drums", "fewer drums"),
+    "songstat.bass_share": ("bass more often", "bass less often"),
 }
 ORDINALS = ("1st", "2nd", "3rd")
 # Spectrum regions (upper edge in Hz, name), so neighbouring bands share one word.

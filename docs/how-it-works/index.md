@@ -149,7 +149,7 @@ A few conventions are shared by all the pages.
     - [Sections](song-statistics.md#sections)
     - [Recurrence](song-statistics.md#recurrence)
     - [Tempo](song-statistics.md#tempo)
-    - [Sound, harmony and tune](song-statistics.md#sound-harmony-and-tune)
+    - [Sound, harmony, tune and parts](song-statistics.md#sound-harmony-tune-and-parts)
   - [Which statistics say what](song-statistics.md#which-statistics-say-what)
   - [Sections pooled](song-statistics.md#sections-pooled)
   - [Distributions and groups](song-statistics.md#distributions-and-groups)

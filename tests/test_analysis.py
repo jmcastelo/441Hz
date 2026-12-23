@@ -70,8 +70,8 @@ def test_song_stats():
                     pitch_classes=pc.astype(np.float16))
     st = song_stats(emb, {"bass": {10: 0.4}, "loudness_smoothness": {10: 1.25, 20: 0.7}, "jitter": {10: 6.25},
                           "tune_pitch": {10: 69.0}})
-    assert len(STATS) == len(set(KEYS)) == 29 and all(s.tip for s in STATS)
-    assert st.values.shape == (4, 29) and st.row(30) == 2 and st.row(99) == -1
+    assert len(STATS) == len(set(KEYS)) == 32 and all(s.tip for s in STATS)
+    assert st.values.shape == (4, 32) and st.row(30) == 2 and st.row(99) == -1
 
     def v(tid, k):
         return st.values[st.row(tid), KEYS.index(k)]
@@ -236,6 +236,10 @@ def test_timeline_series(project):
     loud = song_series("measure:loudness", ctx)
     smoothed = smooth(loud, 4.0)
     assert np.diff(smoothed.values).std() < np.diff(loud.values).std()
+    rows = Series("image", np.arange(6.0), np.array([[60, 1], [60, 1], [np.nan] * 2, [72, 1], [72, 1], [72, 1]],
+                                                    np.float32), 6.0, "")
+    held = smooth(rows, 3.0).values                                  # an image's too
+    assert np.isnan(held[2]).all() and held[1].tolist() == [60, 1] and held[4].tolist() == [72, 1]
     gaps = Series("curve", np.arange(6.0), np.array([60, 60, np.nan, 72, 72, 72], np.float32), 6.0, "")
     held = smooth(gaps, 3.0).values                                  # gaps stay, and pull nothing towards 0
     assert np.isnan(held[2]) and held[[0, 1, 3, 4]].tolist() == [60, 60, 72, 72]

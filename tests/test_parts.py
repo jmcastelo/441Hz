@@ -424,6 +424,131 @@ def test_probe(tmp_path):
             run.probe(str(python))
 
 
+# --- who plays ----------------------------------------------------------------------
+
+
+def made_up_levels(seconds=20):
+    """Drums all along, a voice for the second half, no bass; the rest 20 dB under the drums, too quiet to matter."""
+    levels = np.zeros((5, seconds * 10), np.float32)
+    levels[0] = 0.01
+    levels[2] = 1e-4
+    levels[3, seconds * 5:] = 0.04
+    levels[4] = levels[:4].sum(axis=0)
+    return levels
+
+
+def test_levels_by_beat():
+    from hz441.analysis.parts import FLOOR, over_beats, song_power
+
+    levels = made_up_levels()
+    times, durations = np.array([0.0, 0.55, 9.75, 12.0, 25.0]), np.array([0.55, 0.5, 0.5, 0.333, 1.0])
+    db = over_beats(levels, times, durations)
+    song = 10 * np.log10(song_power(levels))
+    assert db.shape == (4, 5) and song_power(levels) == pytest.approx(0.0301, rel=1e-3)
+    assert np.allclose(db[0, :4], 10 * np.log10(0.01) - song, atol=1e-3)
+    assert (db[1] == FLOOR).all() and (db[3, :2] == FLOOR).all()
+    assert db[3, 3] == pytest.approx(10 * np.log10(0.04) - song, abs=1e-3)
+    assert db[3, 2] == pytest.approx(db[3, 3] - 10 * np.log10(2), abs=1e-3)     # half the beat: half the power
+    assert (db[:, 4] == FLOOR).all()                                            # past the end
+    assert (over_beats(np.zeros((5, 10), np.float32), times[:1], durations[:1]) == FLOOR).all()
+
+
+def test_shares(tmp_path):
+    from hz441.analysis.parts import library_shares, plays, shares
+
+    levels = made_up_levels()
+    assert plays(levels).shape == (4, 40)
+    assert shares(levels) == {"voice_share": 0.5, "drums_share": 1.0, "bass_share": 0.0}
+    assert plays(levels[:, :13]).shape == (4, 3)                    # a last window that is cut short
+    for empty in (np.zeros((5, 20), np.float32), np.zeros((5, 0), np.float32)):
+        assert all(np.isnan(v) for v in shares(empty).values())
+    store, x = PartsStore(tmp_path), noise(SAMPLE_RATE)
+    for t in (3, 4):
+        store.save(t, [np.array([1, 0, 0, 0], np.float32)[:, None, None] * x], x, {})
+    (store.path(4) / "levels.npy").write_bytes(b"damaged")
+    found = library_shares(store, [1, 3, 4])
+    assert found == {"voice_share": {3: 0.0}, "drums_share": {3: 1.0}, "bass_share": {3: 0.0}}
+
+
+def test_part_tracks(project, tmp_path):
+    from helpers import ids_by_label
+    from hz441.analysis.timeline import SongContext, needs_frames, smooth, song_series, track_label
+
+    emb = project.load_embedding("all")
+    tid = ids_by_label(project, emb)["mixed"]
+    store = PartsStore(tmp_path)
+    x = load_audio(project.tracks()[tid].path, SAMPLE_RATE, stereo=True)
+
+    def context():
+        return SongContext(tid, emb, lambda n: emb, lambda n: None, project.store, parts=store)
+
+    for key in ("parts", "part:voice"):                             # not separated: nothing, not silence
+        s = song_series(key, context())
+        assert np.isnan(s.values).all() and np.isnan(smooth(s, 4.0).values).all() and not needs_frames(key)
+    store.save(tid, separate_blocks(Shares(), x), x, {})
+    n = emb.rows(tid).stop - emb.rows(tid).start
+    who = song_series("parts", context())
+    assert who.kind == "image" and who.values.shape == (n, 4) and who.rows == ["Drums", "Bass", "The rest", "Voice"]
+    for part, share in zip(PARTS, SHARES.ravel()):
+        s = song_series(f"part:{part}", context())
+        assert s.kind == "curve" and np.array_equal(s.values, who.values[:, ["drums", "bass", "rest", "voice"].index(part)])
+        assert np.median(s.values) == pytest.approx(20 * np.log10(share), abs=3)    # beside the song's loudness
+    assert [track_label(k) for k in ("parts", "part:voice", "part:rest")] == ["Who plays", "Voice part", "The rest"]
+
+
+def test_parts_in_the_window(project, monkeypatch, tmp_path):
+    """The Parts preset and the statistics, before and after a song is separated."""
+    import shiboken6
+    from PySide6.QtCore import QSettings
+    from PySide6.QtWidgets import QApplication
+
+    from helpers import ids_by_label
+    from hz441.analysis.song_stats import KEYS
+    from hz441.gui.app import MainWindow
+
+    app = QApplication.instance() or QApplication([])
+    app.setOrganizationName("441hz-tests")
+    app.setApplicationName("441Hz")
+    QSettings().clear()
+    monkeypatch.setattr(project, "parts", PartsStore(tmp_path))
+    w = MainWindow(project)
+    try:
+        _wait(app, lambda: not w.jobs.busy)
+        emb = w.state.embedding
+        tid, other = (ids_by_label(project, emb)[name] for name in ("mixed", "high"))
+        w.state.set_focus(tid)
+        tl, stats = w.docking.docks["timelines"].widget(), w.stats_panel
+        tl.preset.setCurrentIndex(tl.preset.findData("Parts"))
+        tl._preset_chosen(0)
+        assert tl.keys() == ["parts", "part:voice", "part:rest", "part:bass", "part:drums", "form"]
+        voice = 3 + KEYS.index("voice_share")
+        stats._show(w.state.song_stats(emb))
+        assert stats.table.isColumnHidden(voice) and not stats.table.isColumnHidden(voice - 1)
+
+        def notes():
+            return [i.toPlainText() for p in tl.plots for i in p.items if hasattr(i, "toPlainText")]
+
+        assert sum("not separated" in t for t in notes()) == 5
+        x = load_audio(project.tracks()[tid].path, SAMPLE_RATE, stereo=True)
+        project.parts.save(tid, separate_blocks(Shares(), x), x, {})
+        w.state.partsChanged.emit()
+        assert not any("not separated" in t for t in notes()) and w.state.cached_song_stats(emb) is None
+        assert tl.images[0].rows[-1] == "Voice"
+        stats._show(w.state.song_stats(emb))
+        found = w.state.song_stats(emb)
+        assert found.values[found.row(tid), KEYS.index("voice_share")] == 1
+        assert np.isnan(found.values[found.row(other), KEYS.index("voice_share")])
+        assert not stats.table.isColumnHidden(voice)
+        w.state.set_shown([tid, other])                     # one with parts, one without, on one axis
+        tl.mode.setCurrentIndex(tl.mode.findData("songs"))
+        tl.source.setCurrentIndex(tl.source.findData("part:drums"))
+        assert len(tl.plots) == 1
+    finally:
+        w.close()
+        shiboken6.delete(w)
+        QSettings().clear()
+
+
 # --- the window ---------------------------------------------------------------------
 
 

@@ -358,6 +358,9 @@ class StatsPanel(QWidget):
         header = self.table.horizontalHeader()
         sort = (header.sortIndicatorSection(), header.sortIndicatorOrder())
         self.model.set_rows(stats, rows, meta)
+        for j, s in enumerate(STATS):           # nothing to show while no song has been separated
+            if s.group == "Parts":
+                self.table.setColumnHidden(len(FIXED) + j, not np.isfinite(stats.values[:, j]).any())
         if not self.table.property("sized"):
             self.table.resizeColumnsToContents()
             for c in (0, 1):
