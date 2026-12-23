@@ -108,7 +108,7 @@ cases make a space out of date: a standard space fitted as the standard whose de
 since (it follows the definition as it is now), and a [context space](sound-states.md#context-spaces)
 whose source's states have changed since (the description keeps a signature of the source's states).
 A space saved before song forms gets them at start-up, in the background, or from *Update library*
-(the description records the way its forms were made: `"forms": 1`), without being refitted.
+(the description records the way its forms were made: `"forms": 2`), without being refitted.
 Values added to spaces since (scalar measures, the Tonnetz, the percussive block, the pitch-class
 shares) are read from the analysis when a space without them is first opened, and saved with it.
 
@@ -209,9 +209,9 @@ another machine:
 - **Context spaces**: about 1 s of one core for a million beats, since the state shares over each
   window are computed from cumulative sums (see [Context spaces](sound-states.md#context-spaces)).
 - **Song forms**: every song's [labelled parts](inside-one-song.md#labelled-structure) and form
-  measures, when a space is fitted: about 0.06 s of one core a song a space (0.05 s for the parts,
-  with one BLAS thread, and 0.005 s for the measures), labelled one song after another: about 9 s
-  a space for 161 songs, and about 15 minutes for the eight standard spaces of 2 000 songs.
+  measures, when a space is fitted. The parts are the same in every space, so they are found once a session: about
+  0.05 s of one core a song, six songs at once (7 s for the 542 songs of the development PC's library; under half a minute
+  for 2 000). The measures take 0.005 s a song in each space.
 - **Drawing**: the 3D view renders a 1-million-point cloud in about 3 ms per frame (measured on the
   development machine; this is the graphics card's work, not the processor's).
 
@@ -251,7 +251,7 @@ pieces with ffmpeg (about half a second in all).
   0.9 s for the key track, 0.15 s for the holds; on the development PC).
 - **Stretching**: a 2-second piece takes about 6 ms of one core, well within what the live voice
   needs.
-- **Song walks**: a song's labelled structure takes about 0.04 s of one core; a whole song walk (2–3
+- **Song walks**: a song's form is read from the space; a whole song walk (2–3
   minutes) about 0.2 s, or up to about 4 s with the outro's journey when it ends at a song's end.
 
 ### Recurrence

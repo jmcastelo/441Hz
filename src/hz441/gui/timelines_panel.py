@@ -15,7 +15,7 @@ Two modes:
   change, palette, tempo, gain; `analysis/walk_timeline.py`). The playhead follows the walk; a click
   plays the walk from there. Per frame, each piece is analysed on its own (an excerpt of its song).
 
-The *Form* track shows the song's labelled parts in the current space (`analysis.structure`), in
+The *Form* track shows the song's labelled parts (`analysis.structure`), in
 fixed colours per letter (as a song walk's Parts track): hovering names the part (one song), and
 Shift+click on two parts puts them on the Audition decks.
 

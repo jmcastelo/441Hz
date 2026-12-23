@@ -236,7 +236,7 @@ Since M32 the default held-sound rule (*stays*) does find returns in a context s
 development PC's library (every fifth song, 107, in *all context ±8*) they cover 43 % of a song's
 beats at the median (26–64 %), and its longest is 24 beats (12–44). But they are other returns:
 14 % of the context space's (passage, return) pairs lie within 2 beats of one found in *all*. Scored
-against the form of *all*, 91 % of their pairs of beats share a part letter, against 47 % for
+against the form *all* had then, 91 % of their pairs of beats shared a part letter, against 47 % for
 random pairs, at lags of 130 beats (75 in *all*): they are **sections coming back**, which the rim
 already shows by letter. The portrait keeps the source's chords, the passages played again
 ([M33](../gui-plan/m33.md)); the Song panel's recurrence plot, which draws the context space's own
@@ -317,9 +317,10 @@ ear knows at once which beat is the first. No single sign gives it away: the kic
 hardest hit is as often the snare, on 2 or 4; chords change on beat 1 more often than elsewhere (Goto 2001), but not
 in a song on one chord. Together, over a whole song, they do (`analysis/bars.py`).
 
-Eleven **clues** are read at every beat, all from what a space stores: the hit, the off-beat, the percussive loudness
+Ten **clues** are read at every beat, all from what a space stores: the hit, the off-beat, the percussive loudness
 and the hit times that loudness; the steps in loudness and in brightness from the beat before; the change of harmony
-over 1, 2 and 4 beats and of the drums' timbre over 1; and whether a new part of the form begins. A change over $`k`$
+over 1, 2 and 4 beats and of the drums' timbre over 1. (Whether a new part of the form begins was an eleventh until M40, when the
+[parts](inside-one-song.md#labelled-structure) came to be found from the bars; leaving it out changed nothing.) A change over $`k`$
 beats is $`1 - \cos`$ of the angle between the sum of the $`k`$ beats from here on and that of the $`k`$ before. Each clue
 is standardised over the song, $`x_{c,b}`$, clipped at ±4, and weighed at the beat and at two neighbours on each side into the
 **evidence** that beat $`b`$ is a first one, in log-odds:
@@ -328,7 +329,7 @@ is standardised over the song, $`x_{c,b}`$, clipped at ±4, and weighed at the b
 z_b = w_0 + \sum_{c} \sum_{k=-2}^{2} w_{c,k}\, x_{c,\,b+k} .
 ```
 
-The 56 weights are a logistic regression fitted once to 20 Beatles songs whose bars are annotated (Mauch et al. 2009)
+The 51 weights are a logistic regression fitted once to 20 Beatles songs whose bars are annotated (Mauch et al. 2009)
 and written in the code. The largest say what one would expect: the harmony, the drums' timbre and the loudness change *on* beat 1 and
 not on the beat after.
 
@@ -347,8 +348,8 @@ the 20, F 0.86 on average (a little flattering, as the clues were chosen on the 
 before, was right in 2. Beats at least 95 % sure were right 94 % of the time. The three misses change metre (*Good
 Morning Good Morning*, *Lucy in the Sky with Diamonds*, *All You Need Is Love*). Of 12 excerpts by other artists, judged
 by ear with a click on every first beat, 11 were right, and the twelfth, Meshuggah's *Obsidian*, was the least sure. On the development PC's library
-(542 songs) the bars are found in 384, 341 of them in 4; the typical one has one odd bar. In those fours the
-hardest hits fall on beat 1 in 43 % and on 2 or 4 in 52 %. Read on their own, the two halves of a found song join
+(542 songs) the bars are found in 386, 343 of them in 4; the typical one has one odd bar. In those fours the
+hardest hits fall on beat 1 in 39 % and on 2 or 4 in 55 %. Read on their own, the two halves of a found song join
 without a break in 70 % (chance 25 %, and an odd bar between them breaks the join as well). Where nothing
 stands out, as in free playing and much of the classical music, the first beat is a guess, and the legend says so.
 
@@ -399,13 +400,11 @@ multiples (Tufte 1990), so that the eye can find what changes together. The code
 `analysis/tapestry.py` and `gui/tapestry_view.py`.
 
 **By parts.** The song is folded on the rhythm wheel's group of $`L`$ beats, from its bars' first beats (its
-**Group** and **Turn** apply), and a row holds $`W`$ groups. The parts of the form seldom last a
-whole number of groups: on the reference PC's library (161 songs by 15 artists, the *all* space) only
-27 % of them do, about the chance $`1/L`$, and the start of a part falls at the start of a row of one
-group in 27 % of cases against 25 % by chance (31 % from the bars' first beats, on the development PC's songs
-whose bars are found: the boundaries between parts are often a beat or more off). Rows that ran on through the song would start most
+**Group** and **Turn** apply), and a row holds $`W`$ groups. The parts of the form begin on a bar's first beat, but
+not always a whole number of rows after the one before: 65 % of them last a whole number of groups on the development PC's library
+(542 songs), and an odd bar shifts what follows. (With the forms before M40, 27 %, about the chance $`1/L`$.) Rows that ran on through the song would start many
 parts in the middle of a row. So each part starts a new row, and its first beat keeps its place in
-the group: beat $`b`$ of a part that starts at beat $`a`$ lies in column
+the group, the first unless **Turn** moves it: beat $`b`$ of a part that starts at beat $`a`$ lies in column
 
 ```math
 (c_a \bmod L) + (c_b - c_a)

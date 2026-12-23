@@ -22,8 +22,8 @@
      about 8 hours of one core: about 2½ hours on 4 cores, about an hour on 8. Only new or changed
      files are analysed afterwards;
    - **Fitting**: builds the eight standard sound spaces, and labels every song's parts in each:
-     about 5 s of one core a space, plus about 0.5 s a song for the parts in all eight, so about
-     two minutes for 160 songs, a quarter of an hour for 2 000.
+     about 5 s of one core a space, plus a few seconds for the parts, found once for all eight, so
+     about a minute for 160 songs, a few minutes for 2 000.
 3. When it finishes, the 3D view shows a cloud of points: every point is a moment of some song.
    Tick a song in the **Songs** panel to see its path, double-click its name to play it.
 

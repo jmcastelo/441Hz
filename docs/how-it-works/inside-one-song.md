@@ -5,7 +5,7 @@
 A space describes every beat of a song by a point, and a song by the path its beats trace through
 the space. That path holds the song's **form**: a verse that returns sounds like itself, a chorus
 like itself, and a change of section is a change of sound. This page describes how 441Hz reads that
-form from the coordinates alone, without any knowledge of the lyrics or the score: first by comparing
+form from the sound alone, without any knowledge of the lyrics or the score: first by comparing
 every moment of a song with every other (the *self-similarity matrix*), then by finding where the
 sound changes (*novelty* and *sections*), by deciding which parts are the same section coming back
 (*labelled structure*), and finally by measuring how much of the song comes back (*form measures*)
@@ -134,19 +134,39 @@ largest change. A song with $`b`$ boundaries is shown as $`b + 1`$ sections.
 Timelines' Form track; used by song walks ([Walks](walks.md)), the [form measures](#form-measures)
 and [sections as points](songs-as-points.md#sections-as-points).
 
-Sections are boundaries only: they say where the sound changes, not *what* comes after. A song's
+The sections above are boundaries only: they say where the sound changes, not *what* comes after. A song's
 form also says which parts are **the same section coming back**, as in A B A B C B (verse, chorus,
-verse, chorus, bridge, chorus). Finding it is a clustering problem with a twist: the beats of one
-section do not all sound alike (a chorus has its own internal variety), yet a section's second
-occurrence repeats its first beat by beat. The method followed is McFee & Ellis (2014), as in
-librosa's example: build a graph whose nodes are the song's beats and whose edges join beats that
-*recur* (sound alike elsewhere in the song) or *follow* each other, and cut the graph into a few
-groups by spectral clustering. It works on the beats' coordinates in a space.
+verse, chorus, bridge, chorus). So there are two questions: where does a section begin, and which sections
+are alike?
+
+Musicians answer the first with a strong rule: a section begins on the first beat of a bar. In 20 Beatles songs
+with published annotations, 90 % of the sections do, at the first beats 441Hz finds
+([Where the bar starts](portraits.md#rhythm-wheels)). So only those beats are asked, and the question becomes: *does a
+section begin at this bar?*
+
+### The clues
+
+No single sign answers it: a chorus may enter with louder drums, with new chords, or with neither. As for the bars,
+several **clues** are weighed together. They are read from what every space stores of a beat: its shares of
+the 12 pitch classes, its percussive measures (23) and its scalar measures (loudness, brightness, density of
+onsets…), each standardised over the song.
+
+- **How much the music changes there.** For the harmony, the drums and the scalar measures, with $`\mathbf{v}_b`$ the
+  values at beat $`b`$, the distance between the mean of the $`k`$ beats from $`b`$ on and that of the $`k`$ before,
+
+  $`\displaystyle c_k(b) = \Bigl\lVert \frac{1}{k} \sum_{i=0}^{k-1} \mathbf{v}_{b+i} - \frac{1}{k} \sum_{i=1}^{k} \mathbf{v}_{b-i} \Bigr\rVert, \qquad k = 4, 8, 16, 32,`$
+
+  and the same for the loudness alone, with $`k = 1, 4, 8, 16`$. A short span catches a sudden entry, a long one a
+  change of scene.
+- **Where the returns begin and end.** A verse that comes back 100 beats later does so from its first beat to its last.
+  Where the set of returns changes, a section has probably begun. The next two headings say how this is read.
+
+That makes 20 clues. Each is standardised over the song (less its median, over its spread, clipped at ±4).
 
 ### The recurrence matrix
 
-Each beat is linked to the beats elsewhere in the song that sound most like it. With
-$`d_{ij} = \lVert \mathbf{x}_i - \mathbf{x}_j \rVert`$, the **recurrence matrix** (as
+Each beat is linked to the beats elsewhere in the song that sound most like it. With $`d_{ij}`$ the distance between
+beats $`i`$ and $`j`$ in all the values above, side by side, the three kinds weighing the same, the **recurrence matrix** (as
 `librosa.segment.recurrence_matrix` makes it in affinity mode; built here as a dense matrix, with
 the same links and affinities) is
 
@@ -164,128 +184,106 @@ for a song of 250 beats). The bandwidth $`\varepsilon`$ is the median, over the 
 distance to their farthest remaining neighbour (at most the $`k`$-th), so that the affinities are
 on a scale set by the song itself.
 
-### Sharpening along diagonals
+### Where the returns change
 
-A single pair of similar beats may be chance; a *run* of pairs along a diagonal, beat $`i`$ like
-beat $`j`$, $`i + 1`$ like $`j + 1`$ and so on, is a repeated passage. Following Müller & Kurth
-(2006), the matrix is smoothed along its diagonals (`librosa.segment.path_enhance`) over **15**
-beats: in essence,
-
-```math
-\tilde R_{ij} = \sum_{l} w_l \, R_{i + l,\; j + l},
-```
-
-with Hann-window weights $`w_l`$ over 15 beats (a symmetric window, normalised to sum 1), the matrix
-reflected at its edges as `scipy.ndimage.convolve` does. Isolated links fade, and links that belong
-to a repeated passage reinforce each other.
-
-librosa's `path_enhance` applies the same filter along **seven** slopes, for tempo ratios from ½
-to 2, and keeps the largest response at each cell: in a matrix of *frames*, a repeat played a
-little faster than the original is a diagonal of another slope. Here the rows and columns are
-*beats*, so a tempo change is already absorbed by the beat tracking, and a repeat is a diagonal of
-slope 1 whatever its tempo. Only that filter is applied (it is librosa's filter of slope 1 exactly),
-as a sum of 15 shifted copies of the matrix rather than a two-dimensional convolution. On the
-user's library (161 songs, M23's spike) this takes about a twelfth of the time: a median
-**0.027 s** a song instead of **0.31 s** on the development machine (today about 0.05 s of one core
-of the reference processor, see [Cost](storage-and-cost.md#cost)), and the forms agree with the seven-slope ones: adjusted Rand
-index between the two labellings a median **0.96** (25th percentile 0.88), 73 % of songs at 0.9 or
-above. The time is spent in the eigen-decomposition and the clustering below, on matrices the size
-of one song; with several BLAS threads, their start-up costs more than the work (six times as long
-with 8 threads), so the library is labelled with one.
-
-### Joining with the sequence links
-
-The recurrence graph says which beats repeat each other, but nothing ties a beat to the next one: a
-section would only be found if every one of its beats had a repetition. The second ingredient is
-therefore a **sequence graph** linking consecutive beats, more strongly when the sound changes
-little between them:
+A passage that returns $`\ell`$ beats later links beat $`i`$ with $`i + \ell`$, $`i + 1`$ with $`i + 1 + \ell`$, and so on. Written
+by beat and **lag**, $`L_{i,\ell} = R_{i,\,(i + \ell) \bmod n}`$, it is a straight stripe at the height $`\ell`$, as long as the
+passage. Serrà et al. (2014) noticed that a section's edges are then the places where the whole column of stripes
+changes at once. The matrix is smoothed, over about $`k`$ beats in time and 1.5 in lag (a Gaussian), and each column compared with
+another across the beat:
 
 ```math
-\Delta_{i,i+1} = \Delta_{i+1,i} =
-\exp\!\Bigl( - \frac{\lVert \mathbf{x}_{i+1} - \mathbf{x}_i \rVert^2}{\mathrm{median}_j \lVert \mathbf{x}_{j+1} - \mathbf{x}_j \rVert^2} \Bigr),
+r_k(b) = \lVert \tilde L_{b + k,\,\cdot} - \tilde L_{b - k,\,\cdot} \rVert, \qquad k = 2, 4, 8 .
 ```
 
-and 0 for all other pairs. The two graphs are combined as $`A = \mu \tilde R + (1 - \mu) \Delta`$.
-The weight $`\mu`$ balances them so that neither dominates: with the **degrees**
-$`d^R_i = \sum_j \tilde R_{ij}`$ and $`d^\Delta_i = \sum_j \Delta_{ij}`$ (the total weight of each
-beat's links in either graph),
+A fourth clue is $`r_2`$ of the matrix **sharpened along its diagonals**: following Müller & Kurth
+(2006), $`R`$ is averaged along them over 15 beats with a Hann window, so that isolated links fade and those of a
+repeated passage reinforce each other. (It is `librosa.segment.path_enhance`'s filter of slope 1. Its other
+slopes allow for a repeat at another tempo, which the beats have already absorbed.)
+
+The returns are the most telling clues. Without them the boundaries found agree with the annotated
+ones at F 0.42 instead of 0.52, and the letters are no better than those of the method used before.
+
+### From clues to sections
+
+At the first beat of bar $`j`$, each clue $`x_{c,j}`$ counts twice: as it is, and less the mean of the two bars beside it,
+since a section begins where a bar **stands out**. Weighed together they give a probability,
 
 ```math
-\mu = \frac{\langle \mathbf{d}^\Delta,\; \mathbf{d}^\Delta + \mathbf{d}^R \rangle}{\lVert \mathbf{d}^\Delta + \mathbf{d}^R \rVert^2},
+p_j = \sigma\Bigl( w_0 + \sum_c w_c\, x_{c,j} + \sum_c w'_c \bigl( x_{c,j} - \tfrac12 (x_{c,j-1} + x_{c,j+1}) \bigr) \Bigr), \qquad \sigma(z) = \frac{1}{1 + e^{-z}} .
 ```
 
-which is the least-squares solution of $`\mu \, \mathbf{d}^R \approx (1 - \mu) \, \mathbf{d}^\Delta`$:
-on average, each beat then receives as much weight from its repetitions as from its neighbours in
-time (McFee & Ellis 2014).
+The 41 weights are a logistic regression fitted once to the 20 annotated Beatles songs (Mauch et al. 2009) and written in the code.
+Sections are then taken from the likeliest down, as long as $`p_j \ge 0.2`$, leaving at least **4 bars** between two of
+them (2 in groups of 10 or 14 beats, which are two bars or more) and 2 bars at either end of the song.
+Songs under **24** beats are one part. Expected lengths (8 bars, 16…) were tried as a further clue and did not help.
 
-### Spectral clustering
+### Which sections are alike
 
-The graph is cut into groups by **spectral clustering** (Shi & Malik 2000; Ng, Jordan & Weiss
-2002; von Luxburg 2007 gives the clearest introduction). With $`D`$ the diagonal matrix of the
-combined degrees, $`D_{ii} = \sum_j A_{ij}`$, the **normalised Laplacian** of the graph is
+Three distances are measured between every two sections:
+
+- of their **sound**: between the means of all their values;
+- of their **drums**: between the means of their percussive measures;
+- of their **harmony**: the two are laid side by side, beat against beat, for up to 64 beats, and the distance is 1 less the mean cosine
+  of their pitch classes (less the song's mean), at the best of the shifts by 4 beats. Two sections with the same chords in
+  another order are then different, as they should be.
+
+Each says something. For two annotated sections, one with the same letter is nearer than one with another in 91 %
+(sound), 87 % (drums) and 93 % (harmony) of cases. Each is divided by its typical value
+(0.148, 0.605, 0.934) and the three are averaged into $`D_{PQ}`$. For two neighbours, $`0.25\,p`$ is added, with $`p`$ the
+probability of the boundary between them: a clear boundary is itself a sign that its sides differ.
+
+Sections are then joined from the nearest up, by average linkage (Sokal & Michener 1958), as long as they are nearer than
 
 ```math
-\mathcal{L} = I - D^{-1/2} A \, D^{-1/2} .
+\theta = 0.9 \, \Bigl( \tfrac12 + \tfrac12 \, \mathrm{median}_{P \ne Q} \, D_{PQ} \Bigr).
 ```
 
-Its eigenvalues lie between 0 and 2. If the graph fell apart into $`c`$ groups with no edges
-between them, $`\mathcal{L}`$ would have the eigenvalue 0 exactly $`c`$ times, with eigenvectors
-that, once divided entrywise by $`\sqrt{D_{ii}}`$, are constant within each group; when the groups
-are only weakly connected, the eigenvectors of the $`c`$ smallest eigenvalues are close to that. The
-eigenvectors of the **three** smallest eigenvalues are computed, giving every beat three numbers
-$`\mathbf{y}_i \in \mathbb{R}^3`$, in which beats of the same section lie close together. These
-coordinates are **median-filtered** over **9** beats along time, so that a label holds for a while
-rather than flickering, each row is scaled to unit length ($`\mathbf{y}_i / \lVert \mathbf{y}_i \rVert`$, as in Ng, Jordan & Weiss 2002), and **k-means** (ten starts) groups the rows into
-**3 labels**.
+Half of the limit is the same for all songs and half follows the song's own median distance. With a fixed limit, a song that
+keeps one sound throughout had one letter; with one wholly its own, every song would be split whether it changes or not. The groups are
+lettered by first appearance, so the first part is always A, and neighbours with the same letter are one
+part. There may be as many letters as the song needs (26 at most; past the eighth, colours come round again, in 3 % of songs).
 
-### From labels to parts
+### One form for every space
 
-Every beat now has one of three labels; consecutive beats with the same label form a **run**. Runs
-shorter than **8** beats join the run before them (a short first run joins the one after it), and
-neighbouring runs that end up with the same label merge. The resulting **parts** are lettered by
-first appearance, so the first is always A. Songs under **24** beats are one part, and so is a song
-whose beats are too alike for the eigenvectors to be computed.
+Nothing here is a space's own: the pitch classes, drums and scalar measures are the same in *timbre* as in *harmony*. So
+**a song has one form, the same in every space**. (Before M40 each space cut the song by its own coordinates.)
+Clues from the coordinates of *all* were compared, and were no better: F 0.55 against 0.52 for the boundaries, and
+0.65 against 0.66 for the letters.
 
-### Stored with the space
+The parts are stored with each space as one number per beat, the letter of its part (`Embedding.parts`,
+A = 0), and read back as the runs of equal letters. The space's description records how its forms were
+made (`"forms": 2`): a space with older ones gets them again at start-up, in the background, or from Update library
+(`Project.add_forms`), without being refitted. A song takes about 0.05 s of one core; the
+542 songs of the development PC's library take 7 s on six threads, once for all the spaces done in the same session.
 
-Every song's parts are computed when a space is fitted (after its states), context spaces
-included, and stored with it as one number per beat, the letter of its part (`Embedding.parts`,
-A = 0); the parts are read back as the runs of equal letters. A space fitted before song forms
-gets them from Update library, or at start-up in the background (`Project.add_forms`); its
-description records how its forms were made (`"forms": 1`), so a change of method can redo them.
-A song takes about 0.06 s of one core a space (0.05 s for its parts, 0.005 s for its form
-measures, on the reference processor of [Cost](storage-and-cost.md#cost)), and the songs are
-labelled one after another on one core: about 9 s a space for 161 songs, 70 s for the eight
-standard spaces, and about 15 minutes for the eight spaces of 2 000 songs, once.
+### How good is it
 
-A form is a form **in a space**: each space has its own notion of sounding alike, so the same song
-is split differently in each. Against the forms in *all* (M23's spike, median over the songs;
-label agreement by the adjusted Rand index, boundaries within ±4 beats by the F-measure):
+Against the annotated Beatles songs, each judged by weights fitted to the other 19. A boundary is
+right within the time given, F is the harmonic mean of the share found and the share right, and *letters* is the F of the pairs
+of beats that share a letter:
 
-| Space | Label agreement | Boundaries agree | Parts a minute (median) | Songs over 4 parts a minute |
-|---|---|---|---|---|
-| all, another k-means seed | 1.00 | 1.00 | 2.3 | 14 % |
-| harmony | 0.31 | 0.36 | 3.9 | 47 % |
-| timbre | 0.37 | 0.40 | 1.9 | 14 % |
-| context ±8 | 0.37 | 0.29 | 1.9 | 2 % |
+| | Boundaries, F within 0.5 s | within 3 s | Letters, F |
+|---|---|---|---|
+| Spectral clustering of the coordinates (before M40) | 0.10 | 0.31 | 0.60 |
+| **Clues at the bars' first beats** | **0.37** | **0.46** | **0.69** |
+| …with every bar moved by 1 to 3 beats | 0.01–0.16 | 0.35–0.40 | 0.62–0.65 |
 
-The labelling is deterministic (another seed gives the same form for every song), harmony splits
-songs most finely, and a context space, whose beats already summarise their surroundings, least.
+The last line is what happens in a song whose bars are not found (3 in 10): the sections begin a beat or two off, but the
+form is still better than before. (The settings were chosen on these songs too, so expect a little less elsewhere.)
 
-### On the library
+*By ear*, on 12 songs by other artists, 60 clips each with a click where a section was thought to begin: at 21 a section
+did begin, at 29 a new phrase, at 4 it began close by, and at 6 nothing did. The method as built keeps a boundary at 14 of the 21
+and at 11 of the 29; the one before had one at 6 and at 2.
 
-In *all* (161 songs): **9** parts a song (median; 90th percentile 16), parts of a median **31**
-beats (10th percentile 11, 90th 115), **2.3** parts a minute. *Hell on Wheels* gives ABACBACACACA.
-The most fragmented songs are short ones (*Medac*: 7 parts in a minute) and a few that alternate
-sounds quickly (*Horse Tears*: 30 parts in 5 minutes). On the earlier, larger library: *Drowned*
-ABABCBABABC, *The Fool On The Hill* ABABCBCBC, *Wave of Mutilation* ABCBCBAB, and a song alternating
-two short sections (*The Ballad of Ira Hayes*) fragmenting into dozens of parts, since its sections
-are shorter than the smoothing can hold together. With 4–5 labels forms fragment more, which is why
-three are used.
+*On the library* (542 songs, *all*): **7** parts a song (10th to 90th percentile 3–13) and **4** letters (3–7), parts of a median **44**
+beats, about 20 s (16–169 beats), **1.7** parts a minute. A letter comes back in 83 % of the songs (71 % before), and 40 % of the parts between
+the first and the last take a multiple of 4 bars (8 % before). *Bohemian Rhapsody* reads A B C B C D E C F A: the choir (A),
+the ballad (C, with B its link), the opera from 3:06 (D, E), the rock, and the sound of the beginning back at the end.
 
-The labels mark **blocks of similar sound**, not literal repeats: the share of a song in parts
-whose letter comes back is a median 0.98 (0 for about 10 % of songs), and it hardly follows how
-much of the song actually recurs (Spearman ρ 0.14 with the repetition below).
+*Where it fails.* Sections that differ by the tune alone keep one letter: nothing here follows the voice. *Burning Down the House*
+has its verses and choruses in one long B, over one groove. Music that moves in
+phrases more than in sections (Kala Ramnath's *Lingashtakam*, 20 parts) is cut all the same.
 
 ## Form measures
 
@@ -294,8 +292,8 @@ much of the song actually recurs (Spearman ρ 0.14 with the repetition below).
 statistics ([Songs as points](songs-as-points.md#form)).
 
 New ideas proposed measuring how a song is *built* (§7). Most of the obvious candidates turned out
-to say nothing on the library (M23's spike, 161 songs): the number of labels used is always 3; the
-share of a song in parts that come back saturates at a median 0.98; and a share of 16-beat
+to say nothing on the library (M23's spike, 161 songs, with the parts of that time): the number of labels used was always 3; the
+share of a song in parts that come back saturated at a median 0.98; and a share of 16-beat
 stretches that have a near stretch elsewhere in the song, *near* meaning closer than the closest 5 %
 of distances between stretches of two different songs, is a median 1.00 (10th percentile 0.93),
 since nearly every stretch has a near one within its own song. Three measures remain.
@@ -344,14 +342,14 @@ evenly over four, 4). Median **12.4** (10th percentile 4.3, 90th 20.4), from 1�
 ([Walks](walks.md)).
 
 **Parts a minute.** The number of labelled parts over the song's length in minutes: how often it
-changes section. Median **2.3**.
+changes section. Median **1.7** (10th percentile 0.9, 90th 2.9; 542 songs).
 
-The three are nearly independent of one another (Spearman $`|\rho| \le 0.04`$ between every two),
+The three are nearly independent of one another (Spearman $`|\rho| \le 0.09`$ between every two, on 542 songs),
 and they are new information: a ridge regression (5-fold cross-validated) from 73 numbers describing
 the song's sound (the mean and spread of its beats on the 16 components, the median and 10–90 %
-range of each scalar measure, and its length) predicts them with $`R^2`$ of −0.20 (repetition),
-0.26 (sounds used) and −0.47 (parts a minute): they describe how a song is built, not how it
-sounds. They depend on the space, so they are stored with it, not with the song summaries.
+range of each scalar measure, and its length) predicts them with $`R^2`$ of 0.28 (repetition),
+0.59 (sounds used) and 0.08 (parts a minute): the first and the last describe how a song is built more than how it
+sounds. The first two depend on the space, so all are stored with it, not with the song summaries.
 
 ## Recurrence plots
 
@@ -401,8 +399,8 @@ ones at ρ 0.78–0.80 but depend on how varied a song's sound is, so the per-so
 Because it adapts to each space's scale, the same parameters serve every space.
 
 This plot is not the [recurrence matrix](#the-recurrence-matrix) of the labelled structure. That
-one links each beat to its mutual nearest neighbours, with affinities, as the graph that spectral
-clustering cuts into parts; this one is a plain threshold at a fixed rate, whose lines are counted.
+one links each beat to its mutual nearest neighbours, with affinities, to see where the returns
+change; this one is a plain threshold at a fixed rate, whose lines are counted.
 
 A song is measured when it has at least **64** audible beats (`MIN_BEATS`; fewer give too few lines
 to count) and at most **5 000** (`MAX_BEATS`). The whole matrix is kept, not a coarser one of pooled

@@ -27,7 +27,7 @@ there are many, and is kept for later.
 - **Form (current space)**: how each song is built: its **repetition**, **sounds used** and **parts
   a minute** (as in the [Song panel](components-and-song.md#song)), so repetitive songs gather apart
   from through-composed ones, and songs that change section often apart from those that hold one.
-  These follow the toolbar's space (each space has its own forms); while a space's forms are being
+  The first two follow the toolbar's space; the parts are the same in all. While a space's forms are being
   added (after an update, in the background) the item is unavailable.
 - **Song statistics (current space)**: the [Statistics](statistics.md) panel's 28 numbers per song
   (how clear its key is and how often it changes, its sections, how much it loops and stays, its
@@ -100,7 +100,7 @@ The menu beside the layout chooses **2D**, **3D** or **Matrix**:
 ## Sections as points
 
 **Points** chooses what the points are: **Songs** (the default), or **sections**: every part of the
-selection's songs in the current space (the lettered parts of the [Song panel's form](components-and-song.md#song))
+selection's songs (the lettered parts of the [Song panel's form](components-and-song.md#song))
 with at least 8 audible beats, named "Song [B2]" (B2: part B's second time). The perspective is not
 used: sections are placed by their sound in the current space, with the Map layout or a neighbour
 layout (2D, 3D or the matrix; axes and arrows are the space's components; not the Axes layout). The

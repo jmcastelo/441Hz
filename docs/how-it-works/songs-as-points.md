@@ -183,7 +183,7 @@ The **form** item brings three columns, the song's repetition, sounds used and p
 current space ([form measures](inside-one-song.md#form-measures)), standardised and capped as in
 step 2 and weighted as a block of their own. Since the three are nearly independent, a map of form
 alone spreads the songs in three directions of about equal weight: on the library its first two
-axes show 69 % of how the songs differ (100 % with three), the first *more repetitive, fewer sounds*
+axes show about 70 % of how the songs differ (100 % with three), the first *more repetitive, fewer sounds*
 ↔ *less repetitive, more sounds*, the second *more sections* ↔ *fewer sections*. The measures belong
 to the current space, so the item follows the space chosen in the toolbar (and is unavailable while
 a space's forms are being added); the same three are offered as statistics of the Axes layout and
@@ -499,8 +499,8 @@ million cells, and the ordering grows with the cube of the number of songs).
 A song's summary blurs its parts together: a song with a quiet verse and a loud chorus is, on
 average, moderately loud. New ideas proposed placing **sections** of songs instead (§2), so that a
 chorus can be found near another song's chorus even when the two songs differ as wholes. The
-sections are the song's [labelled parts](inside-one-song.md#labelled-structure) in the current
-space, each with at least **8** audible beats (1 622 sections of the 161 songs in *all*, about 10 a
+sections are the song's [labelled parts](inside-one-song.md#labelled-structure), the same in every
+space, each with at least **8** audible beats (4 129 sections of 542 songs, about 8 a
 song). A section is named "Song [B2]": its song, its letter, and, for a letter that comes back, the
 time it plays (B2 is part B's second time), as in song walks.
 
@@ -530,7 +530,7 @@ groupings are added: by song and by part letter.
 
 Other descriptions were compared in M23's spike: for each section, its 10 nearest sections, the
 share from the same song (by chance 0.8 %), the share of those with the same letter, and among the
-others the share from the same artist (by chance 7.1 %):
+others the share from the same artist (by chance 7.1 %). The parts were those of that time, with three letters:
 
 | Description of a section | Same song | …of which same letter | Same artist (other songs) | First section of another song (median rank) |
 |---|---|---|---|---|
@@ -548,6 +548,9 @@ anthems with each other and with *Carmina Burana 03*). By their role they gather
 (18 %, 2.5 times chance), since the song's own sound is taken out, while the same song's sections
 with the same letter still find each other (97 %): the role is a property of the section within its
 song, shared across songs and artists.
+
+With M40's forms, on 542 songs, the picture is the same: by sound 21 % of the nearest are from the same song (chance 0.2 %) and 31 %
+of the others from the same artist (chance 3.6 %); by role 6 % and 11 %.
 
 ---
 

@@ -214,9 +214,8 @@ class SongPanel(QWidget):
                "silence).\nDashed lines: section boundaries. Click to play from that moment.")
         self.form_plot = _plot(self.strips, 1, "form")
         _title(self.form_plot, "Form: parts that come back",
-               "The song's labelled parts in the current space: the same letter where it sounds alike "
-               "(A B A B C B).\nBlocks of similar sound, not literal repeats; each space has its own "
-               "forms.\nHover to name a part; click to play from that moment; Shift+click two parts to "
+               "The song's labelled parts: the same letter where it sounds alike (A B A B C B).\n"
+               "Each begins at the start of a bar; the form is the same in every space.\nHover to name a part; click to play from that moment; Shift+click two parts to "
                "put them on the Audition decks.")
         self.form_items: list = []
         self.structure = None

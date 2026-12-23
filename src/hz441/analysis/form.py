@@ -1,8 +1,6 @@
 """How a song is built, in a space: three measures of its form, and its sections as points.
 
-Three numbers per song (M23's spike on the user's library: nearly independent of one another,
-Spearman |ρ| ≤ 0.04, and not predictable from the song's sound, R² ≤ 0.26 from 73 numbers
-describing it):
+Three numbers per song, nearly independent of one another (Spearman |ρ| ≤ 0.09 on 542 songs):
 
 - **Repetition**: the share of the song's 16-beat stretches (one every 2 beats) whose closest
   stretch elsewhere in the song (at least 16 beats away) is nearer than half the song's typical
@@ -13,9 +11,9 @@ describing it):
   as coming back: a steady drift scores 1, random walks 0.4–0.9, Aindulmedir's ambient pieces 0.91–0.99.
 - **Sounds used**: 2 to the entropy (in bits) of the song's states over its audible beats, the
   number of equally used states that would be as varied. Median 12.4 (4.3–20.4).
-- **Parts a minute**: how many labelled parts (`structure`) a minute of the song holds. Median 2.3.
+- **Parts a minute**: how many labelled parts (`structure`) a minute of the song holds. Median 1.7.
 
-The measures depend on the space (its coordinates, states and labelled parts), so they are kept
+The first two depend on the space (its coordinates and states), so the measures are kept
 with the space (`Embedding.form`), not with the song summaries.
 
 **Sections as points**: each labelled part of at least `MIN_SECTION` audible beats, described by

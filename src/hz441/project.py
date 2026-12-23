@@ -47,7 +47,7 @@ from .progress import Progress, report
 from .versions import WATCHED, installed
 
 
-FORMS_VERSION = 1      # how song forms are made (`analysis.structure`, `analysis.form`); a space whose
+FORMS_VERSION = 2      # how song forms are made (`analysis.structure`, `analysis.form`); a space whose
                        # description records another (or none) gets them again (`add_forms`)
 
 

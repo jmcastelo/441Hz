@@ -38,14 +38,14 @@ seen from inside; during a walk with *Follow the walk* on, the song the walk pla
   space the plot shows that space's own returns (sections coming back), and the line says that the
   portrait's chords come from the space it was built from. A song needs 64 to 5 000 audible beats.
 - **State strip**: the sound state of every moment, in the state colours.
-- **Form**: the song's parts that come back, as lettered bands (A B A B C B), in the current space:
+- **Form**: the song's parts that come back, as lettered bands (A B A B C B):
   the same letter where the song sounds alike, each letter in its own colour (A blue, B orange, C
-  green, as everywhere). They mark blocks of similar sound, not literal repeats, and each space
-  splits a song its own way (harmony most finely). **Hover** a part to see its letter, which time
+  green, as everywhere). Every part begins at the start of a bar, and the form is the same in every space. It is read from the harmony, the drums and
+  the sound, so a verse and a chorus that differ only by the tune may share a letter. **Hover** a part to see its letter, which time
   it plays (*2nd of 3*), its times and length in the line above; **Shift+click** two parts to put
   them on the [Audition](audition.md#audition) decks, to hear a part beside its return or beside
   another part.
-- **The line above** gives the song's form (*form ABABCB*) and its **form measures** in the current
+- **The line above** gives the song's form (*form ABABCB*) and its **form measures**, the first two in the current
   space: **repetition** (the share of its 16-beat stretches that come back elsewhere in it, from 0
   to 1; a sound that stays counts too, so ambient pieces score high), **sounds used** (how many
   sound states it uses: 1 for a song in one state; most songs 4–20) and **parts a minute** (how

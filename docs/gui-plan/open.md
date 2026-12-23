@@ -64,7 +64,7 @@ analysis on disk until *Music → Remove old analyses…*.
 | 4 | [Voice and instruments](#4-voice-and-instruments) | Voice or instrumental; instrument names | Spike designed; a pretrained model |
 | 5 | [Bar starts](#5-bar-starts) | True bars in the rhythm wheels and tapestries | **Built** ([M39](m39.md)), without a new analysis |
 | 6 | [Loudness bursts and complexity](#6-loudness-bursts-and-complexity) | Two song statistics | Speculative |
-| 7 | [Sections that begin on a bar](#7-sections-that-begin-on-a-bar) | Forms whose parts start where the music's do | Spiked, promising; needs the spaces fitted again, no new analysis |
+| 7 | [Sections that begin on a bar](#7-sections-that-begin-on-a-bar) | Forms whose parts start where the music's do | **Built** ([M40](m40.md)), without a new analysis |
 
 ### 1. Long lead-ins and endings
 
@@ -108,8 +108,8 @@ version for the rest.
 
 **Built** as [M39](m39.md), in the rhythm wheels, the tapestries, the Groove meter and walks, and without the trained model
 expected here: eleven clues from the stored measures, weighed together, find the bars of 17 of 20 annotated songs
-([New ideas §12.5.5](../new-ideas/dynamical-systems.md#1255-where-the-bar-starts)). Still open: parts
-of the form that begin on a bar ([idea 7](#7-sections-that-begin-on-a-bar)); forms counted in bars; and the section a bar of
+([New ideas §12.5.5](../new-ideas/dynamical-systems.md#1255-where-the-bar-starts)). Parts
+of the form that begin on a bar followed ([idea 7](#7-sections-that-begin-on-a-bar)). Still open: forms counted in bars; and the section a bar of
 [New ideas §12.5.3](../new-ideas/dynamical-systems.md#1253-poincaré-sections).
 
 ### 6. Loudness bursts and complexity
@@ -124,25 +124,9 @@ halves agree and whether they say more than the ten exponents already stored.
 
 ### 7. Sections that begin on a bar
 
-The parts of a song's form ([Labelled structure](../how-it-works/inside-one-song.md#labelled-structure)) come from
-clustering smoothed beats, which says what comes back but blurs where it begins. Now that bars are known, this
-can be checked: only 31 % of parts start on a first beat. The *spike* compared them with the annotated sections of the 20
-Beatles songs of [§12.5.5](../new-ideas/dynamical-systems.md#1255-where-the-bar-starts), of which 90 % begin on one of
-our first beats:
-
-| Boundaries | F within 0.5 s | F within 3 s |
-|---|---|---|
-| As many beats at random | 0.08 | 0.28 |
-| Every 8 bars | 0.20 | 0.37 |
-| The parts as they are | 0.10 | 0.31 |
-| …moved to the nearest first beat | 0.15 | 0.32 |
-| …to the first beat with the clearest change within 8 beats | 0.25 | 0.35 |
-| **Clues weighed at every first beat** (each song by the 19 others) | **0.43** | **0.52** |
-
-So snapping is not enough: the places are wrong, not only untidy. What works is what worked for the bars, clues weighed
-together: how much the sound, harmony, drums and loudness change over 4 to 32 beats, and above all where repeats begin
-and end, against the bars on either side. Expected lengths of sections (8 bars, 16…) did not help. To do: letters for the sections found,
-by their likeness; a check by ear beyond the Beatles; then fitting the spaces again, as they store the parts.
+**Built** as [M40](m40.md): every part of a form begins on a bar's first beat, where clues weighed together say that a section
+does, and has as many letters as it needs. Still open: verses and choruses that differ only by the tune, which would need
+the [voice](#4-voice-and-instruments) or the [melody](#3-melody-pitch); and song walks whose parts are counted in bars.
 
 ### Set aside
 

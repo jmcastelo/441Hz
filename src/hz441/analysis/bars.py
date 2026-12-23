@@ -2,9 +2,9 @@
 
 `analysis.pattern` says how many beats a group has; this says which of them is the first. No single clue
 does: the kick marks beat 1 in many songs and not in others, and chords change there more often than not. So
-eleven **clues** (`CLUES`) are read at every beat from what a space stores: the drums (the hit, the off-beat, the
-percussive loudness), the steps in loudness and brightness, the changes of harmony and of the drums' timbre,
-and a new part of the form. Each is standardised over the song's counted beats, x = clip((v − median) / sd, ±4),
+ten **clues** (`CLUES`) are read at every beat from what a space stores: the drums (the hit, the off-beat, the
+percussive loudness), the steps in loudness and brightness, the changes of harmony and of the drums' timbre.
+(A new part of the form is not one: the parts are found from the bars, `analysis.structure`.) Each is standardised over the song's counted beats, x = clip((v − median) / sd, ±4),
 and weighed at the beat and its `CONTEXT` neighbours on each side into the **evidence** that the beat is a
 first one, in log-odds:
 
@@ -41,14 +41,14 @@ TIMBRE = slice(8, 20)   # the drums' timbre and their loudness
 LOUDNESS = 20
 
 CLUES = ("hit", "off-beat", "drum loudness", "hit × loudness", "loudness step", "brightness step",
-         "harmony, 1 beat", "harmony, 2 beats", "harmony, 4 beats", "drum timbre", "new part")
-BIAS = -0.634
+         "harmony, 1 beat", "harmony, 2 beats", "harmony, 4 beats", "drum timbre")
+BIAS = -0.631
 WEIGHTS = np.array([        # rows: the beat two before … two after; columns: `CLUES`
-    [-0.058, 0.003, 0.004, -0.062, -0.002, -0.102, -0.035, -0.082, -0.051, -0.017, 0.018],
-    [-0.026, -0.041, 0.021, 0.065, -0.035, 0.052, -0.028, -0.030, 0.005, -0.076, 0.015],
-    [0.045, -0.006, 0.030, -0.011, 0.122, -0.015, 0.187, 0.144, 0.115, 0.130, -0.002],
-    [0.083, 0.016, -0.056, 0.033, -0.085, 0.043, -0.119, -0.060, -0.176, -0.034, -0.041],
-    [-0.097, -0.006, 0.019, -0.059, 0.014, -0.093, -0.013, -0.090, 0.038, -0.024, 0.030],
+    [-0.057, 0.004, 0.004, -0.062, -0.001, -0.102, -0.035, -0.082, -0.050, -0.017],
+    [-0.027, -0.041, 0.021, 0.064, -0.034, 0.052, -0.029, -0.030, 0.005, -0.076],
+    [0.045, -0.006, 0.031, -0.011, 0.122, -0.014, 0.186, 0.144, 0.115, 0.131],
+    [0.083, 0.017, -0.055, 0.034, -0.086, 0.043, -0.119, -0.061, -0.176, -0.035],
+    [-0.097, -0.006, 0.018, -0.059, 0.014, -0.093, -0.012, -0.090, 0.038, -0.024],
 ])
 
 
@@ -95,10 +95,8 @@ def clues(emb, sl: slice, counted: np.ndarray) -> np.ndarray:
     classes = getattr(emb, "pitch_classes", None)
     harmony = [none] * 3 if classes is None else \
         [change(np.asarray(classes[sl], np.float64), k) for k in (1, 2, 4)]
-    parts = getattr(emb, "parts", None)
-    new = none if parts is None else (np.diff(parts[sl], prepend=parts[sl][:1]) != 0).astype(float)
     x = np.column_stack([perc[:, 0], perc[:, 4], drums, perc[:, 0] * 10 ** (drums / 20), step("loudness"),
-                         step("brightness"), *harmony, change(timbre, 1), new])
+                         step("brightness"), *harmony, change(timbre, 1)])
     if not counted.any():
         return np.zeros_like(x)
     x = (x - np.median(x[counted], axis=0)) / (x[counted].std(axis=0) + 1e-6)
@@ -176,6 +174,13 @@ def song_bars(emb, track_id: int, group: int) -> Bars:
     return Bars(group, as_count(place, group), sure, bool(np.median(sure[a:e]) >= SURE))
 
 
+def own_bars(emb, track_id: int) -> Bars:
+    """A song's bars, of the beats its rhythm takes to come round (`analysis.pattern`)."""
+    sl = emb.rows(track_id)
+    counted = ~np.asarray(emb.silent[sl], bool) & np.asarray(emb.on_pulse(sl), bool)
+    return song_bars(emb, track_id, beat_pattern(emb.percussive[sl][:, GROOVE], counted).group)
+
+
 def space_bars(emb) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Of every beat of a space: its place in its bar, the beats of that bar (the song's group,
     `analysis.pattern`) and how sure the place is."""
@@ -183,8 +188,7 @@ def space_bars(emb) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     place, group, sure = np.zeros(n, np.int64), np.ones(n, np.int64), np.zeros(n)
     for tid in emb.track_ids:
         sl = emb.rows(int(tid))
-        counted = ~np.asarray(emb.silent[sl], bool) & np.asarray(emb.on_pulse(sl), bool)
-        b = song_bars(emb, int(tid), beat_pattern(emb.percussive[sl][:, GROOVE], counted).group)
+        b = own_bars(emb, int(tid))
         place[sl], group[sl], sure[sl] = b.place, b.group, b.sure
     return place, group, sure
 

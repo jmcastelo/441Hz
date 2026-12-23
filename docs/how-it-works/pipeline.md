@@ -12,10 +12,10 @@ to be heard are marked as silence and left out of fitting and searching.
 
 The measures of every song in a selection feed a **space**, a weighted principal component
 analysis that gives every segment a few coordinates; it is the common ground of almost everything
-that follows: sound states, 3D layouts, similarity and alignment, the shadow voice, walks and the
-labelled structure of a song (which in turn gives song walks their form, the songs' form measures
-and sections of songs as points of their own), and the recurrence plot of a song's path, which says
-whether it comes back as loops or by staying in one sound. The measures also feed
+that follows: sound states, 3D layouts, similarity and alignment, the shadow voice, walks and the recurrence plot of a song's path, which says
+whether it comes back as loops or by staying in one sound. From the measures themselves, the bars of a song are found, and from the
+bars its labelled structure, the same in every space (which in turn gives song walks their form, the songs' form measures
+and sections of songs as points of their own). The measures also feed
 **song summaries**, one vector of statistics per song, from which the Map places whole songs; the
 summaries also carry each song's scaling exponents, how its loudness, brightness and eight other
 frame series fluctuate within a bar or two, computed from the frames at analysis time.
@@ -48,7 +48,10 @@ flowchart TB
     coords --> compare["Similarity, novelty,<br/>passages, alignment"]
     coords --> shadow["Shadow voice"]
     coords --> walks["Walks and song walks"]
-    coords --> structure["Labelled structure<br/>(A B A B C B)"]
+    measures --> bars["Bars<br/>which beat is the first"]
+    bars --> walks
+    bars --> structure["Labelled structure<br/>(A B A B C B)"]
+    measures --> structure
     structure --> walks
     structure --> form["Form measures,<br/>sections as points"]
     form --> map

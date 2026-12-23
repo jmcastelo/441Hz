@@ -269,8 +269,8 @@ class MapPanel(QWidget):
         self.points_box = QComboBox()
         for k, label in POINTS.items():
             self.points_box.addItem(label, k)
-        self.points_box.setToolTip("What the points are: songs, or sections of songs (their labelled parts in the "
-                                   "current space, A B A B C B).\nSections (sound): placed by how they sound.\n"
+        self.points_box.setToolTip("What the points are: songs, or sections of songs (their labelled parts, "
+                                   "A B A B C B).\nSections (sound): placed by how they sound.\n"
                                    "Sections (role): by how they sound beside the rest of their song (louder, "
                                    "brighter…), so the same role in different songs lies together.")
         self.points_box.setCurrentIndex(max(0, self.points_box.findData(s.value(f"{self.key}/points", "songs"))))

@@ -555,32 +555,76 @@ def test_state_names_from_the_space_measures(project):
         project.delete_space("pitch_test")
 
 
+def made_up_song(form: str, bars: int = 8, seed: int = 3, lead: int = 0):
+    """One song's beats as a space stores them: bars of 4 with the kick and a chord on the first beat, each
+    letter of `form` a section of `bars` bars with its own chords, drums and sound, after `lead` beats."""
+    from types import SimpleNamespace
+
+    from hz441.embedding.measures import SCALARS
+
+    rng = np.random.default_rng(seed)
+    kinds = {c: k for k, c in enumerate(sorted(set(form)))}
+    chords = rng.random((len(kinds), 4, 12)) ** 4
+    drums, sound = rng.normal(size=(len(kinds), 23)), rng.normal(size=(len(kinds), len(SCALARS)))
+    beats = [(kinds[c], b) for c in form for b in range(4 * bars)]
+    if lead:
+        beats = [(kinds[form[0]], (-lead + i) % 4) for i in range(lead)] + beats
+    n = len(beats)
+    kind, at = np.array(beats).T
+    classes = chords[kind, (at // 4) % 4] + 0.02 * rng.random((n, 12))
+    perc = 0.4 * drums[kind] + 0.05 * rng.normal(size=(n, 23))
+    perc[:, :8] = 0.1 + 0.02 * rng.random((n, 8))
+    perc[:, 0] += np.array([0.8, 0.2, 0.4, 0.2])[at % 4]
+    scal = sound[kind] + 0.1 * rng.normal(size=(n, len(SCALARS)))
+    pulse = np.ones(n, bool)
+    return SimpleNamespace(track_ids=np.array([1]), offsets=np.array([0, n]), n_segments=n, parts=None,
+                           times=np.arange(n) * 0.5, silent=np.zeros(n, bool), pitch_classes=classes,
+                           percussive=perc, scalars=scal, rows=lambda t: slice(0, n), on_pulse=lambda sl: pulse[sl])
+
+
 def test_song_structure(project):
     """Labelled sections: a song made of three distinct sections in the order A B A B C B is read as
-    that form, its parts covering every beat in order; short songs are one part."""
-    from hz441.analysis.structure import MIN_BEATS, song_structure, track_structure
+    that form, each part from the first beat of a bar, also after a lead-in; short songs are one part."""
+    from hz441.analysis.bars import own_bars
+    from hz441.analysis.structure import (LETTERS, MIN_BEATS, beat_labels, label_songs, letters, song_structure,
+                                          spaced, track_structure)
 
-    rng = np.random.default_rng(3)
-    centres = rng.normal(size=(3, 8)) * 4
-    order, length = [0, 1, 0, 1, 2, 1], 32
-    x = np.vstack([centres[s] + 0.3 * rng.normal(size=(length, 8)) for s in order])
-    s = song_structure(x)
+    emb = made_up_song("ABABCB")
+    s = song_structure(emb, 1)
     assert s.form == "ABABCB" and s.labels == ("A", "B", "C")
-    starts = np.array([p.start for p in s.parts])
-    assert np.abs(starts - np.arange(0, len(x), length)).max() <= 2 and sum(p.beats for p in s.parts) == len(x)
-    assert [p.start for p in s.of("A")][0] == 0 and abs(s.of("A")[1].start - 64) <= 2   # within the smoothing
-    assert song_structure(x).form == s.form                        # deterministic
-    # Parts follow one another and cover the song; a short song (or one label) is one part.
-    assert song_structure(x[:MIN_BEATS - 1]).form == "A" and song_structure(x, labels=1).form == "A"
-    assert song_structure(np.zeros((0, 8))).parts == ()
+    assert [p.start for p in s.parts] == [0, 32, 64, 96, 128, 160] and s.parts[-1].end == emb.n_segments
+    assert [p.start for p in s.of("A")] == [0, 64]
+    assert song_structure(emb, 1) == s == track_structure(emb, 1)                        # deterministic
+    assert np.array_equal(label_songs(emb), beat_labels(s, emb.n_segments))
+    late = song_structure(made_up_song("ABABCB", lead=3), 1)
+    assert late.form == "ABABCB" and [p.start for p in late.parts[1:]] == [35, 67, 99, 131, 163]
+    assert len(song_structure(made_up_song("A" * 6), 1).labels) <= 2                     # nothing changes
+    short = made_up_song("A", bars=MIN_BEATS // 4 - 1)
+    assert song_structure(short, 1).form == "A"
+    empty = made_up_song("A")
+    empty.rows = lambda t: slice(0, 0)
+    assert song_structure(empty, 1).parts == ()
+
+    # The likeliest starts first, some bars apart and away from the ends; no more letters than there are.
+    p = np.zeros(40)
+    p[[1, 10, 12, 20, 39]] = [0.9, 0.5, 0.8, 0.3, 0.9]
+    assert spaced(p, 4).tolist() == [12, 20]
+    many = np.abs(np.arange(40.0)[:, None] - np.arange(40.0)[None])
+    assert len(set(letters(np.stack([many] * 3) * 100, np.zeros(39)))) <= len(LETTERS)
+
+    # Every space has the same form for a song, stored as found; parts follow one another and cover it.
     emb = project.load_embedding("all")
+    others = [project.load_embedding(n) for n in project.embeddings() if n != "all"]
     for tid in emb.track_ids:
-        st = track_structure(emb, int(tid))
-        rows = emb.rows(int(tid))
-        assert st.parts[0].start == 0 and st.parts[-1].end == rows.stop - rows.start
+        st, rows = track_structure(emb, int(tid)), emb.rows(int(tid))
+        assert st.parts[0].start == 0 and st.parts[-1].end == rows.stop - rows.start and st.form[0] == "A"
         assert all(a.end == b.start for a, b in zip(st.parts, st.parts[1:]))
-        assert st.form[0] == "A" and all(p.beats >= 8 for p in st.parts[1:-1])
-        assert st == song_structure(emb.coords[rows])                # stored with the space as computed
+        place = own_bars(emb, int(tid)).place
+        assert all(place[p.start] == 0 for p in st.parts[1:])
+        assert st == song_structure(emb, int(tid))
+        for other in others:
+            if int(tid) in other.track_ids and np.array_equal(other.silent, emb.silent):
+                assert track_structure(other, int(tid)) == st
 
 
 def test_fast_structure_matches_librosa():

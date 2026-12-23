@@ -67,7 +67,7 @@ A song with fewer than **16** clear beats, or a space without pitch classes, has
 
 ### Sections
 
-From the parts the current space labels in each song (`Embedding.parts`, A B A C…;
+From the parts of each song's form (`Embedding.parts`, A B A C…, the same in every space;
 [Labelled structure](inside-one-song.md#labelled-structure)). A **section** is a run of beats with
 one label.
 
@@ -100,7 +100,7 @@ development PC's), which tell them apart. On the reference library (*all*) *Repe
 5.4 / 6.9 beats; *Repeats* and *Stays* correlate at ρ −0.19, *Repeats* is most like *repetition*
 (0.62) and *Stays* like *harmonic change* (0.56). Like the sections, they follow the panel's
 **Space**: in *harmony*, *Repeats* finds chord loops and *Stays* held harmony; in *percussion*, groove
-loops ([On the library](inside-one-song.md#on-the-library-1)).
+loops ([On the library](inside-one-song.md#on-the-library)).
 
 ### Tempo
 
@@ -243,25 +243,25 @@ songs).
 |---|---|---|
 | loudness, brightness, bass amount, jitter, sounds used, harmonic change | 0.51–0.75 | characterise artists |
 | repeats, repetition, onsets, duration, loudness and brightness smoothness, dynamic range, clear beats, stays, repeat length | 0.31–0.47 | both |
-| state changes, unsteadiness, hold, sections, section length, parts a minute, drift | 0.18–0.26 | vary from song to song |
-| home share, places used, key changes, major lean, tempo | 0.12–0.17 | vary from song to song |
+| state changes, unsteadiness, hold, sections, parts a minute, drift | 0.18–0.26 | vary from song to song |
+| home share, places used, key changes, major lean, tempo, section length | 0.09–0.17 | vary from song to song |
 
 (*Repeats* 0.47, the two smoothnesses 0.40 and 0.38, *Stays* and *Repeat length* 0.31: these five
 from M28's second spike on the same songs, at feature version 7, the exponents from the audio.
 *Drift* was measured with the first and last segments still in its line, and all three tempo statistics
 with one tempo a song. *Jitter* came with M37: 0.55 over its 463 songs, on which *Unsteadiness*, measured
-again, has 0.45.)
+again, has 0.45. The three statistics of sections were measured again with M40's forms, on 542 songs: 0.21, 0.23 and, the length, 0.09.)
 
 Sound tells artists apart; key and form vary within an artist's songs, so they are better for
 sorting and finding. Artists' medians show the range: Art Tatum uses 4.4 sound states and Queen
-20.5; Art Tatum's sections last 21 beats and those of Meshuggah and Summoning 68–70; the dynamic
+20.5; the Pixies' sections last 38 beats and those of Meshuggah and Summoning 64; the dynamic
 range of Simone Kermes's Vivaldi is 14.3 dB, that of Summoning 4.1 dB.
 
 Six candidates were dropped. Three were redundant (Spearman $`|\rho| \ge 0.8`$; Spearman 1904):
 sound states used against the form measure *sounds used* (ρ 1.00), section length in seconds
 against beats (0.95), and the share of clear beats away from home against the home share
 (−0.85). Key changes on the beat-level track were dropped for the section-scale ones. Two said
-too little: the number of distinct parts (3 for 80 % of songs) and the share of sections whose
+too little with the parts of that time: the number of distinct parts (3 for 80 % of songs; with M40's forms it varies, $`\eta^2`$ 0.19) and the share of sections whose
 length is a multiple of 4 beats ($`\eta^2`$ 0.07), which the pooled view below shows instead. M28
 judged the recurrence and scaling candidates the same way, and dropped more: DET (it counts held
 sounds, and REP does not), the longest diagonal and the entropy of the diagonals ($`L`$ says the
@@ -282,9 +282,8 @@ o = \bigl((k - h_s + 6) \bmod 12\bigr) - 6 \in \{-6, \dots, 5\},
 
 positive towards the dominant (one step up the circle: from C to G), negative towards the
 subdominant. `pooled_sections` gathers the offsets and lengths of every section of the selection's
-songs. On the library's 5 359 sections, 65 % lie at their song's home, 11 % a fifth up and 9 % a
-fifth down, and only 27 % last a multiple of 4 beats: the labelled parts seldom fall on the
-4-, 8- and 16-bar phrases a score would show. Pooling all of them takes
+songs. Of the library's 4 232 sections (542 songs), 65 % of those with a clear key lie at their song's home, 10 % a fifth up and 9 % a
+fifth down; 61 % last a multiple of 4 beats and 26 % one of 16, the phrases a score would show (27 % a multiple of 4 before M40, no more than chance). Pooling all of them takes
 0.01 s, so the panel does it whenever it draws.
 
 ## Distributions and groups

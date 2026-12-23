@@ -62,7 +62,9 @@
 - Set the Map's **Points** to **Sections (role)** and group by **Part letter**: find a loud chorus,
   then play its nearest sections, the parts that stand out the same way in other songs.
 - In the Song panel, **Shift+click** a part of the form and then its return: compare them on the
-  Audition decks. Change the toolbar's space to *harmony*, then *timbre*: the form changes.
+  Audition decks.
+- Play a song you know well with the **Form** strip in view, *Bohemian Rhapsody* if you have it, and listen at each new
+  letter: does something begin there? Then fold it as a **tapestry**: every part starts at a row's first beat.
 - Open the **Statistics** panel, choose one artist in **Songs** and look at the **Profile**: what
   sets that artist apart from all music? Then switch to **Keys**: which keys do they write in, and
   do they lean major or minor?

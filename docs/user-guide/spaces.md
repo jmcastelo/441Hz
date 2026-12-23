@@ -73,10 +73,9 @@ not in the list, and your music files are never touched. "Not in the catalog" ma
 song of the present catalog is recorded with. Deleting cannot be undone; only an older version of
 441Hz could have used them, and it would analyse the songs again.
 
-Fitting a space also labels every song's parts in it and measures its form (about 0.06 s of one
-processor core a song, so about 9 s a space for 160 songs). Spaces fitted before this get their song forms once, in the background, when the
-program starts (a *Song forms* job; Update library does it too); until then the Song panel and
-Timelines label the song they show as they show it, and the Map's form item and sections wait.
+Fitting a space also labels every song's parts and measures its form (a few seconds for the first space, less for the others, which
+share its parts). Spaces fitted before this, or with forms made in an older way, get new ones once, in the background, when the
+program starts (a *Song forms* job; Update library does it too).
 
 ---
 

@@ -58,6 +58,7 @@ view of whole songs.
   - [M37 – Jitter: how tightly a song is played (done)](m37.md)
   - [M38 – The beats a rhythm takes to come round (done)](m38.md)
   - [M39 – Where the bar starts (done)](m39.md)
+  - [M40 – Sections that begin on a bar (done)](m40.md)
 - [Remembered controls (done)](remembered-controls.md)
 - [Open, decided and scale notes](open.md)
   - [Open](open.md#open)

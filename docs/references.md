@@ -229,13 +229,18 @@ How it works: [Segments](how-it-works/analysis.md#segments), [Inside one song](h
 **Labelled structure** (How it works: [Inside one song](how-it-works/inside-one-song.md),
 `analysis/structure.py`): sections named by what comes back, as in A B A B C B, for song walks.
 
-- **McFee, B., & Ellis, D. P. W. (2014).** Analyzing song structure with spectral clustering.
-  *Proc. ISMIR*. The method followed (as in librosa's example): a recurrence matrix joined with
-  links between consecutive beats, the first eigenvectors of its normalised Laplacian, clustered
-  into labels.
+- **Serrà, J., Müller, M., Grosche, P., & Arcos, J. L. (2014).** Unsupervised music structure annotation by time
+  series structure features and segment similarity. *IEEE Transactions on Multimedia*, 16(5). Sections begin and end where
+  the set of returns, written by beat and lag, changes; and sections are named by their likeness. Both ideas are used.
+- **Mauch et al. (2009)**, above: the annotated sections the weights were fitted to.
+- **Sokal & Michener (1958)**, below: average linkage, which groups the sections alike.
 - **Müller, M., & Kurth, F. (2006).** Enhancing similarity matrices for music audio analysis.
   *Proc. IEEE ICASSP*. Smoothing a similarity matrix along its diagonals so repeated passages stand
   out: `librosa.segment.path_enhance`.
+- **McFee, B., & Ellis, D. P. W. (2014).** Analyzing song structure with spectral clustering.
+  *Proc. ISMIR*. The method used until M40 (as in librosa's example): a recurrence matrix joined with
+  links between consecutive beats, the first eigenvectors of its normalised Laplacian, clustered
+  into labels. The three below belong to it.
 - **Shi, J., & Malik, J. (2000).** Normalized cuts and image segmentation. *IEEE Transactions on
   Pattern Analysis and Machine Intelligence*, 22(8).
 - **Ng, A. Y., Jordan, M. I., & Weiss, Y. (2002).** On spectral clustering: analysis and an
@@ -511,7 +516,7 @@ come back, a palette of a song's few sounds, and the percussion kept across jump
 weight on the percussion block).
 
 - **McFee & Ellis (2014)**, *Analyzing song structure with spectral clustering*, above in
-  [§6](#6-beats-self-similarity-sections): the starting song's own form (*From the start's song*).
+  [§6](#6-beats-self-similarity-sections): the starting song's own form (*From the start's song*), until M40.
 - **Shannon, C. E. (1948).** A mathematical theory of communication. *Bell System Technical
   Journal*, 27. Entropy: the "sounds used" of a song or a part is 2 to the entropy of its states,
   the number of equally used states that would be as varied.
