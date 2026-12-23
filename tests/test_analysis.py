@@ -1356,3 +1356,90 @@ def test_key_paths(project):
     none = P.key_path(SimpleNamespace(pitch_classes=None, times=np.zeros(3), durations=np.ones(3),
                                       parts=None, silent=np.zeros(3, bool), rows=lambda _t: slice(0, 3)), 1)
     assert not none.valid.any() and np.isnan(none.focus)
+
+
+# ---- the chords of a separated song (harmony) ------------------------------------------------------------------------
+
+BEAT = 0.5
+PROGRESSION = [0, 9 + 12, 5, 7, 4 + 12, 2 + 12, 10, 0]      # C Am F G Em Dm B♭ C, four beats each
+
+
+def played(chords, up=0, hits=0.0):
+    """{part: (n, 84) notes} of made-up music, read from its sound: struck triads, their roots in the bass, and a voice
+    that sings a third and a fifth; None is a rest. `hits`: noise at every beat, as drums that leak into the parts."""
+    from hz441 import FeatureConfig
+    from hz441.features.part_notes import beat_notes
+
+    cfg = FeatureConfig()
+    sr, beats = cfg.sample_rate, [c for c in chords for _ in range(4)]
+    t = np.arange(int(BEAT * sr)) / sr
+    rng = np.random.default_rng(0)
+
+    def tone(midi, fall):
+        f = 440 * 2 ** ((midi + up - 69) / 12)
+        return sum(np.sin(2 * np.pi * h * f * t) / h ** 1.5 for h in range(1, 7)) * np.exp(-fall * t) * np.minimum(1, t / 0.01)
+
+    sound = {"rest": [], "voice": [], "bass": []}
+    for i, c in enumerate(beats):
+        silent = np.zeros(len(t))
+        root, third = (c % 12, 3 if c >= 12 else 4) if c is not None else (0, 0)
+        none = c is None
+        sound["rest"].append(silent if none else sum(tone(60 + (root + k) % 12, 3) for k in (0, third, 7)))
+        sound["voice"].append(silent if none or i % 4 == 3 else tone(60 + root + (third, 7, third)[i % 4], 0.5))
+        sound["bass"].append(silent if none else tone(36 + root, 2))
+    burst = np.concatenate([rng.normal(size=len(t)) * np.exp(-40 * t) for _ in beats])
+    n = len(beats)
+    return {part: beat_notes(np.concatenate(x).astype(np.float32) * 0.2 + (hits * burst).astype(np.float32), cfg,
+                             np.arange(n) * BEAT, np.full(n, BEAT), 0.0)["notes"] for part, x in sound.items()}
+
+
+@pytest.mark.parametrize("hits", [0.0, 0.1])
+def test_chords_of_made_up_music(hits):
+    from hz441.analysis.harmony import chords
+
+    found = chords(played(PROGRESSION, hits=hits))
+    assert found.chord.tolist() == np.repeat(PROGRESSION, 4).tolist()
+    assert np.allclose(found.chances.sum(axis=1), 1)
+    assert np.median(found.sure) > 0.9
+
+
+def test_chords_move_with_the_song():
+    """Known in one key, known in all: a song five semitones higher has the same chords, five semitones higher."""
+    from hz441.analysis.harmony import chords
+
+    up = [(c + 5) % 12 + (12 if c >= 12 else 0) for c in PROGRESSION]
+    assert chords(played(PROGRESSION, up=5)).chord.tolist() == np.repeat(up, 4).tolist()
+
+    rng, notes, higher = np.random.default_rng(1), {}, {}                           # so do the chances, of any notes
+    for part in ("rest", "voice", "bass"):
+        v = np.zeros((40, 84))
+        v[:, 12:24] = rng.gamma(0.3, size=(40, 12))
+        notes[part], higher[part] = v, np.roll(v, 5, axis=1)
+    a, b = chords(notes).chances, chords(higher).chances
+    assert np.allclose(np.roll(a[:, :12], 5, axis=1), b[:, :12]) and np.allclose(np.roll(a[:, 12:24], 5, axis=1), b[:, 12:24])
+    assert np.allclose(a[:, 24], b[:, 24])
+
+
+def test_no_chord_where_nothing_sounds():
+    from hz441.analysis.harmony import NONE, chord_name, chords
+
+    found = chords(played([0, None, None, 7]))
+    assert found.chord.tolist() == [0] * 4 + [NONE] * 8 + [7] * 4
+    silent = {part: np.zeros((6, 84), np.float32) for part in ("rest", "voice", "bass")}
+    assert (chords(silent).chord == NONE).all()
+    assert len(chords({part: v[:0] for part, v in silent.items()}).chord) == 0
+    assert [chord_name(c) for c in (0, 21, NONE)] == ["C major", "A minor", "no chord"]
+    assert [chord_name(c, short=True) for c in (3, 18, NONE)] == ["E♭", "F♯m", "–"]
+
+
+def test_a_chord_outlasts_an_odd_beat():
+    """One beat that says little keeps its neighbours' chord, and the reader is less sure of it."""
+    from hz441.analysis.harmony import chords
+
+    notes = played([0, 0])
+    odd = {part: v.copy() for part, v in notes.items()}
+    for part in odd:
+        odd[part][4] = notes[part][0].mean()                                        # every note the same
+    found = chords(odd)
+    assert (found.chord == 0).all()
+    assert found.sure[4] < found.sure[2]
