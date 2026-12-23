@@ -4,6 +4,7 @@ toolbar picks the selection of songs and its space; menus drive the analysis pip
 from __future__ import annotations
 
 import sys
+import time
 
 import shiboken6
 from PySide6.QtCore import QSettings, Qt, QTimer
@@ -49,6 +50,7 @@ from .layout import Docking
 from .library_panel import LibraryPanel
 from .map_panel import MapPanel
 from .meters_panel import METER_KEYS, METER_TITLES, Meters
+from .parts_dialog import PartsDialog, remember_speed
 from .player import Player
 from .portraits_panel import PortraitsPanel
 from .scene3d import ROTATIONS, rotation, set_rotation
@@ -63,6 +65,9 @@ from .style import install as install_style
 from .timelines_panel import TimelinesPanel
 from .transport import Transport
 from .walks_panel import WalksPanel
+
+
+SEPARATING = "Separating into parts"      # the job's title
 
 
 def _ask(dialog) -> int:
@@ -189,6 +194,10 @@ class MainWindow(QMainWindow):
         self.old_action = music_menu.addAction("Remove &old analyses…", self._remove_old_analyses)
         self.old_action.setToolTip("See what other versions of the analysis left in the data folder, and delete it")
         music_menu.addSeparator()
+        self.parts_action = music_menu.addAction("&Separate into parts…", self._separate)
+        self.parts_action.setToolTip("Drums, bass, voice and the rest of each song apart (optional)")
+        self.remove_parts_action = music_menu.addAction("Remove separated &parts…", self._remove_parts)
+        music_menu.addSeparator()
         music_menu.addAction("&Quit", self.close, QKeySequence.StandardKey.Quit)
 
         sel_menu = self.menuBar().addMenu("S&elections")
@@ -269,7 +278,8 @@ class MainWindow(QMainWindow):
         self.jobs.busyChanged.connect(self._on_busy)
         self.jobs.failed.connect(lambda title, err: QMessageBox.warning(self, title, err))
         self.jobs.cancelled.connect(lambda title: self.statusBar().showMessage(
-            f"{title}: cancelled. Finished work is kept; Update library continues from there.", 8000))
+            f"{title}: cancelled. Finished work is kept; "
+            + ("separating again" if title == SEPARATING else "Update library") + " continues from there.", 8000))
         self._restore()
         saved = int(QSettings().value("selection", ALL_MUSIC))
         self.state.set_selection(saved if self.project.selection(saved) is not None else ALL_MUSIC)
@@ -359,6 +369,56 @@ class MainWindow(QMainWindow):
 
         self.jobs.submit("Deleting old analyses", job, lambda n: self.statusBar().showMessage(
             f"Old analyses deleted: {size_text(n)} freed", 10000))
+
+    def _separate(self) -> None:
+        everything = self.project.analysed_ids()
+        choices = [("All music", everything)]
+        if self.state.sel != ALL_MUSIC:
+            choices.insert(0, (self._sel_name(self.state.sel), self.project.selection_ids(self.state.sel)))
+        if self.state.shown:
+            choices.append(("Checked songs", list(self.state.shown)))
+        dialog = PartsDialog(self.project, choices, self)
+        if not _ask(dialog):
+            return
+        ids, runner = dialog.track_ids, dialog.runner
+
+        def job(project, progress):
+            start = time.monotonic()
+            outcome = project.separate(ids, runner, progress)
+            return outcome, time.monotonic() - start
+
+        self.jobs.submit(SEPARATING, job, lambda result: self._separated(runner, *result))
+
+    def _separated(self, runner, outcome, seconds: float) -> None:
+        tracks = self.project.tracks()
+        remember_speed(runner, sum(tracks[t].duration or 0 for t in outcome.done if t in tracks), seconds)
+        n, bad = len(outcome.done), len(outcome.failed)
+        self.statusBar().showMessage(f"{n:,} song{'s' * (n != 1)} separated into parts"
+                                     + (f", {bad:,} could not be" if bad else ""), 10000)
+        if bad:
+            _ask(FailedFilesDialog([(tracks[t].path if t in tracks else f"#{t}", why) for t, why in outcome.failed],
+                                   self, "separated"))
+
+    def _remove_parts(self) -> None:
+        size = self.project.parts.size()
+        if not size:
+            self.statusBar().showMessage("No song has been separated into parts", 8000)
+            return
+        n = len(self.project.parts.ids())
+        if QMessageBox.question(
+                self, "Remove separated parts",
+                f"Delete the separated parts of {n:,} song{'s' * (n != 1)} ({size_text(size)})?\nYour music files and the "
+                "analysis are not touched. Separating the songs again would take as long as the first time.",
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                QMessageBox.StandardButton.No) != QMessageBox.StandardButton.Yes:
+            return
+
+        def job(project, progress):
+            progress("Removing separated parts", 0, 0)
+            project.remove_parts()
+
+        self.jobs.submit("Removing separated parts", job, lambda _: self.statusBar().showMessage(
+            f"Separated parts deleted: {size_text(size)} freed", 10000))
 
     def _show_failed(self) -> None:
         _ask(FailedFilesDialog(self.project.library.errors(self.project.cfg.key), self))
@@ -665,7 +725,7 @@ class MainWindow(QMainWindow):
         self.versions_button.setEnabled(not self.jobs.busy)
 
     def _on_busy(self, busy: bool) -> None:
-        for action in (self.update_action, self.old_action, self.fit_action, self.refit_action, self.layouts_action,
+        for action in (self.update_action, self.old_action, self.parts_action, self.remove_parts_action, self.fit_action, self.refit_action, self.layouts_action,
                        self.delete_action, self.delete_sel_action):
             action.setEnabled(not busy)
         self._refresh_summary()

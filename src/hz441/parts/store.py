@@ -1,0 +1,140 @@
+"""The separated parts on the disk: a folder a song, apart from the features and with a version of its own.
+
+    parts/v1/0000/123/  drums.ogg  bass.ogg  rest.ogg  voice.ogg    the sound, in Vorbis
+                        levels.npy                                  how loud each part is, every 0.1 s
+                        info.json                                   what separated it, and the song's length
+
+The levels are on a grid of time, not of beats, so that they outlive a change in the beats.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import shutil
+from collections.abc import Iterable, Iterator
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+import numpy as np
+
+from . import PARTS, SAMPLE_RATE
+
+VERSION = 1                 # of what is stored: another one separates the songs again
+STEP = SAMPLE_RATE // 10    # samples a level covers
+COMPRESSION = 0.8           # libsndfile's scale: about 340 kbit/s for the four parts, which changes no measure
+BYTES_PER_SECOND = 42_000   # what a second of music takes on the disk, about
+_BLOCK = 1 << 16            # frames handed to the encoder at once: a long block can overflow libvorbis's stack
+_VERSION_FOLDER = re.compile(r"v\d+")
+
+
+class Energies:
+    """The mean square of a stereo signal over each `STEP` samples, gathered block by block."""
+
+    def __init__(self, samples: int, rows: int):
+        self.at = 0
+        self.sums = np.zeros((rows, -(-samples // STEP)), np.float64)
+        self.counts = np.minimum(STEP, samples - np.arange(self.sums.shape[1]) * STEP)
+
+    def add(self, block: np.ndarray) -> None:
+        """(rows, 2, samples): the next samples."""
+        n = block.shape[2]
+        power = np.square(block, dtype=np.float32).mean(axis=1)
+        cells = np.arange(self.at // STEP, (self.at + n - 1) // STEP + 1)
+        self.sums[:, cells] += np.add.reduceat(power, np.maximum(cells * STEP - self.at, 0), axis=1, dtype=np.float64)
+        self.at += n
+
+    def result(self) -> np.ndarray:
+        return (self.sums / self.counts).astype(np.float32)
+
+
+class PartsStore:
+    def __init__(self, data_dir: str | Path):
+        self.folder = Path(data_dir).expanduser() / "parts"
+        self.root = self.folder / f"v{VERSION}"
+
+    def path(self, track_id: int) -> Path:
+        return self.root / f"{track_id // 1000:04d}" / str(int(track_id))
+
+    def exists(self, track_id: int) -> bool:
+        return (self.path(track_id) / "info.json").is_file()
+
+    def ids(self) -> set[int]:
+        """The songs that have been separated."""
+        return {int(f.parent.name) for f in self.root.glob("[0-9]*/[0-9]*/info.json") if f.parent.name.isdigit()}
+
+    def sound(self, track_id: int, part: str) -> Path:
+        return self.path(track_id) / f"{part}.ogg"
+
+    def info(self, track_id: int) -> dict:
+        return json.loads((self.path(track_id) / "info.json").read_text())
+
+    def levels(self, track_id: int) -> np.ndarray:
+        """(5, steps): the mean square of drums, bass, rest, voice and the whole mix in every 0.1 s."""
+        return np.load(self.path(track_id) / "levels.npy")
+
+    def save(self, track_id: int, blocks: Iterable[np.ndarray], mix: np.ndarray, info: dict) -> None:
+        """Write a song's parts as they come, `blocks` of (4, 2, samples) adding up to the stereo `mix`'s length. They
+        appear whole or not at all."""
+        import soundfile as sf
+
+        path, samples = self.path(track_id), mix.shape[1]
+        partial = path.with_name(f"{path.name}.part")
+        shutil.rmtree(partial, ignore_errors=True)
+        partial.mkdir(parents=True)
+        files, energies = [], Energies(samples, len(PARTS) + 1)
+        try:
+            files += [sf.SoundFile(partial / f"{p}.ogg", "w", SAMPLE_RATE, 2, format="OGG", subtype="VORBIS",
+                                   compression_level=COMPRESSION) for p in PARTS]
+            # Encoding takes as long as separating on a card: each block is encoded while the next is separated.
+            with ThreadPoolExecutor(len(PARTS)) as pool:
+                writing = iter(())
+                for block in blocks:
+                    list(writing)       # the block before, wholly written (or its error raised)
+                    writing = pool.map(_write, files, block)
+                    at = energies.at
+                    energies.add(np.concatenate([block, mix[None, :, at:at + block.shape[2]]]))
+                list(writing)
+            for f in files:
+                f.close()
+            if energies.at != samples:
+                raise ValueError(f"{energies.at} samples separated of {samples}")
+            np.save(partial / "levels.npy", energies.result())
+            (partial / "info.json").write_text(json.dumps(info | {"duration": samples / SAMPLE_RATE}, indent=2))
+            shutil.rmtree(path, ignore_errors=True)
+            os.replace(partial, path)
+        finally:
+            for f in files:
+                f.close()
+            shutil.rmtree(partial, ignore_errors=True)
+
+    def delete(self, track_id: int) -> None:
+        shutil.rmtree(self.path(track_id), ignore_errors=True)
+
+    def clean(self) -> None:
+        """Drop what a run that was stopped half-way left."""
+        for d in self.root.glob("[0-9]*/[0-9]*.part"):
+            shutil.rmtree(d, ignore_errors=True)
+
+    def _versions(self) -> Iterator[Path]:
+        if self.folder.is_dir():
+            yield from (d for d in self.folder.iterdir()
+                        if _VERSION_FOLDER.fullmatch(d.name) and d.is_dir() and not d.is_symlink())
+
+    def size(self) -> int:
+        """Bytes on the disk, of every version."""
+        return sum(f.stat().st_size for d in self._versions() for f in d.rglob("*") if f.is_file() and not f.is_symlink())
+
+    def remove_all(self) -> None:
+        """Every song's parts, of every version; nothing else that may lie in the folder."""
+        for d in list(self._versions()):
+            shutil.rmtree(d)
+        if self.folder.is_dir() and not any(self.folder.iterdir()):
+            self.folder.rmdir()
+
+
+def _write(file, sound: np.ndarray) -> None:
+    sound = np.clip(sound.T, -1.0, 1.0)
+    for i in range(0, len(sound), _BLOCK):
+        file.write(sound[i:i + _BLOCK])

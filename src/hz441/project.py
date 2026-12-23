@@ -41,6 +41,10 @@ from .features.batch import extract_library
 from .features.pitch import pitch_classes as pitch_class_shares
 from .features.pitch import tonnetz as pitch_tonnetz
 from .features.store import FeatureStore
+from .parts.engines import MODELS
+from .parts.models import download
+from .parts.run import Outcome, Runner, separate_songs
+from .parts.store import PartsStore
 from .library import ALL_MUSIC, Library, ScanResult, Selection, Track
 from .old_analyses import Analysis
 from .progress import Progress, report
@@ -104,6 +108,7 @@ class Project:
         self.cfg = cfg or FeatureConfig()
         self.library = Library(self.data_dir)
         self.store = FeatureStore(self.data_dir, self.cfg)
+        self.parts = PartsStore(self.data_dir)
         self._tracks: dict[int, Track] | None = None
         self._profiles: ProfileStore | None = None
         self._blocks: tuple[tuple, Blocks] | None = None      # the last space's beats' blocks (walks)
@@ -140,6 +145,7 @@ class Project:
         removed = self.library.remove_source(path)
         for tid in removed:
             self.store.delete(tid)
+            self.parts.delete(tid)
         self._tracks = None
         return len(removed)
 
@@ -191,6 +197,7 @@ class Project:
         result = self.library.scan_sources(progress=progress)
         for tid in result.removed_ids + result.changed_ids:
             self.store.delete(tid)
+            self.parts.delete(tid)
         if result.removed_ids and (self.store.root / "profiles.npz").exists():
             self.profile_store.forget(result.removed_ids)
         self._tracks = None
@@ -214,6 +221,36 @@ class Project:
 
         return extract_library(self.library, self.cfg, workers=workers, retry_errors=retry_errors,
                                tracks=tracks, progress=on_track)
+
+    # --- songs in parts ---------------------------------------------------------------
+
+    @property
+    def model_dir(self) -> Path:
+        """Where the networks' files are kept once downloaded."""
+        return self.data_dir / "models"
+
+    def to_separate(self, track_ids: Sequence[int]) -> list[int]:
+        """Those of these songs without parts."""
+        have = self.parts.ids()
+        return [int(t) for t in track_ids if int(t) not in have]
+
+    def separate(self, track_ids: Sequence[int], runner: Runner, progress: Progress | None = None) -> Outcome:
+        """Separate the songs that have not been into drums, bass, voice and the rest, downloading the network the first
+        time. Those finished before a cancel are kept."""
+        def fetched(done, total):
+            report(progress, "Downloading the network (KB)", done // 1000, total // 1000)
+
+        report(progress, "Separating into parts", 0)
+        download(runner.model, self.model_dir, fetched)
+        tracks = self.tracks()
+        songs = [(t, tracks[t].path) for t in self.to_separate(track_ids) if t in tracks]
+        return separate_songs(songs, self.data_dir, runner, self.model_dir, progress)
+
+    def remove_parts(self) -> None:
+        """Delete every song's parts and the networks' files."""
+        self.parts.remove_all()
+        for file in MODELS.values():
+            (self.model_dir / file.name).unlink(missing_ok=True)
 
     def _analysed_with_others(self) -> dict[int, str]:
         """{track id: librosa's version, "" if unknown} of the songs not analysed with the one installed.

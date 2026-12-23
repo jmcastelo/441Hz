@@ -10,13 +10,13 @@ from .models import SCNET_ONNX, SCNET_TORCH, ModelFile, checked
 from .scnet import Engine
 
 CARD, PROCESSOR = "card", "processor"
+MODELS: dict[str, ModelFile] = {CARD: SCNET_TORCH, PROCESSOR: SCNET_ONNX}     # the file each needs
 
 
 @dataclass(frozen=True)
 class EngineInfo:
     kind: str           # CARD or PROCESSOR
     label: str          # what it runs on, for people
-    model: ModelFile    # the file it needs
 
 
 def card_name() -> str | None:
@@ -35,16 +35,16 @@ def available() -> list[EngineInfo]:
     """The engines this Python can run, the fastest first; empty if none is installed."""
     found = []
     if (card := card_name()) is not None:
-        found.append(EngineInfo(CARD, card, SCNET_TORCH))
+        found.append(EngineInfo(CARD, card))
     if find_spec("onnxruntime") is not None:
-        found.append(EngineInfo(PROCESSOR, "the processor", SCNET_ONNX))
+        found.append(EngineInfo(PROCESSOR, "the processor"))
     return found
 
 
-def open_engine(info: EngineInfo, models: str | Path, threads: int = 1) -> Engine:
+def open_engine(kind: str, models: str | Path, threads: int = 1) -> Engine:
     """The network loaded and ready, its file checked first. `threads` for the processor."""
-    path = checked(info.model, models)
-    if info.kind == CARD:
+    path = checked(MODELS[kind], models)
+    if kind == CARD:
         from .torch_engine import TorchEngine
 
         return TorchEngine(path)

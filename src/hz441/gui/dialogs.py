@@ -906,9 +906,9 @@ class OldAnalysesDialog(QDialog):
 
 
 class FailedFilesDialog(QDialog):
-    def __init__(self, errors: list[tuple[str, str]], parent=None):
+    def __init__(self, errors: list[tuple[str, str]], parent=None, what: str = "analysed"):
         super().__init__(parent)
-        self.setWindowTitle(f"Files that could not be analysed ({len(errors)})")
+        self.setWindowTitle(f"Files that could not be {what} ({len(errors)})")
         table = QTableWidget(len(errors), 2)
         table.setHorizontalHeaderLabels(["File", "Error"])
         for i, (path, err) in enumerate(errors):

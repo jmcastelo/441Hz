@@ -7,9 +7,11 @@ and the network's file, downloaded on request.
 - `engines`: what can run the network here; `open_engine`.
 - `scnet`: a whole song in pieces, joined; the spectrogram the network reads.
 - `onnx_engine`, `torch_engine`: the network on the processor and on a graphics card.
+- `store`: the parts on the disk, with their levels.
+- `run`, `worker`: many songs, in processes of their own (`run` belongs to the program, not to that Python).
 - `scnet_model`: the network for PyTorch (from its author's code, MIT licence).
 
-The modules here import only NumPy and each other when loaded (the engines' libraries when an engine is opened), so
+The modules here, but for `run`, import only NumPy and each other when loaded (the engines' libraries when an engine is opened), so
 that a Python made just for a graphics card can run them without the rest of 441Hz.
 """
 

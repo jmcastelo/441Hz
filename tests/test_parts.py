@@ -5,15 +5,18 @@ import hashlib
 import importlib.util
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import numpy as np
 import pytest
 
+from hz441 import Project
 from hz441.audio import _load_soundfile, load_audio
-from hz441.parts import PARTS, SAMPLE_RATE, engines, models
+from hz441.parts import PARTS, SAMPLE_RATE, engines, models, run
 from hz441.parts.onnx_engine import OnnxEngine
 from hz441.parts.scnet import HOP, N_FFT, istft, padding, separate, separate_blocks, starts, stft
+from hz441.parts.store import STEP, Energies, PartsStore
 from hz441.progress import Cancelled
 
 SHARES = np.array([0.4, 0.3, 0.2, 0.1], np.float32)[:, None, None]
@@ -178,7 +181,7 @@ def test_available_engines(monkeypatch, tmp_path):
     monkeypatch.setattr(engines, "find_spec", lambda name: name if name in here else None)
     assert [e.kind for e in engines.available()] == [engines.PROCESSOR]
     with pytest.raises(models.ModelError):                          # no file yet
-        engines.open_engine(engines.available()[0], tmp_path)
+        engines.open_engine(engines.PROCESSOR, tmp_path)
     here.clear()
     assert engines.available() == []
     monkeypatch.setattr(engines, "card_name", lambda: "A card")
@@ -192,7 +195,7 @@ def test_parts_need_only_numpy():
             f"s = u.spec_from_file_location('parts', {str(folder / '__init__.py')!r}, "
             f"submodule_search_locations=[{str(folder)!r}]); "
             "m = u.module_from_spec(s); sys.modules['parts'] = m; s.loader.exec_module(m); "
-            "import parts.engines, parts.scnet, parts.models, parts.onnx_engine, parts.torch_engine; "
+            "import parts.engines, parts.scnet, parts.models, parts.onnx_engine, parts.torch_engine, parts.store; "
             "print([n for n in ('scipy', 'librosa', 'soundfile', 'PySide6', 'torch', 'onnxruntime', 'hz441') "
             "if n in sys.modules])")
     out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=60)
@@ -211,3 +214,360 @@ def test_stereo_decoding(tmp_path, load):
     assert two.dtype == np.float32 and two.flags["C_CONTIGUOUS"] and np.allclose(two, [left, right], atol=1e-4)
     assert np.allclose(load(tmp_path / "one.wav", 8000, stereo=True), [left, left], atol=1e-4)
     assert load(tmp_path / "two.wav", 8000).shape == (8000,)
+
+
+# --- the store ----------------------------------------------------------------------
+
+
+def test_energies_over_any_blocks():
+    n = 5 * STEP + 1234
+    x = noise(n)[None]
+    want = [np.square(x[0, :, i:i + STEP]).mean() for i in range(0, n, STEP)]
+    for cuts in ([n], [1, STEP - 1, STEP, 10, n], [3 * STEP + 7, n], [STEP, 2 * STEP, n]):
+        e, at = Energies(n, 1), 0
+        while at < n:
+            size = cuts.pop(0) if len(cuts) > 1 else n
+            e.add(x[:, :, at:at + size])
+            at += size
+        assert e.result().shape == (1, 6) and np.allclose(e.result()[0], want, rtol=1e-5)
+
+
+def test_store(tmp_path):
+    import soundfile as sf
+
+    store, x = PartsStore(tmp_path), noise(3 * SAMPLE_RATE + 100)
+    assert store.ids() == set() and not store.exists(1234) and store.size() == 0
+    store.save(1234, separate_blocks(Shares(), x), x, {"engine": "made up"})
+    assert store.exists(1234) and store.ids() == {1234} and store.info(1234)["engine"] == "made up"
+    assert store.info(1234)["duration"] == pytest.approx(x.shape[1] / SAMPLE_RATE)
+    for k, part in enumerate(PARTS):
+        y, rate = sf.read(store.sound(1234, part), always_2d=True)
+        assert rate == SAMPLE_RATE and y.shape == (x.shape[1], 2)
+        assert np.std(y) == pytest.approx(SHARES[k, 0, 0] * np.std(x), rel=0.1)       # each in its own file
+    levels = store.levels(1234)
+    assert levels.shape == (5, 31)
+    assert np.allclose(np.sqrt(levels[:4] / levels[4]), SHARES[:, 0], atol=1e-4)      # the mix last
+    assert 0 < store.size() < 10**6
+
+    # A song that fails half-way keeps what it had, and leaves nothing else.
+    def broken():
+        yield SHARES * x[:, :1000]
+        raise RuntimeError("no more")
+
+    with pytest.raises(RuntimeError, match="no more"):
+        store.save(1234, broken(), x, {})
+    with pytest.raises(ValueError, match="1000 samples"):
+        store.save(5, iter([SHARES * x[:, :1000]]), x, {})
+    assert store.ids() == {1234} and store.info(1234)["engine"] == "made up"
+    assert not list(store.root.rglob("*.part"))
+
+    (store.folder / "notes").mkdir()                    # not ours
+    (store.folder / "v0").mkdir()                       # another version's
+    store.delete(99)
+    store.remove_all()
+    assert [d.name for d in store.folder.iterdir()] == ["notes"]
+
+
+def test_parts_follow_their_song(tmp_path):
+    """A file that changes or goes takes its parts with it (a new song may be given its number)."""
+    import soundfile as sf
+
+    music = tmp_path / "music"
+    music.mkdir()
+    for name in ("a", "b", "c"):
+        sf.write(music / f"{name}.wav", noise(4000).T, 8000)
+    p = Project(tmp_path / "data")
+    p.add_source(music)
+    p.scan()
+    a, b, c = (next(t.id for t in p.tracks().values() if Path(t.path).stem == n) for n in "abc")
+    x = noise(1000)
+    for t in (a, b, c):
+        p.parts.save(t, [SHARES * x], x, {})
+    assert p.to_separate([a, b, c, 77]) == [77]
+    sf.write(music / "b.wav", noise(5000).T, 8000)
+    (music / "c.wav").unlink()
+    p.scan()
+    assert p.parts.ids() == {a}
+    p.remove_source(music)
+    assert p.parts.ids() == set()
+    p.close()
+
+
+# --- many songs, in other processes -------------------------------------------------
+
+# The real worker, with an engine that shares the sound out; songs named so make it fail, crash or take long.
+MADE_UP_WORKER = """
+import os, sys, time, types
+folder = {folder!r}
+package = types.ModuleType("hz441"); package.__path__ = [folder]; sys.modules["hz441"] = package
+from hz441 import audio
+from hz441.parts import engines, worker
+import numpy as np
+load = audio.load_audio
+
+def load_audio(path, *args, **kwargs):
+    print("a library that chatters")
+    name = os.path.basename(path)
+    if "crash" in name: print("bad driver", file=sys.stderr, flush=True); os._exit(3)
+    if "long" in name: time.sleep(60)
+    return load(path, *args, **kwargs)
+
+class Shares:
+    name = "made up"
+    def separate(self, piece):
+        return np.array([.4, .3, .2, .1], np.float32)[:, None, None] * piece
+
+def open_engine(kind, models, threads):
+    if os.path.basename(models) == "nothing": raise RuntimeError("no such card")
+    return Shares()
+
+audio.load_audio, engines.open_engine = load_audio, open_engine
+worker.main()
+"""
+
+
+@pytest.fixture
+def songs(tmp_path):
+    """A made-up worker and a function that writes songs: name -> (track id, path)."""
+    import soundfile as sf
+
+    script = tmp_path / "worker.py"
+    script.write_text(MADE_UP_WORKER.format(folder=str(Path(run.__file__).parents[1])))
+
+    def make(*names):
+        out = []
+        for i, name in enumerate(names, 1):
+            path = tmp_path / f"{name}.wav"
+            if "bad" in name:
+                path.write_text("not audio")
+            else:
+                sf.write(path, noise(SAMPLE_RATE, i).T, SAMPLE_RATE)
+            out.append((i, str(path)))
+        return out
+
+    return script, make
+
+
+CPU = run.Runner(engines.PROCESSOR, "the processor")
+
+
+def test_many_songs(tmp_path, songs):
+    script, make = songs
+    seen = []
+    out = run.separate_songs(make("one", "two", "bad", "four", "five"), tmp_path / "data", CPU, tmp_path,
+                             lambda *a: seen.append(a), workers=2, worker=script)
+    assert sorted(out.done) == [1, 2, 4, 5] and [t for t, _ in out.failed] == [3]
+    assert "DecodeError" in out.failed[0][1]
+    assert PartsStore(tmp_path / "data").ids() == {1, 2, 4, 5}
+    assert seen[0] == (run.STAGE, 0, 5) and seen[-1] == (run.STAGE, 5, 5)
+    assert PartsStore(tmp_path / "data").info(1)["model"] == models.SCNET_ONNX.sha256
+
+
+def test_a_crash_costs_one_song(tmp_path, songs):
+    script, make = songs
+    out = run.separate_songs(make("one", "crash", "three"), tmp_path / "data", CPU, tmp_path, workers=1, worker=script)
+    assert out.done == [1, 3] and out.failed == [(2, "the separation stopped at this song: bad driver")]
+
+
+def test_gives_up_when_nothing_works(tmp_path, songs):
+    script, make = songs
+    with pytest.raises(run.SeparationError, match="the processor: RuntimeError: no such card"):
+        run.separate_songs(make("one", "two"), tmp_path / "data", CPU, tmp_path / "nothing", workers=1, worker=script)
+    with pytest.raises(run.SeparationError, match="first 3 songs all failed"):
+        run.separate_songs(make(*(f"bad{i}" for i in range(6))), tmp_path / "data", CPU, tmp_path, workers=1,
+                           worker=script)
+    few = run.separate_songs(make("bad1", "bad2", "bad3"), tmp_path / "data", CPU, tmp_path, workers=1, worker=script)
+    assert len(few.failed) == 3                         # all of them: said one by one
+
+
+def test_stopping_is_immediate_and_keeps_what_is_done(tmp_path, songs):
+    script, make = songs
+    stop, since = [], []
+
+    def progress(stage, done, total):
+        if stop:
+            since.append(time.monotonic())
+            raise Cancelled
+
+    with pytest.raises(Cancelled):
+        run.separate_songs(make("one", "long", "three"), tmp_path / "data", CPU, tmp_path, progress, workers=1,
+                           worker=script, on_done=stop.append)
+    assert time.monotonic() - since[0] < 5              # the long song was not waited for
+    store = PartsStore(tmp_path / "data")
+    assert store.ids() == {1} and not list(store.root.rglob("*.part"))
+
+
+def test_one_song_reports_its_pieces(tmp_path, songs):
+    script, make = songs
+    seen = []
+    run.separate_songs(make("one"), tmp_path / "data", CPU, tmp_path, lambda *a: seen.append(a), worker=script)
+    assert (run.STAGE + " (pieces)", 1, 1) in seen
+    assert run.separate_songs([], tmp_path / "data", CPU, tmp_path).done == []
+
+
+def test_share_out():
+    assert run.share_out(engines.CARD, 100) == (run.CARD_WORKERS, 1) and run.share_out(engines.CARD, 1) == (1, 1)
+    assert run.share_out(engines.PROCESSOR, 100, cores=20, memory=60) == (12, 1)
+    assert run.share_out(engines.PROCESSOR, 1, cores=20, memory=60) == (1, 12)
+    assert run.share_out(engines.PROCESSOR, 100, cores=8, memory=9) == (2, 2)
+    assert run.share_out(engines.PROCESSOR, 100, cores=2, memory=1) == (1, 1)
+    assert run.free_memory() > 0
+
+
+def test_probe(tmp_path):
+    found = run.probe()                                 # the real worker, in this Python
+    assert {r.kind for r in found} <= {engines.CARD, engines.PROCESSOR}
+    assert all(r.python == sys.executable for r in found)
+    assert (engines.PROCESSOR in {r.kind for r in found}) == (importlib.util.find_spec("onnxruntime") is not None)
+    for python in (tmp_path / "nowhere", __file__):
+        with pytest.raises(run.SeparationError, match="could not be used"):
+            run.probe(str(python))
+
+
+# --- the window ---------------------------------------------------------------------
+
+
+def _wait(app, until, seconds=20):
+    end = time.monotonic() + seconds
+    while not until():
+        assert time.monotonic() < end, "waited too long"
+        app.processEvents()
+        time.sleep(0.01)
+
+
+@pytest.fixture
+def small(tmp_path, songs, monkeypatch):
+    """A project of three songs, marked as analysed, whose separation is made up."""
+    from PySide6.QtCore import QSettings
+    from PySide6.QtWidgets import QApplication
+
+    app = QApplication.instance() or QApplication([])
+    app.setOrganizationName("441hz-tests")
+    app.setApplicationName("441Hz")
+    QSettings().remove("parts")
+    script, make = songs
+    make("one", "two", "bad")
+    p = Project(tmp_path / "data")
+    p.add_source(tmp_path)
+    p.scan()
+    for t in p.tracks():
+        p.library.record_features(t, p.cfg.key, status="ok", duration=1.0)
+    real = run.separate_songs
+    monkeypatch.setattr("hz441.project.separate_songs", lambda *a: real(*a, worker=script))
+    monkeypatch.setitem(engines.MODELS, engines.PROCESSOR, made_up_file(tmp_path))
+    yield app, p
+    p.close()
+
+
+def test_dialog(small, monkeypatch):
+    from PySide6.QtCore import QSettings
+    from PySide6.QtWidgets import QFileDialog
+
+    from hz441.gui import parts_dialog
+    from hz441.gui.parts_dialog import PartsDialog, expected_speed, remember_speed, span_text
+
+    app, p = small
+    card = run.Runner(engines.CARD, "A card", "/there/python")
+    here = {"": ([CPU], ""), "/there/python": ([card, CPU], ""), "/bad": ([CPU], "/bad could not be used: no")}
+    monkeypatch.setattr(parts_dialog, "look_for_runners", lambda python: here[python])
+    ids = p.analysed_ids()
+    d = PartsDialog(p, [("Checked songs", []), ("All music", ids)])
+    assert not d.start.isEnabled() and "Looking" in d.message.text()
+    _wait(app, d.start.isEnabled)
+    assert d.songs.currentText() == "All music: 3 of 3 to separate"         # the first with something to do
+    assert [d.runners.itemText(i) for i in range(d.runners.count())] == ["The processor"]
+    assert "of music: about 1 s" in d.estimate.text() and "downloaded once" in d.about.text()
+    d.songs.setCurrentIndex(0)
+    assert not d.start.isEnabled() and "already" in d.estimate.text()
+    d.songs.setCurrentIndex(1)
+
+    # A Python with PyTorch: its card is offered first, and remembered.
+    monkeypatch.setattr(QFileDialog, "getOpenFileName", lambda *a, **k: ("/there/python", ""))
+    d.other.click()
+    _wait(app, d.start.isEnabled)
+    assert d.runners.currentText() == "A card" and "not known yet" in d.estimate.text()
+    d.start.click()
+    assert d.runner == card and d.track_ids == ids
+    remember_speed(card, 1000.0, 5.0)                                       # too short to tell
+    assert expected_speed(card, 5) is None
+    remember_speed(card, 1000.0, 20.0)
+    assert expected_speed(card, 5) == 50
+
+    # One that does not work: said, and the rest still offered.
+    QSettings().setValue(parts_dialog.PYTHON_KEY, "/bad")
+    d2 = PartsDialog(p, [("All music", ids)])
+    _wait(app, d2.start.isEnabled)
+    assert "/bad could not be used" in d2.message.text() and d2.runners.currentText() == "The processor"
+
+    # Nothing at all: how to install it.
+    here["/bad"] = ([], "")
+    d3 = PartsDialog(p, [("All music", ids)])
+    _wait(app, lambda: "Looking" not in d3.message.text())
+    assert "pip install onnxruntime" in d3.message.text() and not d3.start.isEnabled()
+
+    # Not enough room.
+    here["/bad"] = ([CPU], "")
+    monkeypatch.setattr(parts_dialog, "ROOM", 10**18)
+    d4 = PartsDialog(p, [("All music", ids)])
+    _wait(app, lambda: "Looking" not in d4.message.text())
+    assert "Not enough room" in d4.estimate.text() and not d4.start.isEnabled()
+    assert [span_text(s) for s in (0.2, 89, 100, 5300, 13200)] == ["1 s", "89 s", "2 min", "88 min", "3 h 40 min"]
+
+
+def test_look_for_runners(monkeypatch):
+    from hz441.gui import parts_dialog
+
+    card = run.Runner(engines.CARD, "A card", "/there")
+
+    def probe(python):
+        if python == "/bad":
+            raise run.SeparationError("no")
+        return {"/there": [card], "/empty": []}.get(python, [CPU])
+
+    monkeypatch.setattr(parts_dialog, "probe", probe)
+    assert parts_dialog.look_for_runners("") == ([CPU], "")
+    assert parts_dialog.look_for_runners("/there") == ([card, CPU], "")
+    assert parts_dialog.look_for_runners("/bad") == ([CPU], "no")
+    assert parts_dialog.look_for_runners("/empty")[1].startswith("/empty has neither")
+
+
+def test_separating_from_the_window(small, monkeypatch):
+    """The menu's command to the stored parts, the failures said, and all of it removed again."""
+    import shiboken6
+    from PySide6.QtWidgets import QMessageBox
+
+    from hz441.gui import app as gui
+    from hz441.gui.dialogs import FailedFilesDialog
+
+    app, p = small
+    monkeypatch.setattr("hz441.gui.parts_dialog.look_for_runners", lambda python: ([CPU], ""))
+    shown = []
+
+    def ask(dialog):
+        shown.append(dialog)
+        if isinstance(dialog, FailedFilesDialog):
+            return 0
+        _wait(app, dialog.start.isEnabled)
+        dialog.start.click()
+        return dialog.result()
+
+    monkeypatch.setattr(gui, "_ask", ask)
+    w = gui.MainWindow(p)
+    try:
+        _wait(app, lambda: not w.jobs.busy)
+        w.parts_action.trigger()
+        assert w.jobs.busy and not w.parts_action.isEnabled()
+        _wait(app, lambda: not w.jobs.busy and len(shown) == 2)
+        assert len(p.parts.ids()) == 2 and "2 songs separated into parts, 1 could not be" in w.statusBar().currentMessage()
+        assert shown[1].windowTitle() == "Files that could not be separated (1)"
+        assert (p.model_dir / "net.onnx").exists()
+        monkeypatch.setattr(QMessageBox, "question", lambda *a: QMessageBox.StandardButton.No)
+        w.remove_parts_action.trigger()
+        assert not w.jobs.busy and len(p.parts.ids()) == 2
+        monkeypatch.setattr(QMessageBox, "question", lambda *a: QMessageBox.StandardButton.Yes)
+        w.remove_parts_action.trigger()
+        _wait(app, lambda: not w.jobs.busy)
+        assert p.parts.size() == 0 and not (p.model_dir / "net.onnx").exists() and p.analysed_ids()
+    finally:
+        w.close()
+        shiboken6.delete(w)
