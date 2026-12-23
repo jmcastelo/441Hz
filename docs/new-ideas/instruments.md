@@ -3,7 +3,8 @@
 # 13. Instruments and voice
 
 > **Status: spiked** (2026-12-22 and 23), as designed in 13.4 and with the melody added. The tune is built as
-> [M42](../gui-plan/m42.md); the voice and the instruments, from a small pretrained model, are the next proposal (13.8).
+> [M42](../gui-plan/m42.md); the parts of a song (drums, bass, voice and the rest) and the voice, from two small trained
+> models, are planned as [M43](../gui-plan/m43.md) (13.8).
 
 ## 13.1 The Idea
 
@@ -202,7 +203,90 @@ Runtime over the library and the Jamendo corpus, a reading every 0.32 s:
   guitar 0.47 and drums 0.21, Grossmann's saxophone 0.18 and guitar 0.17, Orff's orchestra 0.24 and choir 0.18, Purcell's choir 0.21, Holst's orchestra 0.27.
   Inside full mixes they are weak, and some sounds escape them (Nils Frahm's felted piano only 0.11). They say what is prominent, not everything that plays.
 
-## 13.8 Verdicts
+## 13.8 Spike: separating the parts
+
+Separation was set aside in 13.3 as out of proportion. Two things changed that: a much smaller network, and the size of what clean parts would give. Tried on
+2026-12-23, on the development PC.
+
+**How it is judged.** MUSDB18 (Rafii et al. 2017) has songs with their true drums, bass, voice and rest; 50 of them were kept for judging. The
+score is the scale-invariant signal-to-distortion ratio (SI-SDR): the estimate $`\hat{s}`$ is compared with the true part $`s`$, scaled to fit it best,
+
+```math
+\mathrm{SI\text{-}SDR} = 10 \log_{10} \frac{\lVert \alpha s \rVert^2}{\lVert \alpha s - \hat{s} \rVert^2},
+\qquad \alpha = \frac{\hat{s} \cdot s}{\lVert s \rVert^2}
+```
+
+At 0 dB there is as much error as music; at 10 dB, a tenth of it.
+
+**(a) The program's own clues.** First, what can be done without a network: every point of the spectrogram shared among the four parts from its harmonic, percussive and
+stereo clues. A second pass, in which each part once found helps to clean the others, was then added.
+
+**(b) Two trained networks**, Demucs (Défossez 2021) and SCNet (Tong et al. 2024).
+
+| Median SI-SDR, dB | Drums | Bass | Rest | Voice |
+|---|---|---|---|---|
+| Own clues | 4.6 | 1.2 | 0.1 | 4.2 |
+| Demucs | 10.8 | 9.1 | 5.3 | 9.5 |
+| **SCNet** | **11.3** | 8.7 | **5.6** | **10.7** |
+
+The second pass added at most 0.4–0.65 dB. A confidence for each share, instead of shares that add up to one, was well calibrated but added almost nothing. Knowing
+the true notes and which instrument played each (on BabySlakh, songs rendered from their scores; Manilow et al. 2019) would add about 2 dB to
+the bass and the rest, and a perfectly known drum kit 3.4 dB to the drums: not enough to catch up. The clues were left there.
+
+SCNet has 10 million parameters in a file of 43 MB. Its author has confirmed that the weights are under the MIT licence; Demucs's are offered for scientific purposes
+only. It learnt from MUSDB18, which is for non-commercial use.
+
+**What the parts are good for**, on one minute of each of the 50 songs:
+
+| | From the mix | From SCNet's parts | From the true parts |
+|---|---|---|---|
+| Level of a part every half second, median error (drums, bass, rest, voice) | | 0.4, 0.5, 0.8, 0.4 dB | |
+| Does the part play (above −30 dB of the song's loudness), told right | | 99, 96, 99, 97 % | |
+| *Tune* within a semitone, sung beats | 63 % | **83 %** | 85 % |
+| Bass note | 59 % | **77 %** | |
+
+The *Tune* read from the voice part is nearly as good as read from the singer's own track. (The 58 % of 13.6 is on 136 songs, these 63 % on 50.) Storing the parts compressed,
+at 340 kbit/s for the four, changes nothing in the table.
+
+**Is someone singing?** The voice part also takes what resembles a voice: a trumpet, a violin. So the tagger of 13.7 was given that part to hear instead of the mix. On the 16 test
+songs of the Jamendo corpus:
+
+| | AUC | Moments told right |
+|---|---|---|
+| The level of the voice part alone | 0.975 | 93.8 % |
+| The detector on the mix | 0.971 | 91.1 % |
+| **The detector on the voice part** | **0.983** | **94.5 %** |
+
+On 30 songs of the library, one an artist, the share found to be sung:
+
+| | Level alone | Detector on the voice part | Detector, or singing tags above 0.4 |
+|---|---|---|---|
+| Miles Davis, *Catembe* (trumpet) | 64 % | 2 % | 19 % |
+| Kala Ramnath, *Meera Bhajan* (violin) | 86 % | 31 % | 36 % |
+| Orff, *Carmina Burana* (choir) | 100 % | 34 % | 75 % |
+| Purcell, *O God, thou art my God* (choir) | 95 % | 77 % | 91 % |
+| Craig Pruess, *Sri Suktam* (chant) | 86 % | 51 % | 57 % |
+| Jamendo test songs, moments told right | 93.8 % | 94.5 % | 93.8 % |
+
+Pianos, Holst and Vivaldi's sinfonia fall to 0 %. The detector learnt from pop songs and does not know choirs; the model's own singing tags do, and joining both is the best
+compromise found. (No library song has its sung passages marked: these are judged by knowing the songs.)
+
+**Naming the other instruments.** Given the rest instead of the mix, the tags tell better whether an instrument plays in 8 families of 9 (BabySlakh, AUC: piano 0.67 → 0.75,
+guitar 0.68 → 0.74, strings 0.50 → 0.60, brass 0.82 → 0.85, flute 0.63 → 0.66, saxophone 0.59 → 0.49). That is still too weak moment by moment, though these
+are sampled instruments, not recorded ones. Over a whole song the strongest name is sensible: piano for Art Tatum and Hiromi, harp for Dorothy Ashby, guitar for the Pixies, Meshuggah and
+The Who.
+
+**Cost**, for the 41.3 hours of the development PC's library:
+
+| | Speed | The library | Memory | Installed |
+|---|---|---|---|---|
+| Processor, 12 songs at once (ONNX Runtime) | 11 × real time | nearly 4 hours | 3.5 GB a song | about 300 MB |
+| Graphics card, RX 9070 XT (PyTorch, half precision) | 120 × real time | about 20 minutes, half an hour with the tagger | 1.2 GB of the card | 6.5 GB |
+
+Both give the same sound. Through WebGPU, which would serve any card without PyTorch, the card was slower than eight threads of the processor: the network's recurrent layers
+take 85 % of the time there.
+
+## 13.9 Verdicts
 
 | Idea | Verdict |
 |---|---|
@@ -210,9 +294,10 @@ Runtime over the library and the Jamendo corpus, a reading every 0.32 s:
 | The tune from the stored notes | **Built** ([M42](../gui-plan/m42.md)) |
 | The tune followed down to A2 | No: better on karaoke songs, worse in real mixes |
 | Voice from the stored features | No: it learns records, not voices |
-| **Voice from a small pretrained model** | **Yes, next**: 91 % of the moments, practically every song. A Timelines track, the share of the song that is sung, a Map item, instrumental or sung in *Songs like this*, and something for walks to keep or avoid |
-| Instrument names from the same model | Yes, as *prominent instruments*, a few families; no claim to be complete |
-| Source separation | Still out of proportion |
+| **Voice from a small pretrained model** | **Yes, next** ([M43](../gui-plan/m43.md)): 91 % of the moments from the mix, 94 % from the separated voice; practically every song. A Timelines track, the share of the song that is sung, a Map item, instrumental or sung in *Songs like this*, and something for walks to keep or avoid |
+| Instrument names from the same model | Later: as *prominent instruments* of a song, a few families, heard in the rest; not moment by moment |
+| Separation from the program's own clues | No: 4 to 9 dB below a trained network, whatever was added |
+| **Separation by a small trained network (SCNet)** | **Yes, next** ([M43](../gui-plan/m43.md)): optional, on the card or the processor, stored apart |
 
 The model reads the audio at its own sample rate (32 kHz), so its results can be stored apart, without a new feature version. Knowing when
 someone sings would also help the tune: beats without a voice could be told apart from those with one.

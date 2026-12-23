@@ -61,7 +61,7 @@ analysis on disk until *Music → Remove old analyses…*.
 | 1 | [Long lead-ins and endings cut into beats](#1-long-lead-ins-and-endings) | An ending no longer counts as one beat | **Built** ([M35](m35.md), version 9) |
 | 2 | [Finer beat times](#2-finer-beat-times) | Beats at their hits; expressive timing | **Built** ([M36](m36.md), version 10); *Jitter* ([M37](m37.md)); swing spiked, for the next analysis |
 | 3 | [Melody pitch](#3-melody-pitch) | The tune as a line, and a measure of it | **Built** ([M42](m42.md)), without a new analysis |
-| 4 | [Voice and instruments](#4-voice-and-instruments) | Voice or instrumental; instrument names | **Next**: spiked, a small pretrained model does it |
+| 4 | [Voice and instruments](#4-voice-and-instruments) | Who plays and how loudly; whether someone sings; instrument names | **Next**: planned as [M43](m43.md), by separating songs into parts; without a new analysis |
 | 5 | [Bar starts](#5-bar-starts) | True bars in the rhythm wheels and tapestries | **Built** ([M39](m39.md)), without a new analysis |
 | 6 | [Loudness bursts and complexity](#6-loudness-bursts-and-complexity) | A song statistic, the attack skew | Spiked; for the next analysis, with swing |
 | 7 | [Sections that begin on a bar](#7-sections-that-begin-on-a-bar) | Forms whose parts start where the music's do | **Built** ([M40](m40.md)), without a new analysis |
@@ -92,11 +92,11 @@ the audio, so it would come as a song statistic with the next new analysis.
 ### 4. Voice and instruments
 
 Whether someone sings, and which instruments play, as Timelines tracks, song statistics, a Map item and
-something for walks to keep or avoid. **Spiked**
-([New ideas §13.7](../new-ideas/instruments.md#137-spike-the-voice-and-the-instruments)): the stored features are not enough (78 % of the beats, and they
-learn records rather than voices); a small pretrained model, EfficientAT's `mn10` (20 MB, ONNX Runtime, about 1.5 s of one core a song), tells 91 % of the moments
-and practically every song, and names the prominent instruments. It reads the audio at its own sample rate, so its results can be stored apart, without a
-new feature version for the rest. **The next to build**, if the dependency and the model file are welcome.
+something for walks to keep or avoid. **Planned** as [M43](m43.md). The stored features are not enough: they learn records rather than voices
+([New ideas §13.7](../new-ideas/instruments.md#137-spike-the-voice-and-the-instruments)). Two small trained models are: one separates a song into drums, bass, voice and
+the rest, and the other listens to the voice part to say whether it is sung
+([§13.8](../new-ideas/instruments.md#138-spike-separating-the-parts)). Optional, and stored apart, without a new feature version. The drum kit's
+pieces and the names or groups of the other instruments follow it.
 
 ### 5. Bar starts
 
