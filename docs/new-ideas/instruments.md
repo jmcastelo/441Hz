@@ -341,6 +341,21 @@ half of the beats is right 88 % of the time. The worst song is *Fixing a Hole* (
 **And the sound of the parts.** Heard alone, they seemed a little muted. The network keeps the treble: its four parts add up to the song within 1 dB at every pitch. The compression does not: 5 to 10 dB are lost above
 16 kHz, and above 4 kHz the sound is coarser. In eight blind pairs of excerpts, before and after compression, hardly any difference was heard, so the parts stay as they are, at 6 GB for the library instead of 9.
 
+**Do the parts help to find a song's sections?** A singer who comes in, or drums that stop, often mark a new one. The method in use
+([Labelled structure](../how-it-works/inside-one-song.md#labelled-structure)) was given two things more: how much the levels of the parts change at a bar, and the notes of the rest, the voice and the bass, each apart,
+in place of the mix's. On the 20 Beatles songs, each judged by weights fitted to the other 19, and on the section starts of 12 other songs judged by ear for [M40](../gui-plan/m40.md):
+
+| | Starts, F within 0.5 s | within 3 s | Letters, F | Starts by ear found, of 21 |
+|---|---|---|---|---|
+| As it is | 0.38 | 0.51 | 0.69 | 16 |
+| With who plays | 0.42 | 0.52 | 0.67 | 15 |
+| With the parts' notes | 0.37 | 0.48 | 0.66 | 14 |
+| With both | 0.43 | 0.50 | 0.67 | 12 |
+
+The differences from the first row have standard errors of about 0.03, so nothing here is a gain that can be trusted, and by ear it is rather a loss. When a player comes in, the loudness, the brightness and the drums
+measured on the mix change too, and those are among the clues already. One thing did improve: with the parts' notes the harmony alone tells two sections with the same letter from two others better (AUC 0.88 against 0.84), but
+the sound, the drums and the harmony together do not (0.86 both ways). In *Burning Down the House* knowing who plays does find the stretch without voice, A B C B becoming A B C B C B. The form stays as it is; the lanes round the portrait show who plays beside it.
+
 ## 13.10 Verdicts
 
 | Idea | Verdict |
@@ -356,6 +371,7 @@ half of the beats is right 88 % of the time. The worst song is *Fixing a Hole* (
 | Tune and bass note from the parts | Yes: 83 % against 63 %, 77 % against 59 %; planned as [M44](../gui-plan/m44.md) |
 | Chords from the parts | Yes, on pop and rock: 75 % against 70 %; other music to be judged by ear ([M44](../gui-plan/m44.md)) |
 | Chords from the song without its drums | No: as from the mix |
+| Sections found with the help of the parts | No: no gain beyond chance on 20 songs, and a little worse by ear |
 
 The tagger would be worth another look for something other than names: its inner description of a sound as a space of its own, for instance, which nobody has tried here.
 
