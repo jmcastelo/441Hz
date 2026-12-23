@@ -30,6 +30,9 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest", "pytest-xdist", "ruff"]
+# Songs separated into parts, on the processor. On a graphics card it takes PyTorch instead, installed by hand:
+# the right build depends on the card (https://pytorch.org/get-started/locally/).
+parts = ["onnxruntime"]
 
 [project.scripts]
 441hz = "hz441.gui.app:main"

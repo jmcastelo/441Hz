@@ -18,24 +18,27 @@ class DecodeError(RuntimeError):
 
 
 def load_audio(path: str | Path, sample_rate: int, offset: float = 0.0,
-               duration: float | None = None) -> np.ndarray:
+               duration: float | None = None, stereo: bool = False) -> np.ndarray:
     """Decode a file to a mono float32 signal at `sample_rate`; with `offset` and `duration` (seconds),
-    only that part (seeking, so a few seconds of a long song decode quickly)."""
+    only that part (seeking, so a few seconds of a long song decode quickly). With `stereo`, two channels,
+    (2, samples); a mono file gives two alike."""
     path = Path(path)
     if shutil.which("ffmpeg"):
-        return _load_ffmpeg(path, sample_rate, offset, duration)
-    return _load_soundfile(path, sample_rate, offset, duration)
+        return _load_ffmpeg(path, sample_rate, offset, duration, stereo)
+    return _load_soundfile(path, sample_rate, offset, duration, stereo)
 
 
-def _load_ffmpeg(path: Path, sample_rate: int, offset: float = 0.0, duration: float | None = None
-                 ) -> np.ndarray:
+def _load_ffmpeg(path: Path, sample_rate: int, offset: float = 0.0, duration: float | None = None,
+                 stereo: bool = False) -> np.ndarray:
+    if stereo and _channels(path) == 1:     # ffmpeg would make two channels of one 3 dB quieter
+        return np.stack([_load_ffmpeg(path, sample_rate, offset, duration)] * 2)
     part = (["-ss", f"{offset:.6f}"] if offset > 0 else []) + (["-t", f"{duration:.6f}"] if duration else [])
     cmd = [
         "ffmpeg", "-nostdin", "-v", "error",
         *part,
         "-i", str(path),
         "-map", "0:a:0",          # first audio stream only (ignore cover art)
-        "-ac", "1", "-ar", str(sample_rate),
+        "-ac", "2" if stereo else "1", "-ar", str(sample_rate),
         "-f", "f32le", "-",
     ]
     proc = subprocess.run(cmd, capture_output=True)
@@ -45,11 +48,21 @@ def _load_ffmpeg(path: Path, sample_rate: int, offset: float = 0.0, duration: fl
     signal = np.frombuffer(proc.stdout, dtype=np.float32)
     if signal.size == 0:
         raise DecodeError(f"no audio decoded from {path}")
-    return signal.copy()
+    return signal.reshape(-1, 2).T.copy() if stereo else signal.copy()
 
 
-def _load_soundfile(path: Path, sample_rate: int, offset: float = 0.0, duration: float | None = None
-                    ) -> np.ndarray:
+def _channels(path: Path) -> int | None:
+    """Of the first audio stream; None if ffprobe cannot tell."""
+    cmd = ["ffprobe", "-v", "error", "-select_streams", "a:0", "-show_entries", "stream=channels",
+           "-of", "default=noprint_wrappers=1:nokey=1", str(path)]
+    try:
+        return int(subprocess.run(cmd, capture_output=True, text=True).stdout.split()[0])
+    except (OSError, ValueError, IndexError):
+        return None
+
+
+def _load_soundfile(path: Path, sample_rate: int, offset: float = 0.0, duration: float | None = None,
+                    stereo: bool = False) -> np.ndarray:
     import librosa
     import soundfile as sf
 
@@ -60,7 +73,10 @@ def _load_soundfile(path: Path, sample_rate: int, offset: float = 0.0, duration:
         data, sr = sf.read(str(path), dtype="float32", always_2d=True, start=start, stop=stop)
     except Exception as exc:  # libsndfile raises various types
         raise DecodeError(str(exc)) from exc
-    signal = data.mean(axis=1)
+    if stereo:
+        signal = data[:, [0, min(1, data.shape[1] - 1)]].T
+    else:
+        signal = data.mean(axis=1)
     if sr != sample_rate:
         signal = librosa.resample(signal, orig_sr=sr, target_sr=sample_rate)
-    return signal.astype(np.float32)
+    return np.ascontiguousarray(signal, dtype=np.float32)
