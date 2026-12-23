@@ -109,6 +109,7 @@
 84. McFadden, D. (1974). *Conditional logit analysis of qualitative choice behavior*. In P. Zarembka (Ed.), Frontiers in Econometrics, 105–142. Academic Press.
 85. Ramona, M., Richard, G., & David, B. (2008). *Vocal detection in music with support vector machines*. Proceedings of IEEE ICASSP 2008 (the Jamendo corpus).
 86. Schmid, F., Koutini, K., & Widmer, G. (2023). *Efficient large-scale audio tagging via transformer-to-CNN knowledge distillation*. Proceedings of IEEE ICASSP 2023 (EfficientAT). arXiv:2211.04772.
+87. Rafii, Z., Liutkus, A., Stöter, F.-R., Mimilakis, S. I., & Bittner, R. (2017). *The MUSDB18 corpus for music separation*. Zenodo. doi:10.5281/zenodo.1117372.
 
 Hunt & Black (1996), Schwarz (2007) and Miettinen (1999), above under §16, are cited in §17 too.
 

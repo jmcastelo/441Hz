@@ -160,6 +160,8 @@ How it works: [Features](how-it-works/analysis.md#features), and the module note
   MIR-1K dataset. *IEEE Transactions on Audio, Speech, and Language Processing*, 18(2). The sung songs the weights were fitted to.
 - **Poliner, G. E., et al. (2007).** Melody transcription from music audio: approaches and evaluation. *IEEE Transactions
   on Audio, Speech, and Language Processing*, 15(4). The public clips it was tested on.
+- **Rafii, Z., Liutkus, A., Stöter, F.-R., Mimilakis, S. I., & Bittner, R. (2017).** *The MUSDB18 corpus for music separation*.
+  Zenodo. The real mixes it was tested on, with the voice on its own track.
 - **Viterbi (1967)**, below: the path.
 
 ## 5. Harmony: chroma, keys, the circle of fifths

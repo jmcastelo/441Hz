@@ -140,6 +140,31 @@ energy spreads (exact 53 % on MIR-1K); the target is therefore narrow, a quarter
 **It cannot tell singing from playing.** A threshold on the note's strength keeps 91 % of the sung beats and also 75 % of
 the unsung ones. So the threshold leaves out near-silence only, and *whether* someone sings is a question for 13.7.
 
+**Real mixes, and a lower limit that was not worth it** (2026-12-23). Men often sing under D3, and 13 % of the sung beats of MIR-1K lie there, so the
+line was tried down to A2 with its weights refitted. On karaoke songs and men's opera it helps. But a karaoke accompaniment is thin, so
+the question was asked again of real mixes: MUSDB18 (Rafii et al. 2017) has 150 pop and rock songs with the voice also on a track of its own. There
+`pyin` does what it is made for, and gives the sung pitch of the voice alone. An excerpt of 8 or 12 s was judged in each place, over the beats whose
+sung pitch holds steady: 1 609 beats of 136 songs, none of them used by these fits.
+
+| Lowest note | Weights | MIR-1K | Public clips | Real mixes, mean of the songs |
+|---|---|---|---|---|
+| **D3** | **as built** | 73 % | 78 % | **58 %** |
+| C3 | fitted the same way | 75 % | 77 % | 57 % |
+| B2 | fitted the same way | 76 % | 77 % | 56 % |
+| A2 | fitted the same way | 77 % | 77 % | 56 % |
+| A2 | fitted without the transposition by +10 | 77 % | 76 % | 56 % |
+
+- **Little is won below D3.** In real mixes 10 % of the sung beats lie there, and from A2 the line finds only 8–12 % of those: the bass and the
+  guitars are louder. (These pitches are also the least sure, as `pyin` itself can fall an octave.)
+- **More is lost above it**: in 8–11 % of the other sung beats the line now drops under D3, onto the accompaniment. Song by song, the loss from D3 to A2 is
+  0.8 to 4.6 points (90 % interval) with weights fitted the same way.
+- **The weights of height are a compromise.** Without the transposition by +10 semitones men's opera rises from 28 to 47 %, and synthesised tunes
+  fall from 68 to 53 %, over the same range. A register found for each song would serve both, and with the true one the clips reach 83 %; but found
+  from the notes it is sometimes the bass's, and the clips fall to 67 %.
+
+So the tune stays between D3 and D6. The real mixes also say how good it is there: 58 % of the sung beats, against 48 % for the strongest note, and
+less the fainter the voice. Its usual mistake is still to follow the accompaniment, which calls for telling *whose* each note is.
+
 **Two statistics from it**, judged as in [§12](dynamical-systems.md) on the 161 songs of the reference library:
 
 | Statistic | Halves agree (ρ) | Artist $`\eta^2`$ | Explained by known measures ($`R^2`$) | Verdict |
@@ -183,6 +208,7 @@ Runtime over the library and the Jamendo corpus, a reading every 0.32 s:
 |---|---|
 | Melody pitch with `pyin` | No: 29 % right in a mix |
 | The tune from the stored notes | **Built** ([M42](../gui-plan/m42.md)) |
+| The tune followed down to A2 | No: better on karaoke songs, worse in real mixes |
 | Voice from the stored features | No: it learns records, not voices |
 | **Voice from a small pretrained model** | **Yes, next**: 91 % of the moments, practically every song. A Timelines track, the share of the song that is sung, a Map item, instrumental or sung in *Songs like this*, and something for walks to keep or avoid |
 | Instrument names from the same model | Yes, as *prominent instruments*, a few families; no claim to be complete |

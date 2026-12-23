@@ -693,8 +693,11 @@ share of the beats with a tune:
 | … as loud as it | 66 % | **74 %** |
 | … 5 dB above it | 81 % | **83 %** |
 | 32 public clips: pop, jazz, opera, synthesised (ADC2004, MIREX05) | 76 % | **78 %** |
+| Real mixes: 136 pop and rock songs (MUSDB18; Rafii et al. 2017), where someone sings | 48 % | **58 %** |
 
-It gains most where it is needed, with the voice under the accompaniment. Among the public clips, a synthesised voice
+It gains most where it is needed, with the voice under the accompaniment, and full mixes are the hardest: there the line is
+right a little more often than not. (The shares are of the line before its breaks; in the real mixes 12 % of the sung beats, rap and
+faint voices, fall in one.) Among the public clips, a synthesised voice
 (96 %) and jazz (88 %) do best and opera sung by men worst (28 %; the strongest note 24 %). Tunes played by
 synthesisers are the one kind where the strongest note does clearly better (85 % against 68 %), as they neither glide nor
 tremble. How it was fitted and compared is in [New ideas §13.6](../new-ideas/instruments.md#136-spike-the-tune).
@@ -702,7 +705,8 @@ tremble. How it was fitted and compared is in [New ideas §13.6](../new-ideas/in
 **What it does not know.** The line does not tell whether anyone sings. Where nobody does, it follows what is most like
 a lead: a guitar solo, a violin, the top of a piano part. In a full mix it falls now and then to
 the accompaniment, as in Queen's *Love Of My Life*, where it goes back and forth between the voice and the piano. It is a line
-to look at beside the notes, not a transcription.
+to look at beside the notes, not a transcription. Voices under D3 are out of its range on purpose: a line allowed lower follows the bass and the
+guitars more often than it finds a low voice.
 
 **In Timelines** it is drawn as steps on an axis of note names, one step a beat, or one a frame (43 a second), where
 glides and vibrato show. Smoothing averages the beats that have a tune and leaves the gaps where they are.
