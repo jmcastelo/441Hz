@@ -564,8 +564,12 @@ def test_lanes_of_a_portrait(project, monkeypatch, tmp_path):
     app.setOrganizationName("441hz-tests")
     app.setApplicationName("441Hz")
     QSettings().clear()
-    colours = PV.lane_colours(np.array([-60.0, -30.0, -29.0, -10.0, 0.0, 6.0]))[:, 0]
-    assert colours[0] == colours[1] < colours[2] < colours[3] < colours[4] == colours[5]
+    steps = np.array([-60.0, -30.0, -29.0, -10.0, 0.0, 6.0])
+    colours = {part: PV.lane_colours(steps, part) for part in PARTS}
+    for rgb in colours.values():
+        light = rgb.sum(axis=1)
+        assert light[0] == light[1] < light[2] < light[3] < light[4] == light[5]
+    assert len({tuple(rgb[4]) for rgb in colours.values()}) == len(PARTS)
     monkeypatch.setattr(project, "parts", PartsStore(tmp_path))
     state = AppState(project)
     state.load_embedding("all")

@@ -4,7 +4,8 @@
 
 > **Status: spiked** (2026-12-22 and 23), as designed in 13.4 and with the melody added. The tune is built as
 > [M42](../gui-plan/m42.md); the parts of a song (drums, bass, voice and the rest), from a small trained
-> network, are built as [M43](../gui-plan/m43.md) (13.8). The tagger was left out (13.9).
+> network, are built as [M43](../gui-plan/m43.md) (13.8). The tagger was left out (13.10).
+> Tune, bass and chords from the parts are planned as [M44](../gui-plan/m44.md) (13.9).
 
 ## 13.1 The Idea
 
@@ -286,7 +287,61 @@ The Who.
 Both give the same sound. Through WebGPU, which would serve any card without PyTorch, the card was slower than eight threads of the processor: the network's recurrent layers
 take 85 % of the time there.
 
-## 13.9 Verdicts
+## 13.9 Spike: chords from the parts
+
+The tune and the bass note are read better from the parts than from the mix (13.8). Are chords too? 441Hz reads none today, so a reader had to be made for the test. Tried on 2026-12-23.
+
+**The songs.** The published chords of the Beatles and of Queen (Mauch et al. 2009) cover 22 songs of the library beyond doubt: 20 of *Magical Mystery Tour* and *Sgt. Pepper's*, whose
+annotations had been fitted to the library's releases for the bars ([§12.5.5](dynamical-systems.md#1255-where-the-bar-starts)), and *You're My Best Friend* and *Bohemian Rhapsody*, fitted here by the speed and offset at which the chords match the mix best. Each annotated
+chord is reduced to major, minor or none; what is neither (diminished, augmented, suspended) is not judged. The score is the share of the time with the right name, averaged over the songs.
+
+**The reader.** For beat $`b`$, let $`x_b`$ hold the shares of the twelve pitch classes in each part read, square-rooted, and $`\rho_r(x_b)`$ the same counted from the root $`r`$ instead of from C. A chord with
+root $`r`$ and quality $`q`$, major or minor, scores
+
+```math
+s_b(r, q) = w_q \cdot \rho_r(x_b) + \beta_q ,
+```
+
+with the same weights $`w_q`$ for the twelve roots, so that a chord learnt in one key is known in all; *none* has a score of its own, from how loud the notes are. The weights are a logistic regression, and
+the chords are the path through the beats with the highest sum of $`\ln p_b`$, less a cost for each change (Viterbi). A song is always judged by weights fitted to others.
+
+**What to read.** Twenty Beatles songs, each judged by weights fitted to the other 19:
+
+| Read from | Chord right | Root right | Likeness to plain triads, nothing learnt |
+|---|---|---|---|
+| The mix, its bass apart | 68.7 % | 73.5 % | 62.2 % |
+| The song without drums | 69.0 % | 73.8 % | 62.9 % |
+| The rest with the voice; the bass | 67.4 % | 71.7 % | 62.4 % |
+| The rest; the bass | 71.8 % | 76.1 % | 70.8 % |
+| **The rest; the voice; the bass** | **73.3 %** | **76.8 %** | 67.1 % |
+| The mix; the rest; the voice; the bass | 74.1 % | 78.1 % | 62.2 % |
+
+- **Without the drums nothing changes**: the note estimates already leave out what is percussive.
+- **The voice has to be apart**: mixed with the rest it does harm, since a singer passes through notes that are not in the chord; on its own it is weighed as what it is.
+- The mix beside the parts adds less than a point, not worth a fourth thing to read.
+
+**What else could help.** With a finer choice of the cost of a change, and weights fitted to 16 songs at a time:
+
+| | Beatles, 20 songs | Better / worse than the first row | *You're My Best Friend* | *Bohemian Rhapsody* |
+|---|---|---|---|---|
+| The mix | 69.6 % | | 56 % | 54 % |
+| The mix, and the beats around | 70.5 % | 14 / 5 | 63 % | 60 % |
+| **The parts** | **74.7 %** | **17 / 3** | **68 %** | **66 %** |
+| The parts, and the beats around | 75.0 % | 18 / 2 | 68 % | 67 % |
+| The parts, and the song's key | 74.5 % | 17 / 3 | 65 % | 66 % |
+
+The gain of the parts is 5.1 points, with a standard error of 1.2. The Queen songs were never fitted to, and gain twice as much.
+
+**What goes wrong.** Over the 22 songs the parts bring every kind of mistake down but one. The commonest that is left is a chord a fifth away, which shares a note with the right one (8 % of the time; from the mix 9 %). Minor chords, a fifth of the
+time, were hardly found: 20 % of them from the mix, 33 % from the parts. Weighing them double in the fit finds 50 % and raises the whole to 76 % (from the mix, 70 %); three times, 59 % and 75 %. The surest
+half of the beats is right 88 % of the time. The worst song is *Fixing a Hole* (27 %), in F minor and full of blue notes, which are neither major nor minor.
+
+**What is not known**: how it does on any other music. Published chords for the rest of the library were not looked for.
+
+**And the sound of the parts.** Heard alone, they seemed a little muted. The network keeps the treble: its four parts add up to the song within 1 dB at every pitch. The compression does not: 5 to 10 dB are lost above
+16 kHz, and above 4 kHz the sound is coarser. In eight blind pairs of excerpts, before and after compression, hardly any difference was heard, so the parts stay as they are, at 6 GB for the library instead of 9.
+
+## 13.10 Verdicts
 
 | Idea | Verdict |
 |---|---|
@@ -298,6 +353,9 @@ take 85 % of the time there.
 | Instrument names from the same model | No: too unsure moment by moment, no help in separating, and whoever listens knows |
 | Separation from the program's own clues | No: 4 to 9 dB below a trained network, whatever was added |
 | **Separation by a small trained network (SCNet)** | **Built** ([M43](../gui-plan/m43.md)): optional, on the card or the processor, stored apart |
+| Tune and bass note from the parts | Yes: 83 % against 63 %, 77 % against 59 %; planned as [M44](../gui-plan/m44.md) |
+| Chords from the parts | Yes, on pop and rock: 75 % against 70 %; other music to be judged by ear ([M44](../gui-plan/m44.md)) |
+| Chords from the song without its drums | No: as from the mix |
 
 The tagger would be worth another look for something other than names: its inner description of a sound as a space of its own, for instance, which nobody has tried here.
 

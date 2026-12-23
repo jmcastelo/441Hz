@@ -11,7 +11,7 @@ two ends meet in a curve with a waist inside the disk the ribbon never enters, s
 other bands; it is shaded from the passage's colour to its return's.
 
 Of a song that has been separated into parts, four thin **lanes** outside the rim show who plays (`paint_lanes`): the
-voice outermost, then the rest, the bass and the drums, each as bright as it is loud there.
+voice outermost, then the rest, the bass and the drums, each in a light colour of its own, as bright as it is loud there.
 """
 
 from __future__ import annotations
@@ -44,12 +44,15 @@ PHRASE_LIGHT = 0.45   # every other phrase is this share of the way to white
 PIECE_LIGHT = QColor(255, 255, 255, 110)   # laid over the part or phrase under the mouse
 PHRASES_FROM = 150    # pixels: smaller portraits (the herbarium's) go without them
 LANES = 0.999         # the lanes of who plays, outside the rim: where the innermost starts …
-LANE_STEP = 0.014     # … from one to the next …
-LANE_WIDTH = 0.011    # … and a lane's width
+LANE_STEP = 0.020     # … from one to the next …
+LANE_WIDTH = 0.016    # … and a lane's width
 LANES_END = LANES + (len(PARTS) - 1) * LANE_STEP + LANE_WIDTH
 LANE_REST = QColor("#1c1c22")      # a part that does not play
-LANE_SOFT = QColor("#36363f")      # … that only just does …
-LANE_LOUD = QColor("#d6d6e0")      # … and one as loud as the song is on the whole, or louder
+# … and one as loud as the song is on the whole, or louder: four hues of one lightness (OKLCH 0.84, chroma 0.11), so that
+# the lanes' brightness compares; neighbours differ to colour-blind eyes too, and pink, next to the rim, is no common letter's.
+LANE_LOUD = {"voice": QColor("#a4dd98"), "rest": QColor("#6edbfc"), "bass": QColor("#ffb980"), "drums": QColor("#fbaee1")}
+LANE_SOFT = 0.2       # one that only just plays: this share of the way from the background to its colour
+LANES_ROW = "     ".join(LABELS.values())    # the legend's row of their names, each after a patch of its colour
 LANE_CURVE = 1.6      # above 1: more of the shades for the loud end, where most levels lie
 RIM_GAP = 0.012       # the gap between two parts (radians, each side)
 CHORD_GAP = 0.012     # between a wedge's inner edge and its chord's end, as a share of the radius
@@ -137,9 +140,10 @@ def paint_portrait(p: QPainter, pt: Portrait, cx: float, cy: float, radius: floa
     p.restore()
 
 
-def lane_colours(levels: np.ndarray) -> np.ndarray:
-    """(…, 3) RGB in 0–255 of levels in dB beside the song's loudness."""
-    rest, soft, loud = (np.array(c.getRgb()[:3], np.float64) for c in (LANE_REST, LANE_SOFT, LANE_LOUD))
+def lane_colours(levels: np.ndarray, part: str) -> np.ndarray:
+    """(…, 3) RGB in 0–255 of a part's levels in dB beside the song's loudness."""
+    rest, ground, loud = (np.array(c.getRgb()[:3], np.float64) for c in (LANE_REST, BACKGROUND, LANE_LOUD[part]))
+    soft = ground + LANE_SOFT * (loud - ground)
     u = np.clip((np.asarray(levels) - PLAYS) / -PLAYS, 0.0, 1.0)[..., None] ** LANE_CURVE
     return np.where(np.asarray(levels)[..., None] > PLAYS, soft + (loud - soft) * u, rest).round().astype(int)
 
@@ -151,7 +155,7 @@ def paint_lanes(p: QPainter, pt: Portrait, levels: np.ndarray, cx: float, cy: fl
     for lane, part in enumerate(reversed(LABELS)):          # outwards, so that the first label is outermost
         ri = (LANES + lane * LANE_STEP) * radius
         ro = ri + LANE_WIDTH * radius
-        rgb = lane_colours(levels[PARTS.index(part)])
+        rgb = lane_colours(levels[PARTS.index(part)], part)
         for b in range(len(rgb)):
             t0, t1 = float(pt.start[b]), float(pt.end[b])
             if b + 1 < len(rgb):
@@ -404,7 +408,7 @@ def paint_legend(p: QPainter, sc: Scales, x: float, y: float, chords: str | None
         "Rim: the song's parts (A B A …); inside it, their phrases",
     ]
     if lanes:
-        rows.append(f"Outside it, the brighter the louder: {', '.join(LABELS.values()).lower()} (innermost)")
+        rows += ["Outside it, who plays, the brighter the louder; inwards:", LANES_ROW]
     if chords:
         rows.append(chords)
     rows.append("Time: clockwise from the top")
@@ -434,7 +438,14 @@ def paint_legend(p: QPainter, sc: Scales, x: float, y: float, chords: str | None
     ty = y + pad + wheel + 4
     p.setPen(TEXT)
     for row in rows:
-        p.drawText(QPointF(x + pad, ty + fm.ascent()), row)
+        if row == LANES_ROW:
+            at, side = x + pad, 0.6 * fm.ascent()
+            for part, name in LABELS.items():
+                p.fillRect(QRectF(at, ty + fm.ascent() - side, side, side), LANE_LOUD[part])
+                p.drawText(QPointF(at + side + 4, ty + fm.ascent()), name)
+                at += side + 4 + fm.horizontalAdvance(name) + 12
+        else:
+            p.drawText(QPointF(x + pad, ty + fm.ascent()), row)
         ty += fm.height() + 1
     p.restore()
     return frame

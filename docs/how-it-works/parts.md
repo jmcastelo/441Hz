@@ -115,7 +115,7 @@ The levels are thus more reliable than the sound itself: an error at a tenth of 
 - The player can play one part in place of the song. It changes the file under the playhead, about 10 ms of silence, which is why the parts have exactly the length of the song.
 
 What the parts would improve next is the reading of the notes. On the same 50 songs the tune is right in 83 % of the sung beats when it is read from the voice, against 63 % from the mix, and the bass note in
-77 % against 59 % ([M43](../gui-plan/m43.md#after-m43)). That is not built yet: today the notes, the tune and the bass still come from the mix.
+77 % against 59 % ([M44](../gui-plan/m44.md), which also plans chords). That is not built yet: today the notes, the tune and the bass still come from the mix.
 
 ---
 

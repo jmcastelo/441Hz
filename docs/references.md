@@ -227,7 +227,8 @@ How it works: [Segments](how-it-works/analysis.md#segments), [Inside one song](h
   clues in the network's place.
 - **Mauch, M., Cannam, C., Davies, M., Dixon, S., Harte, C., Kolozali, S., Tidhar, D., & Sandler, M. (2009).** OMRAS2
   metadata project 2009. *Proc. ISMIR (late-breaking)*. The Isophonics annotations; their beats and bars of the
-  Beatles' songs set the weights of the clues.
+  Beatles' songs set the weights of the clues, and their chords, of the Beatles and of Queen, judged the
+  [chords read from the parts](new-ideas/instruments.md#139-spike-chords-from-the-parts).
 - **Ravignani, A., & Norton, P. (2017).** Measuring rhythmic complexity: a primer to quantify and compare
   temporal structure in speech, movement, and animal vocalizations. *Journal of Language Evolution*, 2(1).
   Among other tools, the phase space plot: each interval between events against the next, as in the
@@ -571,6 +572,8 @@ How it works: [Portraits](how-it-works/portraits.md)
 - **CIE (1976).** CIE 1976 L\*a\*b\* colour space (now ISO/CIE 11664-4:2019). A colour space in which
   distances roughly match perceived differences: the tapestry's palette by sound places the states'
   colours in it, and the spike measured colour differences ΔE there.
+- **Ottosson, B. (2020).** A perceptual color space for image processing. <https://bottosson.github.io/posts/oklab/>. OKLab, and its form by lightness, chroma
+  and hue (OKLCH), in which colours of one lightness look equally light: the four lanes of a portrait.
 - **Harte, Sandler & Gasser (2006); Quinn (2006)** (§5): the circle of fifths as one component of the
   pitch classes, the key path's circle.
 

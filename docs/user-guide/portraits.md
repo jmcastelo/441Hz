@@ -24,8 +24,8 @@ from twelve o'clock, one turn the whole song, and a ribbon goes round the circle
 - the **rim** shows the song's parts (A B A …) in the colours of the Form track;
 - a thinner **ring inside it** shows the phrases each part is made of, most of them 4 bars long, in the part's colour,
   every other one lighter;
-- outside the rim, for songs [separated into parts](parts.md), four thin **lanes** show who plays: from the outside in, the voice, the rest, the bass and the
-  drums, each brighter where it is louder and dark where it does not play;
+- outside the rim, for songs [separated into parts](parts.md), four thin **lanes** show who plays: from the outside in, the voice (green), the rest (blue), the bass (orange) and the
+  drums (pink), each brighter where it is louder and dark where it does not play;
 - **chords** join passages that return (8 beats or longer by default), drawn a moment after the
   song is chosen: each is a band that grows out of the passage's own wedges, through the centre, into its
   return's, shaded from the one's colours to the other's. Overlapping repeats are merged into one
