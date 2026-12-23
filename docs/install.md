@@ -46,6 +46,31 @@ computers), add them as constraints:
 .venv/bin/pip install -e . -c constraints.txt
 ```
 
+### Separating songs into parts (optional)
+
+441Hz can [separate songs](user-guide/parts.md) into drums, bass, voice and the rest. That needs one more library, and nothing asks for it until you use it. There are two ways, and the dialog of *Music →
+Separate into parts…* finds what is there.
+
+**On the processor**, ONNX Runtime (some 10 times faster than the music on a recent desktop computer, with 3.5 GB of memory for each song at once):
+
+```bash
+.venv/bin/pip install -e ".[parts]"
+```
+
+**On a graphics card**, PyTorch (some 100 times faster than the music). It takes several gigabytes, and the build must be the one for your card: NVIDIA's cards use CUDA, AMD's use
+ROCm, and [pytorch.org](https://pytorch.org/get-started/locally/) gives the command for each. It has been tried on an AMD card only (RX 9070 XT). It can go in 441Hz's own environment or, to keep that small, in another one, which needs
+NumPy and soundfile too:
+
+```bash
+python -m venv ~/torch-env
+~/torch-env/bin/pip install numpy soundfile
+~/torch-env/bin/pip install torch            # with the options that pytorch.org gives for your card
+```
+
+Then, in the dialog, choose **Another Python…** and give it `~/torch-env/bin/python`.
+
+### Tests and linter
+
 For running the tests, install the development extra and run pytest:
 
 ```bash
@@ -98,9 +123,11 @@ The folder holds:
 | `library.sqlite` | the catalog: music folders, files, tags, analysis status |
 | `features/<config>/` | one file of features per song (about 0.15 MB for a 4-minute song), in sub-folders of a thousand; `profiles.npz`, the song summaries of the Map |
 | `embeddings/<config>/s<id>/` | the fitted spaces of each selection: coordinates of every segment, states, model (about 0.05 MB per song and space) |
+| `parts/v1/` | only for songs separated into parts: their sound and levels (about 10 MB for a 4-minute song) |
+| `models/` | the network that separates them, once downloaded (43 MB) |
 
 There is one `<config>` for each version of the analysis that has been used; *Music → Remove old
-analyses…* deletes the ones no longer in use.
+analyses…* deletes the ones no longer in use. *Music → Remove separated parts…* deletes the parts and the network.
 
 Your music files are only read, never modified. Deleting the data folder resets 441Hz
 completely; everything is recomputed on the next *Update library*. Window layout and other

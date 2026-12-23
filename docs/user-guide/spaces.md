@@ -79,4 +79,4 @@ program starts (a *Song forms* job; Update library does it too).
 
 ---
 
-← [States](states.md) · [Contents](index.md) · [Saving and shortcuts](saving-and-shortcuts.md) →
+← [States](states.md) · [Contents](index.md) · [Songs in four parts](parts.md) →

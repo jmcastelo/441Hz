@@ -4,7 +4,7 @@
 
 > **Status: spiked** (2026-12-22 and 23), as designed in 13.4 and with the melody added. The tune is built as
 > [M42](../gui-plan/m42.md); the parts of a song (drums, bass, voice and the rest), from a small trained
-> network, are being built as [M43](../gui-plan/m43.md) (13.8). The tagger was left out (13.9).
+> network, are built as [M43](../gui-plan/m43.md) (13.8). The tagger was left out (13.9).
 
 ## 13.1 The Idea
 
@@ -297,7 +297,7 @@ take 85 % of the time there.
 | Voice from a small pretrained model | No, once the parts are separated: the level of the voice part alone tells 93.8 % of the moments, with the model 94.5 %; a leading trumpet or violin counts as voice |
 | Instrument names from the same model | No: too unsure moment by moment, no help in separating, and whoever listens knows |
 | Separation from the program's own clues | No: 4 to 9 dB below a trained network, whatever was added |
-| **Separation by a small trained network (SCNet)** | **Yes, next** ([M43](../gui-plan/m43.md)): optional, on the card or the processor, stored apart |
+| **Separation by a small trained network (SCNet)** | **Built** ([M43](../gui-plan/m43.md)): optional, on the card or the processor, stored apart |
 
 The tagger would be worth another look for something other than names: its inner description of a sound as a space of its own, for instance, which nobody has tried here.
 

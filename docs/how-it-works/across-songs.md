@@ -438,4 +438,4 @@ songs go to the Audition decks instead.
 
 ---
 
-← [Inside one song](inside-one-song.md) · [Contents](index.md) · [Songs as points](songs-as-points.md) →
+← [A song in four parts](parts.md) · [Contents](index.md) · [Songs as points](songs-as-points.md) →

@@ -574,7 +574,18 @@ How it works: [Portraits](how-it-works/portraits.md)
 - **Harte, Sandler & Gasser (2006); Quinn (2006)** (§5): the circle of fifths as one component of the
   pitch classes, the key path's circle.
 
-## 16. Software
+## 16. Separating a song into parts
+
+How it works: [A song in four parts](how-it-works/parts.md), `parts/`, `analysis/parts.py`.
+
+- **Tong, W., Zhu, J., Chen, J., Kang, S., Jiang, T., Li, Y., Wu, Z., & Meng, H. (2024).** SCNet: sparse compression network for music source separation. *Proc. ICASSP*.
+  <https://arxiv.org/abs/2401.13276>. The network, with the code and weights of its author, <https://github.com/starrytong/SCNet> (MIT licence).
+- **Rafii et al. (2017)**, above: the songs it learnt from, and the 50 it was judged on here.
+- **Le Roux, J., Wisdom, S., Erdogan, H., & Hershey, J. R. (2019).** SDR – half-baked or well done? *Proc. ICASSP*. <https://arxiv.org/abs/1811.02508>. The
+  scale-invariant score.
+- **Défossez, A. (2021).** Hybrid spectrogram and waveform source separation. *Proc. ISMIR 2021 Workshop on Music Source Separation*. <https://arxiv.org/abs/2111.03600>. Demucs, the network it was compared with.
+
+## 17. Software
 
 The libraries 441Hz is built on (see `pyproject.toml`), with the papers to cite them by.
 
@@ -609,6 +620,9 @@ The libraries 441Hz is built on (see `pyproject.toml`), with the papers to cite 
 - **PaCMAP**, <https://github.com/YingfanWang/PaCMAP>.
 - **openTSNE**, <https://github.com/pavlin-policar/openTSNE>.
 - **Faiss**, <https://github.com/facebookresearch/faiss>.
+
+- **ONNX Runtime**, <https://onnxruntime.ai/>, and **PyTorch**, <https://pytorch.org/>. Both optional: they run the network that separates songs into parts, on the processor and on a
+  graphics card.
 
 **Audio and files**
 

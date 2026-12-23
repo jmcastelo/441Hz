@@ -38,4 +38,4 @@
 
 ---
 
-← [Spaces and the library](spaces.md) · [Contents](index.md) · [Things to try](things-to-try.md) →
+← [Songs in four parts](parts.md) · [Contents](index.md) · [Things to try](things-to-try.md) →

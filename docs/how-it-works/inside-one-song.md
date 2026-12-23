@@ -312,7 +312,7 @@ beats, about 20 s (16–169 beats), **1.7** parts a minute. A letter comes back 
 the first and the last take a multiple of 4 bars (8 % before). *Bohemian Rhapsody* reads A B C B C D E C F A: the choir (A),
 the ballad (C, with B its link), the opera from 3:06 (D, E), the rock, and the sound of the beginning back at the end.
 
-*Where it fails.* Sections that differ by the tune alone keep one letter: nothing here follows the voice. *Burning Down the House*
+*Where it fails.* Sections that differ by the tune alone keep one letter: nothing here follows the voice (the [separated parts](parts.md) do, but the form does not read them yet). *Burning Down the House*
 has its verses and choruses in one long B, over one groove. Music that moves in
 phrases more than in sections (Kala Ramnath's *Lingashtakam*, 20 parts) is cut all the same.
 
@@ -984,4 +984,4 @@ second until they meet the value.
 
 ---
 
-← [Sound states](sound-states.md) · [Contents](index.md) · [Across songs and state statistics](across-songs.md) →
+← [Sound states](sound-states.md) · [Contents](index.md) · [A song in four parts](parts.md) →

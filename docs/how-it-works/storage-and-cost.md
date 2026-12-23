@@ -127,6 +127,19 @@ The [song statistics](song-statistics.md) are not stored: they are computed from
 beats and the song summaries whenever the Statistics panel or the Map first needs them in a session, and kept in memory for
 the last four spaces.
 
+### Separated parts
+
+The songs that have been [separated into parts](parts.md) have a folder each in `parts/v1/` (`parts/store.py`), spread like the features in sub-folders of a thousand:
+
+- `drums.ogg`, `bass.ogg`, `rest.ogg` and `voice.ogg`: the sound, in Vorbis at about 340 kbit/s for the four together, 42 kB for each second of music. Compressed so, they give the
+  same levels, tune and bass note as uncompressed;
+- `levels.npy`: the mean square of the four parts and of the mix in every 0.1 s, 5 rows of 4-byte numbers, about 50 kB for a 4-minute song;
+- `info.json`: the engine that separated it, the SHA-256 of the network's file and the song's length.
+
+They are kept apart from the features, with a version of their own (the `v1`), because the two change for different reasons: a new analysis must not throw away hours of separating, and need
+not, since the levels are on a grid of time and not of beats. A folder is written under another name and renamed when it is complete, so a song is separated whole or not at all. A song whose file has changed or
+gone loses its parts when the library is updated. *Music → Remove separated parts…* deletes them all, with the network's file, which is in `models/`.
+
 ### Walks and the shadow
 
 **Walks** store nothing unless asked: recipes, WAVs and playlists are files you save. What is
@@ -301,6 +314,20 @@ empty for new ones),
 and so is the session's first UMAP or densMAP, while umap-learn compiles its code (about 5 s). The
 last 8 layouts are kept in memory. The measures of the status line take milliseconds for a few
 hundred points (the PCA map's are computed at once up to 2 000).
+
+### Separating into parts
+
+By far the heaviest step, and the only optional one. Measured on the development PC (a Radeon RX 9070 XT with 16 GB; an i5-14600K, 20 threads), from the song's file to the stored parts:
+
+| | Speed | 41.3 hours of music (542 songs) | Memory |
+|---|---|---|---|
+| Graphics card, two songs at once | 110 × real time | about 22 minutes | 1.2 GB of the card for the network |
+| Processor, on 12 of its threads | 10 × real time | about 4 hours | 3.5 GB for each song at once |
+
+On the processor, one thread separates a little less than a second of music a second, so on another computer the time is about the length of the music divided by the threads put to work, 60 % of what it
+has. The dialog guesses so the first time, and then goes by the speed it measured. On the card, encoding the four parts takes as long as separating them, so each piece is encoded while the next one is separated.
+
+On the disk, 42 kB a second make 150 MB an hour, about 10 MB a song and 6 GB for the 542 songs, against 0.15 MB a song for its features. Reading the levels of a song takes well under a millisecond.
 
 ---
 

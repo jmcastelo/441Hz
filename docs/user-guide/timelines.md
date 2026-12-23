@@ -24,7 +24,7 @@ Tracks are stacked under each other:
   to B7 (like a piano roll): **pitch energy** (the level of each semitone, overtones included) and
   **notes** (the notes estimated from it; see [How it works](../how-it-works/analysis.md#frames)), plus the
   **pitch** measure (each note's share of the beat's notes) and **bass** (one row per pitch class);
-- for songs separated with **Music → Separate into parts…**: **who plays**, a row for the voice, the rest, the bass and the drums, brighter where each is louder, and
+- for songs [separated into parts](parts.md): **who plays**, a row for the voice, the rest, the bass and the drums, brighter where each is louder, and
   each part's level as a curve, in dB beside the song's own loudness and all on one scale (under the dashed line, at −30 dB, it does not play). The *voice* may also be an
   instrument that leads like one, such as a trumpet;
 - the **sound states** strip, and the **form**: the song's parts that come back as lettered bands, as

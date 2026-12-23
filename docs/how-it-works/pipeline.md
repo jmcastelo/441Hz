@@ -20,6 +20,9 @@ and sections of songs as points of their own). The measures also feed
 summaries also carry each song's scaling exponents, how its loudness, brightness and eight other
 frame series fluctuate within a bar or two, computed from the frames at analysis time.
 
+Apart from all this, and only when asked, a trained network separates a song into its drums, bass, voice and the rest, whose
+levels say [who plays](parts.md). Nothing else in the diagram depends on it.
+
 Each box is explained on the pages of [How it works](index.md): the left half of the diagram in
 [Analysis](analysis.md), the space in [Spaces, axes and layouts](spaces.md), and each reader of the
 coordinates on its own page.
@@ -57,6 +60,9 @@ flowchart TB
     form --> map
     coords --> recurrence["Recurrence plots<br/>repeats, stays"]
     recurrence --> map
+    file -.->|"optional: stereo, 44.1 kHz"| parts["A song in four parts<br/>drums, bass, voice, the rest"]
+    parts -.-> levels["Who plays, how loudly"]
+    levels -.-> map
 ```
 
 ---

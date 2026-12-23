@@ -19,4 +19,4 @@ spin boxes, sliders, QSplitter, QTabWidget):
 
 ---
 
-← [M43 – Who plays: a song in four parts](m43.md) · [Contents](index.md) · [Open, decided and scale notes](open.md) →
+← [M43 – Who plays: a song in four parts (done)](m43.md) · [Contents](index.md) · [Open, decided and scale notes](open.md) →

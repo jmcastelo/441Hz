@@ -61,7 +61,7 @@ analysis on disk until *Music → Remove old analyses…*.
 | 1 | [Long lead-ins and endings cut into beats](#1-long-lead-ins-and-endings) | An ending no longer counts as one beat | **Built** ([M35](m35.md), version 9) |
 | 2 | [Finer beat times](#2-finer-beat-times) | Beats at their hits; expressive timing | **Built** ([M36](m36.md), version 10); *Jitter* ([M37](m37.md)); swing spiked, for the next analysis |
 | 3 | [Melody pitch](#3-melody-pitch) | The tune as a line, and a measure of it | **Built** ([M42](m42.md)), without a new analysis |
-| 4 | [Voice and instruments](#4-voice-and-instruments) | Who plays and how loudly | **Being built** as [M43](m43.md), by separating songs into parts; without a new analysis |
+| 4 | [Voice and instruments](#4-voice-and-instruments) | Who plays and how loudly | **Built** ([M43](m43.md)), by separating songs into parts; without a new analysis |
 | 5 | [Bar starts](#5-bar-starts) | True bars in the rhythm wheels and tapestries | **Built** ([M39](m39.md)), without a new analysis |
 | 6 | [Loudness bursts and complexity](#6-loudness-bursts-and-complexity) | A song statistic, the attack skew | Spiked; for the next analysis, with swing |
 | 7 | [Sections that begin on a bar](#7-sections-that-begin-on-a-bar) | Forms whose parts start where the music's do | **Built** ([M40](m40.md)), without a new analysis |
@@ -91,7 +91,7 @@ the audio, so it would come as a song statistic with the next new analysis.
 
 ### 4. Voice and instruments
 
-Who plays, how loudly and when, as Timelines tracks, song statistics, a Map item and something for walks to keep or avoid. **Being built** as [M43](m43.md). The
+Who plays, how loudly and when, as Timelines tracks, song statistics, a Map item and something for walks to keep or avoid. **Built** as [M43](m43.md), but for the walks. The
 stored features are not enough: they learn records rather than voices ([New ideas §13.7](../new-ideas/instruments.md#137-spike-the-voice-and-the-instruments)).
 A small trained network separates a song into drums, bass, voice and the rest ([§13.8](../new-ideas/instruments.md#138-spike-separating-the-parts)): optional, and
 stored apart, without a new feature version. Naming the instruments was dropped: it helps nothing else. The drum kit's

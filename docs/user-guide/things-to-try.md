@@ -146,6 +146,13 @@
   lights up the 3–12 Hz rows of its band.
 - Switch the toolbar's space to **modulation** and colour the cloud by **Modulation rate**: the
   same notes and chords, told apart by how they move.
+- [Separate](parts.md) an album you know, focus a song of it and play it with **Bass** chosen in the player's bar. When you have the line, go back to **Whole song**: you will go on
+  hearing it.
+- On the **Portrait** of a separated song with singing, look for a dark stretch in the outermost lane and click the beat inside it: is it a solo, a bridge, the ending? See whether the rim changes
+  letter there too. In *Burning Down the House* the voice stops for 15 seconds and the form does not notice.
+- Put the *Parts* preset in Timelines, play the song's most crowded passage, and change in the player's bar from one part to the next while the curves go by: which of the four did you not know was there?
+- In the Map's **Axes** layout, put the song statistic **Voice** on X and **Drums** on Y: songs without words gather on the left, solo pianos in the corner. The ones that surprise you on the right are
+  probably led by a trumpet or a violin.
 
 ---
 

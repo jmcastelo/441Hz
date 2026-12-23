@@ -74,7 +74,7 @@ the Audition board's and the shadow's. While the board plays, the bar shows the 
 song and time. While a [walk](walks.md#walks) plays, the bar shows its piece's song; the player, the
 board and a walk never play together, and Space pauses whichever plays.
 
-Once songs have been separated with **Music → Separate into parts…**, the bar also has a list to choose what is heard: the *Whole song*, or
+Once songs have been [separated into parts](parts.md), the bar also has a list to choose what is heard: the *Whole song*, or
 one part in its place, the *Voice*, *The rest*, the *Bass* or the *Drums*. The part takes over from the same
 moment, playing or paused, and changing back does the same, so a bass line can be followed alone for a few bars and then heard in its place. The choice stays
 from song to song, until 441Hz is closed, and clicks in the other panels play that part too: a phrase of the portrait, a passage, a beat. A song that has not been

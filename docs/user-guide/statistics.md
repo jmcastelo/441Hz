@@ -36,8 +36,8 @@ round them say they were due, about 1 for a machine, 13 for a typical song, 30 a
 *Sound* (with **Loudness smoothness** and **Brightness smoothness**: how the level
 moves within a bar or two, about 0.6 for choppy, punchy songs, 1 for most, 1.5 for smooth swells),
 *Harmony*, *Tune* (**Tune pitch**: how high the voice or the lead instrument typically
-lies, as a note name), *Parts* (**Voice**, **Drums**, **Bass**: the share of the song in which each plays; only for songs separated with
-*Music → Separate into parts…*, and hidden while there are none; the voice may be a trumpet or a violin that leads like one) and *Song*. *Repetition* counts repeats and stays alike; *Repeats* and *Stays* tell them
+lies, as a note name), *Parts* (**Voice**, **Drums**, **Bass**: the share of the song in which each plays; only for songs
+[separated into parts](parts.md), and hidden while there are none; the voice may be a trumpet or a violin that leads like one) and *Song*. *Repetition* counts repeats and stays alike; *Repeats* and *Stays* tell them
 apart. Songs with fewer than 64 audible beats have no recurrence statistics, and songs whose beats mostly lack a
 clear hit (much orchestral and sung music) no *Jitter*. Hover a column header for what it measures. Click a header to
 sort (songs without a value go last) and to show that statistic in the view. The status line says

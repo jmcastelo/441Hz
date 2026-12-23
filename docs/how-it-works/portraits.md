@@ -112,7 +112,7 @@ go without this ring, which would be a pixel or two wide.
 The form is read from the sound as a whole, and often what a listener notices is that somebody came in or fell silent. So a song that has been
 separated into drums, bass, voice and the rest gets four **lanes** just outside the rim, from **1.00** to **1.05** of the radius, next to the parts they are to be compared
 with. The voice is outermost, then the rest, the bass and the drums, as in the Timelines from top to bottom. With $`\ell_{pb}`$ the level of part $`p`$ over beat $`b`$, in dB
-beside the loudness of the whole song ([Parts](song-statistics.md#sound-harmony-tune-and-parts)), the lane is dark where the part does not play, $`\ell_{pb} \le -30`$ dB, and elsewhere its shade goes from
+beside the loudness of the whole song ([How loud each part plays](parts.md#how-loud-each-part-plays)), the lane is dark where the part does not play, $`\ell_{pb} \le -30`$ dB, and elsewhere its shade goes from
 a dark to a light grey with
 
 ```math
