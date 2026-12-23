@@ -67,7 +67,7 @@ PRESETS: dict[str, list[str]] = {
     "Song": ["spectrogram", "states", "form", "novelty"],
     "Dynamics": [f"measure:{s}" for s in ("loudness", "brightness", "noisiness", "onset")],
     "Variation": [f"measure:{s}" for s in ("loudness_var", "brightness_var", "noisiness_var", "onset_var")],
-    "Pitch": ["pitch_energy", "notes", "measure:bass", "measure:register"],
+    "Pitch": ["pitch_energy", "notes", "tune", "measure:bass", "measure:register"],
     "Harmony": ["measure:harmony", "pc:harmony:0", "pc:harmony:1"],
     "Timbre": ["measure:timbre", "pc:timbre:0", "pc:timbre:1"],
     "Modulation": ["measure:modulation", "measure:mod_depth", "measure:mod_rate"],
@@ -115,13 +115,13 @@ def unit_ticks(key: str, lo: float, hi: float) -> list[list[tuple[float, str]]] 
 
 
 def _label_axis(plot, key: str, values: np.ndarray) -> None:
-    """Units on the left axis of a curve track: note names for the register, round values in hertz
+    """Units on the left axis of a curve track: note names for the register and the tune, round values in hertz
     or percent for the logarithmic measures."""
     finite = values[np.isfinite(values)]
     if not finite.size:
         return
     lo, hi = float(finite.min()), float(finite.max())
-    if key == "measure:register":
+    if key in ("measure:register", "tune"):
         plot.getAxis("left").setTicks(note_ticks(lo - 2, hi + 2))
     elif key in LOG_TICKS:
         ticks = unit_ticks(key, lo, hi)
@@ -460,6 +460,7 @@ class TimelinesPanel(QWidget):
             self.source.addItem(f"{emb.name} PC{k + 1}", f"pc:@:{k}")
         self.source.addItem("Sound states", "states")
         self.source.addItem("Speed", "speed")
+        self.source.addItem("Tune", "tune")
         i = self.source.findData(current or QSettings().value("timelines/source"))
         self.source.setCurrentIndex(max(i, 0))
         self.source.blockSignals(False)
@@ -730,7 +731,8 @@ class TimelinesPanel(QWidget):
             draw_form(p, s.times, s.values, s.duration)
             return
         if s.kind == "curve":
-            p.plot(s.times, s.values, pen=pg.mkPen("#3dd6d0", width=1.2), connect="finite")
+            step = "right" if key == "tune" else None        # a note lasts its beat
+            p.plot(s.times, s.values, pen=pg.mkPen("#3dd6d0", width=1.2), connect="finite", stepMode=step)
             _label_axis(p, key, s.values)
             if key in RECURRENCE_TRACKS:           # shares of the recurrences: one scale for both
                 p.setYRange(0, 1, padding=0.02)

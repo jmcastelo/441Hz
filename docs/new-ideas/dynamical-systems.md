@@ -648,6 +648,30 @@ its two copies 5 / 31 / 144 s apart: Summoning's *Dor Daedeloth* brings back its
 0:46 and 1:41, *Light My Fire* now 28 beats at 1:52 and 2:22, Hiromi's *Kaleidoscope* 52 beats at
 1:18 and 5:23. Something to name and play.
 
+### 12.3.9 Bursts and complexity of the loudness
+
+Items 4 and 5 of 12.5.2, on the 161 songs of the reference library (2026-12-22): the loudness 43 times a second, in dB, without
+the silence at the ends; the usual questions, whether a song's two halves agree, how much the artist explains, and how much the ten
+exponents and ten other known measures already say.
+
+| Measure | Halves (ρ) | Artist $`\eta^2`$ | $`R^2`$ from known measures | Closest |
+|---|---|---|---|---|
+| Multifractal width, $`h(-2) - h(2)`$ | 0.25 | 0.19 | 0.11 | |
+| … $`h(-3) - h(3)`$ | 0.20 | 0.17 | 0.05 | |
+| Permutation entropy (order 5, delay 5 frames) | 0.86 | 0.48 | 0.53 | noisiness 0.60 |
+| Statistical complexity (the same patterns) | 0.86 | 0.48 | 0.50 | noisiness 0.59 |
+| **Attack skew**: the skewness of the changes over 0.1 s | 0.68 | 0.40 | 0.28 | harmonic change 0.25 |
+| Range of those changes | 0.85 | 0.47 | 0.93 | loudness variation 0.94 |
+
+- **The multifractal width is not a property of the song**: its halves disagree. A few minutes of frames are too few, as feared.
+- **Entropy and complexity are reliable**, but they are one measure here, not two (every song lies along one curve of the plane), half of it
+  known already, and nobody could say what it sounds like: Montgomery's trios low, Gardot's ballads high, but one of
+  Montgomery's ballads beside them.
+- **The attack skew asks the question the bursts were meant to answer**, more simply: does the level jump up and fall slowly (struck, plucked:
+  Nils Frahm's piano, The Who), or does it
+  rise as gently as it falls (Purcell's anthems, *All Is Full of Love*, near 0)? Half of the songs lie between 0.6 and 1.4. It is reliable, new and easy to say. It needs
+  the frames, so it would come with the next new analysis, together with swing (12.5.4).
+
 ## 12.4 Verdicts
 
 | Tool | Verdict |
@@ -676,7 +700,10 @@ its two copies 5 / 31 / 144 s apart: Summoning's *Dor Daedeloth* brings back its
 | Lyapunov exponent, delay embedding, correlation dimension | No: unreliable on a few hundred beats, and the space is the state already |
 | Recurrence networks | No: they restate RQA (12.5.1) |
 | Poincaré sections | Later, speculative: a stroboscopic section a bar, or a plane across a song's main path (12.5.3) |
-| Permutation entropy at 43 Hz, the complexity–entropy plane, multifractal DFA, recurrence-time entropy, transfer entropy | Later, as spikes (12.5.2) |
+| Multifractal DFA | No: a song's halves disagree (12.3.9) |
+| Permutation entropy at 43 Hz, the complexity–entropy plane | No: reliable, but half known already and without a meaning to a listener (12.3.9) |
+| Attack skew (does the loudness jump up, or rise as gently as it falls) | **Yes, with the next new analysis** (12.3.9) |
+| Recurrence-time entropy, transfer entropy | Later, as spikes (12.5.2) |
 
 ## 12.5 A second look at the tools
 
@@ -739,12 +766,12 @@ joint recurrence (12.3.7), cross-recurrence (12.3.5) and loudness return maps.
 4. **The complexity–entropy plane** (Rosso et al. 2007): the permutation entropy of a 43 Hz series
    against a statistical complexity (the entropy's distance from the uniform distribution times
    the entropy), which separates noise, chaos and periodic signals in the literature. A speculative
-   spike, the frame-rate form of the permutation entropy above.
+   spike, the frame-rate form of the permutation entropy above. Checked in 12.3.9: reliable, but it says nothing a listener could name.
 5. **Multifractal DFA** (Kantelhardt et al. 2002): DFA with the windows' fluctuations raised to a
    range of powers $`q`$, whose exponents $`h(q)`$ differ when a series has bursts; the width
    $`h(-q) - h(q)`$ would say how bursty the loudness is (sudden hits against even swells). It
    builds on the one scale range that proved reliable; the risk is reliability on a few minutes of
-   frames.
+   frames. Checked in 12.3.9: unreliable; the skewness of the loudness changes does it better.
 6. **Recurrence-time entropy** (RPDE; Little et al. 2007): the entropy of the times between a
    moment and its returns, regular for strophic songs, spread for through-composed ones. Probably
    close to RR(τ)'s peak strength.

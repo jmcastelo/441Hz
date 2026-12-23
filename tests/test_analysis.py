@@ -68,9 +68,10 @@ def test_song_stats():
                     composition=np.ones((2, 1)), scalar_corr=np.zeros((2, 3)), states=states,
                     state_centers=np.zeros((3, 2)), scalars=scalars, parts=parts, form=form,
                     pitch_classes=pc.astype(np.float16))
-    st = song_stats(emb, {"bass": {10: 0.4}, "loudness_smoothness": {10: 1.25, 20: 0.7}, "jitter": {10: 6.25}})
-    assert len(STATS) == len(set(KEYS)) == 28 and all(s.tip for s in STATS)
-    assert st.values.shape == (4, 28) and st.row(30) == 2 and st.row(99) == -1
+    st = song_stats(emb, {"bass": {10: 0.4}, "loudness_smoothness": {10: 1.25, 20: 0.7}, "jitter": {10: 6.25},
+                          "tune_pitch": {10: 69.0}})
+    assert len(STATS) == len(set(KEYS)) == 29 and all(s.tip for s in STATS)
+    assert st.values.shape == (4, 29) and st.row(30) == 2 and st.row(99) == -1
 
     def v(tid, k):
         return st.values[st.row(tid), KEYS.index(k)]
@@ -87,6 +88,8 @@ def test_song_stats():
     assert v(10, "state_changes") > 0 and np.isclose(v(10, "bass"), 0.4) and np.isnan(v(20, "bass"))
     assert v(10, "loudness_smoothness") == 1.25 and np.isnan(v(30, "brightness_smoothness"))
     assert v(10, "jitter") == 6.25 and np.isnan(v(20, "jitter")) and BY_KEY["jitter"].text(6.25) == "6.2 ms"
+    assert BY_KEY["tune_pitch"].text(v(10, "tune_pitch")) == "A4"
+    assert np.isnan(v(20, "tune_pitch")) and BY_KEY["tune_pitch"].text(np.nan) == "–"
     # Recurrence: the loop repeats and does not stay; the held sounds stay and hardly repeat; song 30 (40
     # beats) is too short.
     assert v(10, "repeats") > 0.5 and v(10, "stays") < 0.1 and v(10, "repeat_length") > 4
@@ -179,7 +182,7 @@ def test_alignment_recovers_a_time_stretch():
 
 
 def test_timeline_series(project):
-    from hz441.analysis.timeline import SongContext, resample, smooth, song_series, track_keys
+    from hz441.analysis.timeline import Series, SongContext, resample, smooth, song_series, track_keys
     from hz441.features.frames import analyse_file
 
     emb = project.load_embedding("all")
@@ -220,6 +223,10 @@ def test_timeline_series(project):
         found = [notes.rows[int(np.argmax(notes.values[i * third + third // 4: (i + 1) * third - third // 4].mean(0)))]
                  for i in range(3)]
         assert found == ["A3", "A5", "E4"], (per_frame, found)
+        line = song_series("tune", ctx, per_frame=per_frame)         # the tune follows them, as MIDI numbers
+        assert line.kind == "curve" and len(line.values) == len(notes.values)
+        assert [np.nanmedian(line.values[i * third + third // 4: (i + 1) * third - third // 4])
+                for i in range(3)] == [57, 81, 64]
         # Harmonic change: none from A3 to A5 (one pitch class), a step from A to E; same scale per frame.
         change = song_series("measure:harmonic_change", ctx, per_frame=per_frame)
         part = [change.values[i * third + third // 4: (i + 1) * third - third // 4] for i in range(3)]
@@ -229,6 +236,9 @@ def test_timeline_series(project):
     loud = song_series("measure:loudness", ctx)
     smoothed = smooth(loud, 4.0)
     assert np.diff(smoothed.values).std() < np.diff(loud.values).std()
+    gaps = Series("curve", np.arange(6.0), np.array([60, 60, np.nan, 72, 72, 72], np.float32), 6.0, "")
+    held = smooth(gaps, 3.0).values                                  # gaps stay, and pull nothing towards 0
+    assert np.isnan(held[2]) and held[[0, 1, 3, 4]].tolist() == [60, 60, 72, 72]
     # Resampling onto another time axis: halfway through the song, outside it nothing.
     grid = np.array([0.0, 1.0, 2.0])
     out = resample(loud, grid, np.array([ctx.duration / 2, np.nan, ctx.duration + 5]))
@@ -287,6 +297,44 @@ def test_song_summaries(project):
     store.forget([t])
     assert ProfileStore(project.store).stale(ids) == [t]          # forgetting is stored
     assert t in store.get(ids)                                    # and the song is summarised again
+
+
+def test_tune():
+    from hz441.analysis.tune import CLEAR, CLUES, HIGH, LOW, MIN_BEATS, WEIGHTS, clues, tune, tune_pitch
+
+    low = 24                                                         # MIDI of the first note, C1
+    melody = np.repeat([60, 62, 64, 65, 67, 65, 64, 62], 8)          # steps, 8 beats a note
+    n = len(melody)
+
+    def line_of(notes, **kw):                                        # with energy like such notes', that leaks
+        leak = 0.2 * (np.pad(notes, ((0, 0), (1, 0)))[:, :-1] + np.pad(notes, ((0, 0), (0, 1)))[:, 1:])
+        return tune(notes, 20 * np.log10(np.maximum(notes + leak, 1e-2)), **kw)
+
+    notes = np.zeros((n, 84))
+    notes[np.arange(n), melody - low] = 1.0
+    assert clues(notes, notes, 1.0).shape == (n, HIGH - LOW + 1, len(CLUES)) and len(WEIGHTS) == len(CLUES)
+    assert np.array_equal(line_of(notes), melody)
+    notes[:, 40 - low] = 1.5                                         # a louder bass, out of the tune's range
+    assert np.array_equal(line_of(notes), melody)
+    one = notes.copy()
+    one[20, 72 - low] = 1.1                                          # another note, a little stronger for a beat:
+    assert line_of(one, leap=0.0)[20] == 72
+    assert np.array_equal(line_of(one, leap=1.0), melody)            # a leap there and back costs more
+    # Of two notes as strong, the one that spreads over its neighbours, as a voice's does.
+    two = np.zeros((n, 84))
+    two[:, [62 - low, 69 - low]] = 1.0
+    two[:, [68 - low, 70 - low]] = 0.5
+    assert (line_of(two) == 69).all()
+
+    quiet = notes.copy()
+    quiet[10:14, LOW - low:HIGH - low + 1] *= 0.5 * CLEAR            # hardly any note: no tune
+    line = line_of(quiet)
+    assert np.flatnonzero(np.isnan(line)).tolist() == [10, 11, 12, 13]
+    assert np.array_equal(line_of(notes[30:50], level=2.5), melody[30:50])   # a stretch, at the song's level
+
+    assert tune_pitch(melody) == 64 and tune_pitch(line, np.arange(n) < 24) == 62
+    assert np.isnan(tune_pitch(melody[:MIN_BEATS - 1])) and np.isnan(tune_pitch(np.full(100, np.nan)))
+    assert len(line_of(np.zeros((0, 84)))) == 0 and np.isnan(line_of(np.zeros((5, 84)))).all()
 
 
 def test_pulse_jitter():

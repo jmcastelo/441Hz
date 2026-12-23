@@ -632,6 +632,81 @@ Each space reads its own aspect: in *harmony*, REP finds chord loops (*Money Mak
 knowest, Lord*, 0.63); in *percussion*, REP finds groove loops (*Soul Wandering* 0.30, Meshuggah's
 *Obsidian*), and Art Tatum's solo piano has none.
 
+## The tune
+
+`analysis/tune.py`; shown as the *Tune* track of Timelines and as the song statistic *Tune pitch*.
+
+The **tune** is the line a listener would hum: one pitch at each beat, that of the voice or of the instrument that leads.
+It is read from what is already stored for every beat, the [note estimates](analysis.md#pitch-across-octaves) and the energy
+of each semitone, so no song is analysed again.
+
+The obvious reading, the strongest note of each beat, often gives the accompaniment: a piano's chord can be louder than the
+singer above it. So every semitone $`q`$ from D3 to D6, the range of most voices and leads, is weighed at every beat
+$`t`$ by several clues together. Let $`n_t(q)`$ be the note's estimated strength, as a share of the song's level of notes,
+with everything below 0.003 taken as equally faint; $`a_t(q) = \ln n_t(q)`$; and $`e_t(q)`$ the energy of the
+semitone, in units of 20 dB. The **clues** are:
+
+| Clue | Value | Weight |
+|---|---|---|
+| How strong the note is | $`a_t(q) - \max_r a_t(r)`$ | 1.40 |
+| How much energy it has | $`e_t(q) - \max_r e_t(r)`$ | 2.92 |
+| Energy a semitone below, above | $`e_t(q-1) - e_t(q)`$, $`e_t(q+1) - e_t(q)`$ | 1.89, 1.67 |
+| Notes a semitone below, above | $`a_t(q-1)`$, $`a_t(q+1)`$ | 0.16, 0.24 |
+| Its second partial, an octave up | $`e_t(q+12) - e_t(q)`$ | 1.22 |
+| Its height $`h`$, in octaves from A♭4 | $`h(q)`$, $`h(q)^2`$ | 0.14, −0.91 |
+
+(The strongest note is sought within the range, the strongest energy over all semitones.) The semitones on
+each side are what tells a voice from a piano: a voice glides and trembles, so its energy spreads over the neighbours of
+the note it sings, while a struck string stays on its own. The second partial asks for sound an octave above, which a
+true fundamental has and an overtone mistaken for a note often lacks. The height keeps the line, gently, near the middle of the range.
+
+With $`\mathbf{f}_t(q)`$ the nine clues and $`\mathbf{w}`$ their weights, the chance that the tune is on $`q`$ is that of a
+**conditional logistic regression** (McFadden 1974), a choice of one among the semitones offered:
+
+```math
+p_t(q) = \frac{\exp\bigl(\mathbf{w} \cdot \mathbf{f}_t(q)\bigr)}{\sum_r \exp\bigl(\mathbf{w} \cdot \mathbf{f}_t(r)\bigr)} .
+```
+
+The weights were fitted once, to 110 songs sung by 19 amateur singers whose pitch is annotated (MIR-1K; Hsu & Jang
+2010), each mixed with its accompaniment at three levels and each also transposed, so that the weights do not learn the range of
+those singers.
+
+A tune also moves mostly by small steps, so the beats are not judged one by one. The line is the path that maximises
+
+```math
+\sum_t \ln p_t(q_t) - c \sum_t \min\bigl(\max(|q_t - q_{t-1}| - 1,\, 0),\, 12\bigr) ,
+```
+
+found by dynamic programming (Viterbi 1967). A repeated note or a step of a semitone is free, a wider one costs $`c`$ for
+each semitone more, and past an octave nothing further. Between beats $`c = 0.1`$, hardly a restraint; between frames,
+where a tune rarely leaps from one instant to the next, $`c = 1`$. Where even the strongest note in the range is below
+5 % of the song's level of notes there is no tune, and the line breaks: about a quarter of the beats of the reference
+library.
+
+**How good it is.** On annotated music that was not used to fit it, the line is within a semitone of the annotation on this
+share of the beats with a tune:
+
+| Music | The strongest note | The tune |
+|---|---|---|
+| Karaoke songs (MIR-1K, by singers left out of the fit; 12 729 beats) | 66 % | **73 %** |
+| … the voice 5 dB below the accompaniment | 52 % | **61 %** |
+| … as loud as it | 66 % | **74 %** |
+| … 5 dB above it | 81 % | **83 %** |
+| 32 public clips: pop, jazz, opera, synthesised (ADC2004, MIREX05) | 76 % | **78 %** |
+
+It gains most where it is needed, with the voice under the accompaniment. Among the public clips, a synthesised voice
+(96 %) and jazz (88 %) do best and opera sung by men worst (28 %; the strongest note 24 %). Tunes played by
+synthesisers are the one kind where the strongest note does clearly better (85 % against 68 %), as they neither glide nor
+tremble. How it was fitted and compared is in [New ideas §13.6](../new-ideas/instruments.md#136-spike-the-tune).
+
+**What it does not know.** The line does not tell whether anyone sings. Where nobody does, it follows what is most like
+a lead: a guitar solo, a violin, the top of a piano part. In a full mix it falls now and then to
+the accompaniment, as in Queen's *Love Of My Life*, where it goes back and forth between the voice and the piano. It is a line
+to look at beside the notes, not a transcription.
+
+**In Timelines** it is drawn as steps on an axis of note names, one step a beat, or one a frame (43 a second), where
+glides and vibrato show. Smoothing averages the beats that have a tune and leaves the gaps where they are.
+
 ## Per-frame values
 
 `features/frames.py`, used by the Timelines panel.

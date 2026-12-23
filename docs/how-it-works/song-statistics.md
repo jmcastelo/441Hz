@@ -9,12 +9,12 @@ and how the selection differs from the whole library. Such questions came up aga
 the walks learnt to hold their key ([Walks](walks.md#holding-the-key)), each answered by a table in
 a scratch script. Some answers are worth having at hand (Bob Dylan holds his home key on 73 % of his
 clear beats, Queen on 48 %), and so is sorting a selection by any of them. The **Statistics** panel
-gives every song of a space 28 numbers and its home key, and shows them as a table, distributions,
+gives every song of a space 29 numbers and its home key, and shows them as a table, distributions,
 groups, the home keys on the circle of fifths, the sections pooled and a profile of what sets the
 selection apart; the Map can place songs by them.
 
 `analysis/song_stats.py` computes the statistics from what a space already stores per beat, and
-reads three (the bass amount and the two smoothnesses) from the [song summaries](songs-as-points.md#summaries),
+reads four (the bass amount, the tune's pitch and the two smoothnesses) from the [song summaries](songs-as-points.md#summaries),
 so no song is analysed again and nothing new is stored; `gui/stats_panel.py` shows them (the
 [Statistics panel](../user-guide/statistics.md)), and the Map reads them as a perspective item and
 as axes ([below](#in-the-map)). Silent beats are left out throughout. Let song $`s`$ have the audible
@@ -23,8 +23,8 @@ minutes.
 
 ## The statistics
 
-The statistics come in seven groups, *Key*, *Sections*, *Recurrence*, *Tempo*, *Sound*, *Harmony*
-and *Song* (the last three described together below), and each column header in the panel repeats
+The statistics come in eight groups, *Key*, *Sections*, *Recurrence*, *Tempo*, *Sound*, *Harmony*, *Tune*
+and *Song* (the last four described together below), and each column header in the panel repeats
 its definition.
 
 ### Key
@@ -195,7 +195,7 @@ them its jitter would be 23 ms.
 The timing of human playing also has a memory, long fluctuations like $`1/f`$ (Hennig et al. 2011), which one
 number a song does not describe.
 
-### Sound and harmony
+### Sound, harmony and tune
 
 From the per-beat [measures](analysis.md#measures) of the space and its sound states.
 
@@ -216,6 +216,9 @@ From the per-beat [measures](analysis.md#measures) of the space and its sound st
 - **Bass amount**: the share of the song's notes below C3, from its
   [summary](songs-as-points.md#summaries) (a space stores no bass, and the summaries already hold
   it).
+- **Tune pitch**: the median pitch of the song's [tune](inside-one-song.md#the-tune), the line of the voice or the
+  lead, over the audible beats that have one (at least 20), read from the summary and shown as a note name. It says how
+  high a song is sung or played: on the reference library Orff's and Purcell's choirs are among the highest.
 - **Duration**: $`M_s`$, without the silence.
 
 A song needs at least **16** audible beats for any statistic (64 for the recurrence statistics, and
@@ -250,7 +253,9 @@ songs).
 from M28's second spike on the same songs, at feature version 7, the exponents from the audio.
 *Drift* was measured with the first and last segments still in its line, and all three tempo statistics
 with one tempo a song. *Jitter* came with M37: 0.55 over its 463 songs, on which *Unsteadiness*, measured
-again, has 0.45. The three statistics of sections were measured again with M40's forms, on 542 songs: 0.21, 0.23 and, the length, 0.09.)
+again, has 0.45. The three statistics of sections were measured again with M40's forms, on 542 songs: 0.21, 0.23 and, the length, 0.09. *Tune pitch* came with M42: 0.51 on the
+161 songs of the reference library, where a song's two halves agree on it at ρ 0.69 and the other measures explain little of
+it, $`R^2`$ 0.28.)
 
 Sound tells artists apart; key and form vary within an artist's songs, so they are better for
 sorting and finding. Artists' medians show the range: Art Tatum uses 4.4 sound states and Queen
@@ -320,7 +325,7 @@ different, often skewed, distributions, and a percentile reads the same for all 
 
 ## In the Map
 
-The 28 statistics are also a [perspective](songs-as-points.md#perspective) item of the Map, *Song
+The 29 statistics are also a [perspective](songs-as-points.md#perspective) item of the Map, *Song
 statistics (current space)*: each standardised as the other items, a missing value replaced by the
 median so that a song without a clear key sits at the middle of the key statistics
 ([Missing values](songs-as-points.md#missing-values-standardising-and-capping)). On the scratch

@@ -12,7 +12,7 @@ Left for later, from the milestones above:
 - Walks: compatibility from other spaces (a jump judged in one space, checked for key, tempo or
   loudness in others); journeys saved in recipes.
 - Moving the 3D views onto `Scene3D`, as the Map's 3D layout uses.
-- Whatever needs the songs analysed again (melody pitch, voice and instruments, …): in order,
+- Whatever needs the songs analysed again (voice and instruments, attack skew, swing, …): in order,
   [below](#ideas-that-need-a-new-analysis).
 - Timelines, *one track, several songs*: offer the image tracks too (spectrogram, harmony,
   timbre, spectral shape, pitch energy, notes, pitch, bass), not only curves and states; e.g. a
@@ -47,7 +47,7 @@ Left for later, from the milestones above:
 
 Everything else open works from what is already stored; these need the songs' audio again, that is, a
 new feature version (`FeatureConfig.version` in `config.py`, now 10). They are in the order proposed on
-2026-12-22: the first two are built, the others need a spike before any plan. The
+2026-12-22: the first three, the fifth and the seventh are built, and the others spiked. The
 measurements are from a copy of the reference library (161 songs, 88 513 segments, 708 minutes,
 feature version 8, the *all* space).
 
@@ -60,10 +60,10 @@ analysis on disk until *Music → Remove old analyses…*.
 |---|---|---|---|
 | 1 | [Long lead-ins and endings cut into beats](#1-long-lead-ins-and-endings) | An ending no longer counts as one beat | **Built** ([M35](m35.md), version 9) |
 | 2 | [Finer beat times](#2-finer-beat-times) | Beats at their hits; expressive timing | **Built** ([M36](m36.md), version 10); *Jitter* ([M37](m37.md)); swing spiked, for the next analysis |
-| 3 | [Melody pitch](#3-melody-pitch) | The tune as a line, and a measure of it | Spike; a first look is discouraging |
-| 4 | [Voice and instruments](#4-voice-and-instruments) | Voice or instrumental; instrument names | Spike designed; a pretrained model |
+| 3 | [Melody pitch](#3-melody-pitch) | The tune as a line, and a measure of it | **Built** ([M42](m42.md)), without a new analysis |
+| 4 | [Voice and instruments](#4-voice-and-instruments) | Voice or instrumental; instrument names | **Next**: spiked, a small pretrained model does it |
 | 5 | [Bar starts](#5-bar-starts) | True bars in the rhythm wheels and tapestries | **Built** ([M39](m39.md)), without a new analysis |
-| 6 | [Loudness bursts and complexity](#6-loudness-bursts-and-complexity) | Two song statistics | Speculative |
+| 6 | [Loudness bursts and complexity](#6-loudness-bursts-and-complexity) | A song statistic, the attack skew | Spiked; for the next analysis, with swing |
 | 7 | [Sections that begin on a bar](#7-sections-that-begin-on-a-bar) | Forms whose parts start where the music's do | **Built** ([M40](m40.md)), without a new analysis |
 
 ### 1. Long lead-ins and endings
@@ -85,24 +85,18 @@ the audio, so it would come as a song statistic with the next new analysis.
 
 ### 3. Melody pitch
 
-The fundamental frequency of the tune, frame by frame (`librosa.pyin`), for a melody line in Timelines
-and a measure per beat (its pitch, its movement, the share of the beat with a melody).
-
-*A first look* (15 s from the middle of nine songs, 65–1 050 Hz): 1.4–2.1 s of computing a minute of
-music, so about 3 minutes for the library with 7 workers. But `pyin` is made for one voice alone, and
-in a mix it seems to follow something else: it called 47–95 % of the frames voiced, with a median
-voicing probability of only 0.01–0.15, and a median pitch in the bass for some songs (73–88 Hz). The
-*spike* would compare it with the highest or strongest line of the stored `notes`, which costs no new
-analysis, on songs whose tune is known. If the notes do as well, this leaves the list.
+**Built** as [M42](m42.md), without a new analysis: `pyin` fails in a mix, and the stored notes, with nine clues weighed together, do much better
+([New ideas §13.6](../new-ideas/instruments.md#136-spike-the-tune)). Still open: gaps where nobody sings or leads, which would need the
+[voice](#4-voice-and-instruments); and searching for a tune.
 
 ### 4. Voice and instruments
 
 Whether someone sings, and which instruments play, as Timelines tracks, song statistics, a Map item and
-something for walks to keep or avoid. The routes, their doubts and a spike in two parts are in
-[New ideas §13](../new-ideas/instruments.md). Part (a), voice from the stored features with a few
-labels, needs no new analysis and comes first; part (b), a pretrained tagger through ONNX Runtime,
-reads the audio at its own sample rate, so its results could be stored apart, without a new feature
-version for the rest.
+something for walks to keep or avoid. **Spiked**
+([New ideas §13.7](../new-ideas/instruments.md#137-spike-the-voice-and-the-instruments)): the stored features are not enough (78 % of the beats, and they
+learn records rather than voices); a small pretrained model, EfficientAT's `mn10` (20 MB, ONNX Runtime, about 1.5 s of one core a song), tells 91 % of the moments
+and practically every song, and names the prominent instruments. It reads the audio at its own sample rate, so its results can be stored apart, without a
+new feature version for the rest. **The next to build**, if the dependency and the model file are welcome.
 
 ### 5. Bar starts
 
@@ -114,13 +108,10 @@ of the form that begin on a bar followed ([idea 7](#7-sections-that-begin-on-a-b
 
 ### 6. Loudness bursts and complexity
 
-Two statistics from the 43 Hz frame series, computed where the scaling exponents are
-(`features/fluctuation.py`): **multifractal DFA**, whose width says how bursty the loudness is (sudden
-hits against even swells), and the **complexity–entropy plane**, which separates noise from regular and
-from intricate signals
-([New ideas §12.5.2](../new-ideas/dynamical-systems.md#1252-new-tools-most-promising-first), items 4
-and 5). The doubt is their reliability on a few minutes of frames: a *spike* asks whether a song's
-halves agree and whether they say more than the ten exponents already stored.
+**Spiked** ([New ideas §12.3.9](../new-ideas/dynamical-systems.md#1239-bursts-and-complexity-of-the-loudness)): the multifractal width is unreliable, and the
+complexity–entropy plane is reliable but means nothing to a listener. A simpler measure does what the bursts were meant to: the
+**attack skew**, whether the loudness jumps up and falls slowly, or rises as gently as it falls. It waits for the next new analysis, with swing
+([idea 2](#2-finer-beat-times)).
 
 ### 7. Sections that begin on a bar
 
@@ -139,7 +130,7 @@ the [voice](#4-voice-and-instruments) or the [melody](#3-melody-pitch); and song
 
 ## Decided
 - Within-segment standard deviation of the scalar measures: stored (feature version 2).
-- Melody pitch (`pyin`): not now (see [idea 3](#3-melody-pitch)).
+- Melody pitch with `pyin`: no; from the stored notes instead (see [idea 3](#3-melody-pitch)).
 
 ## Scale notes
 - The library cloud is subsampled (default 30k points). pygfx handles millions, but a dense cloud

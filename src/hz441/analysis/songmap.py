@@ -80,6 +80,7 @@ WORDS = {
     "form.repetition": ("more repetitive", "less repetitive"),
     "form.sounds": ("more sounds", "fewer sounds"),
     "form.parts_per_minute": ("more sections", "fewer sections"),
+    "songstat.tune_pitch": ("higher tune", "lower tune"),
 }
 ORDINALS = ("1st", "2nd", "3rd")
 # Spectrum regions (upper edge in Hz, name), so neighbouring bands share one word.
@@ -168,7 +169,7 @@ def perspective_matrix(profiles: Profiles, items: Sequence[str], histograms: np.
     """(songs × columns) weighted vectors and their columns, for `items` (in `ITEMS` order).
     `histograms`: (songs × states) state shares in `profiles.track_ids` order, needed for "states";
     `form`: (songs × 3) the form measures (`form.FORM_MEASURES`), in that order, needed for "form";
-    `songstats`: (songs × 22) the song statistics (`song_stats.STATS` order), needed for "songstats"."""
+    `songstats`: (songs × statistics) the song statistics (`song_stats.STATS` order), needed for "songstats"."""
     from .form import FORM_LABELS, FORM_MEASURES
     from .song_stats import STATS
 
@@ -191,8 +192,9 @@ def perspective_matrix(profiles: Profiles, items: Sequence[str], histograms: np.
             cols = [Column(f"form.{k}", FORM_LABELS[k], "form", *WORDS[f"form.{k}"]) for k in FORM_MEASURES]
         elif item == "songstats":           # missing values (no clear key) at the median: the centre
             part = _standardise(np.asarray(songstats, np.float64))
-            cols = [Column(f"songstat.{s.key}", s.label, "songstats", f"more {s.label.lower()}",
-                           f"less {s.label.lower()}") for s in STATS]
+            cols = [Column(f"songstat.{s.key}", s.label, "songstats",
+                           *WORDS.get(f"songstat.{s.key}", (f"more {s.label.lower()}", f"less {s.label.lower()}")))
+                    for s in STATS]
         else:
             idx = profiles.columns_of(item)
             part = _standardise(profiles.values[:, idx], together=item == "fifths")

@@ -891,7 +891,7 @@ or two. Onset strength is anti-persistent (median 0.33): an onset envelope is sp
 by a drop; its exponent is high for music without attacks (the alaps, 0.88–0.92) and low for the
 steadiest beats (Summoning's *Orthanc* 0.10). Only chroma change is a different axis (at most 0.27
 with the others), but its extremes do not read as anything yet. So only loudness's and brightness's
-exponents become [song statistics](song-statistics.md#sound-and-harmony), *Loudness smoothness* and
+exponents become [song statistics](song-statistics.md#sound-harmony-and-tune), *Loudness smoothness* and
 *Brightness smoothness*; all ten are stored and summarised, so that a later choice among them needs
 no second analysis.
 

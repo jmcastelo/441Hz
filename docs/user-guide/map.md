@@ -29,7 +29,7 @@ there are many, and is kept for later.
   from through-composed ones, and songs that change section often apart from those that hold one.
   The first two follow the toolbar's space; the parts are the same in all. While a space's forms are being
   added (after an update, in the background) the item is unavailable.
-- **Song statistics (current space)**: the [Statistics](statistics.md) panel's 28 numbers per song
+- **Song statistics (current space)**: the [Statistics](statistics.md) panel's 29 numbers per song
   (how clear its key is and how often it changes, its sections, how much it loops and stays, its
   tempo, steadiness, loudness, dynamic range…), so songs gather by how they are built and played rather than by their sound
   alone; a song without a clear key sits at the middle of the key statistics. Computed once per
@@ -71,7 +71,7 @@ bass it has and on which pitch classes.
 - **Axes**: X and Y (and Z in 3D) are measures you choose, in their units: the median, 10th or 90th
   percentile of any of the sixteen single measures (register on a note-name axis), tonal clarity, the share of the strongest pitch
   class, tempo, duration, year, a form measure in the current space (repetition, sounds used,
-  parts a minute), or one of the 28 song statistics (named "… (song statistic)"; the Statistics
+  parts a minute), or one of the 29 song statistics (named "… (song statistic)"; the Statistics
   panel's **Show in the Map** sets two of them). **Ranges** draw each song's 10th to 90th percentile (short: the
   song stays put; long: it travels); **Medians** draw the selection's medians. The status line
   gives the correlation of X and Y, and how many songs have no value (missing year…) and are left

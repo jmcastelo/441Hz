@@ -85,6 +85,9 @@
   Then change the panel's **Space** to *harmony* and to *percussion*: chord loops and groove loops.
 - Sort the **Statistics** table by **Loudness smoothness** and play the top and the bottom songs:
   smooth swells against choppy, punchy playing.
+- In Timelines, choose the **Pitch** preset, focus a song whose tune you know and follow the **Tune** track under the
+  notes: where does it hold the singer, and where does it slip to the accompaniment? Then look at it per frame, for glides and vibrato.
+- Sort the **Statistics** table by **Tune pitch**: which artists sing or play highest?
 - In Timelines, add **Repeats** and **Stays** from *Current space* and play a song with contrasting
   sections: the two curves trade places as it moves from a riff to a held passage.
 - Sort the **Statistics** table by **Drift** and play the songs at both ends: the ones that hurry and

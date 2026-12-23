@@ -487,7 +487,7 @@ def test_scaling_exponents(project):
     assert set(feats.scaling) == set(SCALING_SERIES) and all(np.isfinite(v) for v in feats.scaling.values())
     assert feats.scaling["loudness"] < 0.5            # a click on every beat: as regular as can be
     keys = [c.key for c in stat_columns(project.cfg)]
-    assert VERSION == 6 and [k for k in keys if k.startswith("scaling.")] == [f"scaling.{s}" for s in SCALING_SERIES]
+    assert VERSION == 7 and [k for k in keys if k.startswith("scaling.")] == [f"scaling.{s}" for s in SCALING_SERIES]
     prof = project.song_profiles()
     row = prof.row(tid)
     for s in SCALING_SERIES:

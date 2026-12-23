@@ -13,7 +13,9 @@ drag to move (within the song: zooming out stops when all of it shows).
 Tracks are stacked under each other:
 
 - curves: the sixteen single measures (register with its axis in note names, brightness and
-  modulation rate in hertz, modulation depth in percent), the first four
+  modulation rate in hertz, modulation depth in percent), the **tune** (the pitch of the voice or the lead
+  instrument, as steps on an axis in note names, broken where there is none; it can slip to the accompaniment and
+  does not know whether anyone sings, see [How it works](../how-it-works/inside-one-song.md#the-tune)), the first four
   components of any space, **novelty** (as in
   the Song panel, with a fixed 10 s scale) and **speed** (how fast the song moves through the
   current space);
@@ -36,7 +38,7 @@ it stays in one sound over the 64 beats around each moment, on a fixed 0–1 sca
 see [How it works](../how-it-works/inside-one-song.md#along-the-song))
 and one per space; drag tracks in the list to reorder them; **Remove** or Delete takes one
 away. **Preset** puts in a ready arrangement (*Song*: spectrogram, states, form, novelty; *Dynamics*;
-*Variation*; *Pitch*: pitch energy, notes, bass, register; *Harmony*; *Timbre*; *Modulation*:
+*Variation*; *Pitch*: pitch energy, notes, tune, bass, register; *Harmony*; *Timbre*; *Modulation*:
 the spectrum, depth and rate; *Components*); **Save…** keeps the current one under a name.
 Tracks added from *Current space* follow the toolbar's space (the list names the space in use).
 The tracks and every setting of the panel are kept between sessions.

@@ -101,6 +101,15 @@
 ## Redesigning walks (§17)
 79. Hwang, C. L., & Yoon, K. (1981). *Multiple Attribute Decision Making: Methods and Applications*. Springer-Verlag (TOPSIS).
 
+## The tune and the voice (§13.6–13.7)
+80. Mauch, M., & Dixon, S. (2014). *pYIN: a fundamental frequency estimator using probabilistic threshold distributions*. Proceedings of IEEE ICASSP 2014.
+81. Poliner, G. E., Ellis, D. P. W., Ehmann, A. F., Gómez, E., Streich, S., & Ong, B. (2007). *Melody transcription from music audio: approaches and evaluation*. IEEE Transactions on Audio, Speech, and Language Processing, 15(4), 1247–1256 (the ADC2004 and MIREX05 clips).
+82. Salamon, J., Gómez, E., Ellis, D. P. W., & Richard, G. (2014). *Melody extraction from polyphonic music signals: approaches, applications, and challenges*. IEEE Signal Processing Magazine, 31(2), 118–134.
+83. Hsu, C.-L., & Jang, J.-S. R. (2010). *On the improvement of singing voice separation for monaural recordings using the MIR-1K dataset*. IEEE Transactions on Audio, Speech, and Language Processing, 18(2), 310–319.
+84. McFadden, D. (1974). *Conditional logit analysis of qualitative choice behavior*. In P. Zarembka (Ed.), Frontiers in Econometrics, 105–142. Academic Press.
+85. Ramona, M., Richard, G., & David, B. (2008). *Vocal detection in music with support vector machines*. Proceedings of IEEE ICASSP 2008 (the Jamendo corpus).
+86. Schmid, F., Koutini, K., & Widmer, G. (2023). *Efficient large-scale audio tagging via transformer-to-CNN knowledge distillation*. Proceedings of IEEE ICASSP 2023 (EfficientAT). arXiv:2211.04772.
+
 Hunt & Black (1996), Schwarz (2007) and Miettinen (1999), above under §16, are cited in §17 too.
 
 ---

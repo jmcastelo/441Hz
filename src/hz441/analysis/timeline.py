@@ -11,6 +11,8 @@ A *track* is named by a key:
     novelty            how much the sound changes around each moment (current space)
     repeats, stays     the song's repeats (REP) and stays (LAM) over the 64 beats around each
                        beat, from its recurrence plot in the current space (`analysis.recurrence`)
+    tune               the line of the song's voice or lead (`analysis.tune`), a MIDI number;
+                       NaN where there is none
     speed              how fast the song moves through the current space
 
 Values come per beat (the stored features and spaces: instant) or per frame (about 43 a second,
@@ -30,9 +32,10 @@ from ..embedding.measures import DYNAMICS, MEASURES, MODULATION, PERCUSSIVE, PIT
 from ..features.extract import modulation_rows
 from ..embedding.model import Embedding, EmbeddingModel
 from ..features.frames import FrameFeatures
-from ..features.pitch import note_labels
+from ..features.pitch import note_labels, notes_level
 from ..features.store import FeatureStore
 from .similarity import novelty, pool, self_similarity
+from .tune import LEAP_BEAT, LEAP_FRAME, tune
 
 PITCH_CLASSES = ["C", "C♯", "D", "E♭", "E", "F", "F♯", "G", "A♭", "A", "B♭", "B"]
 NOVELTY_SECONDS = 10.0
@@ -114,7 +117,7 @@ def track_label(key: str, emb: Embedding | None = None) -> str:
         space, _, k = rest.rpartition(":")
         space = emb.name if space == "@" and emb is not None else space
         return f"{space} PC{int(k) + 1}"
-    return {"spectrogram": "Spectrogram", "pitch_energy": "Pitch energy", "notes": "Notes",
+    return {"spectrogram": "Spectrogram", "pitch_energy": "Pitch energy", "notes": "Notes", "tune": "Tune",
             "states": "Sound states", "form": "Form", "novelty": "Novelty", "speed": "Speed",
             **RECURRENCE_TRACKS}.get(key, key)
 
@@ -124,7 +127,7 @@ def track_keys(spaces: list[str], n_components: int = 4) -> list[tuple[str, list
     groups = [
         ("Sound", [("Spectrogram", "spectrogram"), ("Pitch energy", "pitch_energy"), ("Notes", "notes")] +
          [(MEASURES[m].label, f"measure:{m}") for m in ("spectrum", "harmony", "timbre")]),
-        ("Pitch", [(MEASURES[m].label, f"measure:{m}") for m in PITCH]),
+        ("Pitch", [("Tune", "tune")] + [(MEASURES[m].label, f"measure:{m}") for m in PITCH]),
         ("Dynamics and texture", [(MEASURES[s].label, f"measure:{s}") for s in DYNAMICS]),
         ("Percussion", [(MEASURES[m].label, f"measure:{m}") for m in PERCUSSIVE]),
         ("Modulation", [(MEASURES[m].label, f"measure:{m}") for m in MODULATION]),
@@ -153,6 +156,15 @@ def song_series(key: str, ctx: SongContext, per_frame: bool = False) -> Series:
             values = np.sqrt(np.maximum(values, 0.0))   # magnitudes: the root shows quieter notes too
         return Series("image", times, values, ctx.duration, label, rows=note_labels(),
                       unit="dB" if key == "pitch_energy" else "", per_frame=per_frame)
+    if key == "tune":
+        if per_frame:
+            notes, times = ctx.frames["notes"], ctx.frames.times
+            level = ctx.frames.song.get("notes_level", notes_level(notes))      # an excerpt's: the whole song's
+            values = tune(notes, ctx.frames["pitch"], level, LEAP_FRAME)
+        else:
+            src, times = ctx.store.load(ctx.track_id, ("notes", "pitch")), ctx.beat_times
+            values = tune(src["notes"], src["pitch"], leap=LEAP_BEAT)
+        return Series("curve", times, values.astype(np.float32), ctx.duration, label, per_frame=per_frame)
     if kind == "measure" or key == "spectrogram":
         name = rest if kind == "measure" else "mel"
         if per_frame:
@@ -227,14 +239,22 @@ def song_speed(coords: np.ndarray, times: np.ndarray) -> np.ndarray:
 
 
 def smooth(series: Series, seconds: float) -> Series:
-    """Moving average over about `seconds` (curves and images; strips are left as they are)."""
+    """Moving average over about `seconds` (curves and images; strips are left as they are). Where a curve has
+    no value it keeps none, and its neighbours are averaged without it."""
     if seconds <= 0 or series.kind not in ("curve", "image") or len(series.times) < 3:
         return series
     step = float(np.median(np.diff(series.times)))
     size = int(round(seconds / max(step, 1e-3)))
     if size < 2:
         return series
-    values = np.nan_to_num(series.values.astype(np.float64))
+    values = series.values.astype(np.float64)
+    gaps = ~np.isfinite(values)
+    if series.kind == "curve" and gaps.any():
+        held = uniform_filter1d(np.where(gaps, 0.0, 1.0), size, mode="nearest")
+        total = uniform_filter1d(np.where(gaps, 0.0, values), size, mode="nearest")
+        out = np.where(gaps, np.nan, total / np.maximum(held, 1e-9)).astype(np.float32)
+        return dataclasses.replace(series, values=out)
+    values = np.nan_to_num(values)
     out = uniform_filter1d(values, size, axis=0, mode="nearest").astype(np.float32)
     return dataclasses.replace(series, values=out)
 

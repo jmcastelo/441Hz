@@ -19,4 +19,4 @@ spin boxes, sliders, QSplitter, QTabWidget):
 
 ---
 
-← [M41 – Phrases round the portrait (done)](m41.md) · [Contents](index.md) · [Open, decided and scale notes](open.md) →
+← [M42 – The tune (done)](m42.md) · [Contents](index.md) · [Open, decided and scale notes](open.md) →

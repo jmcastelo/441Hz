@@ -150,6 +150,18 @@ How it works: [Features](how-it-works/analysis.md#features), and the module note
   overview. *IEEE Signal Processing Magazine*, 36(1). A survey of note estimation, and of how
   far a template fit like this one is from full transcription.
 
+**The tune** (How it works: [The tune](how-it-works/inside-one-song.md#the-tune), `analysis/tune.py`):
+
+- **Salamon, J., Gómez, E., Ellis, D. P. W., & Richard, G. (2014).** Melody extraction from polyphonic music signals.
+  *IEEE Signal Processing Magazine*, 31(2). The survey: a salience for every pitch, then a path through it, as here.
+- **McFadden, D. (1974).** Conditional logit analysis of qualitative choice behavior. In *Frontiers in Econometrics*,
+  Academic Press. The regression that weighs the clues: a choice of one among several.
+- **Hsu, C.-L., & Jang, J.-S. R. (2010).** On the improvement of singing voice separation for monaural recordings using the
+  MIR-1K dataset. *IEEE Transactions on Audio, Speech, and Language Processing*, 18(2). The sung songs the weights were fitted to.
+- **Poliner, G. E., et al. (2007).** Melody transcription from music audio: approaches and evaluation. *IEEE Transactions
+  on Audio, Speech, and Language Processing*, 15(4). The public clips it was tested on.
+- **Viterbi (1967)**, below: the path.
+
 ## 5. Harmony: chroma, keys, the circle of fifths
 
 How it works: [Measures](how-it-works/analysis.md#measures), [Display axes](how-it-works/spaces.md#display-axes),

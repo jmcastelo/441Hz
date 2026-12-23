@@ -18,6 +18,7 @@ silent beats left out (the spaces' silence rule; a song that is all silence keep
   and the others, how each moves within a bar or two), from the feature file's metadata;
 - the pulse jitter (`analysis.timing`: how far the beats fall from where their neighbours say they
   were due), from the beats' times and clear hits;
+- the tune (`analysis.tune`: the line of a voice or a lead): its median pitch;
 - tempo (BPM) and duration (s).
 
 Every column is a `Stat` with a label and a formatter. Summaries for the whole catalog are kept in
@@ -45,6 +46,7 @@ from ..features.store import FeatureStore
 from ..progress import Progress, report
 from .meters import FIFTHS, format_value
 from .timing import jitter
+from .tune import tune, tune_pitch
 
 QUANTILES = (0.1, 0.5, 0.9)
 Q_NAMES = ("p10", "median", "p90")
@@ -52,8 +54,8 @@ Q_LABELS = ("10th percentile", "median", "90th percentile")
 PITCHES = ("C", "C♯", "D", "E♭", "E", "F", "F♯", "G", "A♭", "A", "B♭", "B")
 INTERVALS = ("unison", "minor second", "major second", "minor third", "major third", "fourth", "tritone", "fifth",
              "minor sixth", "major sixth", "minor seventh", "major seventh")
-VERSION = 6      # bump when the summary changes: stored summaries are then recomputed (4: modulation;
-                 # 5: scaling exponents; 6: jitter)
+VERSION = 7      # bump when the summary changes: stored summaries are then recomputed (4: modulation;
+                 # 5: scaling exponents; 6: jitter; 7: tune)
 
 
 def _fmt_num(v: float) -> str:
@@ -122,12 +124,13 @@ def stat_columns(cfg: FeatureConfig) -> list[Stat]:
         stats.append(Stat(f"scaling.{s}", f"Scaling exponent of {SCALING_LABELS[s]} (0.37–2 s)", "scaling",
                           lambda v: f"{v:.2f}" if np.isfinite(v) else "–"))
     stats.append(Stat("jitter", "Pulse jitter", "jitter", _fmt_ms))
+    stats.append(Stat("tune.pitch", "Tune, median pitch", "tune", lambda v: format_value("register", v)))
     stats.append(Stat("tempo", "Tempo", "tempo", _fmt_bpm))
     stats.append(Stat("duration", "Duration", "duration", _fmt_duration))
     return stats
 
 
-SUMMARY_GROUPS = tuple(sorted({MEASURES[m].source for m in MEASURES} | {"rms"}))
+SUMMARY_GROUPS = tuple(sorted({MEASURES[m].source for m in MEASURES} | {"rms", "pitch"}))
 
 
 def weighted_quantiles(v: np.ndarray, w: np.ndarray, qs: Sequence[float]) -> np.ndarray:
@@ -193,6 +196,7 @@ def summarise(feats: TrackFeatures, silence_db: float = DEFAULT_SILENCE_DB) -> n
     parts.append(mean(measure_values(feats, "modulation")))
     parts.append([feats.scaling.get(s, np.nan) for s in SCALING_SERIES])
     parts.append([jitter(feats.times, feats.hits, feats.ends)])
+    parts.append([tune_pitch(tune(notes, feats["pitch"]), keep)])
     parts.append([feats.tempo if feats.tempo > 0 else np.nan, feats.duration])
     return np.concatenate([np.asarray(p, dtype=np.float64) for p in parts]).astype(np.float32)
 

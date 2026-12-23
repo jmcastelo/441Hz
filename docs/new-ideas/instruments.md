@@ -2,8 +2,8 @@
 
 # 13. Instruments and voice
 
-> **Status: idea** (2026-12-17; not spiked). The question, what the program already knows, the
-> possible routes and a spike to decide between them.
+> **Status: spiked** (2026-12-22 and 23), as designed in 13.4 and with the melody added. The tune is built as
+> [M42](../gui-plan/m42.md); the voice and the instruments, from a small pretrained model, are the next proposal (13.8).
 
 ## 13.1 The Idea
 
@@ -90,13 +90,106 @@ vocals. Measure:
 Part (b) decides whether naming instruments is worth a dependency; part (a) says how much the
 program knows already without one, above all about the voice.
 
-## 13.5 Assessment
+## 13.5 Assessment before the spike
 
 Naming the instruments of a full mix from the stored MFCCs is not realistic: the literature needed
 trained networks for it, and the program has neither labels nor a network. **Voice / no voice** and
 **solo / ensemble** may be within reach of the stored features with a few labels, at no cost; a
 pretrained tagger through ONNX Runtime is the only light route to instrument names in mixes, and its
 cost and reliability on this library are unknown. Worth the two-part spike before any plan.
+
+## 13.6 Spike: the tune
+
+Melody pitch was listed beside the voice, as an idea for a new analysis with the pitch tracker `pyin` (Mauch & Dixon 2014).
+It was tried first, because the stored notes might do without one (2026-12-22 and 23).
+
+**The data.** 32 clips with annotated melody (ADC2004 and MIREX05, the public sets of the melody extraction evaluations; Poliner et
+al. 2007): pop, jazz, opera, and tunes sung or played by synthesisers. And MIR-1K (Hsu & Jang 2010): 1 000 clips of 110 Chinese
+karaoke songs by 19 amateur singers, the voice and the accompaniment on separate channels, so they can be mixed at any level.
+A line is judged where the annotation has a melody, by how often it lies **within a semitone** of it, and how often
+on the very semitone (*exact*), octave errors counting as errors.
+
+**First look: `pyin` is the wrong tool.** Frame by frame, on the public clips:
+
+| Method | Within a semitone | Computing, a minute of music |
+|---|---|---|
+| `pyin` on the mix | 29 % | 3.0 s |
+| Harmonic sum over the pitch energies | 55 % | |
+| **Path through the strongest stored notes** | **71 %** | 0.6 s, already part of the analysis |
+
+`pyin` is made for one voice alone. So nothing needs to be analysed again: what is left is to read the notes better.
+
+**Which of the notes?** The first version followed the strongest note, with a cost on leaps. Drawn under *Love Of My
+Life*, it followed the piano, not the singer. The nine clues of [The tune](../how-it-works/inside-one-song.md#the-tune) replaced it,
+weighed by a conditional logistic regression (McFadden 1974) fitted to MIR-1K at three levels of the voice, each song also transposed by −4, +5 and +10
+semitones, and tested on singers left out (four folds):
+
+| Beats | Strongest note: within / exact | Clues: within / exact |
+|---|---|---|
+| MIR-1K, all levels (12 729 beats) | 66 / 55 % | **73 / 59 %** |
+| voice at −5 dB | 52 / 42 % | **61 / 48 %** |
+| voice at 0 dB | 66 / 56 % | **74 / 61 %** |
+| voice at +5 dB | 81 / 68 % | **83 / 68 %** |
+| ADC2004 and MIREX05, untouched by the fit | 76 / 69 % | **78 / 71 %** |
+
+On the public clips it does well on a synthesised voice (0.96), jazz (0.88; strongest note 0.90), women's opera (0.83; 0.80) and MIREX05
+(0.83; 0.73); poorly on pop (0.63; 0.62) and men's opera (0.28; 0.24); and it loses on synthesised instruments (0.68; 0.85). Per frame it reaches
+77 % (69 % exact). One trap on the way: a fit that forgives a neighbouring semitone learns to land beside the note, because that is where a voice's
+energy spreads (exact 53 % on MIR-1K); the target is therefore narrow, a quarter of a semitone.
+
+**It cannot tell singing from playing.** A threshold on the note's strength keeps 91 % of the sung beats and also 75 % of
+the unsung ones. So the threshold leaves out near-silence only, and *whether* someone sings is a question for 13.7.
+
+**Two statistics from it**, judged as in [§12](dynamical-systems.md) on the 161 songs of the reference library:
+
+| Statistic | Halves agree (ρ) | Artist $`\eta^2`$ | Explained by known measures ($`R^2`$) | Verdict |
+|---|---|---|---|---|
+| *Tune pitch*, the median | 0.69 | 0.51 | 0.28 | **Built** |
+| *Tune moves*, how much it steps from beat to beat | | | | No: *Harmonic change* says the same (ρ 0.77), and what is left does not repeat between halves (0.33) |
+
+**Built** as [M42](../gui-plan/m42.md).
+
+## 13.7 Spike: the voice and the instruments
+
+**(a) The stored features.** The voice marks of the Jamendo corpus (93 songs; Ramona, Richard & David 2008) train a detector on the per-beat
+features: 77 songs to learn from, the 16 of its test set to judge by. The best (boosted trees) reaches an AUC of 0.85 and tells **78 %** of the beats right, where always
+answering the commoner class gets 53 %; it stops improving at about 40 songs, so more labels would not help. On the
+library it fails in a telling way: it hears a voice in 51 % of Wes Montgomery's beats (a guitarist) and 48 % of Muriel Grossmann's (a saxophonist), where
+nobody sings, and in 29 % of Melody Gardot's, who does. Trained on the library's own artists it does no better on an artist left out
+(AUC 0.72–0.76): it learns how a record sounds, not a voice. The doubts of 13.2 were right.
+
+**(b) A pretrained tagger.** PANNs' CNN14 has become a heavy choice; **EfficientAT**'s `mn10` (Schmid, Koutini & Widmer 2023), a small
+network taught by large ones, gives the same 527 AudioSet tags from a file of 20 MB, under the MIT licence. It was run with ONNX
+Runtime over the library and the Jamendo corpus, a reading every 0.32 s:
+
+| | Stored features | The model's *singing* tags as they come | A logistic detector on its embedding |
+|---|---|---|---|
+| Jamendo test songs: AUC | 0.85 | 0.92 | **0.97** |
+| … readings told right | 78 % | 86 % | **91 %** |
+| Library: songs with voice against instrumental, AUC | | 1.00 | 1.00 |
+| … songs told right (a voice in at least 15 % of the song) | | 98.7 % | 99.3 % |
+
+(Which library songs have a voice was marked from knowledge of the songs, not by listening to each.)
+
+- **Cost**: about 1.5 s of one core for a 4-minute song, some four minutes for the library, less in parallel; 0.64 GB of
+  memory while it runs; 20 MB of model, and ONNX Runtime as a new dependency.
+- **Instruments**: the tags fit what the artists play when an instrument is exposed. Mean tag strengths: Lambert's piano 0.40, Montgomery's
+  guitar 0.47 and drums 0.21, Grossmann's saxophone 0.18 and guitar 0.17, Orff's orchestra 0.24 and choir 0.18, Purcell's choir 0.21, Holst's orchestra 0.27.
+  Inside full mixes they are weak, and some sounds escape them (Nils Frahm's felted piano only 0.11). They say what is prominent, not everything that plays.
+
+## 13.8 Verdicts
+
+| Idea | Verdict |
+|---|---|
+| Melody pitch with `pyin` | No: 29 % right in a mix |
+| The tune from the stored notes | **Built** ([M42](../gui-plan/m42.md)) |
+| Voice from the stored features | No: it learns records, not voices |
+| **Voice from a small pretrained model** | **Yes, next**: 91 % of the moments, practically every song. A Timelines track, the share of the song that is sung, a Map item, instrumental or sung in *Songs like this*, and something for walks to keep or avoid |
+| Instrument names from the same model | Yes, as *prominent instruments*, a few families; no claim to be complete |
+| Source separation | Still out of proportion |
+
+The model reads the audio at its own sample rate (32 kHz), so its results can be stored apart, without a new feature version. Knowing when
+someone sings would also help the tune: beats without a voice could be told apart from those with one.
 
 ---
 

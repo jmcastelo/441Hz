@@ -117,7 +117,7 @@ shares) are read from the analysis when a space without them is first opened, an
 The **song summaries** of the [Map](songs-as-points.md) are kept in one file for the whole catalog,
 `features/<config>/profiles.npz`, one row per song. Each row is **stamped** with its feature file's
 modification time: a missing song, or one whose feature file has a different time (it was analysed
-again), is summarised again when the Map next needs it, which is cheap enough (about 4 ms of one core a song)
+again), is summarised again when the Map next needs it, which is cheap enough (about 7 ms of one core a song)
 that no separate step is needed. The file also keeps a signature of the summary rules: a version
 number (now 5, since the ten scaling exponents joined as columns, 239 in all), the silence threshold
 and the list of columns. A change of any of them recomputes
@@ -265,7 +265,7 @@ measured again in the background whenever the walk has grown by a chunk.
 
 ### Song summaries
 
-About 4 ms of one core a song (under a minute for 10 000 songs, once). A map of thousands of songs
+About 7 ms of one core a song (just over a minute for 10 000 songs, once). A map of thousands of songs
 then takes milliseconds, and the distance matrix of 1 500 songs, about 1.1 million pairs
 ($`1500 \times 1499 / 2`$), under a tenth of a second.
 
