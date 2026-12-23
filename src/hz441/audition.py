@@ -27,7 +27,7 @@ from pathlib import Path
 
 import numpy as np
 
-from .audio import DecodeError
+from .audio import DecodeError, ffmpeg_input
 
 SR = 44100
 EXCERPT_SECONDS = 120.0       # decoded after the cue
@@ -48,8 +48,8 @@ def decode_excerpt(path: str | Path, start: float, seconds: float) -> np.ndarray
     path = Path(path)
     start = max(0.0, float(start))
     if shutil.which("ffmpeg"):
-        cmd = ["ffmpeg", "-nostdin", "-v", "error", "-ss", f"{start:.3f}", "-t", f"{seconds:.3f}",
-               "-i", str(path), "-map", "0:a:0", "-ac", "2", "-ar", str(SR), "-f", "s16le", "-"]
+        cmd = ["ffmpeg", "-nostdin", "-v", "error", *ffmpeg_input(path, start, seconds),
+               "-map", "0:a:0", "-ac", "2", "-ar", str(SR), "-f", "s16le", "-"]
         proc = subprocess.run(cmd, capture_output=True)
         if proc.returncode != 0:
             msg = proc.stderr.decode(errors="replace").strip().splitlines()

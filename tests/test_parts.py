@@ -216,6 +216,24 @@ def test_stereo_decoding(tmp_path, load):
     assert load(tmp_path / "two.wav", 8000).shape == (8000,)
 
 
+def test_excerpts_of_ogg_start_on_time(tmp_path):
+    """After a seek the first packet may be lost: about one start in fourteen came up to 23 ms late."""
+    import soundfile as sf
+
+    from hz441.audition import SR, decode_excerpt
+
+    x = 0.5 * np.repeat(np.random.default_rng(0).uniform(-1, 1, 12 * SR // 40), 40).astype(np.float32)     # (survives the coding)
+    sf.write(tmp_path / "x.ogg", np.stack([x, x], 1), SR, format="OGG", subtype="VORBIS")
+    readers = (lambda start, length: load_audio(tmp_path / "x.ogg", SR, offset=start, duration=length),
+               lambda start, length: decode_excerpt(tmp_path / "x.ogg", start, length)[:, 0] / 32768)
+    for read in readers:
+        whole = read(0.0, 12.0)
+        for start in np.linspace(0.1, 9, 30):
+            a = round(start * SR)
+            y = read(a / SR, 1.0)
+            assert len(y) == SR and np.abs(y - whole[a:a + SR]).max() < 0.001, start
+
+
 # --- the store ----------------------------------------------------------------------
 
 

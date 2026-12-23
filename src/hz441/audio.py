@@ -12,6 +12,8 @@ from pathlib import Path
 
 import numpy as np
 
+LEAD_IN = 0.25          # s
+
 
 class DecodeError(RuntimeError):
     pass
@@ -28,15 +30,24 @@ def load_audio(path: str | Path, sample_rate: int, offset: float = 0.0,
     return _load_soundfile(path, sample_rate, offset, duration, stereo)
 
 
+def ffmpeg_input(path: str | Path, offset: float = 0.0, duration: float | None = None) -> list[str]:
+    """ffmpeg's arguments to read `path`, or `duration` seconds of it from `offset`. After a seek into an Ogg file the
+    first packet may not decode, and the sound would start up to 23 ms late: so it seeks `LEAD_IN` too early, and leaves
+    that much out by its time stamps."""
+    lead = min(LEAD_IN, offset)
+    args = ["-ss", f"{offset - lead:.6f}"] if offset > lead else []
+    args += ["-i", str(path)]
+    args += ["-ss", f"{lead:.6f}"] if lead > 0 else []
+    return args + (["-t", f"{duration:.6f}"] if duration else [])
+
+
 def _load_ffmpeg(path: Path, sample_rate: int, offset: float = 0.0, duration: float | None = None,
                  stereo: bool = False) -> np.ndarray:
     if stereo and _channels(path) == 1:     # ffmpeg would make two channels of one 3 dB quieter
         return np.stack([_load_ffmpeg(path, sample_rate, offset, duration)] * 2)
-    part = (["-ss", f"{offset:.6f}"] if offset > 0 else []) + (["-t", f"{duration:.6f}"] if duration else [])
     cmd = [
         "ffmpeg", "-nostdin", "-v", "error",
-        *part,
-        "-i", str(path),
+        *ffmpeg_input(path, offset, duration),
         "-map", "0:a:0",          # first audio stream only (ignore cover art)
         "-ac", "2" if stereo else "1", "-ar", str(sample_rate),
         "-f", "f32le", "-",

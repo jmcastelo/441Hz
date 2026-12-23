@@ -375,6 +375,45 @@ The differences from the first row have standard errors of about 0.03, so nothin
 measured on the mix change too, and those are among the clues already. One thing did improve: with the parts' notes the harmony alone tells two sections with the same letter from two others better (AUC 0.88 against 0.84), but
 the sound, the drums and the harmony together do not (0.86 both ways). In *Burning Down the House* knowing who plays does find the stretch without voice, A B C B becoming A B C B C B. The form stays as it is; the lanes round the portrait show who plays beside it.
 
+**The same chords elsewhere.** Two songs that share nothing in their sound can go through the same chords, each in its own key. *Similar passages* cannot tell, as it compares sound. So 16 beats of a song were looked for in
+all the others, in the twelve keys (2026-12-24). With $`p_b(c)`$ the chance of the chord $`c`$ at beat $`b`$, given its whole song, the beat $`b`$ of one passage and $`b'`$ of the other have the same chord,
+once the first is moved up by $`r`$ semitones, with the chance
+
+```math
+a_r(b, b') = \sum_{c} p_b(c - r)\, p_{b'}(c) .
+```
+
+Two passages are as alike as the mean of $`a_r`$ over their 16 pairs of beats, in the best key. An unsure chord spreads its chances and so counts less. The mean gives every chord the same weight, however long it lasts, or a long
+chord would be matched by anything that stays on it; it is taken with the weights of one passage and of the other, and the lower one counts.
+
+The 22 annotated songs tell whether what is found is right. From 973 passages with three changes of chord or more, each looked for in the other 21 songs:
+
+| Compared by | The first found is right, when a right one exists |
+|---|---|
+| **Chances of the chords, every chord the same** | **33 %** |
+| Chances of the chords, every beat the same | 29 % |
+| Pitch classes of the mix, in any key | 10 % |
+
+Right means that three quarters of the published chords agree, counted by chords too. With every beat the same in this count as well, the chances find 39 %, the bare names of the chords 33 %, and the notes of the parts 13 %.
+Letting a chord come a beat early or late made it worse, and so did longer passages.
+
+- **The same song again is another matter.** Of seven pieces that the library has in two recordings, the pitch classes of the mix find the other one first in 54 % of the passages, the chances of the chords (every beat the same) in 24 %: there the tune
+  and the playing are alike too. The second takes of Art Tatum are hardly ever found by their chords.
+- **A third of the sung passages has a match above 0.6**, and half of them none above 0.52. The rest of the list is as good as it gets, not good.
+- **It finds other songs**: of its 15, *Similar passages* has 0.6 on average.
+- *With a Little Help from My Friends*, *Stop Stop*, *Once in a Lifetime* and *Ride a White Horse* turn out to go round the same three chords, in different keys.
+
+*By ear.* If two passages have the same chords, the voice of one can be sung over the accompaniment of the other. For eight sung passages with a match above 0.55, the voice was put on the beats and in the key and tuning of
+three other songs: the one found by the chords, the one found by the pitch classes of the mix, and a random one in its best key. Judged blind:
+
+| Accompaniment | Fits | Partly | Does not fit |
+|---|---|---|---|
+| **Found by the chords** | **7** | 1 | 0 |
+| Found by the mix | 5 | 3 | 0 |
+| Random | 1 | 4 | 3 |
+
+Against the random one the chords' is better in six passages and level in two, which chance would do once in 64 times. Against the mix's it is better in two and level in six: too few to tell them apart by ear.
+
 ## 13.10 Verdicts
 
 | Idea | Verdict |
@@ -389,6 +428,7 @@ the sound, the drums and the harmony together do not (0.86 both ways). In *Burni
 | **Separation by a small trained network (SCNet)** | **Built** ([M43](../gui-plan/m43.md)): optional, on the card or the processor, stored apart |
 | Tune and bass note from the parts | **Built** ([M44](../gui-plan/m44.md)): the tune 86 % against 58 % from the mix, the bass note 91 % against 83 %, all with weights fitted to them |
 | Chords from the parts | **Built** ([M44](../gui-plan/m44.md)): 76 % on pop and rock; less sure of itself on jazz, funk and metal, and it shows |
+| The same chords elsewhere, in any key | Works for about a third of the passages: 7 of 8 good matches fit by ear, 1 of 8 random ones |
 | Chords from the song without its drums | No: as from the mix |
 | Sections found with the help of the parts | No: no gain beyond chance on 20 songs, and a little worse by ear |
 
