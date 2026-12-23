@@ -561,6 +561,134 @@ def test_part_tracks(project, tmp_path):
     assert [track_label(k) for k in ("parts", "part:voice", "part:rest")] == ["Who plays", "Voice part", "The rest"]
 
 
+def made_up_notes(n):
+    """Notes of n beats as `PartsStore.save_notes` keeps them: a voice, a bass and triads on C, F and A minor."""
+    from helpers import leaky_energy
+
+    chord = np.array([0, 5, 21])[np.arange(n) // 8 % 3]
+    root, beats = chord % 12, np.arange(n)
+    notes = {part: np.full((n, 84), 1e-4, np.float32) for part in ("bass", "rest", "voice")}
+    notes["bass"][beats, 12 + root] = 1                             # C2 …
+    for step in (0, np.where(chord >= 12, 3, 4), 7):
+        notes["rest"][beats, 36 + (root + step) % 12] = 1
+    notes["voice"][beats, 36 + (root + 7) % 12] = 1                 # sings the fifth, over C4
+    out = {f"{part}_notes": v for part, v in notes.items()}
+    out.update({f"{part}_pitch": leaky_energy(v) for part, v in notes.items()})
+    return chord, out
+
+
+def test_lines_and_chords(project, tmp_path):
+    """The tune from the voice, the bass note from the bass and the chords of the three, once the song is separated."""
+    from helpers import ids_by_label
+    from hz441.analysis.harmony import NONE
+    from hz441.analysis.timeline import LEADS, SongContext, needs_frames, reads_parts, resample, song_series
+    from hz441.features.frames import analyse_file
+    from hz441.features.part_notes import add_part_frames
+
+    emb = project.load_embedding("all")
+    tid = ids_by_label(project, emb)["mixed"]
+    path = project.tracks()[tid].path
+    store, x = PartsStore(tmp_path), load_audio(path, SAMPLE_RATE, stereo=True)
+    n = emb.rows(tid).stop - emb.rows(tid).start
+
+    def context(frames=None):
+        return SongContext(tid, emb, lambda n: emb, lambda n: None, project.store, frames, store)
+
+    assert all(reads_parts(k) for k in ("tune", "bass_note", "chords", "parts", "part:bass")) and not reads_parts("notes")
+    assert needs_frames("tune") and needs_frames("bass_note") and not needs_frames("chords")
+    mix = {key: song_series(key, context()) for key in ("tune", "bass_note", "chords")}
+    assert np.isfinite(mix["tune"].values).any() and np.isfinite(mix["bass_note"].values).any()     # read from the mix
+    assert mix["chords"].kind == "chords" and mix["chords"].values.shape == (n, 2) and np.isnan(mix["chords"].values).all()
+    store.save(tid, separate_blocks(Shares(), x), x, {})
+    chord, notes = made_up_notes(n)
+    assert np.array_equal(song_series("tune", context()).values, mix["tune"].values, equal_nan=True)  # its notes not read
+    store.save_notes(tid, project.cfg.key, notes)
+    root = chord % 12
+    assert np.array_equal(song_series("bass_note", context()).values, 36 + root)
+    assert np.array_equal(song_series("tune", context()).values, 60 + (root + 7) % 12)
+    found = song_series("chords", context())
+    assert np.array_equal(found.values[:, 0], chord) and (found.values[:, 1] > 0.5).mean() > 0.9
+    at = resample(found, np.arange(3.0), np.array([-1.0, float(found.times[9]) + 1e-3, 1e6]))       # on another time axis
+    assert np.isnan(at[[0, 2]]).all() and at[1, 0] == chord[9]
+    assert not (found.values[:, 0] == NONE).any()
+
+    # Per frame: the parts' own, once they have been analysed too; until then per beat.
+    ff = analyse_file(path, project.cfg)
+    assert not song_series("tune", context(ff), True).per_frame
+    add_part_frames(ff, store, tid, project.cfg)
+    assert ff["voice_notes"].shape == ff["bass_pitch"].shape == (ff.n_frames, 84)
+    s = song_series("bass_note", context(ff), True)
+    assert s.per_frame and len(s.values) == ff.n_frames
+    part = analyse_file(path, project.cfg, span=(4.0, 8.0), song=project.store.frame_song(tid))
+    add_part_frames(part, store, tid, project.cfg)                                                  # an excerpt: the same
+    i = int(round((5.0 - part.start) * part.frame_rate))
+    j = int(round(5.0 * part.frame_rate))
+    assert np.allclose(part["voice_notes"][i:i + 80], ff["voice_notes"][j:j + 80], atol=0.02 * ff["voice_notes"].max())
+
+    # A voice that sings now and then: a gap where it does not; one that hardly ever does: the mix's tune.
+    levels = store.levels(tid)
+    whole = levels.copy()
+    levels[3, levels.shape[1] // 2:] = 0
+    np.save(store.path(tid) / "levels.npy", levels)
+    line = song_series("tune", context()).values
+    assert np.isfinite(line[:n // 2 - 3]).all() and np.isnan(line[n // 2 + 3:]).all()
+    whole[3, int(LEADS * 0.8 * whole.shape[1]):] = 0
+    np.save(store.path(tid) / "levels.npy", whole)
+    assert np.array_equal(song_series("tune", context()).values, mix["tune"].values, equal_nan=True)
+
+
+def test_plays_at():
+    from hz441.analysis.parts import plays_at
+
+    levels = np.ones((5, 40)) * np.array([1e-6, 0.3, 0.3, 0.3, 1.0])[:, None]
+    levels[3, 10:20] = 0                                            # 4 s; the voice is silent from the 1st to the 2nd
+    assert plays_at(levels, "voice", [-1, 0, 0.99, 1.0, 1.9, 2.0, 3.9, 4.0, 9]).tolist() == \
+        [False, True, True, False, False, True, True, False, False]
+    assert not plays_at(levels, "drums", [0, 1, 2]).any() and len(plays_at(levels[:, :0], "bass", [0.0])) == 1
+
+
+def test_chord_band():
+    """Its colours by the circle of fifths, its height by how sure a chord is, its names where there is room."""
+    import pyqtgraph as pg
+    from PySide6.QtWidgets import QApplication
+
+    from hz441.analysis.harmony import NONE
+    from hz441.gui import chord_band as C
+
+    app = QApplication.instance() or QApplication([])
+    assert C.PALETTE.shape == (25, 3) and (C.PALETTE[:NONE] >= 0).all() and (C.PALETTE <= 1).all()
+    luma = C.PALETTE @ [0.2126, 0.7152, 0.0722]
+    assert luma[:12].min() > luma[12:24].max() + 0.1                # every major lighter than every minor
+    red = [0, 21]                                                   # C major and its relative, A minor
+    assert all(C.PALETTE[c].argmax() == 0 for c in red)
+    times = np.array([0.0, 1, 2, 3, 4, 5])
+    values = np.array([[0, 0.9], [0, 0.9], [21, 0.8], [7, 0.3], [NONE, 1.0], [np.nan, np.nan]], np.float32)
+    assert C.describe(times, values, 2.5) == "A minor, 80 % sure" and C.describe(times, values, 4.1) == "no chord, 100 % sure"
+    assert C.describe(times, values, 5.5) == "" and C.describe(times, values, -1) == ""
+    rgba = C.rows_rgba(values[None], 20)
+    assert rgba.shape == (20, 6, 4) and rgba[..., 3].sum(axis=0).tolist() == [16, 16, 14, 5, 0, 0]  # of 18 when sure
+    assert rgba[-1, 0, 3] == 1 and rgba[0, 0, 3] == 0               # from the bottom of its row
+    view = pg.PlotWidget()
+    view.resize(700, 200)
+    band = C.ChordBand(times, values, 6.0)
+    view.addItem(band)
+    view.setYRange(0, 1, padding=0)
+    view.setXRange(0, 6, padding=0)
+    view.show()
+    try:
+        app.processEvents()
+        picture = view.grab().toImage()
+        assert [name for name, _ in band.names] == ["C", "Am"]      # G is too unsure for its name
+        found = {picture.pixelColor(x, y).name() for x in range(0, 700, 4) for y in range(0, 200, 4)}
+        assert {pg.mkColor(tuple(int(round(255 * v)) for v in C.PALETTE[c])).name() for c in (0, 21, 7)} <= found
+        view.setXRange(0, 600, padding=0)                           # no room for any
+        app.processEvents()
+        view.grab()
+        assert band.names == []
+    finally:
+        view.close()
+
+
 def test_parts_in_the_window(project, monkeypatch, tmp_path):
     """The Parts preset and the statistics, before and after a song is separated."""
     import shiboken6
@@ -570,6 +698,7 @@ def test_parts_in_the_window(project, monkeypatch, tmp_path):
     from helpers import ids_by_label
     from hz441.analysis.song_stats import KEYS
     from hz441.gui.app import MainWindow
+    from hz441.shadow import Piece
 
     app = QApplication.instance() or QApplication([])
     app.setOrganizationName("441hz-tests")
@@ -604,10 +733,40 @@ def test_parts_in_the_window(project, monkeypatch, tmp_path):
         assert found.values[found.row(tid), KEYS.index("voice_share")] == 1
         assert np.isnan(found.values[found.row(other), KEYS.index("voice_share")])
         assert not stats.table.isColumnHidden(voice)
+        # The chords, once the notes of the parts are read; told by hovering.
+        tl.preset.setCurrentIndex(tl.preset.findData("Chords"))
+        tl._preset_chosen(0)
+        assert tl.keys()[:3] == ["chords", "bass_note", "tune"] and sum("not been read" in t for t in notes()) == 1
+        chord, made = made_up_notes(emb.rows(tid).stop - emb.rows(tid).start)
+        project.parts.save_notes(tid, project.cfg.key, made)
+        w.state.partNotesRead.emit()
+        moment = float(emb.times[emb.rows(tid)][10]) + 0.01
+        assert not notes() or not any("read" in t for t in notes())
+        assert "F major" in tl._describe_x(moment, 0.5)
+        # Per frame, the mix comes first and the parts after it.
+        ready = []
+        w.state.frames.ready.connect(ready.append)
+        tl.resolution.setCurrentIndex(tl.resolution.findData("frame"))
+        _wait(app, lambda: ready.count(tid) >= 2)
+        assert "voice_notes" in w.state.frames.get(tid).groups
+        w.state.partsChanged.emit()
+        assert w.state.frames.get(tid) is None              # separated again: its parts are analysed again
+        tl.resolution.setCurrentIndex(tl.resolution.findData("beat"))
         w.state.set_shown([tid, other])                     # one with parts, one without, on one axis
         tl.mode.setCurrentIndex(tl.mode.findData("songs"))
-        tl.source.setCurrentIndex(tl.source.findData("part:drums"))
-        assert len(tl.plots) == 1
+        for key in ("part:drums", "tune", "bass_note"):
+            tl.source.setCurrentIndex(tl.source.findData(key))
+            assert len(tl.plots) == 1
+        tl.source.setCurrentIndex(tl.source.findData("chords"))
+        row = tl._rows.index(tid)
+        assert "F major" in tl._describe_x(moment, row + 0.5) and "sure" not in tl._describe_x(moment, 1.5 - row)
+        # In a walk: at the place of the song it plays.
+        w.state.walk_pieces = [Piece(0.0, 4.0, other, 0.0, 0.0, 0.0), Piece(4.0, 3.0, tid, moment, 0.0, 0.0)]
+        tl.mode.setCurrentIndex(tl.mode.findData("walk"))
+        tl._set_tracks(["chords", "tune"])
+        tl._draw()
+        assert "F major" in tl._describe_x(4.6, 0.5) and "sure" not in tl._describe_x(2.0, 0.5)
+        w.state.walk_pieces = []
     finally:
         w.close()
         shiboken6.delete(w)

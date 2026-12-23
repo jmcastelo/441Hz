@@ -341,6 +341,25 @@ half of the beats is right 88 % of the time. The worst song is *Fixing a Hole* (
 **And the sound of the parts.** Heard alone, they seemed a little muted. The network keeps the treble: its four parts add up to the song within 1 dB at every pitch. The compression does not: 5 to 10 dB are lost above
 16 kHz, and above 4 kHz the sound is coarser. In eight blind pairs of excerpts, before and after compression, hardly any difference was heard, so the parts stay as they are, at 6 GB for the library instead of 9.
 
+**The tune and the bass note, with weights of their own.** The figures of 13.8 came from the weights of the mix's tune for the voice, and from the strongest low note for the bass. Read alone, a part has no
+accompaniment beside it, so other clues may count. On the same 50 minutes of MUSDB18, the nine clues of [the tune](../how-it-works/inside-one-song.md#the-tune) were fitted again to the separated voices and basses, each fifth of the songs
+judged by weights fitted to the others. The truth is what `pyin` finds in the true voice and the true bass, where these sound (above −30 dB of the song's loudness) and hold a pitch for some 0.4 s:
+
+| Right within a semitone | Whole mix | The part alone |
+|---|---|---|
+| Tune, weights of [M42](../gui-plan/m42.md), from D3 | 58 % | 80 % |
+| The same, from A2 | | 84 % |
+| **Tune, weights fitted to voices, from A2** | | **86 %** |
+| The same, from E2 | | 86 % |
+| Bass, the strongest note | 56 % | 75 % |
+| **Bass, the clues, weights fitted to basses** | **83 %** | **91 %** |
+
+- **Lower notes can be let in** once nothing plays under the voice, which was not worth it in the mix (13.6). From D3 to C5 the line is right in 91–94 % of the beats. Lower than that it seems to fail, but there it is the reference
+  that does: it often places at A2, or an octave too low, voices that sing around C4.
+- **The bass was mostly read an octave too high**, as its second partial can be stronger than the note itself: 15 % of the beats with the strongest note, 3 % with the clues.
+- **The clues also find the bass in a whole mix**, so songs that are not separated can have a bass note too.
+- Frame by frame, the tune from the voice is right 74 % of the time with the new weights, 70 % with the old ones.
+
 **Do the parts help to find a song's sections?** A singer who comes in, or drums that stop, often mark a new one. The method in use
 ([Labelled structure](../how-it-works/inside-one-song.md#labelled-structure)) was given two things more: how much the levels of the parts change at a bar, and the notes of the rest, the voice and the bass, each apart,
 in place of the mix's. On the 20 Beatles songs, each judged by weights fitted to the other 19, and on the section starts of 12 other songs judged by ear for [M40](../gui-plan/m40.md):
@@ -368,8 +387,8 @@ the sound, the drums and the harmony together do not (0.86 both ways). In *Burni
 | Instrument names from the same model | No: too unsure moment by moment, no help in separating, and whoever listens knows |
 | Separation from the program's own clues | No: 4 to 9 dB below a trained network, whatever was added |
 | **Separation by a small trained network (SCNet)** | **Built** ([M43](../gui-plan/m43.md)): optional, on the card or the processor, stored apart |
-| Tune and bass note from the parts | Yes: 83 % against 63 %, 77 % against 59 %; planned as [M44](../gui-plan/m44.md) |
-| Chords from the parts | Yes, on pop and rock: 75 % against 70 %; other music to be judged by ear ([M44](../gui-plan/m44.md)) |
+| Tune and bass note from the parts | **Built** ([M44](../gui-plan/m44.md)): the tune 86 % against 58 % from the mix, the bass note 91 % against 83 %, all with weights fitted to them |
+| Chords from the parts | **Built** ([M44](../gui-plan/m44.md)): 76 % on pop and rock; less sure of itself on jazz, funk and metal, and it shows |
 | Chords from the song without its drums | No: as from the mix |
 | Sections found with the help of the parts | No: no gain beyond chance on 20 songs, and a little worse by ear |
 

@@ -22,6 +22,7 @@ from ..library import Track
 from ..parts.store import PartsStore
 from .batch import ExtractOutcome, Task, run_songs
 from .extract import _segment_mean
+from .frames import FrameFeatures
 from .pitch import pitch_groups
 from .store import FeatureStore
 
@@ -43,6 +44,21 @@ def beat_notes(signal: np.ndarray, cfg: FeatureConfig, times: np.ndarray, durati
             v = np.pad(v, ((0, 0), (0, n_frames - v.shape[1])), mode="edge")
         out[name] = _segment_mean(v[:, :n_frames], cuts)
     return out
+
+
+def add_part_frames(frames: FrameFeatures, store: PartsStore, track_id: int, cfg: FeatureConfig,
+                    parts: Iterable[str] = ("voice", "bass")) -> None:
+    """The notes of a separated song's voice and bass per frame, added to its per-frame analysis (a whole song's or an
+    excerpt's) as the groups "voice_notes", "voice_pitch", … A quarter of the analysis's time each."""
+    found, n = {}, frames.n_frames
+    where = {} if frames.span is None else {"offset": frames.start, "duration": frames.duration}
+    for part in parts:
+        signal = load_audio(store.sound(track_id, part), cfg.sample_rate, **where)
+        groups = pitch_groups(signal, cfg.sample_rate, cfg.hop_length, tuning=frames.song.get("tuning"))
+        for name in GROUPS:
+            v = groups[name].T[:n].astype(np.float32)
+            found[f"{part}_{name}"] = np.pad(v, ((0, n - len(v)), (0, 0)), mode="edge")
+    frames.groups.update(found)             # (at once: another thread may be reading them)
 
 
 def read_song(track_id: int, _path: str, data_dir: str, cfg: FeatureConfig) -> ExtractOutcome:

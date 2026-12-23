@@ -138,7 +138,8 @@ def _song(key: str, tid: int, context, per_frame: bool, cache: dict) -> Series:
 
 def _song_frames(key: str, p, ff, context, cache: dict) -> Series:
     """A song track from the analysis `ff` covering piece p (an excerpt, or the whole song's)."""
-    k = (key, "frames", int(p.track_id), getattr(ff, "span", None))     # (None: the whole song's)
+    span, parts = getattr(ff, "span", None), "voice_notes" in ff.groups     # (None: the whole song's; its parts come later)
+    k = (key, "frames", int(p.track_id), span, parts)
     if k not in cache:
         cache[k] = song_series(key, dataclasses.replace(context(int(p.track_id)), frames=ff, _cache={}), True)
     return cache[k]

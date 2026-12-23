@@ -10,7 +10,7 @@ from hz441 import Project
 from hz441.analysis import novelty, run_lengths, self_similarity
 from hz441.embedding import SCALARS, STANDARD_SPACES
 
-from helpers import LAYOUTS, ids_by_label
+from helpers import LAYOUTS, ids_by_label, leaky_energy
 
 
 def test_novelty_peaks_at_section_change():
@@ -311,8 +311,7 @@ def test_tune():
     n = len(melody)
 
     def line_of(notes, **kw):                                        # with energy like such notes', that leaks
-        leak = 0.2 * (np.pad(notes, ((0, 0), (1, 0)))[:, :-1] + np.pad(notes, ((0, 0), (0, 1)))[:, 1:])
-        return tune(notes, 20 * np.log10(np.maximum(notes + leak, 1e-2)), **kw)
+        return tune(notes, leaky_energy(notes), **kw)
 
     notes = np.zeros((n, 84))
     notes[np.arange(n), melody - low] = 1.0
@@ -339,6 +338,27 @@ def test_tune():
     assert tune_pitch(melody) == 64 and tune_pitch(line, np.arange(n) < 24) == 62
     assert np.isnan(tune_pitch(melody[:MIN_BEATS - 1])) and np.isnan(tune_pitch(np.full(100, np.nan)))
     assert len(line_of(np.zeros((0, 84)))) == 0 and np.isnan(line_of(np.zeros((5, 84)))).all()
+
+
+def test_lines_other_than_the_tune():
+    """The same clues over other ranges: a low voice alone, and the bass under a mix or alone."""
+    from hz441.analysis.tune import BASS, BASS_MIX, CLUES, LOW, VOICE, tune
+
+    n, low = 40, 24
+    bass = np.repeat([33, 38, 40, 36], 10)
+    notes = np.zeros((n, 84))
+    for k, strength in enumerate((1.0, 0.6, 0.3)):                                   # with its octave and its fifth
+        notes[np.arange(n), bass - low + (0, 12, 19)[k]] = strength
+
+    assert np.array_equal(tune(notes, leaky_energy(notes), reader=BASS), bass)
+    mix = notes.copy()
+    mix[:, 67 - low] = 2.0                                                           # a louder voice over it
+    assert np.array_equal(tune(mix, leaky_energy(mix), reader=BASS_MIX), bass)
+    assert (tune(mix, leaky_energy(mix)) == 67).all()
+    deep = np.zeros((n, 84))
+    deep[:, 47 - low] = 1.0                                                          # B2: under the mix's range
+    assert VOICE.low < 47 < LOW and (tune(deep, leaky_energy(deep), reader=VOICE) == 47).all()
+    assert all(len(r.weights) == len(CLUES) for r in (VOICE, BASS, BASS_MIX))
 
 
 def test_pulse_jitter():

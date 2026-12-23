@@ -9,6 +9,9 @@ A walk plays pieces of songs: it asks for *excerpts* (`prefetch`), just the piec
 of a second each, while a panel follows the playing song (`follow`: the Meters). `at(track, t)` gives
 whatever analysis covers a moment, the whole song's or an excerpt's. Timelines' walk mode asks for
 every piece of the walk (`excerpts`): those are kept while it shows them.
+
+The voice and the bass of a separated song are analysed too, after the mix: `ready` comes a second time when they are
+there (`features.part_notes.add_part_frames`), so that nobody waits for them who has no use for them.
 """
 
 from __future__ import annotations
@@ -21,6 +24,7 @@ import numpy as np
 from PySide6.QtCore import QObject, Signal
 
 from ..features.frames import MARGIN, FrameFeatures, analyse_file
+from ..features.part_notes import add_part_frames
 
 KEEP = 6   # songs kept in memory besides those shown (a 4-minute song takes about 10 MB)
 KEEP_EXCERPTS = 32   # excerpts kept (a 16-beat piece with its margins takes about 0.5 MB)
@@ -168,6 +172,25 @@ class FrameCache(QObject):
                     todo.append(key)
         self._submit_parts(todo, emb)
 
+    def _add_parts(self, track_id: int, ff: FrameFeatures, cfg) -> None:
+        """The voice and the bass of a separated song, after its analysis has been handed over."""
+        parts = getattr(self.project, "parts", None)
+        if self._closed or parts is None or not parts.exists(track_id):
+            return
+        try:
+            add_part_frames(ff, parts, track_id, cfg)
+        except Exception:  # noqa: BLE001 - removed meanwhile, or damaged: their lines stay per beat
+            return
+        if not self._closed:
+            self.ready.emit(track_id)
+
+    def forget(self) -> None:
+        """The parts of some songs have changed: what is not being analysed now is analysed again when asked for."""
+        with self._lock:
+            self._done.clear()
+            self._parts.clear()
+            self._parts_failed.clear()
+
     def _work_part(self, key: tuple, path: str, cfg, beat: float, song: dict) -> None:
         try:
             ff = analyse_file(path, cfg, float(np.clip(beat, 0.2, 2.0)), span=(key[1], key[2]), song=song)
@@ -184,6 +207,7 @@ class FrameCache(QObject):
             self._trim_parts()
         if not self._closed:
             self.ready.emit(key[0])
+        self._add_parts(key[0], ff, cfg)
 
     def pending(self, track_id: int) -> bool:
         return track_id in self._pending
@@ -208,6 +232,7 @@ class FrameCache(QObject):
             self._trim()
         if not self._closed:
             self.ready.emit(track_id)
+        self._add_parts(track_id, ff, cfg)
 
     def shutdown(self) -> None:
         """At quit: no more signals, wait briefly for running analyses."""

@@ -415,6 +415,8 @@ class MainWindow(QMainWindow):
         def done(result):
             read, failed = result
             n = len(read)
+            if n:
+                self.state.partNotesRead.emit()
             self.statusBar().showMessage(f"Notes read from the parts of {n:,} song{'s' * (n != 1)}"
                                          + (f"; {len(failed):,} could not be: {failed[0][1]}" if failed else ""), 10000)
 

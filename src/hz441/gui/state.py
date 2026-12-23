@@ -46,6 +46,7 @@ class AppState(QObject):
     shadowChanged = Signal(object)         # (track_id, seconds) the shadow voice plays now, or None
     newSelectionRequested = Signal()       # make a hand-made selection of the checked songs (asks for a name)
     partsChanged = Signal()                # songs were separated into parts, or their parts removed
+    partNotesRead = Signal()               # the notes of separated parts have been read
     libraryChanged = Signal()              # a job changed the library (songs, tags, analyses): reload
     mapAxesRequested = Signal(str, str)    # (x, y) Map axis keys ("songstat.bpm"): show them on its Axes layout
 
@@ -76,6 +77,7 @@ class AppState(QObject):
         from .frames import FrameCache
 
         self.frames = FrameCache(project, self)   # per-frame analyses of songs, shared by panels
+        self.partsChanged.connect(self.frames.forget)       # (before any panel asks again)
         from .chord_finder import ChordFinder
 
         self.chords = ChordFinder(self)           # the chord options and the songs' chords, shared by panels

@@ -46,3 +46,9 @@ LAYOUTS = pytest.mark.xdist_group("layouts")
 
 def ids_by_label(project, emb):
     return {project.label(t): int(t) for t in emb.track_ids}
+
+
+def leaky_energy(notes):
+    """The energy (dB) of made-up notes (n, 84), which leaks to the semitones beside each as in a real analysis."""
+    leak = 0.2 * (np.pad(notes, ((0, 0), (1, 0)))[:, :-1] + np.pad(notes, ((0, 0), (0, 1)))[:, 1:])
+    return 20 * np.log10(np.maximum(notes + leak, 1e-2))

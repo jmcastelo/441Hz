@@ -12,14 +12,21 @@ A *track* is named by a key:
     repeats, stays     the song's repeats (REP) and stays (LAM) over the 64 beats around each
                        beat, from its recurrence plot in the current space (`analysis.recurrence`)
     tune               the line of the song's voice or lead (`analysis.tune`), a MIDI number;
-                       NaN where there is none
+                       NaN where there is none. Read from the voice alone if the song has been separated
+    bass_note          the bass's note, a MIDI number, in the same way
+    chords             the chords of a separated song and how sure each is (`analysis.harmony`)
     parts              who plays: the level of the song's four separated parts (`analysis.parts`;
                        an image, a row each), for a song that has been separated (else NaN)
     part:<name>        the level of one of them (drums, bass, rest, voice), a curve
     speed              how fast the song moves through the current space
 
 Values come per beat (the stored features and spaces: instant) or per frame (about 43 a second,
-from `features.frames`, analysed when needed). States, form, novelty, repeats, stays and the parts are per beat only.
+from `features.frames`, analysed when needed). States, form, novelty, repeats, stays, the chords and the parts are per
+beat only.
+
+**The lines and the parts.** The tune and the bass note of a separated song come from its voice and its bass
+(`SongContext.lead`), and break where these do not play. A part that plays in less than `LEADS` of the song is not its
+singer or its bass player: the line is then read from the whole mix, as for the songs that have not been separated.
 """
 
 from __future__ import annotations
@@ -35,26 +42,32 @@ from ..embedding.measures import DYNAMICS, MEASURES, MODULATION, PERCUSSIVE, PIT
 from ..features.extract import modulation_rows
 from ..embedding.model import Embedding, EmbeddingModel
 from ..features.frames import FrameFeatures
+from ..features.part_notes import part_notes
 from ..features.pitch import note_labels, notes_level
 from ..features.store import FeatureStore
 from ..parts import PARTS
 from ..parts.store import PartsStore
+from .harmony import chords
 from .parts import LABELS as PART_LABELS
-from .parts import over_beats
+from .parts import PLAYS, over_beats, plays, plays_at
 from .similarity import novelty, pool, self_similarity
-from .tune import LEAP_BEAT, LEAP_FRAME, tune
+from .tune import BASS, BASS_MIX, LEAP_BEAT, LEAP_FRAME, MIX, VOICE, tune
 
 PITCH_CLASSES = ["C", "C♯", "D", "E♭", "E", "F", "F♯", "G", "A♭", "A", "B♭", "B"]
 NOVELTY_SECONDS = 10.0
 MAX_NOVELTY_SEGMENTS = 2000
+# The lines: the part each is read from, how, and how from the whole mix.
+LINES = {"tune": ("voice", VOICE, MIX), "bass_note": ("bass", BASS, BASS_MIX)}
+LEADS = 0.2             # a part that plays in less of the song than this does not carry its line
 
 
 @dataclass
 class Series:
-    kind: str                       # "curve", "image", "strip" or "form" (walks: also "bands", "stems")
+    kind: str                       # "curve", "image", "strip", "form" or "chords" (walks: also "bands", "stems")
     times: np.ndarray               # (n,) start time of each value, seconds
     values: np.ndarray              # curve (n,), image (n, d), strip (n,) state numbers (-1 = silent),
                                     # form (n,) each beat's part letter as a number (A = 0)
+                                    # chords (n, 2) the chord's number and how sure it is (NaN: not known)
     duration: float                 # song duration, seconds
     label: str
     rows: list[str] | None = None   # image: label of each row (bottom to top); walk bands: of each band
@@ -115,8 +128,22 @@ class SongContext:
             self._cache["parts"] = levels
         return self._cache["parts"]
 
+    def part_notes(self) -> dict[str, dict[str, np.ndarray]] | None:
+        """The notes of the separated bass, rest and voice; None if the song has none (yet)."""
+        if "part notes" not in self._cache:
+            self._cache["part notes"] = None if self.parts is None else part_notes(
+                self.parts, self.track_id, self.store.cfg, len(self.beat_times))
+        return self._cache["part notes"]
 
-BEAT_ONLY = ("states", "form", "novelty", "repeats", "stays")
+    def lead(self, part: str) -> dict[str, np.ndarray] | None:
+        """The notes of a part that carries the song's tune or its bass; None if the song has not been separated, or the
+        part hardly plays."""
+        if self.part_notes() is None or plays(self.parts.levels(self.track_id))[PARTS.index(part)].mean() < LEADS:
+            return None
+        return self.part_notes()[part]
+
+
+BEAT_ONLY = ("states", "form", "novelty", "repeats", "stays", "chords")
 RECURRENCE_TRACKS = {"repeats": "Repeats", "stays": "Stays"}
 # Image tracks of pitch over octaves (C1–B7, one row per semitone): key → stored feature group.
 PITCH_IMAGES = {"pitch_energy": "pitch", "notes": "notes"}
@@ -132,6 +159,11 @@ def is_part(key: str) -> bool:
     return key == "parts" or key.startswith("part:")
 
 
+def reads_parts(key: str) -> bool:
+    """Whether a track changes when the song is separated: those of the parts, the lines and the chords."""
+    return is_part(key) or key in LINES or key == "chords"
+
+
 def track_label(key: str, emb: Embedding | None = None) -> str:
     kind, _, rest = key.partition(":")
     if kind == "measure":
@@ -143,6 +175,7 @@ def track_label(key: str, emb: Embedding | None = None) -> str:
         space = emb.name if space == "@" and emb is not None else space
         return f"{space} PC{int(k) + 1}"
     return {"spectrogram": "Spectrogram", "pitch_energy": "Pitch energy", "notes": "Notes", "tune": "Tune",
+            "bass_note": "Bass note", "chords": "Chords",
             "states": "Sound states", "form": "Form", "novelty": "Novelty", "speed": "Speed",
             "parts": "Who plays", **RECURRENCE_TRACKS}.get(key, key)
 
@@ -152,11 +185,11 @@ def track_keys(spaces: list[str], n_components: int = 4) -> list[tuple[str, list
     groups = [
         ("Sound", [("Spectrogram", "spectrogram"), ("Pitch energy", "pitch_energy"), ("Notes", "notes")] +
          [(MEASURES[m].label, f"measure:{m}") for m in ("spectrum", "harmony", "timbre")]),
-        ("Pitch", [("Tune", "tune")] + [(MEASURES[m].label, f"measure:{m}") for m in PITCH]),
+        ("Pitch", [("Tune", "tune"), ("Bass note", "bass_note")] + [(MEASURES[m].label, f"measure:{m}") for m in PITCH]),
         ("Dynamics and texture", [(MEASURES[s].label, f"measure:{s}") for s in DYNAMICS]),
         ("Percussion", [(MEASURES[m].label, f"measure:{m}") for m in PERCUSSIVE]),
         ("Modulation", [(MEASURES[m].label, f"measure:{m}") for m in MODULATION]),
-        ("Parts (separated songs)", [("Who plays", "parts")] + [(track_label(f"part:{p}"), f"part:{p}")
+        ("Parts (separated songs)", [("Chords", "chords"), ("Who plays", "parts")] + [(track_label(f"part:{p}"), f"part:{p}")
                                                                 for p in PART_LABELS]),
         ("Current space", [(f"PC{k + 1}", f"pc:@:{k}") for k in range(n_components)] +
          [("Sound states", "states"), ("Form (labelled parts)", "form"), ("Novelty", "novelty"),
@@ -190,15 +223,15 @@ def song_series(key: str, ctx: SongContext, per_frame: bool = False) -> Series:
         order = list(PART_LABELS)[::-1]                 # an image's rows go from the bottom up
         return Series("image", ctx.beat_times, levels[[PARTS.index(p) for p in order]].T, ctx.duration, label,
                       rows=[PART_LABELS[p] for p in order], unit="dB")
-    if key == "tune":
-        if per_frame:
-            notes, times = ctx.frames["notes"], ctx.frames.times
-            level = ctx.frames.song.get("notes_level", notes_level(notes))      # an excerpt's: the whole song's
-            values = tune(notes, ctx.frames["pitch"], level, LEAP_FRAME)
-        else:
-            src, times = ctx.store.load(ctx.track_id, ("notes", "pitch")), ctx.beat_times
-            values = tune(src["notes"], src["pitch"], leap=LEAP_BEAT)
+    if key in LINES:
+        times, values, per_frame = _line(key, ctx, per_frame)
         return Series("curve", times, values.astype(np.float32), ctx.duration, label, per_frame=per_frame)
+    if key == "chords":
+        notes, values = ctx.part_notes(), np.full((len(ctx.beat_times), 2), np.nan, np.float32)
+        if notes is not None:
+            found = chords({part: v["notes"] for part, v in notes.items()})
+            values = np.column_stack([found.chord, found.sure]).astype(np.float32)
+        return Series("chords", ctx.beat_times, values, ctx.duration, label)
     if kind == "measure" or key == "spectrogram":
         name = rest if kind == "measure" else "mel"
         if per_frame:
@@ -255,6 +288,26 @@ def song_series(key: str, ctx: SongContext, per_frame: bool = False) -> Series:
     raise KeyError(key)
 
 
+def _line(key: str, ctx: SongContext, per_frame: bool) -> tuple[np.ndarray, np.ndarray, bool]:
+    """(times, MIDI numbers, per frame) of the tune or the bass note. The frames of a part are analysed after the mix's
+    (`features.part_notes.add_part_frames`): until they are there the line is per beat."""
+    part, alone, mixed = LINES[key]
+    lead = ctx.lead(part)
+    if lead is None:
+        if per_frame:
+            notes = ctx.frames["notes"]
+            level = ctx.frames.song.get("notes_level", notes_level(notes))      # an excerpt's: the whole song's
+            return ctx.frames.times, tune(notes, ctx.frames["pitch"], level, LEAP_FRAME, mixed), True
+        src = ctx.store.load(ctx.track_id, ("notes", "pitch"))
+        return ctx.beat_times, tune(src["notes"], src["pitch"], leap=LEAP_BEAT, reader=mixed), False
+    if per_frame and f"{part}_notes" in ctx.frames.groups:
+        times, level = ctx.frames.times, notes_level(lead["notes"])
+        values = tune(ctx.frames[f"{part}_notes"], ctx.frames[f"{part}_pitch"], level, LEAP_FRAME, alone)
+        return times, np.where(plays_at(ctx.parts.levels(ctx.track_id), part, times), values, np.nan), True
+    values = tune(lead["notes"], lead["pitch"], leap=LEAP_BEAT, reader=alone)
+    return ctx.beat_times, np.where(ctx.part_levels()[PARTS.index(part)] > PLAYS, values, np.nan), False
+
+
 def song_novelty(coords: np.ndarray, times: np.ndarray, kernel_seconds: float = NOVELTY_SECONDS
                  ) -> tuple[np.ndarray, np.ndarray]:
     """(times, novelty) as in the Song panel: self-similarity, then a checkerboard kernel."""
@@ -303,7 +356,7 @@ def _band_labels(n: int, fmin: float = 30.0, fmax: float = 11000.0) -> list[str]
 
 def resample(series: Series, grid: np.ndarray, song_times: np.ndarray) -> np.ndarray:
     """Values at `song_times` (seconds in this song; NaN = none), e.g. a common grid mapped back
-    into the song. Curves are interpolated, strips, forms and images take the value in force."""
+    into the song. Curves are interpolated, strips, forms, images and chords take the value in force."""
     ok = np.isfinite(song_times) & (song_times >= 0) & (song_times <= series.duration)
     if series.kind == "curve":
         out = np.full(len(grid), np.nan, np.float32)

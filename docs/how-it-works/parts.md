@@ -113,9 +113,8 @@ The levels are thus more reliable than the sound itself: an error at a tenth of 
 - The [song statistics](song-statistics.md#sound-harmony-tune-and-parts) *Voice*, *Drums* and *Bass* are the shares above, and can be axes of the [Map](songs-as-points.md#axes-layout).
 - The [portrait](portraits.md#parts-and-repeats) has a lane for each part outside its rim.
 - The player can play one part in place of the song. It changes the file under the playhead, about 10 ms of silence, which is why the parts have exactly the length of the song.
-
-What the parts would improve next is the reading of the notes. On the same 50 songs the tune is right in 83 % of the sung beats when it is read from the voice, against 63 % from the mix, and the bass note in
-77 % against 59 % ([M44](../gui-plan/m44.md), which also plans chords). That is not built yet: today the notes, the tune and the bass still come from the mix.
+- The *Tune* and the *Bass note* of the Timelines come from the voice and the bass, and the *Chords* from all but the drums ([M44](../gui-plan/m44.md)). On the same 50 songs the tune is right in 86 % of the sung beats, against 58 % from the
+  mix, and the bass note in 91 %, against 83 %. The spaces and the song statistics still read the mix, so that separated songs and the others compare.
 
 ---
 

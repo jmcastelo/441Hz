@@ -58,6 +58,13 @@ def plays(levels: np.ndarray) -> np.ndarray:
     return relative_db(sums / np.diff(np.append(cuts, levels.shape[1])), song_power(levels)) > PLAYS
 
 
+def plays_at(levels: np.ndarray, part: str, times: np.ndarray) -> np.ndarray:
+    """Whether a part plays at each of these moments (seconds): in the half second they fall in. Not past the end."""
+    on = np.append(plays(levels)[PARTS.index(part)], False)
+    i = np.floor(np.asarray(times, np.float64) / (WINDOW * STEP) + 1e-9).astype(int)
+    return on[np.where(i >= 0, np.minimum(i, len(on) - 1), len(on) - 1)]
+
+
 def shares(levels: np.ndarray) -> dict[str, float]:
     """The share of the song in which each part of `SHARES` plays (NaN for a silent song)."""
     on = plays(levels)

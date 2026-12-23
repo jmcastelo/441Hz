@@ -19,6 +19,9 @@ The *Form* track shows the song's labelled parts (`analysis.structure`), in
 fixed colours per letter (as a song walk's Parts track): hovering names the part (one song), and
 Shift+click on two parts puts them on the Audition decks.
 
+The *Chords* track (separated songs) is a band in the colours of the circle of fifths, as high as each chord is sure
+(`gui/chord_band.py`); hovering names the chord.
+
 Resolution: per beat (stored, instant) or per frame (about 43 values a second, from an analysis of
 the audio made in the background; see `gui/frames.py`). Clicking anywhere plays from that moment.
 """
@@ -40,14 +43,15 @@ from ..analysis.meters import format_value
 from ..analysis.similarity import time_grid
 from ..analysis.parts import LABELS as PART_LABELS
 from ..analysis.parts import PLAYS
-from ..analysis.timeline import (RECURRENCE_TRACKS, Series, SongContext, is_part, needs_frames, resample, smooth, song_series,
-                                 track_keys, track_label)
+from ..analysis.timeline import (LINES, RECURRENCE_TRACKS, Series, SongContext, is_part, needs_frames, reads_parts,
+                                 resample, smooth, song_series, track_keys, track_label)
 from ..analysis.walk_timeline import (WALK_PRESET, WALK_TRACKS, piece_at, song_time, span_of, walk_label,
                                       walk_length, walk_series)
 from ..embedding.measures import MEASURES, SCALARS
 from ..features.pitch import N_NOTES, note_name
 from ..analysis.structure import track_structure
 from ..audition import DeckSpec
+from . import chord_band
 from .colorbar import image_bar, set_levels
 from .form_strip import describe_part, draw_form, form_rgba, part_at, part_bounds
 from .flow_layout import FlowLayout, pair
@@ -69,7 +73,8 @@ PRESETS: dict[str, list[str]] = {
     "Song": ["spectrogram", "states", "form", "novelty"],
     "Dynamics": [f"measure:{s}" for s in ("loudness", "brightness", "noisiness", "onset")],
     "Variation": [f"measure:{s}" for s in ("loudness_var", "brightness_var", "noisiness_var", "onset_var")],
-    "Pitch": ["pitch_energy", "notes", "tune", "measure:bass", "measure:register"],
+    "Pitch": ["pitch_energy", "notes", "tune", "bass_note", "measure:bass", "measure:register"],
+    "Chords": ["chords", "bass_note", "tune", "form"],
     "Harmony": ["measure:harmony", "pc:harmony:0", "pc:harmony:1"],
     "Timbre": ["measure:timbre", "pc:timbre:0", "pc:timbre:1"],
     "Modulation": ["measure:modulation", "measure:mod_depth", "measure:mod_rate"],
@@ -83,6 +88,8 @@ STEM = "#3dd6d0"
 RETURN = "#f5a623"      # a song walk's returns among the junctions
 PART_RANGE = (-45.0, 8.0)       # dB beside the song's loudness: the scale of the parts' tracks, one for all
 NOT_SEPARATED = "not separated into parts yet (Music → Separate into parts…)"
+NOT_READ = "the notes of its parts have not been read yet (it is done in the background, once)"
+CHORD_STEPS = 24        # several songs: pixels in the height of a chord band, for how sure the chords are
 COLORMAPS = {"spectrogram": "magma", "measure:spectrum": "magma", "pitch_energy": "magma", "notes": "inferno"}
 # What the colours of an image track measure (others: the track's name and unit).
 BAR_LABELS = {"spectrogram": "level (dB)", "measure:spectrum": "dB vs. the average band",
@@ -120,13 +127,13 @@ def unit_ticks(key: str, lo: float, hi: float) -> list[list[tuple[float, str]]] 
 
 
 def _label_axis(plot, key: str, values: np.ndarray) -> None:
-    """Units on the left axis of a curve track: note names for the register and the tune, round values in hertz
+    """Units on the left axis of a curve track: note names for the register and the lines, round values in hertz
     or percent for the logarithmic measures."""
     finite = values[np.isfinite(values)]
     if not finite.size:
         return
     lo, hi = float(finite.min()), float(finite.max())
-    if key in ("measure:register", "tune"):
+    if key in ("measure:register", "tune", "bass_note"):
         plot.getAxis("left").setTicks(note_ticks(lo - 2, hi + 2))
     elif key in LOG_TICKS:
         ticks = unit_ticks(key, lo, hi)
@@ -189,6 +196,7 @@ class TimelinesPanel(QWidget):
         self._picked_part: int | None = None    # a part Shift+clicked on the Form track, waiting for a second
         self.playheads: list[pg.InfiniteLine] = []
         self.cursors: list[pg.InfiniteLine] = []    # dashed lines following the mouse
+        self._chords: dict[int, Series] = {}  # the chords drawn, by song (-1: the walk's), for hovering
         self._rows: list[int] = []            # several songs, rows display: track id of each row
         self._x_of: dict[int, tuple] = {}     # several songs: track id -> (to_x, from_x) time maps
         self._alignments: dict[tuple, Alignment | Exception] = {}
@@ -345,6 +353,7 @@ class TimelinesPanel(QWidget):
         state.positionChanged.connect(self._move_playhead)
         state.frames.ready.connect(self._frames_ready)
         state.partsChanged.connect(self._on_parts)
+        state.partNotesRead.connect(self._on_parts)
         state.walkPlanChanged.connect(self._on_walk_plan)
         state.walkTimeChanged.connect(lambda t: self.mode.currentData() == "walk" and self._move_playhead(t))
         state.frames.failed.connect(lambda tid, msg: self.info.setText(f"Could not analyse the audio: {msg}"))
@@ -466,7 +475,8 @@ class TimelinesPanel(QWidget):
             self.source.addItem(f"{emb.name} PC{k + 1}", f"pc:@:{k}")
         self.source.addItem("Sound states", "states")
         self.source.addItem("Speed", "speed")
-        self.source.addItem("Tune", "tune")
+        for key in ("tune", "bass_note", "chords"):
+            self.source.addItem(track_label(key), key)
         for part in PART_LABELS:
             self.source.addItem(track_label(f"part:{part}"), f"part:{part}")
         i = self.source.findData(current or QSettings().value("timelines/source"))
@@ -483,9 +493,9 @@ class TimelinesPanel(QWidget):
         self._choose(force=True)
 
     def _on_parts(self) -> None:
-        """Songs were separated into parts, or no longer are."""
+        """Songs were separated into parts, or no longer are, or the notes of their parts have been read."""
         self._walk_cache.clear()
-        if any(is_part(k) for k in [*self.keys(), str(self.source.currentData())]):
+        if any(reads_parts(k) for k in [*self.keys(), str(self.source.currentData())]):
             self._draw()
 
     def _state_colors(self, n: int) -> np.ndarray:
@@ -540,6 +550,7 @@ class TimelinesPanel(QWidget):
     def _clear(self) -> None:
         self.glw.clear()
         self.plots, self.playheads, self.cursors = [], [], []
+        self._chords = {}
         self.cursor_text.setText("")
         self._picked_part = None
 
@@ -615,7 +626,7 @@ class TimelinesPanel(QWidget):
                 p.addItem(text)
                 continue
             self._draw_series(p, s, key, i)
-            stretch = {"image": 3, "curve": 2, "strip": 1, "form": 1}[s.kind]
+            stretch = {"image": 3, "curve": 2, "chords": 2, "strip": 1, "form": 1}[s.kind]
             self.glw.ci.layout.setRowStretchFactor(i, stretch)
         if self.plots:
             self.plots[-1].setLabel("bottom", "time (s)")
@@ -677,7 +688,7 @@ class TimelinesPanel(QWidget):
                 p.addItem(pg.TextItem(f"{walk_label(key, emb)}: {exc}", color="#d9822b"))
                 continue
             self._draw_series(p, s, key, i)
-            stretch = {"image": 3, "curve": 2, "strip": 1, "form": 1, "bands": 1, "stems": 2}[s.kind]
+            stretch = {"image": 3, "curve": 2, "chords": 2, "strip": 1, "form": 1, "bands": 1, "stems": 2}[s.kind]
             self.glw.ci.layout.setRowStretchFactor(i, stretch)
         if self.plots:
             self.plots[-1].setLabel("bottom", "time in the walk (s)")
@@ -744,16 +755,23 @@ class TimelinesPanel(QWidget):
         if s.kind == "form":
             draw_form(p, s.times, s.values, s.duration)
             return
-        if is_part(key) and not np.isfinite(s.values).any():
-            note = pg.TextItem(NOT_SEPARATED, color="#808088", anchor=(0, 0.5))
+        if (is_part(key) or s.kind == "chords") and not np.isfinite(s.values).any():
+            note = pg.TextItem(self._why_missing(key), color="#808088", anchor=(0, 0.5))
             note.setPos(0.0, 0.5)
             p.addItem(note)
             p.setXRange(0, s.duration, padding=0)
             p.setYRange(0, 1, padding=0)
             p.getAxis("left").setTicks([[]])
             return
+        if s.kind == "chords":
+            self._chords[self.track if self.mode.currentData() == "song" else -1] = s
+            p.addItem(chord_band.ChordBand(s.times, s.values, s.duration))
+            p.addItem(pg.InfiniteLine(chord_band.NAMED, angle=0, pen=pg.mkPen("#55555f", style=Qt.PenStyle.DashLine)))
+            p.setYRange(0, 1, padding=0)
+            p.getAxis("left").setTicks([[(0.5, "50 %"), (1.0, "sure")]])
+            return
         if s.kind == "curve":
-            step = "right" if key == "tune" else None        # a note lasts its beat
+            step = "right" if key in LINES and not s.per_frame else None        # a note lasts its beat
             p.plot(s.times, s.values, pen=pg.mkPen("#3dd6d0", width=1.2), connect="finite", stepMode=step)
             _label_axis(p, key, s.values)
             if key in RECURRENCE_TRACKS:           # shares of the recurrences: one scale for both
@@ -797,6 +815,12 @@ class TimelinesPanel(QWidget):
         elif s.rows:
             step = max(1, int(np.ceil(len(s.rows) / 4)))
             p.getAxis("left").setTicks([[(i + 0.5, s.rows[i]) for i in range(0, len(s.rows), step)]])
+
+    def _why_missing(self, key: str) -> str:
+        """Why a track of the parts is empty."""
+        parts = self.state.project.parts
+        songs = [self.track] if self.mode.currentData() == "song" else {p.track_id for p in self.state.walk_pieces}
+        return NOT_READ if key == "chords" and any(parts.exists(t) for t in songs) else NOT_SEPARATED
 
     def _uniform(self, s: Series) -> np.ndarray:
         """An image (time, rows) on a uniform time grid (beats are not evenly spaced)."""
@@ -937,6 +961,10 @@ class TimelinesPanel(QWidget):
             rgba = np.zeros((len(rows), GRID, 4), np.float32)
             for i, tid in enumerate(rows):
                 rgba[i] = form_rgba(resample(series[tid], grid, self._x_of[tid][1](grid)))
+        elif first.kind == "chords":
+            self._chords = {tid: series[tid] for tid in rows}
+            rgba = chord_band.rows_rgba(np.stack([resample(series[tid], grid, self._x_of[tid][1](grid))
+                                                  for tid in rows]), CHORD_STEPS)
         else:
             vals = np.vstack([resample(series[tid], grid, self._x_of[tid][1](grid)) for tid in rows])
             finite = vals[np.isfinite(vals)]
@@ -1038,7 +1066,7 @@ class TimelinesPanel(QWidget):
             p = pieces[i]
             part = getattr(p, "part", "")
             return (f"▸ {_fmt_precise(x)} · {self.state.label(p.track_id)} at {_fmt_precise(song_time(p, x))}"
-                    + (f" · {part}" if part else "") + f" · piece {i + 1}")
+                    + (f" · {part}" if part else "") + f" · piece {i + 1}" + self._chord_text(-1, x))
         if self.mode.currentData() == "song":
             if not 0 <= x <= self.duration:
                 return ""
@@ -1049,7 +1077,7 @@ class TimelinesPanel(QWidget):
                 text += " · " + describe_part(st, times, durations, i)
                 if self._picked_part is not None:
                     text += f" · Shift+click to put it on the decks beside part {st.parts[self._picked_part].label}"
-            return text
+            return text + self._chord_text(self.track, x)
         mode = self.time_mode.currentData()
         text = {"seconds": f"▸ {_fmt_precise(x)}", "percent": f"▸ {x:.1f} %",
                 "aligned": f"▸ reference at {_fmt_precise(x)}"}[mode]
@@ -1057,11 +1085,18 @@ class TimelinesPanel(QWidget):
             tid = self._rows[int(np.floor(y))]
             if tid in self._x_of:
                 t = float(self._x_of[tid][1](np.array([x]))[0])
-                text += f" · {self.state.label(tid)} at {_fmt_precise(t)}" if np.isfinite(t) else \
-                    f" · {self.state.label(tid)}: no matching moment"
+                text += (f" · {self.state.label(tid)} at {_fmt_precise(t)}" + self._chord_text(tid, t)
+                         if np.isfinite(t) else f" · {self.state.label(tid)}: no matching moment")
         elif self._rows and 0 <= int(np.floor(y)) < len(self._rows):
-            text += f" · {self.state.label(self._rows[int(np.floor(y))])}"
+            tid = self._rows[int(np.floor(y))]
+            text += f" · {self.state.label(tid)}" + self._chord_text(tid, x)
         return text
+
+    def _chord_text(self, tid: int, t: float) -> str:
+        """" · A minor, 84 % sure": the chord at time t of a song (-1: of the walk), if the chords are shown."""
+        s = self._chords.get(tid)
+        found = chord_band.describe(s.times, s.values, t) if s is not None and 0 <= t <= s.duration else ""
+        return f" · {found}" if found else ""
 
     def _song_part(self, x: float):
         """(structure, the part at time x, beat times, durations) of the song shown, or None."""
