@@ -1,6 +1,7 @@
 """The Portraits panel: the focused song's portrait, its clicks, playhead and export; the herbarium's
 order, clicks and marks; the layouts that place the panel beside the 3D view."""
 
+import dataclasses
 import os
 
 import numpy as np
@@ -46,7 +47,7 @@ def test_portrait(project, monkeypatch, tmp_path):
     import traceback
 
     from PySide6.QtCore import QPointF, Qt
-    from PySide6.QtGui import QImage
+    from PySide6.QtGui import QImage, QPainter
     from PySide6.QtTest import QTest
 
     from hz441.analysis.portrait import OUTER, RADIUS_IN
@@ -109,6 +110,20 @@ def test_portrait(project, monkeypatch, tmp_path):
     view.save(str(without), size=400)
     view.set_playhead(3.0)
     assert QImage(str(with_head)) == QImage(str(without))
+    # The phrases: a ring inside the parts', in large portraits only; named on hovering.
+    a, b, part, k, of = PV.phrase_places(pt)[-1]
+    assert k == of - 1 and f"Phrase {of} of {of} in it: {b - a} beats" in PV.describe_beat(
+        dataclasses.replace(pt, audible=np.ones(len(pt.start), bool)), a)
+    assert OUTER < PV.PHRASES - PV.PHRASES_WIDTH / 2 and PV.PHRASES + PV.PHRASES_WIDTH / 2 < RIM - RIM_WIDTH / 2
+    for size, there in ((400, True), (100, False)):
+        img = QImage(size, size, QImage.Format.Format_RGB32)
+        img.fill(PV.BACKGROUND)
+        painter = QPainter(img)
+        PV.paint_portrait(painter, pt, size / 2, size / 2, size / 2)
+        painter.end()
+        q = PV._point(size / 2, size / 2, PV.PHRASES * size / 2, (pt.start[a] + pt.end[b - 1]) / 2)
+        assert (img.pixelColor(int(q.x()), int(q.y())) != PV.BACKGROUND) == there
+
     # Hairy and Smooth: two portraits of the song.
     hairy = view.portrait
     panel.ribbon.setCurrentIndex(panel.ribbon.findData("smooth"))

@@ -47,7 +47,7 @@ from .progress import Progress, report
 from .versions import WATCHED, installed
 
 
-FORMS_VERSION = 2      # how song forms are made (`analysis.structure`, `analysis.form`); a space whose
+FORMS_VERSION = 3      # how song forms are made (`analysis.structure`, `analysis.form`); a space whose
                        # description records another (or none) gets them again (`add_forms`)
 
 
@@ -87,8 +87,8 @@ def _correlations(coords: np.ndarray, values: np.ndarray, silent: np.ndarray) ->
 
 
 def _add_forms(emb: Embedding, progress: Progress | None) -> None:
-    """Every song's labelled parts and form measures in a space (after its states), in place."""
-    emb.parts = label_songs(emb, progress)
+    """Every song's labelled parts, phrases and form measures in a space (after its states), in place."""
+    emb.parts, emb.phrases = label_songs(emb, progress)
     emb.form = form_measures(emb, progress)
 
 

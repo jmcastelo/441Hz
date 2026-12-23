@@ -17,6 +17,11 @@ side by side are, each over its typical distance (`TYPICAL`). Sections nearer th
 sound still shows its verse and its chorus. A start the clues are sure of sets its two sides apart a
 little (`LIFT`). Neighbours with the same letter are one part. The first part is always A.
 
+**Phrases** (M41) divide the sections, as the bars' probabilities say. The same clues, weaker, come round every 4 bars
+within a section. A phrase of L bars has the chance `PHRASE_BARS` of its length, learnt on the library; each
+bar's log-odds, standardised over the song, say how likely one begins there; and the likeliest way to divide each
+section is taken (dynamic programming). A section always begins a phrase.
+
 Nothing here is a space's own, so a song has one form, the same in every space. No Qt.
 """
 
@@ -46,6 +51,7 @@ OWN = 0.5                   # the share of the limit that follows the song's own
 LIFT = 0.25                 # added to the distance of two neighbours, times the probability of the start between
 WORKERS = min(6, os.cpu_count() or 1)   # songs labelled at once
 SIDE = 64                   # beats of harmony laid side by side, at most
+PHRASE_BARS = (0.001, 0.001, 0.19, 0.62, 0.10, 0.075, 0.002, 0.007)    # the chance of a phrase of 1, 2 … bars
 LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
 
 CLUES = tuple(f"{what}, {k} beats" for what in ("harmony", "drums", "measures") for k in SPANS) \
@@ -252,31 +258,57 @@ def letters(distances: np.ndarray, sure: np.ndarray) -> np.ndarray:
     return np.array([number.setdefault(int(v), len(number)) for v in found])
 
 
-def starts(emb, track_id: int) -> tuple[np.ndarray, np.ndarray]:
-    """The song's beats where a section may begin (after its first), and how probable each is."""
-    none = np.zeros(0, dtype=int), np.zeros(0)
+def divide(z: np.ndarray, double: bool = False) -> list[int]:
+    """The bars where phrases begin within a section, after its first: the likeliest division, from each of its
+    bars' evidence `z` and the chances of the phrases' lengths (`double`: each bar counts as two)."""
+    chance = np.log(PHRASE_BARS)[1::2] if double else np.log(PHRASE_BARS)
+    n = len(z)
+    best, came = np.full(n + 1, -np.inf), np.zeros(n + 1, int)
+    best[0] = 0.0
+    for j in range(1, n + 1):
+        i = np.arange(max(0, j - len(chance)), j)
+        v = best[i] + chance[j - i - 1]
+        k = int(v.argmax())
+        best[j], came[j] = v[k] + (z[j] if j < n else 0.0), i[k]
+    out, j = [], int(came[n])
+    while j > 0:
+        out.append(j)
+        j = int(came[j])
+    return out[::-1]
+
+
+def song_form(emb, track_id: int) -> tuple[np.ndarray, np.ndarray]:
+    """(n,) each beat's part letter (A = 0, int8) and (n,) the number of its phrase in the song (from 0, int16)."""
     sl = emb.rows(track_id)
-    if sl.stop - sl.start < MIN_BEATS:
-        return none
+    n = sl.stop - sl.start
+    one = np.zeros(n, np.int8), np.zeros(n, np.int16)
+    if n < MIN_BEATS:
+        return one
     bars = own_bars(emb, track_id)
     first = np.flatnonzero((bars.place == 0) & (bars.sure > 0))
     if len(first) < 2:
-        return none
-    p = probabilities(at_bars(clues(*(_standard(v) for v in _values(emb, sl))), first))
-    at = spaced(p, SPACING if bars.group <= 7 else SPACING // 2)
-    return first[at], p[at]
+        return one
+    classes, drums, scalars = _values(emb, sl)
+    long = bars.group > 7                          # bars of 10 or 14 beats are two, or more
+    p = probabilities(at_bars(clues(_standard(classes), _standard(drums), _standard(scalars)), first))
+    at = spaced(p, SPACING // 2 if long else SPACING)
+
+    z = _standard(np.log(p / (1 - p)))
+    phrases = np.zeros(n, np.int16)
+    for a, b in zip(np.r_[0, at], np.r_[at, len(first)]):
+        phrases[first[[a + k for k in divide(z[a:b], long)]]] = 1
+    cuts = first[at]
+    phrases[cuts] = 1
+    phrases = np.cumsum(phrases).astype(np.int16)
+    if not len(cuts):
+        return one[0], phrases
+    found = letters(section_distances(classes, _standard(drums), _standard(scalars), cuts), p[at])
+    return np.repeat(found, np.diff(np.r_[0, cuts, n])).astype(np.int8), phrases
 
 
 def song_structure(emb, track_id: int) -> Structure:
     """The labelled parts of a song, in order, covering every beat."""
-    sl = emb.rows(track_id)
-    n = sl.stop - sl.start
-    cuts, sure = starts(emb, track_id)
-    if not len(cuts):
-        return Structure((Part("A", 0, n),)) if n else Structure(())
-    classes, drums, scalars = _values(emb, sl)
-    found = letters(section_distances(classes, _standard(drums), _standard(scalars), cuts), sure)
-    return structure_of(np.repeat(found, np.diff(np.r_[0, cuts, n])))
+    return structure_of(song_form(emb, track_id)[0])
 
 
 def structure_of(labels: np.ndarray) -> Structure:
@@ -297,7 +329,7 @@ def beat_labels(st: Structure, n: int) -> np.ndarray:
     return out
 
 
-_known: dict[bytes, np.ndarray] = {}     # the labels already found, by the values they come from (`label_songs`)
+_known: dict[bytes, tuple[np.ndarray, np.ndarray]] = {}     # the forms already found, by the values they come from (`label_songs`)
 
 
 def _fingerprint(emb, sl: slice) -> bytes:
@@ -307,9 +339,9 @@ def _fingerprint(emb, sl: slice) -> bytes:
     return h.digest()
 
 
-def label_songs(emb, progress=None) -> np.ndarray:
-    """(N,) int8: every song's parts, a letter per beat (A = 0), to store as `Embedding.parts`. Found once for
-    all the spaces fitted in a session, since a song's form is the same in each. Several songs at once, each
+def label_songs(emb, progress=None) -> tuple[np.ndarray, np.ndarray]:
+    """Every song's parts, (N,) int8, a letter per beat (A = 0), and phrases, (N,) int16, numbered from 0 in each
+    song, to store as `Embedding.parts` and `Embedding.phrases`. Found once for all the spaces fitted in a session, since a song's form is the same in each. Several songs at once, each
     on one BLAS thread: on matrices of a song's size, several threads cost more than they save."""
     from concurrent.futures import ThreadPoolExecutor
 
@@ -317,26 +349,27 @@ def label_songs(emb, progress=None) -> np.ndarray:
 
     from ..progress import report
 
-    def labels(tid: int) -> np.ndarray:
+    def form(tid: int) -> tuple[np.ndarray, np.ndarray]:
         sl = emb.rows(tid)
         key = _fingerprint(emb, sl)
         if key not in _known:
-            _known[key] = beat_labels(song_structure(emb, tid), sl.stop - sl.start)
+            _known[key] = song_form(emb, tid)
         return _known[key]
 
     ids = [int(t) for t in emb.track_ids]
-    out = np.zeros(emb.n_segments, dtype=np.int8)
+    parts, phrases = np.zeros(emb.n_segments, np.int8), np.zeros(emb.n_segments, np.int16)
     with threadpool_limits(1), ThreadPoolExecutor(WORKERS) as pool:
-        found = [pool.submit(labels, t) for t in ids]
+        found = [pool.submit(form, t) for t in ids]
         try:
             for i, (tid, f) in enumerate(zip(ids, found)):
-                out[emb.rows(tid)] = f.result()
+                sl = emb.rows(tid)
+                parts[sl], phrases[sl] = f.result()
                 if i % 10 == 0 or i + 1 == len(ids):
                     report(progress, "Song forms", i + 1, len(ids))
         except BaseException:                      # cancelled: the songs not begun are dropped
             pool.shutdown(wait=False, cancel_futures=True)
             raise
-    return out
+    return parts, phrases
 
 
 def track_structure(emb, track_id: int) -> Structure:

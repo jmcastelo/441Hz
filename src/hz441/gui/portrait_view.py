@@ -3,7 +3,8 @@ small ones (`HerbariumView`).
 
 `paint_portrait` draws a portrait with any QPainter: on the screen, into an image (PNG) or an SVG
 file. Each beat is an annular wedge (its angles, its centre radius ± half its thickness), filled in
-its HSL colour; the parts are arcs on the rim in the letters' colours of the Form track; repeats,
+its HSL colour; the parts are arcs on the rim in the letters' colours of the Form track, their phrases thinner arcs just
+inside, in the part's colour, every other one lighter; repeats,
 when given, are bands joining a passage to its return (`paint_chords`): each end follows its wedges'
 inner edge a small gap inside, runs straight towards the centre within the passage's angles, and the
 two ends meet in a curve with a waist inside the disk the ribbon never enters, so a band crosses only
@@ -29,8 +30,13 @@ from .form_strip import form_rgba
 BACKGROUND = QColor("#121216")
 TEXT = QColor("#c8c8d0")
 DIM = QColor("#8a8a94")
-RIM = 0.97            # the parts' arcs, as a share of the radius (outside the ribbon's OUTER)
-RIM_WIDTH = 0.025     # … their width
+RIM = 0.979           # the parts' arcs, as a share of the radius (outside the ribbon's OUTER)
+RIM_WIDTH = 0.022     # … their width
+PHRASES = 0.955       # the phrases' arcs, inside the parts'
+PHRASES_WIDTH = 0.014
+PHRASE_GAP = 0.005    # radians, each side
+PHRASE_LIGHT = 0.45   # every other phrase is this share of the way to white
+PHRASES_FROM = 150    # pixels: smaller portraits (the herbarium's) go without them
 RIM_GAP = 0.012       # the gap between two parts (radians, each side)
 CHORD_GAP = 0.012     # between a wedge's inner edge and its chord's end, as a share of the radius
 CHORD_WAIST = 0.25    # a chord's curve: its control points at this share of the inner disk's radius
@@ -62,6 +68,31 @@ def wedge_path(pt: Portrait, b: int, cx: float, cy: float, radius: float) -> QPa
     return path
 
 
+def phrase_places(pt: Portrait) -> list[tuple[int, int, int, int, int]]:
+    """(first beat, end beat, part, its number in the part from 0, phrases in the part) of each phrase."""
+    of = [part for _, _, part in pt.phrases]
+    out, seen = [], {}
+    for a, b, part in pt.phrases:
+        k = seen.get(part, 0)
+        seen[part] = k + 1
+        out.append((a, b, part, k, of.count(part)))
+    return out
+
+
+def _paint_arc(p: QPainter, pt: Portrait, a: int, b: int, cx: float, cy: float, r: float, width: float,
+               rgb: np.ndarray, gaps: tuple[float, float]) -> None:
+    """Beats a to b (excluded) as an arc of radius r (pixels), less a gap (radians) at each end."""
+    start, stop = float(pt.start[a]) + gaps[0], float(pt.end[b - 1]) - gaps[1]
+    if stop <= start:
+        return
+    pen = QPen(QColor.fromRgbF(*[float(v) for v in rgb]), width)
+    pen.setCapStyle(Qt.PenCapStyle.FlatCap)
+    p.setPen(pen)
+    p.setBrush(Qt.BrushStyle.NoBrush)
+    p.drawArc(QRectF(cx - r, cy - r, 2 * r, 2 * r), int((90 - math.degrees(start)) * 16),
+              int(-math.degrees(stop - start) * 16))
+
+
 def paint_portrait(p: QPainter, pt: Portrait, cx: float, cy: float, radius: float,
                    chords: list[ChordBand] | None = None, rim: bool = True,
                    style: ChordOptions | None = None) -> None:
@@ -76,19 +107,15 @@ def paint_portrait(p: QPainter, pt: Portrait, cx: float, cy: float, radius: floa
         p.setBrush(color)
         p.drawPath(path)
     if rim and pt.parts:
-        letters = np.array([letter for _, _, letter in pt.parts])
-        rgba = form_rgba(letters)
-        rr = RIM * radius
-        rect = QRectF(cx - rr, cy - rr, 2 * rr, 2 * rr)
-        p.setBrush(Qt.BrushStyle.NoBrush)
-        for (a, b, _), c in zip(pt.parts, rgba):
-            pen = QPen(QColor.fromRgbF(*[float(v) for v in c[:3]]), max(1.5, RIM_WIDTH * radius))
-            pen.setCapStyle(Qt.PenCapStyle.FlatCap)
-            p.setPen(pen)
-            start, stop = float(pt.start[a]) + RIM_GAP, float(pt.end[b - 1]) - RIM_GAP
-            if stop <= start:
-                continue
-            p.drawArc(rect, int((90 - math.degrees(start)) * 16), int(-math.degrees(stop - start) * 16))
+        rgb = form_rgba(np.array([letter for _, _, letter in pt.parts]))[:, :3]
+        for (a, b, _), c in zip(pt.parts, rgb):
+            _paint_arc(p, pt, a, b, cx, cy, RIM * radius, max(1.5, RIM_WIDTH * radius), c, (RIM_GAP, RIM_GAP))
+        if radius >= PHRASES_FROM:
+            for a, b, part, k, _ in phrase_places(pt):
+                first, end, _ = pt.parts[part]     # a part's first and last phrase end with it
+                gaps = (RIM_GAP if a == first else PHRASE_GAP, RIM_GAP if b == end else PHRASE_GAP)
+                c = rgb[part] + (1 - rgb[part]) * PHRASE_LIGHT * (k % 2)
+                _paint_arc(p, pt, a, b, cx, cy, PHRASES * radius, PHRASES_WIDTH * radius, c, gaps)
     if chords:
         paint_chords(p, pt, chords, cx, cy, radius, style)
     p.restore()
@@ -264,6 +291,10 @@ def describe_beat(pt: Portrait, i: int) -> str:
     part = next((letter for a, b, letter in pt.parts if a <= i < b), None)
     if part is not None:
         lines.append(f"Part {chr(ord('A') + part)}")
+    phrase = next((q for q in phrase_places(pt) if q[0] <= i < q[1]), None)
+    if phrase is not None:
+        a, b, _, k, of = phrase
+        lines.append(f"Phrase {k + 1} of {of} in it: {b - a} beats")
     return "\n".join(lines)
 
 
@@ -287,7 +318,7 @@ def paint_legend(p: QPainter, sc: Scales, x: float, y: float, chords: str | None
         f"{format_value('register', hi['register'])}",
         f"Thickness: loudness {format_value('loudness', lo['loudness'])} to "
         f"{format_value('loudness', hi['loudness'])}",
-        "Rim: the song's parts (A B A …)",
+        "Rim: the song's parts (A B A …); inside it, their phrases",
     ]
     if chords:
         rows.append(chords)

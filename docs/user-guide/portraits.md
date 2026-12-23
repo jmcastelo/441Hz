@@ -22,6 +22,8 @@ from twelve o'clock, one turn the whole song, and a ribbon goes round the circle
 - its **saturation** is how clear that key is: drums, noise and chromatic passages fade to grey;
 - its **lightness** is the brightness;
 - the **rim** shows the song's parts (A B A …) in the colours of the Form track;
+- a thinner **ring inside it** shows the phrases each part is made of, most of them 4 bars long, in the part's colour,
+  every other one lighter;
 - **chords** join passages that return (8 beats or longer by default), drawn a moment after the
   song is chosen: each is a band that grows out of the passage's own wedges, through the centre, into its
   return's, shaded from the one's colours to the other's. Overlapping repeats are merged into one
@@ -39,7 +41,7 @@ Every portrait of a space is on the same scale, so a quiet song looks quiet next
 - **Legend** shows the colour wheel of the twelve keys and each channel with its scale, in a
   translucent frame over the portrait's top left corner (the portrait keeps its size and shows
   through). Turn it off for a clean picture.
-- Hover a beat to read its time, loudness, brightness, register, key and part. **Click** a beat to
+- Hover a beat to read its time, loudness, brightness, register, key, part and phrase (*Phrase 2 of 4 in it: 16 beats*). **Click** a beat to
   play it alone; **double-click** to play on from there, as in the 3D view.
 - While the song plays, the **playing beat** is lit in white, and a small **arrowhead** in the rim
   points to it. When the beat is part of a passage that returns, its chord lights up, and a thin

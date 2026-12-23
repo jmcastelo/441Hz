@@ -96,6 +96,7 @@ class Embedding:
                                                 # the beats of a fade or held ending (`TrackFeatures.ends`)
     parts: np.ndarray | None = None             # (N,) int8 each beat's part letter in its song's form (A = 0;
                                                 # `analysis.structure.label_songs`)
+    phrases: np.ndarray | None = None           # (N,) int16 the number of each beat's phrase in its song (from 0)
     form: np.ndarray | None = None              # (T, 3) each song's form measures (`analysis.form`)
     _index: dict[int, int] = field(default_factory=dict, repr=False)
 
@@ -157,7 +158,7 @@ class Embedding:
     # --- persistence ------------------------------------------------------------------
 
     _OPTIONAL = ("states", "state_centers", "state_confidence", "state_transitions", "scalars", "tonnetz",
-                 "pitch_classes", "percussive", "pulse", "parts", "form")
+                 "pitch_classes", "percussive", "pulse", "parts", "phrases", "form")
 
     def on_pulse(self, sl: slice) -> np.ndarray:
         """Which of a song's segments (its rows) are beats on clear onsets, whose length and place in the

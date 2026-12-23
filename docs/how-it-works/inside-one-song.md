@@ -244,6 +244,37 @@ keeps one sound throughout had one letter; with one wholly its own, every song w
 lettered by first appearance, so the first part is always A, and neighbours with the same letter are one
 part. There may be as many letters as the song needs (26 at most; past the eighth, colours come round again, in 3 % of songs).
 
+### Phrases
+
+A section is not the smallest unit one hears. A verse is sung in lines, and a listener asked where something begins often answers "a new
+phrase, but not a section": of the 60 starts judged by ear below, 29 times. The portrait's [inner ring](portraits.md#parts-and-repeats)
+shows these phrases.
+
+They are in the same evidence. Within a song, the log-odds $`z_j = \ln \frac{p_j}{1 - p_j}`$ of the bars follow a rhythm of their own: their
+autocorrelation is positive at **4** bars (0.14), 8 (0.11), 12 (0.08) and 16 (0.09), and negative at 3, 5 and 7 (medians over the 343 songs
+with clear bars of 4 beats). One bar says little, so again the whole is asked. A section of $`n`$ bars is divided into phrases of
+$`L_1, L_2, \dots`$ bars, beginning at the bars $`j_1, j_2, \dots`$ after its first, so as to maximise
+
+```math
+\sum_i \ln \pi(L_i) + \sum_i z^*_{j_i} ,
+```
+
+with $`z^*`$ the log-odds standardised over the song and $`\pi(L)`$ the chance of a phrase of $`L`$ bars. Dynamic programming finds the best division. The chances
+were learnt from the library itself, without any annotation (expectation–maximisation: divide with the chances so far, count
+the lengths, repeat; a hidden semi-Markov model):
+
+| Bars | 1–2 | 3 | 4 | 5 | 6 | 7–8 |
+|---|---|---|---|---|---|---|
+| $`\pi`$ | 0.002 | 0.19 | **0.62** | 0.10 | 0.075 | 0.009 |
+
+Lengths under 3 bars are held down on purpose: left free, the division settles on pairs of bars, which are there, but are too short to be
+phrases. (Bars of 10 or 14 beats count as two.) With the bars of each section shuffled, 4 gets 0.46 instead of 0.62, so the evidence does say
+something; but the preference for 4 weighs a good deal, and where nothing stands out phrases of 4 bars are simply counted from the section's
+start. Two sections with the same letter are divided at the same places more often than two others (agreement F 0.47 against 0.39).
+
+A song has **31** phrases (median; 10th to 90th percentile 16–60), 3 in a part. A section always begins a phrase, also where its neighbour
+has the same letter and they are drawn as one part. The boundaries inside sections have **not** been judged by ear yet.
+
 ### One form for every space
 
 Nothing here is a space's own: the pitch classes, drums and scalar measures are the same in *timbre* as in *harmony*. So
@@ -252,8 +283,8 @@ Clues from the coordinates of *all* were compared, and were no better: F 0.55 ag
 0.65 against 0.66 for the letters.
 
 The parts are stored with each space as one number per beat, the letter of its part (`Embedding.parts`,
-A = 0), and read back as the runs of equal letters. The space's description records how its forms were
-made (`"forms": 2`): a space with older ones gets them again at start-up, in the background, or from Update library
+A = 0), and read back as the runs of equal letters; the phrases as their number in the song (`Embedding.phrases`). The space's description records how its forms were
+made (`"forms": 3`): a space with older ones gets them again at start-up, in the background, or from Update library
 (`Project.add_forms`), without being refitted. A song takes about 0.05 s of one core; the
 542 songs of the development PC's library take 7 s on six threads, once for all the spaces done in the same session.
 

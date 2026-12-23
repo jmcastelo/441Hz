@@ -10,7 +10,7 @@ mapped as it is perceived:
   wheel: neighbouring keys, which share six notes, get neighbouring colours);
 - its saturation is the **clarity** of that key (drums, noise and chromatic passages fade to grey);
 - its lightness is the **brightness**;
-- the song's **parts** (A B A …) are arcs on the rim;
+- the song's **parts** (A B A …) are arcs on the rim, and their **phrases** thinner arcs inside them;
 - its **repeats** (passages that come back, from its recurrence plot) are chords through the centre.
 
 Every measure is scaled by the 5th and 95th percentiles of the space's audible beats (`scales`), so
@@ -85,6 +85,7 @@ class Portrait:
     clarity: np.ndarray         # (n,) its clarity, 0–1
     values: dict[str, np.ndarray]   # (n,) the raw loudness (dB), brightness (log₂ Hz), register (MIDI)
     parts: list[tuple[int, int, int]]   # (first beat, end beat, letter: A = 0) of each part
+    phrases: list[tuple[int, int, int]]     # (first beat, end beat, its part's place in `parts`) of each phrase
     duration: float             # T
 
     def angle(self, seconds: float) -> float:
@@ -126,6 +127,11 @@ def song_portrait(emb, track_id: int, sc: Scales, smooth: bool = False) -> Portr
         firsts = np.r_[0, np.flatnonzero(np.diff(lab)) + 1]
         ends = np.r_[firsts[1:], n]
         parts = [(int(a), int(b), int(lab[a])) for a, b in zip(firsts, ends) if lab[a] >= 0]
+    phrases = []
+    if parts and getattr(emb, "phrases", None) is not None:
+        firsts = np.r_[0, np.flatnonzero(np.diff(np.asarray(emb.phrases[sl]))) + 1]
+        within = np.searchsorted([a for a, _, _ in parts], firsts, side="right") - 1
+        phrases = [(int(a), int(b), int(k)) for a, b, k in zip(firsts, np.r_[firsts[1:], n], within)]
     return Portrait(
         track_id=int(track_id), times=t, start=start, end=end,
         radius=RADIUS_IN + RADIUS_SPAN * reg,
@@ -135,7 +141,7 @@ def song_portrait(emb, track_id: int, sc: Scales, smooth: bool = False) -> Portr
         lightness=LIGHTNESS[0] + LIGHTNESS[1] * bright,
         audible=audible, places=places.astype(int), clarity=clarity.astype(np.float64),
         values={"loudness": loud_raw, "brightness": bright_raw, "register": reg_raw},
-        parts=parts, duration=total)
+        parts=parts, phrases=phrases, duration=total)
 
 
 @dataclass

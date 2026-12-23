@@ -64,8 +64,8 @@ h_b = 0.13\,R\,\big(0.08 + 0.92\,\nu_{\mathrm{loudness}}(\ell_b)\big),
 
 so the ribbon's centre runs between **0.30** and **0.81** of the radius, at least **8 %** of its full
 thickness however quiet. The span is chosen so that the loudest beat in the highest register ends at
-$`0.81 + 0.13 = 0.94`$ of the radius, inside the rim (whose arcs start at 0.96): the ribbon never
-crosses the parts. A beat without notes is drawn at the middle radius; silent beats are not
+$`0.81 + 0.13 = 0.94`$ of the radius, inside the rim (whose arcs start at 0.95): the ribbon never
+crosses the phrases or the parts. A beat without notes is drawn at the middle radius; silent beats are not
 drawn.
 
 **Hairy and smooth.** A *hairy* portrait (the default) takes each beat as it is, so a melody that
@@ -102,8 +102,12 @@ portraits would fill their channels and the herbarium could no longer compare th
 ## Parts and repeats
 
 The song's parts, its runs of beats with one letter in the [labelled structure](inside-one-song.md#labelled-structure),
-are arcs on the rim at **0.97** of the radius, in the letters' colours of the Form track, with a small
+are arcs on the rim at **0.98** of the radius, in the letters' colours of the Form track, with a small
 gap between two parts.
+
+Inside them a thinner ring, at **0.955**, shows the [phrases](inside-one-song.md#phrases) each part is made of, in the part's colour, every other one
+lighter. The shade only tells neighbours apart: two phrases of one shade need not sound alike. The small portraits of the herbarium
+go without this ring, which would be a pixel or two wide.
 
 Repeats are drawn as chords: a chord joins a passage to its return, a run of beats that comes back
 later as a run. They are read from the song's recurrence plot in the space

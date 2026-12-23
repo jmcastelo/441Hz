@@ -108,7 +108,7 @@ cases make a space out of date: a standard space fitted as the standard whose de
 since (it follows the definition as it is now), and a [context space](sound-states.md#context-spaces)
 whose source's states have changed since (the description keeps a signature of the source's states).
 A space saved before song forms gets them at start-up, in the background, or from *Update library*
-(the description records the way its forms were made: `"forms": 2`), without being refitted.
+(the description records the way its forms were made: `"forms": 3`), without being refitted.
 Values added to spaces since (scalar measures, the Tonnetz, the percussive block, the pitch-class
 shares) are read from the analysis when a space without them is first opened, and saved with it.
 

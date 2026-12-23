@@ -586,8 +586,8 @@ def test_song_structure(project):
     """Labelled sections: a song made of three distinct sections in the order A B A B C B is read as
     that form, each part from the first beat of a bar, also after a lead-in; short songs are one part."""
     from hz441.analysis.bars import own_bars
-    from hz441.analysis.structure import (LETTERS, MIN_BEATS, beat_labels, label_songs, letters, song_structure,
-                                          spaced, track_structure)
+    from hz441.analysis.structure import (LETTERS, MIN_BEATS, beat_labels, divide, label_songs, letters,
+                                          song_form, song_structure, spaced, track_structure)
 
     emb = made_up_song("ABABCB")
     s = song_structure(emb, 1)
@@ -595,7 +595,17 @@ def test_song_structure(project):
     assert [p.start for p in s.parts] == [0, 32, 64, 96, 128, 160] and s.parts[-1].end == emb.n_segments
     assert [p.start for p in s.of("A")] == [0, 64]
     assert song_structure(emb, 1) == s == track_structure(emb, 1)                        # deterministic
-    assert np.array_equal(label_songs(emb), beat_labels(s, emb.n_segments))
+    parts, phrases = label_songs(emb)
+    assert np.array_equal(parts, beat_labels(s, emb.n_segments))
+    # Phrases divide the sections: whole bars, numbered from 0, a new one with every section.
+    begin = np.flatnonzero(np.diff(phrases)) + 1
+    assert phrases[0] == 0 and set(np.diff(phrases)) <= {0, 1} and not (begin % 4).any()
+    assert {p.start for p in s.parts[1:]} <= set(begin.tolist()) and len(begin) > len(s.parts)
+    # Without evidence, phrases of 4 bars; with it, where it says; bars that count double, 2 of them.
+    assert divide(np.zeros(16)) == [4, 8, 12] and divide(np.zeros(8), double=True) == [2, 4, 6]
+    z = np.zeros(11)
+    z[[3, 8]] = 4.0
+    assert divide(z) == [3, 8] and divide(np.zeros(1)) == divide(np.zeros(0)) == []
     late = song_structure(made_up_song("ABABCB", lead=3), 1)
     assert late.form == "ABABCB" and [p.start for p in late.parts[1:]] == [35, 67, 99, 131, 163]
     assert len(song_structure(made_up_song("A" * 6), 1).labels) <= 2                     # nothing changes
@@ -621,7 +631,7 @@ def test_song_structure(project):
         assert all(a.end == b.start for a, b in zip(st.parts, st.parts[1:]))
         place = own_bars(emb, int(tid)).place
         assert all(place[p.start] == 0 for p in st.parts[1:])
-        assert st == song_structure(emb, int(tid))
+        assert st == song_structure(emb, int(tid)) and np.array_equal(emb.phrases[rows], song_form(emb, int(tid))[1])
         for other in others:
             if int(tid) in other.track_ids and np.array_equal(other.silent, emb.silent):
                 assert track_structure(other, int(tid)) == st
@@ -890,6 +900,8 @@ def test_song_portraits(project):
     assert np.abs(np.diff(smooth.radius)).mean() <= np.abs(np.diff(p.radius)).mean()
     assert p.parts and p.parts[0][0] == 0 and p.parts[-1][1] == n
     assert all(a < b for a, b, _ in p.parts) and all(p.parts[i][1] == p.parts[i + 1][0] for i in range(len(p.parts) - 1))
+    assert p.phrases[0][0] == 0 and p.phrases[-1][1] == n and all(x[1] == y[0] for x, y in zip(p.phrases, p.phrases[1:]))
+    assert all(p.parts[k][0] <= a < b <= p.parts[k][1] for a, b, k in p.phrases)       # each within its part
     b = n // 2
     assert p.beat_at((p.start[b] + p.end[b]) / 2) == b
     assert np.isclose(p.angle(p.times[b]), p.start[b])

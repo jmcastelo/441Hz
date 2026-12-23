@@ -85,6 +85,7 @@ A few conventions are shared by all the pages.
     - [Where the returns change](inside-one-song.md#where-the-returns-change)
     - [From clues to sections](inside-one-song.md#from-clues-to-sections)
     - [Which sections are alike](inside-one-song.md#which-sections-are-alike)
+    - [Phrases](inside-one-song.md#phrases)
     - [One form for every space](inside-one-song.md#one-form-for-every-space)
     - [How good is it](inside-one-song.md#how-good-is-it)
   - [Form measures](inside-one-song.md#form-measures)
