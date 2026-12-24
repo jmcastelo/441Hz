@@ -65,6 +65,7 @@ view of whole songs.
   - [M44 – Tune, bass and chords from the parts (done)](m44.md)
   - [M45 – Walks that mix parts (done)](m45.md)
   - [M46 – More kinds of chords (done)](m46.md)
+  - [M47 – Chords read with the song's other rounds (done)](m47.md)
 - [Remembered controls (done)](remembered-controls.md)
 - [Open, decided and scale notes](open.md)
   - [Open](open.md#open)

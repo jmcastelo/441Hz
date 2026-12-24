@@ -357,6 +357,60 @@ def test_the_best_there_is(tmp_path):
     assert best(notes)[1] == "BTC and the parts' notes" and best()[1] == "BTC"
 
 
+# The song's other rounds
+
+def test_rounds_as_defined():
+    """The best other places of each beat, against their definition written out."""
+    from hz441.analysis import rounds as r
+
+    rng = np.random.default_rng(5)
+    tune = rng.dirichlet(np.full(25, 0.05), 40)
+    p = 0.8 * np.concatenate([tune, tune, rng.dirichlet(np.full(25, 0.05), 15), tune]) + 0.2 / 25
+    logp, n = rng.normal(size=(len(p), 30)), len(p)
+    got = r.with_other_rounds(logp, p)
+    changed = 0
+    for i in (0, 3, 39, 60, 97, n - 1):
+        agree = np.zeros(n)
+        for j in range(n):
+            k = np.arange(max(-r.AROUND, -min(i, j)), min(r.AROUND, n - 1 - max(i, j)) + 1)
+            agree[j] = (p[i + k[k != 0]] * p[j + k[k != 0]]).sum() / max(len(k) - 1, 1) * min(len(k) / r.WHOLE, 1)
+        ridge = {}
+        for j in range(n):
+            near = agree[max(j - 2, 0):j + 3]
+            height = agree[j] - agree[max(j - r.RIVALS, 0):j + r.RIVALS + 1].mean()
+            if abs(i - j) >= r.APART and agree[j] >= near.max() and height > r.LEAST:
+                ridge[j] = height
+        best = sorted(ridge, key=ridge.get)[-r.BEST:]
+        if not best:
+            assert np.allclose(got[i], logp[i], atol=1e-5)
+            continue
+        changed += 1
+        other = sum(ridge[j] * logp[j] for j in best) / sum(ridge[j] for j in best)
+        share = 1 - p[i].max()
+        assert np.allclose(got[i], (logp[i] + share * other) / np.sqrt(1 + share), atol=1e-4)
+    assert changed >= 3
+
+
+def test_rounds_help_an_unsure_beat():
+    """A bar that one chorus hides is read from the others; without them it is not. A song that never comes round, or is
+    very short, stays as it is."""
+    from hz441.analysis.harmony import heard
+
+    rng = np.random.default_rng(1)
+    chorus = [(int(c), int(o), 0.9) for c, o in zip(rng.permutation(24)[:12], rng.permutation(24)[12:])]
+    hidden = list(chorus)
+    right, wrong, _ = chorus[5]
+    hidden[5] = (wrong, right, 0.55)
+    x = said([*chorus, *hidden, *chorus])
+    a = (12 + 5) * 4
+    alone, helped = heard(x, x), heard(x, x, rounds=True)
+    assert (alone.chord[a:a + 4] == wrong).all() and (helped.chord[a:a + 4] == right).all()
+    assert (np.delete(alone.chord, np.s_[a:a + 4]) == np.delete(helped.chord, np.s_[a:a + 4])).all()
+    assert alone.alone is None and np.allclose(helped.alone, alone.chances) and np.allclose(helped.chances.sum(1), 1)
+    for song in (said(chorus), said([C7]), said([C7], beats=1)):
+        assert np.allclose(heard(song, song).chances, heard(song, song, rounds=True).chances, atol=1e-6)
+
+
 # What they said, kept
 
 def test_store(tmp_path):

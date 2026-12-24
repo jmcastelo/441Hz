@@ -9,6 +9,9 @@ The **agreement** of two passages is its mean over their beats, in order, for th
 chances and counts less. In the mean every chord weighs the same, however long it lasts, or a long one would be matched by
 anything that stays on it; the weights are those of one passage and those of the other, and the lower mean counts.
 
+The chances compared are those of each passage by itself (`Chords.alone`): with the help of the song's other rounds a chord is
+more often right, but passages of a song become alike, and the first one found is no better (New ideas §13.12).
+
 How it was tried, and against what: New ideas §13.9, and M46 for the chords that networks hear. No Qt.
 """
 
@@ -16,7 +19,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import numpy as np
 from numba import njit
@@ -108,7 +111,8 @@ class ChordIndex:
         self.offsets = np.concatenate([[0], np.cumsum(sizes, dtype=np.int64)])
         self.times = np.concatenate([times for times, _ in songs.values()] or [np.zeros(0)])
         self.chord = np.concatenate([c.chord for _, c in songs.values()] or [np.zeros(0, np.int64)])
-        chances = [c.chances.astype(np.float32) for _, c in songs.values()] or [np.zeros((0, N_CHORDS), np.float32)]
+        chances = [np.asarray(c.chances if c.alone is None else c.alone, np.float32) for _, c in songs.values()]
+        chances = chances or [np.zeros((0, N_CHORDS), np.float32)]
         self.chances = np.concatenate(chances)
         # The passages that fit into their song: where each starts, and the place of its song.
         self.starts = np.concatenate([np.arange(a, a + n - length + 1) for a, n in zip(self.offsets, sizes)]
@@ -190,7 +194,10 @@ class ChordBook:
             return None if found is None else {part: v["notes"] for part, v in found.items()}
 
         found, _source = best_chords(track_id, self.heard, times, song.durations, notes)
-        return None if found is None else (written, times, found)
+        if found is None:
+            return None
+        small = {k: v.astype(np.float32) for k, v in (("chances", found.chances), ("alone", found.alone)) if v is not None}
+        return written, times, replace(found, **small)
 
     def songs(self, track_ids: Iterable[int]) -> dict[int, tuple[np.ndarray, Chords]]:
         """{track_id: (start of its beats, Chords)} of those of these songs whose chords are known."""

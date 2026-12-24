@@ -67,7 +67,7 @@ class ChordsDialog(QDialog):
         self.level.addItem("Better: Tsumugi and BTC", "better")
         self.level.addItem("Quick: BTC", "quick")
         self.level.setToolTip("How often the plain chord is right, on 93 songs with published chords:\n"
-                              "with both, 86 % in pop and 62 % in jazz; with BTC, 84 % and 55 %.\n"
+                              "with both, 86 % in pop and 66 % in jazz; with BTC, 84 % and 58 %.\n"
                               "Songs heard the quick way can be heard better later.")
         self.level.setCurrentIndex(max(self.level.findData(QSettings().value(LEVEL_KEY)), 0))
         self.songs = QComboBox()

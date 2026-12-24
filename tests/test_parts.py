@@ -1179,7 +1179,7 @@ def known_chords(chord, sure=0.9):
 
 def test_same_chords():
     """A sequence is found in another key, by its chances, and not by one of its chords held on."""
-    from hz441.analysis.harmony import NONE
+    from hz441.analysis.harmony import NONE, Chords
     from hz441.analysis.same_chords import BRIEF, GOOD, ChordIndex, moved, names, sequence
 
     song = np.repeat([0, 9 + 12, 5, 7], 4)                          # C Am F G
@@ -1224,6 +1224,10 @@ def test_same_chords():
     alone = ChordIndex({1: songs[1]})
     assert alone.query(1, 10.0).matches == [] and alone.query(1, 10.0, other_tracks_only=False).matches
     assert not len(ChordIndex({}).track_ids)
+    # A chord read with the help of the song's other rounds is shown, but passages are compared by themselves.
+    times, own = songs[1]
+    helped = ChordIndex({1: (times, Chords(own.chord, np.roll(own.chances, 1, 1), alone=own.chances))})
+    assert np.allclose(helped.chances, own.chances)
 
 
 def test_search_by_chords(project, tmp_path, monkeypatch):

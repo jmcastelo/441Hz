@@ -1,4 +1,5 @@
-"""The chords of a separated song (M44), beat by beat, from the notes of its rest, its voice and its bass.
+"""The chords of a song, beat by beat: from the notes of its rest, its voice and its bass if it is separated (M44), or from
+what networks heard of it (M46).
 
 (`analysis.chords` is another thing: the bands that join repeats in a portrait.)
 
@@ -40,7 +41,10 @@ it is shows in the song itself, in the share m of its time in which sevenths are
 
 fitted to 68 recordings of jazz and 25 of pop and rock, which count alike (New ideas §13.11).
 
-`best_chords` reads a song at the best level it allows. No Qt.
+**With the other rounds** (M47, `analysis.rounds`): the verses or choruses that go through the same chords help to read each
+other. The scores s_b are then changed before the path and the certainties are worked out, whatever they came from.
+
+`best_chords` reads a song at the best level it allows, with its rounds. No Qt.
 """
 
 from __future__ import annotations
@@ -54,6 +58,7 @@ from numba import njit
 from ..chords import KINDS, NO_CHORD
 from ..chords.store import ChordStore
 from ..features.pitch import MIDI_LOW, NOTE_NAMES
+from .rounds import with_other_rounds
 
 VOICES = {"rest": (24, 96), "voice": (24, 96), "bass": (24, 60)}     # MIDI, from and up to (not included)
 N_CHORDS, NONE = 25, 24
@@ -96,8 +101,8 @@ class Level:
 
 LEVELS = {      # the better first
     "tsumugi": Level("Tsumugi and BTC", {"tsumugi": 0.6, "btc": 0.7}, 0.38, (0.45, 0.27, 0.45)),
-    "btc+notes": Level("BTC and the parts' notes", {"btc": 0.85, "notes": 0.25}, 0.5, (1.1, 0.24, 0.68)),
-    "btc": Level("BTC", {"btc": 1.0}, 0.5, (1.1, 0.24, 0.68)),
+    "btc+notes": Level("BTC and the parts' notes", {"btc": 0.85, "notes": 0.25}, 0.45, (1.1, 0.24, 0.68)),
+    "btc": Level("BTC", {"btc": 1.0}, 0.45, (1.1, 0.24, 0.68)),
 }
 FROM_NOTES = "the parts' notes"         # what `chords` reads, as the labels above
 
@@ -188,6 +193,7 @@ class Chords:
     chances: np.ndarray     # (n, 25)
     kind: np.ndarray | None = None          # (n,) of `NAMED`, or −1: the plain chord's name
     kind_sure: np.ndarray | None = None     # (n,) its chance if the plain chord is right
+    alone: np.ndarray | None = None         # (n, 25) the chances without the help of the song's other rounds, if it had it
 
     @property
     def sure(self) -> np.ndarray:
@@ -195,12 +201,17 @@ class Chords:
         return np.take_along_axis(self.chances, self.chord[:, None], axis=1)[:, 0]
 
 
-def chords(notes: dict[str, np.ndarray]) -> Chords:
-    """The chords from {part: (n, 84) notes} of the rest, the voice and the bass (`features.part_notes`)."""
+def chords(notes: dict[str, np.ndarray], rounds: bool = False) -> Chords:
+    """The chords from {part: (n, 84) notes} of the rest, the voice and the bass (`features.part_notes`); `rounds`: of a whole
+    song, whose other rounds help."""
     logp = chances(notes)
     if not len(logp):
         return Chords(np.zeros(0, np.int64), np.zeros((0, N_CHORDS)))
-    return Chords(_path(logp, STAY), _posterior(np.exp(logp), STAY))
+    alone = _posterior(np.exp(logp), STAY)
+    if not rounds:
+        return Chords(_path(logp, STAY), alone)
+    logp = _normal(with_other_rounds(logp, alone))
+    return Chords(_path(logp, STAY), _posterior(np.exp(logp), STAY), alone=alone)
 
 
 def level(btc: bool, tsumugi: bool, notes: bool) -> str | None:
@@ -243,9 +254,19 @@ def plain(chord: np.ndarray) -> np.ndarray:
     return np.where(chord == NO_CHORD, NONE, 12 * PLAIN[kind] + chord % 12)
 
 
-def heard(btc: np.ndarray, tsumugi: np.ndarray | None = None, notes: dict[str, np.ndarray] | None = None) -> Chords:
+def in_plain(p: np.ndarray) -> np.ndarray:
+    """(n, 25): the chances of the plain chords, from those of the networks' 121."""
+    out = np.zeros((len(p), N_CHORDS))
+    out[:, NONE] = p[:, NO_CHORD]
+    for kind, triad in enumerate(PLAIN):
+        out[:, 12 * triad:12 * triad + 12] += p[:, 12 * kind:12 * kind + 12]
+    return out
+
+
+def heard(btc: np.ndarray, tsumugi: np.ndarray | None = None, notes: dict[str, np.ndarray] | None = None,
+          rounds: bool = False) -> Chords:
     """The chords of a song that networks have heard: the logarithms of their chances at each beat (`over_beats`), and the
-    notes of its parts, as for `chords`, which count only without Tsumugi."""
+    notes of its parts, as for `chords`, which count only without Tsumugi. `rounds`: its other rounds help."""
     if not len(btc):
         none = np.zeros(0, np.int64)
         return Chords(none, np.zeros((0, N_CHORDS)), none, np.zeros(0))
@@ -254,21 +275,23 @@ def heard(btc: np.ndarray, tsumugi: np.ndarray | None = None, notes: dict[str, n
     if "notes" in by.weights:
         said["notes"] = of_kinds(chances(notes))
     s = _normal(sum(a * said[name] for name, a in by.weights.items()))
-    path = _path(s, STAY_HEARD)
     p = _posterior(np.exp(_normal(by.honest * s)), STAY_HEARD)
+    folded, alone = in_plain(p), None
+    if rounds:
+        alone = folded
+        s = _normal(with_other_rounds(s, alone))
+        p = _posterior(np.exp(_normal(by.honest * s)), STAY_HEARD)
+        folded = in_plain(p)
+    path = _path(s, STAY_HEARD)
     chord = plain(path)
-    folded = np.zeros((len(p), N_CHORDS))
-    folded[:, NONE] = p[:, NO_CHORD]
-    for kind, triad in enumerate(PLAIN):
-        folded[:, 12 * triad:12 * triad + 12] += p[:, 12 * kind:12 * kind + 12]
     kind, sure = _kinds(path, p, folded[np.arange(len(p)), chord], by.named)
-    return Chords(chord, folded, kind, sure)
+    return Chords(chord, folded, kind, sure, alone)
 
 
 def best_chords(track_id: int, store: ChordStore | None, times: np.ndarray, durations: np.ndarray,
                 notes: Callable[[], dict[str, np.ndarray] | None]) -> tuple[Chords | None, str]:
     """The chords of a song at its beats from the best there is of it, and what that was: the networks' answers in `store`,
-    else the `notes` of its parts, asked for only if they count; (None, "") if there is neither."""
+    else the `notes` of its parts, asked for only if they count; (None, "") if there is neither. Its rounds help."""
     said = {}
     if store is not None:
         for network in ("btc", "tsumugi"):
@@ -280,8 +303,8 @@ def best_chords(track_id: int, store: ChordStore | None, times: np.ndarray, dura
     own = None if "tsumugi" in said else notes()
     by = level("btc" in said, "tsumugi" in said, own is not None)
     if by is not None:
-        return heard(said["btc"], said.get("tsumugi"), own), LEVELS[by].label
-    return (None, "") if own is None else (chords(own), FROM_NOTES)
+        return heard(said["btc"], said.get("tsumugi"), own, rounds=True), LEVELS[by].label
+    return (None, "") if own is None else (chords(own, rounds=True), FROM_NOTES)
 
 
 def _kinds(path: np.ndarray, p: np.ndarray, triad: np.ndarray, named: tuple[float, float, float]

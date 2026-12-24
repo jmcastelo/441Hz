@@ -121,6 +121,7 @@ A few conventions are shared by all the pages.
   - [Two ways of reading them](chords.md#two-ways-of-reading-them)
   - [The networks](chords.md#the-networks)
   - [From chances to chords](chords.md#from-chances-to-chords)
+  - [With the other rounds](chords.md#with-the-other-rounds)
   - [From the notes of the parts](chords.md#from-the-notes-of-the-parts)
   - [How good they are](chords.md#how-good-they-are)
   - [The band in Timelines](chords.md#the-band-in-timelines)

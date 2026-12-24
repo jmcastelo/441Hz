@@ -4,10 +4,11 @@
 
 > **Status: spiked** (2026-12-22 and 23), as designed in 13.4 and with the melody added. The tune is built as
 > [M42](../gui-plan/m42.md); the parts of a song (drums, bass, voice and the rest), from a small trained
-> network, are built as [M43](../gui-plan/m43.md) (13.8). The tagger was left out (13.12).
+> network, are built as [M43](../gui-plan/m43.md) (13.8). The tagger was left out (13.13).
 > The tune, the bass note and the chords read from the parts are built as [M44](../gui-plan/m44.md) (13.9).
 > Walks that mix the parts of different songs are spiked (13.10) and built as [M45](../gui-plan/m45.md).
 > More kinds of chords, read by two trained networks, are spiked (13.11) and built as [M46](../gui-plan/m46.md).
+> Chords read with the help of the song's other rounds are spiked (13.12) and built as [M47](../gui-plan/m47.md).
 
 ## 13.1 The Idea
 
@@ -581,7 +582,38 @@ A leaning of its own for each kind made pop worse (73.0 %).
 
 **Not tried:** ChordFormer [98], the best of this year's MIREX comparison on most sets, whose author has withdrawn the weights; and JSIR [99], 267 more jazz recordings with chords, published in October without the sound.
 
-## 13.12 Verdicts
+## 13.12 Spike: chords from the song's other rounds
+
+With the two networks of [13.11](#1311-spike-more-kinds-of-chords) the plain chord is wrong 38 % of the time in jazz. What could still be had without another network? Tried on 2026-12-24 on the same 93 songs, 25 of pop and rock and 68 of jazz. The gains are the mean over the songs of the share of beats that are right, with its uncertainty; the first line of each is 86.6 % in pop and 61.2 % in jazz, counted by beats.
+
+**Passages without a chord** are 3.5 % of the time in pop and 6.4 % in jazz. The networks give a chord to 0.5 and 3.1 % of the time that should have none, which is all that could be won. The parts know something about it: in jazz the level of the louder of the bass and the rest tells such a beat from another in 80 % of pairs. But the networks do in 90 %, and
+adding the level to them, in some 60 ways, brought at most 0.2 ± 0.1 points in jazz and nothing in pop. Most of these passages are breaks of a few seconds in which a soloist goes on alone, and *is* playing the chord.
+
+**The bar.** In pop a chord changes on the first beat of a bar 64 % of the time and on the third 24 %, on the others 5 or 6 %; in jazz 57, 33 and 20 %. A path that prefers those beats, by seven different amounts, gained at most 0.4 ± 0.2 points in jazz. Where the change lies the networks have already heard.
+
+**The other rounds.** The chords of a tune come back with it: at every chorus in jazz, every twelve bars in a blues, every verse in a song. So the places of the song whose 64 beats go through the same chords are looked for, and what the networks say there is added.
+
+| | Pop and rock | Jazz |
+|---|---|---|
+| The most alike places, added at half weight | −0.6 ± 0.6 | +2.6 ± 0.5 |
+| The same at double weight | −8.2 ± 1.9 | +0.2 ± 0.9 |
+| Places that stand out from their neighbours (ridges), at half weight | −0.6 ± 0.8 | +3.4 ± 0.5 |
+| **Ridges, the more the less sure the beat is** | **−0.1 ± 0.5** | **+3.7 ± 0.6** |
+| The same, only ridges over 0.05 | +0.1 ± 0.4 | +3.4 ± 0.5 |
+| The same, only ridges over 0.15 | +0.2 ± 0.4 | +0.7 ± 0.2 |
+| A second time, from the better chords | −0.2 ± 0.6 | +3.7 ± 0.6 |
+
+- **Likeness is not enough.** In pop many places are alike because the song has few chords. A round that comes back at one distance and not at the next stands out from its neighbours, and that is what tells.
+- **The rounds of jazz stand out little**: the highest ridge of a beat is 0.15 in the median recording, against 0.23 in pop, as the chords are read badly to begin with. A strict limit takes the gain away.
+- **It hardly depends on the numbers**: with windows of 24 to 96 beats, one to four ridges, and neighbours of 4 to 12 beats the gain in jazz is between 2.8 and 3.9 points.
+- **It is as good as a far larger network.** SheetSage2, of 677 million numbers, had the plain chord right three points more often than the pair.
+- **Every reader gains**: the notes of the parts 4 points in jazz, BTC with or without them 3 to 4.
+
+**What compares chords.** The landings of a walk gain as the chords do. The first of the *Similar passages* does not: 43 ± 2 against 48 % in pop, 19 % in jazz as before. The help makes the passages of one song alike, and with them their mistakes.
+
+**Not tried:** rounds in another key, as when the last verse goes up a semitone; the same tune in other recordings of the library.
+
+## 13.13 Verdicts
 
 | Idea | Verdict |
 |---|---|
@@ -598,6 +630,8 @@ A leaning of its own for each kind made pop worse (73.0 %).
 | Sevenths from the program's own reader | No: 22 % found, 22 % right |
 | **More kinds of chords, and in songs not separated, by two trained networks** | **Built** ([M46](../gui-plan/m46.md)): in jazz the plain chord 62 % against 42 %, the name as written 49 % against 20 % |
 | Chords from six networks together | No: two newer ones do better |
+| **Chords read with the song's other rounds** | **Built** ([M47](../gui-plan/m47.md)): in jazz the plain chord 66 % against 62 %, in pop no change |
+| Chords that change with the bar; no chord where the parts are faint | No: 0.4 and 0.2 points in jazz, nothing in pop |
 | The same chords elsewhere, in any key | **Built** ([M44](../gui-plan/m44.md)), in *Similar passages*: a third of the passages has a good match; 7 of 8 of these fit by ear, 1 of 8 random ones |
 | Walks judged on chords too | **Built** as an option ([M44](../gui-plan/m44.md)): the chord due 62 % of the time against 36 %, but not preferred by ear |
 | Walks that mix the parts of different songs | **Built** ([M45](../gui-plan/m45.md)) in two forms, as an option: chords agree 0.74 in a handover and 0.59 in a patchwork, once pieces may change key |

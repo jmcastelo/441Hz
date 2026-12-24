@@ -74,7 +74,7 @@ Their kinds of chord are gathered into **ten**, on the twelve roots, which with 
 **What is downloaded** comes from fixed addresses, and is used only if its SHA-256 is the one expected. A file of trained numbers can carry a program that runs when it is opened. 441Hz's reader (`chords/weights.py`) takes out arrays of numbers and refuses anything else, and the networks are run by 441Hz's own code, written after the published one. BTC gives the
 published answers to the fifth decimal, and Tsumugi the published chord in 99.6 % of the moments.
 
-**What is kept** is the chance of every chord against time, not only the best one ([Storage](storage-and-cost.md#chords-heard)). It follows the clock and not the beats, so if an analysis finds other beats the song need not be heard again. And everything on the rest of this page is worked out when a song is shown, in about 8 ms.
+**What is kept** is the chance of every chord against time, not only the best one ([Storage](storage-and-cost.md#chords-heard)). It follows the clock and not the beats, so if an analysis finds other beats the song need not be heard again. And everything on the rest of this page is worked out when a song is shown, in about 10 ms.
 
 ## From chances to chords
 
@@ -91,25 +91,27 @@ Adding logarithms is multiplying chances, so a chord must convince every reader,
 | What a song has | Tsumugi | BTC | Notes of the parts | $`g`$ (below) |
 |---|---|---|---|---|
 | Tsumugi and BTC | 0.6 | 0.7 | | 0.38 |
-| BTC and the parts | | 0.85 | 0.25 | 0.5 |
-| BTC alone | | 1 | | 0.5 |
+| BTC and the parts | | 0.85 | 0.25 | 0.45 |
+| BTC alone | | 1 | | 0.45 |
 
 The two networks correct each other: Tsumugi hears the plain chords of jazz better, but it hears sevenths everywhere, and BTC is the more careful one. Weights fitted to the songs, or a leaning of its own for each kind of chord, did no better on songs left out.
 
+**The rounds.** Before anything is decided, the other rounds of the song are asked: [below](#with-the-other-rounds).
+
 **The path.** One beat says little, and a chord mostly outlasts it. So the chords of a song are the likeliest path through its beats (Viterbi 1967) when a chord stays from one beat to the next with a chance of **0.05** and changes to any of the 120 others with the rest. That is a light hand, as the networks have already looked
-at the seconds around. The chords last 4.5 beats in pop and 3.9 in jazz, against 4.2 and 3.0 in the published ones: quick changes are sometimes missed.
+at the seconds around. The chords last 4.5 beats in pop and 4.0 in jazz, against 4.2 and 3.0 in the published ones: quick changes are sometimes missed.
 
 **How sure it is.** The **certainty** of a chord is its chance given all the beats of the song and not only its own, computed on the same model by the forward–backward algorithm (Rabiner 1989). Taken as they are the certainties would be too high, as two networks that listen to the same sound can make the same mistake and
 seem to confirm each other. So they are worked out from $`g\, s_b`$ with $`g < 1`$, which flattens the chances and leaves their order. With the $`g`$ of the table, what is said is close to what is so. For Tsumugi and BTC together:
 
 | Certainty | under 20 % | 20–40 % | 40–60 % | 60–80 % | over 80 % |
 |---|---|---|---|---|---|
-| Pop and rock: certainty on average | 17 % | 32 % | 51 % | 72 % | 93 % |
-| right | 37 % | 55 % | 64 % | 79 % | **96 %** |
-| share of the time | under 1 % | 5 % | 12 % | 18 % | 65 % |
-| Jazz: certainty on average | 15 % | 30 % | 50 % | 70 % | 91 % |
-| right | 18 % | 35 % | 57 % | 71 % | **85 %** |
-| share of the time | 6 % | 22 % | 21 % | 21 % | 31 % |
+| Pop and rock: certainty on average | 18 % | 32 % | 51 % | 72 % | 93 % |
+| right | 49 % | 58 % | 57 % | 76 % | **94 %** |
+| share of the time | under 1 % | 3 % | 9 % | 17 % | 71 % |
+| Jazz: certainty on average | 15 % | 31 % | 50 % | 71 % | 91 % |
+| right | 14 % | 32 % | 51 % | 70 % | **84 %** |
+| share of the time | 3 % | 15 % | 18 % | 23 % | 40 % |
 
 This is what makes a reader that is often wrong still useful: it knows when. The certainty of the plain chord adds up those of all its kinds.
 
@@ -121,6 +123,48 @@ the networks hear sevenths that a voice or a guitar only passes through, and tha
 ```
 
 with $`u = (0.45, 0.27, 0.45)`$ for the two networks and $`(1.1, 0.24, 0.68)`$ for BTC, fitted with jazz and pop counting alike. The name is written when $`q' > \tfrac12`$, once for as long as the chord lasts, so that it does not flicker. Otherwise the plain chord stands alone.
+
+## With the other rounds
+
+`analysis/rounds.py`, [M47](../gui-plan/m47.md).
+
+A tune mostly comes round. The verses of a song, the choruses of a jazz standard and the twelve bars of a blues go through the same chords again and again, and each time the players hide them in another way: a solo over them here, a missing bass there. So what the other rounds say at the same place helps to read a beat, as a
+word that is smudged on one page can be read on another. (Mauch et al. 2009b did so for pop, where the sections were given.)
+
+**Where the other rounds are** the chords themselves tell. Let $`p_b(c)`$ be the chances of the 25 plain chords at beat $`b`$, read a first time without this help. The 64 beats around two places of the song agree by
+
+```math
+G(b, b') = \frac{1}{64} \sum_{\substack{k = -32 \\ k \neq 0}}^{32} \sum_c p_{b+k}(c)\, p_{b'+k}(c) ,
+```
+
+the mean chance that they have the same chord. (At the ends of the song there are fewer beats, and under 48 they count in proportion.) A high $`G`$ is not enough: a song that rests on two chords is much alike everywhere. A tune that comes round makes a **ridge**: the agreement is high at one distance and falls when one of the two is moved by a few beats. So what counts is how far it rises
+above its neighbours,
+
+```math
+R(b, b') = G(b, b') - \frac{1}{17} \sum_{j = -8}^{8} G(b, b' + j) .
+```
+
+**What they add.** The three highest ridges over **0.05**, at least 8 beats away, give their scores, averaged with $`R`$ as weights into $`\bar s_b`$. They are added to the beat's own,
+
+```math
+s'_b(c) = \frac{s_b(c) + \lambda_b\, \bar s_b(c)}{\sqrt{1 + \lambda_b}} , \qquad \lambda_b = 1 - \max_c p_b(c) ,
+```
+
+so a beat that is sure of its chord hardly listens, and one that is lost listens to the others as much as to itself. The root keeps the certainties about as honest as before. The path, the certainties and the sevenths are then found from $`s'_b`$.
+
+**What it brings** is most where it is needed:
+
+| Plain chord right, alone → with the rounds | Pop and rock | Jazz |
+|---|---|---|
+| Tsumugi and BTC | 86 → 86 % | 62 → **66 %** |
+| BTC and the notes of the parts | 85 → 85 % | 56 → 59 % |
+| BTC | 84 → 84 % | 55 → 58 % |
+| Notes of the parts | 78 → 79 % | 42 → 46 % |
+
+With the two networks 49 of the 68 jazz recordings gain and 10 lose. Bessie Smith's *Lost Your Head Blues*, Count Basie's *Doggin' Around* and Duke Ellington's *Ko-Ko*, which go round a blues or a song form many times, gain 15 points each. The most that is lost is 5, in Gene Krupa's *Rockin' Chair*. The numbers of the method were chosen on these same songs, but none of them is delicate: with windows of 24 to 96 beats, and one to four ridges, the gain in jazz
+stays between 2.8 and 3.9 points. In the development library 7 % of the beats change their plain chord. Music that never comes round is left alone, as no ridge stands out: 4 % in Ornette Coleman, none in Cecil Taylor.
+
+*Where it is not used.* The [similar passages](across-songs.md#the-same-chords) are compared by what each says by itself: with the rounds the first passage found is no more often right. And the chords of a walk that mixes parts, which is no song, have no rounds.
 
 ## From the notes of the parts
 
@@ -152,7 +196,7 @@ and a last score says that **no chord** sounds, from how faint the notes are. Th
 
 The weights of the bass are smaller and mostly on the root (1.7 and 1.6), and those of the voice are spread over the three notes.
 
-**From beats to chords.** The path is found as above, over the 25 chords, with a chance of **0.2** of staying. The chords last 4.2 beats, against 4.1 in the published ones. No correction is needed ($`g = 1`$): where the certainty is 41 % on average the chord is right 49 % of the time, at 61 % also 61 %, at 82 % 76 % and at 97 % 91 %.
+**From beats to chords.** The path is found as above, over the 25 chords, with a chance of **0.2** of staying. The chords last 4.2 beats, against 4.1 in the published ones. The song's [other rounds](#with-the-other-rounds) help here too. The certainties are left as they are ($`g = 1`$): in pop they are off by some 4 points, but in jazz they promise 60 % where 46 % is right.
 
 The weights were fitted to 22 songs of the Beatles and Queen whose chords are published (Mauch et al. 2009), minor chords counting double because they are four times rarer. Each song judged by weights fitted to the other 21, the plain chord is right **76 %** of the time: 82 % of the major chords, 54 % of the minor ones, and 74 % of the time
 without a chord. From the whole mix it was 70 % ([New ideas §13.9](../new-ideas/instruments.md#139-spike-chords-from-the-parts)).
@@ -164,25 +208,25 @@ its major or minor are; the **name** when what the program writes is what was pu
 
 | | Pop and rock: plain chord | name | Jazz: plain chord | name |
 |---|---|---|---|---|
-| Notes of the parts | 78 % | 66 % | 42 % | 20 % |
-| BTC | 84 % | 73 % | 55 % | 41 % |
-| BTC and the notes of the parts | 85 % | 75 % | 56 % | 41 % |
-| **Tsumugi and BTC** | **86 %** | **75 %** | **62 %** | **49 %** |
+| Notes of the parts | 79 % | 67 % | 46 % | 21 % |
+| BTC | 84 % | 74 % | 58 % | 43 % |
+| BTC and the notes of the parts | 85 % | 75 % | 59 % | 44 % |
+| **Tsumugi and BTC** | **86 %** | **75 %** | **66 %** | **53 %** |
 
 - **The pop figures flatter BTC**, which learnt from published collections that some of these songs belong to. No jazz set is named among the sources of either network, so the jazz is a fair test.
-- **In jazz more than a third of the time is wrong**, even for the best. It varies much: from 92 % right in Jelly Roll Morton's *Dead Man Blues* and 91 % in Getz and Gilberto's *The Girl From Ipanema* to 17 % in Dizzy Gillespie's *Shaw 'Nuff* and 9 % in Charlie Parker's *Crazeology*. In those two the chord changes every beat and a half, and its players replace
+- **In jazz a third of the time is wrong**, even for the best. It varies much: from 95 % right in Jelly Roll Morton's *Dead Man Blues* and 91 % in Getz and Gilberto's *The Girl From Ipanema* to 16 % in Dizzy Gillespie's *Shaw 'Nuff* and 9 % in Charlie Parker's *Crazeology*. In those two the chord changes every beat and a half, and its players replace
   them as they go.
-- **A name with a seventh is right about half the time** (48 %), in jazz and in pop. In jazz it is written over 60 % of the time, and most of its mistakes lie in the plain chord under it, which is right 59 % of the time. In pop it is written over 15 % of the time, the plain chord under it is right 86 % of the time, and what is wrong is mostly the seventh.
-- A network of 677 million numbers, SheetSage2 (Jiang et al. 2026), got only three points more in jazz. It was left out: 2.7 GB to download, and much slower ([New ideas §13.11](../new-ideas/instruments.md#1311-spike-more-kinds-of-chords)).
+- **A name with a seventh is right about half the time**, in jazz and in pop. In jazz it is written over 60 % of the time, and most of its mistakes lie in the plain chord under it, which is right 63 % of the time. In pop it is written over 15 % of the time, the plain chord under it is right 87 % of the time, and what is wrong is mostly the seventh.
+- A network of 677 million numbers, SheetSage2 (Jiang et al. 2026), did no better in jazz: 65 % for the plain chord, before its rounds were asked. It was left out: 2.7 GB to download, and much slower ([New ideas §13.11](../new-ideas/instruments.md#1311-spike-more-kinds-of-chords)).
 
-**On the development library**, 680 songs, no chords are published to compare with, but the certainty can be read. With the two networks it averages 0.70, against 0.65 from the notes of the parts, and is over a half 75 % of the time, against 68 %. It is about 0.8 in most pop and rock, 0.54 in Art Tatum's solo piano, 0.53 in John Coltrane and 0.41 in Charlie Parker. The four new names
-are written 18 % of the time: 78 % in Getz and Gilberto's bossa nova, 53 % in Dorothy Ashby's jazz, 10 % in the Beatles and 3 % in Queen.
+**On the development library**, 680 songs, no chords are published to compare with, but the certainty can be read. With the two networks it averages 0.74, and is over a half 81 % of the time. It is about 0.8 in most pop and rock, 0.64 in John Coltrane, 0.59 in Art Tatum's solo piano and 0.53 in Charlie Parker. The four new names,
+where the band has them, fill 21 % of the time: 82 % in Stan Getz, 62 % in Dorothy Ashby, 12 % in the Beatles and 3 % in Queen.
 
 *Where they fail.*
 
-- **The commonest mistakes are chords that share notes with the right one.** For the two networks, in jazz, the plain chord is one a fifth away 8 % of the time, the relative one (A minor for C major) 3 %, and the same root with the wrong third 3 %. In pop these are 2, 3 and 1 %.
+- **The commonest mistakes are chords that share notes with the right one.** For the two networks, in jazz, the plain chord is one a fifth away 7 % of the time, the relative one (A minor for C major) 3 %, and the same root with the wrong third 2 %. In pop these are 2, 3 and 1 %.
 - **A chord without a third** has neither major nor minor, and still gets one of them. Many metal riffs are only roots and fifths.
-- **A passage without chords**, a drum solo or one line alone, is given one 29 % of the time in pop and 44 % in jazz, and here the certainty is no warning: it is then 60 to 65 % on average.
+- **A passage without chords**, a drum solo or one line alone, is given one 18 % of the time in pop and 54 % in jazz, and here the certainty is no warning: it is then 60 to 65 % on average. But such passages are rare, 3.5 % of the time in pop and 6.4 % in jazz.
 - **Other chords take the nearest name.** Sixths, suspended and augmented chords, ninths and what else is added above are written as the plain chord, or as the seventh they contain.
 - **The lowest note is not told.** C over E in the bass is written C.
 - **Blue notes**, sung between the minor and the major third, confuse the reader of the parts: *Fixing a Hole* is right only 46 % of the time with it.

@@ -618,6 +618,7 @@ How it works: [A song in four parts](how-it-works/parts.md), `parts/`, `features
 - **Eremenko, V., Demirel, E., Bozkurt, B., & Serra, X. (2018).** Audio-aligned jazz harmony dataset for automatic chord transcription and corpus-based research. *Proc. ISMIR*. JAAH: the jazz recordings the chords were judged on.
 - **Burgoyne, J. A., Wild, J., & Fujinaga, I. (2011).** An expert ground truth set for audio chord recognition and music analysis. *Proc. ISMIR*. The Billboard set.
 - **Mauch et al. (2009)** (§6): the published chords of the Beatles and Queen.
+- **Mauch, M., Noland, K., & Dixon, S. (2009b).** Using musical structure to enhance automatic chord transcription. *Proc. ISMIR*. Chords read from all the repeats of a section at once: the idea behind the help of the song's other rounds.
 - **Rabiner (1989); Viterbi (1967)** (§9): the certainty and the path, as for the chords of the parts.
 
 ## 17. Software

@@ -132,14 +132,16 @@ Those were chords read from the notes of the parts. The ones that networks hear 
 |---|---|---|
 | At random | 7 % | 7 % |
 | *Present* | 36 % | 14 % |
-| With *Chords*, from the notes of the parts | 58 % | 28 % |
-| With *Chords*, heard by BTC | 67 % | 38 % |
-| **With *Chords*, heard by Tsumugi and BTC** | **69 %** | **42 %** |
+| With *Chords*, from the notes of the parts | 60 % | 32 % |
+| With *Chords*, heard by BTC | 67 % | 40 % |
+| **With *Chords*, heard by Tsumugi and BTC** | **70 %** | **47 %** |
+
+The chords are those read [with the song's other rounds](chords.md#with-the-other-rounds). Without them the last row was 69 % and 42 %.
 
 - Where the walk leaves a passage without a clear chord, the chords say little and the other blocks decide. This is why they are added to the blocks of notes and do not replace them.
 - **A song whose chords are not known** counts as being on another chord: each of its beats points in a direction of its own, about $`\sqrt 2`$ from any other. With the chords of half of the library, 86 % of the landings are in that half, against 49 % without *Chords*. With
   none known the weight does nothing.
-- The chords are read when a walk first asks for them (3 s for 680 songs), and again when more songs have been listened to or separated.
+- The chords are read when a walk first asks for them (4 s for 680 songs), and again when more songs have been listened to or separated.
 - The [seam](#the-seam) stays on the nine blocks, so that it can be compared with and without chords.
 
 By ear it is a matter of taste: in 14 blind pairs the walk as it is was preferred seven times, the one with chords four. A landing on the right chord can still bring an unwelcome change of sound, or be less of a surprise.

@@ -360,7 +360,7 @@ Optional too, and much lighter. BTC goes through as many songs at once as there 
 | Tsumugi, on the graphics card, two songs at once | 240 × real time | 13 minutes | 1.7 GB of the card |
 | Tsumugi, on the processor, three songs at once with 4 threads each | 11 × real time | about 5 hours (worked out from 24 songs) | 1.9 GB for each song at once |
 
-Making chords of what is stored takes 8 ms a song when it is shown, and 3 s for the whole library, once, when a walk or a search by chords first asks for them.
+Making chords of what is stored takes about 10 ms a song when it is shown, and 4 s for the whole library, once, when a walk or a search by chords first asks for them.
 
 ---
 

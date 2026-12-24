@@ -63,13 +63,14 @@ How often the plain chord is right, on songs whose chords have been written down
 
 | | Pop and rock | Jazz |
 |---|---|---|
-| Read from the parts | 78 % | 42 % |
-| *Quick* | 84 % | 55 % |
-| *Better* | 86 % | 62 % |
+| Read from the parts | 79 % | 46 % |
+| *Quick* | 84 % | 58 % |
+| *Better* | 86 % | 66 % |
 
-- **Look at the height of the band.** It is how sure the program is, and it can be taken nearly at its word: where the band fills more than four fifths of the track, the chord is right 96 % of the time in pop and 85 % in jazz. Only in passages without any chord, such as a drum solo, can it be sure of one that is not there.
+- **Look at the height of the band.** It is how sure the program is, and it can be taken nearly at its word: where the band fills more than four fifths of the track, the chord is right 94 % of the time in pop and 84 % in jazz. Only in passages without any chord, such as a drum solo, can it be sure of one that is not there.
+- **A song that comes round helps itself.** Where a passage is hard to read, the program looks at the other verses or choruses with the same chords. A blues with many choruses gains most.
 - **Jazz is hard**, most of all when it is fast, free or for piano alone. There take the chords as a hint.
-- **Of the sevenths and diminished chords that are named, half are right.** The plain chord under the name is right more often: 86 % in pop and 59 % in jazz.
+- **Of the sevenths and diminished chords that are named, half are right.** The plain chord under the name is right more often: 87 % in pop and 63 % in jazz.
 
 ## Removing them
 

@@ -12,8 +12,8 @@ Left for later, from the milestones above:
 - Walks: compatibility from other spaces (a jump judged in one space, checked for key, tempo or
   loudness in others); journeys saved in recipes.
 - Moving the 3D views onto `Scene3D`, as the Map's 3D layout uses.
-- **More kinds of chords**, after sevenths, diminished chords and songs that are not separated ([M46](m46.md)): passages without a chord, which are too often given one; sixths, suspended and augmented chords, ninths, and the lowest note when it is not the root, which it is 13 % of the time in the 22 annotated songs of [M44](m44.md);
-  searching and walking by sevenths and not only by plain chords. In jazz even the plain chord is right only 62 % of the time with the best networks tried.
+- **More kinds of chords**, after sevenths, diminished chords and songs that are not separated ([M46](m46.md)): sixths, suspended and augmented chords, ninths, and the lowest note when it is not the root, which it is 13 % of the time in the 22 annotated songs of [M44](m44.md);
+  searching and walking by sevenths and not only by plain chords. In jazz even the plain chord is right only 66 % of the time, with the best networks tried and the help of the song's other rounds ([M47](m47.md)).
 - **Walks that mix parts** ([M45](m45.md)), further: bars of three beats, which 45 of the 57 songs left out have; judging how the parts sound together and not only their chords; muting a lane; undoing a change; forms and journeys with parts.
 - Whatever needs the songs analysed again (voice and instruments, attack skew, swing, …): in order,
   [below](#ideas-that-need-a-new-analysis).

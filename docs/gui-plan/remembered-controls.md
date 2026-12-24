@@ -19,4 +19,4 @@ spin boxes, sliders, QSplitter, QTabWidget):
 
 ---
 
-← [M46 – More kinds of chords (done)](m46.md) · [Contents](index.md) · [Open, decided and scale notes](open.md) →
+← [M47 – Chords read with the song's other rounds (done)](m47.md) · [Contents](index.md) · [Open, decided and scale notes](open.md) →

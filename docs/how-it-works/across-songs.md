@@ -86,7 +86,7 @@ A(i, j) = \max_{r}\ \min\Bigl( \sum_{k=0}^{15} u_k\, a_r(i + k, j + k),\ \sum_{k
 The weights $`u_k`$ and $`v_k`$ are one over the number of beats that the chord of the first and of the second passage lasts there (at least 2, as a chord of one beat is often a slip), made to add up to 1. Every chord thus counts
 the same. In a plain mean, eight beats of G among C, D and G would be matched by anything that stays on G; the lower of the two sums keeps this from happening either way round.
 
-- All passages of all these songs of the space are compared, one by one, in the twelve keys: 0.08 s for 309 000 passages. The chords are worked out from what is stored when first asked for (3 s for 680 songs), and kept while the program runs.
+- All passages of all these songs of the space are compared, one by one, in the twelve keys: 0.08 s for 309 000 passages. The chords are worked out from what is stored when first asked for (4 s for 680 songs), and kept while the program runs.
 - The list is thinned out like the other one: *Max per song*, 8 s apart.
 - A passage on a single chord is not searched for: it has no sequence, and anything that holds a chord would match.
 
@@ -102,7 +102,7 @@ What the chords are read from matters more than anything else here. The first ma
 | Heard by BTC | 38 % | 11 % |
 | **Heard by Tsumugi and BTC** | **48 %** | **19 %** |
 
-The passages are more than in the first trial, 1184 and 1479, and the published chords are read with more kinds, so the first row is not quite its 33 %. BTC learnt from some of the pop songs, which flatters it there. In jazz one match in five is right, so listen before believing it. Matches of 60 % or more are twice as many with
+The passages are more than in the first trial, 1184 and 1479, and the published chords are read with more kinds, so the first row is not quite its 33 %. BTC learnt from some of the pop songs, which flatters it there. The passages are compared by what is heard in each of them, without the [help of the song's other rounds](chords.md#with-the-other-rounds): that makes a chord right more often, but the first match no better, 43 % in pop and 19 % in jazz. In jazz one match in five is right, so listen before believing it. Matches of 60 % or more are twice as many with
 the networks: over random passages of the development library, 33 % have one, against 16 %.
 
 ### Compare two songs
