@@ -12,6 +12,10 @@ Left for later, from the milestones above:
 - Walks: compatibility from other spaces (a jump judged in one space, checked for key, tempo or
   loudness in others); journeys saved in recipes.
 - Moving the 3D views onto `Scene3D`, as the Map's 3D layout uses.
+- **More kinds of chords.** The chords of the separated songs ([M44](m44.md)) are major, minor or none, and any other takes the nearest of those names. In the 22 annotated songs these three fill 79 % of the time; sevenths 10 %, sixths 4 %,
+  diminished, augmented and suspended chords 2–3 %, and other added notes the rest; in 13 % the lowest note is not the root. A dominant seventh gets its right major name 80 % of the time, a minor seventh its minor one 46 %. In
+  jazz, where sevenths are the norm, the share is not known. In the way: major and minor are still confused, or missed, a quarter of the time, a seventh differs by one faint note, and the annotated songs have few examples of the rarer kinds.
+  First to try: sevenths, on annotated jazz.
 - Whatever needs the songs analysed again (voice and instruments, attack skew, swing, …): in order,
   [below](#ideas-that-need-a-new-analysis).
 - Timelines, *one track, several songs*: offer the image tracks too (spectrogram, harmony,
