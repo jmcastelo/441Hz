@@ -38,17 +38,21 @@ it is shows in the song itself, in the share m of its time in which sevenths are
 
     logit q′ = u₀ + u₁ logit q + u₂ logit m ,
 
-fitted to 68 recordings of jazz and 25 of pop and rock, which count alike (New ideas §13.11). No Qt.
+fitted to 68 recordings of jazz and 25 of pop and rock, which count alike (New ideas §13.11).
+
+`best_chords` reads a song at the best level it allows. No Qt.
 """
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 
 import numpy as np
 from numba import njit
 
 from ..chords import KINDS, NO_CHORD
+from ..chords.store import ChordStore
 from ..features.pitch import MIDI_LOW, NOTE_NAMES
 
 VOICES = {"rest": (24, 96), "voice": (24, 96), "bass": (24, 60)}     # MIDI, from and up to (not included)
@@ -75,6 +79,9 @@ PLAIN = np.array([0, 1, 0, 1, 0, 0, 1, 1, 0, 0])
 NAMED = {KINDS.index("7"): ("7", "dominant seventh"), KINDS.index("min7"): ("m7", "minor seventh"),
          KINDS.index("maj7"): ("maj7", "major seventh"), KINDS.index("dim"): ("dim", "diminished")}
 DIMINISHED = KINDS.index("dim")
+# The same in plain words, after the root.
+IN_WORDS = {KINDS.index("7"): "major with a minor seventh", KINDS.index("min7"): "minor with a minor seventh",
+            KINDS.index("maj7"): "major with a major seventh", DIMINISHED: "minor with its fifth lowered"}
 STAY_HEARD = 0.05           # as `STAY`, over the 121 chords of the networks
 
 
@@ -92,6 +99,7 @@ LEVELS = {      # the better first
     "btc+notes": Level("BTC and the parts' notes", {"btc": 0.85, "notes": 0.25}, 0.5, (1.1, 0.24, 0.68)),
     "btc": Level("BTC", {"btc": 1.0}, 0.5, (1.1, 0.24, 0.68)),
 }
+FROM_NOTES = "the parts' notes"         # what `chords` reads, as the labels above
 
 
 def pitch_shares(notes: dict[str, np.ndarray]) -> np.ndarray:
@@ -255,6 +263,25 @@ def heard(btc: np.ndarray, tsumugi: np.ndarray | None = None, notes: dict[str, n
         folded[:, 12 * triad:12 * triad + 12] += p[:, 12 * kind:12 * kind + 12]
     kind, sure = _kinds(path, p, folded[np.arange(len(p)), chord], by.named)
     return Chords(chord, folded, kind, sure)
+
+
+def best_chords(track_id: int, store: ChordStore | None, times: np.ndarray, durations: np.ndarray,
+                notes: Callable[[], dict[str, np.ndarray] | None]) -> tuple[Chords | None, str]:
+    """The chords of a song at its beats from the best there is of it, and what that was: the networks' answers in `store`,
+    else the `notes` of its parts, asked for only if they count; (None, "") if there is neither."""
+    said = {}
+    if store is not None:
+        for network in ("btc", "tsumugi"):
+            found = store.load(track_id, network)
+            if found is None and network == "btc":
+                break
+            if found is not None:
+                said[network] = over_beats(*found, times, durations)
+    own = None if "tsumugi" in said else notes()
+    by = level("btc" in said, "tsumugi" in said, own is not None)
+    if by is not None:
+        return heard(said["btc"], said.get("tsumugi"), own), LEVELS[by].label
+    return (None, "") if own is None else (chords(own), FROM_NOTES)
 
 
 def _kinds(path: np.ndarray, p: np.ndarray, triad: np.ndarray, named: tuple[float, float, float]

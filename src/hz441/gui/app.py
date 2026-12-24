@@ -484,6 +484,8 @@ class MainWindow(QMainWindow):
             remember_hearing_speed(network, runner, sum(tracks[t].duration or 0 for t in outcome.done if t in tracks), seconds)
             done |= set(outcome.done)
             failed |= dict(outcome.failed)
+        if done:
+            self.state.chordsHeard.emit()
         n, bad = len(done - set(failed)), len(failed)
         self.statusBar().showMessage(f"Chords heard in {n:,} song{'s' * (n != 1)}"
                                      + (f"; {bad:,} could not be" if bad else ""), 10000)
@@ -503,8 +505,11 @@ class MainWindow(QMainWindow):
                 QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
                 QMessageBox.StandardButton.No) != QMessageBox.StandardButton.Yes:
             return
-        self.jobs.submit("Removing the chords heard", lambda project, progress: project.remove_heard(),
-                         lambda _: self.statusBar().showMessage(f"Chords heard deleted: {size_text(size)} freed", 10000))
+        def removed(_):
+            self.state.chordsHeard.emit()
+            self.statusBar().showMessage(f"Chords heard deleted: {size_text(size)} freed", 10000)
+
+        self.jobs.submit("Removing the chords heard", lambda project, progress: project.remove_heard(), removed)
 
     def _show_failed(self) -> None:
         _ask(FailedFilesDialog(self.project.library.errors(self.project.cfg.key), self))

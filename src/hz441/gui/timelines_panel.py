@@ -21,8 +21,9 @@ The *Form* track shows the song's labelled parts (`analysis.structure`), in
 fixed colours per letter (as a song walk's Parts track): hovering names the part (one song), and
 Shift+click on two parts puts them on the Audition decks.
 
-The *Chords* track (separated songs) is a band in the colours of the circle of fifths, as high as each chord is sure
-(`gui/chord_band.py`); hovering names the chord.
+The *Chords* track (songs whose chords have been heard, or that are separated) is a band in the colours of the circle of
+fifths, as high as each chord is sure (`gui/chord_band.py`); hovering names the chord, and the line under the tracks says
+what they were read from.
 
 Resolution: per beat (stored, instant) or per frame (about 43 values a second, from an analysis of
 the audio made in the background; see `gui/frames.py`). Clicking anywhere plays from that moment.
@@ -95,6 +96,7 @@ RETURN = "#f5a623"      # a song walk's returns among the junctions
 PART_RANGE = (-45.0, 8.0)       # dB beside the song's loudness: the scale of the parts' tracks, one for all
 NOT_SEPARATED = "not separated into parts yet (Music → Separate into parts…)"
 NOT_READ = "the notes of its parts have not been read yet (it is done in the background, once)"
+NOT_HEARD = "no chords yet (Music → Hear the chords…)"
 CHORD_STEPS = 24        # several songs: pixels in the height of a chord band, for how sure the chords are
 COLORMAPS = {"spectrogram": "magma", "measure:spectrum": "magma", "pitch_energy": "magma", "notes": "inferno"}
 # What the colours of an image track measure (others: the track's name and unit).
@@ -362,6 +364,7 @@ class TimelinesPanel(QWidget):
         state.heard.failed.connect(lambda msg: self.info.setText(f"Could not analyse the walk: {msg}"))
         state.partsChanged.connect(self._on_parts)
         state.partNotesRead.connect(self._on_parts)
+        state.chordsHeard.connect(self._on_chords)
         state.walkPlanChanged.connect(self._on_walk_plan)
         state.walkTimeChanged.connect(lambda t: self.mode.currentData() == "walk" and self._move_playhead(t))
         state.frames.failed.connect(lambda tid, msg: self.info.setText(f"Could not analyse the audio: {msg}"))
@@ -506,6 +509,12 @@ class TimelinesPanel(QWidget):
         if any(reads_parts(k) for k in [*self.keys(), str(self.source.currentData())]):
             self._draw()
 
+    def _on_chords(self) -> None:
+        """Networks have heard the chords of songs, or what they heard was removed."""
+        self._walk_cache.clear()
+        if "chords" in [*self.keys(), self.source.currentData()]:
+            self._draw()
+
     def _state_colors(self, n: int) -> np.ndarray:
         """(≥ n, 4) the current space's state colours (grey past its states)."""
         pal = self.state.state_palette()
@@ -542,7 +551,7 @@ class TimelinesPanel(QWidget):
         if per_frame:
             frames = self.state.frames.get(tid, float(np.median(emb.durations[emb.rows(tid)])))
         return SongContext(tid, emb, self.state.get_embedding, self.state.get_model, self.state.project.store,
-                           frames, self.state.project.parts)
+                           frames, self.state.project.parts, self.state.project.heard)
 
     def _frames_ready(self, tid: int) -> None:
         if self.resolution.currentData() != "frame":
@@ -640,7 +649,7 @@ class TimelinesPanel(QWidget):
         if self.plots:
             self.plots[-1].setLabel("bottom", "time (s)")
         res = "per frame" if per_frame and not waiting else "per beat"
-        self.info.setText(f"{_fmt_time(ctx.duration)} · {res}" +
+        self.info.setText(f"{_fmt_time(ctx.duration)} · {res}" + self._chords_from() +
                           (" · analysing the audio for per-frame values…" if waiting else "") +
                           (f" · per-frame analysis failed ({error})" if error else ""))
 
@@ -861,7 +870,14 @@ class TimelinesPanel(QWidget):
         mix = self.state.walk_parts
         songs = ([self.track] if self.mode.currentData() == "song" else mix.songs() if mix is not None
                  else {p.track_id for p in self.state.walk_pieces})
-        return NOT_READ if key == "chords" and any(parts.exists(t) for t in songs) else NOT_SEPARATED
+        if key != "chords":
+            return NOT_SEPARATED
+        return NOT_READ if any(parts.exists(t) for t in songs) else NOT_HEARD
+
+    def _chords_from(self) -> str:
+        """" · chords read from Tsumugi and BTC", if the chords of songs are shown."""
+        found = sorted({s.source for s in self._chords.values() if s.source})
+        return f" · chords read from {' / '.join(found)}" if found else ""
 
     def _uniform(self, s: Series) -> np.ndarray:
         """An image (time, rows) on a uniform time grid (beats are not evenly spaced)."""
@@ -939,7 +955,7 @@ class TimelinesPanel(QWidget):
             notes.append(f"analysing {waiting} songs for per-frame values…")
         if aligning:
             notes.append(f"aligning {aligning} songs…")
-        self.info.setText(" · ".join(notes))
+        self.info.setText(" · ".join(notes + [self._chords_from().removeprefix(" · ")] * bool(self._chords)))
 
     def _time_maps(self, mode: str, ref: int, tid: int, duration: float):
         """(song time -> x, x -> song time) for one song, or None while its alignment is computed."""

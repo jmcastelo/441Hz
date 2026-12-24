@@ -13,6 +13,8 @@ import pytest
 
 from hz441 import Project
 from hz441.audio import _load_soundfile, load_audio
+from hz441.chords import CLASSES
+from hz441.chords.store import ChordStore
 from hz441.parts import PARTS, SAMPLE_RATE, engines, models, run
 from hz441.parts.onnx_engine import OnnxEngine
 from hz441.parts.scnet import HOP, N_FFT, istft, padding, separate, separate_blocks, starts, stft
@@ -616,7 +618,7 @@ def test_lines_and_chords(project, tmp_path):
     assert needs_frames("tune") and needs_frames("bass_note") and not needs_frames("chords")
     mix = {key: song_series(key, context()) for key in ("tune", "bass_note", "chords")}
     assert np.isfinite(mix["tune"].values).any() and np.isfinite(mix["bass_note"].values).any()     # read from the mix
-    assert mix["chords"].kind == "chords" and mix["chords"].values.shape == (n, 2) and np.isnan(mix["chords"].values).all()
+    assert mix["chords"].kind == "chords" and mix["chords"].values.shape == (n, 4) and np.isnan(mix["chords"].values).all()
     store.save(tid, separate_blocks(Shares(), x), x, {})
     chord, notes = made_up_notes(n)
     assert np.array_equal(song_series("tune", context()).values, mix["tune"].values, equal_nan=True)  # its notes not read
@@ -681,6 +683,7 @@ def test_chord_band():
     assert all(C.PALETTE[c].argmax() == 0 for c in red)
     times = np.array([0.0, 1, 2, 3, 4, 5])
     values = np.array([[0, 0.9], [0, 0.9], [21, 0.8], [7, 0.3], [NONE, 1.0], [np.nan, np.nan]], np.float32)
+    values = np.column_stack([values, np.full((6, 1), -1.0), np.zeros((6, 1))]).astype(np.float32)
     assert C.describe(times, values, 2.5) == "A minor, 80 % sure" and C.describe(times, values, 4.1) == "no chord, 100 % sure"
     assert C.describe(times, values, 5.5) == "" and C.describe(times, values, -1) == ""
     rgba = C.rows_rgba(values[None], 20)
@@ -702,7 +705,49 @@ def test_chord_band():
         view.setXRange(0, 600, padding=0)                           # no room for any
         app.processEvents()
         view.grab()
-        assert band.names == []
+        assert band.names == [] and band.marks == []
+    finally:
+        view.close()
+
+
+def test_sevenths_in_the_band():
+    """A seventh by its name; where only the plain chord's fits, or none, by a mark at the foot as well."""
+    import pyqtgraph as pg
+    from PySide6.QtWidgets import QApplication
+
+    from hz441.chords import KINDS
+    from hz441.gui import chord_band as C
+
+    app = QApplication.instance() or QApplication([])
+    seventh, major, diminished = (KINDS.index(k) for k in ("7", "maj7", "dim"))
+    times = np.arange(6.0)
+    values = np.array([[0, 0.9, seventh, 0.7], [0, 0.9, -1, 0.4], [5, 0.8, major, 0.6], [14, 0.8, diminished, 0.9],
+                       [7, 0.3, seventh, 0.9], [9, 0.9, -1, 0.0]], np.float32)
+    assert C.describe(times, values, 0.5) == "C7: C major with a minor seventh, 63 % sure (C major, 90 %)"
+    assert C.describe(times, values, 3.5) == "Ddim: D minor with its fifth lowered, 72 % sure (D minor, 80 %)"
+    assert C.describe(times, values, 1.5) == "C major, 90 % sure"
+    rows = C.rows_rgba(values[None], 24)
+    light, dark = ([pg.mkColor(c).redF()] for c in C.INK)
+    assert np.allclose(rows[22, [0, 2], 0], light) and np.allclose(rows[22, 3, 0], dark)
+    assert np.allclose(rows[22, [1, 4, 5], :3], C.PALETTE[[0, 7, 9]])                   # plain, or not sure
+    view = pg.PlotWidget()
+    view.resize(900, 200)
+    band = C.ChordBand(times, values, 6.0)
+    view.addItem(band)
+    view.setYRange(0, 1, padding=0)
+    view.show()
+
+    def drawn(width):
+        view.setXRange(0, width, padding=0)
+        app.processEvents()
+        view.grab()
+        return [name for name, _ in band.names], len(band.marks)
+
+    try:
+        assert drawn(6) == (["C7", "C", "Fmaj7", "Ddim", "A"], 0)
+        names, marks = drawn(36)                                    # some 24 pixels a beat
+        assert "F" in names and "Fmaj7" not in names and marks >= 2
+        assert drawn(600) == ([], 3)
     finally:
         view.close()
 
@@ -723,6 +768,7 @@ def test_parts_in_the_window(project, monkeypatch, tmp_path):
     app.setApplicationName("441Hz")
     QSettings().clear()
     monkeypatch.setattr(project, "parts", PartsStore(tmp_path))
+    monkeypatch.setattr(project, "heard", ChordStore(tmp_path))
     w = MainWindow(project)
     try:
         _wait(app, lambda: not w.jobs.busy)
@@ -760,7 +806,18 @@ def test_parts_in_the_window(project, monkeypatch, tmp_path):
         w.state.partNotesRead.emit()
         moment = float(emb.times[emb.rows(tid)][10]) + 0.01
         assert not notes() or not any("read" in t for t in notes())
-        assert "F major" in tl._describe_x(moment, 0.5)
+        assert "F major" in tl._describe_x(moment, 0.5) and "read from the parts' notes" in tl.info.text()
+        # Heard by a network: it is read from that, also in a song that is not separated.
+        for t in (tid, other):
+            project.heard.save(t, "btc", np.log(np.where(np.arange(CLASSES) == 24, 0.9, 0.1 / 120))[None], 0.0, 0.001)
+        w.state.chordsHeard.emit()
+        assert "C7: C major" in tl._describe_x(moment, 0.5) and "read from BTC and the parts' notes" in tl.info.text()
+        w.state.set_focus(other)
+        assert "C7: C major" in tl._describe_x(moment, 0.5) and tl.info.text().endswith("read from BTC")
+        project.heard.remove_all()
+        w.state.chordsHeard.emit()
+        assert any("no chords yet" in t for t in notes()) and "read from" not in tl.info.text()
+        w.state.set_focus(tid)
         # Per frame, the mix comes first and the parts after it.
         ready = []
         w.state.frames.ready.connect(ready.append)

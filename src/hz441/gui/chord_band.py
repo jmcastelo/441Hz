@@ -1,4 +1,4 @@
-"""The chords of a separated song drawn as a band (the Timelines' *Chords* track, `analysis.harmony`).
+"""The chords of a song drawn as a band (the Timelines' *Chords* track, `analysis.harmony`).
 
 - **Colour**: the chord's place on the circle of fifths, in the hues of the portraits: C major and its relative A minor
   red, G major and E minor next to it, and so on round the colour wheel, so that chords that share notes look alike. A
@@ -6,6 +6,8 @@
 - **Height**: how sure the chord is, from nothing to the whole track. Below `NAMED` it is as often wrong as right, and
   goes without its name.
 - **Name**: where there is room for it, which grows as the track is zoomed.
+- **Mark**: a line along the foot of a seventh or a diminished chord (`harmony.NAMED`) whose name does not say so for
+  want of room.
 
 Colours are set in OKLCH (Ottosson 2020), where equal steps look equal: all major chords have one lightness and all minor ones
 another, whatever their hue.
@@ -21,7 +23,8 @@ from PySide6.QtCore import QRectF, Qt
 from PySide6.QtGui import QColor, QFont, QFontMetricsF, QPainter
 from PySide6.QtWidgets import QApplication
 
-from ..analysis.harmony import NONE, chord_name
+from ..analysis.harmony import IN_WORDS, NONE, chord_name
+from ..features.pitch import NOTE_NAMES
 
 LIGHTNESS = (0.80, 0.55)        # of a major and of a minor chord (OKLCH, 0–1)
 CHROMA = 0.13
@@ -29,6 +32,7 @@ NAMED = 0.5                     # surer than this, a chord is named
 INK = ("#101014", "#ffffff")    # its name, on a major and on a minor chord
 ROW = 0.9                       # several songs: the share of its row a wholly sure chord fills, so that rows stay apart
 MARGIN = 3                      # pixels round a name
+MARK = 2.0                      # the height of the mark (pixels), as far from the foot of the band
 
 _LMS = np.array([[0.4122214708, 0.5363325363, 0.0514459929], [0.2119034982, 0.6806995451, 0.1073969566],
                  [0.0883024619, 0.2817188376, 0.6299787005]])
@@ -68,28 +72,36 @@ PALETTE = _palette()
 
 
 def known(values: np.ndarray) -> np.ndarray:
-    """Where a chord is known to sound, in the values (…, 2) of a "chords" series."""
+    """Where a chord is known to sound, in the values (…, 4) of a "chords" series (`timeline.chord_values`)."""
     chord = np.nan_to_num(values[..., 0], nan=NONE)
     return chord != NONE
 
 
 def rows_rgba(values: np.ndarray, steps: int) -> np.ndarray:
-    """(rows · steps, columns, 4): the bands of several songs, from their values (rows, columns, 2), each `steps` pixels
+    """(rows · steps, columns, 4): the bands of several songs, from their values (rows, columns, 4), each `steps` pixels
     high, from the top down."""
     chord = np.nan_to_num(values[..., 0], nan=NONE).astype(int)
     height = np.where(known(values), ROW * np.nan_to_num(values[..., 1]), 0.0)
     out = np.zeros((len(values), steps, values.shape[1], 4), np.float32)
     out[..., :3] = PALETTE[chord][:, None]
     out[..., 3] = ((steps - np.arange(steps) - 0.5) / steps)[None, :, None] < height[:, None]
+    marked = known(values) & (values[..., 1] >= NAMED) & (values[..., 2] >= 0)
+    ink = np.array([QColor(c).getRgbF()[:3] for c in INK])[(chord >= 12).astype(int)]
+    out[:, steps - 2, :, :3] = np.where(marked[..., None], ink, out[:, steps - 2, :, :3])
     return out.reshape(-1, values.shape[1], 4)
 
 
 def describe(times: np.ndarray, values: np.ndarray, t: float) -> str:
-    """"A minor, 84 % sure" at a moment; "no chord, 95 % sure"; "" where the chords are not known."""
+    """"A minor, 84 % sure" at a moment, "C7: C major with a minor seventh, 62 % sure (C major, 90 %)", "no chord, 95 %
+    sure"; "" where the chords are not known."""
     i = int(np.searchsorted(times, t, side="right")) - 1
     if i < 0 or not np.isfinite(values[i]).all():
         return ""
-    return f"{chord_name(int(values[i, 0]))}, {100 * values[i, 1]:.0f} % sure"
+    chord, sure, kind, kind_sure = int(values[i, 0]), 100 * values[i, 1], int(values[i, 2]), values[i, 3]
+    if kind < 0:
+        return f"{chord_name(chord)}, {sure:.0f} % sure"
+    return (f"{chord_name(chord, True, kind)}: {NOTE_NAMES[chord % 12]} {IN_WORDS[kind]}, {sure * kind_sure:.0f} % sure "
+            f"({chord_name(chord)}, {sure:.0f} %)")
 
 
 class ChordBand(pg.GraphicsObject):
@@ -101,11 +113,13 @@ class ChordBand(pg.GraphicsObject):
         self.on = known(values)
         self.chord = np.nan_to_num(values[:, 0], nan=NONE).astype(int)
         self.sure = np.nan_to_num(values[:, 1]).astype(np.float64)
-        cuts = np.flatnonzero(np.diff(self.chord) != 0) + 1
+        self.kind = np.nan_to_num(values[:, 2], nan=-1).astype(int)
+        cuts = np.flatnonzero((np.diff(self.chord) != 0) | (np.diff(self.kind) != 0)) + 1
         self.runs = list(zip(np.r_[0, cuts].tolist(), np.r_[cuts, len(self.chord)].tolist())) if len(self.chord) else []
         self.font = QFont(QApplication.font())
         self.font.setPointSizeF(9.0)
         self.names: list[tuple[str, float]] = []        # the names drawn last and where they begin (pixels)
+        self.marks: list[tuple[float, float]] = []      # the marks drawn last, from and to
 
     def boundingRect(self) -> QRectF:  # noqa: N802 - Qt API
         return QRectF(0.0, 0.0, max(float(self.edges[-1]), 1e-6), 1.0)
@@ -131,7 +145,7 @@ class ChordBand(pg.GraphicsObject):
             if self.on[i]:
                 p.fillRect(QRectF(x[i], base, max(x[i + 1] - x[i], 1), tall * self.sure[i]).normalized(),
                            QColor.fromRgbF(*PALETTE[self.chord[i]]))
-        self.names = []
+        self.names, self.marks = [], []
         p.setFont(self.font)
         fm = QFontMetricsF(self.font)
         left, right = to_px.m11() * view.left() + to_px.dx(), to_px.m11() * view.right() + to_px.dx()
@@ -139,11 +153,17 @@ class ChordBand(pg.GraphicsObject):
             if j <= a or i >= b or not self.on[i]:
                 continue
             sure = float(np.average(self.sure[i:j], weights=np.maximum(np.diff(self.edges[i:j + 1]), 1e-9)))
-            name = chord_name(int(self.chord[i]), short=True)
-            at, end = max(float(x[i]), left), min(float(x[j]), right)
-            if sure < NAMED or fm.horizontalAdvance(name) + 2 * MARGIN > end - at or fm.height() > abs(tall) * NAMED:
+            if sure < NAMED:
                 continue
-            p.setPen(QColor(INK[int(self.chord[i] >= 12)]))
-            p.drawText(QRectF(at + MARGIN, base - fm.height() - 1, end - at, fm.height()),
-                       Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, name)
-            self.names.append((name, at))
+            chord, kind, ink = int(self.chord[i]), int(self.kind[i]), QColor(INK[int(self.chord[i] >= 12)])
+            at, end = max(float(x[i]), left), min(float(x[j]), right)
+            fits = [name for name in (chord_name(chord, True, kind), chord_name(chord, True))
+                    if fm.horizontalAdvance(name) + 2 * MARGIN <= end - at and fm.height() <= abs(tall) * NAMED]
+            if kind >= 0 and (not fits or fits[0] != chord_name(chord, True, kind)):
+                p.fillRect(QRectF(x[i], base - 2 * MARK, max(x[j] - x[i], 1), MARK), ink)
+                self.marks.append((at, end))
+            if fits:
+                p.setPen(ink)
+                p.drawText(QRectF(at + MARGIN, base - fm.height() - 1, end - at, fm.height()),
+                           Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, fits[0])
+                self.names.append((fits[0], at))

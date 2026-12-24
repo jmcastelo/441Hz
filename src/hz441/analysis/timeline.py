@@ -14,7 +14,8 @@ A *track* is named by a key:
     tune               the line of the song's voice or lead (`analysis.tune`), a MIDI number;
                        NaN where there is none. Read from the voice alone if the song has been separated
     bass_note          the bass's note, a MIDI number, in the same way
-    chords             the chords of a separated song and how sure each is (`analysis.harmony`)
+    chords             the chords and how sure each is (`analysis.harmony`), of a song that networks have
+                       heard or that has been separated
     parts              who plays: the level of the song's four separated parts (`analysis.parts`;
                        an image, a row each), for a song that has been separated (else NaN)
     part:<name>        the level of one of them (drums, bass, rest, voice), a curve
@@ -38,6 +39,7 @@ from dataclasses import dataclass, field
 import numpy as np
 from scipy.ndimage import uniform_filter1d
 
+from ..chords.store import ChordStore
 from ..embedding.measures import DYNAMICS, MEASURES, MODULATION, PERCUSSIVE, PITCH, measure_values, space_matrix
 from ..features.extract import modulation_rows
 from ..embedding.model import Embedding, EmbeddingModel
@@ -47,7 +49,7 @@ from ..features.pitch import note_labels, notes_level
 from ..features.store import FeatureStore
 from ..parts import PARTS
 from ..parts.store import PartsStore
-from .harmony import chords
+from .harmony import Chords, best_chords
 from .parts import LABELS as PART_LABELS
 from .parts import PLAYS, over_beats, plays, plays_at
 from .similarity import novelty, pool, self_similarity
@@ -67,13 +69,14 @@ class Series:
     times: np.ndarray               # (n,) start time of each value, seconds
     values: np.ndarray              # curve (n,), image (n, d), strip (n,) state numbers (-1 = silent),
                                     # form (n,) each beat's part letter as a number (A = 0)
-                                    # chords (n, 2) the chord's number and how sure it is (NaN: not known)
+                                    # chords (n, 4): `chord_values`
     duration: float                 # song duration, seconds
     label: str
     rows: list[str] | None = None   # image: label of each row (bottom to top); walk bands: of each band
     unit: str = ""
     per_frame: bool = False
     marks: np.ndarray | None = None  # walk stems: which are marked (a song walk's returns)
+    source: str = ""                # a song's chords: what they were read from
 
 
 @dataclass
@@ -86,6 +89,7 @@ class SongContext:
     store: FeatureStore
     frames: FrameFeatures | None = None             # per-frame analysis, when available
     parts: PartsStore | None = None                 # the separated parts, of the songs that have them
+    heard: ChordStore | None = None                 # what the networks heard, of the songs they have
     _cache: dict = field(default_factory=dict)
 
     @property
@@ -142,6 +146,14 @@ class SongContext:
             return None
         return self.part_notes()[part]
 
+    def chords(self) -> tuple[Chords | None, str]:
+        """The chords, and what they were read from (`harmony.best_chords`)."""
+        def notes():
+            found = self.part_notes()
+            return None if found is None else {part: v["notes"] for part, v in found.items()}
+
+        return best_chords(self.track_id, self.heard, self.beat_times, self.emb.durations[self.rows], notes)
+
 
 BEAT_ONLY = ("states", "form", "novelty", "repeats", "stays", "chords")
 RECURRENCE_TRACKS = {"repeats": "Repeats", "stays": "Stays"}
@@ -185,12 +197,11 @@ def track_keys(spaces: list[str], n_components: int = 4) -> list[tuple[str, list
     groups = [
         ("Sound", [("Spectrogram", "spectrogram"), ("Pitch energy", "pitch_energy"), ("Notes", "notes")] +
          [(MEASURES[m].label, f"measure:{m}") for m in ("spectrum", "harmony", "timbre")]),
-        ("Pitch", [("Tune", "tune"), ("Bass note", "bass_note")] + [(MEASURES[m].label, f"measure:{m}") for m in PITCH]),
+        ("Pitch", [("Tune", "tune"), ("Bass note", "bass_note"), ("Chords", "chords")] + [(MEASURES[m].label, f"measure:{m}") for m in PITCH]),
         ("Dynamics and texture", [(MEASURES[s].label, f"measure:{s}") for s in DYNAMICS]),
         ("Percussion", [(MEASURES[m].label, f"measure:{m}") for m in PERCUSSIVE]),
         ("Modulation", [(MEASURES[m].label, f"measure:{m}") for m in MODULATION]),
-        ("Parts (separated songs)", [("Chords", "chords"), ("Who plays", "parts")] + [(track_label(f"part:{p}"), f"part:{p}")
-                                                                for p in PART_LABELS]),
+        ("Parts (separated songs)", [("Who plays", "parts")] + [(track_label(f"part:{p}"), f"part:{p}") for p in PART_LABELS]),
         ("Current space", [(f"PC{k + 1}", f"pc:@:{k}") for k in range(n_components)] +
          [("Sound states", "states"), ("Form (labelled parts)", "form"), ("Novelty", "novelty"),
           ("Speed", "speed"), ("Repeats", "repeats"), ("Stays", "stays")]),
@@ -198,6 +209,16 @@ def track_keys(spaces: list[str], n_components: int = 4) -> list[tuple[str, list
     for space in spaces:
         groups.append((f"Space '{space}'", [(f"PC{k + 1}", f"pc:{space}:{k}") for k in range(n_components)]))
     return groups
+
+
+def chord_values(found: Chords | None, n: int) -> np.ndarray:
+    """(n, 4) the values of a "chords" series at n beats: the plain chord's number, the chance of it, the kind to name (−1:
+    the plain chord alone) and its chance if the plain chord is right. NaN where the chords are not known."""
+    if found is None:
+        return np.full((n, 4), np.nan, np.float32)
+    kind = np.full(n, -1) if found.kind is None else found.kind
+    kind_sure = np.zeros(n) if found.kind_sure is None else found.kind_sure
+    return np.column_stack([found.chord, found.sure, kind, kind_sure]).astype(np.float32)
 
 
 def song_series(key: str, ctx: SongContext, per_frame: bool = False) -> Series:
@@ -227,11 +248,8 @@ def song_series(key: str, ctx: SongContext, per_frame: bool = False) -> Series:
         times, values, per_frame = _line(key, ctx, per_frame)
         return Series("curve", times, values.astype(np.float32), ctx.duration, label, per_frame=per_frame)
     if key == "chords":
-        notes, values = ctx.part_notes(), np.full((len(ctx.beat_times), 2), np.nan, np.float32)
-        if notes is not None:
-            found = chords({part: v["notes"] for part, v in notes.items()})
-            values = np.column_stack([found.chord, found.sure]).astype(np.float32)
-        return Series("chords", ctx.beat_times, values, ctx.duration, label)
+        found, source = ctx.chords()
+        return Series("chords", ctx.beat_times, chord_values(found, len(ctx.beat_times)), ctx.duration, label, source=source)
     if kind == "measure" or key == "spectrogram":
         name = rest if kind == "measure" else "mel"
         if per_frame:

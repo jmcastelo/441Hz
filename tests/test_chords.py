@@ -328,6 +328,35 @@ def test_levels():
     assert harmony.heard(undecided, notes=notes).chances[0, 0] > harmony.heard(undecided).chances[0, 0]
 
 
+def test_the_best_there_is(tmp_path):
+    """Each network's answers count when they are there; without BTC's, the notes; without any, nothing."""
+    from hz441.analysis import harmony
+    from hz441.analysis.timeline import chord_values
+    from hz441.chords.store import ChordStore
+
+    store, times, durations = ChordStore(tmp_path), np.arange(8) * 0.5, np.full(8, 0.5)
+    notes = {part: np.zeros((8, 84)) for part in harmony.VOICES}
+    notes["rest"][:, [36, 40, 43]] = notes["bass"][:, [12]] = 1.0   # C E G
+    asked = []
+
+    def best(own=None, store=store):
+        return harmony.best_chords(7, store, times, durations, lambda: asked.append(1) or own)
+
+    assert best() == best(store=None) == (None, "") and np.isnan(chord_values(None, 8)).all()
+    store.save(7, "tsumugi", said([G7, G7]), 0.0, 2.0)
+    found, source = best(notes)
+    assert source == "the parts' notes" and (found.chord == 0).all()
+    assert (chord_values(found, 8)[:, 2:] == [-1, 0]).all()
+    store.save(7, "btc", said([G7, G7]), 0.0, 2.0)
+    asked.clear()
+    found, source = best(notes)
+    assert source == "Tsumugi and BTC" and not asked and (found.chord == 7).all()
+    values = chord_values(found, 8)
+    assert values.shape == (8, 4) and (values[:, 2] == KINDS.index("7")).all() and np.allclose(values[:, 3], found.kind_sure)
+    store.path(7, "tsumugi").write_bytes(b"damaged")
+    assert best(notes)[1] == "BTC and the parts' notes" and best()[1] == "BTC"
+
+
 # What they said, kept
 
 def test_store(tmp_path):

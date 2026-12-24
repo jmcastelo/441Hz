@@ -33,7 +33,7 @@ from ..parts import PARTS
 from .harmony import chords
 from .parts import FLOOR, PLAYS, song_power
 from .parts import LABELS as PART_LABELS
-from .timeline import LINES, RECURRENCE_TRACKS, Series, SongContext, is_part, song_novelty, song_series, song_speed
+from .timeline import LINES, RECURRENCE_TRACKS, Series, SongContext, chord_values, is_part, song_novelty, song_series, song_speed
 from .walk_timeline import GROOVE_BEATS, WALK_TRACKS, walk_label, walk_series
 
 STRETCH = 32            # beats analysed at a time
@@ -247,10 +247,7 @@ def _lane_series(key: str, plan, context, emb, cache: dict, label: str) -> Serie
                 return _moved(own[part]["notes"], p.up) * 10 ** (p.gain_db / 20)
             notes[part] = _lane(plan, part, emb, played, (84,), 0.0)
             known = known or bool(notes[part].any())
-        if not known:
-            return Series("chords", times, np.full((len(times), 2), np.nan, np.float32), duration, label)
-        found = chords(notes)
-        return Series("chords", times, np.column_stack([found.chord, found.sure]).astype(np.float32), duration, label)
+        return Series("chords", times, chord_values(chords(notes) if known else None, len(times)), duration, label)
     if key == "walk:songs":
         ids = np.stack([_lane(plan, part, emb, lambda p: np.full(len(emb.track_times(p.track_id)), p.track_id), missing=-1)
                         for part in PARTS], axis=1)

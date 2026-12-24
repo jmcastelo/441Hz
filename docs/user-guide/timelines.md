@@ -25,7 +25,7 @@ Tracks are stacked under each other:
 - for songs [separated into parts](parts.md): **who plays**, a row for the voice, the rest, the bass and the drums, brighter where each is louder, and
   each part's level as a curve, in dB beside the song's own loudness and all on one scale (under the dashed line, at −30 dB, it does not play). The *voice* may also be an
   instrument that leads like one, such as a trumpet;
-- for the same songs, the **chords** (below);
+- the **chords** (below), for songs whose chords have been heard, or that are separated;
 - the **sound states** strip, and the **form**: the song's parts that come back as lettered bands, as
   in the [Song panel](components-and-song.md#song) (hover names the part and which time it plays;
   **Shift+click** two parts to put them on the Audition decks).
@@ -38,13 +38,27 @@ Tracks are stacked under each other:
 
 [How it works](../how-it-works/parts.md#the-tune-and-the-bass-note) explains both.
 
-**Chords** (separated songs, per beat) are a band whose
+**Chords** (per beat) are read from what the program has of a song. *Music › Hear the chords…* lets one or two networks listen to it, separated or not, and gives the better reading. Without that, a [separated](parts.md) song has its chords read from
+the notes of its parts. The line under the tracks says which it was. They are drawn as a band whose
 
 - **colour** is the chord's place on the circle of fifths, as in the [portraits](portraits.md#portrait): chords that share notes have near colours. A minor chord has the colour of its relative major, darker: C major and A minor are both red;
 - **height** is how sure the program is. Above the dashed line, 50 %, a chord is more likely right than wrong;
 - **name** shows where there is room, so zoom in to read it: *F* is F major, *Am* is A minor. Hovering always tells the chord and how sure it is, also of the low, nameless ones.
 
-Only major and minor chords are told apart, and richer ones take the name of the nearest. Expect tall bands in pop and rock and low ones in jazz, funk and metal ([How it works](../how-it-works/parts.md#the-chords)). A gap is a passage without
+A song that has been listened to has four more names. Each is a major or a minor chord with something to it:
+
+| Name | What it is | How it often sounds |
+|---|---|---|
+| *C7* | C major with a minor seventh, the note two semitones under the C above | restless, about to move on; the chord of the blues |
+| *Cm7* | C minor with the same note | softer than C minor |
+| *Cmaj7* | C major with a major seventh, the note one semitone under that C | mellow, a little dreamy |
+| *Cdim* | C minor with its fifth lowered (a *diminished* chord) | tense |
+
+- They keep the colour of the plain chord. Where the whole name does not fit, a **thin line along the foot** of the band says that there is more to the chord than its colour, or than the short name over it.
+- One is named only when it is more likely than the plain chord alone. Even so, about half of these names are wrong, while the plain chord under them is right more often.
+- Hovering gives both: *C7: C major with a minor seventh, 62 % sure (C major, 90 %)*. The height of the band is the second number.
+
+Any other chord takes the name of the nearest. Expect tall bands and few sevenths in pop and rock, tall ones full of sevenths in bossa nova, and low ones in fast or free jazz and in solo piano ([How it works](../how-it-works/parts.md#the-chords)). A gap is a passage without
 a chord. If the track says that the notes of the parts have not been read yet, that is being done in the background; it fills in by itself.
 
 **Add track** adds one, from the groups *Sound*, *Pitch*, *Dynamics and texture*, *Percussion* (the

@@ -47,6 +47,7 @@ class AppState(QObject):
     newSelectionRequested = Signal()       # make a hand-made selection of the checked songs (asks for a name)
     partsChanged = Signal()                # songs were separated into parts, or their parts removed
     partNotesRead = Signal()               # the notes of separated parts have been read
+    chordsHeard = Signal()                 # networks have heard the chords of songs, or what they heard was removed
     libraryChanged = Signal()              # a job changed the library (songs, tags, analyses): reload
     mapAxesRequested = Signal(str, str)    # (x, y) Map axis keys ("songstat.bpm"): show them on its Axes layout
 
