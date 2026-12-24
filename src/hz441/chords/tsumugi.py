@@ -14,7 +14,8 @@ from . import CLASSES, KINDS, NO_CHORD
 from .weights import read_safetensors
 
 SAMPLE_RATE = 25600
-RATE = 25                       # answers a second; answer k is about the time from k / RATE to (k + 1) / RATE
+RATE = 25                       # answers a second
+FIRST = 0.0                     # s: where the first one starts
 WINDOW, CONTEXT = 30 * RATE, 5 * RATE           # answers
 EACH = SAMPLE_RATE // RATE      # samples of an answer
 LEAST = 1e-6                    # added to every chance, so that one moment cannot rule a chord out for a whole beat

@@ -555,6 +555,23 @@ and the path through the beats is found as before. Weights fitted to the songs, 
 
 **How sure.** Two networks that agree are too sure of themselves. If $`s_b`$ is multiplied by 0.35 before the certainties are worked out, what is said and what is so differ by 5 points in jazz and in pop alike, for the plain chord, and by 5 to 6 for the full name. The surest half of the beats is right 81 % of the time in jazz and 97 % in pop (full name: 63 % and 86 %).
 
+**When a seventh may be named.** Let $`q`$ be the chance of a seventh, or of a diminished chord, given the plain chord, over the beats the chord lasts. In jazz it is honest: where it says 75 %, the seventh is there 82 % of the time. In pop it is not: 41 %. Perhaps the networks hear sevenths that a voice or a guitar only passes through, which those who
+write pop chords down leave out. No single threshold serves both, but the song shows which music it is by the share $`m`$ of its time in which sevenths are heard: half of the time in the median jazz recording, a tenth in pop. So
+
+```math
+\mathrm{logit}\, q' = u_0 + u_1\, \mathrm{logit}\, q + u_2\, \mathrm{logit}\, m ,
+```
+
+fitted with jazz and pop counting alike, and the seventh is named when $`q' > \tfrac{1}{2}`$. On songs left out, with the pair, the names are right for this share of the time:
+
+| | Jazz | Pop |
+|---|---|---|
+| $`q > 0.5`$ | 49.4 % | 71.8 % |
+| $`q > 0.8`$ | 44.4 % | 73.7 % |
+| $`q' > 0.5`$ | 49.1 % | 74.6 % |
+
+A leaning of its own for each kind made pop worse (73.0 %).
+
 **What they need.**
 
 - *Neither the parts nor the beats.* They listen to the whole mix, so songs that are not separated can have chords as well. Tsumugi can be told the beats, the bars and the key, but beside BTC this brings less than a point, within chance.

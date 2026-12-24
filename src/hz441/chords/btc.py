@@ -36,7 +36,8 @@ from .weights import read_checkpoint
 
 SAMPLE_RATE = 22050
 HOP = 2048
-RATE = SAMPLE_RATE / HOP        # frames a second; frame k is centred on k / RATE
+RATE = SAMPLE_RATE / HOP        # frames a second
+FIRST = -0.5 / RATE             # s: where the first one starts, as frame k is centred on k / RATE
 BINS, BINS_PER_OCTAVE = 144, 24
 WINDOW = 108                    # frames the network reads at once: 10 s
 WIDTH, LAYERS, HEADS = 128, 8, 4

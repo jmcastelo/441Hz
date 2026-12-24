@@ -235,3 +235,94 @@ def test_tsumugi_song(monkeypatch):
     assert y.shape == (33 * tsumugi.RATE, CLASSES) and seen == [(0, 2), (1, 2), (2, 2)]
     assert np.allclose(np.exp(y).sum(1), 1, atol=1e-3)
     assert engine.chances(x[:, :5000]).shape == (4, CLASSES)
+
+
+# The reader of what they say
+
+C7, G7, AM7, F, D_DIM = 24, 24 + 7, 36 + 9, 5, 84 + 2       # classes: 12 * kind + root
+
+
+def said(classes, sure=0.9, beats=4):
+    """What a network says of a song whose chords last some beats each: `sure` of each, the rest among all the others (or,
+    given as (class, other class, chance of the first), shared by two)."""
+    out = []
+    for c in classes:
+        p = np.full(CLASSES, (1 - sure) / (CLASSES - 1))
+        if isinstance(c, tuple):
+            p[c[0]], p[c[1]] = sure * c[2], sure * (1 - c[2])
+        else:
+            p[c] = sure
+        out += [np.log(p / p.sum())] * beats
+    return np.array(out)
+
+
+def test_answers_over_beats():
+    from hz441.analysis.harmony import over_beats
+
+    x = np.zeros((10, CLASSES))
+    x[:, 0] = np.arange(10)
+    got = over_beats(x, 0.0, 10.0, [0.0, 0.25, 0.9, 1.5], [0.25, 0.5, 0.5, 0.5])[:, 0]
+    assert np.allclose(got, [(0 + 1 + 0.5 * 2) / 2.5, (0.5 * 2 + 3 + 4 + 5 + 6 + 0.5 * 7) / 5, 9, 9])
+    centred = over_beats(x, -0.05, 10.0, [0.15], [0.1])[0, 0]       # the frame centred on 0.2 s
+    assert centred == pytest.approx(2)
+
+
+def test_heard_chords():
+    from hz441.analysis.harmony import NONE, chord_name, heard
+
+    song = [C7, F, AM7, G7, D_DIM, NO_CHORD]
+    found = heard(said(song), said(song))
+    assert found.chord[::4].tolist() == [0, 5, 21, 7, 14, NONE]     # a diminished chord stands on a minor one
+    assert [chord_name(c, True, k) for c, k in zip(found.chord[::4], found.kind[::4])] == \
+        ["C7", "F", "Am7", "G7", "Ddim", "–"]
+    assert chord_name(0, kind=KINDS.index("7")) == "C dominant seventh"
+    assert np.allclose(found.chances.sum(1), 1) and np.allclose(found.sure, found.chances.max(1))
+    assert ((found.kind_sure > 0.5) == (found.kind >= 0)).all()
+    assert heard(np.zeros((0, CLASSES))).kind.shape == (0,)
+
+
+def test_kinds_count_for_their_triad():
+    """Three readings of one chord, none of them likely: the plain chord is, and it alone is named."""
+    from hz441.analysis.harmony import heard
+
+    p = np.full(CLASSES, 0.1 / (CLASSES - 4))
+    p[[0, 24, 48]], p[7] = 0.2, 0.3                                 # C, C7, Cmaj7; G alone is the likeliest
+    found = heard(np.log(np.tile(p, (8, 1))))
+    assert found.chances[:, 0].min() > found.chances[:, 7].max()
+
+
+def test_sevenths_are_named_where_they_are_common():
+    """The same doubtful seventh, among plain chords and among sevenths."""
+    from hz441.analysis.harmony import heard
+
+    doubtful = (C7, 0, 0.6)
+    plain, jazz = [F, 7, 9, F, 7, 2], [24 + 5, G7, AM7, 24 + 5, G7, AM7]
+    alone = heard(said([doubtful, *plain] * 3), said([doubtful, *plain] * 3))
+    among = heard(said([doubtful, *jazz] * 3), said([doubtful, *jazz] * 3))
+    assert alone.chord[0] == among.chord[0] == 0
+    assert alone.kind[0] == -1 and among.kind[0] == KINDS.index("7")
+    assert alone.kind_sure[0] < among.kind_sure[0]
+
+
+def test_one_name_for_as_long_as_a_chord_lasts():
+    from hz441.analysis.harmony import heard
+
+    x = np.concatenate([said([(C7, 0, share)], beats=1) for share in (0.9, 0.55, 0.9, 0.6, 0.9, 0.55)])
+    found = heard(x, x)
+    assert len(set(found.kind)) == 1 and len(set(found.kind_sure)) == 1
+
+
+def test_levels():
+    from hz441.analysis import harmony
+
+    assert harmony.level(False, True, True) is None
+    assert [harmony.level(True, t, n) for t in (True, False) for n in (True, False)] == \
+        ["tsumugi", "tsumugi", "btc+notes", "btc"]
+    # Today's reader tells major from minor, and leaves the kinds to BTC.
+    own = harmony.of_kinds(np.log(np.arange(1, 26))[None])[0]
+    assert own[C7] == own[0] and own[AM7] == own[21] and own[NO_CHORD] == np.log(25) and own.shape == (CLASSES,)
+    notes = {part: np.zeros((8, 84)) for part in harmony.VOICES}
+    notes["rest"][:, [36, 40, 43]] = 1.0                            # C E G
+    notes["bass"][:, 12] = 1.0
+    undecided = said([(C7, 84, 0.5)], beats=8)                      # C7 or C diminished
+    assert harmony.heard(undecided, notes=notes).chances[0, 0] > harmony.heard(undecided).chances[0, 0]
