@@ -46,12 +46,17 @@ def _files(plan: PartsPlan, sound: Sound, part: str, ids: Iterable[int] | None =
 
 
 def render_parts(plan: PartsPlan, sound: Sound, span: tuple[float, float] | None = None, parts: Iterable[str] = PARTS,
-                 workers: int = 4) -> np.ndarray:
-    """The walk, or its seconds `span`, stereo (n, 2) at SR; `parts`: only these lanes."""
+                 workers: int = 4, fade: float = 0.0) -> np.ndarray:
+    """The walk, or its seconds `span`, stereo (n, 2) at SR; `parts`: only these lanes; `fade`: a walk that does not end by
+    itself fades out over its last so many seconds."""
     span = (0.0, plan.length) if span is None else span
     lanes = [render_shadow(plan.lanes[part], _files(plan, sound, part), span, workers=workers, decode=part_audio)
              for part in parts]
-    return soft_clip(np.sum(lanes, axis=0) * np.float32(HEADROOM))
+    out = np.sum(lanes, axis=0) * np.float32(HEADROOM)
+    n = min(int(fade * SR), len(out))
+    if n and not any(p.fade != (0.0, 0.0) for lane in plan.lanes.values() for p in lane.pieces[-1:]):
+        out[len(out) - n:] *= (np.linspace(1, 0, n, dtype=np.float32) ** 2)[:, None]
+    return soft_clip(out)
 
 
 class PartsStream:

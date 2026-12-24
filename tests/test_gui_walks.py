@@ -489,3 +489,218 @@ def test_walk_stop(project, monkeypatch):
     assert not errors, "".join(traceback.format_exception(*errors[0]))
     w.close()
     QSettings().clear()
+
+
+@pytest.fixture
+def in_parts(project, tmp_path, monkeypatch):
+    """The test songs separated by a made-up engine (`test_parts.Shares`), with chords and bars made up too."""
+    from test_parts import Shares
+
+    from hz441.audio import load_audio
+    from hz441.parts import SAMPLE_RATE
+    from hz441.parts.scnet import separate_blocks
+    from hz441.parts_walk import Material
+
+    store = type(project.parts)(tmp_path)
+    monkeypatch.setattr(project, "parts", store)
+    for tid, track in project.tracks().items():
+        x = load_audio(track.path, SAMPLE_RATE, stereo=True)
+        store.save(tid, separate_blocks(Shares(), x), x, {})
+
+    def material(emb, tracks, sel=0):
+        n, songs, rng = emb.n_segments, len(emb.track_ids), np.random.default_rng(0)
+        at = np.concatenate([np.arange(k) for k in np.diff(emb.offsets)])
+        chances = np.full((n, 25), 0.01, np.float32)
+        chances[np.arange(n), at // 4 % 4] = 0.76
+        return Material(np.asarray(emb.offsets), np.asarray(emb.track_ids), np.asarray(emb.times, float),
+                        np.asarray(emb.durations, float), ~np.asarray(emb.silent), chances, at % 4, np.full(n, 4), np.ones(n),
+                        np.full((n, 4), -10.0, np.float32), np.full(n, -60.0, np.float32), rng.normal(size=(n, 2)),
+                        np.full(songs, -20.0), np.zeros(songs), np.ones(songs, bool))
+    monkeypatch.setattr(project, "parts_material", material)
+    return project
+
+
+def test_walk_mixing_parts(in_parts, monkeypatch, tmp_path):
+    """Mix parts: planned, shown as lanes, played by a stream of its own, followed by the views, exported, saved and loaded;
+    what it does not use greyed; its pieces' length kept apart."""
+    import soundfile as sf
+    from PySide6.QtCore import QPointF, QSettings, Qt
+    from PySide6.QtGui import QWheelEvent
+    from PySide6.QtTest import QTest
+    from PySide6.QtWidgets import QApplication
+
+    from hz441.audition import SR
+    from hz441.gui.walks_panel import MIX_PIECE
+    from hz441.parts import PARTS
+
+    project = in_parts
+    app, w, walks, errors = _window(project, monkeypatch)
+    ids = ids_by_label(project, project.load_embedding("all"))
+
+    # The option: greyed what does not apply, a length of pieces of its own, both kept.
+    walks.piece.setValue(3.0)
+    assert not walks.mix_rows[0].isVisibleTo(walks) and walks.groups["Form"].isEnabled()
+    walks.mix.setCurrentIndex(walks.mix.findData("patchwork"))
+    assert walks.piece.value() == MIX_PIECE and walks.mix_rows[0].isVisibleTo(walks)
+    off = [walks.groups[k] for k in ("Form", "Judge jumps by", "Steering")] + [walks.journey, walks.end, walks.look_back,
+                                                                              walks.preset, walks.tempo, walks.crossfade]
+    assert not any(x.isEnabled() for x in off) and walks.piece.isEnabled() and walks.seed.isEnabled() and walks.length.isEnabled()
+    walks.piece.setValue(2.0)
+    walks.mix.setCurrentIndex(walks.mix.findData("off"))
+    assert walks.piece.value() == 3.0 and all(x.isEnabled() for x in off)
+    walks.mix.setCurrentIndex(walks.mix.findData("patchwork"))
+    walks.mix_keys.setValue(1)
+    assert walks.piece.value() == 2.0 and walks.options().mix == "patchwork" and walks.options().mix_keys == 1
+    assert QSettings().value("walks/mix") == "patchwork" and float(QSettings().value("walks/other_piece")) == 3.0
+
+    # A walk of a minute.
+    walks.length.setCurrentIndex(walks.length.findData(60))
+    walks.no_repeat.setValue(1)
+    walks.new_walk(start=(ids["low"], 1.0))
+    _wait_planned(app, walks)
+    assert not errors and walks._mixed(), walks.status.text()
+    assert walks.strips.currentWidget() is walks.lanes and walks.stream is walks.parts_stream
+    assert "Patchwork of parts in all, of 1:00" in walks.status.text() and "can be mixed" in walks.status.text()
+    plan = walks.walk.plan
+    assert set(plan.lanes) == set(PARTS) and plan.track_id == ids["low"]
+    lead = plan.lanes["rest"]
+    assert w.state.walk_pieces == lead.pieces
+    # Playing on, it is planned to its end, and the views follow the rest.
+    for t in np.arange(0, 70, 5.0):
+        walks.seek(t)
+        walks._tick()
+        _wait_planned(app, walks)
+    assert walks.walk.ended and abs(plan.length - 60) < 2
+    walks.seek(20.0)
+    piece = lead.piece_at(20.0)
+    assert w.state.current_track == piece.track_id and w.state.walk_index == lead.pieces.index(piece)
+    assert len(w.state.walk) == len(lead.pieces)
+    assert w.state.position == pytest.approx(piece.start + (20 - piece.at) * piece.source_length / piece.length, abs=1e-3)
+    for part, p in plan.sounding(20.0).items():
+        assert project.label(p.track_id) in walks.lanes.words.text(), part
+    walks.stream.prefetch(wait=True)
+    block = walks.stream.render(SR // 2)
+    assert block.dtype == np.float32 and np.abs(block).max() > 0.01
+
+    # The lanes: a click plays from there; the wheel moves and zooms; a piece's description.
+    view = walks.lanes.view
+    walks.lanes.resize(420, 300)
+    app.processEvents()
+    view.horizontalScrollBar().setValue(0)
+    y = int(view.lane_rect("voice").center().y())
+    x = int(view.x_of(10.0))
+    QTest.mouseClick(view.viewport(), Qt.MouseButton.LeftButton, pos=QPointF(x, y).toPoint())
+    assert walks.playing and view.time == pytest.approx(10.0, abs=0.3)
+    walks.pause()
+    p = view.piece_at(QPointF(x, y).toPoint())
+    assert p is plan.lanes["voice"].piece_at(view.time_at(x)) and project.label(p.track_id) in view.describe(p)
+    assert view.piece_at(QPointF(2, y).toPoint()) is None
+
+    def wheel(steps, mods=Qt.KeyboardModifier.NoModifier):
+        QApplication.sendEvent(view.viewport(), QWheelEvent(
+            QPointF(200, y), QPointF(view.viewport().mapToGlobal(QPointF(200, y).toPoint())), QPointF(0, 0).toPoint(),
+            QPointF(0, 120 * steps).toPoint(), Qt.MouseButton.NoButton, mods, Qt.ScrollPhase.NoScrollPhase, False))
+    before = view.scale, view.time_at(200)
+    wheel(-3)
+    assert view.time_at(200) > before[1]
+    under = view.time_at(200)
+    wheel(2, Qt.KeyboardModifier.ControlModifier)
+    assert view.scale > before[0] and view.time_at(200) == pytest.approx(under, abs=0.2)
+    # It keeps up with the playhead, unless moved away from it.
+    walks.seek(0.0)
+    view.horizontalScrollBar().setValue(0)
+    for t in np.arange(0, 50, 0.5):
+        view.set_time(t)
+        assert view.gutter - 1 <= view.x_of(t) <= view.viewport().width()
+    view.horizontalScrollBar().setValue(0)
+    view.set_time(50.5)
+    assert view.horizontalScrollBar().value() == 0
+    assert not view.grab().isNull()
+
+    # Kept: a file, a recipe, played again as it was.
+    out = tmp_path / "walk.wav"
+    walks.export_to(str(out))
+    walks._export_pool.submit(lambda: None).result(60)
+    app.processEvents()
+    assert sf.info(out).duration == pytest.approx(plan.length, abs=0.01) and "Saved" in walks.status.text()
+    recipe = tmp_path / "walk.walk.json"
+    walks.save_recipe(str(recipe))
+    rows = [(p.lane, p.row, p.at) for p in plan.pieces]
+    walks.mix.setCurrentIndex(walks.mix.findData("off"))
+    walks.load_recipe(str(recipe))
+    app.processEvents()
+    walks.pause()
+    assert walks.mix.currentData() == "patchwork" and [(p.lane, p.row, p.at) for p in walks.walk.plan.pieces] == rows
+    assert "from a recipe" in walks.status.text() and walks.walk.ended
+
+    # Back to a walk of whole songs; then nothing separated.
+    walks.mix.setCurrentIndex(walks.mix.findData("off"))
+    walks.new_walk(start=(ids["low"], 1.0))
+    _wait_planned(app, walks)
+    assert walks.stream is walks.whole_stream and walks.strips.currentWidget() is walks.strip and walks.strip.rowCount()
+    walks.mix.setCurrentIndex(walks.mix.findData("handover"))
+    walks.new_walk(start=(ids["low"], 1.0))
+    _wait_planned(app, walks)
+    assert "Handover" in walks.status.text(), walks.status.text()
+    project.parts.remove_all()
+    w.state.partsChanged.emit()
+    walks.new_walk(start=(ids["low"], 1.0))
+    assert "No song is separated" in walks.status.text()
+    assert not errors, errors
+    w.close()
+
+
+def test_walk_mixing_parts_endless(in_parts, monkeypatch):
+    """Without a length it grows as it plays; a new option waits for the next walk; Stop clears the lanes; a start that
+    cannot be mixed says why."""
+    import dataclasses
+
+    project = in_parts
+    app, w, walks, errors = _window(project, monkeypatch)
+    ids = ids_by_label(project, project.load_embedding("all"))
+    walks.mix.setCurrentIndex(walks.mix.findData("patchwork"))
+    walks.piece.setValue(2.0)
+    walks.no_repeat.setValue(1)
+    walks.length.setCurrentIndex(walks.length.findData(0))
+    walks.new_walk(start=(ids["low"], 1.0))
+    _wait_planned(app, walks)
+    first, wide = walks._planned(), walks.lanes.view.horizontalScrollBar().maximum()
+    assert not walks.walk.ended and "endless" in walks.status.text(), walks.status.text()
+    for _ in range(3):
+        walks.seek(walks._planned() - 1.0)
+        walks._tick()
+        _wait_planned(app, walks)
+    assert walks._planned() > first + 30 and walks.lanes.view.horizontalScrollBar().maximum() > wide
+    assert w.state.walk_pieces == walks._lead().pieces                 # (the rest's, for Timelines)
+
+    # Off, with the walk still there: it stays a walk that mixes parts until the next one.
+    walks.mix.setCurrentIndex(walks.mix.findData("off"))
+    walks.seek(3.0)
+    walks._tick()
+    assert walks._mixed() and walks.strips.currentWidget() is walks.lanes and walks.stream is walks.parts_stream
+    walks.mix.setCurrentIndex(walks.mix.findData("patchwork"))
+    # The tempo and the waypoints of ordinary walks do not come in.
+    assert walks.walk.options.mix == "patchwork" and not walks.tempo.isEnabled()
+
+    walks.stop()
+    assert walks.walk is None and w.state.walk_pieces == [] and walks.lanes.view.plan is None and not walks.lanes.words.text()
+    assert not walks.save_action.isEnabled() and w.state.current_track == -1
+
+    # One of the songs cannot be mixed: as a start it says why, and the walk goes round it.
+    whole = project.parts_material
+    emb = project.load_embedding("all")
+
+    def lacking(emb, tracks, sel=0):
+        m = whole(emb, tracks, sel)
+        return dataclasses.replace(m, ready=np.asarray(emb.track_ids) != ids["high"])
+    monkeypatch.setattr(project, "parts_material", lacking)
+    walks.planner._forget_material()
+    walks.new_walk(start=(ids["high"], 1.0))
+    _wait_planned(app, walks)
+    assert walks.walk is None and "not separated into parts" in walks.status.text(), walks.status.text()
+    assert "Unfit" not in walks.status.text() and ids["high"] in emb
+    walks.new_walk(start=(ids["low"], 1.0))
+    _wait_planned(app, walks)
+    assert ids["high"] not in walks.walk.plan.songs() and "1 are not separated" in walks.status.text(), walks.status.text()
+    assert not errors, errors
+    w.close()

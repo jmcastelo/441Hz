@@ -31,6 +31,7 @@ How it was tried: New ideas §13.10. No Qt.
 
 from __future__ import annotations
 
+import dataclasses
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 
@@ -298,11 +299,11 @@ class PartsWalk:
         m = self.material
         i = m.song[row]
         if not m.ready[i]:
-            raise Unfit("it is not separated into parts, or their notes have not been read")
+            raise Unfit("the song it starts from is not separated into parts, or their notes are still to be read")
         s, _ = m.windows(BAR)
         s = s[m.song[s] == i]
         if not len(s):
-            raise Unfit("where its bars of four beats begin is not known")
+            raise Unfit("the song it starts from has no clear bars of four beats")
         if self.options.mix == "handover":
             room = s[s + self._stays(True)[0] + self.change + BAR <= m.offsets[i + 1]]
             s = room if len(room) else s
@@ -325,6 +326,8 @@ class PartsWalk:
             if cancelled is not None and cancelled():
                 break
             new += step()
+        if self.limit is not None and min(self.ends.values()) >= self.limit:
+            self.ended = True
         if extend:
             self.plan.extend(new)
         return new
@@ -574,6 +577,27 @@ class PartsWalk:
         # The drums' entry is where the song starts to play.
         self._at = at
         return new
+
+
+@dataclass
+class Recorded:
+    """A walk as it was saved: its plan, which does not grow."""
+    plan: PartsPlan
+    options: WalkOptions
+    ended: bool = True
+
+
+def copied(plan: PartsPlan) -> PartsPlan:
+    """The plan as it is now, for whoever works on it while the walk grows."""
+    return PartsPlan({part: dataclasses.replace(lane, pieces=list(lane.pieces)) for part, lane in plan.lanes.items()}, plan.beat)
+
+
+def songs_lacking(m: Material, pool: Iterable[int] | None = None) -> str:
+    """Why the other songs (of the pool) cannot be mixed, in words."""
+    among = np.ones(len(m.track_ids), bool) if pool is None else np.isin(m.track_ids, [int(t) for t in pool])
+    apart, bars = int((among & ~m.ready).sum()), int((among & m.ready & ~m.songs()).sum())
+    return " and ".join(t for t in (f"{apart} are not separated into parts" if apart else "",
+                                    f"{bars} have no clear bars of four beats" if bars else "") if t) or "all there are"
 
 
 def describe(plan: PartsPlan, label: Callable[[int], str]) -> str:

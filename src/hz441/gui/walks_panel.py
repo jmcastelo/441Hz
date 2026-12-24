@@ -27,6 +27,10 @@ A **song walk** has a form (the Form group: named forms, the start's song's own 
 parts that come back, planned whole on the planner thread (`song.py`); the strip shows each piece's
 part, and a part can be re-rolled (walked anew wherever it comes back).
 
+A walk may **mix parts** (`parts_walk.py`, `parts_sound.py`): the drums, bass, rest and voice of different songs together.
+It is planned on the same thread and played by a stream of its own (`self.stream` is whichever plays); the strip becomes four
+lanes (`part_lanes.py`), and what follows the walk follows the song whose rest sounds. The options it does not use are greyed.
+
 Keeping a walk: the strip's pieces can be re-rolled from one on (another jump into it, planned on
 from there) or removed, and sent to the decks; the walk is exported to WAV, saved as a recipe (JSON,
 loaded back as it was: a loaded walk is not planned on, unless re-rolled) or as a playlist of its songs.
@@ -41,18 +45,23 @@ import json
 import math
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 from PySide6.QtCore import QEvent, QObject, QSettings, Qt, QTimer, Signal
 from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDoubleSpinBox, QFileDialog, QFormLayout, QFrame,
                                QGroupBox, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMenu, QPushButton, QScrollArea,
-                               QSpinBox, QSplitter, QStyle, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
+                               QSpinBox, QSplitter, QStackedWidget, QStyle, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
 from ..analysis.bars import broken
 from ..analysis.keys import CLEAR, place_name
 from ..analysis.recurrence import rows_rqa
 from ..analysis.song_stats import song_likeness
 from ..audition import MAX_DECKS, SR, DeckSpec, typical_moment
+from ..parts_sound import PartsStream, render_parts
+from ..parts_walk import Material, PartsPlan, PartsWalk, Recorded, Unfit, copied, songs_lacking
+from ..parts_walk import from_recipe as parts_from_recipe
+from ..parts_walk import to_recipe as parts_to_recipe
 from ..shadow import ShadowStream, render_alone, write_wav
 from ..song import (INTRO, NAMED_FORMS, OUTRO, SongWalk, form_from_structure, parse_form, part_label, reroll,
                     rows_of, song_from_recipe, song_walk, to_song_recipe)
@@ -62,6 +71,7 @@ from ..walk import (ENDING_LEAD, PRESETS, Ending, Walker, WalkOptions, from_reci
                     song_end_rows, song_rows, song_states, to_recipe)
 from .across_panel import _save_playlist
 from .audition_panel import BUFFER_FRAMES, AudioEngine
+from .part_lanes import PartLanes
 from .picker import PickerCombo
 from .space_pool import SpacePool
 from .state import AppState
@@ -85,6 +95,7 @@ BAR_TIP = ("Keep the bar: a jump lands on the beat that was due (after beat 2, b
 GROUP_TIPS = {                       # the option groups beside the strip
     "Songs": "Where the walk goes: the space it is judged in and the songs it may use",
     "Walk": "Where it starts, how long it lasts, the waypoints it passes and how it ends",
+    "Parts": "The drums, bass, voice and rest of different songs together, for songs separated into parts",
     "Form": "A song walk: parts that come back, as songs have (or a free walk)",
     "Pieces": "How the walk is cut and joined (what presets set)",
     "Judge jumps by": "What a jump must keep: the blocks of measures it is judged on, and how much each "
@@ -101,6 +112,20 @@ ANCHORS = {"start": "the starting song", "focus": "the focused song", "state": "
 JOURNEYS = {"off": "None", "waypoints": "Through the waypoints"}
 FORMS = {"free": "Free walk", **{name: name for name in NAMED_FORMS}, "structure": "From the start's song",
          "custom": "Custom…"}
+MIXES = {"off": "Off", "patchwork": "Patchwork of parts", "handover": "Handover"}
+MIX_TIPS = {"off": "One song at a time, whole",
+            "patchwork": "The drums, bass, rest and voice each go from song to song by themselves, on one beat; the bass and "
+                         "the voice agree with the chords of the rest",
+            "handover": "One song at a time; the next one comes in part by part: drums, bass, rest and voice"}
+PIECE_TIP = ("How long pieces last: each ends between half and twice this (about 15 % above it, typically), at the beat where "
+             "its jump joins best (sooner at a song's end, before silence or before its key changes)")
+MIX_PIECE_TIP = ("How long a part stays with a song, in whole bars. Patchwork of parts: the bass and the voice this long, the "
+                 "drums and the rest twice as long. Handover: how long a song stays, or up to twice that. The shorter, the "
+                 "better the chords agree")
+NOT_SEPARATED = "No song is separated into parts yet: Music → Separate into parts…"
+MIX_PIECE = 8.0           # s: the pieces' length while parts are mixed, at first (kept apart from the other walks')
+FEW_SONGS = 30            # with fewer songs to mix than this, it is said why
+EXPORT_FADE = 3.0         # s: a walk that mixes parts and has no end of its own fades out over this in a file
 DEFAULT_CUSTOM = "A32 B32 x x C24 x x x"
 BAR_SURE = 0.6            # a piece's beat of the bar is named from this sure on
 COLUMNS = ["At", "Part", "Song", "From", "Beats", "Junction", "Seam"]
@@ -206,7 +231,8 @@ def _preset_of(o: WalkOptions) -> str:
     """The preset these options are (the options presets leave alone aside), or Custom."""
     d = WalkOptions()
     o = dataclasses.replace(o, seed=0, other_songs=False, tempo="free", beat=0.0, momentum=0.0, anchor=0.0,
-                            palette=0.0, palette_size=0, bar=d.bar, quiet=d.quiet, plan_ahead=d.plan_ahead, weights=d.weights)
+                            palette=0.0, palette_size=0, bar=d.bar, quiet=d.quiet, plan_ahead=d.plan_ahead, weights=d.weights,
+                            mix=d.mix, mix_keys=d.mix_keys, mix_stretch=d.mix_stretch)
     return next((n for n, p in PRESETS.items() if p == o), CUSTOM)
 
 
@@ -225,9 +251,11 @@ class _Planner(QObject):
     planned = Signal(int, object, object, str)   # generation, walk, new pieces, error
     preparing = Signal(int)                      # generation: the map of joins is being built (journeys, anchor)
 
-    def __init__(self, blocks, parent=None):
+    def __init__(self, blocks, material, parent=None):
         super().__init__(parent)
         self._blocks = blocks                    # emb -> the blocks its walks judge jumps on (`Project.walk_blocks`)
+        self._read_material = material           # emb, tracks -> what walks that mix parts choose from (`Project.parts_material`)
+        self._material: tuple[object, Material] | None = None       # the space's, and the space it is of
         self._pool = ThreadPoolExecutor(1, thread_name_prefix="walk-plan")
         self._walker: Walker | None = None
         self._key = None
@@ -296,6 +324,21 @@ class _Planner(QObject):
         self._pool.submit(self._run, gen, job)
         return gen
 
+    def mix(self, emb, tracks, pool, row: int, options: WalkOptions, seconds: float, length: float | None) -> int:
+        """A walk that mixes parts from the beat at `row`, `length` s long (None: endless), its first `seconds` planned."""
+        self.gen += 1
+        gen = self.gen
+
+        def job():
+            if self._material is None or self._material[0] is not emb:
+                self._material = None
+                self._material = emb, self._read_material(emb, tracks)
+            walk = PartsWalk(self._material[1], row, options, pool, length)
+            return walk, walk.more(seconds, cancelled=lambda: gen != self.gen, extend=False)
+
+        self._pool.submit(self._run, gen, job)
+        return gen
+
     def reroll_part(self, emb, tracks, pool, song: SongWalk, label: str) -> int:
         """The song walk with a part walked anew (`song.reroll`)."""
         self.gen += 1
@@ -318,6 +361,9 @@ class _Planner(QObject):
             return
         try:
             walk, pieces = job()
+        except Unfit as exc:
+            self.planned.emit(gen, None, None, str(exc))
+            return
         except Exception as exc:  # noqa: BLE001 - shown in the panel
             self.planned.emit(gen, None, None, f"{type(exc).__name__}: {exc}")
             return
@@ -330,6 +376,10 @@ class _Planner(QObject):
     def forget(self) -> None:
         """The next walk builds its walker anew (the songs' chords have changed)."""
         self._key = None
+        self._pool.submit(self._forget_material)         # (in its thread: it may be reading it)
+
+    def _forget_material(self) -> None:
+        self._material = None
 
     def shutdown(self) -> None:
         self.gen += 1
@@ -372,10 +422,12 @@ class WalksPanel(QWidget):
     def __init__(self, state: AppState, player, parent=None):
         super().__init__(parent)
         self.state, self.player = state, player
-        self.stream = ShadowStream()
-        self.stream.pan = 0.0         # (the shadow's default is to the right)
-        self.engine = AudioEngine(self.stream, self, name="walk-audio")
-        self.planner = _Planner(lambda emb: state.project.walk_blocks(emb, state.sel), self)
+        self.whole_stream, self.parts_stream = ShadowStream(), PartsStream()    # walks of whole songs, and of parts
+        self.whole_stream.pan = 0.0   # (the shadow's default is to the right)
+        self.stream = self.whole_stream                     # the one of the walk there is
+        self.engine = AudioEngine(SimpleNamespace(render=lambda n: self.stream.render(n)), self, name="walk-audio")
+        self.planner = _Planner(lambda emb: state.project.walk_blocks(emb, state.sel),
+                                lambda emb, tracks: state.project.parts_material(emb, tracks, state.sel), self)
         self.planner.planned.connect(self._on_planned)
         for changed in (state.partsChanged, state.partNotesRead):
             changed.connect(self._on_chords_changed)
@@ -479,6 +531,22 @@ class WalksPanel(QWidget):
         self.end_song = PickerCombo()
         self.end_song.setToolTip("The song whose end the walk ends with (type to search)")
 
+        self.mix = QComboBox()
+        for key, label in MIXES.items():
+            self.mix.addItem(label, key)
+            self.mix.setItemData(self.mix.count() - 1, MIX_TIPS[key], Qt.ItemDataRole.ToolTipRole)
+        self.mix.setToolTip("Mix the parts of different songs: " + "; ".join(
+            f"{MIXES[k]}: {MIX_TIPS[k][0].lower() + MIX_TIPS[k][1:]}" for k in ("patchwork", "handover"))
+            + ". For songs separated into parts whose bars have four beats. What jumps are judged on, the form, the journey, "
+            "the end and the steering do not apply")
+        self.mix_keys = QSpinBox(minimum=0, maximum=3, suffix=" semitones", specialValueText="not at all")
+        self.mix_keys.setToolTip("How far a piece may be moved up or down so that its chords agree with what sounds. More finds "
+                                 "better matches, but changes the colour of a voice. The drums are never moved")
+        self.mix_stretch = QSpinBox(minimum=1, maximum=50, suffix=" %")
+        self.mix_stretch.setToolTip("How much faster or slower than in its song a piece may be played, to follow the walk's beat")
+        self._other_piece = MIX_PIECE       # the pieces' length of the walks not chosen now: those that mix parts, or the others
+        self._mixing = False
+
         self.form = QComboBox()
         for key, label in FORMS.items():
             self.form.addItem(label, key)
@@ -496,9 +564,6 @@ class WalksPanel(QWidget):
                                   "change over the part). Example: A32 B24 x x C16@>90 x")
 
         self.piece = QDoubleSpinBox(minimum=0.25, maximum=60.0, singleStep=0.25, decimals=2, suffix=" s")
-        self.piece.setToolTip("How long pieces last: each ends between half and twice this (about 15 % above it, typically), "
-                              "at the beat where its jump joins best (sooner at a song's end, before silence "
-                              "or before its key changes)")
         self.regularity = QSpinBox(minimum=0, maximum=100, singleStep=10, suffix=" %", specialValueText="off")
         self.regularity.setToolTip("How much pieces keep to the length: lengths away from it cost (at 100 %, "
                                    "half or twice the length costs as much as a typical jump)")
@@ -615,6 +680,12 @@ class WalksPanel(QWidget):
                               "piece to hear the original song from there; right-click to re-roll the walk "
                               "from it (a song walk: its part), remove it or send it to the decks")
         self.strip.cellDoubleClicked.connect(self._play_original)
+        self.lanes = PartLanes(state.label, state.color)            # a walk that mixes parts
+        self.lanes.clicked.connect(self._play_from)
+        self.lanes.menuRequested.connect(self._lanes_menu)
+        self.strips = QStackedWidget()
+        self.strips.addWidget(self.strip)
+        self.strips.addWidget(self.lanes)
         self.status = QLabel()
         self.status.setStyleSheet("color: gray;")
         self.status.setWordWrap(True)
@@ -640,6 +711,8 @@ class WalksPanel(QWidget):
             "Walk": _group("Walk", [("Start:", self.start_from), ("State:", self.state_box),
                                     ("Length:", self.length), ("Journey:", self.journey), ("Waypoints:", waypoints),
                                     ("End:", self.end), ("Song:", self.end_song)], rows),
+            "Parts": _group("Parts", [("Mix parts:", self.mix), ("Change key by:", self.mix_keys),
+                                      ("Stretch by:", self.mix_stretch)], rows),
             "Form": _group("Form", [("Form:", self.form), ("Parts:", self.form_text)], rows),
             "Pieces": _group("Pieces", [("Preset:", self.preset)], rows, nested=[cuts, jumps]),
             "Judge jumps by": _group("Judge jumps by", [("Score:", self.judge)] + [
@@ -655,6 +728,8 @@ class WalksPanel(QWidget):
         self.state_pair, self.end_song_pair = rows["Walk/State:"], rows["Song:"]
         self.anchor_state_row = rows["Anchor/State:"]
         self.form_text_row = rows["Parts:"]
+        self.mix_rows = [rows["Change key by:"], rows["Stretch by:"]]
+        self.crossfade_row = crossfade
         actions = QHBoxLayout()
         for w in (self.play_button, self.stop_button, self.new_button, self.keep_button):
             actions.addWidget(w)
@@ -680,7 +755,7 @@ class WalksPanel(QWidget):
         ll.setContentsMargins(0, 0, 0, 0)
         ll.addWidget(self.now)
         self.now.setVisible(False)
-        ll.addWidget(self.strip, 1)
+        ll.addWidget(self.strips, 1)
         self.splitter = QSplitter(Qt.Orientation.Horizontal)
         self.splitter.addWidget(left)
         self.splitter.addWidget(controls)
@@ -695,7 +770,7 @@ class WalksPanel(QWidget):
         self.timer = QTimer(self, interval=33)
         self.timer.timeout.connect(self._tick)
         self.prefetch_timer = QTimer(self, interval=PREFETCH_MS)
-        self.prefetch_timer.timeout.connect(self.stream.prefetch)
+        self.prefetch_timer.timeout.connect(lambda: self.stream.prefetch())
         self._restore()
 
         self.preset.currentIndexChanged.connect(self._on_preset)
@@ -716,6 +791,9 @@ class WalksPanel(QWidget):
                   self.end, self.end_song):
             w.currentIndexChanged.connect(self._on_option)
         self.chooser.changed.connect(self._on_space)
+        self.mix.currentIndexChanged.connect(self._on_mix)
+        for w in (self.mix_keys, self.mix_stretch):
+            w.valueChanged.connect(self._on_option)
         self.form.currentIndexChanged.connect(self._on_form)
         self.form_text.textEdited.connect(self._on_form_text)
 
@@ -746,7 +824,8 @@ class WalksPanel(QWidget):
             tempo=self.tempo.currentData(), beat=60.0 / self.bpm.value() if self.bpm.value() else 0.0,
             momentum=self.momentum.value() / 100.0, anchor=self.anchor.value() / 100.0, key=self.key.value() / 100.0,
             palette=self.palette_box.value() / 100.0, palette_size=self.palette_size.value(),
-            bar=self.bar.value() / 100.0, quiet=self.quiet.value() / 100.0, plan_ahead=self.plan_ahead.currentData(), weights=self._weights())
+            bar=self.bar.value() / 100.0, quiet=self.quiet.value() / 100.0, plan_ahead=self.plan_ahead.currentData(), weights=self._weights(),
+            mix=self.mix.currentData(), mix_keys=self.mix_keys.value(), mix_stretch=self.mix_stretch.value() / 100.0)
 
     def _weights(self):
         """The weights as chosen: none for Present (it follows the walk's space), else the boxes'."""
@@ -805,6 +884,11 @@ class WalksPanel(QWidget):
     def set_options(self, o: WalkOptions) -> None:
         self._loading = True
         try:
+            if (o.mix != "off") != self._mixing:
+                self._other_piece, self._mixing = self.piece.value(), not self._mixing
+            self.mix.setCurrentIndex(max(0, self.mix.findData(o.mix)))
+            self.mix_keys.setValue(o.mix_keys)
+            self.mix_stretch.setValue(int(round(o.mix_stretch * 100)))
             self.piece.setValue(o.piece)
             self.regularity.setValue(int(round(o.regularity * 100)))
             self.look_back.setValue(o.look_back)
@@ -861,7 +945,8 @@ class WalksPanel(QWidget):
                                              tempo=keep.tempo, beat=keep.beat, momentum=keep.momentum,
                                              anchor=keep.anchor, palette=keep.palette,
                                              palette_size=keep.palette_size, bar=keep.bar, quiet=keep.quiet,
-                                             plan_ahead=keep.plan_ahead, weights=keep.weights))
+                                             plan_ahead=keep.plan_ahead, weights=keep.weights, mix=keep.mix,
+                                             mix_keys=keep.mix_keys, mix_stretch=keep.mix_stretch))
         self._on_option()
 
     def _matching_preset(self) -> str:
@@ -878,8 +963,31 @@ class WalksPanel(QWidget):
         if self.walk is not None:
             self._show_status("Options changed: New walk starts one with them.")
 
+    def _on_mix(self) -> None:
+        """Mixing parts or not: each has a length of pieces of its own."""
+        if self._loading:
+            return
+        mixing = self.mix.currentData() != "off"
+        if mixing != self._mixing:
+            self._loading = True
+            piece, self._other_piece, self._mixing = self._other_piece, self.piece.value(), mixing
+            self.piece.setValue(piece)
+            self._loading = False
+        self._on_option()
+        if mixing:
+            songs = self.state.project.parts.ids()
+            self._show_status(f"{self.mix.currentText()}: New walk starts one." if songs else NOT_SEPARATED)
+
     def _update_enabled(self) -> None:
-        self.bpm_pair.setVisible(self.tempo.currentData() == "stretch")
+        mixing = self.mix.currentData() != "off"
+        for row in self.mix_rows:
+            row.setVisible(mixing)
+        for w in (self.groups["Form"], self.groups["Judge jumps by"], self.groups["Steering"], self.preset, self.regularity,
+                  self.look_back, self.look_ahead, self.plan_ahead, self.other_songs, self.tempo, self.crossfade_row, self.end,
+                  self.end_song):                       # what mixing parts does not use
+            w.setEnabled(not mixing)
+        self.piece.setToolTip(MIX_PIECE_TIP if mixing else PIECE_TIP)
+        self.bpm_pair.setVisible(mixing or self.tempo.currentData() == "stretch")
         self.state_pair.setVisible(self.start_from.currentData() == "state")
         self.end_song_pair.setVisible(self.end.currentData() == "song_end")
         self.anchor_to.setEnabled(self.anchor.value() > 0)
@@ -890,9 +998,10 @@ class WalksPanel(QWidget):
         free = form == "free"
         self.form_text_row.setVisible(form not in ("free", "structure"))
         self.form_text.setReadOnly(form != "custom")
-        for w in (self.length, self.journey, self.waypoints_label, self.clear_waypoints):
-            w.setEnabled(free)
-        self.clear_waypoints.setEnabled(free and bool(self.state.waypoints))
+        self.length.setEnabled(free or mixing)
+        for w in (self.journey, self.waypoints_label):
+            w.setEnabled(free and not mixing)
+        self.clear_waypoints.setEnabled(free and not mixing and bool(self.state.waypoints))
 
     def _on_form(self) -> None:
         """Another form: its text shown (typed for Custom); a song walk turns the palette on."""
@@ -1052,6 +1161,9 @@ class WalksPanel(QWidget):
             self._show_status(begin)
             return
         row, name = begin
+        if self.mix.currentData() != "off":
+            self._new_mixed_walk(emb, row, name)
+            return
         lead_in = start is None and self.start_from.currentData() == "beginning"
         form = self._form_choice()
         if form is not None:
@@ -1073,6 +1185,20 @@ class WalksPanel(QWidget):
         self.planner.start(emb, tracks, self._made.pool, row, self._made.options, self._chunk(), goals, anchor,
                            ending, lead_in)
         self._show_status(f"Planning a {'journey' if goals else 'walk'} from {name}{where} in {emb.name}…")
+        self._update_play()
+
+    def _new_mixed_walk(self, emb, row: int, name: str) -> None:
+        if not self.state.project.parts.ids():
+            self._show_status(NOT_SEPARATED)
+            return
+        self._clear()
+        self._planning = True
+        self._play_when_planned = True
+        self._made = _Made(emb, self.chooser.pool_ids(), self.pool.currentData(), self.options())
+        self._space_name = emb.name
+        self.planner.mix(emb, self.state.project.tracks(), self._made.pool, row, self._made.options, self._chunk(),
+                         self._limit() or None)
+        self._show_status(f"Planning a walk that mixes parts from {name} in {emb.name}…")
         self._update_play()
 
     def _new_song_walk(self, emb, row: int, name: str, lead_in: bool, form) -> None:
@@ -1171,7 +1297,22 @@ class WalksPanel(QWidget):
     def _on_waypoints(self) -> None:
         n = len(self.state.waypoints)
         self.waypoints_label.setText(str(n) if n else "none")
-        self.clear_waypoints.setEnabled(bool(n))
+        self._update_enabled()
+
+    # The plan the other views follow, and how far (s) the walk is planned: a walk that mixes parts has a plan a lane.
+
+    def _mixed(self) -> bool:
+        return self.walk is not None and isinstance(self.walk.plan, PartsPlan)
+
+    def _lead(self):
+        """The walk's plan; of one that mixes parts, that of the rest."""
+        return self.walk.plan.lanes["rest"] if self._mixed() else self.walk.plan
+
+    def _planned(self) -> float:
+        plan = self.walk.plan
+        if self._mixed():
+            return plan.length
+        return plan.pieces[-1].at + plan.pieces[-1].length if plan.pieces else 0.0
 
     def _limit(self) -> float:
         """The walk's length (0: endless, and for a journey or an ending: it ends where it arrives)."""
@@ -1188,6 +1329,7 @@ class WalksPanel(QWidget):
         self._replace = None
         self._tried = {}
         self.stream.set_plan(None)
+        self.lanes.set_plan(None)
         self.strip.setRowCount(0)
         self._song_fit.update()
         self._prefetch()
@@ -1226,7 +1368,14 @@ class WalksPanel(QWidget):
         self.walk = walk
         if first:                  # a new walk, or one rebuilt (its kept pieces in its plan already)
             self.strip.setColumnHidden(PART_COL, not isinstance(walk, SongWalk))
-            self.stream.set_plan(walk.plan, self._paths)
+            if self._mixed():
+                self.stream = self.parts_stream
+                self.stream.set_plan(walk.plan, self.state.project.parts.sound, self._made.emb.track_ids)
+                self.lanes.set_plan(walk.plan)
+            else:
+                self.stream = self.whole_stream
+                self.stream.set_plan(walk.plan, self._paths)
+            self.strips.setCurrentWidget(self.lanes if self._mixed() else self.strip)
             self.stream.seek(replace or 0.0)
             self.strip.setRowCount(0)
             self._row_playing = -1
@@ -1249,11 +1398,15 @@ class WalksPanel(QWidget):
     def _extend_shown(self, pieces) -> None:
         """Pieces added to the walk: in the strip, the moments the 3D views draw and the pieces
         Timelines shows."""
+        if self._mixed():
+            self.lanes.grown()
+            pieces = [p for p in pieces if p.lane == "rest"]
         self._moments.extend((p.track_id, p.start, p.start + (p.source_length or p.length)) for p in pieces)
-        self._add_rows(pieces)
+        if not self._mixed():
+            self._add_rows(pieces)
         self._prefetch()
         if pieces and self.walk is not None:
-            self.state.set_walk_pieces(self.walk.plan.pieces)
+            self.state.set_walk_pieces(self._lead().pieces)
 
     def _bar_text(self, p, before=None) -> str:
         """The beat of its bar a piece starts on, and the one due after the piece `before`, when the walk's bars
@@ -1368,7 +1521,7 @@ class WalksPanel(QWidget):
         """Play the walk from this time on its clock (playing on if it plays; a walk over plays again)."""
         if self.walk is None or not self.walk.plan.pieces or self._planning_new():
             return
-        end = self.walk.plan.pieces[-1].at + self.walk.plan.pieces[-1].length
+        end = self._planned()
         t = float(np.clip(seconds, 0.0, max(end - 0.05, 0.0)))
         self._over = False
         self.stream.seek(t)
@@ -1396,7 +1549,7 @@ class WalksPanel(QWidget):
             return
         plan = walk.plan
         t = max(0.0, self.stream.position - LATENCY)
-        planned = plan.pieces[-1].at + plan.pieces[-1].length if plan.pieces else 0.0
+        planned = self._planned()
         limit = self._limit()
         if t >= planned and (walk.ended or self._frozen or (limit and planned >= limit - 1e-6)):
             self.pause()
@@ -1412,10 +1565,12 @@ class WalksPanel(QWidget):
 
     def _tick_now(self, t: float | None = None) -> None:
         """Publish the piece sounding at walk time `t` (the stream's, by default)."""
-        plan = self.walk.plan
+        plan = self._lead()
         if t is None:
             t = max(0.0, self.stream.position - LATENCY)
         self.state.set_walk_time(t)
+        if self._mixed():
+            self.lanes.set_time(t)
         piece = plan.piece_at(t)
         if piece is None:
             return
@@ -1446,9 +1601,9 @@ class WalksPanel(QWidget):
         second each), so the Meters have them when they come in. `piece`: the one starting now."""
         if self.walk is None:
             return
-        pieces = self.walk.plan.pieces
+        pieces = self._lead().pieces
         piece = piece or self._now_piece
-        i = bisect.bisect_right(self.walk.plan._starts, piece.at) - 1 if piece is not None else self._row_playing
+        i = bisect.bisect_right(self._lead()._starts, piece.at) - 1 if piece is not None else self._row_playing
         i = max(0, i)
         spans = [(p.track_id, p.start, p.start + (p.source_length or p.length)) for p in pieces[i:i + PREFETCH]]
         self.state.frames.prefetch(spans, self.state.embedding)
@@ -1456,6 +1611,9 @@ class WalksPanel(QWidget):
     def _show_now(self, piece, plan) -> None:
         self._now_piece = piece
         i = bisect.bisect_right(plan._starts, piece.at) - 1
+        if self._mixed():                                      # (what sounds is written under the lanes)
+            self.state.set_walk(self._moments, i)
+            return
         name = html.escape(self.state.label(piece.track_id))
         color = self.state.color(piece.track_id).name()
         junction = "" if i <= 0 or math.isnan(piece.distance) else f" · junction {piece.distance:.2f}"
@@ -1589,6 +1747,20 @@ class WalksPanel(QWidget):
         self._rebuild(pieces, self._where_after(old, keep), 0.0)
         self._show_status(f"Removing {len(rows)} piece{'s' * (len(rows) > 1)}…")
 
+    def _play_from(self, seconds: float) -> None:
+        """Clicked in the lanes: the walk plays on from there."""
+        self.seek(seconds)
+        self.play()
+
+    def _lanes_menu(self, piece, where) -> None:
+        menu = QMenu(self)
+        menu.setToolTipsVisible(True)
+        a = menu.addAction("Hear the original", lambda: self.state.request_seek(piece.track_id, piece.start))
+        a.setToolTip("The piece's song, whole, from where the piece starts, in the player (the walk pauses)")
+        a = menu.addAction("Send to a deck", lambda: self.state.send_to_decks([DeckSpec(piece.track_id, piece.start)], replace=True))
+        a.setToolTip("Its song on a deck of the Audition panel, cued where the piece starts")
+        menu.exec(where)
+
     def send_to_decks(self, rows: list[int]) -> None:
         if self.walk is None:
             return
@@ -1610,8 +1782,12 @@ class WalksPanel(QWidget):
             self._show_status(self._song_status(walk) + self._note + "." + self._likeness_text(walk))
             self._note = ""
             return
+        if self._mixed():
+            self._show_status(self._mixed_status(walk) + self._note + ".")
+            self._note = ""
+            return
         plan = walk.plan
-        planned = plan.pieces[-1].at + plan.pieces[-1].length if plan.pieces else 0.0
+        planned = self._planned()
         limit = self._limit()
         how = "endless, planned to" if not limit else f"of {_clock(limit)}, planned to"
         end = " (it ends there: nowhere left to go)" if walk.ended else ""
@@ -1629,6 +1805,21 @@ class WalksPanel(QWidget):
                           f"{len(plan.pieces)} pieces from {len(plan.songs())} songs{self._note}."
                           + self._likeness_text(walk))
         self._note = ""
+
+    def _mixed_status(self, walk) -> str:
+        """A walk that mixes parts: its form, length, songs, and how many songs there are to mix."""
+        plan, limit = walk.plan, self._limit()
+        how = ("from a recipe, lasting" if self._frozen else "endless, planned to" if not limit
+               else f"of {_clock(limit)}, planned to")
+        end = " (it ends there: nowhere left to go)" if walk.ended and not self._frozen and not limit else ""
+        text = (f"{MIXES.get(walk.options.mix, 'Walk')} in {self._space_name}, {how} {_clock(self._planned())}{end}: "
+                f"{len(plan.pieces)} pieces from {len(plan.songs())} songs")
+        if isinstance(walk, PartsWalk):
+            n = int(walk.pool.sum())
+            text += f", of {n} that can be mixed"
+            if n < FEW_SONGS:
+                text += f" ({songs_lacking(walk.material, self._made.pool)})"
+        return text
 
     def _likeness_text(self, walk) -> str:
         """" Read as a song: repeats …" for the walk as planned so far (`analysis.song_stats.song_likeness`
@@ -1710,6 +1901,8 @@ class WalksPanel(QWidget):
         name = _preset_of(preset) if preset is not None else CUSTOM
         folder = QSettings().value(f"walks/{kind}_dir", str(Path.home()))
         kind_name = "Song walk" if isinstance(self.walk, SongWalk) else "Walk"
+        if self._mixed():
+            kind_name, name = MIXES[self.walk.options.mix], f"{self.walk.options.piece:g} s"
         return str(Path(folder) / f"{kind_name} from {first} ({name}, {self._space_name}){ext}")
 
     def _ask_export(self) -> None:
@@ -1727,19 +1920,20 @@ class WalksPanel(QWidget):
             return
         if not path.lower().endswith(".wav"):
             path += ".wav"
-        plan = dataclasses.replace(self.walk.plan, pieces=list(self.walk.plan.pieces))   # as it is now
-        paths = dict(self._paths)
+        mixed, end = self._mixed(), self._planned()
+        plan = (copied(self.walk.plan) if mixed                # as it is now
+                else dataclasses.replace(self.walk.plan, pieces=list(self.walk.plan.pieces)))
+        paths, sound = dict(self._paths), self.state.project.parts.sound
 
         def job() -> None:
             try:
-                write_wav(path, render_alone(plan, paths))
+                write_wav(path, render_parts(plan, sound, fade=EXPORT_FADE) if mixed else render_alone(plan, paths))
             except Exception as exc:  # noqa: BLE001 - shown in the panel
                 self._exported.emit(path, f"{type(exc).__name__}: {exc}")
                 return
             self._exported.emit(path, "")
 
         self._exporting = True
-        end = plan.pieces[-1].at + plan.pieces[-1].length
         self._show_status(f"Exporting {_clock(end)} of the walk to {Path(path).name}…")
         self._export_pool.submit(job)
 
@@ -1766,6 +1960,8 @@ class WalksPanel(QWidget):
         tracks, pool = self.state.project.tracks(), self._made.pool_key or "all"
         if isinstance(self.walk, SongWalk):
             data = to_song_recipe(self.walk, self._made.emb, tracks, space=self._space_name, pool=pool)
+        elif self._mixed():
+            data = parts_to_recipe(self.walk.plan, self._made.options, tracks, space=self._space_name, pool=pool)
         else:
             data = to_recipe(self.walk.plan, self._made.options, tracks, space=self._space_name, pool=pool)
         try:
@@ -1808,13 +2004,20 @@ class WalksPanel(QWidget):
             self._show_status("No space loaded.")
             return
         tracks = self.state.project.tracks()
-        song, missing = song_from_recipe(data, emb, tracks)
+        mixed = None
+        if options.mix != "off":
+            song, (mixed, missing) = None, parts_from_recipe(data, emb, tracks, self.state.project.parts)
+            pieces = mixed.pieces
+        else:
+            song, missing = song_from_recipe(data, emb, tracks)
         if song is not None:
             pieces = song.plan.pieces
+        elif mixed is not None:
+            pass
         else:
             pieces, missing = from_recipe(data, emb, tracks)
         if missing:
-            note += f"; left out, not found: {', '.join(missing[:3])}{' …' if len(missing) > 3 else ''}"
+            note += f"; left out, not {'there or not separated' if mixed is not None else 'found'}: {', '.join(missing[:3])}{' …' if len(missing) > 3 else ''}"
         if not pieces:
             self._show_status(f"Nothing of this walk is in {emb.name}{note}.")
             return
@@ -1832,6 +2035,11 @@ class WalksPanel(QWidget):
             self._play_when_planned = True
             self.planner.cancel()
             self._on_planned(self.planner.gen, song, [], "")
+            return
+        if mixed is not None:                          # as it was
+            self._note, self._frozen, self._play_when_planned = note, True, True
+            self.planner.cancel()
+            self._on_planned(self.planner.gen, Recorded(mixed, options), [], "")
             return
         self._frozen = True
         self._play_when_planned = True
@@ -1864,6 +2072,11 @@ class WalksPanel(QWidget):
             except (TypeError, ValueError):
                 pass
         values["weights"] = _parse_weights(s.value("weights"))
+        try:
+            self._other_piece = float(s.value("other_piece", MIX_PIECE))
+        except (TypeError, ValueError):
+            pass
+        self._mixing = values.get("mix", "off") != "off"
         judge = s.value("judge")
         if judge in NAMED_SCORES and judge != PRESENT:                           # a named score: for the space shown
             values["weights"] = score_weights(judge, self._space_blocks())
@@ -1892,6 +2105,7 @@ class WalksPanel(QWidget):
             if f.name not in UNSAVED:
                 s.setValue(f.name, getattr(o, f.name))
         s.setValue("weights", ",".join(f"{b}:{w:g}" for b, w in o.weights))
+        s.setValue("other_piece", self._other_piece)
         s.setValue("judge", self.judge.currentData())
         s.setValue("preset", self.preset.currentData())
         s.setValue("start", self.start_from.currentData())
@@ -1925,5 +2139,6 @@ class WalksPanel(QWidget):
         self._likeness_pool.shutdown(wait=False, cancel_futures=True)
         self._export_pool.shutdown(wait=True)       # a file half written would be worse than a wait
         self.engine.shutdown()
-        self.stream.close()
+        self.whole_stream.close()
+        self.parts_stream.close()
         self.blockSignals(True)
