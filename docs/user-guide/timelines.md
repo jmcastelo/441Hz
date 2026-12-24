@@ -97,6 +97,14 @@ walk from there. The walk must be in the toolbar's space. **Per frame**, each pi
 its own, in the background (a few seconds for a song walk; "analysing the pieces (n of m ready)…"
 shows meanwhile): until then a piece shows its per-beat values, and is blank in images.
 
+A walk that [mixes parts](walks.md#walks-that-mix-parts) is shown as it sounds. The preset *Walk of mixed parts* puts in the tracks that say most about it:
+
+- **Songs** has a row for each part, in the colours of the songs; the cursor names the song under it and the moment in it.
+- **Tune**, **Bass note**, **Who plays** and the levels come from the songs that sing, play the bass and so on, in the key and as loud as you hear them.
+- **Chords** are those that sound together. Low bands mean that the program is unsure, often because the parts disagree.
+- **Junctions** tell, for each piece, how far its chords are from agreeing with the others' (lower is better).
+- The spectrogram, the measures, the sound states, novelty and speed are read from the walk's own sound, which is analysed in the background (some 4 s for each minute; "analysing the sound of the walk…" shows meanwhile). **Form** is that of the song whose rest sounds.
+
 **Resolution**: *Per beat* uses the stored values (one per beat, instant). *Per frame* gives about
 43 values a second: the song's audio is analysed again in the background (about 0.8 s of one
 processor core per minute of music, a few seconds a song; "analysing the audio for per-frame values…" shows meanwhile). Spectrograms then show 128 bands instead of 64,

@@ -156,6 +156,11 @@
 - Compare the **Chords** of a pop song, a jazz piano and a chant (check the three songs, *One track, several songs*, track **Chords**): tall bands of a few colours, low bands of many, and one colour that hardly ever changes.
 - In *Similar passages* choose **By chords** and play a song whose chords go round, such as *With a Little Help from My Friends* or *Once in a Lifetime*. Which songs go round the same ones, and in what key? Switch between them with **A/B**, then go back to **By sound** and see how different the list is.
 - Put the *Parts* preset in Timelines, play the song's most crowded passage, and change in the player's bar from one part to the next while the curves go by: which of the four did you not know was there?
+- With separated songs, play one with a steady beat and start a walk with **Mix parts: Patchwork of parts**. Follow the lanes: whose bass is that, and whose voice? When a combination surprises you, right-click its pieces and hear the originals.
+- In the same walk, pick a part that does not convince you and choose **Another piece here** a few times: the drums, the bass and the rest go on while the singer changes.
+- Walk again from the same song and with the same **Seed**, once with *Length* at 4 s and once at 16 s: a restless collage, and one in which every singer finishes the verse. Then try **Change key by** *not at all*, and listen for more notes that rub.
+- Set **Songs** to one artist and **Mix parts** to *Handover*: a band that plays its own records into each other.
+- Remove the drums' pieces from half a minute of a patchwork: what holds the rest together then? Watch the **Chords** in Timelines (preset *Walk of mixed parts*) where the bands are low, and listen whether you hear the doubt.
 - In the Map's **Axes** layout, put the song statistic **Voice** on X and **Drums** on Y: songs without words gather on the left, solo pianos in the corner. The ones that surprise you on the right are
   probably led by a trumpet or a violin.
 

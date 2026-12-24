@@ -6,7 +6,7 @@
 > [M42](../gui-plan/m42.md); the parts of a song (drums, bass, voice and the rest), from a small trained
 > network, are built as [M43](../gui-plan/m43.md) (13.8). The tagger was left out (13.11).
 > The tune, the bass note and the chords read from the parts are built as [M44](../gui-plan/m44.md) (13.9).
-> Walks that mix the parts of different songs are spiked (13.10) and planned as [M45](../gui-plan/m45.md).
+> Walks that mix the parts of different songs are spiked (13.10) and built as [M45](../gui-plan/m45.md).
 
 ## 13.1 The Idea
 
@@ -505,7 +505,7 @@ in the median; the few pieces for which these could not be read well were nearly
 | Chords from the parts | **Built** ([M44](../gui-plan/m44.md)): 76 % on pop and rock; less sure of itself on jazz, funk and metal, and it shows |
 | The same chords elsewhere, in any key | **Built** ([M44](../gui-plan/m44.md)), in *Similar passages*: a third of the passages has a good match; 7 of 8 of these fit by ear, 1 of 8 random ones |
 | Walks judged on chords too | **Built** as an option ([M44](../gui-plan/m44.md)): the chord due 62 % of the time against 36 %, but not preferred by ear |
-| Walks that mix the parts of different songs | **Yes**, planned as [M45](../gui-plan/m45.md) in two forms: chords agree 0.74 in a handover and 0.59 in a patchwork, once pieces may change key |
+| Walks that mix the parts of different songs | **Built** ([M45](../gui-plan/m45.md)) in two forms, as an option: chords agree 0.74 in a handover and 0.59 in a patchwork, once pieces may change key |
 | Chords from the song without its drums | No: as from the mix |
 | Sections found with the help of the parts | No: no gain beyond chance on 20 songs, and a little worse by ear |
 

@@ -6,7 +6,8 @@ A walk is new music stitched from the library: it plays on from a moment of one 
 **jumps** to a moment of another song that carries on what was playing, plays on there, jumps
 again, and so on, for as long as you like. With short pieces it is a collage; with long ones,
 something like a DJ moving between records. A **journey** walks to a chosen song, or through
-points you click in the 3D view. A **song walk** has a form, as songs do: parts that come back.
+points you click in the 3D view. A **song walk** has a form, as songs do: parts that come back. And with separated songs, a walk can
+**mix parts**: the drums of one song, the bass of another and the voice of a third, [together](#walks-that-mix-parts).
 
 The **Walks** layout (Ctrl+9) puts this panel beside the Timelines under the 3D view, so the walk's
 pieces and junctions show as it plays.
@@ -29,7 +30,7 @@ up the walk); click the song to see it.
 The walk's pieces are listed on the left and the controls are on the right; drag the divider
 between them to share the width (the panel remembers it). Above the controls are **Play**, **Stop**, **New
 walk**, **Keep** and **Follow the walk**; the options are in groups: **Songs**, **Walk** (start, length, journey and
-waypoints, end), **Form** (song walks), **Pieces** (the preset, with *Cuts* and *Jumps*), **Judge jumps
+waypoints, end), **Parts** ([mixing them](#walks-that-mix-parts)), **Form** (song walks), **Pieces** (the preset, with *Cuts* and *Jumps*), **Judge jumps
 by** (what a jump must keep), **Sound** and **Steering** (momentum, key, bar and quiet landings, with
 *Palette* and *Anchor*). The groups are stacked in one column, nested groups under their group;
 scroll it (or drag the divider to give the strip more room) when they do not fit.
@@ -245,6 +246,46 @@ also draw the whole path of the song playing, as for any song in the player, and
 leaves both in place. **Stop** ends the walk: the views no longer draw it, and the song it was in
 leaves the player, so its path goes too (unless you have played something else since). **Play** or
 Ctrl+click then starts a new one.
+
+## Walks that mix parts
+
+An ordinary walk plays one song at a time, whole. With songs [separated into parts](parts.md), the **Parts** group makes a walk play the drums, the bass, the voice and *the rest* (guitars, keyboards, strings, winds) of different songs at once, on one steady beat, their
+chords chosen to agree. **Mix parts** offers:
+
+- **Off** (the default): walks as described above.
+- **Patchwork of parts**: each part goes from song to song by itself, and they change at different moments. Up to four songs sound together, and you meet some twenty in a minute.
+- **Handover**: one song at a time; the next one comes in part by part, first its drums, then its bass, the rest and the voice. It stays closer to music as it was played, some six songs in a minute.
+
+Under it, two limits on how far a piece may be bent to fit the others:
+
+- **Change key by**: up to 2 semitones at first (3 at most; *not at all* plays everything as recorded). More finds better matches and changes the colour of a voice more. The drums are never moved.
+- **Stretch by**: how much faster or slower than in its song a piece may be played, 12 % at first.
+
+Press **New walk** to hear a change of options. Some of the other options keep their meaning:
+
+- **Length** in *Cuts* is how long the bass and the voice stay with a song, and the drums and the rest stay twice as long (in a handover, it is how long a song stays, or up to twice that). It is remembered apart from that of the other walks, and is 8 s at first. Shorter pieces agree
+  better in their chords; longer ones let you recognise the song.
+- **Start**, **Length** in *Walk*, **Songs**, **Variety**, **Seed**, **No repeats** and **Beat** work as in other walks. **Songs** is the way to hold a walk to one kind of music, as only chords and rhythm are compared, and not the sound.
+
+What does not apply is greyed: the journey and the end, the form, the preset, what jumps are judged by and the steering.
+
+Songs can take part if they are separated and have steady bars of **four beats**. The status line says how many there are. A walk cannot start from a song in three-four time, for instance, and says so.
+
+**The lanes** take the place of the list of pieces: one for the drums, the bass, the rest and the voice, with a block for each piece in its song's colour. A block shows the song, where in it the piece starts, and how many semitones it was moved (*+2*, *−1*). Under them are the songs you are hearing, part by part.
+
+- **Click** to play from there. The **wheel** moves along the walk, and with **Ctrl** it shows more or less of it.
+- **Hover** over a piece to read how much faster or slower it is played, and how well its chords agree with the others': 1 is best, and 0.6 is already good.
+- **Right-click** a piece for:
+  - **Hear the original**: its song, whole, from there.
+  - **Send to a deck**: its song on the Audition board.
+  - **Another piece here** (patchwork): another song for this part and this place. Nothing else changes. Choose it again for yet another. The song the walk starts with stays.
+  - **Remove this piece**: the part is silent for as long as the piece would last.
+
+  The last two cannot be undone, so save the recipe first if you like what you have.
+
+The 3D views, the Meters and *Follow the walk* show the song whose **rest** you hear. In [Timelines](timelines.md), *The walk* shows all four. **Keep** works as for other walks; a loaded recipe plays exactly as it was, and its pieces can be removed but not changed for others.
+
+[How it works](../how-it-works/mixed-walks.md) explains how the pieces are chosen and fitted together, and where it fails.
 
 ---
 

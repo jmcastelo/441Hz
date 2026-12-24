@@ -153,7 +153,9 @@ expensive to build is kept **in memory** until the program quits:
   weighting (the last two weightings; three window lengths each, about 115 MB each for *Present* on
   300 000 beats), so that a Drift walk on 300 000 beats takes about 0.7 GB, and up to 1.6 GB with
   three window lengths;
-- the [map of joins](walks.md#the-map-of-joins), per space, pool, weights and look back / ahead.
+- the [map of joins](walks.md#the-map-of-joins), per space, pool, weights and look back / ahead;
+- what [walks that mix parts](mixed-walks.md) choose from (the chances of the chords, the levels and the groove of every beat): about 100 MB for the 317 000 beats of 542 songs, read when the first such walk is asked for;
+- the analysis of such a walk's own sound, while Timelines shows it: the 120 stretches of 32 beats nearest the playhead, about 1 MB each.
 
 ## Cost
 
@@ -267,6 +269,9 @@ pieces with ffmpeg (about half a second in all).
   needs.
 - **Song walks**: a song's form is read from the space; a whole song walk (2–3
   minutes) about 0.2 s, or up to about 4 s with the outro's journey when it ends at a song's end.
+- **Walks that mix parts** (542 separated songs, on the development PC): 2.4 s to read what they choose from, once; a minute is planned in about 0.7 s
+  (patchwork) or 0.3 s (handover) and rendered in 0.8 s, and the first sound comes 0.6 s after it is asked for. A piece changed for another takes 0.02 s. Timelines renders and analyses the walk itself in about 4 s a
+  minute.
 
 ### Recurrence
 

@@ -571,4 +571,4 @@ reference processor, 161 tapestries or key paths at 120 pixels 1.2 s.
 
 ---
 
-← [Walks](walks.md) · [Contents](index.md) · [Storage, caching and cost](storage-and-cost.md) →
+← [Walks that mix parts](mixed-walks.md) · [Contents](index.md) · [Storage, caching and cost](storage-and-cost.md) →

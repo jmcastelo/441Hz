@@ -16,6 +16,7 @@ Left for later, from the milestones above:
   diminished, augmented and suspended chords 2–3 %, and other added notes the rest; in 13 % the lowest note is not the root. A dominant seventh gets its right major name 80 % of the time, a minor seventh its minor one 46 %. In
   jazz, where sevenths are the norm, the share is not known. In the way: major and minor are still confused, or missed, a quarter of the time, a seventh differs by one faint note, and the annotated songs have few examples of the rarer kinds.
   First to try: sevenths, on annotated jazz.
+- **Walks that mix parts** ([M45](m45.md)), further: bars of three beats, which 45 of the 57 songs left out have; judging how the parts sound together and not only their chords; muting a lane; undoing a change; forms and journeys with parts.
 - Whatever needs the songs analysed again (voice and instruments, attack skew, swing, …): in order,
   [below](#ideas-that-need-a-new-analysis).
 - Timelines, *one track, several songs*: offer the image tracks too (spectrogram, harmony,
@@ -95,10 +96,10 @@ the audio, so it would come as a song statistic with the next new analysis.
 
 ### 4. Voice and instruments
 
-Who plays, how loudly and when, as Timelines tracks, song statistics, a Map item and something for walks to keep or avoid. **Built** as [M43](m43.md), but for the walks. The
+Who plays, how loudly and when, as Timelines tracks, song statistics, a Map item and something for walks to keep or avoid. **Built** as [M43](m43.md). The
 stored features are not enough: they learn records rather than voices ([New ideas §13.7](../new-ideas/instruments.md#137-spike-the-voice-and-the-instruments)).
 A small trained network separates a song into drums, bass, voice and the rest ([§13.8](../new-ideas/instruments.md#138-spike-separating-the-parts)): optional, and
-stored apart, without a new feature version. The tune, the bass note and the chords are read from the parts since [M44](m44.md), and shown in Timelines; the chords serve *Similar passages* and, as an option, the walks. Walks that mix the parts of different songs are planned as [M45](m45.md). Naming the instruments was dropped: it helps nothing else. The drum kit's
+stored apart, without a new feature version. The tune, the bass note and the chords are read from the parts since [M44](m44.md), and shown in Timelines; the chords serve *Similar passages* and, as an option, the walks. Walks that mix the parts of different songs are **built** as [M45](m45.md). Naming the instruments was dropped: it helps nothing else. The drum kit's
 pieces and the groups of the other instruments by timbre follow it.
 
 ### 5. Bar starts

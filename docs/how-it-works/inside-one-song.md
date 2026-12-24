@@ -848,6 +848,8 @@ of music, as for a whole song, so a few seconds for a 2½-minute song walk of 28
 images are blank (per-frame spectrograms have finer bands, so the per-beat rows would not fit).
 Timelines keeps the latest 240 excerpts of the walk it shows.
 
+A walk that mixes the parts of several songs has no song to cut its values from; how it is shown is told in [its own page](mixed-walks.md#its-timeline).
+
 ## Time as an axis
 
 `embedding/axes.py`. Time can also be one of the [display axes](spaces.md#display-axes): a

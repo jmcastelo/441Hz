@@ -19,4 +19,4 @@ spin boxes, sliders, QSplitter, QTabWidget):
 
 ---
 
-← [M45 – Walks that mix parts](m45.md) · [Contents](index.md) · [Open, decided and scale notes](open.md) →
+← [M45 – Walks that mix parts (done)](m45.md) · [Contents](index.md) · [Open, decided and scale notes](open.md) →

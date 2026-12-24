@@ -63,6 +63,9 @@ flowchart TB
     file -.->|"optional: stereo, 44.1 kHz"| parts["A song in four parts<br/>drums, bass, voice, the rest"]
     parts -.-> levels["Who plays, how loudly"]
     parts -.-> lines["Tune, bass note, chords"]
+    parts -.-> mixed["Walks that mix parts"]
+    lines -.-> mixed
+    bars --> mixed
     levels -.-> map
 ```
 

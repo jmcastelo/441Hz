@@ -24,6 +24,9 @@ loses any sense of moving on. A walk instead jumps to a beat that resembles **wh
 next** in the song being left, and whose own past resembles **what has just been played**. A jump
 then sounds like a continuation from both sides.
 
+A walk may also play the drums of one song under the bass of another and the voice of a third. That is planned in another way, and
+has a page of its own: [Walks that mix parts](mixed-walks.md).
+
 The walks described here are those of M34, *Walks redesigned*: [New ideas
 §17](../new-ideas/walk-redesign.md) gives the reasons and [the plan](../gui-plan/m34.md) the
 measurements. Measurements quoted from before it, in the sections on steering, journeys and endings,
@@ -1023,4 +1026,4 @@ later, with §11.
 
 ---
 
-← [The shadow voice](shadow-voice.md) · [Contents](index.md) · [Portraits](portraits.md) →
+← [The shadow voice](shadow-voice.md) · [Contents](index.md) · [Walks that mix parts](mixed-walks.md) →

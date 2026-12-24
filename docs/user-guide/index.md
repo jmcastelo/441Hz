@@ -35,6 +35,7 @@ This guide walks through the window. [How it works](../how-it-works/index.md) ex
 - [Shadow](shadow.md)
 - [Walks](walks.md)
   - [Song walks](walks.md#song-walks)
+  - [Walks that mix parts](walks.md#walks-that-mix-parts)
 - [Map](map.md)
   - [Perspective](map.md#perspective)
   - [Layouts](map.md#layouts)

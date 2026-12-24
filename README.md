@@ -49,7 +49,8 @@ every beat in a sound space shared by the whole library, and lets you:
   was playing on the measures you choose (the rhythm, the chords, the timbre…), planned a few pieces
   ahead (holding its key if you like, as a song modulates), endless or as a journey to a chosen song, or as a **song walk** with a form (parts
   that come back, a few sounds, a steady groove, an intro and an ending), each walk read as a song
-  (how much it loops and stays, against the library's songs); kept as a WAV, a recipe or a playlist;
+  (how much it loops and stays, against the library's songs); or, with separated songs, **mixing parts**: the drums, bass, voice and the rest of different songs together, on one beat and with
+  chords that agree; kept as a WAV, a recipe or a playlist;
 - do all of this within **selections**: some folders, songs matching tags, or songs picked by hand.
 
 A PySide6 desktop program, successor of the C++/Qt5 *PitchExplorer*: librosa for analysis,

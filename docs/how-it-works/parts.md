@@ -8,7 +8,7 @@ the entry of a voice, or eight bars without drums, is often what a listener noti
 **bass**, its **voice** and **the rest**, how the loudness of each is measured, how the tune, the bass note and the chords are read from them, and how far all that can be trusted.
 
 Separating is **optional**. It needs a trained network, much more computing than the analysis, and room on the disk, so a song is separated only when asked to be
-([Songs in four parts](../user-guide/parts.md) in the user guide). Nothing else in 441Hz depends on it: the spaces, the states and the walks are the same with parts or without.
+([Songs in four parts](../user-guide/parts.md) in the user guide). Nothing else in 441Hz depends on it: the spaces, the states and the ordinary walks are the same with parts or without.
 The code is in `parts/`, which knows nothing of the window, `features/part_notes.py`, `analysis/parts.py` and `analysis/harmony.py`.
 
 ## The network
@@ -114,6 +114,7 @@ The levels are thus more reliable than the sound itself: an error at a tenth of 
 - The [portrait](portraits.md#parts-and-repeats) has a lane for each part outside its rim.
 - The player can play one part in place of the song. It changes the file under the playhead, about 10 ms of silence, which is why the parts have exactly the length of the song.
 - The Timelines' *Tune* and *Bass note* come from the voice and the bass, and their *Chords* from all but the drums, as the next two sections explain.
+- [Walks that mix parts](mixed-walks.md) play the parts of different songs together, and choose them by their chords, their levels and their groove.
 
 The spaces, the states and the song statistics other than those three still read the whole mix, for every song. If the notes of separated songs came from their parts, two songs could lie apart only
 because one of them has been separated.

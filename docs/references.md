@@ -491,7 +491,7 @@ and [Song statistics](how-it-works/song-statistics.md).
 
 ## 14. Shadow voice and walks: playing pieces of other songs
 
-How it works: [The shadow voice](how-it-works/shadow-voice.md), [Walks](how-it-works/walks.md).
+How it works: [The shadow voice](how-it-works/shadow-voice.md), [Walks](how-it-works/walks.md), [Walks that mix parts](how-it-works/mixed-walks.md).
 
 - **Schwarz, D. (2006).** Concatenative sound synthesis: the early years. *Journal of New Music
   Research*, 35(1).
@@ -542,6 +542,15 @@ weight on the percussion block).
   closeness and join, measured on the blocks a walk weights; the palette, the quiet landings and the
   returns are further costs of the same
   kind.
+
+**Walks that mix parts** (How it works: [Walks that mix parts](how-it-works/mixed-walks.md), `parts_walk.py`, `lay.py`):
+
+- **Davies, M. E. P., Hamel, P., Yoshii, K., & Goto, M. (2014).** AutoMashUpper: automatic creation of multi-song music mashups. *IEEE/ACM Transactions on Audio, Speech, and
+  Language Processing*, 22(12). Songs to combine found by their rhythm, their harmony in any key and their loudness.
+- **Huang, J., Wang, J.-C., Smith, J. B. L., Song, X., & Wang, Y. (2021).** Modeling the compatibility of stem tracks to generate music mashups. *Proc. AAAI*, 35(1). A network that learns
+  from separated parts which go together; here chords, levels and groove decide.
+- **Flanagan & Golden (1966); Puckette (1995); Laroche & Dolson (1999)**, above: the phase vocoder that puts every beat in its place.
+- **Mauch et al. (2009)** (§6): the published chords behind the chances by which two passages are compared.
 
 ## 15. Portraits: songs as pictures
 
