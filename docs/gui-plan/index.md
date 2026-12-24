@@ -63,6 +63,7 @@ view of whole songs.
   - [M42 – The tune (done)](m42.md)
   - [M43 – Who plays: a song in four parts (done)](m43.md)
   - [M44 – Tune, bass and chords from the parts (done)](m44.md)
+  - [M45 – Walks that mix parts](m45.md)
 - [Remembered controls (done)](remembered-controls.md)
 - [Open, decided and scale notes](open.md)
   - [Open](open.md#open)

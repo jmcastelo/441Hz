@@ -4,8 +4,9 @@
 
 > **Status: spiked** (2026-12-22 and 23), as designed in 13.4 and with the melody added. The tune is built as
 > [M42](../gui-plan/m42.md); the parts of a song (drums, bass, voice and the rest), from a small trained
-> network, are built as [M43](../gui-plan/m43.md) (13.8). The tagger was left out (13.10).
+> network, are built as [M43](../gui-plan/m43.md) (13.8). The tagger was left out (13.11).
 > The tune, the bass note and the chords read from the parts are built as [M44](../gui-plan/m44.md) (13.9).
+> Walks that mix the parts of different songs are spiked (13.10) and planned as [M45](../gui-plan/m45.md).
 
 ## 13.1 The Idea
 
@@ -437,7 +438,58 @@ The standard errors are about 4 points. The expectation was the opposite one: th
 
 So the right chord is not what makes a jump please, or not alone; one note says of a preferred walk that it "keeps the same artist", which the chords make rarer (5.4 artists in 45 s against 4.1). It is offered as an option.
 
-## 13.10 Verdicts
+## 13.10 Spike: walks that mix parts
+
+A [walk](../how-it-works/walks.md) plays one piece of one song at a time. With the parts apart ([13.8](#138-spike-separating-the-parts)) it could play the drums of one song under the bass of a second and the voice of a third. DJs do
+this by hand and call it a mashup; programs that look for songs to combine compare their beats, harmony and loudness [90], or learn from separated parts which of them go together [91]. Here the beats, the bars, the chords and the level of each part are already
+known. Three things have to be found out: how often two passages agree in their chords, whether they must be moved to another key for it, and how far the sound can be bent.
+
+**Two forms.** In a *handover* one song plays at a time, and the next comes in part by part: its drums first, then its bass, its rest and its voice. In a *patchwork of parts* each part goes from song to song by itself, and the changes fall at different moments.
+
+**What has to fit.** All parts play on one steady beat, that of the first song, and every piece begins on a bar's first beat. A piece $w$ of $n$ beats, moved by $r$ semitones, is judged against what already sounds, $q$, by the agreement of the
+[chord search](../how-it-works/across-songs.md#the-same-chords), from 0 to 1 and good from 0.6 on, less a little for bending it:
+
+$$v(w, r) = \mathrm{agreement}_r(q, w) - 0.05\,\frac{|\log_2(d_w/d_0)|}{\log_2 1.12} - 0.015\,|r|$$
+
+where $d_w$ is the length of its beat and $d_0$ that of the walk's. A piece whose beat differs by more than 12 % is left out, and so is one in which the part that is wanted does not play.
+
+**How often a passage finds company.** For 120 passages of 16 beats with at least two changes of chord, the best agreement among 53 319 windows of the library (2026-12-24): the median, and the share of passages that reach 0.6.
+
+| The beat may differ by | 5 % | 10 % | 20 % | 50 % |
+|---|---|---|---|---|
+| Keys as recorded | 0.48 (21 %) | 0.49 (23 %) | 0.52 (28 %) | 0.54 (31 %) |
+| Moved by up to 1 semitone | 0.52 (27 %) | 0.53 (30 %) | 0.55 (37 %) | 0.56 (38 %) |
+| Up to 2 | 0.53 (28 %) | 0.55 (35 %) | 0.56 (43 %) | 0.59 (46 %) |
+| Up to 3 | 0.54 (33 %) | 0.55 (40 %) | 0.58 (47 %) | 0.60 (49 %) |
+| Any key | 0.55 (37 %) | 0.58 (45 %) | 0.60 (51 %) | 0.61 (53 %) |
+
+So **moving the key matters more than bending the tempo**: two or three semitones take the good fits from a quarter to a good third of the passages, and stretching beyond 10–20 % adds little. A walk does better than these figures, as it also chooses *when* to change.
+From 24 starts, walks of about a minute were planned in both forms (medians):
+
+| | Agreement, keys as recorded | Moved by up to 3 semitones | Songs heard | Stretch |
+|---|---|---|---|---|
+| Handover | 0.62 | **0.74** | 6 | 3 % |
+| Patchwork of parts | 0.51 | **0.59** | 21 | 3 % |
+
+The patchwork is the harder of the two: every new piece has to agree with a harmony that it did not choose.
+
+**The sound.** Sixteen of these walks were rendered, 384 pieces in all, with the Rubber Band program: each beat moved to its place on the steady beat, the drums' pitch left alone. The attacks fall where they should (median error 0 ms) and the pitch is right to 4 cents
+in the median; the few pieces for which these could not be read well were nearly silent ones, but for one, right when measured another way. What was learnt:
+
+- **Every beat has to be placed, not only every piece.** A piece stretched by a single ratio has the right length, but its inner beats stray from the steady beat by 48 ms in the median piece and by 109 ms in one of ten, as players do not keep perfect time. Two drummers 50 ms apart are heard as two.
+- **The program's own tools are enough.** Walks already stretch with a phase vocoder; moving the key is that and a change of sampling rate. Measured by how sharp the attacks stay (1: as recorded), on 151 pieces:
+
+  | | Rubber Band | Phase vocoder, window of 2048 samples | Window of 512 (drums) or 4096 |
+  |---|---|---|---|
+  | Drums | 0.95 | 0.78 | 0.89 |
+  | Bass | 1.05 | 1.09 | 1.05 |
+  | Rest | 1.01 | 0.96 | 1.01 |
+  | Voice | 1.01 | 1.01 | 1.12 |
+
+  The drums need the short window; the vocoder takes 0.01 s for each second of a part, a sixth of the other's time. Attacks are not everything: how the two compare by ear has not been tried.
+- **A silent part must not be made louder.** Bringing each part to the level of the same part in the first song raised the faint remains of other instruments in parts where nothing plays. In a handover the whole song gets one gain, which also keeps its own balance.
+
+## 13.11 Verdicts
 
 | Idea | Verdict |
 |---|---|
@@ -453,6 +505,7 @@ So the right chord is not what makes a jump please, or not alone; one note says 
 | Chords from the parts | **Built** ([M44](../gui-plan/m44.md)): 76 % on pop and rock; less sure of itself on jazz, funk and metal, and it shows |
 | The same chords elsewhere, in any key | **Built** ([M44](../gui-plan/m44.md)), in *Similar passages*: a third of the passages has a good match; 7 of 8 of these fit by ear, 1 of 8 random ones |
 | Walks judged on chords too | **Built** as an option ([M44](../gui-plan/m44.md)): the chord due 62 % of the time against 36 %, but not preferred by ear |
+| Walks that mix the parts of different songs | **Yes**, planned as [M45](../gui-plan/m45.md) in two forms: chords agree 0.74 in a handover and 0.59 in a patchwork, once pieces may change key |
 | Chords from the song without its drums | No: as from the mix |
 | Sections found with the help of the parts | No: no gain beyond chance on 20 songs, and a little worse by ear |
 

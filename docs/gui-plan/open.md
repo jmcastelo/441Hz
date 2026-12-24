@@ -98,7 +98,7 @@ the audio, so it would come as a song statistic with the next new analysis.
 Who plays, how loudly and when, as Timelines tracks, song statistics, a Map item and something for walks to keep or avoid. **Built** as [M43](m43.md), but for the walks. The
 stored features are not enough: they learn records rather than voices ([New ideas §13.7](../new-ideas/instruments.md#137-spike-the-voice-and-the-instruments)).
 A small trained network separates a song into drums, bass, voice and the rest ([§13.8](../new-ideas/instruments.md#138-spike-separating-the-parts)): optional, and
-stored apart, without a new feature version. The tune, the bass note and the chords are read from the parts since [M44](m44.md), and shown in Timelines; what the chords are good for is still to be tried there. Naming the instruments was dropped: it helps nothing else. The drum kit's
+stored apart, without a new feature version. The tune, the bass note and the chords are read from the parts since [M44](m44.md), and shown in Timelines; the chords serve *Similar passages* and, as an option, the walks. Walks that mix the parts of different songs are planned as [M45](m45.md). Naming the instruments was dropped: it helps nothing else. The drum kit's
 pieces and the groups of the other instruments by timbre follow it.
 
 ### 5. Bar starts
