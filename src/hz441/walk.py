@@ -1254,20 +1254,29 @@ def from_recipe(data: dict, emb, tracks: Mapping[int, object]) -> tuple[list[Wal
     return pieces_from_data(data.get("pieces", []), emb, tracks)
 
 
+def finder(tracks: Mapping[int, object]) -> Callable[[dict], int]:
+    """Finds a recipe's song: by its id if the path agrees, or by its path; −1 if it is not there."""
+    by_path = {str(Path(getattr(t, "path", ""))): tid for tid, t in tracks.items()}
+
+    def find(d: dict) -> int:
+        tid, path = int(d.get("track_id", -1)), str(Path(d.get("path", "")))
+        t = tracks.get(tid)
+        if t is None or (path and str(Path(getattr(t, "path", ""))) != path):
+            return by_path.get(path, -1)
+        return tid
+    return find
+
+
 def pieces_from_data(items: Iterable[dict], emb, tracks: Mapping[int, object]) -> tuple[list[WalkPiece], list[str]]:
     """Pieces from `to_recipe`'s data, as `from_recipe`."""
-    by_path = {str(Path(getattr(t, "path", ""))): tid for tid, t in tracks.items()}
+    find = finder(tracks)
     pieces: list[WalkPiece] = []
     missing: list[str] = []
     at = 0.0
     for d in items:
-        tid = int(d.get("track_id", -1))
-        path = str(Path(d.get("path", "")))
-        t = tracks.get(tid)
-        if t is None or (path and str(Path(getattr(t, "path", ""))) != path):
-            tid = by_path.get(path, -1)
+        tid = find(d)
         if tid < 0 or tid not in emb:
-            label = d.get("label", path)
+            label = d.get("label", str(Path(d.get("path", ""))))
             if label not in missing:
                 missing.append(label)
             continue

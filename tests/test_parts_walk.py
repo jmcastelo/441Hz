@@ -200,3 +200,140 @@ def test_material_of_a_project(project, tmp_path, monkeypatch):
     assert voice[0] == FLOOR and voice[-2] == pytest.approx(0, abs=0.1) and m.loud[1] == pytest.approx(-20, abs=0.01)
     assert np.isfinite(m.tuning).all() and m.edge[rows][0] == FLOOR and len(m.groove) == emb.n_segments
     assert m.ends[rows.stop - 1] == pytest.approx(emb.times[rows.stop - 1] + emb.durations[rows.stop - 1])
+
+
+# --- sound ----------------------------------------------------------------------------------
+
+@pytest.fixture(scope="module")
+def sounding(tmp_path_factory):
+    """The songs as sound: each part a tone on the song's chords' root (the drums clicks), and where its files are."""
+    import soundfile as sf
+
+    from hz441.audition import SR
+
+    m = material()
+    folder = tmp_path_factory.mktemp("parts")
+
+    def sound(tid, part):
+        path = folder / f"{tid}-{part}.wav"
+        if not path.exists():
+            i = int(tid) - 100
+            rows = slice(i * BEATS, (i + 1) * BEATS)
+            marks = np.append(m.times[rows], m.ends[rows][-1])
+            n = int(marks[-1] * SR)
+            if part == "drums":
+                x, click = np.zeros(n + 2000), 0.5 * np.random.default_rng(i).standard_normal(400) * np.exp(-np.arange(400) / 80)
+                for t in marks[:-1]:
+                    x[int(t * SR):int(t * SR) + 400] += click
+                x = x[:n]
+            else:
+                x = 0.1 * np.sin(2 * np.pi * {"bass": 110, "rest": 440, "voice": 660}[part] * 2 ** (m.tuning[i] / 12) * np.arange(n) / SR)
+            sf.write(path, np.stack([x, x], 1), SR)
+        return path
+    return m, sound
+
+
+def test_on_the_beat_and_in_tune(sounding):
+    """The rendered lanes: every click on the walk's beat, every tone moved by its piece's semitones, tunings made alike."""
+    from hz441.audition import SR
+    from hz441.parts_sound import render_parts
+
+    m, sound = sounding
+    w = PartsWalk(m, 0, dataclasses.replace(PATCH, seed=2), seconds=30)
+    w.more(100)
+    check(m, w)
+    plan, d = w.plan, w.plan.beat
+    assert w.ended and plan.length == pytest.approx(round(30 / d / BAR) * BAR * d)
+    assert all(lane.pieces[-1].at + lane.pieces[-1].length == pytest.approx(plan.length) for lane in plan.lanes.values())
+    drums = render_parts(plan, sound, parts=["drums"])
+    assert len(drums) == int(plan.length * SR)
+    for k in range(1, int(plan.length / d) - 8):
+        i = int((k * d - 0.05) * SR)
+        near = np.abs(drums[i:i + int(0.1 * SR), 0])
+        if near.max() > 0.02:                                                       # (the songs without drums)
+            assert abs(np.flatnonzero(near > near.max() / 4)[0] / SR - 0.05) < 0.004
+    rest = render_parts(plan, sound, parts=["rest"])[:, 0]
+    for p in plan.lanes["rest"].pieces[:-1]:
+        a = int((p.at + 0.2) * SR)
+        x = rest[a:a + int((p.length - 0.4) * SR)]
+        got = np.argmax(np.abs(np.fft.rfft(x * np.hanning(len(x)), 8 * len(x)))) * SR / (8 * len(x))
+        want = 440 * 2 ** ((p.up + m.tuning[m.song[w.row]]) / 12)
+        assert abs(1200 * np.log2(got / want)) < 6
+    # Its last two bars fade to nothing.
+    level = [np.abs(rest[int(t * SR):int((t + d) * SR)]).max() for t in plan.length - d * np.array([9, 4, 1])]
+    assert level[0] > level[1] > level[2] and np.abs(rest[-100:]).max() < 1e-3
+    for seconds in (7, 30):                                                         # a handover too
+        h = PartsWalk(m, 0, HAND, seconds=seconds)
+        h.more(100)
+        check(m, h)
+        assert h.ended and {round((x.pieces[-1].at + x.pieces[-1].length) / d) for x in h.plan.lanes.values()} == {round(seconds / d / BAR) * BAR}
+
+
+def test_played_live_as_rendered(sounding):
+    from hz441.audition import SR
+    from hz441.parts_sound import PartsStream, render_parts
+
+    m, sound = sounding
+    w = PartsWalk(m, 0, dataclasses.replace(PATCH, piece=2.0))
+    w.more(15)
+    whole = render_parts(w.plan, sound, (6.0, 10.0))
+    stream = PartsStream()
+    try:
+        stream.set_plan(w.plan, sound, m.track_ids[:3])
+        stream.seek(6.0)
+        assert not stream.render(441).any()                                         # nothing decoded yet
+        stream.seek(6.0)
+        stream.prefetch(wait=True)
+        live = np.concatenate([stream.render(441) for _ in range(400)])
+        assert np.abs(live[SR // 100:] - whole[SR // 100:]).max() < 1e-3 and np.abs(live).max() > 0.1
+        assert stream.position == pytest.approx(10.0)
+        assert stream.piece_at(7.0).lane == "rest" and stream.piece_at(1e4) is None
+        w.plan.extend(w.more(20, extend=False))                                     # it grows, and goes on
+        stream.seek(24.0)
+        stream.prefetch(wait=True)
+        assert np.abs(stream.render(SR)).max() > 0.05
+        stream.level = 0.0
+        stream.render(441)
+        assert not stream.render(441).any()
+        stream.set_plan(None)
+        assert not stream.render(441).any() and stream.piece_at(1.0) is None
+    finally:
+        stream.close()
+
+
+def test_recipes():
+    """Written and read again it is the same walk; pieces of songs that are gone or not separated are left out."""
+    import json
+    from types import SimpleNamespace
+
+    from hz441.parts_walk import from_recipe, to_recipe
+    from hz441.walk import recipe_options
+
+    m = material()
+
+    class Space:
+        def __contains__(self, t):
+            return t in m.track_ids
+
+        def segment_at(self, t, at):
+            a = (t - 100) * BEATS
+            return int(a + np.searchsorted(m.times[a:a + BEATS], at, side="right") - 1)
+
+    space = Space()
+    tracks = {int(t): SimpleNamespace(path=f"/music/{t}.flac", label=f"song {t}") for t in m.track_ids}
+    everything = SimpleNamespace(exists=lambda t: True)
+    w = PartsWalk(m, 0, dataclasses.replace(PATCH, seed=4), seconds=40)
+    w.more(100)
+    data = json.loads(json.dumps(to_recipe(w.plan, w.options, tracks, "all")))
+    plan, missing = from_recipe(data, space, tracks, everything)
+    assert not missing and recipe_options(data) == w.options and plan.beat == w.plan.beat and plan.track_id == 100
+    for a, b in zip(plan.pieces, w.plan.pieces, strict=True):
+        a, b = dataclasses.asdict(a), dataclasses.asdict(b)
+        assert a.keys() == b.keys() and all(np.allclose(a[k], b[k], equal_nan=True) if k != "lane" else a[k] == b[k] for k in a)
+    assert {part: lane.crossfade for part, lane in plan.lanes.items()} == {k: v.crossfade for k, v in w.plan.lanes.items()}
+    gone = w.plan.lanes["voice"].pieces[1].track_id
+    plan, missing = from_recipe(data, space, {t: v for t, v in tracks.items() if t != gone}, everything)
+    assert missing == [f"song {gone}"] and gone not in plan.songs() and len(plan.pieces) < len(w.plan.pieces)
+    assert from_recipe(data, space, tracks, SimpleNamespace(exists=lambda t: t != gone))[1] == missing
+    with pytest.raises(ValueError):
+        from_recipe({**data, "options": {}}, space, tracks, everything)

@@ -372,22 +372,31 @@ def _early(crossfade: float) -> float:
     return min(crossfade / 2, EARLY)
 
 
+def crossfade_ends(crossfade: float) -> tuple[float, float]:
+    """What a piece plays before its start and after its end (s), fading."""
+    return crossfade / 2 + _early(crossfade), crossfade / 2 - _early(crossfade)
+
+
 def piece_audio(p: Piece, path: str, crossfade: float) -> tuple[int, np.ndarray]:
     """A piece's sound, float32 stereo at SR, gain applied, decoded with the crossfades at its ends
     (`_early`: they end at the cuts, where the beats start) and faded in and out over them (equal power); and the sample of the playing song's time at
     which it starts. A stretched piece (`source_length`) is decoded at its own length, margins
     included, and stretched to `length`. A piece in a fade-out (`fade`) is faded along it."""
-    xf = max(1, int(crossfade * SR))
     k = p.source_length / p.length if p.source_length > 0 and p.length > 0 else 1.0
-    early = _early(crossfade)
-    lead = min(crossfade / 2 + early, p.start / k)
-    total = p.length + lead + crossfade / 2 - early      # what it plays, margins included
+    lead, tail = crossfade_ends(crossfade)
+    lead = min(lead, p.start / k)
+    total = p.length + lead + tail                       # what it plays, margins included
     x = decode_excerpt(path, p.start - lead * k, total * k)
     x = x.astype(np.float32) / 32768
     if k != 1.0:                                         # (by the ratio: the song may end sooner)
         x = stretch(x, min(int(round(total * SR)), int(round(len(x) / k))))
     x *= np.float32(10 ** (p.gain_db / 20))
-    m = min(xf, len(x) // 2)
+    return int(round((p.at - lead) * SR)), faded(x, p, crossfade, lead)
+
+
+def faded(x: np.ndarray, p: Piece, crossfade: float, lead: float) -> np.ndarray:
+    """A piece's sound, which starts `lead` s before it, faded in and out over the crossfade and along its `fade` (in place)."""
+    m = min(max(1, int(crossfade * SR)), len(x) // 2)
     if m:
         x[:m] *= _ramp(m)
         x[-m:] *= _ramp(m)[::-1]
@@ -396,13 +405,13 @@ def piece_audio(p: Piece, path: str, crossfade: float) -> tuple[int, np.ndarray]
         t = np.arange(len(x)) / SR - lead              # s from the piece's start
         u = a + (b - a) * np.clip(t / p.length, 0.0, 1.0)
         x *= ((1 - np.clip(u, 0.0, 1.0)) ** 2).astype(np.float32)[:, None]
-    return int(round((p.at - lead) * SR)), x
+    return x
 
 
 def render_shadow(plan: ShadowPlan, paths: Mapping[int, str], span: tuple[float, float],
-                  crossfade: float | None = None, workers: int = 4) -> np.ndarray:
+                  crossfade: float | None = None, workers: int = 4, decode: Callable = piece_audio) -> np.ndarray:
     """The shadow alone, stereo (n, 2) at SR, for song times span = (t0, t1); gains applied, not
-    lowered under the main song. Consecutive pieces cross-fade around their cut (`piece_audio`)."""
+    lowered under the main song. Consecutive pieces cross-fade around their cut (`piece_audio`, or `decode`)."""
     t0, t1 = span
     crossfade = plan.crossfade if crossfade is None else crossfade
     xf = max(1, int(crossfade * SR))
@@ -410,7 +419,7 @@ def render_shadow(plan: ShadowPlan, paths: Mapping[int, str], span: tuple[float,
     out = np.zeros((int((t1 - t0) * SR) + xf, 2), np.float32)
     pieces = [p for p in plan.pieces if p.at < t1 and p.at + p.length > t0]
     with ThreadPoolExecutor(workers) as ex:
-        for i, x in ex.map(lambda p: piece_audio(p, paths[p.track_id], crossfade), pieces):
+        for i, x in ex.map(lambda p: decode(p, paths[p.track_id], crossfade), pieces):
             i -= s0
             if i < 0:
                 x, i = x[-i:], 0
@@ -559,13 +568,18 @@ class ShadowStream:
     # --- sound (audio thread) -----------------------------------------------------------
 
     def render(self, n: int) -> np.ndarray:
+        out = self.mix(n)
+        return soft_clip(apply_pan(out, float(self.pan)))
+
+    def mix(self, n: int) -> np.ndarray:
+        """The next n frames at the stream's level, not panned nor kept from clipping (`PartsStream` adds four)."""
         out = np.zeros((n, 2), np.float32)
         with self._lock:
             c0 = self._clock
             self._clock += n
             pieces = [(i, s, x) for i, (s, x) in self._audio.items() if s < c0 + n and s + len(x) > c0]
             entered = self._entered
-            target, pan = float(self.level), float(self.pan)
+            target = float(self.level)
             g0 = self._gain_now
             self._gain_now = target
         for i, s, x in pieces:
@@ -584,4 +598,4 @@ class ShadowStream:
             out *= np.float32(target)
         else:                                  # a level change: ramp over the block
             out *= np.linspace(g0, target, n, dtype=np.float32)[:, None]
-        return soft_clip(apply_pan(out, pan))
+        return out
