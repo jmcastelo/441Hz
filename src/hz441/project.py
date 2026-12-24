@@ -18,7 +18,7 @@ import dataclasses
 import hashlib
 import json
 from collections import Counter
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 import numpy as np
@@ -36,6 +36,7 @@ from .embedding.model import (DEFAULT_SILENCE_DB, MODEL_SUFFIX, Embedding, conve
                               embedding_dir, fit_model, fit_states, load_model, save_model, write_info)
 from .analysis.form import form_measures
 from .analysis.profiles import Profiles, ProfileStore
+from .analysis.bars import space_bars
 from .analysis.same_chords import ChordBook
 from .analysis.structure import label_songs
 from .features.batch import extract_library
@@ -47,6 +48,7 @@ from .parts.engines import MODELS
 from .parts.models import download
 from .parts.run import Outcome, Runner, separate_songs
 from .parts.store import PartsStore
+from .parts_walk import Material, read_material
 from .library import ALL_MUSIC, Library, ScanResult, Selection, Track
 from .old_analyses import Analysis
 from .progress import Progress, report
@@ -623,6 +625,14 @@ class Project:
         if self._blocks is not None:
             key, blocks = self._blocks
             self._blocks = (key, dataclasses.replace(blocks, parts={b: x for b, x in blocks.parts.items() if b != CHORDS}))
+
+    def parts_material(self, emb: Embedding, tracks: Mapping[int, object], sel: int = ALL_MUSIC) -> Material:
+        """What walks that mix parts choose from (`parts_walk`), for a space's beats: read anew each time (some two
+        seconds for 540 songs). Called from the walks' thread, so `tracks` are given."""
+        blocks = self.walk_blocks(emb, sel)
+        chords = self.chords.songs(emb.track_ids)
+        groove = blocks.parts["percussion"] / np.float32(blocks.scale["percussion"])
+        return read_material(emb, tracks, chords, self.parts, space_bars(emb), groove, self.chords.tuning)
 
     def walk_space(self, emb: Embedding, sel: int = ALL_MUSIC) -> tuple[str, ...]:
         """The blocks a space chooses for walks (`blocks.space_blocks`): its measures', or a context

@@ -169,6 +169,7 @@ class ChordBook:
     def __init__(self, parts: PartsStore, store: FeatureStore):
         self.parts, self.store = parts, store
         self._songs: dict[int, tuple[int, np.ndarray, Chords]] = {}     # with when the notes were written
+        self.tuning: dict[int, float] = {}                  # of the songs read: semitones away from A = 440 Hz
 
     def _song(self, track_id: int) -> tuple[int, np.ndarray, Chords] | None:
         written = self.parts.notes_written(track_id, self.store.cfg.key)
@@ -177,7 +178,9 @@ class ChordBook:
         known = self._songs.get(track_id)
         if known is not None and known[0] == written:
             return known
-        times = np.asarray(self.store.load(track_id, groups=()).times, np.float64)
+        song = self.store.load(track_id, groups=())
+        times = np.asarray(song.times, np.float64)
+        self.tuning[track_id] = float(song.frame_song.get("tuning") or 0.0)
         notes = part_notes(self.parts, track_id, self.store.cfg, len(times))
         return None if notes is None else (written, times, chords({part: v["notes"] for part, v in notes.items()}))
 

@@ -175,6 +175,9 @@ class WalkOptions:
     bar: float = 1.0             # 0–1: keep the bar (landings on another beat of it than the one due cost)
     quiet: float = 1.0           # 0–1: landings far quieter than the start (beyond the gain's reach) cost
     weights: Weights = ()        # (block, weight) pairs jumps are judged on; () = Present for the space
+    mix: str = "off"             # "patchwork" or "handover": a walk that mixes the parts of songs (`parts_walk`)
+    mix_keys: int = 2            # mixing: the most semitones a piece is moved
+    mix_stretch: float = 0.12    # mixing: the most a piece's beat may differ from the walk's (a share)
 
 
 PRESETS: dict[str, WalkOptions] = {

@@ -1,0 +1,202 @@
+"""Walks that mix the parts of songs (`hz441.parts_walk`), over made-up songs whose chords, bars and levels are known."""
+
+import dataclasses
+
+import numpy as np
+import pytest
+
+from hz441.analysis.parts import FLOOR
+from hz441.parts import PARTS
+from hz441.parts_walk import BAR, Material, PartsWalk, Unfit, describe, turned
+from hz441.walk import WalkOptions
+
+SONGS, BEATS = 40, 160
+PATCH = WalkOptions(mix="patchwork", piece=4.0, no_repeat=6)
+HAND = dataclasses.replace(PATCH, mix="handover")
+
+
+def material(seed=0, **changes):
+    """Songs of 160 beats, a chord a bar on four chords in a key of its own; some slower, some without a voice or drums."""
+    rng = np.random.default_rng(seed)
+    n = SONGS * BEATS
+    offsets = np.arange(SONGS + 1) * BEATS
+    beat = np.repeat(0.5 * 2 ** rng.uniform(-0.25, 0.25, SONGS), BEATS) * rng.normal(1, 0.01, n)
+    times = np.concatenate([np.cumsum(beat[a:a + BEATS]) - beat[a] for a in offsets[:-1]])
+    key = rng.integers(0, 12, SONGS)
+    turn = np.array([0, 5, 21, 7])                              # I IV vi V
+    chord = np.concatenate([(turn[np.arange(BEATS) // BAR % 4] % 12 + k) % 12 + turn[np.arange(BEATS) // BAR % 4] // 12 * 12
+                            for k in key])
+    chances = np.full((n, 25), 0.2 / 24, np.float32)
+    chances[np.arange(n), chord] = 0.8
+    level = np.full((n, 4), -10.0, np.float32)
+    song = np.repeat(np.arange(SONGS), BEATS)
+    level[song % 5 == 1, PARTS.index("voice")] = FLOOR
+    level[song % 5 == 2, PARTS.index("drums")] = FLOOR
+    given = dict(offsets=offsets, track_ids=np.arange(100, 100 + SONGS), times=times, durations=beat, audible=np.ones(n, bool),
+                 chances=chances, place=np.arange(n) % BAR, group=np.full(n, BAR), sure=np.ones(n), level=level,
+                 edge=np.where(np.arange(n) % 8 == 0, FLOOR, -15.0).astype(np.float32), groove=rng.normal(0, 0.3, (n, 3)),
+                 loud=rng.uniform(-25, -15, SONGS), tuning=rng.uniform(-0.3, 0.3, SONGS), ready=np.ones(SONGS, bool))
+    return Material(**(given | changes))
+
+
+@pytest.fixture(scope="module")
+def songs():
+    return material()
+
+
+def check(m, w, gaps=False):
+    """What holds in every walk: each lane without overlaps (nor gaps), beats where the plan says, limits kept."""
+    o, d = w.options, w.plan.beat
+    for part, lane in w.plan.lanes.items():
+        t = 0.0
+        for p in lane.pieces:
+            if gaps and p.at > t + 1e-6:                         # nobody could play: whole bars of rest
+                assert (p.at - t) / d / BAR == pytest.approx(round((p.at - t) / d / BAR))
+                t = p.at
+            assert p.lane == part and p.at == pytest.approx(t) and p.length == pytest.approx(p.beats * d) and p.beats > 0
+            assert len(p.marks) == p.beats + 1 and (np.diff(p.marks) > 0).all() and p.marks[0] == m.times[p.row] == p.start
+            assert m.song[p.row] == m.song[p.row + p.beats - 1] and m.track_ids[m.song[p.row]] == p.track_id
+            assert abs(p.up) <= o.mix_keys and (part != "drums" or p.bend == 0)
+            if p.track_id != w.plan.track_id:
+                assert abs(np.log2(p.source_length / p.length)) <= np.log2(1 + o.mix_stretch) + 0.02
+                assert part == "drums" or p.bend == pytest.approx(
+                    p.up + m.tuning[m.song[w.row]] - m.tuning[m.song[p.row]])
+            t += p.length
+    return w.plan.pieces
+
+
+@pytest.mark.parametrize("options", [PATCH, HAND, dataclasses.replace(PATCH, piece=1.0), dataclasses.replace(HAND, piece=1.0)])
+def test_every_lane_plays_on(songs, options):
+    w = PartsWalk(songs, 2 * BEATS + 2, dataclasses.replace(options, seed=3))        # (song 2: no drums)
+    w.more(60)
+    check(songs, w)
+    assert w.time >= 60 and not w.ended and w.row == 2 * BEATS + 4                   # from a bar's first beat
+    assert len(w.plan.songs()) > 5
+    assert set(w.plan.sounding(30.0)) == set(PARTS)
+    assert describe(w.plan, str).count("\n") == len(w.plan.pieces)
+
+
+def test_grown_in_steps_and_seeds(songs):
+    for o in (PATCH, HAND):
+        def rows(w):
+            return [(p.lane, p.row, p.up) for p in w.plan.pieces if p.at < 40]
+        once, steps, other = (PartsWalk(songs, 0, dataclasses.replace(o, seed=s)) for s in (1, 1, 2))
+        once.more(50)
+        for _ in range(10):
+            new = steps.more(5, extend=False)
+            steps.plan.extend(new)
+        other.more(50)
+        assert rows(once) == rows(steps) != rows(other)
+        assert not PartsWalk(songs, 0, o).more(50, cancelled=lambda: True)
+
+
+def test_patchwork_agrees(songs):
+    """The chosen pieces have the chords of the rest, moved in key; without moving, fewer; songs do not come back soon."""
+    def agreement(options):
+        w = PartsWalk(songs, 0, options)
+        w.more(90)
+        check(songs, w)
+        same = []
+        lead = np.concatenate([turned(songs.chances[p.row:p.row + p.beats], p.up) for p in w.plan.lanes["rest"].pieces])
+        for part in ("bass", "voice"):
+            at = 0
+            for p in w.plan.lanes[part].pieces:
+                due = lead[at:at + p.beats].argmax(1)
+                got = turned(songs.chances[p.row:p.row + p.beats], p.up).argmax(1)[:len(due)]
+                same += (due == got).tolist() if at else []
+                at += p.beats
+        return w, np.mean(same)
+
+    w, moved = agreement(dataclasses.replace(PATCH, mix_keys=6, mix_stretch=0.4, variety=1))
+    _, still = agreement(dataclasses.replace(PATCH, mix_keys=0, mix_stretch=0.05))
+    assert moved > 0.95 and still < moved
+    order = [p.track_id for p in w.plan.pieces if p.at > 0]
+    assert all(a != b for a, b in zip(order, order[1:]))
+    # A part only from songs that have it; the voice from where it is quiet.
+    for p in w.plan.pieces:
+        if p.at > 0:
+            assert not (p.lane == "drums" and songs.song[p.row] % 5 == 2)
+            assert not (p.lane == "voice" and songs.song[p.row] % 5 == 1)
+    voices = [p for p in w.plan.lanes["voice"].pieces if p.at > 0]
+    assert np.mean([songs.edge[p.row] == FLOOR for p in voices]) > 0.8
+    # Each part as loud as it is in the starting song.
+    for p in w.plan.lanes["bass"].pieces[1:]:
+        want = songs.loud[songs.song[0]] - songs.loud[songs.song[p.row]]
+        assert p.gain_db == pytest.approx(np.clip(want, -10, 10), abs=0.01)
+
+
+def test_handover_one_song_after_another(songs):
+    w = PartsWalk(songs, 0, HAND)
+    w.more(60)
+    order = {part: [p.track_id for p in lane.pieces] for part, lane in w.plan.lanes.items()}
+    n = min(map(len, order.values()))
+    assert n > 3 and all(order[part][:n] == order["drums"][:n] for part in PARTS)
+    for i in range(1, n):
+        a, b, c, v = (w.plan.lanes[part].pieces[i] for part in PARTS)
+        assert a.at < b.at < c.at <= v.at                       # drums, bass, rest, then the voice
+        assert len({p.gain_db for p in (a, b, c, v)}) == 1 and len({p.up for p in (b, c, v)}) == 1
+        assert b.row - a.row == round((b.at - a.at) / w.plan.beat)       # one song, in time with itself
+
+
+def test_dull_harmony_costs():
+    """Songs that stay on one chord agree with anything; the rest prefers those that move."""
+    m = material()
+    still = np.arange(SONGS) % 2 == 1
+    rows = still[m.song]
+    chances = m.chances.copy()
+    chances[rows] = 0.2 / 24
+    chances[np.flatnonzero(rows), 0] = 0.8
+    m = material(chances=chances)
+    assert m.dull(np.array([0, BEATS]), 16) == pytest.approx([1 - 3 / 4.5, 1])
+    w = PartsWalk(m, 0, dataclasses.replace(PATCH, mix_keys=6, mix_stretch=0.4, variety=1))
+    w.more(60)
+    lead = [p for p in w.plan.lanes["rest"].pieces if p.at > 0]
+    assert np.mean([still[m.song[p.row]] for p in lead]) < 0.5
+
+
+def test_where_it_cannot_start_or_go_on():
+    m = material(ready=np.arange(SONGS) != 1, sure=np.repeat(np.arange(SONGS) != 3, BEATS).astype(float))
+    with pytest.raises(Unfit, match="separated"):
+        PartsWalk(m, BEATS + 5, PATCH)
+    with pytest.raises(Unfit, match="bars"):
+        PartsWalk(m, 3 * BEATS, PATCH)
+    with pytest.raises(ValueError, match="form"):
+        PartsWalk(m, 0, WalkOptions())
+    assert m.songs().sum() == SONGS - 2 and m.songs([100, 101, 104]).sum() == 2
+    for o in (PATCH, HAND):
+        w = PartsWalk(m, 0, o, pool=[100, 101, 104])            # two songs only
+        w.more(300)
+        check(m, w, gaps=True)
+        assert w.plan.songs() <= {100, 104}
+        alone = PartsWalk(m, 0, o, pool=[100])                  # nowhere to go: the song itself, then the end
+        alone.more(300)
+        check(m, alone)
+        assert alone.ended and alone.plan.songs() == {100} and alone.time > 5
+        late = PartsWalk(m, BEATS - 2, o)                       # from a song's last beats
+        late.more(20)
+        assert late.time >= 20 and late.row == BEATS - (BAR if o is PATCH else 4 * BAR)
+
+
+def test_material_of_a_project(project, tmp_path, monkeypatch):
+    """Read from the space, the parts' notes and their levels; songs without parts are left out."""
+    from test_parts import made_up_notes
+
+    monkeypatch.setattr(project, "parts", type(project.parts)(tmp_path))
+    emb = project.load_embedding("all")
+    tid = int(emb.track_ids[1])
+    rows = emb.rows(tid)
+    chord, notes = made_up_notes(rows.stop - rows.start)
+    folder = project.parts.path(tid)
+    folder.mkdir(parents=True)
+    project.parts.save_notes(tid, project.cfg.key, notes)
+    steps = int(np.ceil(10 * (emb.times[rows][-1] + 1)))
+    levels = np.full((5, steps), 0.01, np.float32)
+    levels[3, :steps // 2] = 0                                  # the voice comes in half-way
+    np.save(folder / "levels.npy", levels)
+    m = project.parts_material(emb, project.tracks())
+    assert m.ready.tolist() == [int(t) == tid for t in emb.track_ids]
+    assert (m.chord[rows] == chord).mean() > 0.9 and not m.chances[:rows.start].any()
+    voice = m.level[rows, PARTS.index("voice")]
+    assert voice[0] == FLOOR and voice[-2] == pytest.approx(0, abs=0.1) and m.loud[1] == pytest.approx(-20, abs=0.01)
+    assert np.isfinite(m.tuning).all() and m.edge[rows][0] == FLOOR and len(m.groove) == emb.n_segments
+    assert m.ends[rows.stop - 1] == pytest.approx(emb.times[rows.stop - 1] + emb.durations[rows.stop - 1])
