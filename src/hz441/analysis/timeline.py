@@ -63,7 +63,7 @@ LEADS = 0.2             # a part that plays in less of the song than this does n
 
 @dataclass
 class Series:
-    kind: str                       # "curve", "image", "strip", "form" or "chords" (walks: also "bands", "stems")
+    kind: str                       # "curve", "image", "strip", "form" or "chords" (walks: also "bands", "stems", "lanes")
     times: np.ndarray               # (n,) start time of each value, seconds
     values: np.ndarray              # curve (n,), image (n, d), strip (n,) state numbers (-1 = silent),
                                     # form (n,) each beat's part letter as a number (A = 0)

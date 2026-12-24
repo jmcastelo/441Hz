@@ -876,6 +876,7 @@ class MainWindow(QMainWindow):
         self.walks.shutdown()
         self.meters.shutdown()
         self.state.frames.shutdown()
+        self.state.heard.shutdown()
         self.state.chords.shutdown()
         self.docking.save()
         s = QSettings()

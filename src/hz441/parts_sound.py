@@ -77,6 +77,11 @@ class PartsStream:
             for part, lane in self.lanes.items():
                 lane.set_plan(None if plan is None else plan.lanes[part], files.get(part))
 
+    def revise(self, part: str) -> None:
+        """A lane of the plan has other pieces (`PartsPlan.change`)."""
+        if self.plan is not None:
+            self.lanes[part].revise(self.plan.lanes[part])
+
     def seek(self, seconds: float) -> None:
         with self._together:
             for lane in self.lanes.values():

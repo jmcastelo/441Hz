@@ -14,6 +14,8 @@ Two modes:
   made of its pieces' stretches, and tracks only a walk has (its songs, parts, junctions, groove
   change, palette, tempo, gain; `analysis/walk_timeline.py`). The playhead follows the walk; a click
   plays the walk from there. Per frame, each piece is analysed on its own (an excerpt of its song).
+  In a walk that mixes parts, each part's tracks come from its own lane, and all else from the sound of
+  the walk itself, analysed in the background (`analysis/mixed_walk.py`, `gui/heard.py`).
 
 The *Form* track shows the song's labelled parts (`analysis.structure`), in
 fixed colours per letter (as a song walk's Parts track): hovering names the part (one song), and
@@ -40,6 +42,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDoubleS
 
 from ..analysis.align import Alignment, align
 from ..analysis.meters import format_value
+from ..analysis.mixed_walk import from_sound, mixed_series
 from ..analysis.similarity import time_grid
 from ..analysis.parts import LABELS as PART_LABELS
 from ..analysis.parts import PLAYS
@@ -49,12 +52,14 @@ from ..analysis.walk_timeline import (WALK_PRESET, WALK_TRACKS, piece_at, song_t
                                       walk_length, walk_series)
 from ..embedding.measures import MEASURES, SCALARS
 from ..features.pitch import N_NOTES, note_name
+from ..parts import PARTS
 from ..analysis.structure import track_structure
 from ..audition import DeckSpec
 from . import chord_band
 from .colorbar import image_bar, set_levels
 from .form_strip import describe_part, draw_form, form_rgba, part_at, part_bounds
 from .flow_layout import FlowLayout, pair
+from .part_lanes import NAMES, moved
 from .plot_names import label_rows
 from .space_view import SILENT_RGBA
 from .plot_style import frame, limit, numbered
@@ -81,6 +86,7 @@ PRESETS: dict[str, list[str]] = {
     "Parts": ["parts", *(f"part:{p}" for p in PART_LABELS), "form"],
     "Components": ["pc:@:0", "pc:@:1", "pc:@:2", "pc:@:3", "states"],
     "Walk": WALK_PRESET,
+    "Walk of mixed parts": ["walk:songs", "chords", "tune", "bass_note", "parts", "spectrogram", "states"],
 }
 WALK_REDRAW_MS = 1200   # The walk: redraw at most this often as the walk grows (or its pieces are analysed)
 FRAME_SECONDS = 512 / 22050   # a frame (per-frame walk images: columns no finer)
@@ -352,6 +358,8 @@ class TimelinesPanel(QWidget):
         state.shownChanged.connect(lambda _ids: self._choose())
         state.positionChanged.connect(self._move_playhead)
         state.frames.ready.connect(self._frames_ready)
+        state.heard.ready.connect(self._walk_heard)
+        state.heard.failed.connect(lambda msg: self.info.setText(f"Could not analyse the walk: {msg}"))
         state.partsChanged.connect(self._on_parts)
         state.partNotesRead.connect(self._on_parts)
         state.walkPlanChanged.connect(self._on_walk_plan)
@@ -591,6 +599,7 @@ class TimelinesPanel(QWidget):
             return
         if mode != "walk":
             self.state.frames.excerpts("timelines-walk", [])    # the walk's excerpts are not shown
+            self.state.heard.get(None)
         if mode == "walk":
             self._draw_walk()
         elif mode == "song":
@@ -650,6 +659,10 @@ class TimelinesPanel(QWidget):
     def _walk_context(self, tid: int) -> SongContext:
         return self._context(tid, False)
 
+    def _walk_heard(self) -> None:
+        if self.mode.currentData() == "walk" and self.state.walk_parts is not None and not self._walk_redraw.isActive():
+            self._walk_redraw.start()
+
     def _walk_frames(self, pieces) -> tuple[object, int]:
         """Per frame: a function giving each piece's analysis (None until it is ready), and how many
         pieces have one; the others are analysed in the background."""
@@ -664,35 +677,45 @@ class TimelinesPanel(QWidget):
             self.title.setText("No walk: start one in the Walks panel")
             self.info.setText("")
             self.duration = 0.0
+            self.state.heard.get(None)
             return
         emb = self.state.embedding
-        if any(p.track_id not in emb for p in pieces):
+        mix = self.state.walk_parts
+        if any(t not in emb for t in (mix.songs() if mix is not None else {p.track_id for p in pieces})):
             self.title.setText("The walk is not in the current space: choose its space in the toolbar")
             self.info.setText("")
             return
         song = any(getattr(p, "part", "") for p in pieces)
         songs = len({p.track_id for p in pieces})
-        self.title.setText(f"{'Song walk' if song else 'Walk'} · {len(pieces)} pieces from {songs} songs")
-        self.duration = walk_length(pieces)
+        self.title.setText(f"{'Song walk' if song else 'Walk'} · {len(pieces)} pieces from {songs} songs" if mix is None else
+                           f"Walk that mixes parts · {len(mix.pieces)} pieces from {len(mix.songs())} songs")
+        self.duration = walk_length(pieces) if mix is None else mix.length
         self.images = []
         per_frame = self.resolution.currentData() == "frame" and any(needs_frames(k) for k in self.keys())
-        frames_for, ready = self._walk_frames(pieces) if per_frame else (None, 0)
-        if not per_frame:
+        frames_for, ready = self._walk_frames(pieces) if per_frame and mix is None else (None, 0)
+        if not per_frame or mix is not None:
             self.state.frames.excerpts("timelines-walk", [])
+        listen = mix is not None and any(from_sound(k) for k in self.keys())
+        heard, stretches = self.state.heard.get(mix if listen else None, self.state.walk_time)
         for i, key in enumerate(self.keys()):
             p = self._new_plot(i, walk_label(key, emb))
             try:
-                series = walk_series(key, pieces, self._walk_context, emb, per_frame, self._walk_cache, frames_for)
+                series = (walk_series(key, pieces, self._walk_context, emb, per_frame, self._walk_cache, frames_for) if mix is None
+                          else mixed_series(key, mix, self._walk_context, emb, heard, per_frame, self._walk_cache))
                 s = smooth(series, self.smoothing.value())
             except Exception as exc:  # noqa: BLE001 - e.g. a space that is not fitted in this selection
                 p.addItem(pg.TextItem(f"{walk_label(key, emb)}: {exc}", color="#d9822b"))
                 continue
             self._draw_series(p, s, key, i)
-            stretch = {"image": 3, "curve": 2, "chords": 2, "strip": 1, "form": 1, "bands": 1, "stems": 2}[s.kind]
+            stretch = {"image": 3, "curve": 2, "chords": 2, "strip": 1, "form": 1, "bands": 1, "stems": 2, "lanes": 2}[s.kind]
             self.glw.ci.layout.setRowStretchFactor(i, stretch)
         if self.plots:
             self.plots[-1].setLabel("bottom", "time in the walk (s)")
-        if per_frame:
+        if mix is not None:
+            res = ("per frame" if per_frame else "per beat") + (
+                f" · analysing the sound of the walk ({len(heard)} of {stretches} stretches ready)…"
+                if len(heard) < stretches else "")
+        elif per_frame:
             res = "per frame" + (f" · analysing the pieces ({ready} of {len(pieces)} ready)…"
                                  if ready < len(pieces) else "")
         else:
@@ -727,6 +750,19 @@ class TimelinesPanel(QWidget):
                     text.setPos(float(s.times[i]), 0.5)
                     p.addItem(text)
 
+    def _draw_lanes(self, p: pg.PlotItem, s: Series) -> None:
+        """A walk that mixes parts: a row for each part, in the colours of the songs it plays."""
+        rgba = np.zeros((*s.values.shape, 4), np.float32)
+        for tid in np.unique(s.values[s.values >= 0]):
+            rgba[s.values == tid] = self.state.color(int(tid)).getRgbF()
+        rgba[1:][s.values[1:] != s.values[:-1], 3] *= 0.35         # where a piece starts
+        img = pg.ImageItem((rgba[:, ::-1] * 255).astype(np.uint8))  # (rows go from the bottom up)
+        rows = s.values.shape[1]
+        img.setRect(0, 0, s.duration, rows)
+        p.addItem(img)
+        p.setYRange(0, rows, padding=0)
+        p.getAxis("left").setTicks([[(rows - i - 0.5, name) for i, name in enumerate(s.rows)]])
+
     def _draw_stems(self, p: pg.PlotItem, s: Series) -> None:
         """A stem at each jump, as tall as its value; marked ones (returns) in another colour."""
         ok = np.isfinite(s.values)
@@ -751,6 +787,9 @@ class TimelinesPanel(QWidget):
             return
         if s.kind == "stems":
             self._draw_stems(p, s)
+            return
+        if s.kind == "lanes":
+            self._draw_lanes(p, s)
             return
         if s.kind == "form":
             draw_form(p, s.times, s.values, s.duration)
@@ -819,7 +858,9 @@ class TimelinesPanel(QWidget):
     def _why_missing(self, key: str) -> str:
         """Why a track of the parts is empty."""
         parts = self.state.project.parts
-        songs = [self.track] if self.mode.currentData() == "song" else {p.track_id for p in self.state.walk_pieces}
+        mix = self.state.walk_parts
+        songs = ([self.track] if self.mode.currentData() == "song" else mix.songs() if mix is not None
+                 else {p.track_id for p in self.state.walk_pieces})
         return NOT_READ if key == "chords" and any(parts.exists(t) for t in songs) else NOT_SEPARATED
 
     def _uniform(self, s: Series) -> np.ndarray:
@@ -1045,7 +1086,9 @@ class TimelinesPanel(QWidget):
         for line in self.cursors:
             line.setValue(x)
             line.setVisible(True)
-        self.cursor_text.setText(self._describe_x(x, pos.y()))
+        keys = self.keys()
+        i = self.plots.index(plot)
+        self.cursor_text.setText(self._describe_x(x, pos.y(), keys[i] if len(keys) == len(self.plots) else ""))
 
     def _hide_cursor(self) -> None:
         for line in self.cursors:
@@ -1057,7 +1100,23 @@ class TimelinesPanel(QWidget):
             self._hide_cursor()
         return super().eventFilter(obj, event)
 
-    def _describe_x(self, x: float, y: float) -> str:
+    def _describe_mix(self, x: float, y: float, key: str) -> str:
+        """A moment of a walk that mixes parts: the part the track under the mouse is of (else the rest), and what it plays."""
+        rows = [*PARTS][::-1] if key == "walk:songs" else [*PART_LABELS][::-1] if key in ("parts", "walk:gain") else []
+        kind, _, name = key.partition(":")
+        part = rows[int(np.clip(y, 0, len(rows) - 1))] if rows else name if kind == "part" else LINES[key][0] if key in LINES else "rest"
+        if not 0 <= x < self.state.walk_parts.length:
+            return ""
+        p = self.state.walk_parts.lanes[part].piece_at(x)
+        if p is None:
+            return f"▸ {_fmt_precise(x)} · {NAMES[part]}: –" + self._chord_text(-1, x)
+        at = float(np.interp(x - p.at, np.linspace(0, p.length, len(p.marks)), p.marks))
+        return (f"▸ {_fmt_precise(x)} · {NAMES[part]}: {self.state.label(p.track_id)} at {_fmt_precise(at)}"
+                + (f", {moved(p.up)}" if p.up else "") + self._chord_text(-1, x))
+
+    def _describe_x(self, x: float, y: float, key: str = "") -> str:
+        if self.mode.currentData() == "walk" and self.state.walk_parts is not None:
+            return self._describe_mix(x, y, key)
         if self.mode.currentData() == "walk":
             pieces = self.state.walk_pieces
             i = piece_at(pieces, x) if pieces else -1
@@ -1203,15 +1262,20 @@ class TimelinesPanel(QWidget):
             self._surface.playhead.visible = False
 
     def _feed_surface_walk(self) -> None:
-        pieces = self.state.walk_pieces
-        if not pieces or any(p.track_id not in self.state.embedding for p in pieces):
+        pieces, mix = self.state.walk_pieces, self.state.walk_parts
+        if not pieces or any(t not in self.state.embedding for t in (mix.songs() if mix is not None else
+                                                                    {p.track_id for p in pieces})):
             self._surface.clear("No walk in this space: start one in the Walks panel")
             return
         key = self._surface.what_key()
         per_frame = self.resolution.currentData() == "frame"
-        frames_for = self._walk_frames(pieces)[0] if per_frame else None
-        s = walk_series(key, pieces, self._walk_context, self.state.embedding, per_frame, self._walk_cache,
-                        frames_for)
+        if mix is not None:
+            heard = self.state.heard.get(mix, self.state.walk_time)[0]
+            s = mixed_series(key, mix, self._walk_context, self.state.embedding, heard, per_frame, self._walk_cache)
+        else:
+            frames_for = self._walk_frames(pieces)[0] if per_frame else None
+            s = walk_series(key, pieces, self._walk_context, self.state.embedding, per_frame, self._walk_cache,
+                            frames_for)
         if s.kind != "image":
             self._surface.clear(f"{s.label} is not an image track")
             return

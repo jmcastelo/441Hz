@@ -704,3 +704,104 @@ def test_walk_mixing_parts_endless(in_parts, monkeypatch):
     assert ids["high"] not in walks.walk.plan.songs() and "1 are not separated" in walks.status.text(), walks.status.text()
     assert not errors, errors
     w.close()
+
+
+def test_walk_mixing_parts_in_timelines(in_parts, monkeypatch):
+    """Timelines over a walk that mixes parts: each part's tracks from its own lane, the rest from the walk's own sound; a
+    piece re-rolled and one removed in the lanes."""
+    import time
+
+    from hz441.analysis.mixed_walk import from_sound
+    from hz441.analysis.parts import FLOOR
+    from hz441.parts import PARTS
+
+    project = in_parts
+    app, w, walks, errors = _window(project, monkeypatch)
+    emb = project.load_embedding("all")
+    ids = ids_by_label(project, emb)
+    walks.mix.setCurrentIndex(walks.mix.findData("patchwork"))
+    walks.piece.setValue(2.0)
+    walks.no_repeat.setValue(1)
+    walks.length.setCurrentIndex(walks.length.findData(60))
+    walks.new_walk(start=(ids["low"], 1.0))
+    _wait_planned(app, walks)
+    for t in np.arange(0, 70, 5.0):                                # planned to its end
+        walks.seek(t)
+        walks._tick()
+        _wait_planned(app, walks)
+    walks.seek(0.0)
+    tl = w.docking.docks["timelines"].widget()
+    tl.mode.setCurrentIndex(tl.mode.findData("walk"))
+    tl.preset.setCurrentIndex(tl.preset.findData("Walk of mixed parts"))
+    tl._preset_chosen(0)
+
+    def analysed():
+        deadline = time.monotonic() + 60
+        while time.monotonic() < deadline and ("analysing" in tl.info.text() or tl._walk_redraw.isActive()):
+            app.processEvents()
+            time.sleep(0.02)
+        app.processEvents()
+        assert "analysing" not in tl.info.text() and not errors, (tl.info.text(), errors)
+    analysed()
+    plan = walks.walk.plan
+    assert "mixes parts" in tl.title.text() and tl.duration == pytest.approx(plan.length)
+    assert len(tl.plots) == len(tl.keys()) == 7 and tl.images
+
+    def series(key, per_frame=False):
+        from hz441.analysis.mixed_walk import mixed_series
+        got, _n = w.state.heard.get(w.state.walk_parts, 0.0)
+        return mixed_series(key, w.state.walk_parts, tl._walk_context, w.state.embedding, got, per_frame)
+    # Each lane's songs, beat by beat; the levels as they are heard.
+    s = series("walk:songs")
+    for i, part in enumerate(PARTS):
+        for t, tid in zip(s.times, s.values[:, i]):
+            assert plan.lanes[part].piece_at(t + 0.01).track_id == tid
+    level = series("part:drums").values
+    assert len(level) == len(s.times) and np.isfinite(level).all() and level.max() > FLOOR
+    # From the sound: a value for every beat, and per frame; the states are the space's.
+    loud = series("measure:loudness")
+    assert np.isfinite(loud.values).all() and len(loud.values) == len(s.times) and from_sound("measure:loudness")
+    fine = series("spectrogram", per_frame=True)
+    assert fine.per_frame and np.isfinite(fine.values).all() and fine.times[-1] == pytest.approx(plan.length, abs=0.05)
+    states = series("states").values
+    assert (states < w.state.embedding.n_states).all() and (states >= 0).any()
+    # The mouse over a lane names its song.
+    p = plan.lanes["voice"].piece_at(5.0)
+    text = tl._describe_x(5.0, 0.5, "walk:songs")
+    assert "Voice" in text and project.label(p.track_id) in text
+    assert "Drums" in tl._describe_x(5.0, 3.5, "walk:songs") and "Bass" in tl._describe_x(5.0, 0.0, "bass_note")
+    tl.resolution.setCurrentIndex(tl.resolution.findData("frame"))
+    analysed()
+    assert "per frame" in tl.info.text()
+    tl.resolution.setCurrentIndex(tl.resolution.findData("beat"))
+
+    # Another piece in the place of one: only that lane changes, here and in the other panels.
+    others = {part: list(plan.lanes[part].pieces) for part in PARTS}
+    old = plan.lanes["rest"].pieces[1]
+    assert not walks._why_not_another(old) and walks._why_not_another(plan.lanes["rest"].pieces[0])
+    walks.reroll_piece(old)
+    deadline = time.monotonic() + 20
+    while time.monotonic() < deadline and plan.lanes["rest"].pieces[1] is old:
+        app.processEvents()
+        time.sleep(0.01)
+    new = plan.lanes["rest"].pieces[1]
+    assert new is not old and new.track_id != old.track_id and new.at == old.at
+    assert all(plan.lanes[part].pieces == others[part] for part in ("drums", "bass", "voice"))
+    assert w.state.walk_pieces[1] is new and w.state.walk_parts.lanes["rest"].pieces[1] is new
+    assert walks.stream.lanes["rest"].plan is plan.lanes["rest"]
+    walks.seek(new.at + 0.5)
+    walks._tick()
+    assert w.state.current_track == new.track_id and project.label(new.track_id) in walks.lanes.words.text()
+    # None in the place of one: the walk is as long, its lane silent there.
+    length, gone = plan.length, plan.lanes["drums"].pieces[1]
+    walks.remove_part(gone)
+    assert plan.length == pytest.approx(length) and plan.lanes["drums"].piece_at(gone.at + 0.1) is None
+    analysed()
+    k = int(round(gone.at / plan.beat))
+    assert (series("walk:songs").values[k:k + gone.beats, 0] == -1).all() and (series("part:drums").values[k:k + gone.beats] == FLOOR).all()
+    walks.stop()
+    app.processEvents()
+    assert tl.title.text().startswith("No walk") and w.state.walk_parts is None
+    tl.mode.setCurrentIndex(tl.mode.findData("song"))
+    assert not errors, errors
+    w.close()

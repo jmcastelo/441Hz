@@ -490,6 +490,7 @@ class ShadowStream:
         self._audio: dict[int, tuple[int, np.ndarray]] = {}   # piece index -> (start sample, audio)
         self._pending: set[int] = set()
         self._entered: set[int] = set()  # pieces already sounding
+        self._leaving: list[tuple[int, np.ndarray]] = []        # pieces taken out while they sounded: faded out next
         self._gen = 0                    # bumped with each plan: late decodes of an old one are dropped
         self.level = 1.0                 # linear gain of the whole shadow
         self.pan = 1.0
@@ -501,13 +502,28 @@ class ShadowStream:
     def set_plan(self, plan: ShadowPlan | None, paths: Mapping[int, str] | None = None) -> None:
         with self._lock:
             self.plan, self._paths = plan, dict(paths or {})
+            self._leaving = []
             self._audio.clear()
             self._pending.clear()
             self._entered.clear()
             self._gen += 1
 
+    def revise(self, plan: ShadowPlan) -> None:
+        """Play this plan from now on, which has other pieces here and there: what is decoded of the pieces they share stays,
+        and one that sounds now and is gone fades out."""
+        with self._lock:
+            old, where = self.plan, {id(p): i for i, p in enumerate(plan.pieces)}
+            place = {} if old is None else {i: where.get(id(p)) for i, p in enumerate(old.pieces)}
+            self._leaving += [a for i, a in self._audio.items() if place.get(i) is None and i in self._entered]
+            self._audio = {place[i]: a for i, a in self._audio.items() if place.get(i) is not None}
+            self._entered = {place[i] for i in self._entered if place.get(i) is not None}
+            self._pending.clear()
+            self.plan = plan
+            self._gen += 1
+
     def seek(self, seconds: float) -> None:
         with self._lock:
+            self._leaving = []
             self._clock = int(round(max(0.0, seconds) * SR))
             self._entered.clear()        # whatever sounds from here on starts part-way: fade it in
 
@@ -579,6 +595,7 @@ class ShadowStream:
             self._clock += n
             pieces = [(i, s, x) for i, (s, x) in self._audio.items() if s < c0 + n and s + len(x) > c0]
             entered = self._entered
+            leaving, self._leaving = self._leaving, []
             target = float(self.level)
             g0 = self._gain_now
             self._gain_now = target
@@ -594,6 +611,10 @@ class ShadowStream:
                     y = y.copy()
                     y[:m] *= np.linspace(0.0, 1.0, m, dtype=np.float32)[:, None]
             out[o:o + len(y)] += y
+        for s, x in leaving:
+            y = x[max(0, c0 - s):max(0, c0 - s + min(n, ENTER_FADE))]
+            if c0 >= s and len(y):
+                out[:len(y)] += y * np.linspace(1.0, 0.0, len(y), dtype=np.float32)[:, None]
         if g0 == target:
             out *= np.float32(target)
         else:                                  # a level change: ramp over the block

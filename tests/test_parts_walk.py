@@ -7,7 +7,7 @@ import pytest
 
 from hz441.analysis.parts import FLOOR
 from hz441.parts import PARTS
-from hz441.parts_walk import BAR, Material, PartsWalk, Unfit, describe, turned
+from hz441.parts_walk import BAR, Material, PartsWalk, Unfit, copied, describe, turned
 from hz441.walk import WalkOptions
 
 SONGS, BEATS = 40, 160
@@ -337,3 +337,81 @@ def test_recipes():
     assert from_recipe(data, space, tracks, SimpleNamespace(exists=lambda t: t != gone))[1] == missing
     with pytest.raises(ValueError):
         from_recipe({**data, "options": {}}, space, tracks, everything)
+
+
+def test_another_piece_and_none(songs):
+    """A piece re-rolled or removed: the same place and length, another song each time, the rest of the walk untouched, and
+    planned on the same."""
+    def rows(w, but=()):
+        return [(p.lane, p.row, p.at) for p in w.plan.pieces if not any(p is q for q in but)]
+    w, same = PartsWalk(songs, 0, PATCH), PartsWalk(songs, 0, PATCH)
+    w.more(60)
+    same.more(60)
+    for part in PARTS:
+        old = w.plan.lanes[part].pieces[1]
+        before, tried = rows(w, [old]), [old.track_id]
+        for _ in range(3):
+            new = w.another(old, tried)
+            assert (new.at, new.length, new.beats, new.lane) == (old.at, old.length, old.beats, part)
+            assert new.track_id not in tried and w.plan.change(old, new) and not w.plan.change(old, new)
+            assert rows(w, [new]) == before
+            tried.append(new.track_id)
+            old = new
+        check(songs, w)
+        assert w.plan.lanes[part].piece_at(old.at) is old                        # (its times found again)
+    # The others' agreement is that with the rest as it is now.
+    for p in [q for part in ("bass", "voice") for q in w.plan.lanes[part].pieces[1:]]:
+        assert 1 - p.distance == pytest.approx(w._agreement(p), abs=1e-5)
+    first = w.plan.lanes["bass"].pieces[0]
+    assert "starts" in w.why_not(first) and w.another(first) is None
+    # Planned on: from the same draws as without (another drums' piece changes nothing for the others).
+    a, b = PartsWalk(songs, 0, PATCH), PartsWalk(songs, 0, PATCH)
+    a.more(30)
+    b.more(30)
+    old = a.plan.lanes["voice"].pieces[1]
+    a.plan.change(old, a.another(old))
+    state = a.rng.bit_generator.state
+    assert state == b.rng.bit_generator.state
+    # None in its place: the lane rests, the walk is as long, also at its end and through a recipe's.
+    w = PartsWalk(songs, 0, PATCH, seconds=40)
+    w.more(60)
+    length, last = w.plan.length, w.plan.lanes["drums"].pieces[-1]
+    middle = w.plan.lanes["voice"].pieces[1]
+    assert w.plan.change(last) and w.plan.change(middle)
+    assert w.plan.length == pytest.approx(length) and "voice" not in w.plan.sounding(middle.at + 0.1)
+    assert copied(w.plan).length == pytest.approx(length)
+    hand = PartsWalk(songs, 0, HAND)
+    hand.more(40)
+    assert "handover" in hand.why_not(hand.plan.lanes["bass"].pieces[1]) and hand.another(hand.plan.lanes["bass"].pieces[1]) is None
+
+
+def test_a_stream_goes_on_when_a_piece_changes():
+    """What was decoded of the pieces that stay goes on; a piece taken out while it sounds fades out."""
+    from hz441.shadow import SR, Piece, ShadowOptions, ShadowPlan, ShadowStream
+
+    pieces = [Piece(float(i), 1.0, i, 0.0, 0.0, 0.0) for i in range(3)]
+    calls = []
+
+    def decode(p, path, crossfade):
+        calls.append(p.track_id)
+        return int(p.at * SR), np.full((int(p.length * SR), 2), 0.1 * (1 + p.track_id), np.float32)
+
+    stream = ShadowStream(decode)
+    try:
+        stream.set_plan(ShadowPlan(0, ShadowOptions(), list(pieces)), {i: "" for i in range(9)})
+        stream.prefetch(wait=True)
+        n = SR // 2
+        stream.mix(n)
+        new = Piece(1.0, 1.0, 7, 0.0, 0.0, 0.0)
+        stream.revise(ShadowPlan(0, ShadowOptions(), [pieces[0], new, pieces[2]]))
+        assert np.allclose(stream.mix(100), 0.1)                         # what sounds goes on
+        stream.prefetch(wait=True)
+        assert sorted(calls) == [0, 1, 2, 7]                             # only the new one decoded
+        stream.mix(n - 100)
+        assert np.allclose(stream.mix(100), 0.8)
+        stream.revise(ShadowPlan(0, ShadowOptions(), [pieces[0], pieces[2]]))
+        y = stream.mix(1000)[:, 0]
+        assert y[0] == pytest.approx(0.8) and y[-1] == 0 and np.abs(np.diff(y)).max() < 0.01     # no click
+        assert not stream.mix(1000).any()
+    finally:
+        stream.close()

@@ -69,14 +69,18 @@ class AppState(QObject):
         self.walk: list[tuple[int, float, float]] = []   # the walk's pieces: (track_id, start, end) in song time
         self.walk_index = -1                              # the piece playing (those before it have played)
         self.walk_pieces: list = []                       # the walk's pieces as planned (shadow.Piece, walk times)
+        self.walk_parts = None                            # of a walk that mixes parts: its plan (parts_walk.PartsPlan);
+                                                          # walk_pieces are then those of its rest
         self.walk_time: float = 0.0                       # where the walk plays, on its clock (s)
         self.waypoints: list[tuple[int, float]] = []      # (track_id, seconds): journeys go through them
         self._colors: dict[int, QColor] = {}
         self._spaces: dict[str, Embedding] = {}
         self._models: dict[str, object] = {}
         from .frames import FrameCache
+        from .heard import HeardWalk
 
         self.frames = FrameCache(project, self)   # per-frame analyses of songs, shared by panels
+        self.heard = HeardWalk(project, self)     # the sound of a walk that mixes parts, analysed
         self.partsChanged.connect(self.frames.forget)       # (before any panel asks again)
         from .chord_finder import ChordFinder
 
@@ -353,9 +357,10 @@ class AppState(QObject):
         self.walk, self.walk_index = pieces, index
         self.walkChanged.emit()
 
-    def set_walk_pieces(self, pieces: list) -> None:
-        """The walk's pieces as planned (a copy of the list: the Walks panel extends its own)."""
-        self.walk_pieces = list(pieces)
+    def set_walk_pieces(self, pieces: list, parts=None) -> None:
+        """The walk's pieces as planned (a copy of the list: the Walks panel extends its own), and the plan of a walk that
+        mixes parts (a copy too)."""
+        self.walk_pieces, self.walk_parts = list(pieces), parts
         self.walkPlanChanged.emit()
 
     def set_walk_time(self, seconds: float) -> None:

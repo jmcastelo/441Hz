@@ -71,7 +71,7 @@ from ..walk import (ENDING_LEAD, PRESETS, Ending, Walker, WalkOptions, from_reci
                     song_end_rows, song_rows, song_states, to_recipe)
 from .across_panel import _save_playlist
 from .audition_panel import BUFFER_FRAMES, AudioEngine
-from .part_lanes import PartLanes
+from .part_lanes import NAMES, PartLanes
 from .picker import PickerCombo
 from .space_pool import SpacePool
 from .state import AppState
@@ -249,6 +249,7 @@ class _Planner(QObject):
     """Starts walks, plans them on and rebuilds them (`resume`), in one background thread."""
 
     planned = Signal(int, object, object, str)   # generation, walk, new pieces, error
+    found = Signal(int, object, object, object)  # generation, walk, a piece of it, another for its place (None: nothing fits)
     preparing = Signal(int)                      # generation: the map of joins is being built (journeys, anchor)
 
     def __init__(self, blocks, material, parent=None):
@@ -351,6 +352,20 @@ class _Planner(QObject):
         self._pool.submit(self._run, gen, job)
         return gen
 
+    def another(self, walk: PartsWalk, piece, avoid) -> None:
+        """Another piece for the place of one, in a walk that mixes parts (`found` follows)."""
+        gen = self.gen
+
+        def job():
+            if gen == self.gen:
+                try:
+                    new = walk.another(piece, avoid)
+                except Exception:  # noqa: BLE001 - as when nothing fits: the piece stays
+                    new = None
+                self.found.emit(gen, walk, piece, new)
+
+        self._pool.submit(job)
+
     def more(self, walk, seconds: float) -> None:
         gen = self.gen
         self._pool.submit(self._run, gen, lambda: (walk, walk.more(seconds, cancelled=lambda: gen != self.gen,
@@ -429,6 +444,7 @@ class WalksPanel(QWidget):
         self.planner = _Planner(lambda emb: state.project.walk_blocks(emb, state.sel),
                                 lambda emb, tracks: state.project.parts_material(emb, tracks, state.sel), self)
         self.planner.planned.connect(self._on_planned)
+        self.planner.found.connect(self._on_found)
         for changed in (state.partsChanged, state.partNotesRead):
             changed.connect(self._on_chords_changed)
         self.planner.preparing.connect(self._on_preparing)
@@ -1406,7 +1422,11 @@ class WalksPanel(QWidget):
             self._add_rows(pieces)
         self._prefetch()
         if pieces and self.walk is not None:
-            self.state.set_walk_pieces(self._lead().pieces)
+            self._publish()
+
+    def _publish(self) -> None:
+        """The walk as it is now, for the other panels."""
+        self.state.set_walk_pieces(self._lead().pieces, copied(self.walk.plan) if self._mixed() else None)
 
     def _bar_text(self, p, before=None) -> str:
         """The beat of its bar a piece starts on, and the one due after the piece `before`, when the walk's bars
@@ -1759,7 +1779,58 @@ class WalksPanel(QWidget):
         a.setToolTip("The piece's song, whole, from where the piece starts, in the player (the walk pauses)")
         a = menu.addAction("Send to a deck", lambda: self.state.send_to_decks([DeckSpec(piece.track_id, piece.start)], replace=True))
         a.setToolTip("Its song on a deck of the Audition panel, cued where the piece starts")
+        menu.addSeparator()
+        name, why = NAMES[piece.lane].lower(), self._why_not_another(piece)
+        a = menu.addAction("Another piece here", lambda: self.reroll_piece(piece))
+        a.setToolTip(f"Another song's {name} in its place, as long, that fits what sounds there; the rest of the walk stays"
+                     + (f" (not here: {why})" if why else ""))
+        a.setEnabled(not why)
+        a = menu.addAction("Remove this piece", lambda: self.remove_part(piece))
+        a.setToolTip(f"No {name} while it would last; nothing else moves")
+        a.setEnabled(self._editable())
         menu.exec(where)
+
+    def _why_not_another(self, piece) -> str:
+        if not self._editable():
+            return "the walk is being planned"
+        if not isinstance(self.walk, PartsWalk):
+            return "a walk loaded from a recipe stays as it was saved"
+        return self.walk.why_not(piece)
+
+    def reroll_piece(self, piece) -> None:
+        """Another piece in the place of one of a walk that mixes parts, from a song not tried there before."""
+        if self._why_not_another(piece):
+            return
+        tried = self._tried.setdefault((piece.lane, round(piece.at, 3)), set())
+        tried.add(piece.track_id)
+        self.planner.another(self.walk, piece, set(tried))
+
+    def _on_found(self, gen: int, walk, old, new) -> None:
+        if gen != self.planner.gen or self._closed or walk is not self.walk:
+            return
+        if new is None:
+            self._show_status(f"No other {NAMES[old.lane].lower()} fits there.")
+        else:
+            self._change(old, new)
+
+    def remove_part(self, piece) -> None:
+        """No piece in the place of one of a walk that mixes parts: its lane rests there."""
+        if self._mixed() and self._editable():
+            self._change(piece, None)
+
+    def _change(self, old, new) -> None:
+        if not self.walk.plan.change(old, new):
+            return                                             # (asked for twice)
+        self.stream.revise(old.lane)
+        self.stream.prefetch()
+        self.lanes.grown()
+        self.lanes.set_time(self.lanes.view.time)
+        if old.lane == "rest":                                 # what the other views follow
+            self._moments[:] = [(p.track_id, p.start, p.start + p.source_length) for p in self._lead().pieces]
+            self._now_piece = None
+            self._tick_now()
+        self._publish()
+        self._status_line()
 
     def send_to_decks(self, rows: list[int]) -> None:
         if self.walk is None:
