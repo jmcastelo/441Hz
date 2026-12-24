@@ -41,6 +41,8 @@ from ..project import Project
 from ..versions import WATCHED, installed
 from .across_panel import AcrossPanel
 from .audition_panel import AuditionPanel
+from .chords_dialog import ChordsDialog
+from .chords_dialog import remember_speed as remember_hearing_speed
 from .components_panel import ComponentsPanel
 from .dialogs import (FailedFilesDialog, FitDialog, LayoutsDialog, OldAnalysesDialog, SelectionDialog,
                       SourcesDialog)
@@ -69,6 +71,7 @@ from .walks_panel import WalksPanel
 
 SEPARATING = "Separating into parts"      # the job's title
 READING = "Reading the notes of the parts"
+HEARING = "Hearing chords"
 
 
 def _ask(dialog) -> int:
@@ -84,10 +87,12 @@ def _ask(dialog) -> int:
 def _update_library(project: Project, progress) -> dict:
     """Scan all folders, analyse new files, (re)fit the spaces that need it, in every selection."""
     scan = project.scan(progress=progress)
+    before = set(project.analysed_ids())
     ok, err = project.extract(progress=progress)
     fitted = project.update_spaces(progress=progress)
     return {"added": scan.added, "updated": scan.updated, "removed": scan.removed, "guessed": scan.guessed,
-            "analysed": ok, "failed": err, "fitted": fitted}
+            "analysed": ok, "failed": err, "fitted": fitted,
+            "new": [t for t in project.analysed_ids() if t not in before]}
 
 
 class MainWindow(QMainWindow):
@@ -198,6 +203,9 @@ class MainWindow(QMainWindow):
         self.parts_action = music_menu.addAction("&Separate into parts…", self._separate)
         self.parts_action.setToolTip("Drums, bass, voice and the rest of each song apart (optional)")
         self.remove_parts_action = music_menu.addAction("Remove separated &parts…", self._remove_parts)
+        self.hear_action = music_menu.addAction("&Hear the chords…", lambda: self._hear_chords())
+        self.hear_action.setToolTip("The chords of each song, sevenths among them, by two small networks (optional)")
+        self.remove_heard_action = music_menu.addAction("Remove the &chords heard…", self._remove_heard)
         music_menu.addSeparator()
         music_menu.addAction("&Quit", self.close, QKeySequence.StandardKey.Quit)
 
@@ -280,7 +288,7 @@ class MainWindow(QMainWindow):
         self.jobs.failed.connect(lambda title, err: QMessageBox.warning(self, title, err))
         self.jobs.cancelled.connect(lambda title: self.statusBar().showMessage(
             f"{title}: cancelled. Finished work is kept; "
-            + {SEPARATING: "separating again", READING: "the next start"}.get(title, "Update library")
+            + {SEPARATING: "separating again", READING: "the next start", HEARING: "hearing them again"}.get(title, "Update library")
             + " continues from there.", 8000))
         self._restore()
         saved = int(QSettings().value("selection", ALL_MUSIC))
@@ -317,6 +325,8 @@ class MainWindow(QMainWindow):
         self.statusBar().showMessage("Library updated: " + (", ".join(parts) or "nothing changed"), 10000)
         self._after_change()
         self._read_parts()                  # of songs analysed again
+        if r.get("new") and self.project.heard.ids("btc"):      # the others have their chords
+            self._hear_chords([("New songs", r["new"])])
 
     def _retry_failed(self) -> None:
         def job(project, progress):
@@ -374,14 +384,17 @@ class MainWindow(QMainWindow):
         self.jobs.submit("Deleting old analyses", job, lambda n: self.statusBar().showMessage(
             f"Old analyses deleted: {size_text(n)} freed", 10000))
 
-    def _separate(self) -> None:
-        everything = self.project.analysed_ids()
-        choices = [("All music", everything)]
+    def _song_choices(self) -> list[tuple[str, list[int]]]:
+        """The sets of songs that a network can be given: the selection, everything, the checked ones."""
+        choices = [("All music", self.project.analysed_ids())]
         if self.state.sel != ALL_MUSIC:
             choices.insert(0, (self._sel_name(self.state.sel), self.project.selection_ids(self.state.sel)))
         if self.state.shown:
             choices.append(("Checked songs", list(self.state.shown)))
-        dialog = PartsDialog(self.project, choices, self)
+        return choices
+
+    def _separate(self) -> None:
+        dialog = PartsDialog(self.project, self._song_choices(), self)
         if not _ask(dialog):
             return
         ids, runner = dialog.track_ids, dialog.runner
@@ -445,6 +458,53 @@ class MainWindow(QMainWindow):
             self.statusBar().showMessage(f"Separated parts deleted: {size_text(size)} freed", 10000)
 
         self.jobs.submit("Removing separated parts", job, done)
+
+    def _hear_chords(self, choices: list[tuple[str, list[int]]] | None = None) -> None:
+        dialog = ChordsDialog(self.project, choices or self._song_choices(), self)
+        if not _ask(dialog):
+            return
+        ids, runner = dialog.track_ids, dialog.runner
+
+        def job(project, progress):
+            """[(network, what it did, seconds)]: Tsumugi goes over the songs that BTC could hear."""
+            start = time.monotonic()
+            runs = [("btc", project.hear_btc(ids, progress), time.monotonic() - start)]
+            if runner is not None:
+                bad, start = {t for t, _ in runs[0][1].failed}, time.monotonic()
+                runs.append(("tsumugi", project.hear_tsumugi([t for t in ids if t not in bad], runner, progress),
+                             time.monotonic() - start))
+            return runs
+
+        self.jobs.submit(HEARING, job, lambda runs: self._chords_heard(runner, runs))
+
+    def _chords_heard(self, runner, runs) -> None:
+        tracks = self.project.tracks()
+        done, failed = set(), {}
+        for network, outcome, seconds in runs:
+            remember_hearing_speed(network, runner, sum(tracks[t].duration or 0 for t in outcome.done if t in tracks), seconds)
+            done |= set(outcome.done)
+            failed |= dict(outcome.failed)
+        n, bad = len(done - set(failed)), len(failed)
+        self.statusBar().showMessage(f"Chords heard in {n:,} song{'s' * (n != 1)}"
+                                     + (f"; {bad:,} could not be" if bad else ""), 10000)
+        if bad:
+            _ask(FailedFilesDialog([(tracks[t].path if t in tracks else f"#{t}", why) for t, why in failed.items()], self, "heard"))
+
+    def _remove_heard(self) -> None:
+        size = self.project.heard.size()
+        if not size:
+            self.statusBar().showMessage("No song has had its chords heard", 8000)
+            return
+        n = len(self.project.heard.ids("btc") | self.project.heard.ids("tsumugi"))
+        if QMessageBox.question(
+                self, "Remove the chords heard",
+                f"Delete what the networks heard in {n:,} song{'s' * (n != 1)} ({size_text(size)}), and the networks?\nYour "
+                "music files, the analysis and the separated parts are not touched.",
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                QMessageBox.StandardButton.No) != QMessageBox.StandardButton.Yes:
+            return
+        self.jobs.submit("Removing the chords heard", lambda project, progress: project.remove_heard(),
+                         lambda _: self.statusBar().showMessage(f"Chords heard deleted: {size_text(size)} freed", 10000))
 
     def _show_failed(self) -> None:
         _ask(FailedFilesDialog(self.project.library.errors(self.project.cfg.key), self))
@@ -751,7 +811,8 @@ class MainWindow(QMainWindow):
         self.versions_button.setEnabled(not self.jobs.busy)
 
     def _on_busy(self, busy: bool) -> None:
-        for action in (self.update_action, self.old_action, self.parts_action, self.remove_parts_action, self.fit_action, self.refit_action, self.layouts_action,
+        for action in (self.update_action, self.old_action, self.parts_action, self.remove_parts_action, self.hear_action,
+                       self.remove_heard_action, self.fit_action, self.refit_action, self.layouts_action,
                        self.delete_action, self.delete_sel_action):
             action.setEnabled(not busy)
         self._refresh_summary()

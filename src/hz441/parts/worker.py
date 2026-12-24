@@ -1,10 +1,11 @@
-"""The process that separates songs: started by `run`, with this Python or another one that has PyTorch.
+"""The process that runs a network over songs: started by `run`, with this Python or another one that has PyTorch.
 
-    python worker.py probe                                    says which engines that Python can run
+    python worker.py probe                                    says what that Python can run, and on what
     python worker.py separate KIND MODELS DATA THREADS        separates the songs it is told, until its input ends
+    python worker.py chords KIND MODELS DATA THREADS          the same, hearing their chords with Tsumugi
 
-Messages are lines of JSON. In: {"id": 12, "path": "…"}. Out: {"engines": […]}; {"ready": name}; and for each song
-{"piece": [done, total]} as it goes, then {"done": 12} or {"failed": 12, "error": "…"}.
+Messages are lines of JSON. In: {"id": 12, "path": "…"}. Out: {"engines": […], "chords": […]}; {"ready": name}; and for
+each song {"piece": [done, total]} as it goes, then {"done": 12} or {"failed": 12, "error": "…"}.
 """
 
 import json
@@ -28,33 +29,61 @@ def main() -> None:
     package = types.ModuleType("hz441")
     package.__path__ = [os.path.dirname(here)]
     sys.modules["hz441"] = package
-    from hz441.parts import engines
-
     if sys.argv[1] == "probe":
-        say(engines=[[e.kind, e.label] for e in engines.available()])
-        return
-    from hz441.audio import load_audio
-    from hz441.parts import SAMPLE_RATE
-    from hz441.parts.scnet import separate_blocks
-    from hz441.parts.store import PartsStore
+        from hz441.chords.tsumugi import available
+        from hz441.parts import engines
 
+        say(engines=[[e.kind, e.label] for e in engines.available()], chords=[[e.kind, e.label] for e in available()])
+        return
     kind, models, data, threads = sys.argv[2:6]
     if hasattr(os, "nice"):
         os.nice(10)             # the window and the player come first
-    engine = engines.open_engine(kind, models, int(threads))
-    store = PartsStore(data)
-    say(ready=engine.name)
+    name, work = {"separate": separator, "chords": listener}[sys.argv[1]](kind, models, data, int(threads))
+    say(ready=name)
     for line in sys.stdin:
         song = json.loads(line)
         try:
-            mix = load_audio(song["path"], SAMPLE_RATE, stereo=True)
-            blocks = separate_blocks(engine, mix, lambda done, total: say(piece=[done, total]))
-            store.save(song["id"], blocks, mix, {"engine": kind, "ran_on": engine.name,
-                                                 "model": engines.MODELS[kind].sha256})
+            work(song["id"], song["path"], lambda done, total: say(piece=[done, total]))
         except Exception as exc:
             say(failed=song["id"], error=f"{type(exc).__name__}: {exc}")
         else:
             say(done=song["id"])
+
+
+def separator(kind: str, models: str, data: str, threads: int):
+    """What the network runs on, and work(id, path, progress) that separates a song into the store."""
+    from hz441.audio import load_audio
+    from hz441.parts import SAMPLE_RATE, engines
+    from hz441.parts.scnet import separate_blocks
+    from hz441.parts.store import PartsStore
+
+    engine, store = engines.open_engine(kind, models, threads), PartsStore(data)
+
+    def work(song: int, path: str, progress) -> None:
+        mix = load_audio(path, SAMPLE_RATE, stereo=True)
+        store.save(song, separate_blocks(engine, mix, progress), mix,
+                   {"engine": kind, "ran_on": engine.name, "model": engines.MODELS[kind].sha256})
+
+    return engine.name, work
+
+
+def listener(kind: str, models: str, data: str, threads: int):
+    """The same for the chances of a song's chords."""
+    from hz441.audio import load_audio
+    from hz441.chords import tsumugi
+    from hz441.chords.models import TSUMUGI
+    from hz441.chords.store import ChordStore, halved
+    from hz441.parts.engines import CARD
+    from hz441.parts.models import checked
+
+    network = tsumugi.Tsumugi(checked(TSUMUGI, models), "cuda" if kind == CARD else "cpu", threads)
+    store = ChordStore(data)
+
+    def work(song: int, path: str, progress) -> None:
+        heard = network.chances(load_audio(path, tsumugi.SAMPLE_RATE, stereo=True), progress)
+        store.save(song, "tsumugi", halved(heard), tsumugi.FIRST, tsumugi.RATE / 2)
+
+    return network.name, work
 
 
 if __name__ == "__main__":

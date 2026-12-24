@@ -1,5 +1,5 @@
-"""Separating many songs, in processes of their own: cancelling is immediate, the memory is given back, and a card's
-driver that fails does not take the program with it."""
+"""Networks over many songs, in processes of their own: cancelling is immediate, the memory is given back, and a card's
+driver that fails does not take the program with it. `separate_songs` here; `chords.run` hears chords the same way."""
 
 from __future__ import annotations
 
@@ -29,7 +29,7 @@ STAGE = "Separating into parts"
 
 
 class SeparationError(RuntimeError):
-    """The separation cannot run at all (as against one song failing)."""
+    """The separation, or another network, cannot run at all (as against one song failing)."""
 
 
 @dataclass(frozen=True)
@@ -58,13 +58,13 @@ def _environment(python: str) -> dict:
     return env
 
 
-def probe(python: str = sys.executable, timeout: float = 90.0) -> list[Runner]:
-    """What a Python can run, the fastest first. (Takes a few seconds if it has PyTorch.) Raises SeparationError if it is
-    not a Python that works."""
+def probe(python: str = sys.executable, timeout: float = 90.0, what: str = "engines") -> list[Runner]:
+    """What a Python can run the separation on, the fastest first, or (`what` = "chords") Tsumugi. (Takes a few seconds if
+    it has PyTorch.) Raises SeparationError if it is not a Python that works."""
     try:
         out = subprocess.run([python, str(WORKER), "probe"], capture_output=True, text=True, timeout=timeout,
                              env=_environment(python), stdin=subprocess.DEVNULL)
-        found = json.loads(out.stdout)["engines"] if out.returncode == 0 else None
+        found = json.loads(out.stdout)[what] if out.returncode == 0 else None
     except (OSError, ValueError, KeyError, subprocess.TimeoutExpired) as exc:
         raise SeparationError(f"{python} could not be used: {exc}") from exc
     if found is None:
@@ -145,20 +145,30 @@ def separate_songs(songs: Sequence[tuple[int, str]], data_dir: str | Path, runne
                    progress: Progress | None = None, workers: int | None = None, worker: Path = WORKER,
                    on_done: Callable[[int], None] | None = None) -> Outcome:
     """Separate `songs`, (track id, path), into the parts store of `data_dir`, the network's file being there already.
-
-    A song that fails, or crashes its process, is noted and the others go on. `progress` may raise to stop: the songs
-    finished are kept. (`worker`: tests give a made-up one.)"""
-    outcome, todo, total = Outcome(), deque(song for song, _ in songs), len(songs)
-    if not todo:
-        return outcome
-    store, data_dir = PartsStore(data_dir), Path(data_dir)
+    As `in_processes`. (`worker`: tests give a made-up one.)"""
+    if not songs:
+        return Outcome()
+    store = PartsStore(data_dir)
     store.root.mkdir(parents=True, exist_ok=True)
     store.clean()
-    count, threads = share_out(runner.kind, total)
-    if workers is not None:
-        count = workers
-    command = [runner.python, str(worker), "separate", runner.kind, str(model_dir), str(data_dir), str(threads)]
-    env = _environment(runner.python)
+    count, threads = share_out(runner.kind, len(songs))
+    command = [str(worker), "separate", runner.kind, str(model_dir), str(data_dir), str(threads)]
+    try:
+        return in_processes(songs, runner, command, workers or count, store.root, "the separation", STAGE, progress, on_done)
+    finally:
+        store.clean()
+
+
+def in_processes(songs: Sequence[tuple[int, str]], runner: Runner, command: Sequence[str], count: int, folder: Path,
+                 what: str, stage: str, progress: Progress | None = None, on_done: Callable[[int], None] | None = None
+                 ) -> Outcome:
+    """Give `songs`, (track id, path), to `count` processes of `command`, run by the runner's Python, which write into
+    `folder`. `what` they do, for messages, and the `stage` for the progress.
+
+    A song that fails, or crashes its process, is noted and the others go on. `progress` may raise to stop: the songs
+    finished are kept."""
+    outcome, todo, total = Outcome(), deque(song for song, _ in songs), len(songs)
+    command, env = [runner.python, *command], _environment(runner.python)
     paths, inbox = dict(songs), queue.SimpleQueue()
     team: set[_Worker] = set()
 
@@ -184,12 +194,12 @@ def separate_songs(songs: Sequence[tuple[int, str]], data_dir: str | Path, runne
         if not todo:
             dismiss(w)
             return
-        if shutil.disk_usage(store.root).free < ROOM:
+        if shutil.disk_usage(folder).free < ROOM:
             raise SeparationError("the disk is full")
         song = todo.popleft()
         w.give(song, paths[song])
 
-    report(progress, STAGE, 0, total)
+    report(progress, stage, 0, total)
     try:
         for _ in range(min(count, total)):
             start()
@@ -197,16 +207,16 @@ def separate_songs(songs: Sequence[tuple[int, str]], data_dir: str | Path, runne
             try:
                 w, message = inbox.get(timeout=0.2)
             except queue.Empty:
-                report(progress, STAGE, len(outcome.done) + len(outcome.failed), total)     # may stop it
+                report(progress, stage, len(outcome.done) + len(outcome.failed), total)     # may stop it
                 continue
             if w not in team:
                 continue
             if message is None:                     # it ended by itself
                 why, song = w.why(), w.song
                 if not w.ready:
-                    raise SeparationError(f"the separation could not start on {runner.label}: {why}")
+                    raise SeparationError(f"{what} could not start on {runner.label}: {why}")
                 if song is not None:
-                    finished(w, f"the separation stopped at this song: {why}")
+                    finished(w, f"{what} stopped at this song: {why}")
                 dismiss(w)
                 if todo:
                     start()
@@ -220,11 +230,10 @@ def separate_songs(songs: Sequence[tuple[int, str]], data_dir: str | Path, runne
                 finished(w, message["error"])
                 next_song(w)
             elif "piece" in message and total == 1:
-                report(progress, STAGE + " (pieces)", *message["piece"])
+                report(progress, stage + " (pieces)", *message["piece"])
                 continue
-            report(progress, STAGE, len(outcome.done) + len(outcome.failed), total)
+            report(progress, stage, len(outcome.done) + len(outcome.failed), total)
     finally:
         for w in list(team):
             dismiss(w)
-        store.clean()
     return outcome

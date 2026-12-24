@@ -8,10 +8,12 @@ needs PyTorch, and is quick on a graphics card.
 - `btc`: BTC and the spectrum it reads, in NumPy (from ChordMini's code, MIT licence).
 - `tsumugi`: a whole song through Tsumugi, in windows.
 - `tsumugi_model`: the network for PyTorch (from its author's code, MIT licence).
+- `store`: what they heard, on the disk.
+- `run`: many songs, in processes of their own (it belongs to the program, not to a Python made for a card).
 
 Both give the chances of `CLASSES` chords against time: ten kinds on each of the twelve roots, and no chord.
 
-The modules here import only NumPy and each other when loaded (librosa when BTC's spectrum is made, PyTorch when Tsumugi is
+The modules here, but for `run`, import only NumPy and each other when loaded (librosa when BTC's spectrum is made, PyTorch when Tsumugi is
 opened), so that a Python made just for a graphics card can run Tsumugi without the rest of 441Hz.
 """
 

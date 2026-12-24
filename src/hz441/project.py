@@ -24,6 +24,9 @@ from pathlib import Path
 import numpy as np
 
 from . import old_analyses
+from .chords.models import BTC, TSUMUGI
+from .chords.run import hear_btc, hear_tsumugi
+from .chords.store import ChordStore
 from .blocks import CHORDS, Blocks, chord_coordinates, read_blocks, space_blocks
 from .config import FeatureConfig, default_data_dir
 from .embedding.context import WINDOW as CONTEXT_WINDOW
@@ -45,7 +48,7 @@ from .features.pitch import pitch_classes as pitch_class_shares
 from .features.pitch import tonnetz as pitch_tonnetz
 from .features.store import FeatureStore
 from .parts.engines import MODELS
-from .parts.models import download
+from .parts.models import ModelFile, download
 from .parts.run import Outcome, Runner, separate_songs
 from .parts.store import PartsStore
 from .parts_walk import Material, read_material
@@ -113,6 +116,7 @@ class Project:
         self.library = Library(self.data_dir)
         self.store = FeatureStore(self.data_dir, self.cfg)
         self.parts = PartsStore(self.data_dir)
+        self.heard = ChordStore(self.data_dir)
         self._tracks: dict[int, Track] | None = None
         self._profiles: ProfileStore | None = None
         self._blocks: tuple[tuple, Blocks] | None = None      # the last space's beats' blocks (walks)
@@ -151,6 +155,7 @@ class Project:
         for tid in removed:
             self.store.delete(tid)
             self.parts.delete(tid)
+            self.heard.delete(tid)
         self._tracks = None
         return len(removed)
 
@@ -203,6 +208,7 @@ class Project:
         for tid in result.removed_ids + result.changed_ids:
             self.store.delete(tid)
             self.parts.delete(tid)
+            self.heard.delete(tid)
         if result.removed_ids and (self.store.root / "profiles.npz").exists():
             self.profile_store.forget(result.removed_ids)
         self._tracks = None
@@ -234,6 +240,10 @@ class Project:
         """Where the networks' files are kept once downloaded."""
         return self.data_dir / "models"
 
+    def _fetch(self, file: ModelFile, progress: Progress | None) -> None:
+        download(file, self.model_dir, lambda done, total: report(progress, "Downloading the network (KB)", done // 1000,
+                                                                  total // 1000))
+
     def to_separate(self, track_ids: Sequence[int]) -> list[int]:
         """Those of these songs without parts."""
         have = self.parts.ids()
@@ -242,11 +252,8 @@ class Project:
     def separate(self, track_ids: Sequence[int], runner: Runner, progress: Progress | None = None) -> Outcome:
         """Separate the songs that have not been into drums, bass, voice and the rest, downloading the network the first
         time. Those finished before a cancel are kept."""
-        def fetched(done, total):
-            report(progress, "Downloading the network (KB)", done // 1000, total // 1000)
-
         report(progress, "Separating into parts", 0)
-        download(runner.model, self.model_dir, fetched)
+        self._fetch(runner.model, progress)
         tracks = self.tracks()
         songs = [(t, tracks[t].path) for t in self.to_separate(track_ids) if t in tracks]
         return separate_songs(songs, self.data_dir, runner, self.model_dir, progress)
@@ -267,6 +274,34 @@ class Project:
         """Delete every song's parts and the networks' files."""
         self.parts.remove_all()
         for file in MODELS.values():
+            (self.model_dir / file.name).unlink(missing_ok=True)
+
+    # --- chords -----------------------------------------------------------------------
+
+    def unheard(self, track_ids: Sequence[int], network: str) -> list[int]:
+        """Those of these songs whose chords a network, "btc" or "tsumugi", has not heard."""
+        have = self.heard.ids(network)
+        return [int(t) for t in track_ids if int(t) not in have]
+
+    def hear_btc(self, track_ids: Sequence[int], progress: Progress | None = None, workers: int | None = None) -> Outcome:
+        """The chances of the chords of the songs, analysed, that BTC has not heard, downloading it the first time. Those
+        finished before a cancel are kept."""
+        self._fetch(BTC, progress)
+        tracks = self.tracks()
+        todo = [tracks[t] for t in self.unheard(track_ids, "btc") if t in tracks]
+        return hear_btc(todo, self.data_dir, self.cfg, self.model_dir, progress, workers)
+
+    def hear_tsumugi(self, track_ids: Sequence[int], runner: Runner, progress: Progress | None = None) -> Outcome:
+        """The same with Tsumugi."""
+        self._fetch(TSUMUGI, progress)
+        tracks = self.tracks()
+        todo = [(t, tracks[t].path) for t in self.unheard(track_ids, "tsumugi") if t in tracks]
+        return hear_tsumugi(todo, self.data_dir, runner, self.model_dir, progress)
+
+    def remove_heard(self) -> None:
+        """Delete what the networks heard of every song, and their files."""
+        self.heard.remove_all()
+        for file in (BTC, TSUMUGI):
             (self.model_dir / file.name).unlink(missing_ok=True)
 
     def _analysed_with_others(self) -> dict[int, str]:

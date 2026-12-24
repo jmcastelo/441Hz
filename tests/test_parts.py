@@ -984,19 +984,20 @@ def test_dialog(small, monkeypatch):
     from PySide6.QtCore import QSettings
     from PySide6.QtWidgets import QFileDialog
 
-    from hz441.gui import parts_dialog
-    from hz441.gui.parts_dialog import PartsDialog, expected_speed, remember_speed, span_text
+    from hz441.gui import parts_dialog, runners
+    from hz441.gui.parts_dialog import PartsDialog, expected_speed, remember_speed
+    from hz441.gui.runners import span_text
 
     app, p = small
     card = run.Runner(engines.CARD, "A card", "/there/python")
     here = {"": ([CPU], ""), "/there/python": ([card, CPU], ""), "/bad": ([CPU], "/bad could not be used: no")}
-    monkeypatch.setattr(parts_dialog, "look_for_runners", lambda python: here[python])
+    monkeypatch.setattr(runners, "look_for_runners", lambda python, what: here[python])
     ids = p.analysed_ids()
     d = PartsDialog(p, [("Checked songs", []), ("All music", ids)])
     assert not d.start.isEnabled() and "Looking" in d.message.text()
     _wait(app, d.start.isEnabled)
     assert d.songs.currentText() == "All music: 3 of 3 to separate"         # the first with something to do
-    assert [d.runners.itemText(i) for i in range(d.runners.count())] == ["The processor"]
+    assert [d.runs_on.box.itemText(i) for i in range(d.runs_on.box.count())] == ["The processor"]
     assert "of music: about 1 s" in d.estimate.text() and "downloaded once" in d.about.text()
     d.songs.setCurrentIndex(0)
     assert not d.start.isEnabled() and "already" in d.estimate.text()
@@ -1004,9 +1005,9 @@ def test_dialog(small, monkeypatch):
 
     # A Python with PyTorch: its card is offered first, and remembered.
     monkeypatch.setattr(QFileDialog, "getOpenFileName", lambda *a, **k: ("/there/python", ""))
-    d.other.click()
+    d.runs_on.other.click()
     _wait(app, d.start.isEnabled)
-    assert d.runners.currentText() == "A card" and "not known yet" in d.estimate.text()
+    assert d.runs_on.box.currentText() == "A card" and "not known yet" in d.estimate.text()
     d.start.click()
     assert d.runner == card and d.track_ids == ids
     remember_speed(card, 1000.0, 5.0)                                       # too short to tell
@@ -1015,10 +1016,10 @@ def test_dialog(small, monkeypatch):
     assert expected_speed(card, 5) == 50
 
     # One that does not work: said, and the rest still offered.
-    QSettings().setValue(parts_dialog.PYTHON_KEY, "/bad")
+    QSettings().setValue(runners.PYTHON_KEY, "/bad")
     d2 = PartsDialog(p, [("All music", ids)])
     _wait(app, d2.start.isEnabled)
-    assert "/bad could not be used" in d2.message.text() and d2.runners.currentText() == "The processor"
+    assert "/bad could not be used" in d2.message.text() and d2.runs_on.box.currentText() == "The processor"
 
     # Nothing at all: how to install it.
     here["/bad"] = ([], "")
@@ -1036,20 +1037,21 @@ def test_dialog(small, monkeypatch):
 
 
 def test_look_for_runners(monkeypatch):
-    from hz441.gui import parts_dialog
+    from hz441.gui import runners
 
     card = run.Runner(engines.CARD, "A card", "/there")
 
-    def probe(python):
+    def probe(python, what):
         if python == "/bad":
             raise run.SeparationError("no")
         return {"/there": [card], "/empty": []}.get(python, [CPU])
 
-    monkeypatch.setattr(parts_dialog, "probe", probe)
-    assert parts_dialog.look_for_runners("") == ([CPU], "")
-    assert parts_dialog.look_for_runners("/there") == ([card, CPU], "")
-    assert parts_dialog.look_for_runners("/bad") == ([CPU], "no")
-    assert parts_dialog.look_for_runners("/empty")[1].startswith("/empty has neither")
+    monkeypatch.setattr(runners, "probe", probe)
+    assert runners.look_for_runners("") == ([CPU], "")
+    assert runners.look_for_runners("/there") == ([card, CPU], "")
+    assert runners.look_for_runners("/bad") == ([CPU], "no")
+    assert runners.look_for_runners("/empty")[1].startswith("/empty has neither")
+    assert runners.look_for_runners("/empty", "chords")[1] == "/empty does not have PyTorch."
 
 
 def test_separating_from_the_window(small, monkeypatch):
@@ -1061,7 +1063,7 @@ def test_separating_from_the_window(small, monkeypatch):
     from hz441.gui.dialogs import FailedFilesDialog
 
     app, p = small
-    monkeypatch.setattr("hz441.gui.parts_dialog.look_for_runners", lambda python: ([CPU], ""))
+    monkeypatch.setattr("hz441.gui.runners.look_for_runners", lambda python, what: ([CPU], ""))
     shown = []
 
     def ask(dialog):

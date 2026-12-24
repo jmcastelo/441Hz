@@ -6,10 +6,12 @@ A song goes through in windows of 30 s, each keeping its middle 20 s: the 5 s on
 from __future__ import annotations
 
 from collections.abc import Callable
+from importlib.util import find_spec
 from pathlib import Path
 
 import numpy as np
 
+from ..parts.engines import CARD, PROCESSOR, EngineInfo, card_name
 from . import CLASSES, KINDS, NO_CHORD
 from .weights import read_safetensors
 
@@ -28,6 +30,14 @@ _ITS_KINDS = (
     "maj7", "min6", "min7", "min7", "min7", "min7", "min", "min", "aug", "aug", "maj", "dim", "7", "7", "7",
     "7", "7", "7", "7", "7", "7", "7", "min7", "min7", "maj7", "maj7", "7", "7", "maj7",
 )
+
+
+def available() -> list[EngineInfo]:
+    """What this Python can run the network on, the fastest first; empty without PyTorch."""
+    if find_spec("torch") is None:
+        return []
+    card = card_name()
+    return [EngineInfo(CARD, card)] * (card is not None) + [EngineInfo(PROCESSOR, "the processor")]
 
 
 def pieces(frames: int) -> list[tuple[int, int, int]]:
@@ -49,7 +59,7 @@ class Tsumugi:
             torch.set_num_threads(threads)
         # Half precision on the cards that have it; on a processor it would be slower.
         self._half = card and torch.cuda.is_bf16_supported()
-        self._batch = 4 if card else 1
+        self._batch = 2 if card else 1        # (more would take more of the card's memory, and no less time)
         net = TsumugiChords()
         net.load_state_dict({name: torch.from_numpy(w.copy()) for name, w in read_safetensors(weights)[0].items()})
         self._net = net.eval().to(self._device)

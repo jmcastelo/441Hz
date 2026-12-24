@@ -326,3 +326,285 @@ def test_levels():
     notes["bass"][:, 12] = 1.0
     undecided = said([(C7, 84, 0.5)], beats=8)                      # C7 or C diminished
     assert harmony.heard(undecided, notes=notes).chances[0, 0] > harmony.heard(undecided).chances[0, 0]
+
+
+# What they said, kept
+
+def test_store(tmp_path):
+    from hz441.chords.store import STEP, ChordStore, halved
+
+    store, x = ChordStore(tmp_path), said([C7, F, (AM7, 9, 0.7), NO_CHORD], beats=5)
+    assert store.load(3, "btc") is None and store.size() == 0 and store.ids("btc") == set()
+    store.save(3, "btc", x, -0.05, 10.8)
+    got, first, rate = store.load(3, "btc")
+    assert (first, rate) == (-0.05, 10.8) and got.dtype == np.float32 and np.abs(got - x).max() <= STEP / 2 + 1e-6
+    store.save(3, "tsumugi", np.full((4, CLASSES), -40.0), 0.0, 12.5)       # less likely than what is kept
+    assert (store.load(3, "tsumugi")[0] == -15).all()
+    store.save(1203, "btc", x, 0.0, 10.8)
+    assert store.ids("btc") == {3, 1203} and store.ids("tsumugi") == {3} and store.written(3, "tsumugi")
+    assert not list(store.root.rglob("*.part*"))
+    store.path(1203, "btc").write_bytes(b"PK damaged")
+    assert store.load(1203, "btc") is None
+    store.delete(3)
+    assert store.ids("btc") == {1203} and store.ids("tsumugi") == set() and store.written(3, "btc") is None
+    (store.folder / "mine.txt").write_text("not ours")
+    store.remove_all()
+    assert store.size() == 0 and [f.name for f in store.folder.iterdir()] == ["mine.txt"]
+    assert halved(np.arange(5.0)[:, None] * np.ones(3))[:, 0].tolist() == [0.5, 2.5, 4]
+
+
+# Many songs
+
+MADE_UP_TSUMUGI = """
+import sys, types
+import numpy as np
+package = types.ModuleType("hz441"); package.__path__ = [{folder!r}]; sys.modules["hz441"] = package
+from hz441.chords import tsumugi
+from hz441.parts import models, worker
+
+class Network:
+    name = "made up"
+    def __init__(self, weights, device, threads): assert device == "cpu" and threads > 0
+    def chances(self, signal, progress):
+        progress(1, 1)
+        return np.log(np.full((signal.shape[1] // tsumugi.EACH, 121), 1 / 121))
+
+tsumugi.Tsumugi, models.checked = Network, lambda file, folder: folder
+worker.main()
+"""
+
+
+@pytest.fixture
+def songs(tmp_path):
+    """Three songs of 4 s, the second not a sound: [(track id, path)]."""
+    import soundfile as sf
+
+    out = []
+    for k, name in enumerate(("one", "bad", "three"), 1):
+        path = tmp_path / f"{name}.wav"
+        if name == "bad":
+            path.write_text("not audio")
+        else:
+            sf.write(path, np.random.default_rng(k).normal(0, 0.1, (4 * 22050, 2)), 22050)
+        out.append((k, str(path)))
+    return out
+
+
+def test_tsumugi_over_songs(tmp_path, songs):
+    import hz441
+    from hz441.chords import run
+    from hz441.chords.store import ChordStore
+    from hz441.parts import engines
+    from hz441.parts.run import Runner
+
+    script, seen = tmp_path / "worker.py", []
+    script.write_text(MADE_UP_TSUMUGI.format(folder=str(Path(hz441.__file__).parent)))
+    out = run.hear_tsumugi(songs, tmp_path / "data", Runner(engines.PROCESSOR, "the processor"), tmp_path,
+                           lambda *a: seen.append(a), workers=2, worker=script)
+    assert sorted(out.done) == [1, 3] and out.failed[0][0] == 2 and seen[-1] == (run.TSUMUGI_STAGE, 3, 3)
+    logp, first, rate = ChordStore(tmp_path / "data").load(3, "tsumugi")
+    assert len(logp) == 50 and (first, rate) == (0.0, 12.5) and logp[0, 0] == pytest.approx(-np.log(121), abs=0.07)
+    assert run.hear_tsumugi([], tmp_path, Runner(engines.CARD, "A card"), tmp_path).done == []
+
+
+def test_btc_on_a_song(tmp_path, songs, network, monkeypatch):
+    """From the file to the store, in the tuning of the analysis."""
+    from types import SimpleNamespace
+
+    from hz441.chords import run
+    from hz441.chords.store import ChordStore
+    from hz441.config import FeatureConfig
+
+    seen = []
+    monkeypatch.setattr(run, "_network", lambda folder: network)
+    monkeypatch.setattr(run.FeatureStore, "load", lambda *a, **k: SimpleNamespace(frame_song={"tuning": 0.3}))
+    spectrum = btc.spectrum
+    monkeypatch.setattr(btc, "spectrum", lambda x, tuning: (seen.append(tuning), spectrum(x, tuning))[1])
+    good, bad = (run.hear_one(t, path, str(tmp_path / "data"), FeatureConfig(), "models") for t, path in songs[:2])
+    assert good.ok and seen == [0.3] and not bad.ok and "DecodeError" in bad.error
+    logp, first, rate = ChordStore(tmp_path / "data").load(1, "btc")
+    assert len(logp) == 4 * btc.SAMPLE_RATE // btc.HOP + 1 and first == pytest.approx(-0.5 / rate)
+
+
+def _task(track_id, path, data_dir, cfg):
+    from hz441.chords.store import ChordStore
+    from hz441.features.batch import ExtractOutcome
+
+    if "bad" in path:
+        return ExtractOutcome(track_id, False, error="no sound")
+    ChordStore(data_dir).save(track_id, "btc", np.zeros((3, CLASSES)), 0.0, 10.0)
+    return ExtractOutcome(track_id, True)
+
+
+def test_share_out_of_tsumugi():
+    from hz441.chords.run import share_out
+
+    assert share_out("card", 100) == (2, 1) and share_out("card", 1) == (1, 1)
+    assert share_out("processor", 100, cores=20, memory=60) == (3, 4)
+    assert share_out("processor", 1, cores=20, memory=60) == (1, 12)
+    assert share_out("processor", 100, cores=8, memory=3) == (1, 5)
+    assert share_out("processor", 100, cores=2, memory=1) == (1, 1)
+
+
+@pytest.fixture
+def small(tmp_path, songs, monkeypatch):
+    """A project of three songs, marked as analysed, and networks that are made up."""
+    from PySide6.QtCore import QSettings
+    from PySide6.QtWidgets import QApplication
+
+    from hz441 import Project
+    from hz441.chords import run
+    from hz441.parts.models import is_present
+
+    app = QApplication.instance() or QApplication([])
+    app.setOrganizationName("441hz-tests")
+    app.setApplicationName("441Hz")
+    for group in ("chords", "parts"):
+        QSettings().remove(group)
+    p = Project(tmp_path / "data")
+    p.add_source(tmp_path)
+    p.scan()
+    for t in p.tracks():
+        p.library.record_features(t, p.cfg.key, status="ok", duration=4.0)
+
+    def fetch(self, file, progress):
+        self.model_dir.mkdir(exist_ok=True)
+        with open(self.model_dir / file.name, "wb") as f:
+            f.truncate(file.size)
+        assert is_present(file, self.model_dir)
+
+    def hear_tsumugi(todo, data_dir, runner, model_dir, progress):
+        out = run.Outcome()
+        for t, path in todo:
+            ok = _task(t, path, data_dir, None).ok
+            if ok:
+                run.ChordStore(data_dir).save(t, "tsumugi", np.zeros((3, CLASSES)), 0.0, 12.5)
+            (out.done.append(t) if ok else out.failed.append((t, "no sound")))
+        return out
+
+    monkeypatch.setattr(Project, "_fetch", fetch)
+    monkeypatch.setattr("hz441.project.hear_btc", lambda *a: run.hear_btc(*a[:5], 1, _task))
+    monkeypatch.setattr("hz441.project.hear_tsumugi", hear_tsumugi)
+    yield app, p
+    p.close()
+
+
+def _wait(app, until, seconds=20):
+    import time
+
+    end = time.monotonic() + seconds
+    while not until():
+        assert time.monotonic() < end, "waited too long"
+        app.processEvents()
+        time.sleep(0.01)
+
+
+def test_project_hears_and_forgets(small):
+    app, p = small
+    ids = p.analysed_ids()
+    seen = []
+    out = p.hear_btc(ids, lambda *a: seen.append(a))
+    assert len(out.done) == 2 and len(out.failed) == 1 and seen[-1][1:] == (3, 3)
+    assert p.unheard(ids, "btc") == [out.failed[0][0]] and p.unheard(ids, "tsumugi") == ids
+    p.heard.save(out.done[0], "tsumugi", np.zeros((3, CLASSES)), 0.0, 12.5)
+    Path(p.tracks()[out.done[0]].path).unlink()
+    p.scan()                                                    # a song that is gone takes its chords with it
+    assert p.heard.ids("btc") == {out.done[1]} and p.heard.ids("tsumugi") == set()
+    p.remove_heard()
+    assert p.heard.size() == 0 and not list(p.model_dir.iterdir())
+
+
+def test_dialog(small, monkeypatch):
+    from hz441.gui import runners
+    from hz441.gui.chords_dialog import ChordsDialog, expected_speed, remember_speed
+    from hz441.parts.run import Runner
+
+    app, p = small
+    card = Runner("card", "A card", "/there")
+    found = [([], "")]
+    monkeypatch.setattr(runners, "look_for_runners", lambda python, what: found[0] if what == "chords" else None)
+    ids = p.analysed_ids()
+    p.heard.save(ids[0], "btc", np.zeros((3, CLASSES)), 0.0, 10.0)
+    d = ChordsDialog(p, [("Checked songs", []), ("All music", ids)])
+    _wait(app, lambda: "PyTorch" in d.message.text())
+    assert not d.start.isEnabled() and d.songs.currentText() == "All music: 3 of 3 to hear"
+    assert "non-commercial" in d.about.text() and "MIT" in d.about.text() and d.about.text().count("downloaded once") == 2
+
+    # Without PyTorch, the quick way.
+    d.level.setCurrentIndex(1)
+    assert d.start.isEnabled() and d.songs.currentText() == "All music: 2 of 3 to hear"
+    assert "Tsumugi" not in d.about.text() and not d.form.isRowVisible(d.runs_on) and "about" in d.estimate.text()
+    d.start.click()
+    assert d.runner is None and d.track_ids == ids[1:]
+
+    # With a card; the level chosen last is offered first.
+    found[0] = ([card], "")
+    d = ChordsDialog(p, [("All music", ids)])
+    assert d.level.currentData() == "quick"
+    d.level.setCurrentIndex(0)
+    _wait(app, d.start.isEnabled)
+    assert "not known yet" in d.estimate.text()
+    remember_speed("tsumugi", card, 6000.0, 30.0)
+    assert expected_speed("tsumugi", card, 5) == 200
+    d.level.setCurrentIndex(1)
+    d.level.setCurrentIndex(0)
+    assert "of music: about 1 s" in d.estimate.text()
+    d.start.click()
+    assert d.runner == card and d.track_ids == ids
+    for t in ids:
+        for network in ("btc", "tsumugi"):
+            p.heard.save(t, network, np.zeros((3, CLASSES)), 0.0, 10.0)
+    d = ChordsDialog(p, [("All music", ids)])
+    _wait(app, lambda: not d.runs_on.looking)
+    assert not d.start.isEnabled() and "already" in d.estimate.text()
+
+
+def test_hearing_from_the_window(small, monkeypatch):
+    """The menu's command to the stored chances, the failures said, new songs offered, and all of it removed again."""
+    import shiboken6
+    from PySide6.QtWidgets import QMessageBox
+
+    from hz441.gui import app as gui
+    from hz441.gui.chords_dialog import ChordsDialog
+    from hz441.parts.run import Runner
+
+    app, p = small
+    monkeypatch.setattr("hz441.gui.runners.look_for_runners", lambda python, what: ([Runner("card", "A card")], ""))
+    shown = []
+
+    def ask(dialog):
+        shown.append(dialog)
+        if not isinstance(dialog, ChordsDialog):
+            return 0
+        _wait(app, dialog.start.isEnabled)
+        dialog.start.click()
+        return dialog.result()
+
+    monkeypatch.setattr(gui, "_ask", ask)
+    w = gui.MainWindow(p)
+    nothing = {k: 0 for k in ("added", "updated", "removed", "analysed", "failed")} | {"fitted": []}
+    try:
+        _wait(app, lambda: not w.jobs.busy)
+        ids = p.analysed_ids()
+        w._library_updated(nothing | {"new": ids})              # nobody has asked for chords yet
+        assert not shown
+        w.hear_action.trigger()
+        assert w.jobs.busy and not w.hear_action.isEnabled()
+        _wait(app, lambda: not w.jobs.busy and len(shown) == 2)
+        assert len(p.heard.ids("btc")) == len(p.heard.ids("tsumugi")) == 2
+        assert "Chords heard in 2 songs; 1 could not be" in w.statusBar().currentMessage()
+        assert shown[1].windowTitle() == "Files that could not be heard (1)"
+
+        p.heard.delete(min(p.heard.ids("btc")))
+        w._library_updated(nothing | {"new": p.unheard(ids, "btc")})
+        assert shown[2].songs.currentText() == "New songs: 2 of 2 to hear" and w.jobs.busy
+        _wait(app, lambda: not w.jobs.busy and len(shown) == 4)
+        assert len(p.heard.ids("btc")) == 2
+
+        monkeypatch.setattr(QMessageBox, "question", lambda *a: QMessageBox.StandardButton.Yes)
+        w.remove_heard_action.trigger()
+        _wait(app, lambda: not w.jobs.busy)
+        assert p.heard.size() == 0 and p.analysed_ids() == ids
+    finally:
+        w.close()
+        shiboken6.delete(w)
