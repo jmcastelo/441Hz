@@ -22,6 +22,16 @@ playing now, with their song, time and distance (smaller = closer).
 - **Save playlist…** saves the source and its matches as a playlist (see
   [Saving](saving-and-shortcuts.md#saving-images-and-playlists)).
 
+**By chords**, in the first list, looks for the passages that go through the **same chords** instead, in any key and whatever they sound like. It needs songs [separated into parts](parts.md), and searches among those of the
+current space. A passage is then 16 beats.
+
+- Above the list: the chords of the source, and how many other songs have them, with an **agreement** of 60 % or more. Many: a common turn. None: a rare one, or one that was not read well.
+- **Agreement** is how likely both have the same chord at a beat, every chord counting the same. Below 60 % a match is grey: some of its chords are the same, not the sequence.
+- **Key** is how many semitones higher or lower the match is, **Chords** what it plays, moved to the key of the source so that both can be compared at a glance.
+- Where the source stays on one chord there is nothing to look for, and the caption says so.
+- **A/B** is the way to listen: the tempo and the key change, the sequence should not
+  ([how it works](../how-it-works/across-songs.md#the-same-chords)).
+
 ## Compare two songs
 
 Choose songs **A** and **B**: type part of a name in either list (see [long lists](window.md#the-window)),

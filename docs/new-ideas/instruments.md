@@ -428,7 +428,7 @@ Against the random one the chords' is better in six passages and level in two, w
 | **Separation by a small trained network (SCNet)** | **Built** ([M43](../gui-plan/m43.md)): optional, on the card or the processor, stored apart |
 | Tune and bass note from the parts | **Built** ([M44](../gui-plan/m44.md)): the tune 86 % against 58 % from the mix, the bass note 91 % against 83 %, all with weights fitted to them |
 | Chords from the parts | **Built** ([M44](../gui-plan/m44.md)): 76 % on pop and rock; less sure of itself on jazz, funk and metal, and it shows |
-| The same chords elsewhere, in any key | Works for about a third of the passages: 7 of 8 good matches fit by ear, 1 of 8 random ones |
+| The same chords elsewhere, in any key | **Built** ([M44](../gui-plan/m44.md)), in *Similar passages*: a third of the passages has a good match; 7 of 8 of these fit by ear, 1 of 8 random ones |
 | Chords from the song without its drums | No: as from the mix |
 | Sections found with the help of the parts | No: no gain beyond chance on 20 songs, and a little worse by ear |
 

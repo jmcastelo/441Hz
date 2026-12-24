@@ -119,6 +119,7 @@ A few conventions are shared by all the pages.
 - [Across songs and state statistics](across-songs.md)
   - [Across songs](across-songs.md#across-songs)
     - [Similar passages](across-songs.md#similar-passages)
+    - [The same chords](across-songs.md#the-same-chords)
     - [Compare two songs](across-songs.md#compare-two-songs)
     - [Similar songs](across-songs.md#similar-songs)
     - [Listening side by side](across-songs.md#listening-side-by-side)

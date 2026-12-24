@@ -2,7 +2,8 @@
 
 * Similar passages: the passages anywhere in the library closest to the playing moment (or to
   a chosen one). Click one to hear it; A/B flips between the source and the match at the same
-  relative offset. Matches are marked in the 3D view.
+  relative offset. Matches are marked in the 3D view. Closest in sound, or, for separated songs, in
+  their sequence of chords, whatever the key.
 * Compare two songs: their cross-similarity with the dynamic-time-warping alignment path.
   Click plays song A at that time, Ctrl+click plays song B; "Jump to aligned" switches to the
   matching moment of the other song.
@@ -18,11 +19,13 @@ import threading
 import numpy as np
 import pyqtgraph as pg
 from PySide6.QtCore import QObject, Qt, QTimer, Signal
-from PySide6.QtWidgets import (QCheckBox, QFileDialog, QHBoxLayout, QHeaderView, QLabel, QPushButton,
+from PySide6.QtGui import QColor
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QFileDialog, QHBoxLayout, QHeaderView, QLabel, QPushButton,
                                QSpinBox, QTabWidget, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
 
 from ..analysis.align import Alignment, align
 from ..analysis.neighbors import Match, PassageIndex
+from ..analysis.same_chords import GOOD, LENGTH, ChordBook, ChordIndex, ChordMatch, Found
 from ..analysis.similarity import time_grid
 from ..analysis.states import similar_songs, state_histograms
 from ..playlist import Entry, write_m3u
@@ -136,6 +139,15 @@ class AcrossPanel(QTabWidget):
 # --- similar passages -------------------------------------------------------------------------
 
 
+HINTS = {
+    "sound": "Passages of about 4 beats are compared in the current space's first 12 components. Click a match to hear it.",
+    "chords": f"Passages of {LENGTH} beats are compared by the chords of their separated parts, in any key. Click a match to "
+              "hear it.",
+}
+SONG, AT, DISTANCE, AGREEMENT, KEY, CHORDS = range(6)       # columns
+WEAK = QColor("#777777")
+
+
 class PassagesTab(QWidget):
     compareRequested = Signal(int, int)
 
@@ -145,11 +157,24 @@ class PassagesTab(QWidget):
         self.index: PassageIndex | None = None
         self._building: str | None = None
         self.source: tuple[int, float] | None = None    # (track, time) the matches were found for
-        self.matches: list[Match] = []
+        self.matches: list[Match] | list[ChordMatch] = []
+        self.chords: ChordIndex | None = None           # made when first asked for
+        self._book = ChordBook(state.project.parts, state.project.store)
+        self._source_song = -1
+        self._asked = 0                                 # the last thing asked of `_chords_bg`: older answers are dropped
+        self._chords_bg = _Background(self)
+        self._chords_bg.done.connect(self._chords_ready)
         self._last_query: tuple[int, float] | None = None
         self._bg = _Background(self)
         self._bg.done.connect(self._index_ready)
 
+        self.by = QComboBox()
+        self.by.addItem("By sound", "sound")
+        self.by.addItem("By chords", "chords")
+        self.by.setToolTip("By sound: what sounds most like it, in the current space.\nBy chords: what goes through the same "
+                           "chords, in any key and with any sound; for songs separated into parts.")
+        remember(self.by, "across/passages_by")
+        self.by.currentIndexChanged.connect(lambda _i: self._by_changed())
         self.follow = QCheckBox("Follow playback", checked=True)
         self.follow.setToolTip("Search again as the song plays. Auditioning a match pauses this.")
         self.follow.toggled.connect(lambda on: on and self.search())
@@ -165,11 +190,16 @@ class PassagesTab(QWidget):
         remember(self.same_song, "across/same_song")
         for w in (self.k, self.per_track, self.same_song):
             (w.valueChanged if isinstance(w, QSpinBox) else w.toggled).connect(lambda *_: self.search())
-        top = wrap_row(self.follow, self.here, self.k, self.per_track, self.same_song)
+        top = wrap_row(self.by, self.follow, self.here, self.k, self.per_track, self.same_song)
 
         self.caption = QLabel("Play a song to find passages that sound like it")
         self.caption.setWordWrap(True)
-        self.list = _tree(["Song", "At", "Distance"])
+        self.list = _tree(["Song", "At", "Distance", "Agreement", "Key", "Chords"])
+        self.list.header().setSectionResizeMode(CHORDS, QHeaderView.ResizeMode.Stretch)
+        head = self.list.headerItem()
+        head.setToolTip(AGREEMENT, "How likely both passages have the same chord at a beat, every chord counting the same")
+        head.setToolTip(KEY, "How many semitones higher (+) or lower (−) it is than the source")
+        head.setToolTip(CHORDS, "Its chords, moved to the source's key")
         self.list.itemClicked.connect(lambda item, _c: self._audition(item))
         self.list.currentItemChanged.connect(lambda *_: self._update_buttons())
 
@@ -197,8 +227,8 @@ class PassagesTab(QWidget):
         layout.addWidget(self.caption)
         layout.addWidget(self.list, 1)
         layout.addWidget(bottom)
-        layout.addWidget(_hint("Passages of about 4 beats are compared in the current space's first "
-                               "12 components. Click a match to hear it."))
+        self.hint = _hint("")
+        layout.addWidget(self.hint)
 
         self._timer = QTimer(self, singleShot=True, interval=250)   # at most 4 searches a second
         self._timer.timeout.connect(self._follow_tick)
@@ -206,29 +236,91 @@ class PassagesTab(QWidget):
         state.positionChanged.connect(lambda _s: self.follow.isChecked() and not self._timer.isActive()
                                       and self._timer.start())
         state.currentTrackChanged.connect(lambda _t: self.follow.isChecked() and self._timer.start())
+        state.partsChanged.connect(self._forget_chords)
+        state.partNotesRead.connect(self._forget_chords)
+        self._dress()
         self._update_buttons()
+
+    def _by_chords(self) -> bool:
+        return self.by.currentData() == "chords"
+
+    def _dress(self) -> None:
+        """The columns and the hint of the way of searching."""
+        for column in (DISTANCE, AGREEMENT, KEY, CHORDS):
+            self.list.setColumnHidden(column, (column == DISTANCE) == self._by_chords())
+        self.hint.setText(HINTS[self.by.currentData()])
+
+    def _clear(self) -> None:
+        self.matches, self.source, self._last_query = [], None, None
+        self.list.clear()
+        self._update_buttons()
+
+    def _by_changed(self) -> None:
+        self._dress()
+        self._asked += 1
+        self._clear()
+        if self._by_chords() and self.chords is None:
+            self._index_chords()
+        elif not self._by_chords() and self._building:
+            self.caption.setText(f"Indexing passages of space '{self._building}'…")
+        else:
+            self.caption.setText("Play a song to find passages like it")
+            self.search()
 
     # --- index ------------------------------------------------------------------------
 
     def _on_embedding(self, emb) -> None:
         self.index = None
-        self.matches, self.source, self._last_query = [], None, None
-        self.list.clear()
-        self._update_buttons()
+        self._clear()
         self._building = emb.name
         self.caption.setText(f"Indexing passages of space '{emb.name}'…")
         self._bg.run(emb.name, lambda: PassageIndex(emb))
+        self._forget_chords()                           # (other songs, perhaps; their chords are kept)
 
     def _index_ready(self, name: str, result) -> None:
         if self.state.embedding is None or name != self.state.embedding.name:
             return   # a newer space was loaded meanwhile
         self._building = None
+        if self._by_chords():
+            self.index = None if isinstance(result, Exception) else result
+            return
         if isinstance(result, Exception):
             self.caption.setText(f"Could not index passages: {result}")
             return
         self.index = result
         self.caption.setText(f"{len(result.rows):,} passages indexed. Play a song, or press Search here.")
         self.search()
+
+    def _forget_chords(self) -> None:
+        self.chords = None
+        self._asked += 1
+        if self._by_chords():
+            self._index_chords()
+
+    def _index_chords(self) -> None:
+        emb = self.state.embedding
+        if emb is None:
+            return
+        self._asked += 1
+        self._clear()
+        self.caption.setText("Reading the chords of the separated songs…")
+        ids = [int(t) for t in emb.track_ids]
+        self._chords_bg.run(self._asked, lambda: self._book.index(ids))
+
+    def _chords_ready(self, asked: int, result) -> None:
+        """An index, or what a search found."""
+        if asked != self._asked or not self._by_chords():
+            return      # something else was asked for meanwhile
+        if isinstance(result, Exception):
+            self.caption.setText(f"Could not search by chords: {result}")
+        elif isinstance(result, ChordIndex):
+            self.chords = result
+            n = len(result.track_ids)
+            self.caption.setText(f"The chords of {n:,} song{'s' * (n != 1)} are known. Play one, or press Search here." if n else
+                                 "No song of this space has been separated into parts (Music menu): chords are read from them.")
+            self.search()
+        else:
+            self._show_found(result)
 
     # --- searching --------------------------------------------------------------------
 
@@ -239,7 +331,12 @@ class PassagesTab(QWidget):
 
     def search(self) -> None:
         emb, tid = self.state.embedding, self.state.current_track
-        if self.index is None or emb is None or tid < 0 or tid not in emb:
+        if emb is None or tid < 0 or tid not in emb:
+            return
+        if self._by_chords():
+            self._search_chords(tid)
+            return
+        if self.index is None:
             return
         pos = self.state.position
         self._last_query = (tid, pos)
@@ -257,9 +354,53 @@ class PassagesTab(QWidget):
         self.state.set_markers((emb.segment_at(tid, pos), [m.row for m in matches]))
         self._update_buttons()
 
+    def _search_chords(self, tid: int) -> None:
+        index = self.chords
+        if index is None or not len(index.track_ids):
+            return
+        self._asked += 1
+        self._last_query = (tid, pos := self.state.position)
+        if tid not in index:
+            self._clear()
+            self._last_query = (tid, pos)
+            parts = self.state.project.parts
+            why = "has not been separated into parts" if not parts.exists(tid) else "is too short" \
+                if parts.notes_written(tid, self.state.project.cfg.key) else "waits for the notes of its parts to be read"
+            self.caption.setText(f"<b>{self.state.label(tid)}</b> {why}: its chords are not known.")
+            self.state.set_markers(None)
+            return
+        k, others, per_song = self.k.value(), not self.same_song.isChecked(), self.per_track.value()
+        self._source_song = tid
+        self._chords_bg.run(self._asked, lambda: index.query(tid, pos, k, others, max_per_track=per_song))
+
+    def _show_found(self, found: Found) -> None:
+        emb, tid = self.state.embedding, self._source_song
+        self.source, self.matches = (tid, found.time), found.matches
+        where = f"<b>{self.state.label(tid)}</b> at {_fmt_time(found.time)}"
+        if " " not in found.chords:             # one chord, or none
+            self.caption.setText(f"{where}: {found.chords + ' all along' if found.chords else 'no chord'}. There is no sequence "
+                                 "to look for.")
+        else:
+            n = found.songs
+            self.caption.setText(f"Chords like {where}: <b>{found.chords}</b><br>{f'{n:,}' if n else 'No'} other "
+                                 f"song{'s' * (n != 1)} with an agreement of {100 * GOOD:.0f} % or more")
+        self.list.clear()
+        for m in found.matches:
+            item = QTreeWidgetItem([self.state.label(m.track_id), _fmt_time(m.time), "", f"{100 * m.agreement:.0f} %",
+                                    f"{m.up:+d}".replace("-", "−") if m.up else "same", m.chords])
+            item.setForeground(SONG, self.state.color(m.track_id))
+            if m.agreement < GOOD:
+                for column in range(self.list.columnCount()):
+                    item.setForeground(column, WEAK)
+            item.setToolTip(SONG, self.state.label(m.track_id))
+            item.setToolTip(CHORDS, m.chords)
+            self.list.addTopLevelItem(item)
+        self.state.set_markers((emb.segment_at(tid, found.time), [emb.segment_at(m.track_id, m.time) for m in found.matches]))
+        self._update_buttons()
+
     # --- auditioning ------------------------------------------------------------------
 
-    def _selected(self) -> Match | None:
+    def _selected(self) -> Match | ChordMatch | None:
         i = self.list.indexOfTopLevelItem(self.list.currentItem()) if self.list.currentItem() else -1
         return self.matches[i] if 0 <= i < len(self.matches) else None
 

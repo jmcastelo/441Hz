@@ -1103,3 +1103,119 @@ def test_separating_from_the_window(small, monkeypatch):
     finally:
         w.close()
         shiboken6.delete(w)
+
+
+# --- the same chords elsewhere ------------------------------------------------------
+
+
+def known_chords(chord, sure=0.9):
+    """`Chords` that are these, each with that chance, the rest shared by the others; two beats a second."""
+    from hz441.analysis.harmony import N_CHORDS, Chords
+
+    chord = np.asarray(chord)
+    chances = np.full((len(chord), N_CHORDS), (1 - sure) / (N_CHORDS - 1))
+    chances[np.arange(len(chord)), chord] = sure
+    return np.arange(len(chord)) / 2, Chords(chord, chances)
+
+
+def test_same_chords():
+    """A sequence is found in another key, by its chances, and not by one of its chords held on."""
+    from hz441.analysis.harmony import NONE
+    from hz441.analysis.same_chords import BRIEF, GOOD, ChordIndex, moved, names, sequence
+
+    song = np.repeat([0, 9 + 12, 5, 7], 4)                          # C Am F G
+    assert names(song) == "C Am F G" and names(moved(song, 3)) == "E♭ Cm A♭ B♭"
+    assert sequence([NONE, 1, 1, NONE, 1, 2]) == [1, 2] and moved([NONE], 3)[0] == NONE
+    rng = np.random.default_rng(3)
+    other = np.repeat(rng.integers(0, 24, 30), 2)
+    songs = {
+        1: known_chords(np.concatenate([other[:20], song, other[20:40]])),
+        2: known_chords(np.concatenate([other[40:], moved(song, 3), other[:12]])),
+        3: known_chords(np.concatenate([other[40:], moved(song, 10), other[:12]]), sure=0.6),    # the same, less sure
+        4: known_chords(np.repeat([0, 7], [30, 30])),                                           # stays on C, then on G
+        5: known_chords(song[:10]),                                                             # too short
+    }
+    index = ChordIndex(songs)
+    assert 5 not in index and 4 in index and len(index.starts) == sum(len(songs[t][0]) - 15 for t in (1, 2, 3, 4))
+    found = index.query(1, 10.1, k=5, max_per_track=1)
+    assert found.time == 10 and found.chords == "C Am F G" and found.songs == 1
+    assert [m.track_id for m in found.matches[:2]] == [2, 3] and {m.track_id for m in found.matches} == {2, 3, 4}
+    first, second, last = found.matches
+    assert first.up == 3 and first.time == 10 and first.chords == "C Am F G" and second.up == -2 and second.time == 10
+    assert first.agreement == pytest.approx(0.81, abs=0.01) and second.agreement == pytest.approx(0.54, abs=0.01)
+    assert last.agreement < 0.45 < GOOD                     # two of the four chords
+    # Every chord counts the same, however long: written out for one pair of passages, both ways.
+    p, q = songs[1][1].chances[22:38], songs[4][1].chances[20:36]
+    best, turn = index.agreements(22)
+    at = int(np.flatnonzero((index.track_ids[index.owner] == 4) & (index.starts - index.offsets[3] == 20))[0])
+
+    def weights(chord):
+        cuts = np.r_[0, np.flatnonzero(np.diff(chord)) + 1, len(chord)]
+        w = 1 / np.maximum(np.repeat(np.diff(cuts), np.diff(cuts)), BRIEF)
+        return w / w.sum()
+
+    def turned(x, up):
+        return np.concatenate([np.roll(x[:, :12], up, 1), np.roll(x[:, 12:24], up, 1), x[:, 24:]], 1)
+
+    each = [(turned(p, up) * q).sum(1) for up in range(12)]
+    value = [min(a @ weights(songs[1][1].chord[22:38]), a @ weights(songs[4][1].chord[20:36])) for a in each]
+    assert best[at] == pytest.approx(max(value), abs=1e-5) and turn[at] == int(np.argmax(value))
+    # One chord, or no other song: nothing.
+    assert index.query(4, 2.0).matches == [] and index.query(4, 2.0).chords == "C"
+    alone = ChordIndex({1: songs[1]})
+    assert alone.query(1, 10.0).matches == [] and alone.query(1, 10.0, other_tracks_only=False).matches
+    assert not len(ChordIndex({}).track_ids)
+
+
+def test_search_by_chords(project, tmp_path, monkeypatch):
+    """Similar passages by chords: the separated songs of the space, read once; the column of the key; what is missing said."""
+    from helpers import ids_by_label
+    from PySide6.QtCore import QSettings
+    from PySide6.QtWidgets import QApplication
+
+    from hz441.gui.across_panel import AT, CHORDS, DISTANCE, KEY
+    from hz441.gui.app import MainWindow
+
+    app = QApplication.instance() or QApplication([])
+    app.setOrganizationName("441hz-tests")
+    QSettings().clear()
+    monkeypatch.setattr(project, "parts", PartsStore(tmp_path))
+    w = MainWindow(project)
+    try:
+        _wait(app, lambda: not w.jobs.busy)
+        emb, tab = w.state.embedding, w.docking.docks["across"].widget().passages
+        a, b = (ids_by_label(project, emb)[name] for name in ("mixed", "high"))
+        _wait(app, lambda: tab.index is not None)
+        tab.follow.setChecked(False)
+        w.state.set_current_track(a)
+        tab.by.setCurrentIndex(tab.by.findData("chords"))
+        assert tab.list.isColumnHidden(DISTANCE) and not tab.list.isColumnHidden(KEY)
+        _wait(app, lambda: "No song" in tab.caption.text())
+
+        def separate(tid, up=0):
+            x = load_audio(project.tracks()[tid].path, SAMPLE_RATE, stereo=True)
+            project.parts.save(tid, separate_blocks(Shares(), x), x, {})
+            _, made = made_up_notes(emb.rows(tid).stop - emb.rows(tid).start)
+            project.parts.save_notes(tid, project.cfg.key, {k: np.roll(v, up, 1) for k, v in made.items()})
+
+        separate(b, up=2)
+        w.state.partNotesRead.emit()
+        _wait(app, lambda: "has not been separated" in tab.caption.text())      # the playing song
+        separate(a)
+        w.state.partsChanged.emit()
+        _wait(app, lambda: tab.matches)
+        m = tab.matches[0]
+        assert m.track_id == b and m.up == 2 and m.agreement > 0.6 and m.chords.startswith("C F")
+        item = tab.list.topLevelItem(0)
+        assert item.text(KEY) == "+2" and item.text(CHORDS) == m.chords and item.text(AT) == "0:00"
+        assert "C F" in tab.caption.text() and "1 other song " in tab.caption.text() and tab.source == (a, 0.0)
+        assert w.state.markers[1][0] == emb.rows(b).start
+        known = tab._book._songs[a]
+        w.state.partNotesRead.emit()
+        _wait(app, lambda: tab.matches)
+        assert tab._book._songs[a] is known                 # not read again
+        tab.by.setCurrentIndex(tab.by.findData("sound"))
+        assert tab.matches and not tab.list.isColumnHidden(DISTANCE) and tab.list.isColumnHidden(CHORDS)
+    finally:
+        w.close()
+        QSettings().clear()

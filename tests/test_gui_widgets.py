@@ -290,6 +290,7 @@ def test_controls_remembered_between_sessions(project):
     across.setCurrentIndex(2)
     across.passages.k.setValue(30)
     across.passages.per_track.setValue(4)
+    across.passages.by.setCurrentIndex(1)
     across.passages.same_song.setChecked(True)
     across.compare.show_path.setChecked(False)
     across.songs.k.setValue(40)
@@ -311,6 +312,7 @@ def test_controls_remembered_between_sessions(project):
     assert d["states"].songs.currentData() == "all" and d["states"].scope.currentData() == "song"
     assert across.currentIndex() == 2 and across.passages.k.value() == 30 and across.passages.per_track.value() == 4
     assert across.passages.same_song.isChecked() and across.songs.k.value() == 40
+    assert across.passages.by.currentData() == "chords"
     assert not across.compare.show_path.isChecked() and not across.compare.path.isVisible()
     assert audition.mode.currentData() == "sequence" and audition.mixer.mode == "sequence"
     assert audition.mixer.seq_seconds == 12 and not audition.mixer.match

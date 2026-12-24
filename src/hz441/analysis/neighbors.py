@@ -81,20 +81,27 @@ class PassageIndex:
 
     def _collect(self, dists, idxs, track_id, time, k, other_tracks_only, min_gap,
                  max_per_track) -> list[Match]:
-        matches: list[Match] = []
-        per_track: dict[int, int] = {}
         rows = self.rows[idxs]
-        owners = self.emb.segment_owner(rows)
-        for d, r, owner in zip(dists, rows.tolist(), owners.tolist()):
-            t = float(self.emb.times[r])
-            if owner == track_id and (other_tracks_only or abs(t - time) < min_gap):
-                continue
-            if max_per_track is not None and per_track.get(owner, 0) >= max_per_track:
-                continue
-            if any(m.track_id == owner and abs(m.time - t) < min_gap for m in matches):
-                continue
-            per_track[owner] = per_track.get(owner, 0) + 1
-            matches.append(Match(owner, t, float(d), r))
-            if len(matches) == k:
-                break
-        return matches
+        owners, times = self.emb.segment_owner(rows), self.emb.times[rows]
+        return [Match(int(owners[i]), float(times[i]), float(dists[i]), int(rows[i]))
+                for i in spread(owners, times, track_id, time, k, other_tracks_only, min_gap, max_per_track)]
+
+
+def spread(owners: np.ndarray, times: np.ndarray, track_id: int, time: float, k: int, other_tracks_only: bool,
+           min_gap: float, max_per_track: int | None) -> list[int]:
+    """The places of the first k of these passages (songs and start times, the best first) that are worth listing
+    apart: at least `min_gap` seconds from those kept in the same song and from the source, and at most
+    `max_per_track` in one song."""
+    kept: list[int] = []
+    of_song: dict[int, list[float]] = {}
+    for i, (owner, t) in enumerate(zip(owners.tolist(), times.tolist())):
+        if owner == track_id and (other_tracks_only or abs(t - time) < min_gap):
+            continue
+        before = of_song.setdefault(owner, [])
+        if max_per_track is not None and len(before) >= max_per_track or any(abs(u - t) < min_gap for u in before):
+            continue
+        before.append(t)
+        kept.append(i)
+        if len(kept) == k:
+            break
+    return kept

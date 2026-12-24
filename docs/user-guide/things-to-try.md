@@ -154,6 +154,7 @@
   and G (orange) from beginning to end.
 - With the same preset, sing the **Tune** of a song you know as it plays. Where it breaks, does the singer breathe?
 - Compare the **Chords** of a pop song, a jazz piano and a chant (check the three songs, *One track, several songs*, track **Chords**): tall bands of a few colours, low bands of many, and one colour that hardly ever changes.
+- In *Similar passages* choose **By chords** and play a song whose chords go round, such as *With a Little Help from My Friends* or *Once in a Lifetime*. Which songs go round the same ones, and in what key? Switch between them with **A/B**, then go back to **By sound** and see how different the list is.
 - Put the *Parts* preset in Timelines, play the song's most crowded passage, and change in the player's bar from one part to the next while the curves go by: which of the four did you not know was there?
 - In the Map's **Axes** layout, put the song statistic **Voice** on X and **Drums** on Y: songs without words gather on the left, solo pianos in the corner. The ones that surprise you on the right are
   probably led by a trumpet or a violin.

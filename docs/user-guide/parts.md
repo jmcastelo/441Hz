@@ -33,6 +33,7 @@ If the dialog says that nothing can run it yet, install one of these:
 ## Where the parts show
 
 - **[Timelines](timelines.md)**: the preset *Parts* puts in **who plays**, a row a part, and the level of each as a curve. The preset *Chords* shows the **chords**, the **bass note** and the **tune**, read from the parts ([Timelines](timelines.md)).
+- **[Similar passages](across-songs.md#similar-passages)**: *By chords* finds where else in the library the same chords are played, in any key.
 - **[Portraits](portraits.md#portrait)**: four lanes outside the rim, from the voice on the outside to the drums.
 - **[Statistics](statistics.md#the-table)**: *Voice*, *Drums* and *Bass*, the share of each song in which they play. From there, as any statistic, they can be an axis of the [Map](map.md#layouts).
 - **[The player](window.md#the-player)**: the list in the bar plays one part in place of the song, from the same moment.
