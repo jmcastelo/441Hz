@@ -56,7 +56,7 @@ from ..audition import MAX_DECKS, SR, DeckSpec, typical_moment
 from ..shadow import ShadowStream, render_alone, write_wav
 from ..song import (INTRO, NAMED_FORMS, OUTRO, SongWalk, form_from_structure, parse_form, part_label, reroll,
                     rows_of, song_from_recipe, song_walk, to_song_recipe)
-from ..blocks import BLOCKS, LABELS, PRESENT, SCORES, SPACE, as_weights, score_weights
+from ..blocks import BLOCKS, CHORDS, LABELS, PRESENT, PRESENT_CHORDS, SCORES, SPACE, WEIGHTED, as_weights, score_weights
 from ..walk import (ENDING_LEAD, PRESETS, Ending, Walker, WalkOptions, from_recipe, recipe_notes,
                     recipe_options, remove, rows_near,
                     song_end_rows, song_rows, song_states, to_recipe)
@@ -106,8 +106,10 @@ BAR_SURE = 0.6            # a piece's beat of the bar is named from this sure on
 COLUMNS = ["At", "Part", "Song", "From", "Beats", "Junction", "Seam"]
 PART_COL, SONG_COL = 1, 2
 UNSAVED = ("weights",)          # options saved apart (the weights: as text, with the score's name)
+NAMED_SCORES = (PRESENT, PRESENT_CHORDS, SPACE, *SCORES)
 SCORE_TIPS = {
     PRESENT: "The space's blocks, percussion raised: jumps judged much as before blocks (the default)",
+    PRESENT_CHORDS: "As Present, and jumps land on the chord that was due: for songs separated into parts",
     SPACE: "The blocks of the space's measures, each counting the same",
     "Full Spectrum": "All nine blocks, each counting the same",
     "Rhythm Lock": "Keep the rhythm: percussion first, some dynamics, a little spectrum and harmony",
@@ -325,6 +327,10 @@ class _Planner(QObject):
     def cancel(self) -> None:
         self.gen += 1
 
+    def forget(self) -> None:
+        """The next walk builds its walker anew (the songs' chords have changed)."""
+        self._key = None
+
     def shutdown(self) -> None:
         self.gen += 1
         self.blockSignals(True)
@@ -371,6 +377,8 @@ class WalksPanel(QWidget):
         self.engine = AudioEngine(self.stream, self, name="walk-audio")
         self.planner = _Planner(lambda emb: state.project.walk_blocks(emb, state.sel), self)
         self.planner.planned.connect(self._on_planned)
+        for changed in (state.partsChanged, state.partNotesRead):
+            changed.connect(self._on_chords_changed)
         self.planner.preparing.connect(self._on_preparing)
         self.walk = None              # the walk playing (walk.Walk), planned on in the background
         self.playing = False
@@ -501,18 +509,20 @@ class WalksPanel(QWidget):
                                    "on, and take the first move of the best route: smoother joins, about five "
                                    "times the planning (2 pieces), more for 3")
         self.judge = QComboBox()
-        for name in (PRESENT, SPACE, *SCORES):
+        for name in NAMED_SCORES:
             self.judge.addItem(name, name)
             self.judge.setItemData(self.judge.count() - 1, SCORE_TIPS.get(name, ""), Qt.ItemDataRole.ToolTipRole)
         self.judge.addItem(CUSTOM, CUSTOM)
         self.judge.setToolTip("Which blocks of measures a jump is judged on: a starting point (Present: as "
                               "before); changing a weight makes it Custom")
         self.weight_boxes: dict[str, QSpinBox] = {}
-        for b in BLOCKS:
+        for b in WEIGHTED:
             box = QSpinBox(minimum=0, maximum=1000, singleStep=10, suffix=" %", specialValueText="off")
             box.setToolTip(f"How much {LABELS[b].lower()} counts in judging a jump (relative to the others; "
                            "off: not at all, nor searched)")
             self.weight_boxes[b] = box
+        self.weight_boxes[CHORDS].setToolTip("How much it counts that a jump lands on the chord that was due (off: not at all). "
+                                             "Chords are read from the parts of separated songs; a song without them counts as being on another chord")
         self.look_back = QSpinBox(minimum=0, maximum=16, suffix=" beats")
         self.look_back.setToolTip("Smoothness: the beats just played are compared with what precedes each "
                                   "candidate in its own song")
@@ -760,9 +770,9 @@ class WalksPanel(QWidget):
         """The named score the boxes show, or Custom."""
         shown = {b: box.value() for b, box in self.weight_boxes.items()}
         space = self._space_blocks()
-        for name in (PRESENT, SPACE, *SCORES):
+        for name in NAMED_SCORES:
             w = dict(score_weights(name, space))
-            if all(shown[b] == int(round(100 * w.get(b, 0.0))) for b in BLOCKS):
+            if all(shown[b] == int(round(100 * w.get(b, 0.0))) for b in WEIGHTED):
                 return name
         return CUSTOM
 
@@ -946,6 +956,10 @@ class WalksPanel(QWidget):
             QSettings().setValue("walks/custom_form", form.text)
         self._check_form_text()
         self._update_enabled()
+
+    def _on_chords_changed(self) -> None:
+        self.state.project.forget_chords()
+        self.planner.forget()
 
     def _on_space(self) -> None:
         """Another space or pool: list its sound states for the start; a named score's weights for the
@@ -1851,7 +1865,7 @@ class WalksPanel(QWidget):
                 pass
         values["weights"] = _parse_weights(s.value("weights"))
         judge = s.value("judge")
-        if judge in SCORES or judge == SPACE:                           # a named score: for the space shown
+        if judge in NAMED_SCORES and judge != PRESENT:                           # a named score: for the space shown
             values["weights"] = score_weights(judge, self._space_blocks())
         preset = s.value("preset", "Drift")
         base = PRESETS.get(preset, WalkOptions())

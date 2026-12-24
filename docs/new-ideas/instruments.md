@@ -414,6 +414,29 @@ three other songs: the one found by the chords, the one found by the pitch class
 
 Against the random one the chords' is better in six passages and level in two, which chance would do once in 64 times. Against the mix's it is better in two and level in six: too few to tell them apart by ear.
 
+**Chords across a walk's jump.** A walk compares what would have come next with where it may land, on nine [blocks of measures](../how-it-works/walks.md#blocks) of the mix, three of which are about notes. Do the parts do better?
+After 577 cuts in the 22 annotated songs, each way of judging picked its three best landings in the other 21 songs (look back 4, look ahead 2), whose published chord was then compared with the one that was due (2026-12-24):
+
+| Judged on | The chord due | where it changes there | Distance on the blocks that are not about notes |
+|---|---|---|---|
+| At random | 8 % | 8 % | 0.89 |
+| *Present* | 36 % | 34 % | 0.61 |
+| Its three blocks of notes, twice the weight | 42 % | 39 % | 0.64 |
+| The notes of the parts in their place, same weight | 37 % | 34 % | 0.60 |
+| The chords in their place, same weight | 60 % | 49 % | 0.64 |
+| **The chords added to them, at 3** | **62 %** | 53 % | 0.66 |
+
+The standard errors are about 4 points. The expectation was the opposite one: that the notes of the parts would do best, as they hold every seventh and need no name. But a beat's notes depend on who plays what, and the reader has learnt what to leave out.
+
+*By ear.* Ten jumps from the same cut, chosen among 30 for a large difference in harmony, and four walks of 40 s from the same start, judged blind with *Present* and with the chords added:
+
+| | As it is | With chords | No difference |
+|---|---|---|---|
+| Ten jumps | 4 | 3 | 3 |
+| Four walks | 3 | 1 | 0 |
+
+So the right chord is not what makes a jump please, or not alone; one note says of a preferred walk that it "keeps the same artist", which the chords make rarer (5.4 artists in 45 s against 4.1). It is offered as an option.
+
 ## 13.10 Verdicts
 
 | Idea | Verdict |
@@ -429,6 +452,7 @@ Against the random one the chords' is better in six passages and level in two, w
 | Tune and bass note from the parts | **Built** ([M44](../gui-plan/m44.md)): the tune 86 % against 58 % from the mix, the bass note 91 % against 83 %, all with weights fitted to them |
 | Chords from the parts | **Built** ([M44](../gui-plan/m44.md)): 76 % on pop and rock; less sure of itself on jazz, funk and metal, and it shows |
 | The same chords elsewhere, in any key | **Built** ([M44](../gui-plan/m44.md)), in *Similar passages*: a third of the passages has a good match; 7 of 8 of these fit by ear, 1 of 8 random ones |
+| Walks judged on chords too | **Built** as an option ([M44](../gui-plan/m44.md)): the chord due 62 % of the time against 36 %, but not preferred by ear |
 | Chords from the song without its drums | No: as from the mix |
 | Sections found with the help of the parts | No: no gain beyond chance on 20 songs, and a little worse by ear |
 

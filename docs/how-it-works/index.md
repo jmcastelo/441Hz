@@ -188,6 +188,7 @@ A few conventions are shared by all the pages.
 - [Walks](walks.md)
   - [Judging a jump](walks.md#judging-a-jump)
     - [Blocks](walks.md#blocks)
+    - [Chords](walks.md#chords)
     - [Scores](walks.md#scores)
     - [Candidates](walks.md#candidates)
     - [The seam](walks.md#the-seam)

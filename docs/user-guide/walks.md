@@ -91,12 +91,16 @@ weights' ratios matter; *off* leaves a block out). **Score** fills them in:
 | Score | Keeps |
 |---|---|
 | *Present* (default) | the space's blocks, percussion counting 2.5 times: walks as they were before blocks were offered, near enough |
+| *Present with Chords* | the same, and the chord that was due where the walk jumps (songs [separated into parts](parts.md)) |
 | *The space's blocks* | the space's blocks, each alike |
 | *Full Spectrum* | all nine blocks alike, whatever the space |
 | *Rhythm Lock* | the beat and its drums: percussion, some dynamics, a little spectrum and harmony |
 | *Harmonic Lock* | the chords and the line: harmony, pitch, bass, register |
 | *Timbral Drift* | the colour of the sound: spectrum and timbre, some dynamics |
 | *Dynamic Pulse* | the energy: dynamics, percussion and modulation |
+
+**Chords**, the last weight, is off in the other scores. It makes jumps land on the chord that would have come next. Only separated songs have chords, so in a library separated in part the walk leans towards them. Raise it for smoother harmony, or leave
+it off for more surprise ([how it works](../how-it-works/walks.md#chords)).
 
 Change any weight and the score shows *Custom* (or the score the weights match). *Present* and the
 space's blocks follow the walk's **Space**: in *harmony* a jump is judged on harmony (with

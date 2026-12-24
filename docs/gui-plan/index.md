@@ -62,7 +62,7 @@ view of whole songs.
   - [M41 – Phrases round the portrait (done)](m41.md)
   - [M42 – The tune (done)](m42.md)
   - [M43 – Who plays: a song in four parts (done)](m43.md)
-  - [M44 – Tune, bass and chords from the parts (built; one spike left)](m44.md)
+  - [M44 – Tune, bass and chords from the parts (done)](m44.md)
 - [Remembered controls (done)](remembered-controls.md)
 - [Open, decided and scale notes](open.md)
   - [Open](open.md#open)

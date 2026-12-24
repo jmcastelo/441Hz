@@ -19,4 +19,4 @@ spin boxes, sliders, QSplitter, QTabWidget):
 
 ---
 
-← [M44 – Tune, bass and chords from the parts (built; one spike left)](m44.md) · [Contents](index.md) · [Open, decided and scale notes](open.md) →
+← [M44 – Tune, bass and chords from the parts (done)](m44.md) · [Contents](index.md) · [Open, decided and scale notes](open.md) →

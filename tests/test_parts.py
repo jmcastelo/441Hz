@@ -1210,10 +1210,10 @@ def test_search_by_chords(project, tmp_path, monkeypatch):
         assert item.text(KEY) == "+2" and item.text(CHORDS) == m.chords and item.text(AT) == "0:00"
         assert "C F" in tab.caption.text() and "1 other song " in tab.caption.text() and tab.source == (a, 0.0)
         assert w.state.markers[1][0] == emb.rows(b).start
-        known = tab._book._songs[a]
+        known = project.chords._songs[a]
         w.state.partNotesRead.emit()
         _wait(app, lambda: tab.matches)
-        assert tab._book._songs[a] is known                 # not read again
+        assert project.chords._songs[a] is known                 # not read again
         tab.by.setCurrentIndex(tab.by.findData("sound"))
         assert tab.matches and not tab.list.isColumnHidden(DISTANCE) and tab.list.isColumnHidden(CHORDS)
     finally:

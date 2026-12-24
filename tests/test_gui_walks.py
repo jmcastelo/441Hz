@@ -166,6 +166,21 @@ def test_walk_options(project, monkeypatch):
         b: round(100 * w) for b, w in score_weights(PRESENT, space)}
     walks.judge.setCurrentIndex(walks.judge.findData("Rhythm Lock"))
     assert dict(walks.options().weights) == {"spectrum": 0.1, "harmony": 0.1, "dynamics": 0.3, "percussion": 1.0}
+    # The chords: a weight of their own, off but in one score.
+    from hz441.blocks import PRESENT_CHORDS
+    assert walks.weight_boxes["chords"].value() == 0
+    walks.judge.setCurrentIndex(walks.judge.findData(PRESENT_CHORDS))
+    assert walks.weight_boxes["chords"].value() == 300 and dict(walks.options().weights)["chords"] == 3.0
+    walks._loading = True                          # (nothing saved)
+    walks.judge.setCurrentIndex(walks.judge.findData(PRESENT))
+    walks.weight_boxes["chords"].setValue(0)
+    walks._loading = False
+    walks._restore()
+    assert walks.judge.currentData() == PRESENT_CHORDS and walks.weight_boxes["chords"].value() == 300
+    w.state.partNotesRead.emit()
+    fresh = walks.planner._walker_for(emb, project.tracks(), None, walks.planner.gen, walks.options())
+    assert fresh is not walker and "chords" not in fresh.blocks.parts        # built anew, and read when a walk asks
+    walks.judge.setCurrentIndex(walks.judge.findData("Rhythm Lock"))
     walks.weight_boxes["timbre"].setValue(50)
     assert walks.judge.currentData() == "Custom" and dict(walks.options().weights)["timbre"] == 0.5
     walks.weight_boxes["timbre"].setValue(0)

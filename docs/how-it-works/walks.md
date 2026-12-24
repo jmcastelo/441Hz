@@ -107,6 +107,30 @@ directions shared across blocks among it, while the blocks keep each block's own
 the best jumps' seam (below) is 64.4 for the blocks and 64.3 for the space by a referee on the
 space, 70.9 against 74.9 by one on the blocks.
 
+### Chords
+
+For songs [separated into parts](parts.md) a jump can also be judged on their [chords](parts.md#the-chords): does it land on the chord that was due? It is a tenth weight, *Chords*, off unless asked for, and no block of measures: a beat's
+coordinates are $`\sqrt{p_b(c)}`$, with $`p_b(c)`$ the chance of each of the 25 chords, so that the distance between two beats,
+
+```math
+\lVert \sqrt{p_a} - \sqrt{p_b} \rVert = \sqrt{2 - 2 \sum_c \sqrt{p_a(c)\, p_b(c)}} ,
+```
+
+is 0 when both are sure of the same chord and $`\sqrt 2`$ when they are sure of different ones (Hellinger's distance, but for a factor); an unsure beat is somewhere between. It then joins the score like any block, over its scale
+(1.28 on the development library).
+
+The blocks *harmony*, *pitch* and *bass* measure the notes of the whole mix, melody and all, and share under a third of *Present*'s weight. On 577 cuts in songs with published chords, the landings they lead to have the chord that was due 36 % of the
+time (8 % at random). With *Chords* at 3 beside the nine blocks it is 62 %, and the blocks that do not measure notes fit nearly as well: 0.66 of a typical distance, against 0.61. The notes of the parts, without
+naming a chord, do not help: 37 % ([New ideas §13.9](../new-ideas/instruments.md#139-spike-chords-from-the-parts)).
+
+- Where the walk leaves a passage without a clear chord, the chords say little and the other blocks decide. This is why they are added to the blocks of notes and do not replace them.
+- **A song that is not separated** counts as being on another chord: each of its beats points in a direction of its own, about $`\sqrt 2`$ from any other. With half of the library separated, 86 % of the landings are in that half, against 49 % without *Chords*. With no
+  song separated the weight does nothing.
+- The chords are read when a walk first asks for them (1 s for 542 songs), and again when more songs are separated.
+- The [seam](#the-seam) stays on the nine blocks, so that it can be compared with and without chords.
+
+By ear it is a matter of taste: in 14 blind pairs the walk as it is was preferred seven times, the one with chords four. A landing on the right chord can still bring an unwelcome change of sound, or be less of a surprise.
+
 ### Scores
 
 The weights are chosen as a **score**, a starting point the user may change (`blocks.SCORES`;
@@ -115,6 +139,7 @@ The weights are chosen as a **score**, a starting point the user may change (`bl
 | Score | Weights | Keeps |
 |---|---|---|
 | *Present* (default) | the space's blocks at 1, percussion 2.5 | the walks before M34, near enough |
+| *Present with Chords* | *Present*, and chords at 3 (2/7 of the others' sum in any space) | the chord that was due as well |
 | *The space's blocks* | the space's blocks at 1 | every block of the space alike |
 | *Full Spectrum* | all nine at 1 | everything, whatever the space |
 | *Rhythm Lock* | percussion 1, dynamics 0.3, spectrum and harmony 0.1 | the beat and its drums |

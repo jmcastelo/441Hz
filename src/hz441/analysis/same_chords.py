@@ -181,10 +181,13 @@ class ChordBook:
         notes = part_notes(self.parts, track_id, self.store.cfg, len(times))
         return None if notes is None else (written, times, chords({part: v["notes"] for part, v in notes.items()}))
 
-    def index(self, track_ids: Iterable[int]) -> ChordIndex:
-        """An index of those of these songs whose parts have been read."""
+    def songs(self, track_ids: Iterable[int]) -> dict[int, tuple[np.ndarray, Chords]]:
+        """{track_id: (start of its beats, Chords)} of those of these songs whose parts have been read."""
         ids = [int(t) for t in track_ids]
         with ThreadPoolExecutor(4) as pool:                 # (most of it is unpacking files, which runs side by side)
             found = dict(zip(ids, pool.map(self._song, ids)))
         self._songs.update({t: s for t, s in found.items() if s is not None})
-        return ChordIndex({t: s[1:] for t, s in found.items() if s is not None})
+        return {t: s[1:] for t, s in found.items() if s is not None}
+
+    def index(self, track_ids: Iterable[int]) -> ChordIndex:
+        return ChordIndex(self.songs(track_ids))

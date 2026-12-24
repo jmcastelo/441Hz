@@ -12,7 +12,7 @@ sides of the cut, as a weighted mean of distances:
 Each beat further from the cut weighs `DECAY` times less. The distances are measured in each of
 the nine **blocks** of measures (`blocks.py`: spectrum, harmony, pitch, bass, timbre, dynamics,
 register, percussion, modulation), each divided by its scale (the median distance between two
-beats), and the blocks' scores are averaged with the walk's `weights`: by default *Present*, the
+beats), and the blocks' scores (and, if weighted, that of the chords of separated songs) are averaged with the walk's `weights`: by default *Present*, the
 space's own blocks at 1 and the percussion block raised (`blocks.present`). A score is so in units
 of a typical distance between two beats, whatever the weights. Candidates are found by the window
 search of `matching.py` on the weighted blocks joined (each block scaled by the square root of its
@@ -292,8 +292,9 @@ class _Judge:
         blocks, emb = walker.blocks, walker.emb
         total = sum(w for _, w in weights)
         self.weights = weights
-        self.terms = [(blocks.parts[b], w / total / blocks.scale[b]) for b, w in weights]
-        X = np.hstack([blocks.parts[b] * np.float32(np.sqrt(w / total) / blocks.scale[b]) for b, w in weights])
+        judged = [(*blocks.judged_on(b), w / total) for b, w in weights]          # coordinates, scale, share
+        self.terms = [(x, share / scale) for x, scale, share in judged]
+        X = np.hstack([x * np.float32(np.sqrt(share) / scale) for x, scale, share in judged])
         self.search = Corpus(emb, (), X=X)
         self.search.in_pool = walker.corpus.in_pool
 

@@ -876,3 +876,66 @@ def test_walk_plan_ahead(project):
         s.more(5.0)
     n = min(len(once), len(s.plan.pieces))
     assert n > 3 and [(p.row, p.beats) for p in s.plan.pieces[:n]] == [(p.row, p.beats) for p in once[:n]]
+
+
+def test_walks_by_chords(project, tmp_path, monkeypatch):
+    """The chords as something to judge jumps on: off unless weighted; two beats sure of a chord at 0 or at the farthest, one
+    without chords that far from all; landings on the chord that was due; read again when songs are separated."""
+    from hz441.blocks import (BLOCKS, CHORDS, CHORD_WEIGHT, PRESENT, PRESENT_CHORDS, SCORES, SPACE, Blocks, chord_coordinates,
+                              score_weights)
+    from hz441.walk import Walker, WalkOptions
+
+    emb = project.load_embedding("all")
+    # The scores: only one has them, with the same share in every space.
+    for space in (BLOCKS, ("harmony",)):
+        w = dict(score_weights(PRESENT_CHORDS, space))
+        assert w.pop(CHORDS) == pytest.approx(CHORD_WEIGHT * sum(w.values()), abs=1e-3) and w == dict(score_weights(PRESENT, space))
+        assert all(CHORDS not in dict(score_weights(name, space)) for name in (PRESENT, SPACE, *SCORES))
+    assert dict(score_weights(PRESENT_CHORDS, BLOCKS))[CHORDS] == 3
+
+    # The coordinates. Every song goes round four chords; the last one has none.
+    chances, chord = {}, np.full(emb.n_segments, -1)
+    for i, tid in enumerate(emb.track_ids[:-1]):
+        rows = emb.rows(int(tid))
+        chord[rows] = np.random.default_rng(i).integers(0, 4, rows.stop - rows.start)
+        chances[int(tid)] = np.eye(25)[chord[rows]]
+    x, scale = chord_coordinates(emb, chances)
+    a = emb.rows(int(emb.track_ids[0])).start
+    d = np.linalg.norm(x - x[a], axis=1)
+    known = chord >= 0
+    assert scale == pytest.approx(2 ** 0.5) and np.allclose(d[known], np.where(chord[known] == chord[a], 0, 2 ** 0.5))
+    assert np.allclose(d[~known], 2 ** 0.5)
+    lone = np.flatnonzero(~known)[:40]
+    between = np.linalg.norm(x[lone][:, None] - x[lone][None], axis=2)[np.triu_indices(len(lone), 1)]
+    assert abs(between.mean() - 2 ** 0.5) < 0.05 and between.min() > 0.8
+    assert chord_coordinates(emb, {})[0].shape == (emb.n_segments, 1) and not chord_coordinates(emb, {})[0].any()
+
+    # Landings: on the chord due, where the song's own next beat had it.
+    monkeypatch.setattr(project, "parts", type(project.parts)(tmp_path))
+    blocks = project.walk_blocks(emb)
+    assert CHORDS not in blocks.parts                                       # not read until weighted
+    walker = Walker(emb, project.tracks(), Blocks(blocks.parts, dict(blocks.scale), blocks.space, read_chords=lambda: (x, scale)))
+    ok, played = np.ones(len(emb.track_ids), bool), np.zeros(emb.n_segments, bool)
+    q = a + 20
+    o = WalkOptions(look_back=0, look_ahead=1, weights=((CHORDS, 1.0),))
+    (c, score), = walker.jumps([(q, list(range(a, q + 1)))], o, ok, played)
+    assert (chord[c] == chord[q + 1]).sum() > 20 and np.allclose(score, np.where(chord[c] == chord[q + 1], 0, 1), atol=1e-6)
+    walker.blocks.parts.pop(CHORDS)
+
+    # From the project: none known, nothing changes; once a song's parts are read, its chords are.
+    w = Walker(emb, project.tracks(), project.walk_blocks(emb))
+    both = [w.jumps([(q, list(range(a, q + 1)))], WalkOptions(weights=score_weights(name, BLOCKS)), ok, played)[0]
+            for name in (PRESENT, PRESENT_CHORDS)]
+    assert np.argmin(both[0][1]) == np.argmin(both[1][1]) and not w.blocks.parts[CHORDS].any()
+    tid = int(emb.track_ids[0])
+    n = emb.rows(tid).stop - emb.rows(tid).start
+    from test_parts import made_up_notes
+    due, made = made_up_notes(n)
+    (project.parts.sound(tid, "voice").parent).mkdir(parents=True)
+    project.parts.save_notes(tid, project.cfg.key, made)
+    assert not project.walk_blocks(emb).judged_on(CHORDS)[0].any()          # kept …
+    project.forget_chords()                                                 # … until told
+    y, _ = project.walk_blocks(emb).judged_on(CHORDS)
+    rows = emb.rows(tid)
+    assert (y[rows, :25].argmax(1) == due).mean() > 0.9 and not y[rows.stop:, :25].any() and y[rows.stop:, 25:].any()
+    assert project.walk_blocks(emb).parts["timbre"] is blocks.parts["timbre"]

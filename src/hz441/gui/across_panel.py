@@ -25,7 +25,7 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QFileDialog, QHBoxLayout, Q
 
 from ..analysis.align import Alignment, align
 from ..analysis.neighbors import Match, PassageIndex
-from ..analysis.same_chords import GOOD, LENGTH, ChordBook, ChordIndex, ChordMatch, Found
+from ..analysis.same_chords import GOOD, LENGTH, ChordIndex, ChordMatch, Found
 from ..analysis.similarity import time_grid
 from ..analysis.states import similar_songs, state_histograms
 from ..playlist import Entry, write_m3u
@@ -159,7 +159,6 @@ class PassagesTab(QWidget):
         self.source: tuple[int, float] | None = None    # (track, time) the matches were found for
         self.matches: list[Match] | list[ChordMatch] = []
         self.chords: ChordIndex | None = None           # made when first asked for
-        self._book = ChordBook(state.project.parts, state.project.store)
         self._source_song = -1
         self._asked = 0                                 # the last thing asked of `_chords_bg`: older answers are dropped
         self._chords_bg = _Background(self)
@@ -305,7 +304,7 @@ class PassagesTab(QWidget):
         self._clear()
         self.caption.setText("Reading the chords of the separated songs…")
         ids = [int(t) for t in emb.track_ids]
-        self._chords_bg.run(self._asked, lambda: self._book.index(ids))
+        self._chords_bg.run(self._asked, lambda: self.state.project.chords.index(ids))
 
     def _chords_ready(self, asked: int, result) -> None:
         """An index, or what a search found."""

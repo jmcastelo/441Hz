@@ -24,7 +24,7 @@ from pathlib import Path
 import numpy as np
 
 from . import old_analyses
-from .blocks import Blocks, read_blocks, space_blocks
+from .blocks import CHORDS, Blocks, chord_coordinates, read_blocks, space_blocks
 from .config import FeatureConfig, default_data_dir
 from .embedding.context import WINDOW as CONTEXT_WINDOW
 from .embedding.context import fit_context, is_context, states_signature
@@ -36,6 +36,7 @@ from .embedding.model import (DEFAULT_SILENCE_DB, MODEL_SUFFIX, Embedding, conve
                               embedding_dir, fit_model, fit_states, load_model, save_model, write_info)
 from .analysis.form import form_measures
 from .analysis.profiles import Profiles, ProfileStore
+from .analysis.same_chords import ChordBook
 from .analysis.structure import label_songs
 from .features.batch import extract_library
 from .features.part_notes import read_notes, unread
@@ -113,6 +114,7 @@ class Project:
         self._tracks: dict[int, Track] | None = None
         self._profiles: ProfileStore | None = None
         self._blocks: tuple[tuple, Blocks] | None = None      # the last space's beats' blocks (walks)
+        self._chords: ChordBook | None = None
         for f in embedding_dir(self.data_dir, self.cfg.key).glob("s*/*.model.pkl"):
             convert_pickled_model(f)
 
@@ -605,7 +607,22 @@ class Project:
             groups = tuple(sorted({m.source for m in MEASURES.values()}))
             self._blocks = None
             self._blocks = (key, read_blocks(lambda t: self.store.load(t, groups), emb))
+            self._blocks[1].read_chords = lambda: chord_coordinates(
+                emb, {t: c.chances for t, (_, c) in self.chords.songs(emb.track_ids).items()})
         return dataclasses.replace(self._blocks[1], space=self.walk_space(emb, sel))
+
+    @property
+    def chords(self) -> ChordBook:
+        """The chords of the separated songs, for the walks and the search by chords."""
+        if self._chords is None or self._chords.parts is not self.parts:
+            self._chords = ChordBook(self.parts, self.store)
+        return self._chords
+
+    def forget_chords(self) -> None:
+        """Songs were separated, or the notes of their parts read: walks read the chords again."""
+        if self._blocks is not None:
+            key, blocks = self._blocks
+            self._blocks = (key, dataclasses.replace(blocks, parts={b: x for b, x in blocks.parts.items() if b != CHORDS}))
 
     def walk_space(self, emb: Embedding, sel: int = ALL_MUSIC) -> tuple[str, ...]:
         """The blocks a space chooses for walks (`blocks.space_blocks`): its measures', or a context

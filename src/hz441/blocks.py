@@ -15,6 +15,12 @@ raised to keep the share of the weight it has in the space of every measure (2.5
 each of the other eight: the weights that rank jumps most like the walks before blocks, which
 added the percussive measures to a space's coordinates at a quarter of their variance).
 
+A tenth, *Chords* (`CHORDS`), is not a block of measures but the chords of the songs separated into parts
+(`analysis.harmony`): a beat's coordinates are the square roots of the chances of its 25 chords, so that two beats sure of
+the same chord are at 0, and at the square root of 2, the farthest, if sure of different ones. A beat whose chords are not known gets a
+direction of its own, that far from every other (`chord_coordinates`): it counts as being on another chord, and where the
+walk leaves such a beat, all landings are alike. No space has this block, and no score but *Present with Chords*, *Present* plus a `CHORD_WEIGHT` (New ideas §13.9); it is read when first weighted.
+
 Starting points for other walks (`SCORES`, New ideas §17.8.4; `score_weights`): *The space's
 blocks* (each at 1), *Full Spectrum* (all nine at 1), *Rhythm Lock* (percussion, a little dynamics,
 a floor of spectrum and harmony so the joins stay musical), *Harmonic Lock* (harmony, pitch and bass
@@ -43,16 +49,21 @@ from .embedding.measures import MEASURES, measure_values
 
 BLOCKS: tuple[str, ...] = ("spectrum", "harmony", "pitch", "bass", "timbre", "dynamics", "register",
                            "percussion", "modulation")
+CHORDS = "chords"
+WEIGHTED = (*BLOCKS, CHORDS)      # what a jump can be judged on
 DIMENSIONS = 12           # a block's coordinates: at most this many principal components
 SCALE_PAIRS = 200_000     # random pairs of audible beats measured for a block's scale
 PERCUSSION = 2.5          # Present: the percussion block's weight when the eight others are at 1
 PERCUSSION_SHARE = PERCUSSION / (PERCUSSION + len(BLOCKS) - 1)   # its share of the weight, in any space
+CHORD_WEIGHT = 3.0 / (PERCUSSION + len(BLOCKS) - 1)      # Present with Chords: their weight, a share of all the others' (3 with nine)
+UNKNOWN_DIMENSIONS = 24   # beyond the 25 chords: where the beats without chords point, each its own way
 
 Weights = tuple[tuple[str, float], ...]
 
 LABELS = {"spectrum": "Spectrum", "harmony": "Harmony", "pitch": "Pitch", "bass": "Bass", "timbre": "Timbre",
-          "dynamics": "Dynamics", "register": "Register", "percussion": "Percussion", "modulation": "Modulation"}
-PRESENT, SPACE = "Present", "The space's blocks"
+          "dynamics": "Dynamics", "register": "Register", "percussion": "Percussion", "modulation": "Modulation",
+          CHORDS: "Chords"}
+PRESENT, PRESENT_CHORDS, SPACE = "Present", "Present with Chords", "The space's blocks"
 SCORES: dict[str, dict[str, float]] = {
     "Full Spectrum": {b: 1.0 for b in BLOCKS},
     "Rhythm Lock": {"spectrum": 0.1, "harmony": 0.1, "dynamics": 0.3, "percussion": 1.0},
@@ -71,6 +82,15 @@ class Blocks:
     space: tuple[str, ...] = field(default=BLOCKS)
     step: dict[str, float] = field(default_factory=dict)            # block -> median step within songs
     seam_steps: np.ndarray = field(default_factory=lambda: np.zeros(0))   # songs' own steps, sorted
+    read_chords: Callable[[], tuple[np.ndarray, float]] | None = None      # the chords' coordinates and scale
+
+    def judged_on(self, block: str) -> tuple[np.ndarray, float]:
+        """A block's coordinates and scale; the chords', the same for every beat if none are known, are read when first
+        asked for."""
+        if block == CHORDS and CHORDS not in self.parts:
+            n = len(next(iter(self.parts.values())))
+            self.parts[CHORDS], self.scale[CHORDS] = self.read_chords() if self.read_chords else (np.zeros((n, 1), np.float32), 1.0)
+        return self.parts[block], self.scale[block]
 
     def seam(self, a: int, c: int) -> float:
         """The seam of a junction from beat `a` (the last played) to beat `c` (the first landed): a
@@ -106,21 +126,22 @@ def present(space: Iterable[str]) -> Weights:
 
 
 def score_weights(name: str, space: Iterable[str]) -> Weights:
-    """A named score's weights for a space (`PRESENT`, `SPACE` or one of `SCORES`)."""
-    if name == PRESENT:
-        return present(space)
+    """A named score's weights for a space (`PRESENT`, `PRESENT_CHORDS`, `SPACE` or one of `SCORES`)."""
+    if name in (PRESENT, PRESENT_CHORDS):
+        w = present(space)
+        return w if name == PRESENT else as_weights([*w, (CHORDS, round(CHORD_WEIGHT * sum(v for _, v in w), 4))])
     if name == SPACE:
         return as_weights({b: 1.0 for b in space})
     return as_weights(SCORES[name])
 
 
 def as_weights(weights: Mapping[str, float] | Iterable) -> Weights:
-    """Weights in `BLOCKS` order, only those above 0 (from a mapping or (block, weight) pairs)."""
+    """Weights in `WEIGHTED` order, only those above 0 (from a mapping or (block, weight) pairs)."""
     w = dict(weights.items() if isinstance(weights, Mapping) else weights)
-    unknown = set(w) - set(BLOCKS)
+    unknown = set(w) - set(WEIGHTED)
     if unknown:
-        raise ValueError(f"unknown blocks {sorted(unknown)}; choose from {list(BLOCKS)}")
-    return tuple((b, float(w[b])) for b in BLOCKS if b in w and float(w[b]) > 0)
+        raise ValueError(f"unknown blocks {sorted(unknown)}; choose from {list(WEIGHTED)}")
+    return tuple((b, float(w[b])) for b in WEIGHTED if b in w and float(w[b]) > 0)
 
 
 def read_blocks(load: Callable[[int], object], emb) -> Blocks:
@@ -145,6 +166,26 @@ def read_blocks(load: Callable[[int], object], emb) -> Blocks:
         scale[b] = median_distance(parts[b], audible)
     step, steps = seam_reference(parts, np.asarray(emb.offsets), audible)
     return Blocks(parts, scale, step=step, seam_steps=steps)
+
+
+def chord_coordinates(emb, chances: Mapping[int, np.ndarray]) -> tuple[np.ndarray, float]:
+    """The chords' coordinates of `emb`'s beats, and their scale (the median distance between two audible beats whose chords
+    are known), from {track_id: (beats, 25) chances} of the songs that have them."""
+    n, known = int(emb.offsets[-1]), np.zeros(int(emb.offsets[-1]), bool)
+    x = np.zeros((n, 25), np.float32)
+    for i, tid in enumerate(emb.track_ids):
+        p, rows = chances.get(int(tid)), slice(int(emb.offsets[i]), int(emb.offsets[i + 1]))
+        if p is not None and len(p) == rows.stop - rows.start:
+            x[rows], known[rows] = np.sqrt(p), True
+    if not known.any():
+        return np.zeros((n, 1), np.float32), 1.0
+    audible = known & ~np.asarray(emb.silent, bool)
+    scale = median_distance(x, audible if audible.any() else known)
+    if not known.all():
+        other = np.random.default_rng(0).standard_normal((int((~known).sum()), UNKNOWN_DIMENSIONS)).astype(np.float32)
+        x = np.pad(x, ((0, 0), (0, UNKNOWN_DIMENSIONS)))
+        x[~known, 25:] = other / np.linalg.norm(other, axis=1, keepdims=True)
+    return x, scale
 
 
 def _steps(parts: Mapping[str, np.ndarray], step: Mapping[str, float], a: np.ndarray, c: np.ndarray) -> np.ndarray:
