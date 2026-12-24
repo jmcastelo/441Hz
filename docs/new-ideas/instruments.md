@@ -471,7 +471,7 @@ From 24 starts, walks of about a minute were planned in both forms (medians):
 | Handover | 0.62 | **0.74** | 6 | 3 % |
 | Patchwork of parts | 0.51 | **0.59** | 21 | 3 % |
 
-The patchwork is the harder of the two: every new piece has to agree with a harmony that it did not choose.
+The patchwork is the harder of the two: every new piece has to agree with a harmony that it did not choose. All the same, of six walks heard afterwards (four from one song, two from another), the patchwork was much the more interesting to the user.
 
 **The sound.** Sixteen of these walks were rendered, 384 pieces in all, with the Rubber Band program: each beat moved to its place on the steady beat, the drums' pitch left alone. The attacks fall where they should (median error 0 ms) and the pitch is right to 4 cents
 in the median; the few pieces for which these could not be read well were nearly silent ones, but for one, right when measured another way. What was learnt:

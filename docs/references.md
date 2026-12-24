@@ -522,6 +522,9 @@ How it works: [The shadow voice](how-it-works/shadow-voice.md), [Walks](how-it-w
 - **Laroche, J., & Dolson, M. (1999).** Improved phase vocoder time-scale modification of audio.
   *IEEE Transactions on Speech and Audio Processing*, 7(3). The phase-vocoder time-stretching
   (`librosa.effects.time_stretch`) that brings pieces to a walk's tempo, pitch kept.
+- **Puckette, M. (1995).** Phase-locked vocoder. *Proceedings of the IEEE Workshop on Applications
+  of Signal Processing to Audio and Acoustics (WASPAA 1995)*. The phases carried on from what was
+  written last and from the source one step earlier, as `lay.py` lays parts on a steady beat.
 - **Driedger, J., & Müller, M. (2016).** A review of time-scale modification of music signals.
   *Applied Sciences*, 6(2). The trade-offs of time-stretching (phasiness, smeared drums), and so
   of song walks' tempos per part.
