@@ -2,7 +2,7 @@
 
 * Similar passages: the passages anywhere in the library closest to the playing moment (or to
   a chosen one). Click one to hear it; A/B flips between the source and the match at the same
-  relative offset. Matches are marked in the 3D view. Closest in sound, or, for separated songs, in
+  relative offset. Matches are marked in the 3D view. Closest in sound, or, where their chords are known, in
   their sequence of chords, whatever the key.
 * Compare two songs: their cross-similarity with the dynamic-time-warping alignment path.
   Click plays song A at that time, Ctrl+click plays song B; "Jump to aligned" switches to the
@@ -141,7 +141,7 @@ class AcrossPanel(QTabWidget):
 
 HINTS = {
     "sound": "Passages of about 4 beats are compared in the current space's first 12 components. Click a match to hear it.",
-    "chords": f"Passages of {LENGTH} beats are compared by the chords of their separated parts, in any key. Click a match to "
+    "chords": f"Passages of {LENGTH} beats are compared by their chords, in any key. Click a match to "
               "hear it.",
 }
 SONG, AT, DISTANCE, AGREEMENT, KEY, CHORDS = range(6)       # columns
@@ -171,7 +171,8 @@ class PassagesTab(QWidget):
         self.by.addItem("By sound", "sound")
         self.by.addItem("By chords", "chords")
         self.by.setToolTip("By sound: what sounds most like it, in the current space.\nBy chords: what goes through the same "
-                           "chords, in any key and with any sound; for songs separated into parts.")
+                           "chords, in any key and with any sound; for songs whose chords have been heard (Music menu), or "
+                           "that are separated into parts.")
         remember(self.by, "across/passages_by")
         self.by.currentIndexChanged.connect(lambda _i: self._by_changed())
         self.follow = QCheckBox("Follow playback", checked=True)
@@ -237,6 +238,7 @@ class PassagesTab(QWidget):
         state.currentTrackChanged.connect(lambda _t: self.follow.isChecked() and self._timer.start())
         state.partsChanged.connect(self._forget_chords)
         state.partNotesRead.connect(self._forget_chords)
+        state.chordsHeard.connect(self._forget_chords)
         self._dress()
         self._update_buttons()
 
@@ -302,7 +304,7 @@ class PassagesTab(QWidget):
             return
         self._asked += 1
         self._clear()
-        self.caption.setText("Reading the chords of the separated songs…")
+        self.caption.setText("Reading the chords of the songs…")
         ids = [int(t) for t in emb.track_ids]
         self._chords_bg.run(self._asked, lambda: self.state.project.chords.index(ids))
 
@@ -316,7 +318,7 @@ class PassagesTab(QWidget):
             self.chords = result
             n = len(result.track_ids)
             self.caption.setText(f"The chords of {n:,} song{'s' * (n != 1)} are known. Play one, or press Search here." if n else
-                                 "No song of this space has been separated into parts (Music menu): chords are read from them.")
+                                 "The chords of no song of this space are known: Music → Hear the chords…")
             self.search()
         else:
             self._show_found(result)
@@ -362,10 +364,12 @@ class PassagesTab(QWidget):
         if tid not in index:
             self._clear()
             self._last_query = (tid, pos)
-            parts = self.state.project.parts
-            why = "has not been separated into parts" if not parts.exists(tid) else "is too short" \
-                if parts.notes_written(tid, self.state.project.cfg.key) else "waits for the notes of its parts to be read"
-            self.caption.setText(f"<b>{self.state.label(tid)}</b> {why}: its chords are not known.")
+            project = self.state.project
+            known = project.heard.written(tid, "btc") or project.parts.notes_written(tid, project.cfg.key)
+            self.caption.setText(f"<b>{self.state.label(tid)}</b> " + (
+                "is too short to be compared." if known else
+                "waits for the notes of its parts to be read: its chords are not known yet." if project.parts.exists(tid) else
+                "has no chords yet: Music → Hear the chords…"))
             self.state.set_markers(None)
             return
         k, others, per_song = self.k.value(), not self.same_song.isChecked(), self.per_track.value()

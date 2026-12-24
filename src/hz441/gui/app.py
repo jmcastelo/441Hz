@@ -297,10 +297,10 @@ class MainWindow(QMainWindow):
         self._list_spaces()
         self._refresh_summary()
         if not project.sources():
-            QTimer.singleShot(0, lambda: self._edit_sources(first_run=True))
+            QTimer.singleShot(0, self, lambda: self._edit_sources(first_run=True))
         else:
-            QTimer.singleShot(0, self._add_missing_forms)
-            QTimer.singleShot(0, self._read_parts)
+            QTimer.singleShot(0, self, self._add_missing_forms)
+            QTimer.singleShot(0, self, self._read_parts)
 
     # --- library pipeline -------------------------------------------------------------
 

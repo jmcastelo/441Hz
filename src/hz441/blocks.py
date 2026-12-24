@@ -15,7 +15,7 @@ raised to keep the share of the weight it has in the space of every measure (2.5
 each of the other eight: the weights that rank jumps most like the walks before blocks, which
 added the percussive measures to a space's coordinates at a quarter of their variance).
 
-A tenth, *Chords* (`CHORDS`), is not a block of measures but the chords of the songs separated into parts
+A tenth, *Chords* (`CHORDS`), is not a block of measures but the chords of the songs that networks have heard or that are separated
 (`analysis.harmony`): a beat's coordinates are the square roots of the chances of its 25 chords, so that two beats sure of
 the same chord are at 0, and at the square root of 2, the farthest, if sure of different ones. A beat whose chords are not known gets a
 direction of its own, that far from every other (`chord_coordinates`): it counts as being on another chord, and where the

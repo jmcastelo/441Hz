@@ -64,8 +64,8 @@ LONG = {"drums": 2, "bass": 1, "rest": 2, "voice": 1}               # patchwork:
 FIRST = {"drums": 1.0, "bass": 1.5, "rest": 2.0, "voice": 2.5}      # where it first leaves the starting song
 FADES = {"drums": 0.03, "bass": 0.06, "rest": 0.08, "voice": 0.08}      # s, the crossfades of each lane
 LOOK = 8                    # patchwork: the rest's best next pieces, looked at for the company they would find
-DULL_COST = 0.1             # what a piece on a single chord costs the rest, as anything would agree with it; less with more
-CHANGES = 4.5               # changes of chord in 16 beats, the library's mean: from there on it costs nothing
+DULL_COST = 0.1             # what a piece on a single chord costs the rest, as anything would agree with it; less with more,
+                            # and nothing from the mean of the songs on (`Material.usual`)
 COMPANY = 1.0               # what the agreement of that company weighs beside the rest's own
 FADE_OUT = 2 * BAR          # beats a walk of a set length fades over at its end
 JOIN = 4                    # patchwork, the rest: beats played and beats due compared at a join
@@ -152,7 +152,7 @@ class Material:
     groove: np.ndarray                  # (beats, d) in typical distances
     loud: np.ndarray                    # (songs,) dB
     tuning: np.ndarray                  # (songs,) semitones away from A = 440 Hz
-    ready: np.ndarray                   # (songs,) separated, its parts' notes read
+    ready: np.ndarray                   # (songs,) separated, its chords known
     titles: list = field(default_factory=list)      # (artist, title without its version): two versions count as one song
 
     def __post_init__(self):
@@ -169,6 +169,8 @@ class Material:
         self._plays = np.concatenate([np.zeros((1, len(PARTS)), int), np.cumsum(self.level > PLAYS, 0)])
         change = np.concatenate([[0], np.cumsum(np.diff(self.chord) != 0)]) if n else np.zeros(0, int)
         self._changes = change                                      # changes of chord up to each beat
+        known = self.ready[self.song] & self.audible
+        self.usual = max(16 * float(np.diff(change)[known[1:]].mean()), 1.0) if known[1:].any() else 1.0    # in 16 beats
         self._windows: dict[int, tuple[np.ndarray, np.ndarray]] = {}
         self.groove = np.asarray(self.groove, np.float32).reshape(n, -1)
         if not self.titles:
@@ -197,7 +199,7 @@ class Material:
 
     def dull(self, s: np.ndarray, n: int) -> np.ndarray:
         """0–1 for the n beats from each of s: 1 on a single chord, 0 where it changes as often as in most music."""
-        return np.maximum(0, 1 - (self._changes[s + n - 1] - self._changes[s]) * 16 / n / CHANGES)
+        return np.maximum(0, 1 - (self._changes[s + n - 1] - self._changes[s]) * 16 / n / self.usual)
 
     def part_db(self, row: int, n: int, part: str) -> float:
         """How loud (dB) a part is while it plays in the n beats from `row`; NaN if it does not."""
@@ -315,7 +317,7 @@ class PartsWalk:
         m = self.material
         i = m.song[row]
         if not m.ready[i]:
-            raise Unfit("the song it starts from is not separated into parts, or their notes are still to be read")
+            raise Unfit("the song it starts from is not separated into parts, or its chords are not known yet")
         s, _ = m.windows(BAR)
         s = s[m.song[s] == i]
         if not len(s):

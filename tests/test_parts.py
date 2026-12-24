@@ -1227,7 +1227,7 @@ def test_same_chords():
 
 
 def test_search_by_chords(project, tmp_path, monkeypatch):
-    """Similar passages by chords: the separated songs of the space, read once; the column of the key; what is missing said."""
+    """Similar passages by chords: the songs of the space heard by networks or separated, read once; the column of the key; what is missing said."""
     from helpers import ids_by_label
     from PySide6.QtCore import QSettings
     from PySide6.QtWidgets import QApplication
@@ -1239,6 +1239,7 @@ def test_search_by_chords(project, tmp_path, monkeypatch):
     app.setOrganizationName("441hz-tests")
     QSettings().clear()
     monkeypatch.setattr(project, "parts", PartsStore(tmp_path))
+    monkeypatch.setattr(project, "heard", ChordStore(tmp_path))
     w = MainWindow(project)
     try:
         _wait(app, lambda: not w.jobs.busy)
@@ -1249,7 +1250,7 @@ def test_search_by_chords(project, tmp_path, monkeypatch):
         w.state.set_current_track(a)
         tab.by.setCurrentIndex(tab.by.findData("chords"))
         assert tab.list.isColumnHidden(DISTANCE) and not tab.list.isColumnHidden(KEY)
-        _wait(app, lambda: "No song" in tab.caption.text())
+        _wait(app, lambda: "no song of this space" in tab.caption.text())
 
         def separate(tid, up=0):
             x = load_audio(project.tracks()[tid].path, SAMPLE_RATE, stereo=True)
@@ -1259,7 +1260,7 @@ def test_search_by_chords(project, tmp_path, monkeypatch):
 
         separate(b, up=2)
         w.state.partNotesRead.emit()
-        _wait(app, lambda: "has not been separated" in tab.caption.text())      # the playing song
+        _wait(app, lambda: "has no chords yet" in tab.caption.text())           # the playing song
         separate(a)
         w.state.partsChanged.emit()
         _wait(app, lambda: tab.matches)
@@ -1273,6 +1274,16 @@ def test_search_by_chords(project, tmp_path, monkeypatch):
         w.state.partNotesRead.emit()
         _wait(app, lambda: tab.matches)
         assert project.chords._songs[a] is known                 # not read again
+        # Heard by a network: read from that, a song that was not separated as well.
+        n = {t: emb.rows(t).stop - emb.rows(t).start for t in (a, b)}
+        for t, chords in ((a, [0, 7, 9 + 12, 5]), (b, [3, 10, 0 + 12, 8])):
+            project.parts.delete(b)
+            said = np.full((n[t], CLASSES), np.log(0.1 / (CLASSES - 1)))
+            said[np.arange(n[t]), np.array(chords)[np.arange(n[t]) // 4 % 4]] = np.log(0.9)
+            project.heard.save(t, "btc", said, 0.0, n[t] / emb.track_times(t)[-1])
+        w.state.chordsHeard.emit()
+        _wait(app, lambda: tab.matches and tab.matches[0].up == 3)
+        assert "G Am F" in tab.caption.text() and tab.matches[0].track_id == b
         tab.by.setCurrentIndex(tab.by.findData("sound"))
         assert tab.matches and not tab.list.isColumnHidden(DISTANCE) and tab.list.isColumnHidden(CHORDS)
     finally:

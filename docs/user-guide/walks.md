@@ -92,7 +92,7 @@ weights' ratios matter; *off* leaves a block out). **Score** fills them in:
 | Score | Keeps |
 |---|---|
 | *Present* (default) | the space's blocks, percussion counting 2.5 times: walks as they were before blocks were offered, near enough |
-| *Present with Chords* | the same, and the chord that was due where the walk jumps (songs [separated into parts](parts.md)) |
+| *Present with Chords* | the same, and the chord that was due where the walk jumps (songs whose chords are known, below) |
 | *The space's blocks* | the space's blocks, each alike |
 | *Full Spectrum* | all nine blocks alike, whatever the space |
 | *Rhythm Lock* | the beat and its drums: percussion, some dynamics, a little spectrum and harmony |
@@ -100,7 +100,7 @@ weights' ratios matter; *off* leaves a block out). **Score** fills them in:
 | *Timbral Drift* | the colour of the sound: spectrum and timbre, some dynamics |
 | *Dynamic Pulse* | the energy: dynamics, percussion and modulation |
 
-**Chords**, the last weight, is off in the other scores. It makes jumps land on the chord that would have come next. Only separated songs have chords, so in a library separated in part the walk leans towards them. Raise it for smoother harmony, or leave
+**Chords**, the last weight, is off in the other scores. It makes jumps land on the chord that would have come next. It needs songs that *Music › Hear the chords…* has listened to, or that are [separated](parts.md). If only some are, the walk leans towards them. Raise it for smoother harmony, or leave
 it off for more surprise ([how it works](../how-it-works/walks.md#chords)).
 
 Change any weight and the score shows *Custom* (or the score the weights match). *Present* and the

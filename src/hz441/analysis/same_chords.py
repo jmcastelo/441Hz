@@ -9,7 +9,7 @@ The **agreement** of two passages is its mean over their beats, in order, for th
 chances and counts less. In the mean every chord weighs the same, however long it lasts, or a long one would be matched by
 anything that stays on it; the weights are those of one passage and those of the other, and the lower mean counts.
 
-How it was tried, and against what: New ideas §13.9. No Qt.
+How it was tried, and against what: New ideas §13.9, and M46 for the chords that networks hear. No Qt.
 """
 
 from __future__ import annotations
@@ -21,10 +21,11 @@ from dataclasses import dataclass
 import numpy as np
 from numba import njit
 
+from ..chords.store import NETWORKS, ChordStore
 from ..features.part_notes import part_notes
 from ..features.store import FeatureStore
 from ..parts.store import PartsStore
-from .harmony import N_CHORDS, NONE, Chords, chord_name, chords
+from .harmony import N_CHORDS, NONE, Chords, best_chords, chord_name
 from .neighbors import spread
 
 LENGTH = 16             # beats
@@ -164,16 +165,18 @@ class ChordIndex:
 
 
 class ChordBook:
-    """The chords of the separated songs, read once from their parts' notes and again only when these change."""
+    """The chords of the songs that networks have heard or that are separated, each from the best there is of it
+    (`harmony.best_chords`): read once, and again only when that changes."""
 
-    def __init__(self, parts: PartsStore, store: FeatureStore):
-        self.parts, self.store = parts, store
-        self._songs: dict[int, tuple[int, np.ndarray, Chords]] = {}     # with when the notes were written
+    def __init__(self, parts: PartsStore, store: FeatureStore, heard: ChordStore):
+        self.parts, self.store, self.heard = parts, store, heard
+        self._songs: dict[int, tuple[tuple, np.ndarray, Chords]] = {}   # with when what they are read from was written
         self.tuning: dict[int, float] = {}                  # of the songs read: semitones away from A = 440 Hz
 
-    def _song(self, track_id: int) -> tuple[int, np.ndarray, Chords] | None:
-        written = self.parts.notes_written(track_id, self.store.cfg.key)
-        if written is None:
+    def _song(self, track_id: int) -> tuple[tuple, np.ndarray, Chords] | None:
+        written = (self.store.newest([track_id]), self.parts.notes_written(track_id, self.store.cfg.key),
+                   *(self.heard.written(track_id, network) for network in NETWORKS))
+        if not any(written[1:]):
             return None
         known = self._songs.get(track_id)
         if known is not None and known[0] == written:
@@ -181,11 +184,16 @@ class ChordBook:
         song = self.store.load(track_id, groups=())
         times = np.asarray(song.times, np.float64)
         self.tuning[track_id] = float(song.frame_song.get("tuning") or 0.0)
-        notes = part_notes(self.parts, track_id, self.store.cfg, len(times))
-        return None if notes is None else (written, times, chords({part: v["notes"] for part, v in notes.items()}))
+
+        def notes():
+            found = part_notes(self.parts, track_id, self.store.cfg, len(times))
+            return None if found is None else {part: v["notes"] for part, v in found.items()}
+
+        found, _source = best_chords(track_id, self.heard, times, song.durations, notes)
+        return None if found is None else (written, times, found)
 
     def songs(self, track_ids: Iterable[int]) -> dict[int, tuple[np.ndarray, Chords]]:
-        """{track_id: (start of its beats, Chords)} of those of these songs whose parts have been read."""
+        """{track_id: (start of its beats, Chords)} of those of these songs whose chords are known."""
         ids = [int(t) for t in track_ids]
         with ThreadPoolExecutor(4) as pool:                 # (most of it is unpacking files, which runs side by side)
             found = dict(zip(ids, pool.map(self._song, ids)))

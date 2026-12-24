@@ -650,13 +650,13 @@ class Project:
 
     @property
     def chords(self) -> ChordBook:
-        """The chords of the separated songs, for the walks and the search by chords."""
-        if self._chords is None or self._chords.parts is not self.parts:
-            self._chords = ChordBook(self.parts, self.store)
+        """The chords of the songs that networks have heard or that are separated, for the walks and the search by chords."""
+        if self._chords is None or self._chords.parts is not self.parts or self._chords.heard is not self.heard:
+            self._chords = ChordBook(self.parts, self.store, self.heard)
         return self._chords
 
     def forget_chords(self) -> None:
-        """Songs were separated, or the notes of their parts read: walks read the chords again."""
+        """Songs were separated, the notes of their parts read or their chords heard: walks read the chords again."""
         if self._blocks is not None:
             key, blocks = self._blocks
             self._blocks = (key, dataclasses.replace(blocks, parts={b: x for b, x in blocks.parts.items() if b != CHORDS}))

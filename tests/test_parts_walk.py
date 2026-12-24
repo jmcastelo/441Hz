@@ -147,7 +147,9 @@ def test_dull_harmony_costs():
     chances[rows] = 0.2 / 24
     chances[np.flatnonzero(rows), 0] = 0.8
     m = material(chances=chances)
-    assert m.dull(np.array([0, BEATS]), 16) == pytest.approx([1 - 3 / 4.5, 1])
+    assert 1.8 < m.usual < 2.3                                  # half of the songs change every four beats
+    assert m.dull(np.array([0, BEATS]), 32) == pytest.approx([0, 1]) and m.dull(np.array([0]), 4) == 1
+    assert material(chances=np.tile(chances[BEATS], (len(chances), 1))).usual == 1     # nothing moves: no division by nothing
     w = PartsWalk(m, 0, dataclasses.replace(PATCH, mix_keys=6, mix_stretch=0.4, variety=1))
     w.more(60)
     lead = [p for p in w.plan.lanes["rest"].pieces if p.at > 0]

@@ -134,7 +134,8 @@ UNSAVED = ("weights",)          # options saved apart (the weights: as text, wit
 NAMED_SCORES = (PRESENT, PRESENT_CHORDS, SPACE, *SCORES)
 SCORE_TIPS = {
     PRESENT: "The space's blocks, percussion raised: jumps judged much as before blocks (the default)",
-    PRESENT_CHORDS: "As Present, and jumps land on the chord that was due: for songs separated into parts",
+    PRESENT_CHORDS: "As Present, and jumps land on the chord that was due: for songs whose chords have been heard "
+                    "(Music menu), or that are separated into parts",
     SPACE: "The blocks of the space's measures, each counting the same",
     "Full Spectrum": "All nine blocks, each counting the same",
     "Rhythm Lock": "Keep the rhythm: percussion first, some dynamics, a little spectrum and harmony",
@@ -445,7 +446,7 @@ class WalksPanel(QWidget):
                                 lambda emb, tracks: state.project.parts_material(emb, tracks, state.sel), self)
         self.planner.planned.connect(self._on_planned)
         self.planner.found.connect(self._on_found)
-        for changed in (state.partsChanged, state.partNotesRead):
+        for changed in (state.partsChanged, state.partNotesRead, state.chordsHeard):
             changed.connect(self._on_chords_changed)
         self.planner.preparing.connect(self._on_preparing)
         self.walk = None              # the walk playing (walk.Walk), planned on in the background
@@ -603,7 +604,8 @@ class WalksPanel(QWidget):
                            "off: not at all, nor searched)")
             self.weight_boxes[b] = box
         self.weight_boxes[CHORDS].setToolTip("How much it counts that a jump lands on the chord that was due (off: not at all). "
-                                             "Chords are read from the parts of separated songs; a song without them counts as being on another chord")
+                                             "It needs songs whose chords have been heard (Music menu), or that are separated; "
+                                             "any other counts as being on another chord")
         self.look_back = QSpinBox(minimum=0, maximum=16, suffix=" beats")
         self.look_back.setToolTip("Smoothness: the beats just played are compared with what precedes each "
                                   "candidate in its own song")

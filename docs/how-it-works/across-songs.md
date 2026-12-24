@@ -67,7 +67,7 @@ candidates.
 `analysis/same_chords.py`.
 
 Songs that sound nothing alike can go through the same chords: a motet by Vivaldi and *Mr. Bojangles*, for instance. The search above cannot tell, as
-it compares sound, and in one key. For songs [separated into parts](parts.md), whose [chords](parts.md#the-chords) are known, *Similar passages* can go by these instead.
+it compares sound, and in one key. For songs whose [chords](parts.md#the-chords) are known, heard by networks or read from their separated parts, *Similar passages* can go by these instead.
 
 A passage is here **16 beats**, about four bars, since chords change every four beats or so. Reading them is unsure, and comparing their names would treat a guess like a certainty. So what is compared
 is the chance $`p_b(c)`$ of each of the 25 chords $`c`$ at beat $`b`$, given the whole song. If the first passage is moved up by $`r`$ semitones, beat $`b`$ of the one and $`b'`$ of the other have the same chord with the chance
@@ -86,13 +86,24 @@ A(i, j) = \max_{r}\ \min\Bigl( \sum_{k=0}^{15} u_k\, a_r(i + k, j + k),\ \sum_{k
 The weights $`u_k`$ and $`v_k`$ are one over the number of beats that the chord of the first and of the second passage lasts there (at least 2, as a chord of one beat is often a slip), made to add up to 1. Every chord thus counts
 the same. In a plain mean, eight beats of G among C, D and G would be matched by anything that stays on G; the lower of the two sums keeps this from happening either way round.
 
-- All passages of all separated songs of the space are compared, one by one, in the twelve keys: 0.08 s for the 309 000 passages of a library of 542 songs. Their chords are worked out from the stored notes when first asked for (2 s), and kept while the program runs.
+- All passages of all these songs of the space are compared, one by one, in the twelve keys: 0.08 s for 309 000 passages. The chords are worked out from what is stored when first asked for (3 s for 680 songs), and kept while the program runs.
 - The list is thinned out like the other one: *Max per song*, 8 s apart.
 - A passage on a single chord is not searched for: it has no sequence, and anything that holds a chord would match.
 
-**How far to trust it.** On 22 songs with published chords, the first match has the right sequence in 33 % of the passages for which another song has it at all; comparing the pitch classes of the mix finds 10 %. By ear, over eight sung passages, the
+**How far to trust it.** On 22 songs with published chords, the first match has the right sequence in 33 % of the passages for which another song has it at all; comparing the pitch classes of the mix finds 10 %. That was with the chords read from the notes of the parts; the networks' are better (below). By ear, over eight sung passages, the
 voice fitted the accompaniment of the match in seven, and that of a random passage in one ([New ideas §13.9](../new-ideas/instruments.md#139-spike-chords-from-the-parts)). Those eight had an agreement of 55 % or more, and most passages have no such match: about a third of the sung
 ones reach **60 %**, and under that the list shows its matches in grey. For the same song in another recording, the search by sound is the better one: tune and playing are alike there too.
+
+What the chords are read from matters more than anything else here. The first match is right, when a right one exists, in ([M46](../gui-plan/m46.md)):
+
+| Chords | Pop and rock, 22 songs | Jazz, 65 recordings |
+|---|---|---|
+| From the notes of the parts | 29 % | 4 % |
+| Heard by BTC | 38 % | 11 % |
+| **Heard by Tsumugi and BTC** | **48 %** | **19 %** |
+
+The passages are more than in the first trial, 1184 and 1479, and the published chords are read with more kinds, so the first row is not quite its 33 %. BTC learnt from some of the pop songs, which flatters it there. In jazz one match in five is right, so listen before believing it. Matches of 60 % or more are twice as many with
+the networks: over random passages of the development library, 33 % have one, against 16 %.
 
 ### Compare two songs
 

@@ -22,7 +22,7 @@ The code is in `parts_walk.py` (what is played), `lay.py` and `parts_sound.py` (
 
 Four songs that sound together leave no room for doubt about where the beat is, or the bar. So a piece can come only from a song
 
-- that is **separated**, its parts' notes read, so that its [chords](parts.md#the-chords) are known;
+- that is **separated**, and whose [chords](parts.md#the-chords) are known, heard by networks or read from the notes of its parts;
 - whose [bars](portraits.md#rhythm-wheels) have **four beats**, where the first beat is told with a certainty above **0.7**. Every piece begins on such a beat and lasts whole bars.
 
 And the part that is wanted has to play. A piece of a lane must have its part above [−30 dB](parts.md#how-loud-each-part-plays) in most of its beats, and loud enough on the whole, beside its song:
@@ -86,15 +86,18 @@ $`2.5n`$. From then on the bass and the voice change every $`n`$, the drums and 
 0.59 to 0.74, and the walks had moved to music that stays on one chord, with which anything agrees: 1.5 changes of chord in 16 beats, and 27 % of the pieces on a single one. A piece for the rest therefore loses
 
 ```math
-0.1\, \max\Bigl( 0,\ 1 - \frac{16\, h / n'}{4.5} \Bigr) ,
+0.1\, \max\Bigl( 0,\ 1 - \frac{16\, h / n'}{H} \Bigr) ,
 ```
 
-with $`h`$ the changes of chord among its $`n'`$ beats and **4.5** the library's mean in 16 beats. The effect, in medians over 60 starts, against a rest that does not look ahead:
+with $`h`$ the changes of chord among its $`n'`$ beats and $`H`$ the mean of the space's songs in 16 beats. It depends on what the chords are read from: 5.1 from the notes of the parts, 3.0 from the networks, which hold a chord for longer. The effect, in medians over 60 starts, with the chords of the notes and
+$`H = 4.5`$, against a rest that does not look ahead:
 
 | | Changes of chord in 16 beats | Pieces on a single chord | Agreement, bass | voice |
 |---|---|---|---|---|
 | Not looking ahead | 2.8 | 6 % | 0.60 | 0.49 |
 | **Looking ahead, and dull harmony costs** | **4.0** | **0 %** | **0.59** | **0.47** |
+
+With the chords that the networks hear it holds as well: over 48 starts, 23 % of the rest's pieces stay on a single chord without this cost and 2 % with it, and the agreement is 0.63 for the bass and 0.54 for the voice.
 
 What is gained is livelier harmony at the same agreement. *Length* is the other way to ease it: with pieces of 4 s the bass reaches 0.74 and the voice 0.66, as a short piece has fewer chords to agree on.
 

@@ -140,7 +140,7 @@ def chances(notes: dict[str, np.ndarray]) -> np.ndarray:
     return s - np.log(np.exp(s).sum(axis=1, keepdims=True))
 
 
-@njit(cache=True)
+@njit(cache=True, nogil=True)
 def _path(logp: np.ndarray, stay: float) -> np.ndarray:
     """The likeliest path (Viterbi): from any chord to any other with the same chance."""
     n, k = logp.shape
@@ -160,7 +160,7 @@ def _path(logp: np.ndarray, stay: float) -> np.ndarray:
     return path
 
 
-@njit(cache=True)
+@njit(cache=True, nogil=True)
 def _posterior(p: np.ndarray, stay: float) -> np.ndarray:
     """The chance of each chord at each beat given all the beats (forward–backward)."""
     n, k = p.shape

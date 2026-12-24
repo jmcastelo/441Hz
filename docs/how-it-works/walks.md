@@ -112,7 +112,7 @@ space, 70.9 against 74.9 by one on the blocks.
 
 ### Chords
 
-For songs [separated into parts](parts.md) a jump can also be judged on their [chords](parts.md#the-chords): does it land on the chord that was due? It is a tenth weight, *Chords*, off unless asked for, and no block of measures: a beat's
+For songs whose [chords](parts.md#the-chords) are known, heard by networks or read from their [separated parts](parts.md), a jump can also be judged on them: does it land on the chord that was due? It is a tenth weight, *Chords*, off unless asked for, and no block of measures: a beat's
 coordinates are $`\sqrt{p_b(c)}`$, with $`p_b(c)`$ the chance of each of the 25 chords, so that the distance between two beats,
 
 ```math
@@ -120,16 +120,26 @@ coordinates are $`\sqrt{p_b(c)}`$, with $`p_b(c)`$ the chance of each of the 25 
 ```
 
 is 0 when both are sure of the same chord and $`\sqrt 2`$ when they are sure of different ones (Hellinger's distance, but for a factor); an unsure beat is somewhere between. It then joins the score like any block, over its scale
-(1.28 on the development library).
+(1.23 on the development library).
 
 The blocks *harmony*, *pitch* and *bass* measure the notes of the whole mix, melody and all, and share under a third of *Present*'s weight. On 577 cuts in songs with published chords, the landings they lead to have the chord that was due 36 % of the
 time (8 % at random). With *Chords* at 3 beside the nine blocks it is 62 %, and the blocks that do not measure notes fit nearly as well: 0.66 of a typical distance, against 0.61. The notes of the parts, without
 naming a chord, do not help: 37 % ([New ideas §13.9](../new-ideas/instruments.md#139-spike-chords-from-the-parts)).
 
+Those were chords read from the notes of the parts. The ones that networks hear do better, and more so in jazz ([M46](../gui-plan/m46.md)). On 1269 cuts in the same 22 songs and 1418 in 68 jazz recordings, the landing has the chord that was due:
+
+| | Pop and rock | Jazz |
+|---|---|---|
+| At random | 7 % | 7 % |
+| *Present* | 36 % | 14 % |
+| With *Chords*, from the notes of the parts | 58 % | 28 % |
+| With *Chords*, heard by BTC | 67 % | 38 % |
+| **With *Chords*, heard by Tsumugi and BTC** | **69 %** | **42 %** |
+
 - Where the walk leaves a passage without a clear chord, the chords say little and the other blocks decide. This is why they are added to the blocks of notes and do not replace them.
-- **A song that is not separated** counts as being on another chord: each of its beats points in a direction of its own, about $`\sqrt 2`$ from any other. With half of the library separated, 86 % of the landings are in that half, against 49 % without *Chords*. With no
-  song separated the weight does nothing.
-- The chords are read when a walk first asks for them (1 s for 542 songs), and again when more songs are separated.
+- **A song whose chords are not known** counts as being on another chord: each of its beats points in a direction of its own, about $`\sqrt 2`$ from any other. With the chords of half of the library, 86 % of the landings are in that half, against 49 % without *Chords*. With
+  none known the weight does nothing.
+- The chords are read when a walk first asks for them (3 s for 680 songs), and again when more songs have been listened to or separated.
 - The [seam](#the-seam) stays on the nine blocks, so that it can be compared with and without chords.
 
 By ear it is a matter of taste: in 14 blind pairs the walk as it is was preferred seven times, the one with chords four. A landing on the right chord can still bring an unwelcome change of sound, or be less of a surprise.
