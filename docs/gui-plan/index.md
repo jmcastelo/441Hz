@@ -64,6 +64,7 @@ view of whole songs.
   - [M43 – Who plays: a song in four parts (done)](m43.md)
   - [M44 – Tune, bass and chords from the parts (done)](m44.md)
   - [M45 – Walks that mix parts (done)](m45.md)
+  - [M46 – More kinds of chords (planned)](m46.md)
 - [Remembered controls (done)](remembered-controls.md)
 - [Open, decided and scale notes](open.md)
   - [Open](open.md#open)

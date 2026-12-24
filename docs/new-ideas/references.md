@@ -101,7 +101,7 @@
 ## Redesigning walks (§17)
 79. Hwang, C. L., & Yoon, K. (1981). *Multiple Attribute Decision Making: Methods and Applications*. Springer-Verlag (TOPSIS).
 
-## The tune, the voice and the parts (§13.6–13.10)
+## The tune, the voice and the parts (§13.6–13.11)
 80. Mauch, M., & Dixon, S. (2014). *pYIN: a fundamental frequency estimator using probabilistic threshold distributions*. Proceedings of IEEE ICASSP 2014.
 81. Poliner, G. E., Ellis, D. P. W., Ehmann, A. F., Gómez, E., Streich, S., & Ong, B. (2007). *Melody transcription from music audio: approaches and evaluation*. IEEE Transactions on Audio, Speech, and Language Processing, 15(4), 1247–1256 (the ADC2004 and MIREX05 clips).
 82. Salamon, J., Gómez, E., Ellis, D. P. W., & Richard, G. (2014). *Melody extraction from polyphonic music signals: approaches, applications, and challenges*. IEEE Signal Processing Magazine, 31(2), 118–134.
@@ -114,6 +114,14 @@
 89. Manilow, E., Wichern, G., Seetharaman, P., & Le Roux, J. (2019). *Cutting music source separation some Slakh: a dataset to study the impact of training data quality and quantity*. Proceedings of IEEE WASPAA 2019 (Slakh2100; BabySlakh is a part of it).
 90. Davies, M. E. P., Hamel, P., Yoshii, K., & Goto, M. (2014). *AutoMashUpper: automatic creation of multi-song music mashups*. IEEE/ACM Transactions on Audio, Speech, and Language Processing, 22(12), 1726–1737.
 91. Huang, J., Wang, J.-C., Smith, J. B. L., Song, X., & Wang, Y. (2021). *Modeling the compatibility of stem tracks to generate music mashups*. Proceedings of the AAAI Conference on Artificial Intelligence, 35(1), 187–195.
+92. Burgoyne, J. A., Wild, J., & Fujinaga, I. (2011). *An expert ground truth set for audio chord recognition and music analysis*. Proceedings of ISMIR 2011 (the Billboard set).
+93. Eremenko, V., Demirel, E., Bozkurt, B., & Serra, X. (2018). *Audio-aligned jazz harmony dataset for automatic chord transcription and corpus-based research*. Proceedings of ISMIR 2018, 483–490. doi:10.5281/zenodo.1291834 (JAAH).
+94. Jiang, J., Chen, K., Li, W., & Xia, G. (2019). *Large-vocabulary chord transcription via chord structure decomposition*. Proceedings of ISMIR 2019, 644–651.
+95. Park, J., Choi, K., Jeon, S., Kim, D., & Park, J. (2019). *A bi-directional transformer for musical chord recognition*. Proceedings of ISMIR 2019, 620–627. arXiv:1907.02698.
+96. Phan, N., Jin, R., Liu, G., & Dong, X. (2026). *Enhancing automatic chord recognition via pseudo-labeling and knowledge distillation*. arXiv:2602.19778 (ChordMini).
+97. Jiang, J., Yuan, R., Pan, J., Xue, W., Guo, Y., Xia, G., & LeCun, Y. (2026). *SheetSage2: coherent lead-sheet transcription with synthetic supervision*. arXiv:2610.05336.
+98. Akram, M. W., Dettori, S., Colla, V., & Buttazzo, G. C. (2026). *ChordFormer: a Conformer-based architecture for large-vocabulary audio chord recognition*. IEEE Transactions on Audio, Speech and Language Processing, 34, 581–595. arXiv:2502.11840.
+99. Lee, S., & Jeong, D. (2026). *JSIR: an audio-aligned, multi-task dataset of jazz standard recordings*. arXiv:2610.15356.
 
 Hunt & Black (1996), Schwarz (2007) and Miettinen (1999), above under §16, are cited in §17 too.
 

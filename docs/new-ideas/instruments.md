@@ -4,9 +4,10 @@
 
 > **Status: spiked** (2026-12-22 and 23), as designed in 13.4 and with the melody added. The tune is built as
 > [M42](../gui-plan/m42.md); the parts of a song (drums, bass, voice and the rest), from a small trained
-> network, are built as [M43](../gui-plan/m43.md) (13.8). The tagger was left out (13.11).
+> network, are built as [M43](../gui-plan/m43.md) (13.8). The tagger was left out (13.12).
 > The tune, the bass note and the chords read from the parts are built as [M44](../gui-plan/m44.md) (13.9).
 > Walks that mix the parts of different songs are spiked (13.10) and built as [M45](../gui-plan/m45.md).
+> More kinds of chords, read by two trained networks, are spiked (13.11) and planned as [M46](../gui-plan/m46.md).
 
 ## 13.1 The Idea
 
@@ -489,7 +490,81 @@ in the median; the few pieces for which these could not be read well were nearly
   The drums need the short window; the vocoder takes 0.01 s for each second of a part, a sixth of the other's time. Attacks are not everything: how the two compare by ear has not been tried.
 - **A silent part must not be made louder.** Bringing each part to the level of the same part in the first song raised the faint remains of other instruments in parts where nothing plays. In a handover the whole song gets one gain, which also keeps its own balance.
 
-## 13.11 Verdicts
+## 13.11 Spike: more kinds of chords
+
+The reader of [13.9](#139-spike-chords-from-the-parts) knows major, minor and none. A fourth note can stand on a triad, most often a **seventh**, counted from the root: C–E–G–B♭ is a *dominant seventh* (C7), a tense chord that wants to move on and the plain chord of the blues; C–E♭–G–B♭ a
+*minor seventh* (Cm7), softer than the minor; C–E–G–B a *major seventh* (Cmaj7), the dreamy one. In a *diminished* chord (C–E♭–G♭) the fifth is lowered too. In pop they colour a song, in jazz they are the language. Can they be named? Tried on 2026-12-24.
+
+**The songs.** 25 songs of pop and rock with published chords (the 22 of 13.9, two from the Billboard set [92] and one from USPop) and 68 jazz recordings, from King Oliver to John Coltrane, whose chords were written down by musicians for the JAAH set [93], fitted to the library's releases as before.
+How often each kind sounds:
+
+| | Major or minor | Dominant seventh | Minor seventh | Major seventh | Sixth | Diminished |
+|---|---|---|---|---|---|---|
+| Pop and rock | 71 % | 6 % | 8 % | 1 % | 4 % | 1 % |
+| Jazz | 22 % | **39 %** | 12 % | 5 % | 9 % | 5 % |
+
+The rest is silence, or suspended and augmented chords.
+
+Two scores, both shares of the time, averaged over the songs. **Plain chord**: the right major, minor or none, whatever is added to it. **Full name**: the seventh right too, or its absence, where the published chord is major, minor, one of the three sevenths or none.
+
+**Our own reader does not reach them.** Fitted to sevenths, song left out, it found 22 % of them in pop, and 22 % of those it named were right. The note is there: with the root known, its strength tells a dominant seventh from a plain major in 77 % of pairs, a major seventh in 91 %. But among all chords and roots
+that is not enough, and how long chords last, their repeats and which chord follows which, counted on 1192 annotated songs, did not help. In jazz today's reader has even the plain chord right only **42 %** of the time.
+
+**Trained networks.** First two with small weights under a free licence, then, after a search for what is newest, the two most promising of 2026:
+
+- five small networks of 0.5 million numbers each, by Jiang et al. (2019), which split a chord into its triad, bass and added notes [94];
+- BTC, a transformer of 3 million numbers (Park et al. 2019 [95]), with the weights retrained by Phan et al. (2026 [96]) on a thousand hours of music labelled by an earlier network, and then on published chords;
+- [Tsumugi-Chords](https://huggingface.co/anime-song/Tsumugi-Chords) (November 2026), of 17 million, which first learnt to write down notes, then the chords of mostly Japanese pop;
+- SheetSage2 (Jiang et al. 2026 [97]), of 677 million, which writes a whole lead sheet, chord after chord.
+
+On all 93 songs, read beat by beat, with the most likely path as in 13.9:
+
+| | Jazz: plain chord | Jazz: full name | Pop: plain chord | Pop: full name |
+|---|---|---|---|---|
+| Today's reader | 42 % | 18 % | 78 % | 67 % |
+| Five small networks, BTC and today's reader | 58 % | 47 % | 85 %* | 75 %* |
+| BTC and today's reader | 56 % | 43 % | 85 %* | 73 %* |
+| Tsumugi | 62 % | 51 % | 85 % | 68 % |
+| **Tsumugi and BTC** | **62 %** | **52 %** | **87 %**\* | **74 %**\* |
+| SheetSage2 | 65 % | 47 % | 84 % | 68 % |
+| SheetSage2, Tsumugi and BTC | 65 % | 54 % | 87 %* | 72 %* |
+
+\* Flattering: the small networks and BTC learnt from published sets to which some of these songs belong. None of them names a jazz set among its sources, so the jazz is a fair test.
+
+- **Two networks do better than six.** Beside the pair, neither the small ones nor our reader adds anything worth having. Against the six, the pair has more full names right in 55 of the 68 jazz recordings and fewer in 11.
+- **They correct each other.** Tsumugi hears sevenths everywhere: alone, in pop, only 31 % of its dominant sevenths are right. BTC is the more careful one.
+- **It is little even so.** SheetSage2 has the best published score for this jazz set. By its authors' own count, on these 68 recordings, it has the plain chord right 65.6 % of the time, and the pair 62.3 %.
+- **Found and right**, for each kind, with the pair:
+
+  | | Dominant seventh | Minor seventh | Major seventh | Diminished |
+  |---|---|---|---|---|
+  | Jazz: found | 60 % | 27 % | 30 % | 22 % |
+  | Jazz: right, when named | 52 % | 33 % | 39 % | 46 % |
+  | Pop: found | 73 % | 42 % | 52 % | 64 % |
+  | Pop: right, when named | 33 % | 48 % | 73 % | 71 % |
+
+  Sixths, suspended and augmented chords are found too seldom to be named.
+
+**How the two are joined.** Each gives the chance $`p(c)`$ of every chord at every instant. Folded into the same ten kinds on twelve roots, and none, their logarithms are averaged over a beat and added,
+
+```math
+s_b(c) = 0.6\, \overline{\ln p_{\text{Tsumugi}}(c)} + 0.7\, \overline{\ln p_{\text{BTC}}(c)} ,
+```
+
+and the path through the beats is found as before. Weights fitted to the songs, with a leaning for each kind, were no better on songs left out.
+
+**How sure.** Two networks that agree are too sure of themselves. If $`s_b`$ is multiplied by 0.35 before the certainties are worked out, what is said and what is so differ by 5 points in jazz and in pop alike, for the plain chord, and by 5 to 6 for the full name. The surest half of the beats is right 81 % of the time in jazz and 97 % in pop (full name: 63 % and 86 %).
+
+**What they need.**
+
+- *Neither the parts nor the beats.* They listen to the whole mix, so songs that are not separated can have chords as well. Tsumugi can be told the beats, the bars and the key, but beside BTC this brings less than a point, within chance.
+- *The tuning.* With the small networks two songs collapsed until they were given it, so BTC was given it from the start. Tsumugi hardly minds (0.3 points).
+- *Time.* On the card, the whole library (680 songs, 52 hours) would take Tsumugi about half an hour; on the processor about seven hours. BTC takes minutes on the processor.
+- SheetSage2 asks for a download of 2.7 GB and 4 GB of the card's memory, for two points in jazz.
+
+**Not tried:** ChordFormer [98], the best of this year's MIREX comparison on most sets, whose author has withdrawn the weights; and JSIR [99], 267 more jazz recordings with chords, published in October without the sound.
+
+## 13.12 Verdicts
 
 | Idea | Verdict |
 |---|---|
@@ -503,6 +578,9 @@ in the median; the few pieces for which these could not be read well were nearly
 | **Separation by a small trained network (SCNet)** | **Built** ([M43](../gui-plan/m43.md)): optional, on the card or the processor, stored apart |
 | Tune and bass note from the parts | **Built** ([M44](../gui-plan/m44.md)): the tune 86 % against 58 % from the mix, the bass note 91 % against 83 %, all with weights fitted to them |
 | Chords from the parts | **Built** ([M44](../gui-plan/m44.md)): 76 % on pop and rock; less sure of itself on jazz, funk and metal, and it shows |
+| Sevenths from the program's own reader | No: 22 % found, 22 % right |
+| **More kinds of chords, and in songs not separated, by two trained networks** | **Planned** ([M46](../gui-plan/m46.md)): in jazz the plain chord 62 % against 42 %, the full name 52 % against 18 % |
+| Chords from six networks together | No: two newer ones do better |
 | The same chords elsewhere, in any key | **Built** ([M44](../gui-plan/m44.md)), in *Similar passages*: a third of the passages has a good match; 7 of 8 of these fit by ear, 1 of 8 random ones |
 | Walks judged on chords too | **Built** as an option ([M44](../gui-plan/m44.md)): the chord due 62 % of the time against 36 %, but not preferred by ear |
 | Walks that mix the parts of different songs | **Built** ([M45](../gui-plan/m45.md)) in two forms, as an option: chords agree 0.74 in a handover and 0.59 in a patchwork, once pieces may change key |
