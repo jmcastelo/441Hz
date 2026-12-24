@@ -2,7 +2,7 @@
 
 # Songs in four parts
 
-441Hz can separate a song into its **drums**, its **bass**, its **voice** and **the rest**, to show who plays, how loudly and when, to follow its tune, its bass and its chords, and to let you hear each part alone. It is
+441Hz can separate a song into its **drums**, its **bass**, its **voice** and **the rest**, to show who plays, how loudly and when, to follow its tune and its bass, and to let you hear each part alone. It is
 optional: it takes longer than the analysis, needs room on the disk and something else installed, and all the other panels work without it. [How it works](../how-it-works/parts.md) explains the
 method and how far to trust it.
 
@@ -32,9 +32,9 @@ If the dialog says that nothing can run it yet, install one of these:
 
 ## Where the parts show
 
-- **[Timelines](timelines.md)**: the preset *Parts* puts in **who plays**, a row a part, and the level of each as a curve. The preset *Chords* shows the **chords**, the **bass note** and the **tune**, read from the parts ([Timelines](timelines.md)).
-- **[Similar passages](across-songs.md#similar-passages)**: *By chords* finds where else in the library the same chords are played, in any key.
-- **[Walks](walks.md)**: the score *Present with Chords* makes jumps land on the chord that was due, and **Mix parts** plays the parts of [different songs together](walks.md#walks-that-mix-parts).
+- **[Timelines](timelines.md)**: the preset *Parts* puts in **who plays**, a row a part, and the level of each as a curve. The **tune** and the **bass note** follow the voice and the bass.
+- **[Walks](walks.md)**: **Mix parts** plays the parts of [different songs together](walks.md#walks-that-mix-parts).
+- **[Chords](chords.md)**: a separated song has its chords read from its parts, unless a network has heard them, which is better.
 - **[Portraits](portraits.md#portrait)**: four lanes outside the rim, from the voice on the outside to the drums.
 - **[Statistics](statistics.md#the-table)**: *Voice*, *Drums* and *Bass*, the share of each song in which they play. From there, as any statistic, they can be an axis of the [Map](map.md#layouts).
 - **[The player](window.md#the-player)**: the list in the bar plays one part in place of the song, from the same moment.
@@ -54,4 +54,4 @@ When a music file changes or goes, **Update library** deletes its parts with its
 
 ---
 
-← [Spaces and the library](spaces.md) · [Contents](index.md) · [Saving and shortcuts](saving-and-shortcuts.md) →
+← [Spaces and the library](spaces.md) · [Contents](index.md) · [Chords](chords.md) →

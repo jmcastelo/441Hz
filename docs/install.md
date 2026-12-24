@@ -69,6 +69,14 @@ python -m venv ~/torch-env
 
 Then, in the dialog, choose **Another Python…** and give it `~/torch-env/bin/python`.
 
+### Hearing chords (optional)
+
+441Hz can [hear the chords](user-guide/chords.md) of your songs with one or two small networks, which *Music → Hear the chords…* downloads when you ask for them. The songs need not be separated.
+
+- **Quick**, with BTC alone: nothing to install.
+- **Better**, with Tsumugi too: PyTorch, installed as above for a graphics card, in 441Hz's own environment or in another one. If you separate songs on a card you have it already. Without a card, PyTorch's ordinary build runs it on the processor, some 20 times slower. The authors of Tsumugi allow its numbers to be used for
+  non-commercial purposes only.
+
 ### Tests and linter
 
 For running the tests, install the development extra and run pytest:
@@ -124,10 +132,12 @@ The folder holds:
 | `features/<config>/` | one file of features per song (about 0.15 MB for a 4-minute song), in sub-folders of a thousand; `profiles.npz`, the song summaries of the Map |
 | `embeddings/<config>/s<id>/` | the fitted spaces of each selection: coordinates of every segment, states, model (about 0.05 MB per song and space) |
 | `parts/v1/` | only for songs separated into parts: their sound and levels (about 10 MB for a 4-minute song) |
-| `models/` | the network that separates them, once downloaded (43 MB) |
+| `chords/v1/` | only for songs whose chords have been heard: what the networks heard (about 0.3 MB for a 4-minute song) |
+| `models/` | the networks, once downloaded: the one that separates (43 MB), the two that hear chords (36 and 68 MB) |
 
 There is one `<config>` for each version of the analysis that has been used; *Music → Remove old
-analyses…* deletes the ones no longer in use. *Music → Remove separated parts…* deletes the parts and the network.
+analyses…* deletes the ones no longer in use. *Music → Remove separated parts…* deletes the parts and their network, and *Music →
+Remove the chords heard…* the chords and theirs.
 
 Your music files are only read, never modified. Deleting the data folder resets 441Hz
 completely; everything is recomputed on the next *Update library*. Window layout and other

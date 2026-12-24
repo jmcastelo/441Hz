@@ -38,7 +38,7 @@ Tracks are stacked under each other:
 
 [How it works](../how-it-works/parts.md#the-tune-and-the-bass-note) explains both.
 
-**Chords** (per beat) are read from what the program has of a song. *Music › Hear the chords…* lets one or two networks listen to it, separated or not, and gives the better reading. Without that, a [separated](parts.md) song has its chords read from
+**Chords** (per beat) are read from what the program has of a song. *Music › Hear the chords…* lets one or two networks listen to it, separated or not, and gives the better reading ([Chords](chords.md)). Without that, a [separated](parts.md) song has its chords read from
 the notes of its parts. The line under the tracks says which it was. They are drawn as a band whose
 
 - **colour** is the chord's place on the circle of fifths, as in the [portraits](portraits.md#portrait): chords that share notes have near colours. A minor chord has the colour of its relative major, darker: C major and A minor are both red;
@@ -58,7 +58,7 @@ A song that has been listened to has four more names. Each is a major or a minor
 - One is named only when it is more likely than the plain chord alone. Even so, about half of these names are wrong, while the plain chord under them is right more often.
 - Hovering gives both: *C7: C major with a minor seventh, 62 % sure (C major, 90 %)*. The height of the band is the second number.
 
-Any other chord takes the name of the nearest. Expect tall bands and few sevenths in pop and rock, tall ones full of sevenths in bossa nova, and low ones in fast or free jazz and in solo piano ([How it works](../how-it-works/parts.md#the-chords)). A gap is a passage without
+Any other chord takes the name of the nearest. Expect tall bands and few sevenths in pop and rock, tall ones full of sevenths in bossa nova, and low ones in fast or free jazz and in solo piano ([How it works](../how-it-works/chords.md)). A gap is a passage without
 a chord. If the track says that the notes of the parts have not been read yet, that is being done in the background; it fills in by itself.
 
 **Add track** adds one, from the groups *Sound*, *Pitch*, *Dynamics and texture*, *Percussion* (the

@@ -150,10 +150,11 @@
   hearing it.
 - On the **Portrait** of a separated song with singing, look for a dark stretch in the outermost lane and click the beat inside it: is it a solo, a bridge, the ending? See whether the rim changes
   letter there too. In *Burning Down the House* the voice stops for 15 seconds and the form does not notice.
-- In Timelines, choose the *Chords* preset for a separated pop song, zoom in on a verse and play it: do the chords change where you feel them change? Then zoom out and look for the same row of colours coming back. *Burning Down the House* swings between F (pink)
+- In Timelines, choose the *Chords* preset for a pop song whose [chords have been heard](chords.md), zoom in on a verse and play it: do the chords change where you feel them change? Then zoom out and look for the same row of colours coming back. *Burning Down the House* swings between F (pink)
   and G (orange) from beginning to end.
 - With the same preset, sing the **Tune** of a song you know as it plays. Where it breaks, does the singer breathe?
 - Compare the **Chords** of a pop song, a jazz piano and a chant (check the three songs, *One track, several songs*, track **Chords**): tall bands of a few colours, low bands of many, and one colour that hardly ever changes.
+- With *Chords* in Timelines, put a bossa nova such as *The Girl From Ipanema* beside a rock song: how much of each has the thin line of the sevenths along its foot? Zoom in on a *C7* or its like, and hear whether the music seems to wait for the chord after it.
 - In *Similar passages* choose **By chords** and play a song whose chords go round, such as *With a Little Help from My Friends* or *Once in a Lifetime*. Which songs go round the same ones, and in what key? Switch between them with **A/B**, then go back to **By sound** and see how different the list is.
 - Put the *Parts* preset in Timelines, play the song's most crowded passage, and change in the player's bar from one part to the next while the curves go by: which of the four did you not know was there?
 - With separated songs, play one with a steady beat and start a walk with **Mix parts: Patchwork of parts**. Follow the lanes: whose bass is that, and whose voice? When a combination surprises you, right-click its pieces and hear the originals.

@@ -19,4 +19,4 @@ spin boxes, sliders, QSplitter, QTabWidget):
 
 ---
 
-← [M46 – More kinds of chords (in progress)](m46.md) · [Contents](index.md) · [Open, decided and scale notes](open.md) →
+← [M46 – More kinds of chords (done)](m46.md) · [Contents](index.md) · [Open, decided and scale notes](open.md) →

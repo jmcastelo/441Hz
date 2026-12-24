@@ -141,6 +141,18 @@ They are kept apart from the features, with a version of their own (the `v1`), b
 not, since the levels are on a grid of time and not of beats. Only the notes follow the beats: their file is named after the analysis it belongs to, and when a song is analysed again they are read again from the stored sound. A folder is written under another name and renamed when it is complete, so a song is separated whole or not at all. A song whose file has changed or
 gone loses its parts when the library is updated. *Music → Remove separated parts…* deletes them all, with the network's file, which is in `models/`.
 
+### Chords heard
+
+What the [networks](chords.md#the-networks) hear is in `chords/v1/` (`chords/store.py`), a file for each song and network, `123-btc.npz` and `123-tsumugi.npz`, in sub-folders of a thousand. It is the logarithm of the chance of each of the 121 chords against time, 10.8 times a second for BTC and 12.5 for Tsumugi (every two of its answers
+averaged), kept small in three steps:
+
+- in units of ⅛, and nothing under −15, so that a number takes one byte;
+- each instant as its difference from the one before, which is mostly 0;
+- compressed.
+
+That makes about 1.3 kB for each second of music, a thirtieth of the separated sound: 86 MB for BTC and 120 MB for Tsumugi in the development library (680 songs, 52 hours). Read back, the chord is the same in 99.8 % of the beats. The chords themselves are not stored: they are [worked out](chords.md#from-chances-to-chords) when a song is
+shown, so a better way of joining the networks needs no new listening. Like the parts, they have a version of their own and outlive an analysis; a song whose file has changed or gone loses them when the library is updated. *Music → Remove the chords heard…* deletes them all, with both networks.
+
 ### Walks and the shadow
 
 **Walks** store nothing unless asked: recipes, WAVs and playlists are files you save. What is
@@ -337,6 +349,18 @@ On the disk, 42 kB a second make 150 MB an hour, about 10 MB a song and 6 GB for
 
 **The notes of the parts** are read afterwards, in the background and at a lower priority than other programs: when a separation ends, when an analysis has changed the beats, and at the start for what is left. On the development PC a song of
 four minutes takes about 2 s of one core. With 19 processes, 41 songs (3 hours 47 minutes) took 42 s, 320 × real time, which makes some 8 minutes for the 542 songs, once, and 190 MB. Reading a song's chords, tune and bass note from them, and drawing them, takes 0.04 s.
+
+### Hearing chords
+
+Optional too, and much lighter. BTC goes through as many songs at once as there are threads but one, and Tsumugi runs in processes of their own, as the separation does. On the same computer, decoding and storing included:
+
+| | Speed | The library, 52 hours of music (680 songs) | Memory |
+|---|---|---|---|
+| BTC, on 19 processes | 2000 × real time | 1½ minutes | |
+| Tsumugi, on the graphics card, two songs at once | 240 × real time | 13 minutes | 1.7 GB of the card |
+| Tsumugi, on the processor, three songs at once with 4 threads each | 11 × real time | about 5 hours (worked out from 24 songs) | 1.9 GB for each song at once |
+
+Making chords of what is stored takes 8 ms a song when it is shown, and 3 s for the whole library, once, when a walk or a search by chords first asks for them.
 
 ---
 

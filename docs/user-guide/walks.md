@@ -100,7 +100,7 @@ weights' ratios matter; *off* leaves a block out). **Score** fills them in:
 | *Timbral Drift* | the colour of the sound: spectrum and timbre, some dynamics |
 | *Dynamic Pulse* | the energy: dynamics, percussion and modulation |
 
-**Chords**, the last weight, is off in the other scores. It makes jumps land on the chord that would have come next. It needs songs that *Music › Hear the chords…* has listened to, or that are [separated](parts.md). If only some are, the walk leans towards them. Raise it for smoother harmony, or leave
+**Chords**, the last weight, is off in the other scores. It makes jumps land on the chord that would have come next. It needs songs that *Music › [Hear the chords…](chords.md)* has listened to, or that are [separated](parts.md). If only some are, the walk leans towards them. Raise it for smoother harmony, or leave
 it off for more surprise ([how it works](../how-it-works/walks.md#chords)).
 
 Change any weight and the score shows *Custom* (or the score the weights match). *Present* and the

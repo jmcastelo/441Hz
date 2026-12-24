@@ -609,14 +609,16 @@ How it works: [A song in four parts](how-it-works/parts.md), `parts/`, `features
 - **Rabiner (1989); Viterbi (1967)** (§9): how sure each chord is, by the forward–backward algorithm, and the path through the beats.
 - **Ottosson (2020)** (§15): one lightness for all major chords and another for all minor ones.
 
-**More kinds of chords** (planned: [M46](gui-plan/m46.md); spiked in [New ideas §13.11](new-ideas/instruments.md#1311-spike-more-kinds-of-chords)):
+**Chords heard by networks**. How it works: [Chords](how-it-works/chords.md), `chords/`, `analysis/harmony.py`; spiked in [New ideas §13.11](new-ideas/instruments.md#1311-spike-more-kinds-of-chords):
 
+- **Vaswani, A., Shazeer, N., Parmar, N., Uszkoreit, J., Jones, L., Gomez, A. N., Kaiser, Ł., & Polosukhin, I. (2017).** Attention is all you need. *Proc. NeurIPS*. <https://arxiv.org/abs/1706.03762>. The transformer, which both networks are.
 - **Park, J., Choi, K., Jeon, S., Kim, D., & Park, J. (2019).** A bi-directional transformer for musical chord recognition. *Proc. ISMIR*. <https://arxiv.org/abs/1907.02698>. BTC, the smaller of the two networks.
 - **Phan, N., Jin, R., Liu, G., & Dong, X. (2026).** Enhancing automatic chord recognition via pseudo-labeling and knowledge distillation. <https://arxiv.org/abs/2602.19778>. ChordMini, whose weights of BTC are the ones used (MIT licence).
 - **Tsumugi-Chords (2026)**, <https://huggingface.co/anime-song/Tsumugi-Chords>. The larger network: weights for non-commercial use (CC BY-NC 4.0), code under the MIT licence.
 - **Eremenko, V., Demirel, E., Bozkurt, B., & Serra, X. (2018).** Audio-aligned jazz harmony dataset for automatic chord transcription and corpus-based research. *Proc. ISMIR*. JAAH: the jazz recordings the chords were judged on.
 - **Burgoyne, J. A., Wild, J., & Fujinaga, I. (2011).** An expert ground truth set for audio chord recognition and music analysis. *Proc. ISMIR*. The Billboard set.
 - **Mauch et al. (2009)** (§6): the published chords of the Beatles and Queen.
+- **Rabiner (1989); Viterbi (1967)** (§9): the certainty and the path, as for the chords of the parts.
 
 ## 17. Software
 

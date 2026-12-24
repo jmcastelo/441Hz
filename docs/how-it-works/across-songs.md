@@ -67,7 +67,7 @@ candidates.
 `analysis/same_chords.py`.
 
 Songs that sound nothing alike can go through the same chords: a motet by Vivaldi and *Mr. Bojangles*, for instance. The search above cannot tell, as
-it compares sound, and in one key. For songs whose [chords](parts.md#the-chords) are known, heard by networks or read from their separated parts, *Similar passages* can go by these instead.
+it compares sound, and in one key. For songs whose [chords](chords.md) are known, heard by networks or read from their separated parts, *Similar passages* can go by these instead.
 
 A passage is here **16 beats**, about four bars, since chords change every four beats or so. Reading them is unsure, and comparing their names would treat a guess like a certainty. So what is compared
 is the chance $`p_b(c)`$ of each of the 25 chords $`c`$ at beat $`b`$, given the whole song. If the first passage is moved up by $`r`$ semitones, beat $`b`$ of the one and $`b'`$ of the other have the same chord with the chance
@@ -481,4 +481,4 @@ songs go to the Audition decks instead.
 
 ---
 
-← [A song in four parts](parts.md) · [Contents](index.md) · [Songs as points](songs-as-points.md) →
+← [Chords](chords.md) · [Contents](index.md) · [Songs as points](songs-as-points.md) →

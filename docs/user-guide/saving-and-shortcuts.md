@@ -38,4 +38,4 @@
 
 ---
 
-← [Songs in four parts](parts.md) · [Contents](index.md) · [Things to try](things-to-try.md) →
+← [Chords](chords.md) · [Contents](index.md) · [Things to try](things-to-try.md) →

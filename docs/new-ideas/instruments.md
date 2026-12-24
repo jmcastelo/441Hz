@@ -7,7 +7,7 @@
 > network, are built as [M43](../gui-plan/m43.md) (13.8). The tagger was left out (13.12).
 > The tune, the bass note and the chords read from the parts are built as [M44](../gui-plan/m44.md) (13.9).
 > Walks that mix the parts of different songs are spiked (13.10) and built as [M45](../gui-plan/m45.md).
-> More kinds of chords, read by two trained networks, are spiked (13.11) and planned as [M46](../gui-plan/m46.md).
+> More kinds of chords, read by two trained networks, are spiked (13.11) and built as [M46](../gui-plan/m46.md).
 
 ## 13.1 The Idea
 
@@ -596,7 +596,7 @@ A leaning of its own for each kind made pop worse (73.0 %).
 | Tune and bass note from the parts | **Built** ([M44](../gui-plan/m44.md)): the tune 86 % against 58 % from the mix, the bass note 91 % against 83 %, all with weights fitted to them |
 | Chords from the parts | **Built** ([M44](../gui-plan/m44.md)): 76 % on pop and rock; less sure of itself on jazz, funk and metal, and it shows |
 | Sevenths from the program's own reader | No: 22 % found, 22 % right |
-| **More kinds of chords, and in songs not separated, by two trained networks** | **Planned** ([M46](../gui-plan/m46.md)): in jazz the plain chord 62 % against 42 %, the full name 52 % against 18 % |
+| **More kinds of chords, and in songs not separated, by two trained networks** | **Built** ([M46](../gui-plan/m46.md)): in jazz the plain chord 62 % against 42 %, the name as written 49 % against 20 % |
 | Chords from six networks together | No: two newer ones do better |
 | The same chords elsewhere, in any key | **Built** ([M44](../gui-plan/m44.md)), in *Similar passages*: a third of the passages has a good match; 7 of 8 of these fit by ear, 1 of 8 random ones |
 | Walks judged on chords too | **Built** as an option ([M44](../gui-plan/m44.md)): the chord due 62 % of the time against 36 %, but not preferred by ear |

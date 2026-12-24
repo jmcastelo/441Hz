@@ -22,7 +22,7 @@ The code is in `parts_walk.py` (what is played), `lay.py` and `parts_sound.py` (
 
 Four songs that sound together leave no room for doubt about where the beat is, or the bar. So a piece can come only from a song
 
-- that is **separated**, and whose [chords](parts.md#the-chords) are known, heard by networks or read from the notes of its parts;
+- that is **separated**, and whose [chords](chords.md) are known, heard by networks or read from the notes of its parts;
 - whose [bars](portraits.md#rhythm-wheels) have **four beats**, where the first beat is told with a certainty above **0.7**. Every piece begins on such a beat and lasts whole bars.
 
 And the part that is wanted has to play. A piece of a lane must have its part above [−30 dB](parts.md#how-loud-each-part-plays) in most of its beats, and loud enough on the whole, beside its song:
@@ -190,7 +190,7 @@ A context space has no model, so it cannot place the sound of a mixed walk, and 
 
 ## Where it fails
 
-- **The agreement is modest.** In a patchwork, about 0.6 for the bass and 0.5 for the voice: now and then a note rubs. Part of it is the [chord reader's own doubt](parts.md#the-chords), which counts as disagreement.
+- **The agreement is modest.** In a patchwork, about 0.6 for the bass and 0.5 for the voice: now and then a note rubs. Part of it is the [chord reader's own doubt](chords.md#from-chances-to-chords), which counts as disagreement.
 - **Chords are not melodies.** A voice may agree with every chord and still have its phrase end where the harmony does not.
 - **Nothing tells which sounds go together.** A metal guitar under a Baroque voice is judged by its chords alone. To hold a walk to a kind of music, choose its **Songs**.
 - **What the separation got wrong is heard**, more than in the whole song, where the parts hide each other's faults.

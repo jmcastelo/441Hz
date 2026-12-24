@@ -113,7 +113,7 @@ The levels are thus more reliable than the sound itself: an error at a tenth of 
 - The [song statistics](song-statistics.md#sound-harmony-tune-and-parts) *Voice*, *Drums* and *Bass* are the shares above, and can be axes of the [Map](songs-as-points.md#axes-layout).
 - The [portrait](portraits.md#parts-and-repeats) has a lane for each part outside its rim.
 - The player can play one part in place of the song. It changes the file under the playhead, about 10 ms of silence, which is why the parts have exactly the length of the song.
-- The Timelines' *Tune* and *Bass note* come from the voice and the bass, and their *Chords* from all but the drums, as the next two sections explain.
+- The Timelines' *Tune* and *Bass note* come from the voice and the bass, as the next section explains, and their *Chords* from all but the drums, if [no network has heard them](chords.md).
 - [Walks that mix parts](mixed-walks.md) play the parts of different songs together, and choose them by their chords, their levels and their groove.
 
 The spaces, the states and the song statistics other than those three still read the whole mix, for every song. If the notes of separated songs came from their parts, two songs could lie apart only
@@ -157,64 +157,11 @@ and 371 a bass that carries the bass note.
 
 ## The chords
 
-`analysis/harmony.py`; the *Chords* track of Timelines, for separated songs.
+The notes of the rest, the voice and the bass also give the **chords** of a song, major or minor, with how sure each is: right 76 % of the time on songs of the Beatles and Queen. Since [M46](../gui-plan/m46.md) small networks can listen for the chords instead, in the whole mix and better, so a song need not be separated for that. Both ways, and how far to
+trust them, are on the page of the [chords](chords.md); this one is under [From the notes of the parts](chords.md#from-the-notes-of-the-parts).
 
-A **chord** is the few notes that sound together under a tune, named by its root, the note it is built on, and by its third: four semitones above the root in a **major** chord, three in a **minor** one, with the fifth, seven semitones up, in both. Its notes are shared out among the players: the bass
-often has the root, the guitar or the piano most of it, and the singer may be on any note, or on none of them. That is why the mix is a poor place to read it, and why three parts are read apart.
-
-**What is read.** For each beat $`b`$ and each part $`p`$ (the rest, the voice, the bass), let $`v_{pb}(c)`$ be the strength of its notes of pitch class $`c`$ over all octaves, and $`V_{pb}`$ their sum. The beat is described by 36 numbers,
-
-```math
-x_{pb}(c) = \sqrt{\frac{v_{pb}(c)}{V_{pb} + 0.05\, \bar{V}_p}} ,
-```
-
-with $`\bar{V}_p`$ the 90th percentile of $`V_{pb}`$ over the song. The square root lets the quieter notes of a chord count, and the small constant keeps a part that hardly sounds from having an opinion.
-
-**A score for each chord.** A chord sounds the same in every key, so it is learnt once. With $`\rho_r(x_b)`$ the same 36 numbers counted from the root $`r`$ instead of from C, the chord with root $`r`$ and quality $`q`$, major or minor, scores
-
-```math
-s_b(r, q) = \mathbf{w}_q \cdot \rho_r(x_b) + \beta_q ,
-```
-
-and a last score says that **no chord** sounds, from how faint the notes are. The chances of the 25 answers are $`p_b(k) = e^{s_b(k)} / \sum_j e^{s_b(j)}`$. What the fit found in the rest is what a harmony book says:
-
-| Semitones above the root | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| Major | **4.7** | −1.7 | 0.4 | −2.8 | **3.8** | −1.4 | −1.5 | **3.6** | −1.6 | −1.6 | 0.1 | −0.8 |
-| Minor | **4.1** | −2.7 | 0.0 | **3.5** | −3.0 | −0.2 | −2.2 | **2.8** | −2.5 | −1.1 | 0.6 | −1.3 |
-
-The weights of the bass are smaller and mostly on the root (1.7 and 1.6), and those of the voice are spread over the three notes.
-
-**From beats to chords.** One beat says little, and a chord lasts longer than a beat. So the song's chords are the likeliest path through its beats (Viterbi 1967) when a chord stays from one beat to the next with a chance of **0.2** and changes to any of the 24
-others with the rest. That is a light hand: the notes of a beat already decide most of it, and the chords last 4.2 beats, against 4.1 in the published ones.
-
-**How sure it is.** The *certainty* of a chord is its chance given all the beats of the song and not only its own, computed on the same model by the forward–backward algorithm (Rabiner 1989).
-
-**How good it is.** The weights were fitted to 22 songs of the Beatles and Queen whose chords are published (Mauch et al. 2009), minor chords counting double because they are four times rarer. Each song judged by weights fitted to the other 21, the name is right for
-
-- **76 %** of the time: 82 % of the major chords, 54 % of the minor ones, 74 % of the time without a chord. From the whole mix it was 70 % ([New ideas §13.9](../new-ideas/instruments.md#139-spike-chords-from-the-parts));
-- **91 %** of the half of the time in which it is surest.
-
-The certainty can be taken nearly at its word:
-
-| Certainty it gives, on average | 22 % | 41 % | 61 % | 82 % | 97 % |
-|---|---|---|---|---|---|
-| Right | 40 % | 49 % | 61 % | 76 % | 91 % |
-
-**Other music.** Those 22 songs are pop and rock, and no other was measured, for want of published chords. What can be told is how sure the reader is. Over two songs of each album of the development library, its certainty averages 0.85 on *Sgt. Pepper's* and on the Lemon Twigs' *Everything Harmony*, 0.71 on Purcell's
-funeral music, 0.55 on Art Tatum's *Tea For Two* and on Meshuggah's *Nothing*, and 0.50 on Jimi Hendrix's *Band Of Gypsys*. It is highest, 0.91, on the *Sacred Chants Of Shiva*, which rest on one chord for most of their length.
-
-*Where it fails.*
-
-- **There are only major and minor.** A seventh or a sixth is read as the triad it is built on; a diminished, augmented or suspended chord takes the nearest name. In jazz, where most chords have more than three notes, the name is a rough one.
-- **A chord without a third has no quality**, and still gets one. Metal riffs are often roots and fifths, or one line: the four songs of Meshuggah looked at come out major 97 % of the time.
-- **The commonest mistakes are chords that share notes with the right one**: a chord a fifth away (5 % of the time), the relative one, as A minor for C major (4 %), and the same root with the wrong third (3 %).
-- **Blue notes**, between the minor and the major third, confuse it: the worst of the 22 songs is *Fixing a Hole*, 46 % right.
-
-**In Timelines** the chords are a band (`gui/chord_band.py`). The *hue* is the chord's place on the circle of fifths, as in the [portraits](portraits.md#colour), where a minor chord shares the place of its relative major: C major and A minor are both red. The *lightness* tells the two apart,
-the minor one being darker; all major chords have one lightness and all minor ones another, set in OKLCH (Ottosson 2020), a colour space where equal steps look equal. The *height* is the certainty. (Faintness would have been the obvious way to draw a doubt, but a faint major chord looks like a minor one.) Under
-50 % a chord goes without its name.
+What needs the parts all the same is a [walk that mixes them](mixed-walks.md): it plays them, and names the chords of what it plays from their notes.
 
 ---
 
-← [Inside one song](inside-one-song.md) · [Contents](index.md) · [Across songs and state statistics](across-songs.md) →
+← [Inside one song](inside-one-song.md) · [Contents](index.md) · [Chords](chords.md) →

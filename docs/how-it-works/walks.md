@@ -112,7 +112,7 @@ space, 70.9 against 74.9 by one on the blocks.
 
 ### Chords
 
-For songs whose [chords](parts.md#the-chords) are known, heard by networks or read from their [separated parts](parts.md), a jump can also be judged on them: does it land on the chord that was due? It is a tenth weight, *Chords*, off unless asked for, and no block of measures: a beat's
+For songs whose [chords](chords.md) are known, heard by networks or read from their [separated parts](parts.md), a jump can also be judged on them: does it land on the chord that was due? It is a tenth weight, *Chords*, off unless asked for, and no block of measures: a beat's
 coordinates are $`\sqrt{p_b(c)}`$, with $`p_b(c)`$ the chance of each of the 25 chords, so that the distance between two beats,
 
 ```math
