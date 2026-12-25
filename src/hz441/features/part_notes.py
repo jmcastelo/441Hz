@@ -1,4 +1,4 @@
-"""The notes of a song's separated parts (M44), and the hits of its drums (M49), beat by beat.
+"""The notes of a song's separated parts (M44), where they start (M51), and the hits of its drums (M49), beat by beat.
 
 The bass, the rest and the voice (`PITCHED`; drums have no notes worth the name) go each through the same note
 estimate as the mix (`features.pitch`), in the mix's tuning, and are averaged over the song's own beats: for every
@@ -6,15 +6,18 @@ part, the `notes` and the `pitch` (energy per semitone, dB) of each beat, 84 sem
 the song's instruments, if they were separated too (M48), for the tune of one that leads (`analysis.lead`). The drums have their
 hits instead (`features.hits`).
 
+For the pictures of the band every one of these parts has besides the **starts** of its notes, at 12 places a beat
+(`hits.note_starts`), in steps of `START` dB, and its **finer notes**, at every quarter of a beat (`features.fine_notes`).
+
 They are kept beside the parts' sound, marked with the analysis whose beats they follow (`PartsStore.save_notes`):
 when a song is analysed again they are out of date (`unread`), and are read again from the stored sound, without
-separating anything; where only some are missing, only those are read. About 0.4 % of the music's length for each part, on one
-core. No Qt.
+separating anything; where only some are missing, the others stay as they are. About 0.4 % of the music's length for each part, on
+one core. No Qt.
 """
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Sequence
 from pathlib import Path
 
 import numpy as np
@@ -26,14 +29,18 @@ from ..parts.pair import LEFT
 from ..parts.store import PartsStore
 from .batch import ExtractOutcome, Task, run_songs
 from .extract import _segment_mean
+from .fine_notes import FineNotes, fine_notes, packed, unpacked
 from .frames import FrameFeatures
-from .hits import beat_hits
+from .hits import beat_hits, note_starts
 from .pitch import pitch_groups
 from .store import FeatureStore
 
 PITCHED = ("bass", "rest", "voice")
 GROUPS = ("notes", "pitch")
+FINE = ("fine", "line")
+KEPT = (*GROUPS, "starts", *FINE)       # of every part whose notes are read
 HITS = "drums_hits"
+START = 0.1                             # dB
 
 
 def pitched(store: PartsStore, track_id: int) -> tuple[str, ...]:
@@ -41,25 +48,38 @@ def pitched(store: PartsStore, track_id: int) -> tuple[str, ...]:
     return *PITCHED, *(name for name in store.instruments(track_id) if name != LEFT)
 
 
-def _names(store: PartsStore, track_id: int) -> set[str]:
-    """What is kept of a song that has been read."""
-    return {HITS, *(f"{part}_{group}" for part in pitched(store, track_id) for group in GROUPS)}
+def _names(store: PartsStore, track_id: int, kinds: Iterable[str]) -> set[str]:
+    """What is kept of a song that has been read: the hits, and of every part these `kinds`."""
+    return {HITS, *(f"{part}_{kind}" for part in pitched(store, track_id) for kind in kinds)}
+
+
+def _note_frames(signal: np.ndarray, cfg: FeatureConfig, times: np.ndarray, durations: np.ndarray, tuning: float | None
+                 ) -> dict[str, np.ndarray]:
+    """{"notes", "pitch" (dB)}: (84, frames) of a part's mono `signal`, as many as the song's beats have."""
+    n_frames = round(float(times[-1] + durations[-1]) * cfg.sample_rate / cfg.hop_length)
+    frames = pitch_groups(signal, cfg.sample_rate, cfg.hop_length, tuning=tuning)
+    short = max(n_frames - frames["notes"].shape[1], 0)     # a frame or so fewer than the mix: the last one goes on
+    return {name: np.pad(frames[name], ((0, 0), (0, short)), mode="edge")[:, :n_frames] for name in GROUPS}
+
+
+def _by_beat(frames: dict[str, np.ndarray], cfg: FeatureConfig, times: np.ndarray) -> dict[str, np.ndarray]:
+    cuts = np.round(np.asarray(times, np.float64) * (cfg.sample_rate / cfg.hop_length)).astype(int)     # as `extract_features` does
+    return {name: _segment_mean(v, cuts) for name, v in frames.items()}
 
 
 def beat_notes(signal: np.ndarray, cfg: FeatureConfig, times: np.ndarray, durations: np.ndarray,
                tuning: float | None) -> dict[str, np.ndarray]:
     """{"notes": (n, 84), "pitch": (n, 84) dB} of a part's mono `signal` over the song's n beats."""
-    rate = cfg.sample_rate / cfg.hop_length
-    n_frames = round(float(times[-1] + durations[-1]) * rate)
-    cuts = np.round(np.asarray(times, np.float64) * rate).astype(int)       # as `extract_features` cuts the mix
-    frames = pitch_groups(signal, cfg.sample_rate, cfg.hop_length, tuning=tuning)
-    out = {}
-    for name in GROUPS:
-        v = frames[name]
-        if v.shape[1] < n_frames:               # a frame or so fewer than the mix: the last one goes on
-            v = np.pad(v, ((0, 0), (0, n_frames - v.shape[1])), mode="edge")
-        out[name] = _segment_mean(v[:, :n_frames], cuts)
-    return out
+    return _by_beat(_note_frames(signal, cfg, times, durations, tuning), cfg, times)
+
+
+def read_part(part: str, signal: np.ndarray, cfg: FeatureConfig, times: np.ndarray, durations: np.ndarray,
+              tuning: float | None) -> dict[str, np.ndarray]:
+    """What is `KEPT` of a part, from its mono `signal`: a row for each of the song's n beats."""
+    frames = _note_frames(signal, cfg, times, durations, tuning)
+    fine, line = packed(fine_notes(frames, cfg.sample_rate / cfg.hop_length, times, durations, part))
+    starts = np.round(np.minimum(note_starts(signal, cfg.sample_rate, times, durations) / START, 255)).astype(np.uint8)
+    return _by_beat(frames, cfg, times) | {"starts": starts, "fine": fine, "line": line}
 
 
 def add_part_frames(frames: FrameFeatures, store: PartsStore, track_id: int, cfg: FeatureConfig,
@@ -92,43 +112,63 @@ def read_song(track_id: int, _path: str, data_dir: str, cfg: FeatureConfig) -> E
             signal = load_audio(store.sound(track_id, "drums"), cfg.sample_rate)
             found[HITS] = beat_hits(signal, cfg.sample_rate, song.times, song.durations)
         for part in pitched(store, track_id):
-            if all(f"{part}_{group}" in found for group in GROUPS):
+            if all(f"{part}_{kind}" in found for kind in KEPT):
                 continue
             signal = load_audio(store.sound(track_id, part), cfg.sample_rate)
-            for name, v in beat_notes(signal, cfg, song.times, song.durations, song.frame_song.get("tuning")).items():
-                found[f"{part}_{name}"] = v
+            read = read_part(part, signal, cfg, song.times, song.durations, song.frame_song.get("tuning"))
+            found = {f"{part}_{kind}": v for kind, v in read.items()} | found
         store.save_notes(track_id, cfg.key, found)
         return ExtractOutcome(track_id, True, n_segments=song.n_segments)
     except Exception as exc:
         return ExtractOutcome(track_id, False, error=f"{type(exc).__name__}: {exc}")
 
 
+def _kept(store: PartsStore, track_id: int, cfg: FeatureConfig, beats: int, names: Iterable[str]) -> dict[str, np.ndarray] | None:
+    found = store.notes(track_id, cfg.key, names)
+    return None if found is None or any(len(v) != beats for v in found.values()) else found
+
+
+# What is kept of a song with that many `beats`; None if it has not been read, or follows other beats.
+
 def part_notes(store: PartsStore, track_id: int, cfg: FeatureConfig, beats: int, parts: Iterable[str] = PITCHED
                ) -> dict[str, dict[str, np.ndarray]] | None:
-    """{part: {"notes", "pitch"}} of these `parts` of a song with that many beats; None if they have not been read, or follow
-    other beats."""
+    """{part: {"notes", "pitch"}} of these `parts`, a row a beat."""
     parts = tuple(parts)
-    found = store.notes(track_id, cfg.key, [f"{p}_{g}" for p in parts for g in GROUPS])
-    if found is None or any(len(v) != beats for v in found.values()):
-        return None
-    return {p: {g: found[f"{p}_{g}"] for g in GROUPS} for p in parts}
+    found = _kept(store, track_id, cfg, beats, [f"{p}_{g}" for p in parts for g in GROUPS])
+    return None if found is None else {p: {g: found[f"{p}_{g}"] for g in GROUPS} for p in parts}
+
+
+def part_starts(store: PartsStore, track_id: int, cfg: FeatureConfig, beats: int, parts: Iterable[str]
+                ) -> dict[str, np.ndarray] | None:
+    """{part: (beats, `hits.PLACES`) how much it rises where its notes start, in dB} of these `parts`."""
+    parts = tuple(parts)
+    found = _kept(store, track_id, cfg, beats, [f"{p}_starts" for p in parts])
+    return None if found is None else {p: START * found[f"{p}_starts"].astype(np.float32) for p in parts}
+
+
+def part_fine_notes(store: PartsStore, track_id: int, cfg: FeatureConfig, beats: int, parts: Iterable[str]
+                    ) -> dict[str, FineNotes] | None:
+    """{part: its notes at every quarter of a beat} of these `parts`."""
+    parts = tuple(parts)
+    found = _kept(store, track_id, cfg, beats, [f"{p}_{kind}" for p in parts for kind in FINE])
+    return None if found is None else {p: unpacked(*(found[f"{p}_{kind}"] for kind in FINE)) for p in parts}
 
 
 def drum_hits(store: PartsStore, track_id: int, cfg: FeatureConfig, beats: int) -> np.ndarray | None:
-    """(beats, 3, `hits.PLACES`) the hits of a song's drums; None if they have not been read, or follow other beats."""
-    found = store.notes(track_id, cfg.key, [HITS])
-    return None if found is None or len(found[HITS]) != beats else found[HITS]
+    """(beats, 3, `hits.PLACES`) the hits of a song's drums."""
+    found = _kept(store, track_id, cfg, beats, [HITS])
+    return None if found is None else found[HITS]
 
 
-def unread(parts: PartsStore, features: FeatureStore, track_ids: Iterable[int]) -> list[int]:
-    """Those of these songs, analysed and separated, whose notes were not read yet, or before the last analysis, or without
-    those of its instruments or the hits of its drums."""
+def unread(parts: PartsStore, features: FeatureStore, track_ids: Iterable[int], kinds: Sequence[str] = KEPT) -> list[int]:
+    """Those of these songs, analysed and separated, whose notes were not read yet, or before the last analysis, or without some of
+    what is `KEPT` of them now; or of these `kinds`, for who needs no others."""
     out, key, separated = [], features.cfg.key, parts.ids()
     for tid in track_ids:
         analysed = features.newest([tid])
         if not analysed or tid not in separated:
             continue
-        if (parts.notes_written(tid, key) or 0) < analysed or not _names(parts, tid) <= parts.notes_names(tid, key):
+        if (parts.notes_written(tid, key) or 0) < analysed or not _names(parts, tid, kinds) <= parts.notes_names(tid, key):
             out.append(int(tid))
     return out
 

@@ -40,7 +40,7 @@ from ..analysis.recurrence import MAX_BEATS, MIN_BEATS, pairs, song_rqa
 from ..analysis.similarity import novelty, pool, section_boundaries, self_similarity, time_grid
 from ..analysis.structure import track_structure
 from ..audition import DeckSpec
-from ..features.part_notes import unread
+from ..features.part_notes import GROUPS, unread
 from .chord_options import ChordForm, ChordsButton
 from .controls import choice
 from .form_strip import describe_part, draw_form, part_at, part_bounds
@@ -465,7 +465,7 @@ class SongPanel(QWidget):
         project = self.state.project
         if not project.parts.exists(self.track):
             return NOT_SEPARATED
-        return NOT_READ if unread(project.parts, project.store, [self.track]) else TOO_LITTLE
+        return NOT_READ if unread(project.parts, project.store, [self.track], GROUPS) else TOO_LITTLE
 
     def _parts_changed(self) -> None:
         """Songs were separated, or their notes read."""

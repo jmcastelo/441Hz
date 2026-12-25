@@ -36,6 +36,7 @@ import numpy as np
 from numba import njit
 
 from ..features.pitch import MIDI_LOW, N_NOTES, notes_level
+from .parts import KINDS
 
 LOW, HIGH = 50, 86          # MIDI: D3 to D6
 FAINT = 0.003               # of the level: notes weaker than this are all as faint
@@ -62,6 +63,12 @@ MIX = Reader(LOW, HIGH, WEIGHTS)
 VOICE = Reader(45, 86, np.array([1.808, 0.637, 0.572, 1.030, 0.285, 0.067, 0.693, -1.853, -0.257]))        # A2 to D6
 BASS = Reader(25, 60, np.array([2.926, 0.919, 1.874, -0.511, 0.442, 0.297, 1.732, -0.330, 0.387]))        # C♯1 to C4
 BASS_MIX = Reader(25, 60, np.array([1.852, 3.716, 1.337, 0.818, 0.378, 0.050, 2.939, -1.724, 0.211]))
+CHORDS = KINDS["guitars"] + KINDS["keyboards"]      # those that play several notes at a time
+
+
+def reader(name: str) -> Reader:
+    """What the line of the voice, of an instrument or of the bass is followed by."""
+    return BASS if name == "bass" else MIX if name in CHORDS else VOICE
 
 
 def clues(notes: np.ndarray, energy: np.ndarray, level: float, low: int = LOW, high: int = HIGH) -> np.ndarray:

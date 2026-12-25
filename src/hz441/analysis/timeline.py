@@ -55,13 +55,13 @@ from ..features.store import FeatureStore
 from ..parts import PARTS
 from ..parts.store import PartsStore
 from .harmony import Chords, best_chords
-from .lead import LEADS, Lead, reader, who_leads
+from .lead import LEADS, Lead, who_leads
 from .parts import LABELS as PART_LABELS
 from .parts import PLAYS, over_beats, plays, plays_at, under_the_rest
 from .parts import label as part_label
 from .river import streams
 from .similarity import novelty, pool, self_similarity
-from .tune import BASS, BASS_MIX, LEAP_BEAT, LEAP_FRAME, MIX, VOICE, Reader, tune
+from .tune import BASS, BASS_MIX, LEAP_BEAT, LEAP_FRAME, MIX, VOICE, Reader, reader, tune
 
 PITCH_CLASSES = ["C", "C♯", "D", "E♭", "E", "F", "F♯", "G", "A♭", "A", "B♭", "B"]
 NOVELTY_SECONDS = 10.0

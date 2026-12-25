@@ -22,7 +22,7 @@ from ..analysis.lead_portrait import LeadPortrait, lead_portrait
 from ..analysis.parts import label, over_beats, song_levels
 from ..analysis.recurrence import MAX_BEATS, MIN_BEATS, song_pairs
 from ..analysis.river import streams
-from ..features.part_notes import unread
+from ..features.part_notes import GROUPS, unread
 from .river import RiverShape
 from .song_squares import Beats, RecurrenceSquare, ReturnsSquare, SimilaritySquare, part_colours
 from .state import AppState
@@ -132,7 +132,7 @@ class PictureData:
         parts = self.state.project.parts
         if not parts.exists(tid) or not parts.instruments(tid):
             return NO_INSTRUMENTS
-        return NOT_READ if unread(parts, self.state.project.store, [tid]) else NO_LEADER
+        return NOT_READ if unread(parts, self.state.project.store, [tid], GROUPS) else NO_LEADER
 
     def part_levels(self, tid: int) -> np.ndarray | None:
         """(4, beats) how loud each part of the song is, in dB; None if it has not been separated."""
@@ -278,7 +278,7 @@ class PictureData:
         parts = self.state.project.parts
         if not parts.exists(tid):
             return NOT_SEPARATED
-        if unread(parts, self.state.project.store, [tid]):
+        if unread(parts, self.state.project.store, [tid], GROUPS):
             return PARTS_NOT_READ
         if of == TUNE:
             why = self.why_no_leader(tid)

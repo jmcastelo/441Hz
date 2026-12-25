@@ -965,7 +965,7 @@ The next three pictures of [13.16](#1316-ideas-pictures-from-the-parts), the ban
 
 ### 13.18.1 When a part starts its notes
 
-A note that starts is a sudden rise of loudness. So the measure of the drums' hits ([13.17.2](#13172-how-to-keep-the-drums-hits)) was tried on every part: each 6 ms, how much louder each of 64 mel bands has become, in dB, here averaged over all of them. Of each beat, 12 places are kept, each with the strongest rise that falls in it.
+A note that starts is a sudden rise of loudness. So the measure of the drums' hits ([13.17.2](#13172-how-to-keep-the-drums-hits)) was tried on every part: each 6 ms, how much louder the sound has become, in dB, here averaged over the three bands into which the drums are divided. Of each beat, 12 places are kept, each with the strongest rise that falls in it.
 
 Two things were asked. Does the measure tell a place where a note starts from one where none does (AUC: 50 is guessing, 100 is perfect)? And does the *average bar*, which is what the wheel would draw, look like the true one (their correlation *r* over the 48 places of a bar of 4 beats)? The truth comes from one minute of each of the 20 songs of BabySlakh, separated by the program as any other song, and from 19 jazz solos of the library that the Weimar Jazz Database has written down note by note [109].
 

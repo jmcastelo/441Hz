@@ -1,7 +1,7 @@
 """Who carries the tune of a song whose instruments were separated (M48): its singer or one of its instruments, beat by beat.
 
 The candidates i are the voice and the instruments (`parts.pair`), if any was found, each with its own line (`analysis.tune`), read as a singer's is;
-but those that play several notes at a time (`CHORDS`) as the tune of a whole mix is, which looks higher up. At a beat b each is
+but those that play several notes at a time (`tune.CHORDS`) as the tune of a whole mix is, which looks higher up. At a beat b each is
 weighed by `CLUES` x_i(b), read over the `WINDOW` beats around: how loud it is, beside the song and beside the loudest other;
 how much of the time it plays; how high its line lies, and how far over the highest other one; how much of what it plays is in
 one note at a time; and which kind of instrument it is (`parts.KINDS`), as a piano mostly accompanies and a trumpet hardly ever does.
@@ -36,12 +36,11 @@ from ..parts import PARTS
 from ..parts.pair import LEFT
 from ..parts.store import PartsStore
 from .parts import KINDS, PLAYS, song_levels
-from .tune import BASS, LEAP_BEAT, MIX, VOICE, Reader, tune
+from .tune import LEAP_BEAT, reader, tune
 
 WINDOW = 17                 # beats
 CHANGE = 16.0
 LEADS = 0.2                 # a part, or those who lead, that plays in less of the song than this does not carry its line
-CHORDS = KINDS["guitars"] + KINDS["keyboards"]
 CLUES = ("level", "level beside the loudest other", "how much of the time it plays", "height", "height over the highest other",
          "one note at a time", *KINDS)
 WEIGHTS = np.array([0.44, 0.71, 0.15, 0.26, 0.48, 0.12, 1.60, 0.61, -0.04, -0.33, -0.88, 0.04])
@@ -99,11 +98,6 @@ class Lead:
         """Those that lead in some beat from `start` to `end`, in seconds, of the beats at `times`."""
         first = max(0, int(np.searchsorted(times, start, side="right")) - 1)
         return [self.names[i] for i in np.unique(self.who[first:max(first + 1, int(np.searchsorted(times, end)))])]
-
-
-def reader(name: str) -> Reader:
-    """What the line of the voice, of an instrument or of the bass is followed by."""
-    return BASS if name == "bass" else MIX if name in CHORDS else VOICE
 
 
 def _around(values: np.ndarray) -> np.ndarray:

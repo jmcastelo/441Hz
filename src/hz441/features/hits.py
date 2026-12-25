@@ -1,4 +1,5 @@
-"""The hits of a song's separated drums (M49), beat by beat: they have no notes, so this is what they play.
+"""The hits of a song's separated drums (M49), beat by beat: they have no notes, so this is what they play; and where the other
+parts start their notes (M51), which is heard in the same way.
 
 At each frame (`HOP` samples) and in each of the three `BANDS`, roughly those of the kick, the snare and the cymbals, the **rise**
 is how much louder the sound has become since the frame before,
@@ -9,13 +10,18 @@ with L_m the energy of a mel band in dB, not below `FLOOR` under the song's loud
 pause is no hit). Of each beat, `PLACES` places are kept, the first on the beat itself, each with the strongest rise nearer to it
 than to the next one. Twelve places can be divided by four and by three: they fit sixteenths, triplets and swing.
 
-Of the ways tried, this one tells best whether eight beats are played the same (New ideas §13.17). No Qt.
+Of the ways tried, this one tells best whether eight beats are played the same (New ideas §13.17).
+
+A note of another part starts where the mean of its three rises has a **peak**: nothing within `REACH` on either side rises more,
+or one start would light the places beside its own. That tells the starts of what is struck, plucked or blown hard, and hardly those
+of what swells, such as strings or pads; seven other ways do no better (New ideas §13.18). No Qt.
 """
 
 from __future__ import annotations
 
 import numpy as np
 from scipy.fft import rfft
+from scipy.ndimage import maximum_filter1d
 
 N_FFT, HOP = 1024, 128      # samples: windows of 46 ms every 6 ms, at 22 050 Hz
 N_MELS, TOP = 64, 10_000.0  # mel bands, up to so many Hz
@@ -23,6 +29,7 @@ BANDS = (150.0, 2500.0)     # Hz: between the low and the middle band, and betwe
 PLACES = 12
 FLOOR = 60.0                # dB
 EARLY = 0.015               # s: the rise of a hit peaks this long before it, when the window begins to hold it
+REACH = 0.035               # s
 _BLOCK = 4096               # frames transformed at a time
 
 
@@ -47,7 +54,18 @@ def rises(signal: np.ndarray, rate: int) -> np.ndarray:
 
 def beat_hits(signal: np.ndarray, rate: int, times: np.ndarray, durations: np.ndarray) -> np.ndarray:
     """(n, 3, `PLACES`) the hits of the drums' mono `signal` over the song's n beats, which follow one another."""
-    up = rises(signal, rate)
+    return _by_place(rises(signal, rate), rate, times, durations)
+
+
+def note_starts(signal: np.ndarray, rate: int, times: np.ndarray, durations: np.ndarray) -> np.ndarray:
+    """(n, `PLACES`) how much the mono `signal` of another part rises where it starts its notes, in dB, over the song's n beats."""
+    up = rises(signal, rate).mean(axis=0, keepdims=True)
+    peaks = np.where(up < maximum_filter1d(up, 2 * round(REACH * rate / HOP) + 1, axis=1), 0, up)
+    return _by_place(peaks, rate, times, durations)[:, 0]
+
+
+def _by_place(up: np.ndarray, rate: int, times: np.ndarray, durations: np.ndarray) -> np.ndarray:
+    """(n, k, `PLACES`) the strongest of k rows of rises (k, frames) at each place of the n beats."""
     start, long = np.asarray(times, np.float64), np.asarray(durations, np.float64)
     if not len(start):
         return np.zeros((0, len(up), PLACES), np.float32)

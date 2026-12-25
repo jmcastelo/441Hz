@@ -6,7 +6,8 @@
                         saxophone.ogg  piano.ogg  left.ogg          its instruments and what is left of the rest, if they
                         instruments.npy                             were asked for (`pair`), and how loud they are
                         notes-4342b02043.npz                        the notes of the pitched parts, and of the instruments,
-                                                                    at each beat
+                                                                    at each beat and its quarters, where they start, and
+                                                                    the hits of the drums
 
 The levels are on a grid of time, not of beats, so that they outlive a change in the beats. The notes
 (`features.part_notes`) follow the beats of one analysis, the one named; the program reads them again for another.
@@ -121,17 +122,18 @@ class PartsStore:
         cannot be read."""
         try:
             with np.load(self._notes(track_id, key)) as data:
-                return {name: data[name].astype(np.float32) for name in (data.files if names is None else names)}
+                found = {name: data[name] for name in (data.files if names is None else names)}
+                return {name: v if v.dtype == np.uint8 else v.astype(np.float32) for name, v in found.items()}
         except (OSError, ValueError, KeyError, zipfile.BadZipFile):
             return None
 
     def save_notes(self, track_id: int, key: str, values: dict[str, np.ndarray]) -> None:
-        """Keep a separated song's notes and hits, in place of those for any other analysis. Half precision: to 0.1 % of a note's
-        strength and 0.06 dB."""
+        """Keep a separated song's notes and hits, in place of those for any other analysis. Bytes as they are, the others in half
+        precision: to 0.1 % of a note's strength and 0.06 dB."""
         path = self._notes(track_id, key)           # (its folder has to be there: a song removed meanwhile stays so)
         partial = path.with_name("notes.tmp.npz")
         try:
-            np.savez_compressed(partial, **{name: v.astype(np.float16) for name, v in values.items()})
+            np.savez_compressed(partial, **{name: v if v.dtype == np.uint8 else v.astype(np.float16) for name, v in values.items()})
             os.replace(partial, path)
         finally:
             partial.unlink(missing_ok=True)
