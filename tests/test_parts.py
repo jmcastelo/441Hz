@@ -1134,7 +1134,7 @@ def test_portrait_of_who_leads():
 def test_tune_of_the_leader(project, tmp_path):
     """*Tune* of a song with its instruments: the singer's and then the saxophone's, by beat and by frame."""
     from helpers import ids_by_label
-    from hz441.analysis.lead import tune_pitches
+    from hz441.analysis.comes_back import lines_of_songs
     from hz441.analysis.timeline import SongContext, song_series
     from hz441.analysis.tune import tune_pitch
     from hz441.features.frames import analyse_file
@@ -1170,7 +1170,7 @@ def test_tune_of_the_leader(project, tmp_path):
     line = song_series("tune", context()).values
     assert np.array_equal(line[:half - 6], made["voice_notes"][:half - 6].argmax(1) + 24)
     assert np.array_equal(line[half + 6:], made["saxophone_notes"][half + 6:].argmax(1) + 24)
-    assert tune_pitches(store, project.cfg, emb, emb.track_ids) == {tid: tune_pitch(line)}
+    assert lines_of_songs(store, project.cfg, emb, emb.track_ids) == {tid: {"tune_pitch": tune_pitch(line)}}      # (too short for more)
 
     ff = analyse_file(path, project.cfg)
     assert not song_series("tune", context(ff), True).per_frame         # until they are analysed too
@@ -1195,7 +1195,7 @@ def test_tune_of_the_leader(project, tmp_path):
     levels[[1, 3]] = 0
     np.save(store.path(tid) / "levels.npy", levels)
     assert context().leaders() is None and np.array_equal(song_series("tune", context()).values, mix, equal_nan=True)
-    assert tune_pitches(store, project.cfg, emb, emb.track_ids) == {}
+    assert lines_of_songs(store, project.cfg, emb, emb.track_ids) == {tid: {}}
 
 
 def test_every_part_has_a_colour():
@@ -1311,7 +1311,7 @@ def test_parts_in_the_window(project, monkeypatch, tmp_path):
     from PySide6.QtWidgets import QApplication
 
     from helpers import ids_by_label
-    from hz441.analysis.song_stats import KEYS
+    from hz441.analysis.song_stats import FROM_PARTS, KEYS
     from hz441.gui.app import MainWindow
     from hz441.gui.part_colours import COLOURS
     from hz441.shadow import Piece
@@ -1334,7 +1334,7 @@ def test_parts_in_the_window(project, monkeypatch, tmp_path):
         assert tl.keys() == ["parts", "part:voice", "part:rest", "part:bass", "part:drums", "form"]
         voice = 3 + KEYS.index("voice_share")
         stats._show(w.state.song_stats(emb))
-        assert stats.table.isColumnHidden(voice) and not stats.table.isColumnHidden(voice - 1)
+        assert {key for i, key in enumerate(KEYS) if stats.table.isColumnHidden(3 + i)} == FROM_PARTS
 
         def notes():
             return [i.toPlainText() for p in tl.plots for i in p.items if hasattr(i, "toPlainText")]
@@ -1381,14 +1381,14 @@ def test_parts_in_the_window(project, monkeypatch, tmp_path):
         stats._show(w.state.song_stats(emb))
         found = w.state.song_stats(emb)
         assert found.values[found.row(tid), KEYS.index("voice_share")] == 1
-        pitch, known = found.column("tune_pitch"), {tid: 71.0}              # from who leads, where it is known
+        pitch, known = found.column("tune_pitch"), {tid: {"tune_pitch": 71.0}}              # from who leads, where it is known
         w.state.partsChanged.emit()
-        w.state._tunes |= known
+        w.state._lines |= known
         again = w.state.song_stats(emb)
         assert again.values[again.row(tid), KEYS.index("tune_pitch")] == 71
         assert np.array_equal(np.delete(again.column("tune_pitch"), again.row(tid)), np.delete(pitch, found.row(tid)), equal_nan=True)
         w.state.partsChanged.emit()
-        assert not w.state._tunes and known == {tid: 71.0}
+        assert not w.state._lines and known == {tid: {"tune_pitch": 71.0}}
         assert np.isnan(found.values[found.row(other), KEYS.index("voice_share")])
         assert not stats.table.isColumnHidden(voice)
         # The chords, once the notes of the parts are read; told by hovering.

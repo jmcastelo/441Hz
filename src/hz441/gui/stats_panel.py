@@ -41,7 +41,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QButtonGroup, QComboBox, QFile
                                QWidget)
 
 from ..analysis.keys import PLACES, RELATIVES, TONICS, place_name
-from ..analysis.song_stats import BY_KEY, KEYS, STATS, SongStats, pooled_sections, profile
+from ..analysis.song_stats import BY_KEY, FROM_PARTS, KEYS, STATS, SongStat, SongStats, pooled_sections, profile
 from ..analysis.songmap import GROUPINGS, MISSING, group_songs
 from . import plot_style
 from .persist import remember, restore_combo
@@ -359,7 +359,7 @@ class StatsPanel(QWidget):
         sort = (header.sortIndicatorSection(), header.sortIndicatorOrder())
         self.model.set_rows(stats, rows, meta)
         for j, s in enumerate(STATS):           # nothing to show while no song has been separated
-            if s.group == "Parts":
+            if s.key in FROM_PARTS:
                 self.table.setColumnHidden(len(FIXED) + j, not np.isfinite(stats.values[:, j]).any())
         if not self.table.property("sized"):
             self.table.resizeColumnsToContents()
@@ -467,7 +467,7 @@ class StatsPanel(QWidget):
         """A view's page in the stack: a line of text above a plot (a new PlotWidget unless given)."""
         plot = widget
         if plot is None:
-            plot = pg.PlotWidget()
+            plot = pg.PlotWidget(axisItems={"bottom": plot_style.ValueAxis("bottom")})
             plot_style.frame(plot)
             plot.setMouseEnabled(x=False, y=False)
             plot.hideButtons()
@@ -541,6 +541,7 @@ class StatsPanel(QWidget):
         plot.clear()
         key = self.statistic.currentData() or KEYS[0]
         s = BY_KEY[key]
+        self._value_axis(plot, s)
         sel, ref = self._values(key)
         x = sel[np.isfinite(sel)]
         r = ref[np.isfinite(ref)] if ref is not None else np.zeros(0)
@@ -572,9 +573,15 @@ class StatsPanel(QWidget):
             plot.addItem(pg.InfiniteLine(np.clip(v, edges[0], edges[-1]), angle=90, pen=FOCUS_PEN))
             text += self._focus_text(s.text(v))
         self.dist_text.setText(text)
-        plot.setLabel("bottom", s.label + (f" ({s.unit})" if s.unit else ""))
         plot.setXRange(edges[0], edges[-1], padding=0.02)
         plot.enableAutoRange(axis="y")
+
+    @staticmethod
+    def _value_axis(plot: pg.PlotWidget, s: SongStat) -> None:
+        """The bottom axis with the statistic's name and its values as the table writes them (12 %, not 0.12)."""
+        axis = plot.getPlotItem().getAxis("bottom")
+        axis.fmt = s.fmt
+        axis.setLabel(s.label + (f" ({s.unit})" if s.unit else ""))
 
     def _groups(self) -> dict[str, np.ndarray]:
         """The selection's groups by the chosen tag: name → rows of the statistics (no missing-tag group)."""
@@ -595,6 +602,7 @@ class StatsPanel(QWidget):
         plot.clear()
         key = self.statistic.currentData() or KEYS[0]
         s = BY_KEY[key]
+        self._value_axis(plot, s)
         col = self.stats.column(key)
         boxes = []
         for name, rows in list(self._groups().items())[:GROUPS_SHOWN]:
@@ -628,7 +636,6 @@ class StatsPanel(QWidget):
         self.groups_text.setText(text)
         names = [(y, f"{_short(name)} ({k})") for y, (name, k, _p) in zip(ys, boxes)]
         plot.getAxis("left").setTicks([names])
-        plot.setLabel("bottom", s.label + (f" ({s.unit})" if s.unit else ""))
         plot.setYRange(-0.6, n - 0.4, padding=0)
         plot.enableAutoRange(axis="x")
 

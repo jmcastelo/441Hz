@@ -1,7 +1,7 @@
 """Song statistics: a space's songs in numbers, for the Statistics panel (M27).
 
-Each song gets `STATS` (36 numbers in nine groups, plus its home key), from what a space stores per
-beat and from the song summaries; nothing is stored. Silent beats are left out throughout.
+Each song gets `STATS` (38 numbers in nine groups, plus its home key), from what a space stores per
+beat, from the song summaries and from its separated parts; nothing is stored. Silent beats are left out throughout.
 
 - **Key**, from the key track (`analysis.keys`: each beat's place on the circle of fifths, a major
   key with its relative minor, and its clarity) and the same track at a section's scale
@@ -18,6 +18,8 @@ beat and from the song summaries; nothing is stored. Silent beats are left out t
   (LAM, the share on vertical lines: held sounds) and *Repeat length* (the mean diagonal line, in
   beats). Missing for a song with fewer than `recurrence.MIN_BEATS` or more than
   `recurrence.MAX_BEATS` audible beats. They take most of the time (about 20 ms a song).
+  And, the same in every space, how much of its **tune** and of its **bass** comes back (`analysis.comes_back`,
+  if given): missing for a song whose instruments, or parts, were not separated.
 - **Tempo**: BPM from the median beat; unsteadiness, the interquartile range of the beat lengths
   over their median; drift, the slope of the beat length over the song as % a minute (positive:
   faster), from a straight-line fit of log beat length against time; and the **jitter** of the
@@ -49,6 +51,7 @@ from ..features.pitch import note_name
 from ..progress import Progress, report
 from . import keys as K
 from . import recurrence as RQ
+from .comes_back import BEATS as PASSAGE
 from .form import FORM_MEASURES
 
 MIN_CLEAR = 16          # clear beats a song needs for its key statistics
@@ -134,6 +137,13 @@ STATS: tuple[SongStat, ...] = (
     SongStat("repeat_length", "Recurrence", "Repeat length", "beats", "How long a repeat runs before it "
              "parts: the mean length of the diagonal lines, in the current space (a rough figure, an average "
              "over few lines)", _one),
+    SongStat("tune_returns", "Recurrence", "Tune comes back", "", "How much of its tune is played again: the share of "
+             f"its passages of {PASSAGE} beats, of whoever leads at each moment, that come back somewhere else in the song, in "
+             "any octave. High where verses and choruses return, low where the tune is improvised or goes on changing (songs "
+             "separated into their instruments; the same in every space)", _share),
+    SongStat("bass_returns", "Recurrence", "Bass comes back", "", "How much of what its bass plays is played again: the "
+             f"share of its passages of {PASSAGE} beats that come back somewhere else in the song, in any octave. Near 100 % for "
+             "a riff (songs separated into parts; the same in every space)", _share),
     SongStat("bpm", "Tempo", "Tempo", "BPM", "Beats a minute, from the median beat (the beat tracker may find "
              "double or half the felt tempo)", _int),
     SongStat("unsteadiness", "Tempo", "Unsteadiness", "", "How much its beats vary in length: their "
@@ -178,6 +188,8 @@ STATS: tuple[SongStat, ...] = (
 )
 KEYS = tuple(s.key for s in STATS)
 BY_KEY = {s.key: s for s in STATS}
+# Those that only separated songs have.
+FROM_PARTS = frozenset({"tune_returns", "bass_returns", *(s.key for s in STATS if s.group == "Parts")})
 
 
 @dataclass

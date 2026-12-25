@@ -182,6 +182,70 @@ def test_statistics_panel(project, monkeypatch, tmp_path):
     QSettings().clear()
 
 
+def test_ticks_are_no_finer_than_their_labels():
+    """No two ticks that read the same: whole numbers from 3 to 5 have three ticks, not 3 4 4 4 5."""
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtWidgets import QApplication
+
+    from hz441.analysis.profiles import _fmt_bpm
+    from hz441.analysis.song_stats import BY_KEY
+    from hz441.gui.plot_style import ValueAxis
+
+    _app = QApplication.instance() or QApplication([])
+    axis = ValueAxis("bottom")
+
+    def shown(fmt, lo, hi, size):
+        axis.fmt = fmt
+        return [axis.tickStrings(values, 1, step) for step, values in axis.tickValues(lo, hi, size)]
+
+    assert shown(BY_KEY["places"].fmt, 3, 5, 1000) == [["3", "4", "5"]]
+    assert shown(BY_KEY["tune_returns"].fmt, 0.1, 0.14, 1000) == [["10 %", "11 %", "12 %", "13 %", "14 %"]]
+    assert shown(BY_KEY["tune_returns"].fmt, 0, 0.7, 350)[0] == ["0 %", "20 %", "40 %", "60 %"]
+    assert shown(_fmt_bpm, -100, 100, 350)[0][-1] == "100 BPM"          # below 0 there is no tempo, but there is an axis
+    axis.fmt = None                                                    # plain numbers: pyqtgraph's own
+    assert axis.tickStrings([3, 3.5, 4], 1, 0.5) == ["3.0", "3.5", "4.0"] and len(axis.tickValues(3, 5, 1000)) > 1
+
+
+def test_a_statistic_is_written_in_its_unit_under_the_plot(project, monkeypatch):
+    """The Distribution's and the Groups' axis: 20 %, not 0.2 nor 200 (x0.001), as in the table and the Map; also
+    where no song has a value (these are not separated: no tune), instead of the statistic shown before."""
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    import shiboken6
+    from PySide6.QtCore import QSettings
+    from PySide6.QtWidgets import QApplication
+
+    from hz441.analysis.song_stats import BY_KEY
+    from hz441.gui import stats_panel
+    from hz441.gui.app import MainWindow
+
+    app = QApplication.instance() or QApplication([])
+    app.setOrganizationName("441hz-tests")
+    QSettings().clear()
+    monkeypatch.setattr(stats_panel, "MIN_GROUP", 1)
+    w = MainWindow(project)
+    w.show()
+    w.state.load_embedding("all")
+    w.docking.docks["stats"].toggleView(True)
+    for _ in range(5):
+        app.processEvents()
+    p = w.stats_panel
+    if p.stats is None:
+        p._refresh()
+    try:
+        for view, plot in (("Distribution", p.dist), ("Groups", p.groups_plot)):
+            p.view_buttons.button(stats_panel.VIEWS.index(view)).click()
+            axis = plot.getPlotItem().getAxis("bottom")
+            for key, shown in (("tune_returns", ["20 %", "40 %"]), ("duration", ["0.2", "0.4"])):
+                p.statistic.setCurrentIndex(p.statistic.findData(key))
+                app.processEvents()
+                assert axis.tickStrings([0.2, 0.4], axis.autoSIPrefixScale, 0.2) == shown, (view, key)
+                assert axis.autoSIPrefixScale == 1 and BY_KEY[key].label in axis.labelText
+        assert "(min)" in axis.labelText                               # the unit is told once, in the axis' name
+    finally:
+        w.close(); shiboken6.delete(w); w = p = None
+        QSettings().clear()
+
+
 def test_song_statistics_in_the_map(project):
     """The Map's Song statistics item (a perspective from the 22 statistics, standardised; missing at
     the middle), the statistics as Axes choices, and the Statistics panel's Show in the Map; the

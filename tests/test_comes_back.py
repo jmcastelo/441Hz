@@ -164,6 +164,83 @@ def test_percussion_only_where_it_leads(leads, project, tmp_path, monkeypatch):
     assert ("percussion" in CB.song_returns(store, tid, project.cfg, times, durations)) == leads
 
 
+def lead_of(names, who, resting=()):
+    """Who leads at each beat, all of them as loud, but for the beats in which the leader rests."""
+    from hz441.analysis.lead import Lead
+
+    levels = np.zeros((len(names), len(who)))
+    levels[:, list(resting)] = -50.0
+    return Lead(names, np.asarray(who), np.zeros((len(names), len(who))), levels)
+
+
+def test_a_theme_that_another_takes_over_comes_back():
+    """The tune is of whoever leads: the saxophone's theme, the piano's solo, and the theme again, by the trumpet. What the others
+    play meanwhile does not matter."""
+    names = ("voice", "saxophone", "piano", "trumpet", "bass", "drums")
+    line, who = theme_solo_theme(), np.repeat([1, 2, 3], [32, 64, 32])
+    notes = {name: tune(128, 10 + i) for i, name in enumerate(names[:-1])}
+    for i in (1, 2, 3):
+        notes[names[i]][who == i] = line[who == i]
+    r = CB.tune_returns(lead_of(names, who), notes)
+    assert np.array_equal(r.best, CB.returns(CB.pitch_classes(line), np.ones(128, bool)).best)
+    assert CB.returns(CB.pitch_classes(notes["trumpet"]), np.ones(128, bool)).share < 0.1       # (its own do not)
+
+
+def test_no_tune_in_a_drum_solo_or_a_rest():
+    names, who = ("voice", "bass", "drums"), np.repeat([0, 2, 0], [40, 20, 68])
+    r = CB.tune_returns(lead_of(names, who, resting=range(100, 110)), {"voice": tune(128, 1), "bass": tune(128, 2)})
+    assert np.flatnonzero(~r.whole).tolist() == [*range(35, 58), *range(95, 108)]
+
+
+def test_too_few_passages_make_no_statistic(monkeypatch):
+    r = CB.returns(CB.pitch_classes(theme_solo_theme()), np.ones(128, bool))
+    assert CB._statistic(r) == r.share and np.isnan(CB._statistic(None))
+    monkeypatch.setattr(CB, "PASSAGES", 122)
+    assert np.isnan(CB._statistic(r))
+
+
+def test_statistics_of_the_lines(project, tmp_path, monkeypatch):
+    """What is known of a song: nothing before its notes are read; its bass alone when nobody is known to lead. A damaged song does
+    not stop the others."""
+    monkeypatch.setattr(CB, "LEAST", 32)
+    monkeypatch.setattr(CB, "PASSAGES", 20)
+    store, names, emb = PartsStore(tmp_path), ("saxophone", "piano"), project.load_embedding("all")
+    tid, times, durations = separated(project, store, "mixed", names)
+    assert CB.line_statistics(store, tid, project.cfg, times, durations) == {}
+    read(store, project, tid, len(times), names)
+    found = CB.line_statistics(store, tid, project.cfg, times, durations)
+    assert set(found) == {"tune_pitch", "tune_returns", "bass_returns"} and found["tune_returns"] == found["bass_returns"] == 1
+    monkeypatch.setattr(CB, "who_leads", lambda *_a: None)
+    assert CB.line_statistics(store, tid, project.cfg, times, durations) == {"bass_returns": 1}
+    other, there, _ = separated(project, store, "low", names)
+    read(store, project, other, len(there), names)
+    (store.path(other) / "levels.npy").write_bytes(b"nothing")
+    assert CB.lines_of_songs(store, project.cfg, emb, emb.track_ids) == {tid: {"bass_returns": 1}}
+
+
+def test_statistics_follow_the_notes(app, project, tmp_path, monkeypatch):
+    """Missing until the notes of the parts are read, which may be long after the song was separated; then there by themselves."""
+    from hz441.analysis.song_stats import KEYS
+    from hz441.gui.state import AppState
+
+    monkeypatch.setattr(CB, "LEAST", 32)
+    monkeypatch.setattr(CB, "PASSAGES", 20)
+    monkeypatch.setattr(project, "parts", PartsStore(tmp_path))
+    state = AppState(project)
+    state.load_embedding("all")
+
+    def bass(tid):
+        stats = state.song_stats(state.embedding)
+        return stats.values[stats.row(tid), KEYS.index("bass_returns")]
+
+    tid, times, _ = separated(project, project.parts, "mixed", ("piano",))
+    state.partsChanged.emit()
+    assert np.isnan(bass(tid))
+    read(project.parts, project, tid, len(times), ("piano",))
+    state.partNotesRead.emit()
+    assert bass(tid) == 1
+
+
 # --- the pictures, each alone -------------------------------------------------------------------
 
 

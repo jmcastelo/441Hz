@@ -19,13 +19,15 @@ Hits are never as alike as notes, as each falls a little early or late, so the d
 tried on passages of *another* song, where only chance finds a like one: it does for 4 % of the bass's, 1 % of the voice's and 2 % of
 the drums'.
 
-In jazz records whose sections are marked, 36 % of what the leader plays comes back in the themes, and 8 % in the solos (New ideas
-§13.17.3). No Qt.
+`tune_returns` asks it of the **tune**: of what each one plays while it leads (`analysis.lead`), whoever it is, so that a theme that
+the trumpet takes over from the saxophone has come back. In jazz records whose sections are marked, 36 % of the tune comes back in the
+themes, and 8 % in the solos (New ideas §13.17.3). How much of a song's tune and of its bass does are two of the song statistics
+(`line_statistics`). No Qt.
 """
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -35,8 +37,10 @@ from ..features.part_notes import drum_hits, part_notes
 from ..parts import PARTS
 from ..parts.pair import LEFT
 from ..parts.store import PartsStore
-from .lead import who_leads
+from ..progress import Progress, report
+from .lead import Lead, who_leads
 from .parts import PLAYS, over_beats, under_the_rest
+from .tune import tune_pitch
 
 BEATS = 8               # of a passage
 ALIKE = 0.7             # two passages more alike than this are the same played again …
@@ -44,6 +48,7 @@ DRUMS_ALIKE = 0.5       # … or than this, of the drums
 MOST = 0.75             # of its beats: a part plays in a passage if it does in so many
 SOFT = 20               # percentile: beats with less than this much in them stay shorter than the others
 LEAST = 64              # beats that a part must play in a song to be read
+PASSAGES = 48           # whole passages that a song statistic needs
 _ROWS = 1024            # passages compared at a time
 
 
@@ -130,7 +135,7 @@ def returns(played: np.ndarray, on: np.ndarray, limit: float = ALIKE) -> Returns
 
 def pitch_classes(notes: np.ndarray) -> np.ndarray:
     """(beats, 12) the notes of each beat, whatever their octave, from (beats, 84) semitones."""
-    return notes.reshape(len(notes), -1, 12).sum(axis=1)
+    return notes.reshape(len(notes), notes.shape[1] // 12, 12).sum(axis=1)
 
 
 def song_returns(store: PartsStore, track_id: int, cfg: FeatureConfig, times: Sequence[float], durations: Sequence[float]
@@ -158,3 +163,49 @@ def song_returns(store: PartsStore, track_id: int, cfg: FeatureConfig, times: Se
     found = {name: returns(hits.reshape(len(hits), -1), on[name], DRUMS_ALIKE) if name == "drums" else
              returns(pitch_classes(notes[name]["notes"]), on[name]) for name in names}
     return {name: r for name, r in found.items() if r is not None}
+
+
+def tune_returns(lead: Lead, notes: Mapping[str, np.ndarray]) -> Returns | None:
+    """What comes back of the tune: of the notes ({name: (beats, 84)}) of whoever leads at each beat. The drums' solos have none."""
+    played, on = np.zeros((len(lead.who), 12), np.float32), np.zeros(len(lead.who), bool)
+    for i, name in enumerate(lead.names):
+        if name in notes:
+            mine = lead.who == i
+            played[mine] = pitch_classes(notes[name][mine])
+            on[mine] = lead.levels[i, mine] > PLAYS
+    return returns(played, on)
+
+
+def _statistic(found: Returns | None) -> float:
+    return found.share if found is not None and found.whole.sum() >= PASSAGES else float("nan")
+
+
+def line_statistics(store: PartsStore, track_id: int, cfg: FeatureConfig, times: np.ndarray, durations: np.ndarray) -> dict[str, float]:
+    """The song statistics of a song's tune and bass that are known: the median pitch of its tune and how much of it comes back, if
+    somebody is known to lead; and how much of its bass does."""
+    out, lead = {}, who_leads(store, track_id, cfg, times, durations)
+    names = ("bass", *(name for name in lead.names if name not in ("bass", "drums"))) if lead is not None else ("bass",)
+    notes = part_notes(store, track_id, cfg, len(times), names)
+    if notes is None:
+        return out
+    notes = {name: v["notes"] for name, v in notes.items()}
+    bass = over_beats(store.levels(track_id), times, durations)[PARTS.index("bass")] > PLAYS
+    out["bass_returns"] = _statistic(returns(pitch_classes(notes["bass"]), bass))
+    if lead is not None:
+        out |= {"tune_pitch": tune_pitch(lead.tune), "tune_returns": _statistic(tune_returns(lead, notes))}
+    return {key: float(v) for key, v in out.items() if np.isfinite(v)}
+
+
+def lines_of_songs(store: PartsStore, cfg: FeatureConfig, emb, track_ids: Iterable[int],
+                   progress: Progress | None = None) -> dict[int, dict[str, float]]:
+    """The `line_statistics` of those of these songs of a space that are separated."""
+    todo = sorted(store.ids().intersection(int(t) for t in track_ids))
+    out = {}
+    for i, tid in enumerate(todo):
+        report(progress, "Tunes", i, len(todo))
+        rows = emb.rows(tid)
+        try:
+            out[tid] = line_statistics(store, tid, cfg, emb.times[rows], emb.durations[rows])
+        except (OSError, ValueError):           # removed meanwhile, or damaged
+            continue
+    return out

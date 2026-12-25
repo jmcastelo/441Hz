@@ -69,9 +69,9 @@ def test_song_stats():
                     state_centers=np.zeros((3, 2)), scalars=scalars, parts=parts, form=form,
                     pitch_classes=pc.astype(np.float16))
     st = song_stats(emb, {"bass": {10: 0.4}, "loudness_smoothness": {10: 1.25, 20: 0.7}, "jitter": {10: 6.25},
-                          "tune_pitch": {10: 69.0}})
-    assert len(STATS) == len(set(KEYS)) == 36 and all(s.tip for s in STATS)
-    assert st.values.shape == (4, 36) and st.row(30) == 2 and st.row(99) == -1
+                          "tune_pitch": {10: 69.0}, "tune_returns": {10: 0.364}})
+    assert len(STATS) == len(set(KEYS)) == 38 and all(s.tip for s in STATS)
+    assert st.values.shape == (4, 38) and st.row(30) == 2 and st.row(99) == -1
 
     def v(tid, k):
         return st.values[st.row(tid), KEYS.index(k)]
@@ -90,6 +90,7 @@ def test_song_stats():
     assert v(10, "jitter") == 6.25 and np.isnan(v(20, "jitter")) and BY_KEY["jitter"].text(6.25) == "6.2 ms"
     assert BY_KEY["tune_pitch"].text(v(10, "tune_pitch")) == "A4"
     assert np.isnan(v(20, "tune_pitch")) and BY_KEY["tune_pitch"].text(np.nan) == "–"
+    assert BY_KEY["tune_returns"].text(v(10, "tune_returns")) == "36 %" and np.isnan(v(10, "bass_returns"))
     # Recurrence: the loop repeats and does not stay; the held sounds stay and hardly repeat; song 30 (40
     # beats) is too short.
     assert v(10, "repeats") > 0.5 and v(10, "stays") < 0.1 and v(10, "repeat_length") > 4

@@ -1,11 +1,50 @@
-"""A closed frame around pyqtgraph plots: the top and right axes (and hidden bottom ones) as plain lines."""
+"""A closed frame around pyqtgraph plots: the top and right axes (and hidden bottom ones) as plain lines;
+and an axis that writes a statistic's values in its unit."""
 
 from __future__ import annotations
 
+import math
+
+import numpy as np
 import pyqtgraph as pg
 
 TICK = -5   # pyqtgraph's default tick length
 SLACK = 1 + 1e-6    # the limits of a square beside what just fits: a rounding error over them, and pyqtgraph cuts the data
+
+
+class ValueAxis(pg.AxisItem):
+    """An axis whose tick labels are a statistic's values in its unit (`fmt`), or plain numbers.
+
+    The ticks are no finer than `fmt` can tell: with whole per cents none at 10.5 %, which would read 10 % too."""
+
+    def __init__(self, orientation: str):
+        super().__init__(orientation)
+        self.fmt = None
+        self.enableAutoSIPrefix(False)
+
+    def tickValues(self, minVal, maxVal, size):  # noqa: N802, N803 - pyqtgraph API
+        levels = super().tickValues(minVal, maxVal, size)
+        if self.fmt is None or not levels:
+            return levels
+        told = [level for level in levels if self._tells(minVal, level[0])]
+        if told:
+            return told
+        decade = 10.0 ** math.floor(math.log10(levels[0][0]))
+        for step in (decade * k for k in (1, 2, 5, 10, 20, 50, 100, 200, 500, 1000)):
+            if step > levels[0][0] and self._tells(minVal, step):
+                return [(step, np.arange(math.ceil(minVal / step - 1e-9), math.floor(maxVal / step + 1e-9) + 1) * step)]
+        return []
+
+    def _tells(self, start: float, step: float) -> bool:
+        """Whether ticks `step` apart get a label each (–, no value, as for a tempo below 0, is not one)."""
+        labels = [self.fmt((math.floor(start / step) + k) * step) for k in range(8)]
+        labels = [label for label in labels if label != "–"]
+        return len(set(labels)) == len(labels)
+
+    def tickStrings(self, values, scale, spacing):  # noqa: N802 - pyqtgraph API
+        if self.fmt is None:
+            return super().tickStrings(values, scale, spacing)
+        return [self.fmt(v) for v in values]
 
 
 def bare(axis: pg.AxisItem) -> None:

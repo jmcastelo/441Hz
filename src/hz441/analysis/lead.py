@@ -19,14 +19,12 @@ in those, and a loud guitar would take the tune from a soft singer. Where the le
 
 The bass and the drums are no candidates, as they play nearly all the time and lead hardly ever. When they do, in a **solo**, the
 others are silent or nearly so, which the levels tell (`solos`; New ideas §13.17). They come last among a `Lead`'s names. The bass is
-then followed as the tune; the drums have none.
-
-`tune_pitches`: the median pitch of those tunes, for the song statistics. No Qt.
+then followed as the tune; the drums have none. No Qt.
 """
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 import numpy as np
@@ -37,9 +35,8 @@ from ..features.part_notes import part_notes
 from ..parts import PARTS
 from ..parts.pair import LEFT
 from ..parts.store import PartsStore
-from ..progress import Progress, report
 from .parts import KINDS, PLAYS, over_beats
-from .tune import BASS, LEAP_BEAT, MIX, VOICE, Reader, tune, tune_pitch
+from .tune import BASS, LEAP_BEAT, MIX, VOICE, Reader, tune
 
 WINDOW = 17                 # beats
 CHANGE = 16.0
@@ -215,20 +212,3 @@ def who_leads(store: PartsStore, track_id: int, cfg: FeatureConfig, times: np.nd
     lead = Lead(names, who, np.concatenate([lines, np.full((1, len(who)), np.nan)]),
                 np.concatenate([mine, levels[[everybody.index("drums")]]]))
     return lead if lead.sounding.mean() >= LEADS else None
-
-
-def tune_pitches(store: PartsStore, cfg: FeatureConfig, emb, track_ids: Iterable[int],
-                 progress: Progress | None = None) -> dict[int, float]:
-    """The median pitch of the tune of these songs of a space, for those where somebody is known to lead (some 25 ms each)."""
-    todo = sorted(store.with_instruments().intersection(int(t) for t in track_ids))
-    out = {}
-    for i, tid in enumerate(todo):
-        report(progress, "Tunes", i, len(todo))
-        rows = emb.rows(tid)
-        try:
-            lead = who_leads(store, tid, cfg, emb.times[rows], emb.durations[rows])
-        except (OSError, ValueError):           # removed meanwhile, or damaged
-            continue
-        if lead is not None and np.isfinite(pitch := tune_pitch(lead.tune)):
-            out[tid] = pitch
-    return out

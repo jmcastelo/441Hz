@@ -81,6 +81,8 @@ WORDS = {
     "form.sounds": ("more sounds", "fewer sounds"),
     "form.parts_per_minute": ("more sections", "fewer sections"),
     "songstat.tune_pitch": ("higher tune", "lower tune"),
+    "songstat.tune_returns": ("a tune that comes back", "a tune that does not"),
+    "songstat.bass_returns": ("a bass that comes back", "a bass that does not"),
     "songstat.voice_share": ("more voice", "less voice"),
     "songstat.drums_share": ("more drums", "fewer drums"),
     "songstat.bass_share": ("bass more often", "bass less often"),

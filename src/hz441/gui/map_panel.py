@@ -66,7 +66,7 @@ from .layout import str_list
 from .persist import remember
 from .picker import LABEL, PATH, PickerCombo
 from .plot_names import label_rows
-from .plot_style import frame, limit
+from .plot_style import ValueAxis, frame, limit
 from .state import TRACK_COLORS, AppState
 
 MAX_DIRECT = 100        # more missing summaries than this: compute them in a background job
@@ -123,20 +123,6 @@ def _stat_short(key: str, text: str) -> str:
     if _stat_path(key, text)[0] == MEASURES_GROUP and ", " in text:
         return text.split(", ", 1)[1]
     return text
-
-
-class _ValueAxis(pg.AxisItem):
-    """An axis whose tick labels are a statistic's values in its unit (`fmt`), or plain numbers."""
-
-    def __init__(self, orientation: str):
-        super().__init__(orientation)
-        self.fmt = None
-        self.enableAutoSIPrefix(False)
-
-    def tickStrings(self, values, scale, spacing):  # noqa: N802 - pyqtgraph API
-        if self.fmt is None:
-            return super().tickStrings(values, scale, spacing)
-        return [self.fmt(v) for v in values]
 
 
 class _Hull(QGraphicsPolygonItem):
@@ -392,7 +378,7 @@ class MapPanel(QWidget):
         self.view = _PickViewBox()
         self.view.sigPicked.connect(self._on_picked)
         self.plot = pg.PlotWidget(background="#121216", viewBox=self.view,
-                                  axisItems={"bottom": _ValueAxis("bottom"), "left": _ValueAxis("left")})
+                                  axisItems={"bottom": ValueAxis("bottom"), "left": ValueAxis("left")})
         self.plot.setMenuEnabled(False)
         self.plot.hideButtons()
         frame(self.plot)
