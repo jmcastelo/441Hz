@@ -190,10 +190,10 @@ def test_every_option_is_remembered(app, under):
     """Each control of the pictures' options comes back as it was left, and those of another panel stay as they were."""
     from PySide6.QtWidgets import QCheckBox, QComboBox, QSpinBox
 
-    from hz441.gui.picture_options import PictureOptions, ViewOptions
+    from hz441.gui.picture_options import EveryOption, PictureOptions, ViewOptions
 
     def groups():
-        return *([ViewOptions()] if under == "portraits" else []), *PictureOptions(under).groups
+        return (ViewOptions(), *PictureOptions(under).groups) if under == "portraits" else EveryOption(under).groups
 
     def controls(groups):
         return {f"{type(group).__name__}.{name}": w for group in groups for name, w in vars(group).items()
@@ -203,7 +203,7 @@ def test_every_option_is_remembered(app, under):
         return w.currentData() if isinstance(w, QComboBox) else w.isChecked() if isinstance(w, QCheckBox) else w.value()
 
     def elsewhere():
-        made = PictureOptions({"portraits": "side", "side": "portraits"}[under]).groups
+        made = EveryOption({"portraits": "side", "side": "portraits"}[under]).groups
         return {name: value(w) for name, w in controls(made).items()}
 
     apart, left, first = elsewhere(), {}, groups()
@@ -218,7 +218,7 @@ def test_every_option_is_remembered(app, under):
         left[name] = value(w)
         assert left[name] != before, name
     again = groups()
-    assert len(left) == (14 if under == "portraits" else 11) and {name: value(w) for name, w in controls(again).items()} == left
+    assert len(left) == (14 if under == "portraits" else 13) and {name: value(w) for name, w in controls(again).items()} == left
     assert elsewhere() == apart
 
 

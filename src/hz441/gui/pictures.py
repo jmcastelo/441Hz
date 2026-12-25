@@ -26,6 +26,7 @@ from .portrait_view import PortraitView, paint_portrait
 from .rhythm_view import WheelView, paint_signature
 from .tapestry_view import TIME_FROM, KeyPathView, TapestryView, measure_label, paint_key_path, paint_weave_thumb, value_text
 
+AROUND = "once round: all of the song, long or short"
 THUMB_KEY_PATH = 0.9       # a key path's rim in a thumbnail, as a share of its radius (the places outside)
 
 
@@ -135,7 +136,7 @@ class SoundPicture(Picture):
                    notes=("Rim: each song's own parts",),
                    same=("hue: the key", "distance from the centre: how high", "thickness: how loud", "lightness: how bright",
                          *(["outside the rim: who plays"] if parted else [])),
-                   own=("the rim's colours: part A of a song is not part A of another",))
+                   own=("the rim's colours: part A of a song is not part A of another", AROUND))
 
     def thumbnail(self):
         smooth = self.options.smooth()
@@ -170,7 +171,7 @@ class LeadPicture(Picture):
         return Key(patches=tuple((label(name), colour) for name, colour in COLOURS.items() if name in lead | behind),
                    notes=("Thin and dark: they do not lead",) if others and drawn else (),
                    same=("colour: the singer or the instrument", "distance from the centre: how high, from E1 to E6"),
-                   own=("thickness: how loud, beside the song itself",))
+                   own=("thickness: how loud, beside the song itself", AROUND))
 
     def thumbnail(self):
         smooth = self.options.smooth()

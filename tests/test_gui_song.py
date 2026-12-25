@@ -29,7 +29,8 @@ def test_recurrence_in_the_gui(project, monkeypatch):
     from hz441.analysis.timeline import BEAT_ONLY, SongContext, needs_frames, song_series, track_keys
     from hz441.gui.app import MainWindow
     from hz441.gui.form_strip import FORM_RGBA
-    from hz441.gui.song_matrix import HELD_RGBA
+    from hz441.gui.part_colours import GROUND
+    from hz441.gui.song_squares import HELD, PLAIN
 
     # windowed_track: one value a row, NaN at silent rows; a trajectory too short has none.
     rng = np.random.default_rng(0)
@@ -80,10 +81,9 @@ def test_recurrence_in_the_gui(project, monkeypatch):
     assert "Recurrence" in song.square.getPlotItem().titleLabel.text
     _settle(app, lambda: song.returns is not None)              # read with the chord options
     img = song.square.recurrence.image.image
-    hit = img[..., 3] > 0
+    hit = (img != GROUND.getRgb()[:3]).any(axis=-1)
     assert img.dtype == np.uint8 and hit.any() and not hit.all()
-    colours = {tuple(c) for c in (FORM_RGBA * 255).astype(np.uint8).tolist()} | {(255, 255, 255, 255)}
-    colours.add(tuple(HELD_RGBA.tolist()))
+    colours = {tuple(c) for c in np.round(255 * np.vstack([FORM_RGBA[:, :3], PLAIN, HELD])).astype(int).tolist()}
     assert {tuple(c) for c in img[hit].tolist()} <= colours          # a part's colour (or white), or held grey
     seeks = []
     w.state.seekRequested.connect(lambda t, sec: seeks.append((t, sec)))
@@ -197,7 +197,7 @@ def test_returns_under_the_chord_options(project, monkeypatch):
     from hz441.analysis import chords as C
     from hz441.analysis import recurrence as R
     from hz441.gui.app import MainWindow
-    from hz441.gui.song_matrix import HELD_RGBA
+    from hz441.gui.song_squares import HELD
 
     real = C.song_distances
 
@@ -240,7 +240,7 @@ def test_returns_under_the_chord_options(project, monkeypatch):
         assert "(chord options)" in song.rec_info.text() and "(fixed)" in song.rec_info.text()
         assert f"longest return: {bands[0].beats} beats" in song.rec_info.text()
         img = song.square.recurrence.image.image
-        assert (img == HELD_RGBA).all(axis=-1).any()               # the held sound, grey
+        assert (img == np.round(255 * HELD)).all(axis=-1).any()               # the held sound, grey
         # Hover a return: named; off it: nothing.
         t = emb.times[emb.rows(tid)]
         b = bands[-1]

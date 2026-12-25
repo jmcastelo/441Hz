@@ -6,6 +6,7 @@ one, side by side. What is made is kept until another space is loaded.
 
 from __future__ import annotations
 
+from collections import OrderedDict
 from collections.abc import Callable
 from dataclasses import dataclass
 
@@ -15,10 +16,13 @@ from ..analysis import key_path as KP
 from ..analysis import portrait as P
 from ..analysis import rhythm_wheel as RW
 from ..analysis import tapestry as T
+from ..analysis.comes_back import TUNE, song_returns, song_tune
 from ..analysis.lead import who_leads
 from ..analysis.lead_portrait import LeadPortrait, lead_portrait
-from ..analysis.parts import over_beats
+from ..analysis.parts import label, over_beats
+from ..analysis.recurrence import MAX_BEATS, MIN_BEATS, song_pairs
 from ..features.part_notes import unread
+from .song_squares import Beats, RecurrenceSquare, ReturnsSquare, SimilaritySquare, part_colours
 from .state import AppState
 from .tapestry_view import Weave, WeaveContext, key_loudness, make_weave
 
@@ -28,6 +32,12 @@ NO_PERCUSSION = "This space has no percussive measures (refit it to draw rhythm 
 NO_INSTRUMENTS = "The instruments of this song have not been separated yet (Music → Separate into parts…)"
 NOT_READ = "The notes of its instruments have not been read yet (it is done in the background, once)"
 NO_LEADER = "Nobody is known to lead in this song"
+NOT_SEPARATED = "This song has not been separated into parts yet (Music → Separate into parts…)"
+PARTS_NOT_READ = "The notes of its parts have not been read yet (it is done in the background, once)"
+NO_TUNE = "Its tune is too short to come back"
+LENGTH = f"Recurrence needs {MIN_BEATS} to {MAX_BEATS} beats that sound"
+EVERY = "every"         # of what comes back: all the parts together (beside the name of one, and `TUNE`)
+KEPT = 64               # squares, the last ones asked for: they are larger than the rest
 
 
 @dataclass(frozen=True)
@@ -44,6 +54,7 @@ class PictureData:
         self.state = state
         self._of = None                             # the space they were made from
         self._made: dict[tuple, object] = {}        # (what, …) → it
+        self._squares: OrderedDict[tuple, object] = OrderedDict()       # the same, of the `KEPT` last
 
     # --- the space ---
 
@@ -52,12 +63,24 @@ class PictureData:
         emb = self.state.embedding
         if self._of is not emb:
             self._made.clear()
+            self._squares.clear()
             self._of = emb
         if emb is None:
             return None
         if key not in self._made:
             self._made[key] = make(emb)
         return self._made[key]
+
+    def _keep_square(self, key: tuple, make: Callable):
+        """The same, for a while."""
+        emb = self.state.embedding
+        if self._of is not emb or key not in self._squares:
+            self._squares[key] = self._keep(key, make)
+            self._made.pop(key, None)
+        self._squares.move_to_end(key)
+        while len(self._squares) > KEPT:
+            self._squares.popitem(last=False)
+        return self._squares.get(key)
 
     def has(self, tid: int) -> bool:
         emb = self.state.embedding
@@ -184,3 +207,61 @@ class PictureData:
             return None
         return self._keep(("key path", tid, smoothing),
                           lambda emb: (KP.key_path(emb, tid, smoothing), key_loudness(emb, tid, self.scales())))
+
+    # --- a song against itself ---
+
+    def beats(self, tid: int) -> Beats:
+        emb = self.state.embedding
+        times, durations = emb.times[emb.rows(tid)], emb.durations[emb.rows(tid)]
+        return Beats(times, times + durations, float(times[-1] + durations[-1]))
+
+    def similarity(self, tid: int) -> SimilaritySquare | None:
+        if not self.has(tid):
+            return None
+        return self._keep_square(("similarity", tid), lambda emb: SimilaritySquare(self.beats(tid), emb.coords[emb.rows(tid)]))
+
+    def recurrence(self, tid: int, coloured: bool = False) -> RecurrenceSquare | None:
+        """Where the song comes back; `coloured`: by the parts of its form. None if it has too few beats, or too many."""
+        if not self.has(tid):
+            return None
+        pairs = self._keep_square(("pairs", tid), lambda emb: song_pairs(emb, tid))
+        if pairs is None:
+            return None
+        parts = self.parts_of(tid) if coloured else None
+        return RecurrenceSquare(self.beats(tid), pairs, None if parts is None else part_colours(parts))
+
+    def returns(self, tid: int, of: str = TUNE) -> ReturnsSquare | None:
+        """What comes back in the song `of` its tune, one of its parts or instruments, or `EVERY` one; None if it is not known."""
+        if not self.has(tid):
+            return None
+        return self._keep_square(("returns", tid, of), lambda _emb: self._returns(tid, of))
+
+    def _returns(self, tid: int, of: str) -> ReturnsSquare | None:
+        project, beats = self.state.project, self.beats(tid)
+        song = project.parts, tid, project.cfg, beats.times, beats.ends - beats.times
+        try:
+            if of == TUNE:
+                found = song_tune(*song)
+                return None if found is None else ReturnsSquare(beats, {TUNE: found[0]}, found[1])
+            shown = song_returns(*song, only=None if of == EVERY else of)
+        except (OSError, ValueError):               # removed meanwhile, or damaged
+            return None
+        return ReturnsSquare(beats, shown) if shown else None
+
+    def forget_returns(self) -> None:
+        """Songs were separated, or the notes of their parts read."""
+        for key in [key for key in self._squares if key[0] == "returns"]:
+            del self._squares[key]
+
+    def why_no_returns(self, tid: int, of: str) -> str:
+        if not self.has(tid):
+            return self.nothing()
+        parts = self.state.project.parts
+        if not parts.exists(tid):
+            return NOT_SEPARATED
+        if unread(parts, self.state.project.store, [tid]):
+            return PARTS_NOT_READ
+        if of == TUNE:
+            why = self.why_no_leader(tid)
+            return why if why != NO_LEADER or self.lead(tid) is None else NO_TUNE
+        return "Its parts play too little" if of == EVERY else f"No {label(of).lower()} in this song, or hardly any"

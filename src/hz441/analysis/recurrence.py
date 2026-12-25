@@ -116,6 +116,24 @@ def threshold(d: np.ndarray, rate: float = RATE, theiler: int = THEILER,
     return d <= eps, eps
 
 
+def pairs(r: np.ndarray, beats: np.ndarray | None = None) -> np.ndarray:
+    """(2, m) the pairs of beats i < j that recur in a plot, which has a row for each of `beats` (rising; default: 0, 1, …)."""
+    found = np.array(np.nonzero(np.triu(r, 1)), np.int32)
+    return found if beats is None else np.asarray(beats, np.int32)[found]
+
+
+def shares(found: np.ndarray, cuts: np.ndarray, beats: int) -> np.ndarray:
+    """(k, k) a plot of so many `beats` made small: which share of the pairs between two `cuts` (rising, from each to the next)
+    across and down are among those `found` (`pairs`). To take one pair of them all would lose thin lines, and to light a point
+    for any of them would light everything in a long song."""
+    cuts, k = np.asarray(cuts, np.int64), len(cuts)
+    at = np.searchsorted(cuts, found, side="right") - 1
+    there = (at >= 0).all(axis=0)
+    count = np.bincount(at[0][there] * k + at[1][there], minlength=k * k).reshape(k, k)
+    size = np.diff(np.append(cuts, beats)).astype(np.float32)
+    return ((count + count.T) / size[:, None] / size).astype(np.float32)
+
+
 def _run_lengths(m: np.ndarray) -> np.ndarray:
     """For a 2-D bool array, the length of the vertical run (along axis 0) each true cell lies on;
     zero elsewhere."""
@@ -266,6 +284,15 @@ def song_rqa(emb, track_id: int) -> Recurrence | None:
     """The recurrence of a song in a space, over its audible beats."""
     sl = emb.rows(track_id)
     return rows_rqa(emb, np.arange(sl.start, sl.stop))
+
+
+def song_pairs(emb, track_id: int) -> np.ndarray | None:
+    """The `pairs` of the song's beats that recur in a space, at `RATE`: its plot alone, not measured. None where `measure` is."""
+    sl = emb.rows(track_id)
+    audible = np.flatnonzero(~np.asarray(emb.silent[sl], bool))
+    if not MIN_BEATS <= len(audible) <= MAX_BEATS:
+        return None
+    return pairs(recurrence(emb.coords[sl][audible])[0], audible)
 
 
 def windowed_track(x: np.ndarray, audible: np.ndarray | None = None) -> tuple[np.ndarray, np.ndarray]:

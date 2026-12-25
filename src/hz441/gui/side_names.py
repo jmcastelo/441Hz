@@ -12,7 +12,7 @@ from PySide6.QtWidgets import QPushButton, QVBoxLayout, QWidget
 
 from .picture_keys import Key, KeyView, key_font, paint_key
 from .portrait_view import DIM, TEXT
-from .song_matrix import clock
+from .song_squares import clock
 
 FOCUSED, PLAYING = QColor("#ffffff"), QColor("#e0b060")     # the frames of the herbarium
 WIDTH = 160             # pixels, where the songs go down

@@ -13,10 +13,11 @@ its return (or beside another part). The song's form measures (`analysis.form`) 
 above.
 
 The matrix (`song_matrix`) shows the song's **self-similarity** (how alike every two moments sound),
-**what comes back** of each of its separated parts (`analysis.comes_back`), those that are ticked
-(`part_ticks`), or its **recurrence plot** (`analysis.recurrence`: the pairs of audible beats nearer
+**what comes back** of each of its separated parts (`analysis.comes_back`) and of its tune, those that
+are ticked (`part_ticks`), or its **recurrence plot** (`analysis.recurrence`: the pairs of audible beats nearer
 than the song's own threshold, 5 % of the pairs), each recurrent point in the colour of the part its column's beat
-belongs to (the form strip's colours; white for a beat in no part): loops draw diagonal lines, held
+belongs to (the form strip's colours; white for a beat in no part), the brighter the more of the pairs in
+it recur where it has room for several: loops draw diagonal lines, held
 sounds blocks. The plot is read with the **chord options** shared with the Portraits panel (its
 **Chords** button; `chord_finder.ChordFinder`): drawn at their threshold, the recurrences they drop as
 held sounds in grey, and the returns they find (the portrait's chords) outlined, the longest dashed.
@@ -33,9 +34,9 @@ import pyqtgraph as pg
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QDoubleSpinBox, QHBoxLayout, QLabel, QSplitter, QVBoxLayout, QWidget
 
-from ..analysis.comes_back import BEATS, song_returns
+from ..analysis.comes_back import BEATS, TUNE, song_returns, song_tune
 from ..analysis.form import FORM_LABELS, FORM_MEASURES
-from ..analysis.recurrence import MAX_BEATS, MIN_BEATS, song_rqa
+from ..analysis.recurrence import MAX_BEATS, MIN_BEATS, pairs, song_rqa
 from ..analysis.similarity import novelty, pool, section_boundaries, self_similarity, time_grid
 from ..analysis.structure import track_structure
 from ..audition import DeckSpec
@@ -46,7 +47,8 @@ from .form_strip import describe_part, draw_form, part_at, part_bounds
 from .part_ticks import PartTicks
 from .persist import remember
 from .plot_style import frame, limit
-from .song_matrix import BACKGROUND, GRID_BINS, PLAYHEAD, Beats, SongMatrix, clock, recurrence_image, set_title
+from .song_matrix import BACKGROUND, GRID_BINS, PLAYHEAD, SongMatrix, set_title
+from .song_squares import Beats, RecurrenceSquare, ReturnsSquare, clock, part_colours
 from .space_view import SILENT_RGBA
 from .state import AppState
 
@@ -91,7 +93,7 @@ class SongPanel(QWidget):
         self._rqa_skipped = False             # not worked out: a long song followed in a walk
         self._ssm = None                      # (image, levels) of the self-similarity
         self._labels = np.zeros(0, int)       # each beat's part letter (A = 0; −1: none)
-        self._parts: tuple | None = None      # (the song, what comes back of its parts or None)
+        self._parts: tuple | None = None      # (the song, what comes back of its parts and its tune or None, who leads)
 
         lines = self._make_lines()
         self.square = SongMatrix()
@@ -142,7 +144,7 @@ class SongPanel(QWidget):
                               "back most (often a bar's multiple);\nlongest return: the longest passage "
                               "played again, counted up to where its copy begins (click a time to play it)")
         self.rec_info.setTextFormat(Qt.TextFormat.RichText)
-        self.ticks = PartTicks("{name}: {share} % of what it plays comes back.\n"
+        self.ticks = PartTicks("{name}: {share} % of what is played comes back.\n"
                                f"Of its passages of {BEATS} beats, so many are played again somewhere else in the song.",
                                "song/returns_parts")
         first, second = QHBoxLayout(), QHBoxLayout()
@@ -433,8 +435,10 @@ class SongPanel(QWidget):
             first, second = rec.rows[ret.first] - start, rec.rows[ret.second] - start
             last1, last2 = rec.rows[ret.first + ret.beats - 1] - start, rec.rows[ret.second + ret.beats - 1] - start
             longest = (first, last1 + 1, second, last2 + 1)
-        beats = self._beats()
-        self.square.recurrence.draw(beats, recurrence_image(beats, matrix, rows - start, held, self._labels), self._bands(), longest)
+        dropped = None if held is None else pairs(matrix & held, rows - start)
+        square = RecurrenceSquare(self._beats(), pairs(matrix if held is None else matrix & ~held, rows - start),
+                                  part_colours(self._labels), dropped)
+        self.square.recurrence.draw(square, self._bands(), longest)
 
     def _draw_returns(self) -> None:
         """What comes back of the parts that are ticked, worked out when it is first asked for."""
@@ -444,15 +448,18 @@ class SongPanel(QWidget):
             return
         beats, tid, project = self._beats(), self.track, self.state.project
         if self._parts is None or self._parts[0] != tid:
+            song = project.parts, tid, project.cfg, beats.times, beats.ends - beats.times
             try:
-                found = song_returns(project.parts, tid, project.cfg, beats.times, beats.ends - beats.times)
+                found, tune = song_returns(*song), song_tune(*song)
             except (OSError, ValueError):       # removed meanwhile, or damaged
-                found = None
-            self._parts = tid, found
+                found = tune = None
+            if found and tune is not None:
+                found[TUNE] = tune[0]
+            self._parts = tid, found, tune and tune[1]
             why = "" if found else self._why_no_parts() if found is None else TOO_LITTLE
             self.ticks.show_parts({name: r.share for name, r in (found or {}).items()}, why)
-        found = self._parts[1] or {}
-        self.square.returns.draw(beats, {name: found[name] for name in self.ticks.ticked()})
+        _tid, found, lead = self._parts
+        self.square.returns.draw(ReturnsSquare(beats, {name: found[name] for name in self.ticks.ticked()} if found else {}, lead))
 
     def _why_no_parts(self) -> str:
         project = self.state.project

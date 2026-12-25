@@ -434,16 +434,16 @@ def test_all_of_it_is_saved(app, state, ids, panel, tmp_path, monkeypatch):
     panel.options.save.click()
     assert panel.views.full()
     image = QImage(f"{path}.png")
-    (left, top), side, step = panel.grid.margins(), 320, 324
-    assert (image.width(), image.height()) == (2 * (left + 4 * step), 2 * (top + 5 * step)) == tuple(2 * x for x in side_image.size(panel.grid))
+    (left, top), side, step, down = panel.grid.margins(), 320, 324, len(panel.pictures)
+    assert (image.width(), image.height()) == (2 * (left + 4 * step), 2 * (top + down * step)) == tuple(2 * x for x in side_image.size(panel.grid))
 
     def drawn(x, y, width, height):
         """Whether anything is there."""
         piece = image.copy(2 * x, 2 * y, 2 * width, 2 * height)
         return any(piece.pixelColor(i, j) != GROUND for i in range(0, piece.width(), 3) for j in range(0, piece.height(), 3))
 
-    assert all(drawn(left + c * step, top + r * step, side, side) for c in range(4) for r in range(5))
-    assert all(drawn(left + c * step, 0, side, top) for c in range(4)) and all(drawn(0, top + r * step, left, side) for r in range(5))
+    assert all(drawn(left + c * step, top + r * step, side, side) for c in range(4) for r in range(down))
+    assert all(drawn(left + c * step, 0, side, top) for c in range(4)) and all(drawn(0, top + r * step, left, side) for r in range(down))
     assert not drawn(0, 0, left, top)
     _wait(app, lambda: all(view.chords is not None for (_, name), view in panel.views.views.items() if name == "sound"))
     state.set_focus(ids[2])

@@ -1,8 +1,9 @@
 """The Side by side panel: the checked songs in several pictures at once, to compare them (M50).
 
 A column for each song and a row for each picture, or the other way round. The songs are those checked in Songs, in that order, at
-most `MOST`. The pictures are those of the Portraits panel (`pictures`), with options of their own: they start as comparing needs
-them, the tapestry's colours on the scale of the space.
+most `MOST`. The pictures are those of the Portraits panel (`pictures`) and those of a song against itself (`matrix_pictures`), with
+options of their own: they start as comparing needs them, the tapestry's colours on the scale of the space, and what comes back of
+the tune.
 
 The options of a picture open from its name (`PictureForm`). Under the name stands what its colours mean in the songs shown, and the
 form says what may be compared from song to song. *Save image…* saves the whole grid with its names (`side_image`).
@@ -24,10 +25,11 @@ from PySide6.QtCore import QObject, Qt, QTimer, Signal
 from PySide6.QtWidgets import QLabel, QMessageBox, QStackedWidget, QVBoxLayout, QWidget
 
 from . import image_file, side_image
+from .matrix_pictures import every_picture
 from .picture_data import NO_SPACE, PictureData
 from .picture_grid import PictureGrid
-from .picture_options import PictureOptions
-from .pictures import Picture, pictures_of
+from .picture_options import EveryOption
+from .pictures import Picture
 from .portrait_view import DIM, PortraitView
 from .side_names import PictureName, SongName
 from .side_options import PictureForm, SideOptions
@@ -135,8 +137,8 @@ class SideBySidePanel(QWidget):
         super().__init__(parent)
         self.state = state
         self.songs: list[int] = []
-        self.how = PictureOptions("side", scale="space")
-        self.pictures = pictures_of(data or PictureData(state), self.how)
+        self.how = EveryOption("side", scale="space")
+        self.pictures = every_picture(data or PictureData(state), self.how)
         self.options = SideOptions({key: (p.label, p.tip) for key, p in self.pictures.items()})
         self.views = SideViews(self.pictures, self)
         self.grid = PictureGrid()

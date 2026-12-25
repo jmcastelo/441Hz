@@ -7,6 +7,7 @@ only, not with the herbarium's small ones. It tells of an edit: `changed` when e
 - `ViewOptions`: which picture, and whether of one song, large, or of every song, small (the herbarium);
 - `PortraitOptions`, `WeaveOptions`, `FoldOptions`, `WheelOptions`, `KeyPathOptions`: how each picture is drawn, together in
   `PictureOptions`;
+- `RecurrenceOptions`, `ReturnsOptions`: how a song against itself is, with the others in `EveryOption`;
 - `ImageOptions`: the chords, the legend, saving an image;
 - the herbarium's songs, their order and size are in `herbarium.HerbariumOptions`.
 
@@ -23,12 +24,15 @@ from ..analysis import key_path as KP
 from ..analysis import portrait as P
 from ..analysis import rhythm_wheel as RW
 from ..analysis import tapestry as T
+from ..analysis.comes_back import BEATS, TUNE
 from ..analysis.lead_portrait import SMOOTH
+from ..analysis.parts import label
 from .chord_options import ChordForm, ChordsButton
 from .controls import choice, choose, edited, number, tick
 from .flow_layout import FlowLayout, pair
 from .persist import remember
-from .picture_data import Rows
+from .part_ticks import EVERYBODY
+from .picture_data import EVERY, Rows
 from .rhythm_view import COLOURS
 from .tapestry_view import KEY_COLOURS, MeasureChooser
 
@@ -43,6 +47,8 @@ LAYOUTS = {"parts": "By parts", "sequential": "Sequential"}
 BARS = {0: "Auto", 1: "1 group", 2: "2 groups", 4: "4 groups"}
 SCALES = {"song": "Song", "space": "Space"}
 GROUPS = {0: "Auto", **{n: f"{n} beats" for n in RW.GROUPS}}
+PLOTS = {"plain": "Plain", "parts": "Parts"}
+RETURNS = {TUNE: "The tune", EVERY: "Every part", **{name: label(name) for name in EVERYBODY}}
 PATHS = {"chords": "Chords (8 beats)", "sections": "Sections (32 beats)"}
 
 
@@ -289,6 +295,45 @@ class PictureOptions:
         self.portrait, self.weave, self.fold = PortraitOptions(under), WeaveOptions(under, scale), FoldOptions(under)
         self.wheel, self.key_path = WheelOptions(under), KeyPathOptions(under)
         self.groups = (self.portrait, self.weave, self.fold, self.wheel, self.key_path)
+
+
+class RecurrenceOptions(Options):
+    pictures = ("recurrence",)
+
+    def __init__(self, under: str = HOME):
+        super().__init__()
+        self.colour = choice(PLOTS, "Parts: the colour of the form's part (as in the Form track) that the moment across is in",
+                             f"{under}/recurrence_colour")
+        self.add(self.colour, "Colour:")
+        self.tell(self.colour)
+
+    def coloured(self) -> bool:
+        return self.colour.currentData() == "parts"
+
+
+class ReturnsOptions(Options):
+    pictures = ("returns",)
+
+    def __init__(self, under: str = HOME):
+        super().__init__()
+        self.of_box = choice(RETURNS, f"Whose passages of {BEATS} beats are compared. The tune: what the singer or the instrument "
+                             "that leads plays, whoever it is, so that songs with other instruments compare too. Every part: all of "
+                             "them together, each in its colour", f"{under}/returns_of")
+        self.add(self.of_box, "Of:")
+        self.tell(self.of_box)
+
+    def of(self) -> str:
+        """`TUNE`, `EVERY` or the name of a part."""
+        return self.of_box.currentData()
+
+
+class EveryOption(PictureOptions):
+    """Also those of a song against itself."""
+
+    def __init__(self, under: str = HOME, scale: str = "song"):
+        super().__init__(under, scale)
+        self.recurrence, self.returns = RecurrenceOptions(under), ReturnsOptions(under)
+        self.groups = (*self.groups, self.recurrence, self.returns)
 
 
 # --- the image -----------------------------------------------------------------------------------

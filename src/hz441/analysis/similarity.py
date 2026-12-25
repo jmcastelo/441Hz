@@ -19,6 +19,14 @@ def self_similarity(x: np.ndarray) -> np.ndarray:
     return z @ z.T
 
 
+def pooled_similarity(x: np.ndarray, cuts: np.ndarray) -> np.ndarray:
+    """(k, k) the self-similarity made small: the mean over the segments between two `cuts` (rising, from each to the next) across
+    and down. As a cosine is a product, that is the product of the segments' mean directions."""
+    z, cuts = _normalise(np.asarray(x, np.float64)), np.asarray(cuts, np.int64)
+    mean = np.add.reduceat(z, cuts, axis=0) / np.diff(np.append(cuts, len(z)))[:, None]
+    return mean @ mean.T
+
+
 def cross_similarity(x: np.ndarray, y: np.ndarray) -> np.ndarray:
     """Cosine similarity (n, m) between segments of two songs, centred on their joint mean."""
     mean = np.vstack([x, y]).mean(axis=0, keepdims=True)

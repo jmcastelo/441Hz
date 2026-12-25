@@ -21,6 +21,54 @@ def test_novelty_peaks_at_section_change():
     assert abs(int(np.argmax(nov)) - 40) <= 2
 
 
+CUTS = np.array([0, 3, 4, 11, 12, 30])
+
+
+def test_similarity_made_small():
+    """Each point the mean of what it stands for; with a point for each beat, the matrix itself."""
+    from hz441.analysis.similarity import pooled_similarity
+
+    x = np.random.default_rng(0).standard_normal((40, 5))
+    whole, small = self_similarity(x), pooled_similarity(x, CUTS)
+    ends = [*CUTS[1:], 40]
+    assert np.allclose(small, [[whole[a:b, c:d].mean() for c, d in zip(CUTS, ends)] for a, b in zip(CUTS, ends)])
+    assert np.allclose(pooled_similarity(x, np.arange(40)), whole)
+
+
+def test_a_recurrence_plot_made_small():
+    """Each point the share of its pairs that recur, whichever comes first; with a point for each beat, the plot itself."""
+    from hz441.analysis.recurrence import pairs, shares
+
+    r = np.random.default_rng(0).random((40, 40)) < 0.2
+    r = np.triu(r, 1) | np.triu(r, 1).T
+    found, ends = pairs(r), [*CUTS[1:], 40]
+    assert (found[0] < found[1]).all() and found.shape == (2, r.sum() // 2)
+    assert np.allclose(shares(found, CUTS, 40), [[r[a:b, c:d].mean() for c, d in zip(CUTS, ends)] for a, b in zip(CUTS, ends)])
+    assert np.array_equal(shares(found, np.arange(40), 40), r)
+    late = shares(found, np.array([10, 20]), 40)                        # what is before the first is in none
+    assert np.allclose(late, [[r[10:20, 10:20].mean(), r[10:20, 20:].mean()], [r[20:, 10:20].mean(), r[20:, 20:].mean()]])
+    assert not shares(np.zeros((2, 0), np.int32), CUTS, 40).any()
+
+
+def test_the_pairs_of_a_song():
+    """Those of the plot that is measured, but by the beats of the song, the silent ones too; none for a song too short."""
+    from types import SimpleNamespace
+
+    from hz441.analysis.recurrence import MIN_BEATS, recurrence, song_pairs
+
+    x = np.random.default_rng(0).standard_normal((MIN_BEATS + 40, 4))
+    silent = np.zeros(len(x), bool)
+    silent[10:20] = True
+    space = SimpleNamespace(coords=x, silent=silent, rows=lambda _t: slice(5, len(x)))
+    plot = np.zeros((len(x) - 5,) * 2, bool)
+    audible = np.flatnonzero(~silent[5:])
+    plot[np.ix_(audible, audible)] = recurrence(x[5:][audible])[0]
+    found = song_pairs(space, 0)
+    assert {tuple(p) for p in found.T.tolist()} == {(a, b) for a, b in np.argwhere(plot).tolist() if a < b} and found.size
+    silent[:45] = True
+    assert song_pairs(space, 0) is None
+
+
 def test_run_lengths():
     states, lengths = run_lengths(np.array([3, 3, 1, 1, 1, 2, 3]))
     assert states.tolist() == [3, 1, 2, 3]

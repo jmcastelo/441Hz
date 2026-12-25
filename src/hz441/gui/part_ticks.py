@@ -2,6 +2,9 @@
 
 *All* ticks them all, and stays the choice from song to song whatever their instruments. Else the names ticked are kept: a song
 that has some of them shows those, and one that has none of them shows everything, while the choice waits for the next.
+
+The *Tune*, where it is given, is no part: it is what whoever leads plays. So *All* goes without it, and ticking it beside
+everything leaves it alone, as everything has it already. With some parts it goes together.
 """
 
 from __future__ import annotations
@@ -12,6 +15,7 @@ from PySide6.QtCore import QRectF, QSettings, Qt, Signal
 from PySide6.QtGui import QColor, QIcon, QPainter, QPixmap
 from PySide6.QtWidgets import QCheckBox, QLabel, QWidget
 
+from ..analysis.comes_back import TUNE
 from ..analysis.parts import KINDS, label, under_the_rest
 from .controls import tick
 from .flow_layout import FlowLayout
@@ -42,14 +46,18 @@ class PartTicks(QWidget):
         """`tip`: what the share beside a name is, with {name} and {share} (in per cent); `key`: the setting of the choice."""
         super().__init__(parent)
         self._tip, self._key = tip, key
-        self._names: list[str] = []             # of the song shown
-        self._chosen: set[str] | None = None    # None: everything
+        self._names: list[str] = []             # of the parts of the song shown …
+        self._tune = False                      # … and whether it has a tune
+        self._chosen: set[str] | None = None    # None: every part
         saved = QSettings().value(key) if key else None
         if saved is not None and saved != ALL:
-            self._chosen = {name for name in str(saved).split(",") if name in EVERYBODY}
+            self._chosen = {name for name in str(saved).split(",") if name in (TUNE, *EVERYBODY)}
         row = FlowLayout(self, spacing=10)
         self.all = tick("All", "Tick every part, or none")
         self.all.clicked.connect(self._all_clicked)
+        self.tune = tick(label(TUNE))
+        self.tune.clicked.connect(self._tune_clicked)
+        row.addWidget(self.tune)
         row.addWidget(self.all)
         self.boxes: dict[str, QCheckBox] = {}
         for name in EVERYBODY:
@@ -63,9 +71,10 @@ class PartTicks(QWidget):
         self.show_parts({})
 
     def show_parts(self, shares: Mapping[str, float], note: str = "") -> None:
-        """The parts of another song, each with its share (NaN: none given); `note`: said beside them, as why there are none."""
-        self._names = [name for name in EVERYBODY if name in shares]
-        for name, box in self.boxes.items():
+        """The parts of another song, and its `TUNE`, each with its share (NaN: none given); `note`: said beside them, as why there
+        are none."""
+        self._names, self._tune = [name for name in EVERYBODY if name in shares], TUNE in shares
+        for name, box in ((TUNE, self.tune), *self.boxes.items()):
             box.setVisible(name in shares)
             share = shares.get(name, float("nan"))
             known = share == share
@@ -76,18 +85,24 @@ class PartTicks(QWidget):
         self.note.setVisible(bool(note))
         self._show_choice()
 
+    def _here(self) -> list[str]:
+        """What can be ticked in this song."""
+        return [TUNE, *self._names] if self._tune else self._names
+
     def ticked(self) -> list[str]:
-        """The parts to show, from top to bottom."""
-        if self._chosen is None or (self._chosen and not self._chosen.intersection(self._names)):
+        """What to show: the tune, then the parts from top to bottom."""
+        if self._chosen is None or (self._chosen and not self._chosen.intersection(self._here())):
             return list(self._names)
-        return [name for name in self._names if name in self._chosen]
+        return [name for name in self._here() if name in self._chosen]
 
     def _show_choice(self) -> None:
         on = self.ticked()
         for name in self._names:
             self.boxes[name].setChecked(name in on)
-        self.all.setCheckState(Qt.CheckState.Checked if len(on) == len(self._names) else
-                               Qt.CheckState.PartiallyChecked if on else Qt.CheckState.Unchecked)
+        self.tune.setChecked(TUNE in on)
+        parts = len(on) - (TUNE in on)
+        self.all.setCheckState(Qt.CheckState.Checked if parts == len(self._names) else
+                               Qt.CheckState.PartiallyChecked if parts else Qt.CheckState.Unchecked)
 
     def _choose(self, chosen: set[str] | None) -> None:
         self._chosen = chosen
@@ -96,13 +111,27 @@ class PartTicks(QWidget):
         self._show_choice()
         self.changed.emit()
 
+    def _waiting(self) -> set[str]:
+        """What is ticked but not in this song; nothing if none of what is ticked is, as a click then makes a new choice."""
+        chosen = self._chosen or set()
+        return chosen.difference(self._here()) if chosen.intersection(self._here()) else set()
+
     def _all_clicked(self) -> None:
         # (whatever the click has made of the box: a third state is only for showing)
-        self._choose(set() if len(self.ticked()) == len(self._names) else None)
+        tune = {TUNE}.intersection(self.ticked())
+        self._choose(tune if len(self.ticked()) - len(tune) == len(self._names) else None)
+
+    def _tune_clicked(self) -> None:
+        on = set(self.ticked())
+        if TUNE in on:
+            self._choose((on - {TUNE}) | self._waiting() or None)       # (nothing else: every part)
+        else:
+            self._choose({TUNE} if len(on) == len(self._names) else on | self._waiting() | {TUNE})
 
     def _clicked(self) -> None:
         here = {name for name in self._names if self.boxes[name].isChecked()}
-        waiting = (self._chosen or set()).difference(self._names)       # ticked, but not in this song
-        if self._chosen and not self._chosen.intersection(self._names):
-            waiting = set()                     # (none of them was: this is a new choice)
-        self._choose(None if len(here) == len(self._names) else here | waiting if here else set())
+        tune = {TUNE}.intersection(self.ticked())
+        if here and (tune or len(here) < len(self._names)):
+            self._choose(here | tune | self._waiting())
+        else:
+            self._choose(None if here else tune)

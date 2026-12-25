@@ -42,6 +42,7 @@ from .lead import Lead, who_leads
 from .parts import PLAYS, over_beats, under_the_rest
 from .tune import tune_pitch
 
+TUNE = "tune"           # what whoever leads plays, beside the names of the parts
 BEATS = 8               # of a passage
 ALIKE = 0.7             # two passages more alike than this are the same played again …
 DRUMS_ALIKE = 0.5       # … or than this, of the drums
@@ -138,16 +139,17 @@ def pitch_classes(notes: np.ndarray) -> np.ndarray:
     return notes.reshape(len(notes), notes.shape[1] // 12, 12).sum(axis=1)
 
 
-def song_returns(store: PartsStore, track_id: int, cfg: FeatureConfig, times: Sequence[float], durations: Sequence[float]
-                 ) -> dict[str, Returns] | None:
+def song_returns(store: PartsStore, track_id: int, cfg: FeatureConfig, times: Sequence[float], durations: Sequence[float],
+                 only: str | None = None) -> dict[str, Returns] | None:
     """{part or instrument: what comes back of it}, from top to bottom, of a song's voice, bass, drums, and its instruments or, if
-    they were not separated, the rest. Without those that hardly play; and without percussion unless it leads somewhere, as a
-    vibraphone does, since its notes mean nothing else. None if the song is not separated, or its parts have not been read."""
+    they were not separated, the rest; of the one called `only`, if given. Without those that hardly play; and without percussion
+    unless it leads somewhere, as a vibraphone does, since its notes mean nothing else. None if the song is not separated, or its
+    parts have not been read."""
     if not store.exists(track_id):
         return None
     times, durations = np.asarray(times), np.asarray(durations)
     own = store.instruments(track_id)
-    names = [name for name in under_the_rest(own) if name != LEFT and not (name == "rest" and own)]
+    names = [name for name in under_the_rest(own) if name != LEFT and not (name == "rest" and own) and only in (None, name)]
     hits = drum_hits(store, track_id, cfg, len(times))
     notes = part_notes(store, track_id, cfg, len(times), [name for name in names if name != "drums"])
     if hits is None or notes is None:
@@ -174,6 +176,17 @@ def tune_returns(lead: Lead, notes: Mapping[str, np.ndarray]) -> Returns | None:
             played[mine] = pitch_classes(notes[name][mine])
             on[mine] = lead.levels[i, mine] > PLAYS
     return returns(played, on)
+
+
+def song_tune(store: PartsStore, track_id: int, cfg: FeatureConfig, times: np.ndarray, durations: np.ndarray
+              ) -> tuple[Returns, Lead] | None:
+    """What comes back of a song's tune, and who leads in it; None if nobody is known to, or there is too little of it."""
+    lead = who_leads(store, track_id, cfg, times, durations)
+    if lead is None:
+        return None
+    notes = part_notes(store, track_id, cfg, len(times), [name for name in lead.names if name != "drums"])
+    found = None if notes is None else tune_returns(lead, {name: v["notes"] for name, v in notes.items()})
+    return None if found is None else (found, lead)
 
 
 def _statistic(found: Returns | None) -> float:
