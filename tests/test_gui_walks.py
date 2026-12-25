@@ -7,7 +7,7 @@ import os
 import numpy as np
 import pytest
 
-from helpers import ids_by_label
+from helpers import ids_by_label, pick
 
 
 def _window(project, monkeypatch):
@@ -44,167 +44,123 @@ def _wait_planned(app, walks):
     walks.pause()
 
 
-def test_walk_options(project, monkeypatch):
-    """The Walks panel's options: the presets and what is kept across them, the key, the splitter, a walk
-    from a song's beginning to another's end, the length of the pieces, the scores jumps are judged by."""
-    import time
+def _piece(row, beats=1):
+    from types import SimpleNamespace
 
-    from PySide6.QtCore import QSettings
+    return SimpleNamespace(row=row, beats=beats)
 
+
+def test_new_walk_button(project, monkeypatch):
     app, w, walks, errors = _window(project, monkeypatch)
     walks.new_button.click()                       # used to pass Qt's 'checked' flag as the start
     for _ in range(20):
         app.processEvents()
     assert not errors, errors
     walks.pause()
-    walks.preset.setCurrentIndex(walks.preset.findData("Drift"))
-    walks.palette_box.setValue(50)                 # the palette: an option kept across presets
-    assert walks.options().palette == 0.5 and walks.preset.currentData() == "Drift"
-    walks.preset.setCurrentIndex(walks.preset.findData("DJ"))
-    assert walks.options().palette == 0.5 and walks.preset.currentData() == "DJ"
-    # The key: DJ holds it; another strength is no longer DJ.
-    assert walks.groups["Steering"].isAncestorOf(walks.key) and walks.key.isEnabled()
-    assert walks.key.value() == 100 and walks.options().key == 1.0
-    walks.key.setValue(50)
-    assert walks.options().key == 0.5 and walks.preset.currentData() != "DJ"
-    walks.preset.setCurrentIndex(walks.preset.findData("DJ"))
-    assert walks.key.value() == 100 and walks.preset.currentData() == "DJ"
-    # The bar: kept by default, across presets too; the other options' match with a preset does not depend on it.
-    assert walks.groups["Steering"].isAncestorOf(walks.bar) and walks.bar.value() == 100 and walks.options().bar == 1.0
-    walks.bar.setValue(25)
-    assert walks.options().bar == 0.25 and walks.preset.currentData() == "DJ"
-    walks.preset.setCurrentIndex(walks.preset.findData("Drift"))
-    assert walks.options().bar == 0.25 and walks.preset.currentData() == "Drift"
-    walks.set_options(walks.options())
-    assert walks.bar.value() == 25
-    walks.bar.setValue(100)
-    walks.preset.setCurrentIndex(walks.preset.findData("DJ"))
-    # The strip on the left, the options on the right in groups (one column, scrolled); the splitter
-    # remembered.
-    assert walks.splitter.widget(0).isAncestorOf(walks.strip) and walks.splitter.widget(1).isAncestorOf(walks.preset)
-    assert walks.groups["Steering"].isAncestorOf(walks.palette_box) and walks.palette_box.isVisibleTo(walks)
-    assert walks.groups["Pieces"].isAncestorOf(walks.look_back)
+    w.close()
+
+
+def test_walks_layout(project, monkeypatch):
+    """The strip on the left, the options on the right, the groups in one column; the splitter remembered."""
+    from PySide6.QtCore import QSettings
+
+    from hz441.gui.walks_panel import COLUMNS
+
+    app, w, walks, errors = _window(project, monkeypatch)
+    assert walks.splitter.widget(0).isAncestorOf(walks.strip) and walks.splitter.widget(1).isAncestorOf(walks.controls)
+    assert list(walks.controls.groups) == ["Songs", "Walk", "Parts", "Form", "Pieces", "Judge jumps by", "Sound", "Steering"]
+    tops = [group.y() for group in walks.controls.groups.values()]
+    assert tops == sorted(tops) and len(set(tops)) == len(tops)
+    assert walks.strip.horizontalHeaderItem(COLUMNS.index("Junction")).toolTip().startswith("How well")
+    assert walks.strip.horizontalHeaderItem(COLUMNS.index("Seam")).toolTip().startswith("How smooth")
     walks.splitter.setSizes([300, 700])
     walks.splitter.splitterMoved.emit(300, 1)
-    app.processEvents()
     sizes = walks.splitter.sizes()
-    walks.splitter.setSizes([700, 300])               # changed without saving: restored as saved
-    walks._restore()
+    walks.splitter.setSizes([700, 300])               # changed, not by hand: restored as saved
+    assert walks.splitter.sizes() != sizes and walks.splitter.restoreState(QSettings().value("walks/splitter"))
     app.processEvents()
-    assert walks.splitter.sizes() == sizes
-    # A natural start and end: from the focused song's beginning to another song's end.
+    assert walks.splitter.sizes() == sizes and not errors, errors
+    w.close()
+
+
+def test_edited_options_wait_for_a_new_walk(project, monkeypatch):
+    """It is said if there is a walk; and what the options tell comes after it."""
+    app, w, walks, errors = _window(project, monkeypatch)
+    before = walks.status.text()
+    walks.controls.pieces.variety.setValue(7)
+    assert walks.status.text() == before
+    walks.walk = object()
+    walks.controls.pieces.variety.setValue(8)
+    assert walks.status.text().startswith("Options changed")
+    pick(walks.controls.form.which, "Flexible")
+    assert walks.status.text().startswith("Song walk: Flexible")
+    walks.walk = None
+    assert not errors, errors
+    w.close()
+
+
+def test_walk_from_a_beginning_to_an_end(project, monkeypatch):
+    """From the focused song's beginning to another song's end."""
+    app, w, walks, errors = _window(project, monkeypatch)
     emb = walks.chooser.embedding()
     ids = ids_by_label(project, emb)
     w.state.set_focus(ids["quiet_intro"])
-    walks.start_from.setCurrentIndex(walks.start_from.findData("beginning"))
-    walks.length.setCurrentIndex(walks.length.findData(0))
-    walks.end.setCurrentIndex(walks.end.findData("song_end"))
-    assert walks.end_song_pair.isVisibleTo(walks)
-    walks.end_song.setCurrentIndex(walks.end_song.findData(ids["high"]))
+    pick(walks.controls.pieces.preset, "DJ")
+    pick(walks.controls.route.start_from, "beginning")
+    pick(walks.controls.route.end, "song_end")
+    pick(walks.controls.route.end_song, ids["high"])
     walks.new_walk()
-    deadline = time.monotonic() + 60
-    while time.monotonic() < deadline and (walks.walk is None or not walks.walk.ended or walks._planning):
-        app.processEvents()
-        time.sleep(0.01)
-    walks.pause()
-    assert not errors, errors
+    _wait_planned(app, walks)
+    assert not errors and walks.walk.ended, errors
     ps = walks.walk.plan.pieces
     assert ps[0].track_id == ids["quiet_intro"] and ps[0].start == 0.0
-    high = emb.rows(ids["high"])
-    assert ps[-1].track_id == ids["high"] and ps[-1].row + ps[-1].beats == high.stop
-    walks.end.setCurrentIndex(walks.end.findData("anywhere"))
-    assert not walks.end_song_pair.isVisibleTo(walks)
-    walks.start_from.setCurrentIndex(walks.start_from.findData("now"))
-    # The walker judges jumps on the space's blocks (from the project), Present by default; it is kept
-    # for the next walks in the same space and songs.
-    walker = walks.planner._walker_for(emb, project.tracks(), None, walks.planner.gen, walks.options())
-    assert walker.blocks.parts is project.walk_blocks(emb).parts and walks.options().weights == ()
-    assert walks.planner._walker_for(emb, project.tracks(), None, walks.planner.gen, walks.options()) is walker
-    from hz441.walk import Walker
-    walker = Walker(emb, project.tracks(), walker.blocks)              # a fresh one: no key track yet
-    # A piece's rows name its key once the walker's key track is known.
-    from types import SimpleNamespace
-    keep_walk = walks.walk
-    walks.walk = SimpleNamespace(walker=walker)
-    row = int(np.flatnonzero(~emb.silent)[5])
-    assert walks._key_text(SimpleNamespace(row=row)) == ""            # not computed: nothing said
-    walker.keys()
-    assert walks._key_text(SimpleNamespace(row=row)).startswith("Key: ")
-    # … and the beat of its bar it starts on, against the one due.
-    assert walks._bar_text(SimpleNamespace(row=row)) == ""
-    n = emb.n_segments
-    walker._bars = (np.arange(n) % 4, np.full(n, 4), np.ones(n))
-    piece = lambda r, beats=1: SimpleNamespace(row=r, beats=beats)
-    assert walks._bar_text(piece(8)) == "Starts on beat 1 of 4"
-    assert walks._bar_text(piece(9), piece(2, 3)) == "Starts on beat 2 of 4, as due"
-    assert walks._bar_text(piece(9), piece(2, 4)) == "Starts on beat 2 of 4 (beat 3 of 4 was due)"
-    walker._bars[2][9] = 0.3
-    assert walks._bar_text(piece(9), piece(2, 3)) == "Bar: not clear"
-    walks.walk = keep_walk
-    walks.palette_size.setValue(9)
-    walks.preset.setCurrentIndex(walks.preset.findData("Drift"))
-    assert walks.options().palette_size == 9 and walks.preset.currentData() == "Drift"
-    walks.set_options(walks.options())
-    assert walks.palette_box.value() == 50 and walks.palette_size.value() == 9
-    assert walks.palette_size.specialValueText().startswith("auto (")
-    # Cuts: one length in seconds, each preset its own, and a regularity.
-    assert walks.options().piece == 4.0
-    walks.preset.setCurrentIndex(walks.preset.findData("DJ"))
-    assert walks.piece.value() == 12.0 and walks.options().key == 1.0
-    walks.regularity.setValue(50)
-    assert walks.options().regularity == 0.5 and walks.preset.currentData() == "Custom"
-    walks.preset.setCurrentIndex(walks.preset.findData("Drift"))
-    assert walks.options().regularity == 0.0 and walks.piece.value() == 4.0
-    # Judge jumps by: Present stores no weights (it follows the space); a score sets the boxes, a changed
-    # weight makes it Custom; weights, planning and quiet landings are kept across presets and saved.
-    from hz441.blocks import PRESENT, score_weights
-    from hz441.gui.walks_panel import COLUMNS
-    space = walks._space_blocks()
-    o = walks.options()
-    assert o.weights == () and o.plan_ahead == 2 and o.quiet == 1.0 and walks.judge.currentData() == PRESENT
-    assert {b: box.value() for b, box in walks.weight_boxes.items() if box.value()} == {
-        b: round(100 * w) for b, w in score_weights(PRESENT, space)}
-    walks.judge.setCurrentIndex(walks.judge.findData("Rhythm Lock"))
-    assert dict(walks.options().weights) == {"spectrum": 0.1, "harmony": 0.1, "dynamics": 0.3, "percussion": 1.0}
-    # The chords: a weight of their own, off but in one score.
+    assert ps[-1].track_id == ids["high"] and ps[-1].row + ps[-1].beats == emb.rows(ids["high"]).stop
+    w.close()
+
+
+def test_walker_is_kept_for_the_next_walks(project, monkeypatch):
+    """In the same space and songs, on the space's blocks, until the chords of the songs change."""
     from hz441.blocks import PRESENT_CHORDS
-    assert walks.weight_boxes["chords"].value() == 0
-    walks.judge.setCurrentIndex(walks.judge.findData(PRESENT_CHORDS))
-    assert walks.weight_boxes["chords"].value() == 300 and dict(walks.options().weights)["chords"] == 3.0
-    walks._loading = True                          # (nothing saved)
-    walks.judge.setCurrentIndex(walks.judge.findData(PRESENT))
-    walks.weight_boxes["chords"].setValue(0)
-    walks._loading = False
-    walks._restore()
-    assert walks.judge.currentData() == PRESENT_CHORDS and walks.weight_boxes["chords"].value() == 300
+
+    app, w, walks, errors = _window(project, monkeypatch)
+    emb = walks.chooser.embedding()
+
+    def walker():
+        return walks.planner._walker_for(emb, project.tracks(), None, walks.planner.gen, walks.controls.options())
+    first = walker()
+    assert first.blocks.parts is project.walk_blocks(emb).parts and walker() is first
+    pick(walks.controls.judge.score, PRESENT_CHORDS)
     w.state.partNotesRead.emit()
-    fresh = walks.planner._walker_for(emb, project.tracks(), None, walks.planner.gen, walks.options())
-    assert fresh is not walker and "chords" not in fresh.blocks.parts        # built anew, and read when a walk asks
-    walks.judge.setCurrentIndex(walks.judge.findData("Rhythm Lock"))
-    walks.weight_boxes["timbre"].setValue(50)
-    assert walks.judge.currentData() == "Custom" and dict(walks.options().weights)["timbre"] == 0.5
-    walks.weight_boxes["timbre"].setValue(0)
-    assert walks.judge.currentData() == "Rhythm Lock"
-    walks.plan_ahead.setCurrentIndex(walks.plan_ahead.findData(0))
-    walks.quiet.setValue(0)
-    walks.preset.setCurrentIndex(walks.preset.findData("Collage"))
-    o = walks.options()
-    assert o.plan_ahead == 0 and o.quiet == 0.0 and dict(o.weights)["percussion"] == 1.0
-    assert walks.preset.currentData() == "Collage"
-    walks.weight_boxes["timbre"].setValue(70)
-    walks._restore()
-    assert walks.judge.currentData() == "Custom" and dict(walks.options().weights)["timbre"] == 0.7
-    assert walks.options().plan_ahead == 0
-    walks.set_options(dataclasses.replace(walks.options(), weights=(), plan_ahead=2, quiet=1.0))
-    assert walks.judge.currentData() == PRESENT and walks.options().weights == ()
-    walks._save()
-    walks._restore()
-    assert walks.options().weights == ()
-    assert walks.strip.horizontalHeaderItem(COLUMNS.index("Junction")).toolTip().startswith("How well")
-    assert walks.strip.horizontalHeaderItem(COLUMNS.index("Seam")).toolTip().startswith("How smooth")
+    fresh = walker()
+    assert fresh is not first and "chords" not in fresh.blocks.parts        # built anew, and read when a walk asks
     assert not errors, errors
     w.close()
-    QSettings().clear()
+
+
+def test_key_and_bar_of_a_piece(project, monkeypatch):
+    """What is said of a piece once the walker knows the keys and the bars: its key, the beat of its bar and the one due."""
+    from types import SimpleNamespace
+
+    from hz441.walk import Walker
+
+    app, w, walks, errors = _window(project, monkeypatch)
+    emb = walks.chooser.embedding()
+    walker = Walker(emb, project.tracks(), project.walk_blocks(emb))
+    walks.walk = SimpleNamespace(walker=walker)
+    row = int(np.flatnonzero(~emb.silent)[5])
+    assert walks._key_text(_piece(row)) == "" == walks._bar_text(_piece(row))            # not computed: nothing said
+    walker.keys()
+    assert walks._key_text(_piece(row)).startswith("Key: ")
+    n = emb.n_segments
+    walker._bars = (np.arange(n) % 4, np.full(n, 4), np.ones(n))
+    assert walks._bar_text(_piece(8)) == "Starts on beat 1 of 4"
+    assert walks._bar_text(_piece(9), _piece(2, 3)) == "Starts on beat 2 of 4, as due"
+    assert walks._bar_text(_piece(9), _piece(2, 4)) == "Starts on beat 2 of 4 (beat 3 of 4 was due)"
+    walker._bars[2][9] = 0.3
+    assert walks._bar_text(_piece(9), _piece(2, 3)) == "Bar: not clear"
+    walks.walk = None
+    assert not errors, errors
+    w.close()
 
 
 def test_song_walk_in_the_panel(project, monkeypatch, tmp_path):
@@ -217,25 +173,25 @@ def test_song_walk_in_the_panel(project, monkeypatch, tmp_path):
 
     app, w, walks, errors = _window(project, monkeypatch)
     ids = ids_by_label(project, walks.chooser.embedding())
-    assert walks.groups["Form"].isAncestorOf(walks.form) and not walks.form_text_row.isVisibleTo(walks)
+    assert walks.controls.groups["Form"].isAncestorOf(walks.controls.form.which) and not walks.controls.form.text_row.isVisibleTo(walks)
     w.state.set_focus(ids["low"])
-    walks.start_from.setCurrentIndex(walks.start_from.findData("focus"))
-    walks.palette_box.setValue(0)
-    walks.form.setCurrentIndex(walks.form.findData("Flexible"))
-    assert walks.palette_box.value() == 100 and walks.form_text.text() == "A B x x C x x x"
-    assert walks.form_text_row.isVisibleTo(walks) and walks.form_text.isReadOnly() and not walks.length.isEnabled()
-    walks.form.setCurrentIndex(walks.form.findData("custom"))
-    assert not walks.form_text.isReadOnly()
-    walks.form_text.setText("A x8")
-    walks._on_form_text()
-    assert "x" in walks.status.text() and walks.form_text.styleSheet()
+    pick(walks.controls.route.start_from, "focus")
+    walks.controls.steering.palette_box.setValue(0)
+    pick(walks.controls.form.which, "Flexible")
+    assert walks.controls.steering.palette_box.value() == 100 and walks.controls.form.text.text() == "A B x x C x x x"
+    assert walks.controls.form.text_row.isVisibleTo(walks) and walks.controls.form.text.isReadOnly() and not walks.controls.route.length.isEnabled()
+    pick(walks.controls.form.which, "custom")
+    assert not walks.controls.form.text.isReadOnly()
+    walks.controls.form.text.setText("A x8")
+    walks.controls.form._on_text()
+    assert "x" in walks.status.text() and walks.controls.form.text.styleSheet()
     walks.new_walk()
     assert walks.status.text().startswith("The form cannot be read") and not walks._planning
-    walks.form_text.setText("A6 B6 x C6 x")
-    walks._on_form_text()
-    assert not walks.form_text.styleSheet()
+    walks.controls.form.text.setText("A6 B6 x C6 x")
+    walks.controls.form._on_text()
+    assert not walks.controls.form.text.styleSheet()
     assert QSettings().value("walks/custom_form") == "A6 B6 x C6 x"
-    walks.preset.setCurrentIndex(walks.preset.findData("Wander"))
+    pick(walks.controls.pieces.preset, "Wander")
     walks.new_walk()
     _wait_planned(app, walks)
     assert not errors, errors
@@ -256,13 +212,13 @@ def test_song_walk_in_the_panel(project, monkeypatch, tmp_path):
     recipe = str(tmp_path / "song.walk.json")
     walks.save_recipe(recipe)
     assert json.load(open(recipe))["song"]["form"] == "A6 B6 x C6 x"
-    walks.form.setCurrentIndex(walks.form.findData("free"))
+    pick(walks.controls.form.which, "free")
     walks.load_recipe(recipe)
     walks.pause()
     assert not errors, errors
     loaded = walks.walk
-    assert isinstance(loaded, SongWalk) and loaded.order == again.order and walks.form.currentData() == "custom"
-    assert walks.form_text.text() == "A6 B6 x C6 x" and walks.strip.rowCount() == len(again.plan.pieces)
+    assert isinstance(loaded, SongWalk) and loaded.order == again.order and walks.controls.form.which.currentData() == "custom"
+    assert walks.controls.form.text.text() == "A6 B6 x C6 x" and walks.strip.rowCount() == len(again.plan.pieces)
     assert not errors, errors
     w.close()
     QSettings().clear()
@@ -280,11 +236,11 @@ def test_walk_in_timelines(project, monkeypatch):
 
     app, w, walks, errors = _window(project, monkeypatch)
     w.state.set_focus(ids_by_label(project, walks.chooser.embedding())["low"])
-    walks.start_from.setCurrentIndex(walks.start_from.findData("focus"))
-    walks.preset.setCurrentIndex(walks.preset.findData("Wander"))
-    walks.form.setCurrentIndex(walks.form.findData("custom"))
-    walks.form_text.setText("A6 B6 x C6 x")
-    walks._on_form_text()
+    pick(walks.controls.route.start_from, "focus")
+    pick(walks.controls.pieces.preset, "Wander")
+    pick(walks.controls.form.which, "custom")
+    walks.controls.form.text.setText("A6 B6 x C6 x")
+    walks.controls.form._on_text()
     walks.new_walk()
     _wait_planned(app, walks)
     song = walks.walk
@@ -292,7 +248,7 @@ def test_walk_in_timelines(project, monkeypatch):
     assert len(w.state.walk_pieces) == len(song.plan.pieces)
     tl = w.docking.docks["timelines"].widget()
     song_tracks = tl.keys()
-    tl.mode.setCurrentIndex(tl.mode.findData("walk"))
+    pick(tl.mode, "walk")
     app.processEvents()
     assert tl.keys()[:3] == ["walk:songs", "walk:parts", "walk:junction"] and tl.list_box.isVisibleTo(tl)
     assert len(tl.plots) == len(tl.keys()) and tl.title.text().startswith("Song walk")
@@ -310,7 +266,7 @@ def test_walk_in_timelines(project, monkeypatch):
     assert w.state.walk_time == pytest.approx(1.0)
     walks.pause()
     # Per frame: every piece analysed on its own (excerpts), redrawn as they come.
-    tl.resolution.setCurrentIndex(tl.resolution.findData("frame"))
+    pick(tl.resolution, "frame")
     app.processEvents()
     deadline = time.monotonic() + 90
     while time.monotonic() < deadline and "analysing" in tl.info.text():
@@ -320,12 +276,12 @@ def test_walk_in_timelines(project, monkeypatch):
         app.processEvents()
     assert "per frame" in tl.info.text() and "analysing" not in tl.info.text(), tl.info.text()
     assert not errors, errors
-    tl.resolution.setCurrentIndex(tl.resolution.findData("beat"))
-    tl.mode.setCurrentIndex(tl.mode.findData("song"))     # each mode keeps its own tracks
+    pick(tl.resolution, "beat")
+    pick(tl.mode, "song")     # each mode keeps its own tracks
     assert tl.keys() == song_tracks
-    tl.mode.setCurrentIndex(tl.mode.findData("walk"))
+    pick(tl.mode, "walk")
     assert tl.keys()[-1] == "walk:palette"
-    walks.form.setCurrentIndex(walks.form.findData("free"))
+    pick(walks.controls.form.which, "free")
     walks.new_walk()
     _wait_planned(app, walks)
     assert not isinstance(walks.walk, SongWalk) and walks.strip.isColumnHidden(PART_COL)
@@ -336,7 +292,7 @@ def test_walk_in_timelines(project, monkeypatch):
     walks.stop()                                               # (a plan on its way is dropped)
     app.processEvents()
     assert tl.title.text().startswith("No walk") and not tl.plots
-    tl.mode.setCurrentIndex(tl.mode.findData("song"))
+    pick(tl.mode, "song")
     assert not errors, errors
     w.close()
     QSettings().clear()
@@ -379,7 +335,7 @@ def test_walks_read_as_songs(project, monkeypatch):
     emb = w.state.embedding
     walks = w.docking.docks["walks"].widget()
     w.state.set_focus(int(emb.track_ids[0]))
-    walks.start_from.setCurrentIndex(walks.start_from.findData("focus"))
+    pick(walks.controls.route.start_from, "focus")
 
     def wait(cond):
         deadline = time.monotonic() + 60
@@ -476,12 +432,12 @@ def test_walk_stop(project, monkeypatch):
     # (a Ctrl+click still walks), for a free walk and a song walk alike.
     w.state.set_focus(-1)
     w.state.set_shown([])
-    walks.end.setCurrentIndex(walks.end.findData("song_end"))
-    walks.end_song.setCurrentIndex(max(0, walks.end_song.findData(-1)))
+    pick(walks.controls.route.end, "song_end")
+    walks.controls.route.end_song.setCurrentIndex(max(0, walks.controls.route.end_song.findData(-1)))
     said = []
     monkeypatch.setattr(walks, "_show_status", lambda text, show=walks._show_status: (said.append(text), show(text)))
     for form in ("free", "structure"):
-        walks.form.setCurrentIndex(walks.form.findData(form))
+        pick(walks.controls.form.which, form)
         said.clear()
         started((tid, 2.0))
         assert any(f"ending with the end of {w.state.label(tid)}" in text for text in said), said
@@ -521,41 +477,28 @@ def in_parts(project, tmp_path, monkeypatch):
 
 
 def test_walk_mixing_parts(in_parts, monkeypatch, tmp_path):
-    """Mix parts: planned, shown as lanes, played by a stream of its own, followed by the views, exported, saved and loaded;
-    what it does not use greyed; its pieces' length kept apart."""
+    """Mix parts: planned, shown as lanes, played by a stream of its own, followed by the views, exported, saved and
+    loaded."""
     import soundfile as sf
-    from PySide6.QtCore import QPointF, QSettings, Qt
+    from PySide6.QtCore import QPointF, Qt
     from PySide6.QtGui import QWheelEvent
     from PySide6.QtTest import QTest
     from PySide6.QtWidgets import QApplication
 
     from hz441.audition import SR
-    from hz441.gui.walks_panel import MIX_PIECE
     from hz441.parts import PARTS
 
     project = in_parts
     app, w, walks, errors = _window(project, monkeypatch)
     ids = ids_by_label(project, project.load_embedding("all"))
 
-    # The option: greyed what does not apply, a length of pieces of its own, both kept.
-    walks.piece.setValue(3.0)
-    assert not walks.mix_rows[0].isVisibleTo(walks) and walks.groups["Form"].isEnabled()
-    walks.mix.setCurrentIndex(walks.mix.findData("patchwork"))
-    assert walks.piece.value() == MIX_PIECE and walks.mix_rows[0].isVisibleTo(walks)
-    off = [walks.groups[k] for k in ("Form", "Judge jumps by", "Steering")] + [walks.journey, walks.end, walks.look_back,
-                                                                              walks.preset, walks.tempo, walks.crossfade]
-    assert not any(x.isEnabled() for x in off) and walks.piece.isEnabled() and walks.seed.isEnabled() and walks.length.isEnabled()
-    walks.piece.setValue(2.0)
-    walks.mix.setCurrentIndex(walks.mix.findData("off"))
-    assert walks.piece.value() == 3.0 and all(x.isEnabled() for x in off)
-    walks.mix.setCurrentIndex(walks.mix.findData("patchwork"))
-    walks.mix_keys.setValue(1)
-    assert walks.piece.value() == 2.0 and walks.options().mix == "patchwork" and walks.options().mix_keys == 1
-    assert QSettings().value("walks/mix") == "patchwork" and float(QSettings().value("walks/other_piece")) == 3.0
+    pick(walks.controls.parts.mix, "patchwork")
+    walks.controls.pieces.piece.setValue(2.0)
+    walks.controls.parts.keys.setValue(1)
 
     # A walk of a minute.
-    walks.length.setCurrentIndex(walks.length.findData(60))
-    walks.no_repeat.setValue(1)
+    pick(walks.controls.route.length, 60)
+    walks.controls.pieces.no_repeat.setValue(1)
     walks.new_walk(start=(ids["low"], 1.0))
     _wait_planned(app, walks)
     assert not errors and walks._mixed(), walks.status.text()
@@ -626,19 +569,19 @@ def test_walk_mixing_parts(in_parts, monkeypatch, tmp_path):
     recipe = tmp_path / "walk.walk.json"
     walks.save_recipe(str(recipe))
     rows = [(p.lane, p.row, p.at) for p in plan.pieces]
-    walks.mix.setCurrentIndex(walks.mix.findData("off"))
+    pick(walks.controls.parts.mix, "off")
     walks.load_recipe(str(recipe))
     app.processEvents()
     walks.pause()
-    assert walks.mix.currentData() == "patchwork" and [(p.lane, p.row, p.at) for p in walks.walk.plan.pieces] == rows
+    assert walks.controls.parts.mix.currentData() == "patchwork" and [(p.lane, p.row, p.at) for p in walks.walk.plan.pieces] == rows
     assert "from a recipe" in walks.status.text() and walks.walk.ended
 
     # Back to a walk of whole songs; then nothing separated.
-    walks.mix.setCurrentIndex(walks.mix.findData("off"))
+    pick(walks.controls.parts.mix, "off")
     walks.new_walk(start=(ids["low"], 1.0))
     _wait_planned(app, walks)
     assert walks.stream is walks.whole_stream and walks.strips.currentWidget() is walks.strip and walks.strip.rowCount()
-    walks.mix.setCurrentIndex(walks.mix.findData("handover"))
+    pick(walks.controls.parts.mix, "handover")
     walks.new_walk(start=(ids["low"], 1.0))
     _wait_planned(app, walks)
     assert "Handover" in walks.status.text(), walks.status.text()
@@ -653,15 +596,14 @@ def test_walk_mixing_parts(in_parts, monkeypatch, tmp_path):
 def test_walk_mixing_parts_endless(in_parts, monkeypatch):
     """Without a length it grows as it plays; a new option waits for the next walk; Stop clears the lanes; a start that
     cannot be mixed says why."""
-    import dataclasses
 
     project = in_parts
     app, w, walks, errors = _window(project, monkeypatch)
     ids = ids_by_label(project, project.load_embedding("all"))
-    walks.mix.setCurrentIndex(walks.mix.findData("patchwork"))
-    walks.piece.setValue(2.0)
-    walks.no_repeat.setValue(1)
-    walks.length.setCurrentIndex(walks.length.findData(0))
+    pick(walks.controls.parts.mix, "patchwork")
+    walks.controls.pieces.piece.setValue(2.0)
+    walks.controls.pieces.no_repeat.setValue(1)
+    pick(walks.controls.route.length, 0)
     walks.new_walk(start=(ids["low"], 1.0))
     _wait_planned(app, walks)
     first, wide = walks._planned(), walks.lanes.view.horizontalScrollBar().maximum()
@@ -674,13 +616,13 @@ def test_walk_mixing_parts_endless(in_parts, monkeypatch):
     assert w.state.walk_pieces == walks._lead().pieces                 # (the rest's, for Timelines)
 
     # Off, with the walk still there: it stays a walk that mixes parts until the next one.
-    walks.mix.setCurrentIndex(walks.mix.findData("off"))
+    pick(walks.controls.parts.mix, "off")
     walks.seek(3.0)
     walks._tick()
     assert walks._mixed() and walks.strips.currentWidget() is walks.lanes and walks.stream is walks.parts_stream
-    walks.mix.setCurrentIndex(walks.mix.findData("patchwork"))
+    pick(walks.controls.parts.mix, "patchwork")
     # The tempo and the waypoints of ordinary walks do not come in.
-    assert walks.walk.options.mix == "patchwork" and not walks.tempo.isEnabled()
+    assert walks.walk.options.mix == "patchwork" and not walks.controls.sound.tempo.isEnabled()
 
     walks.stop()
     assert walks.walk is None and w.state.walk_pieces == [] and walks.lanes.view.plan is None and not walks.lanes.words.text()
@@ -719,10 +661,10 @@ def test_walk_mixing_parts_in_timelines(in_parts, monkeypatch):
     app, w, walks, errors = _window(project, monkeypatch)
     emb = project.load_embedding("all")
     ids = ids_by_label(project, emb)
-    walks.mix.setCurrentIndex(walks.mix.findData("patchwork"))
-    walks.piece.setValue(2.0)
-    walks.no_repeat.setValue(1)
-    walks.length.setCurrentIndex(walks.length.findData(60))
+    pick(walks.controls.parts.mix, "patchwork")
+    walks.controls.pieces.piece.setValue(2.0)
+    walks.controls.pieces.no_repeat.setValue(1)
+    pick(walks.controls.route.length, 60)
     walks.new_walk(start=(ids["low"], 1.0))
     _wait_planned(app, walks)
     for t in np.arange(0, 70, 5.0):                                # planned to its end
@@ -731,8 +673,8 @@ def test_walk_mixing_parts_in_timelines(in_parts, monkeypatch):
         _wait_planned(app, walks)
     walks.seek(0.0)
     tl = w.docking.docks["timelines"].widget()
-    tl.mode.setCurrentIndex(tl.mode.findData("walk"))
-    tl.preset.setCurrentIndex(tl.preset.findData("Walk of mixed parts"))
+    pick(tl.mode, "walk")
+    pick(tl.preset, "Walk of mixed parts")
     tl._preset_chosen(0)
 
     def analysed():
@@ -777,12 +719,12 @@ def test_walk_mixing_parts_in_timelines(in_parts, monkeypatch):
     tl._draw()
     lane = tl._rivers["river"].at(5.0, 0.5)
     assert lane >= 0 and PARTS[lane].capitalize().replace("Rest", "The rest") in tl._describe_x(5.0, 0.5, "river")
-    tl.preset.setCurrentIndex(tl.preset.findData("Walk of mixed parts"))
+    pick(tl.preset, "Walk of mixed parts")
     tl._preset_chosen(0)
-    tl.resolution.setCurrentIndex(tl.resolution.findData("frame"))
+    pick(tl.resolution, "frame")
     analysed()
     assert "per frame" in tl.info.text()
-    tl.resolution.setCurrentIndex(tl.resolution.findData("beat"))
+    pick(tl.resolution, "beat")
 
     # Another piece in the place of one: only that lane changes, here and in the other panels.
     others = {part: list(plan.lanes[part].pieces) for part in PARTS}
@@ -811,6 +753,6 @@ def test_walk_mixing_parts_in_timelines(in_parts, monkeypatch):
     walks.stop()
     app.processEvents()
     assert tl.title.text().startswith("No walk") and w.state.walk_parts is None
-    tl.mode.setCurrentIndex(tl.mode.findData("song"))
+    pick(tl.mode, "song")
     assert not errors, errors
     w.close()

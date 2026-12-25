@@ -7,8 +7,10 @@ other's settings, and nothing is written under the user's ~/.config.
 """
 
 import faulthandler
+import gc
 import os
 import shutil
+import sys
 import tempfile
 
 import pytest
@@ -57,6 +59,16 @@ def pytest_runtest_protocol(item, nextitem):
         return (yield)
     finally:
         faulthandler.cancel_dump_traceback_later()
+
+
+@pytest.fixture(autouse=True)
+def _collected_here():
+    """What a test leaves behind is collected in the main thread. Python collects in whichever thread happens to be busy, and
+    a widget deleted in another thread leaves its timers with Qt, which then calls an object that is gone: some later test
+    crashed, never the one to blame."""
+    yield
+    if "PySide6.QtWidgets" in sys.modules:
+        gc.collect()
 
 
 def pytest_unconfigure(config):

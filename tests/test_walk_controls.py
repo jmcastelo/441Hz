@@ -1,0 +1,472 @@
+"""The options of the Walks panel (`gui.walk_controls`): each group of controls alone, without a window or a library; then all
+of them together on the test library, still without a window."""
+
+import dataclasses
+
+import pytest
+
+from hz441.blocks import CHORDS, PRESENT, PRESENT_CHORDS, SCORES, SPACE, score_weights
+from hz441.walk import PRESETS, WalkOptions
+
+from helpers import ids_by_label, pick
+
+# Options unlike the defaults, for the groups that need nothing else.
+OPTIONS = {
+    "PartsGroup": dict(mix="handover", mix_keys=1, mix_stretch=0.25),
+    "PiecesGroup": dict(piece=2.5, regularity=0.4, look_back=7, look_ahead=5, variety=9, seed=33, no_repeat=2, plan_ahead=3),
+    "JudgeGroup": dict(weights=(("harmony", 1.0), ("timbre", 0.5))),
+    "SoundGroup": dict(tempo="stretch", beat=0.5, crossfade=0.12, crossfade_beats=0.0),
+    "SteeringGroup": dict(momentum=0.1, key=0.25, bar=0.5, quiet=0.75, palette=0.9, palette_size=12, anchor=0.6),
+}
+
+
+@pytest.fixture
+def app():
+    from PySide6.QtCore import QSettings
+    from PySide6.QtWidgets import QApplication
+
+    app = QApplication.instance() or QApplication([])
+    app.setOrganizationName("441hz-tests")
+    app.setApplicationName("441Hz")
+    QSettings().clear()
+    yield app
+    QSettings().clear()
+
+
+@pytest.fixture
+def controls(app, project):
+    """All the groups, on the test library."""
+    import shiboken6
+
+    from hz441.gui.state import AppState
+    from hz441.gui.walk_controls import WalkControls
+
+    state = AppState(project)
+    state.load_embedding("all")
+    made = WalkControls(state)
+    yield made
+    shiboken6.delete(made)
+
+
+def heard(signal) -> list:
+    """What a signal sends from now on."""
+    got = []
+    signal.connect(lambda *values: got.append(values[0] if values else None))
+    return got
+
+
+def edit(box) -> None:
+    """Another value in a control, as by hand."""
+    from PySide6.QtWidgets import QCheckBox, QComboBox
+
+    if isinstance(box, QComboBox):
+        box.setCurrentIndex((box.currentIndex() + 1) % box.count())
+    elif isinstance(box, QCheckBox):
+        box.toggle()
+    else:
+        box.setValue(box.value() - box.singleStep() if box.value() == box.maximum() else box.value() + box.singleStep())
+
+
+# --- the makers of controls -----------------------------------------------------------------------
+
+
+def test_controls_in_a_line(app):
+    from PySide6.QtCore import Qt
+
+    from hz441.gui.controls import choice, choose, number, percent, tick
+
+    box = choice({"a": "First", "b": "Second"}, "Which", key="tests/which", tips={"b": "The second one"})
+    assert [(box.itemText(i), box.itemData(i)) for i in range(2)] == [("First", "a"), ("Second", "b")]
+    assert box.toolTip() == "Which" and box.itemData(1, Qt.ItemDataRole.ToolTipRole) == "The second one"
+    choose(box, "b")
+    assert choice([("a", "First"), ("b", "Second")], key="tests/which").currentData() == "b"        # remembered
+    choose(box, "not there")
+    assert box.currentData() == "a"
+    beats = number(1, 8, "How many", suffix=" beats", value=4)
+    assert (beats.text(), beats.toolTip(), beats.maximum()) == ("4 beats", "How many", 8)
+    assert percent().text() == "off" and percent().maximum() == 100 and tick("On", on=True).isChecked()
+
+
+# --- each group alone -----------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("name", OPTIONS)
+def test_group_shows_its_options(app, name):
+    """What is shown is what is read; showing is no edit."""
+    from hz441.gui import walk_controls as W
+
+    group = getattr(W, name)()
+    edits = heard(group.changed)
+    assert set(group.options()) == set(OPTIONS[name])
+    group.show_options(WalkOptions())
+    assert group.options() == {k: getattr(WalkOptions(), k) for k in OPTIONS[name]}
+    group.show_options(WalkOptions(**OPTIONS[name]))
+    assert {k: v if isinstance(v, (str, tuple)) else round(v, 6) for k, v in group.options().items()} == OPTIONS[name]
+    assert not edits
+
+
+@pytest.mark.parametrize("name, controls", [
+    ("PartsGroup", "keys stretch"), ("PiecesGroup", "piece regularity look_back look_ahead variety seed no_repeat plan_ahead"),
+    ("RouteGroup", "start_from length journey end"), ("JudgeGroup", "score"), ("SoundGroup", "tempo bpm crossfade unit"),
+    ("SteeringGroup", "momentum key bar quiet palette_box palette_size anchor anchor_to"), ("FormGroup", "which")])
+def test_group_tells_of_edits(app, name, controls):
+    """Each control by hand: one edit, one `changed`."""
+    from hz441.gui import walk_controls as W
+
+    group = getattr(W, name)()
+    for control in controls.split():
+        edits = heard(group.changed)
+        edit(getattr(group, control))
+        assert len(edits) == 1, control
+
+
+def test_crossfade_in_ms_or_beats(app):
+    from hz441.gui.walk_controls import SoundGroup
+
+    sound = SoundGroup()
+    sound.show_options(WalkOptions(crossfade=0.02))
+    assert sound.crossfade.text() == "20" and sound.unit.currentText() == "ms"
+    pick(sound.unit, "beats")
+    assert sound.crossfade.value() == 1.0 and sound.options()["crossfade_beats"] == 1.0 and sound.crossfade.maximum() == 4.0
+    sound.show_options(PRESETS["DJ"])
+    assert sound.in_beats()
+    sound.show_options(WalkOptions(crossfade=0.5))
+    assert sound.options()["crossfade"] == 0.5 and sound.options()["crossfade_beats"] == 0.0
+
+
+def test_beat_shown_as_tempo(app):
+    from hz441.gui.walk_controls import SoundGroup
+
+    sound = SoundGroup()
+    sound.show_options(WalkOptions(tempo="stretch", beat=0.625))
+    assert sound.bpm.text() == "96 BPM" and sound.options()["beat"] == 0.625
+    sound.refresh(mixing=False, free=True)
+    assert sound.bpm.isVisibleTo(sound)
+    pick(sound.tempo, "free")
+    sound.refresh(mixing=False, free=True)
+    assert not sound.bpm.isVisibleTo(sound)
+    sound.refresh(mixing=True, free=True)
+    assert sound.bpm.isVisibleTo(sound) and not sound.tempo.isEnabled() and not sound.crossfade.isEnabled()
+
+
+def test_typed_form(app):
+    """A named form shows its parts; a typed one is kept, and what is wrong with it is shown and said."""
+    from PySide6.QtCore import QSettings
+
+    from hz441.gui.walk_controls import DEFAULT_CUSTOM, FormGroup
+    from hz441.song import NAMED_FORMS, parse_form
+
+    group = FormGroup()
+    said = heard(group.said)
+
+    def shown():
+        group.refresh(mixing=False, free=group.free())
+        return group.text.isVisibleTo(group), group.text.isReadOnly()
+
+    assert group.form() is None and not shown()[0]
+    pick(group.which, "Flexible")
+    assert group.text.text() == NAMED_FORMS["Flexible"] and shown() == (True, True)
+    assert group.form() == parse_form(NAMED_FORMS["Flexible"])
+    pick(group.which, "structure")
+    assert group.form() == "structure" and not shown()[0]
+    pick(group.which, "custom")
+    assert group.text.text() == DEFAULT_CUSTOM and shown() == (True, False) and not said
+    group.text.setText("A x8")
+    group._on_text()
+    assert said[-1].startswith("The form: ") and "x" in said[-1] and group.text.styleSheet()
+    assert group.form().startswith("The form cannot be read")
+    group.text.setText("A6 B6 x")
+    group._on_text()
+    assert not group.text.styleSheet() and QSettings().value("walks/custom_form") == "A6 B6 x"
+    group.show_form(parse_form(NAMED_FORMS["Flexible"]))
+    assert group.which.currentData() == "Flexible"
+    group.show_form(parse_form("A4 A4"))
+    assert group.which.currentData() == "custom" and parse_form(group.text.text()) == parse_form("A4 A4")
+
+
+def test_scores_and_weights(app):
+    """A score sets the weights; a weight changed makes it Custom, until they are a score's again; Present has none, for it
+    follows the space."""
+    from hz441.gui.walk_controls import JudgeGroup
+
+    space = ["harmony", "timbre"]
+    judge = JudgeGroup(lambda: tuple(space))
+    judge.show_options(WalkOptions())
+    shown = lambda: {b: box.value() for b, box in judge.weights.items() if box.value()}
+    assert judge.score.currentData() == PRESENT and judge.options()["weights"] == ()
+    assert shown() == {b: round(100 * w) for b, w in score_weights(PRESENT, ("harmony", "timbre"))}
+    space.append("dynamics")
+    judge.another_space()
+    assert "dynamics" in shown()
+    pick(judge.score, "Rhythm Lock")
+    assert dict(judge.options()["weights"]) == {"spectrum": 0.1, "harmony": 0.1, "dynamics": 0.3, "percussion": 1.0}
+    judge.weights["timbre"].setValue(50)
+    assert judge.score.currentData() == "Custom" and dict(judge.options()["weights"])["timbre"] == 0.5
+    before = shown()
+    judge.another_space()
+    assert shown() == before                                    # one's own weights stay
+    judge.weights["timbre"].setValue(0)
+    assert judge.score.currentData() == "Rhythm Lock"
+    assert judge.weights[CHORDS].value() == 0
+    pick(judge.score, PRESENT_CHORDS)
+    assert dict(judge.options()["weights"]) == pytest.approx(dict(score_weights(PRESENT_CHORDS, tuple(space))), abs=0.005)
+    assert judge.weights[CHORDS].value() > 0
+
+
+@pytest.mark.parametrize("score", [PRESENT, PRESENT_CHORDS, SPACE, *SCORES])
+def test_score_is_found_again(app, score):
+    """From its weights alone, as they come from a recipe; and saved and restored by its name, for the space there is."""
+    from PySide6.QtCore import QSettings
+
+    from hz441.gui.walk_controls import JudgeGroup
+
+    space = ("harmony", "timbre", "percussion")
+    judge = JudgeGroup(lambda: space)
+    pick(judge.score, score)
+    judge.save(QSettings())
+    other = JudgeGroup(lambda: space)
+    other.show_options(WalkOptions(weights=judge.options()["weights"]))
+    assert other.named() == score == other.score.currentData()
+    other.show_options(WalkOptions(weights=other.saved(QSettings())))
+    assert other.score.currentData() == score
+
+
+@pytest.mark.parametrize("text, weights", [("harmony:1,timbre:0.5", {"harmony": 1.0, "timbre": 0.5}), ("", {}), (None, {}),
+                                           ("harmony", {}), ("harmony:much", {})])
+def test_weights_saved_as_text(text, weights):
+    from hz441.gui.walk_controls import read_weights
+
+    assert dict(read_weights(text)) == weights
+
+
+def test_length_of_pieces_of_each_kind_of_walk(app):
+    from hz441.gui.walk_controls import MIX_PIECE, PiecesGroup
+
+    pieces = PiecesGroup()
+    pieces.piece.setValue(3.0)
+    pieces.set_mixing(True)
+    assert pieces.piece.value() == MIX_PIECE
+    pieces.piece.setValue(2.0)
+    pieces.set_mixing(True)
+    assert pieces.piece.value() == 2.0
+    pieces.set_mixing(False)
+    assert pieces.piece.value() == 3.0 and pieces.other_piece == 2.0
+
+
+def test_lists_keep_their_choice(app):
+    """Another space: the state and the song chosen stay if they are there; at first, those saved."""
+    from PySide6.QtCore import QSettings
+
+    from hz441.gui.walk_controls import RouteGroup
+
+    QSettings().setValue("walks/start_state", "2")
+    route = RouteGroup()
+    edits = heard(route.changed)
+    states = [(n, f"State {n}") for n in range(4)]
+    route.fill(states, [(7, "A song"), (9, "Another")])
+    assert route.state_box.currentData() == 2 and route.end_song.currentData() == -1 and route.end_song.count() == 3
+    pick(route.end_song, 9)
+    assert len(edits) == 1
+    route.fill(states[::-1], [(9, "Another")])
+    assert route.state_box.currentData() == 2 and route.end_song.currentData() == 9
+    route.fill([], [])
+    assert route.state_box.currentData() is None and route.end_song.currentData() == -1 and len(edits) == 1
+
+
+def test_route_shows_what_applies(app):
+    from hz441.gui.walk_controls import RouteGroup
+
+    route = RouteGroup()
+    route.show_waypoints(2)
+    route.refresh(mixing=False, free=True)
+    assert not route.state_box.isVisibleTo(route) and not route.end_song.isVisibleTo(route) and route.clear.isEnabled()
+    pick(route.start_from, "state")
+    pick(route.end, "song_end")
+    route.refresh(mixing=False, free=False)                     # a song walk: its form sets the length
+    assert route.state_box.isVisibleTo(route) and route.end_song.isVisibleTo(route) and route.end.isEnabled()
+    assert not any(w.isEnabled() for w in (route.length, route.journey, route.clear))
+    route.refresh(mixing=True, free=False)
+    assert route.length.isEnabled() and not any(w.isEnabled() for w in (route.end, route.end_song, route.journey, route.clear))
+    route.show_waypoints(0)
+    route.refresh(mixing=False, free=True)
+    assert route.waypoints.text() == "none" and not route.clear.isEnabled()
+
+
+def test_steering_in_a_space_without_keys(app):
+    from hz441.gui.walk_controls import SteeringGroup
+
+    steering = SteeringGroup()
+    steering.fill([(0, "One")], keys=False, played=None)
+    assert not steering.key.isEnabled() and "no pitch classes" in steering.key.toolTip()
+    assert steering.palette_size.specialValueText() == "auto"
+    steering.fill([(0, "One")], keys=True, played=6)
+    assert steering.key.isEnabled() and "no pitch classes" not in steering.key.toolTip()
+    assert steering.palette_size.specialValueText() == "auto (6)"
+    steering.refresh(mixing=False, free=True)
+    assert not steering.anchor_to.isEnabled() and not steering.anchor_state.isVisibleTo(steering)
+    steering.anchor.setValue(30)
+    pick(steering.anchor_to, "state")
+    steering.refresh(mixing=False, free=True)
+    assert steering.anchor_to.isEnabled() and steering.anchor_state.isVisibleTo(steering)
+
+
+# --- all together ---------------------------------------------------------------------------------
+
+
+def test_every_walk_option_has_a_control(controls):
+    """In one group, and only one: an option added to `WalkOptions` needs a field in its group."""
+    of = [name for group in controls.groups.values() for name in group.options()]
+    assert sorted(of) == sorted(f.name for f in dataclasses.fields(WalkOptions))
+
+
+def test_nothing_is_edited_at_the_start(app, project):
+    """The settings stay as they were until something is changed; a first start is Drift."""
+    from PySide6.QtCore import QSettings
+
+    from hz441.gui.state import AppState
+    from hz441.gui.walk_controls import WalkControls
+
+    state = AppState(project)
+    state.load_embedding("all")
+    controls = WalkControls(state)
+    assert controls.options() == PRESETS["Drift"] and controls.pieces.preset.currentData() == "Drift"
+    assert not [k for k in QSettings().allKeys() if k.startswith("walks/")]
+
+
+@pytest.mark.parametrize("name", PRESETS)
+def test_preset(controls, name):
+    """Its options, but for those it leaves alone; another value of one of its own makes it Custom."""
+    from hz441.gui.walk_controls import NOT_OF_PRESETS
+
+    c, own = controls, dict(palette=0.5, palette_size=9, bar=0.25, quiet=0.0, plan_ahead=0, seed=3, momentum=0.2,
+                            weights=score_weights("Rhythm Lock", ()))
+    assert set(own) < set(NOT_OF_PRESETS)
+    c.show_options(dataclasses.replace(WalkOptions(piece=1.25), **own))
+    assert c.pieces.preset.currentData() == "Custom"
+    edits = heard(c.changed)
+    pick(c.pieces.preset, name)
+    assert c.options() == dataclasses.replace(PRESETS[name], **own) and len(edits) == 1
+    c.steering.bar.setValue(75)
+    assert c.pieces.preset.currentData() == name
+    c.steering.key.setValue(50)
+    assert c.pieces.preset.currentData() == "Custom"
+    pick(c.pieces.preset, name)
+    assert c.steering.key.value() == 100 * PRESETS[name].key and c.pieces.preset.currentData() == name
+
+
+def test_mixing_parts_greys_what_it_does_not_use(controls):
+    from hz441.gui.walk_controls import MIX_PIECE, NOT_SEPARATED
+
+    c, said = controls, heard(controls.said)
+    unused = [c.form, c.judge, c.steering, c.route.journey, c.route.end, c.pieces.look_back, c.pieces.preset, c.sound.tempo,
+              c.sound.crossfade, c.songs.other_songs]
+    c.pieces.piece.setValue(3.0)
+    assert all(w.isEnabled() for w in unused) and not c.parts.keys.isVisibleTo(c)
+    pick(c.parts.mix, "patchwork")
+    assert not any(w.isEnabled() for w in unused) and c.parts.keys.isVisibleTo(c) and said == [NOT_SEPARATED]
+    assert all(w.isEnabled() for w in (c.pieces.piece, c.pieces.seed, c.route.length)) and c.pieces.piece.value() == MIX_PIECE
+    c.parts.keys.setValue(1)
+    assert len(said) == 1 and (c.options().mix, c.options().mix_keys) == ("patchwork", 1)
+    pick(c.parts.mix, "off")
+    assert all(w.isEnabled() for w in unused) and c.pieces.piece.value() == 3.0 and len(said) == 1
+
+
+def test_song_walk_turns_the_palette_on(controls):
+    c, said, edits = controls, heard(controls.said), heard(controls.changed)
+    pick(c.form.which, "Flexible")
+    assert c.steering.palette_box.value() == 100 and "The palette is on" in said[-1] and len(edits) == 1
+    assert not c.route.length.isEnabled() and not c.route.journey.isEnabled()
+    c.steering.palette_box.setValue(40)
+    pick(c.form.which, "structure")
+    assert c.steering.palette_box.value() == 40 and "palette" not in said[-1]           # one's own strength stays
+    pick(c.form.which, "free")
+    assert c.route.length.isEnabled() and c.steering.palette_box.value() == 40
+
+
+def test_options_are_kept_between_sessions(controls, project):
+    """Every option and list, in the controls of the next session."""
+    import shiboken6
+
+    from hz441.gui.walk_controls import WalkControls
+
+    c, song = controls, ids_by_label(project, controls.state.embedding)["high"]
+    for group in c.groups.values():
+        for box in group.kept.values():
+            if box.count() > 1:
+                box.setCurrentIndex(1)
+    pick(c.route.end_song, song)
+    pick(c.form.which, "free")
+    pick(c.judge.score, "Harmonic Lock")
+    for name in ("PiecesGroup", "SoundGroup", "SteeringGroup"):
+        group = next(g for g in c.groups.values() if type(g).__name__ == name)
+        group.show_options(WalkOptions(**OPTIONS[name]))
+    c.songs.other_songs.setChecked(True)
+    kept = {key: box.currentData() for group in c.groups.values() for key, box in group.kept.items()}
+    again = WalkControls(c.state)
+    try:
+        assert again.options() == c.options() and again.options().other_songs and again.options().seed == 33
+        assert {key: box.currentData() for group in again.groups.values() for key, box in group.kept.items()} == kept
+        assert kept["end_song"] == song and again.judge.score.currentData() == "Harmonic Lock"
+    finally:
+        shiboken6.delete(again)
+
+
+def test_mixed_walks_pieces_are_kept_apart(controls):
+    from PySide6.QtCore import QSettings
+
+    c = controls
+    c.pieces.piece.setValue(3.0)
+    pick(c.parts.mix, "patchwork")
+    c.pieces.piece.setValue(2.0)
+    assert QSettings().value("walks/mix") == "patchwork" and float(QSettings().value("walks/other_piece")) == 3.0
+    c.restore()
+    assert c.pieces.piece.value() == 2.0 and c.pieces.mixing
+    pick(c.parts.mix, "off")
+    assert c.pieces.piece.value() == 3.0
+
+
+def test_damaged_settings(controls):
+    """What cannot be read is as if it were not there."""
+    from PySide6.QtCore import QSettings
+
+    for key, value in (("piece", "long"), ("seed", "x"), ("weights", "harmony"), ("other_piece", "?"), ("length", "never"),
+                       ("form", "sonata"), ("preset", "Nothing"), ("start_state", "77"), ("variety", 5)):
+        QSettings().setValue(f"walks/{key}", value)
+    c = type(controls)(controls.state)
+    assert c.options() == WalkOptions(variety=5) and c.form.form() is None and c.route.length.currentData() == 0
+
+
+def test_a_recipes_options(controls):
+    """Shown, saved, told once; with the form of a song walk."""
+    from PySide6.QtCore import QSettings
+
+    from hz441.song import parse_form
+
+    c, edits = controls, heard(controls.changed)
+    c.load(PRESETS["Collage"], parse_form("A6 B6 x C6 x"))
+    assert c.options() == PRESETS["Collage"] and c.pieces.preset.currentData() == "Collage" and len(edits) == 1
+    assert c.form.which.currentData() == "custom" and QSettings().value("walks/custom_form") == "A6 B6 x C6 x"
+    assert QSettings().value("walks/preset") == "Collage" and c.steering.palette_box.value() == 0
+
+
+def test_another_space_or_pool(controls, monkeypatch):
+    """The lists follow the walk's songs."""
+    c, state = controls, controls.state
+    songs = list(state.embedding.track_ids)
+    assert c.route.end_song.count() == len(songs) + 1 and c.steering.palette_size.specialValueText().startswith("auto (")
+    state.set_shown([int(songs[0])])
+    pick(c.songs.pool, "checked")
+    assert c.route.end_song.count() == 2 and c.route.end_song.itemData(1) == songs[0]
+    edits = heard(c.changed)
+    monkeypatch.setattr(c.songs.chooser, "embedding", lambda: None)
+    state.embeddingChanged.emit(state.embedding)
+    assert edits and c.route.end_song.count() == 1 and c.route.state_box.count() == 0
+
+
+def test_waypoints(controls):
+    c = controls
+    c.state.waypoints = [(1, 2.0), (1, 5.0)]
+    c.state.waypointsChanged.emit()
+    assert c.route.waypoints.text() == "2" and c.route.clear.isEnabled()
+    c.route.clear.click()
+    assert not c.state.waypoints and c.route.waypoints.text() == "none" and not c.route.clear.isEnabled()

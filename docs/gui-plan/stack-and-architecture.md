@@ -70,6 +70,9 @@ gui/
   across_panel.py  across songs: similar passages (A/B), compare two songs (DTW), similar songs
   states_panel.py  selection-wide states: usage per song, transition matrix
   map_panel.py     Map: every song as one point (Map/Axes layouts, 2D, 3D, distance matrix)
+  walks_panel.py   Walks: the walks made, the pieces' table and lanes, playing and saving them
+  walk_controls.py the options of the Walks panel, one class per group of controls, each made and tested alone
+  controls.py      makers of controls in a line: a list to choose from, a number, a share, a tick box
   colorbar.py, plot_style.py, plot_names.py, flow_layout.py   shared widgets and plot helpers
   style.py         FitStyle on Fusion: drop-downs as wide as their longest entry, buttons and spin boxes as their text,
                    form fields at their natural width (text fields still stretch); long tooltips wrapped

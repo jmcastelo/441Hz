@@ -844,7 +844,7 @@ def test_views_follow_the_walk(project, monkeypatch):
     song, timelines, portraits = w.docking.docks["song"].widget(), w.docking.docks["timelines"].widget(), w.portraits
     assert walks.follow.isChecked()                                   # on by default
     w.state.set_focus(int(w.state.embedding.track_ids[0]))
-    walks.start_from.setCurrentIndex(walks.start_from.findData("focus"))
+    walks.controls.route.start_from.setCurrentIndex(walks.controls.route.start_from.findData("focus"))
     walks.new_button.click()
     _settle(app, lambda: walks.walk is not None and not walks._planning, 20)
     walks.pause()

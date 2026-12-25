@@ -23,6 +23,13 @@ def tone_song(freqs, seconds_each=8.0, bpm=120.0, seed=0):
     return (x + 0.005 * rng.standard_normal(len(x))).astype(np.float32)
 
 
+def pick(box, data) -> None:
+    """Choose the item of a combo box that has this data, as by hand; a list without it is an error."""
+    at = box.findData(data)
+    assert at >= 0, f"{data!r} is not in the list: {[box.itemData(i) for i in range(box.count())]}"
+    box.setCurrentIndex(at)
+
+
 def song_files(music):
     songs = {
         "low.wav": tone_song([110, 165, 220], seed=1),
