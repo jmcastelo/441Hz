@@ -93,13 +93,18 @@ class AppState(QObject):
         self._song_stats: dict = {}      # (selection, space name, id) → analysis.song_stats.SongStats
         self._song_stats_waiting: dict = {}   # key → (job title, callbacks): being computed in a job
         self._song_stats_runners: list = []   # job runners whose failures and cancels are followed
+        self._tunes: dict[int, float] = {}   # the pitch of the songs' tunes from who leads (the same in every space)
         self.libraryChanged.connect(self._song_stats.clear)
+        self.libraryChanged.connect(self._forget_tunes)
         self.partsChanged.connect(self.libraryChanged)          # what reads the song statistics reads them anew
+
+    def _forget_tunes(self) -> None:
+        self._tunes = {}                # (a new one: a job that still runs fills the old)
 
     # --- song statistics (the Statistics panel and the Map) -----------------------------
 
     SONG_STATS_KEPT = 4    # spaces whose song statistics are kept
-    SONG_STATS_DIRECT = 40       # songs computed at once in the GUI thread (about 1 s, mostly recurrence)
+    SONG_STATS_DIRECT = 20       # songs computed at once in the GUI thread (about 1 s, mostly recurrence and tunes)
     SONG_STATS_SUMMARIES = 100   # missing song summaries computed at once; more, or more songs: a job
 
     def song_stats_key(self, emb) -> tuple:
@@ -116,13 +121,13 @@ class AppState(QObject):
 
     def song_stats(self, emb, profiles=None):
         """The song statistics of a space (`analysis.song_stats`), computed here if not kept (about 20 ms a
-        song, mostly the recurrence measures); the statistics read from the song summaries from
+        song, mostly the recurrence measures, and as much the first time for who leads in it); the statistics read from the song summaries from
         `profiles`, else from the project."""
         from ..analysis.song_stats import song_stats
 
         stats = self.cached_song_stats(emb)
         if stats is None:
-            stats = song_stats(emb, _summaries(self.project, self.sel, profiles=profiles))
+            stats = song_stats(emb, _summaries(self.project, self.sel, emb, self._tunes, profiles=profiles))
             self.keep_song_stats(self.song_stats_key(emb), stats)
         return stats
 
@@ -151,8 +156,8 @@ class AppState(QObject):
             jobs.cancelled.connect(self._song_stats_dropped)
             self._song_stats_runners.append(jobs)
 
-        def job(project, progress, emb=emb, sel=sel):
-            return song_stats(emb, _summaries(project, sel, progress), progress)
+        def job(project, progress, emb=emb, sel=sel, tunes=self._tunes):
+            return song_stats(emb, _summaries(project, sel, emb, tunes, progress), progress)
 
         jobs.submit(title, job, lambda result, key=key: self._song_stats_ready(key, result))
         return None
@@ -401,14 +406,20 @@ class AppState(QObject):
         return self._colors[track_id]
 
 
-def _summaries(project, sel: int, progress=None, profiles=None) -> dict | None:
+def _summaries(project, sel: int, emb, tunes: dict[int, float], progress=None, profiles=None) -> dict | None:
     """The song statistics read from the song summaries (`analysis.song_stats.summary_values`), computing
-    missing summaries, and from the songs' separated parts; those unavailable are left missing."""
+    missing summaries, and from the songs' separated parts; those unavailable are left missing. The pitch of the tune is that
+    of who leads where it is known (`analysis.lead`): `tunes` keeps it."""
+    from ..analysis.lead import tune_pitches
     from ..analysis.parts import library_shares
     from ..analysis.song_stats import summary_values
 
-    parts = library_shares(project.parts, project.selection_ids(sel))
+    ids = [int(t) for t in emb.track_ids]
+    found = library_shares(project.parts, project.selection_ids(sel))
+    tunes |= tune_pitches(project.parts, project.cfg, emb, set(ids) - set(tunes), progress)
     try:
-        return summary_values(profiles if profiles is not None else project.song_profiles(sel, progress)) | parts
+        found |= summary_values(profiles if profiles is not None else project.song_profiles(sel, progress))
     except Exception:  # noqa: BLE001 - summaries unavailable: the statistics are left missing
-        return parts
+        pass
+    found["tune_pitch"] = found.get("tune_pitch", {}) | {t: tunes[t] for t in ids if t in tunes}
+    return found

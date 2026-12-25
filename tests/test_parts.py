@@ -752,6 +752,29 @@ def save_with_instruments(store, tid, x, names=("saxophone", "piano")):
     store.save(tid, [np.concatenate([SHARES * x, np.stack([each * x] * (len(names) + 1))])], x, {}, [*names, "left"])
 
 
+def test_notes_of_the_instruments(project, tmp_path):
+    """Read with those of the parts, and asked for by name; a file without them is read again."""
+    import shutil
+
+    from hz441.features.part_notes import PITCHED, part_notes, read_song, unread
+    from hz441.features.store import FeatureStore
+
+    tid, key = project.analysed_ids()[0], project.cfg.key
+    features, parts = FeatureStore(tmp_path, project.cfg), PartsStore(tmp_path)
+    features.path(tid).parent.mkdir(parents=True)
+    shutil.copy(project.store.path(tid), features.path(tid))
+    save_with_instruments(parts, tid, load_audio(project.tracks()[tid].path, SAMPLE_RATE, stereo=True))
+    beats = features.load(tid).n_segments
+    parts.save_notes(tid, key, {f"{p}_{g}": np.zeros((beats, 84)) for p in PITCHED for g in ("notes", "pitch")})
+    assert unread(parts, features, [tid]) == [tid] and part_notes(parts, tid, project.cfg, beats, ("piano",)) is None
+    assert read_song(tid, "", str(tmp_path), project.cfg).ok and unread(parts, features, [tid]) == []
+    assert set(part_notes(parts, tid, project.cfg, beats)) == set(PITCHED)
+    found = part_notes(parts, tid, project.cfg, beats, ("rest", "saxophone", "piano"))
+    assert list(found) == ["rest", "saxophone", "piano"] and not any("left" in n for n in parts.notes_names(tid, key))
+    strong = found["rest"]["notes"] > 0.2 * found["rest"]["notes"].max()        # a third of the rest: the same notes, quieter
+    assert np.median(found["piano"]["notes"][strong] / found["rest"]["notes"][strong]) == pytest.approx(1 / 3, rel=0.05)
+
+
 def test_instruments_under_the_rest(project, tmp_path):
     """*Who plays* of a song shown alone has its instruments; of one among others, the four parts."""
     from dataclasses import replace
@@ -855,14 +878,107 @@ def test_lines_and_chords(project, tmp_path):
     assert np.array_equal(song_series("tune", context()).values, mix["tune"].values, equal_nan=True)
 
 
+def solo(n, pitch, at, strength=1.0):
+    """The notes and energies of a part that plays, in the beats `at`, one note a beat round this pitch, and is silent else."""
+    from helpers import leaky_energy
+
+    notes = np.full((n, 84), 1e-5, np.float32)
+    beats = np.arange(n)[at]
+    notes[beats, pitch - 24 + np.array([0, 2, 4, 5])[beats % 4]] = strength
+    return {"notes": notes, "pitch": leaky_energy(notes)}
+
+
+def test_who_leads():
+    """The loud one, the high one and the trumpet rather than the piano; not a new one for a breath."""
+    from hz441.analysis.lead import CLUES, WEIGHTS, Lead, clues, leaders, reader
+    from hz441.analysis.tune import MIX, VOICE
+
+    names, n = ("voice", "trumpet", "piano"), 160
+    assert len(WEIGHTS) == len(CLUES)
+    levels = np.full((3, n), -60.0)
+    levels[2] = -12                             # the piano plays all along
+    levels[0, 0:60], levels[1, 60:110] = -3, -3
+    levels[0, 30:33] = -60                      # the singer breathes
+    lines = np.where(levels > -30, np.array([67.0, 70.0, 60.0])[:, None], np.nan)
+    notes = np.zeros((3, n, 84))
+    notes[:, :, 40] = 1
+    notes[2, :, [44, 47]] = 1                   # and in chords
+    x = clues(names, levels, lines, notes)
+    assert x.shape == (n, 3, len(CLUES)) and np.isfinite(x).all()
+    who = leaders(x)
+    assert (who[:52] == 0).all() and (who[68:102] == 1).all() and (who[118:] == 2).all() and (np.diff(who) != 0).sum() == 2
+    led = Lead(names, who, lines)
+    assert np.isnan(led.tune[30:33]).all() and led.tune[10] == 67 and led.tune[80] == 70 and led.tune[150] == 60
+    assert np.isnan(led.line(True)[:52]).all() and led.line(True)[80] == 70 and np.array_equal(led.line(False), lines[0], equal_nan=True)
+    times = np.arange(n) * 0.5
+    assert led.leading(0, np.inf, times) == list(names) and led.leading(40.1, 40.3, times) == ["trumpet"]
+    assert led.leading(1000, 1001, times) == ["piano"]
+    alone = clues(names[:1], levels[:1], lines[:1], notes[:1])
+    assert (leaders(alone) == 0).all() and len(leaders(x[:0])) == 0
+    assert reader("piano") is MIX and reader("voice") is reader("trumpet") is VOICE
+
+
+def test_tune_of_the_leader(project, tmp_path):
+    """*Tune* of a song with its instruments: the singer's and then the saxophone's, by beat and by frame."""
+    from helpers import ids_by_label
+    from hz441.analysis.lead import tune_pitches
+    from hz441.analysis.timeline import SongContext, song_series
+    from hz441.analysis.tune import tune_pitch
+    from hz441.features.frames import analyse_file
+    from hz441.features.part_notes import add_part_frames
+
+    emb = project.load_embedding("all")
+    tid = ids_by_label(project, emb)["mixed"]
+    path = project.tracks()[tid].path
+    store, x = PartsStore(tmp_path), load_audio(path, SAMPLE_RATE, stereo=True)
+    save_with_instruments(store, tid, x)
+    n = emb.rows(tid).stop - emb.rows(tid).start
+    times = emb.times[emb.rows(tid)]
+
+    def context(frames=None):
+        return SongContext(tid, emb, lambda n: emb, lambda n: None, project.store, frames, store)
+
+    mix = song_series("tune", context()).values
+    half, levels, own = n // 2, store.levels(tid), store.instrument_levels(tid)
+    cut = int(times[half] * 10)
+    levels[3, cut:], own[0, :cut], own[1] = 0, 0, own[1] / 100          # a voice, then a saxophone, over a soft piano
+    levels[3, :cut] *= 5
+    own[0, cut:] *= 5
+    np.save(store.path(tid) / "levels.npy", levels)
+    np.save(store.path(tid) / "instruments.npy", own)
+    _, made = made_up_notes(n)
+    store.save_notes(tid, project.cfg.key, made)
+    assert context().leaders() is None                                  # the instruments' notes have not been read
+    for name, found in (("voice", solo(n, 65, slice(half))), ("saxophone", solo(n, 72, slice(half, n))), ("piano", solo(n, 55, slice(n)))):
+        made |= {f"{name}_{group}": v for group, v in found.items()}
+    store.save_notes(tid, project.cfg.key, made)
+    leaders = context().leaders()
+    assert leaders.names == ("voice", "saxophone", "piano") and set(leaders.who[:half - 6]) == {0} and set(leaders.who[half + 6:]) == {1}
+    line = song_series("tune", context()).values
+    assert np.array_equal(line[:half - 6], made["voice_notes"][:half - 6].argmax(1) + 24)
+    assert np.array_equal(line[half + 6:], made["saxophone_notes"][half + 6:].argmax(1) + 24)
+    assert tune_pitches(store, project.cfg, emb, emb.track_ids) == {tid: tune_pitch(line)}
+
+    ff = analyse_file(path, project.cfg)
+    assert not song_series("tune", context(ff), True).per_frame         # until they are analysed too
+    add_part_frames(ff, store, tid, project.cfg, ("bass", *leaders.leading(0, np.inf, times)))
+    assert "piano_notes" not in ff.groups and song_series("tune", context(ff), True).per_frame
+    made["voice_notes"][:], own[:2] = 1e-5, 0                           # nobody there who leads: the mix's
+    np.save(store.path(tid) / "instruments.npy", own)
+    levels[3] = 0
+    np.save(store.path(tid) / "levels.npy", levels)
+    assert context().leaders() is None and np.array_equal(song_series("tune", context()).values, mix, equal_nan=True)
+    assert tune_pitches(store, project.cfg, emb, emb.track_ids) == {}
+
+
 def test_plays_at():
     from hz441.analysis.parts import plays_at
 
     levels = np.ones((5, 40)) * np.array([1e-6, 0.3, 0.3, 0.3, 1.0])[:, None]
     levels[3, 10:20] = 0                                            # 4 s; the voice is silent from the 1st to the 2nd
-    assert plays_at(levels, "voice", [-1, 0, 0.99, 1.0, 1.9, 2.0, 3.9, 4.0, 9]).tolist() == \
+    assert plays_at(levels, 3, [-1, 0, 0.99, 1.0, 1.9, 2.0, 3.9, 4.0, 9]).tolist() == \
         [False, True, True, False, False, True, True, False, False]
-    assert not plays_at(levels, "drums", [0, 1, 2]).any() and len(plays_at(levels[:, :0], "bass", [0.0])) == 1
+    assert not plays_at(levels, 0, [0, 1, 2]).any() and len(plays_at(levels[:, :0], 1, [0.0])) == 1
 
 
 def test_chord_band():
@@ -1005,6 +1121,14 @@ def test_parts_in_the_window(project, monkeypatch, tmp_path):
         stats._show(w.state.song_stats(emb))
         found = w.state.song_stats(emb)
         assert found.values[found.row(tid), KEYS.index("voice_share")] == 1
+        pitch, known = found.column("tune_pitch"), {tid: 71.0}              # from who leads, where it is known
+        w.state.partsChanged.emit()
+        w.state._tunes |= known
+        again = w.state.song_stats(emb)
+        assert again.values[again.row(tid), KEYS.index("tune_pitch")] == 71
+        assert np.array_equal(np.delete(again.column("tune_pitch"), again.row(tid)), np.delete(pitch, found.row(tid)), equal_nan=True)
+        w.state.partsChanged.emit()
+        assert not w.state._tunes and known == {tid: 71.0}
         assert np.isnan(found.values[found.row(other), KEYS.index("voice_share")])
         assert not stats.table.isColumnHidden(voice)
         # The chords, once the notes of the parts are read; told by hovering.

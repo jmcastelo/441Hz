@@ -15,6 +15,9 @@ Left for later, from the milestones above:
 - **More kinds of chords**, after sevenths, diminished chords and songs that are not separated ([M46](m46.md)): sixths, suspended and augmented chords, ninths, and the lowest note when it is not the root, which it is 13 % of the time in the 22 annotated songs of [M44](m44.md);
   searching and walking by sevenths and not only by plain chords. In jazz even the plain chord is right only 66 % of the time, with the best networks tried and the help of the song's other rounds ([M47](m47.md)).
 - **Walks that mix parts** ([M45](m45.md)), further: bars of three beats, which 45 of the 57 songs left out have; judging how the parts sound together and not only their chords; muting a lane; undoing a change; forms and journeys with parts.
+- **More uses of the parts and the instruments** ([New ideas §13.15](../new-ideas/instruments.md#1315-ideas-what-the-parts-could-be-used-for)): going to the solos, jumps that cut nobody off, a mixer in the player, measures and spaces for each part (tried on 109 songs: they say something the mix does not), similar passages by one part,
+  walks that follow an instrument, the same tune elsewhere, and who plays ahead or behind.
+- **Pictures from the parts** ([New ideas §13.16](../new-ideas/instruments.md#1316-ideas-pictures-from-the-parts)), eight sketched on real songs: first a portrait by who leads and a tapestry for each part, which also gives a measure of how much a part repeats itself; then a river of the band, a rhythm wheel with a ring for each part and line-up flowers for the Map.
 - Whatever needs the songs analysed again (voice and instruments, attack skew, swing, …): in order,
   [below](#ideas-that-need-a-new-analysis).
 - Timelines, *one track, several songs*: offer the image tracks too (spectrogram, harmony,

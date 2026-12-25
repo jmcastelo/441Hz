@@ -28,7 +28,9 @@ beat only.
 
 **The lines and the parts.** The tune and the bass note of a separated song come from its voice and its bass
 (`SongContext.lead`), and break where these do not play. A part that plays in less than `LEADS` of the song is not its
-singer or its bass player: the line is then read from the whole mix, as for the songs that have not been separated.
+singer or its bass player: the line is then read from the whole mix, as for the songs that have not been separated. When its
+instruments were separated too, the tune is that of whoever leads at each moment, the voice or an instrument
+(`analysis.lead`), unless there is hardly any.
 """
 
 from __future__ import annotations
@@ -51,18 +53,18 @@ from ..features.store import FeatureStore
 from ..parts import PARTS
 from ..parts.store import PartsStore
 from .harmony import Chords, best_chords
+from .lead import LEADS, Lead, reader, who_leads
 from .parts import LABELS as PART_LABELS
 from .parts import PLAYS, over_beats, plays, plays_at, under_the_rest
 from .parts import label as part_label
 from .similarity import novelty, pool, self_similarity
-from .tune import BASS, BASS_MIX, LEAP_BEAT, LEAP_FRAME, MIX, VOICE, tune
+from .tune import BASS, BASS_MIX, LEAP_BEAT, LEAP_FRAME, MIX, VOICE, Reader, tune
 
 PITCH_CLASSES = ["C", "C♯", "D", "E♭", "E", "F", "F♯", "G", "A♭", "A", "B♭", "B"]
 NOVELTY_SECONDS = 10.0
 MAX_NOVELTY_SEGMENTS = 2000
 # The lines: the part each is read from, how, and how from the whole mix.
 LINES = {"tune": ("voice", VOICE, MIX), "bass_note": ("bass", BASS, BASS_MIX)}
-LEADS = 0.2             # a part that plays in less of the song than this does not carry its line
 
 
 @dataclass
@@ -160,6 +162,14 @@ class SongContext:
         if self.part_notes() is None or plays(self.parts.levels(self.track_id))[PARTS.index(part)].mean() < LEADS:
             return None
         return self.part_notes()[part]
+
+    def leaders(self) -> Lead | None:
+        """Who carries the tune at each beat; None if the song's instruments were not separated, their notes have not been
+        read, or those who lead hardly play."""
+        if "leaders" not in self._cache:
+            self._cache["leaders"] = None if self.parts is None else who_leads(
+                self.parts, self.track_id, self.store.cfg, self.beat_times, self.emb.durations[self.rows])
+        return self._cache["leaders"]
 
     def chords(self) -> tuple[Chords | None, str]:
         """The chords, and what they were read from (`harmony.best_chords`)."""
@@ -327,6 +337,8 @@ def _line(key: str, ctx: SongContext, per_frame: bool) -> tuple[np.ndarray, np.n
     """(times, MIDI numbers, per frame) of the tune or the bass note. The frames of a part are analysed after the mix's
     (`features.part_notes.add_part_frames`): until they are there the line is per beat."""
     part, alone, mixed = LINES[key]
+    if key == "tune" and (leaders := ctx.leaders()) is not None:
+        return _led(ctx, leaders, per_frame)
     lead = ctx.lead(part)
     if lead is None:
         if per_frame:
@@ -336,11 +348,33 @@ def _line(key: str, ctx: SongContext, per_frame: bool) -> tuple[np.ndarray, np.n
         src = ctx.store.load(ctx.track_id, ("notes", "pitch"))
         return ctx.beat_times, tune(src["notes"], src["pitch"], leap=LEAP_BEAT, reader=mixed), False
     if per_frame and f"{part}_notes" in ctx.frames.groups:
-        times, level = ctx.frames.times, notes_level(lead["notes"])
-        values = tune(ctx.frames[f"{part}_notes"], ctx.frames[f"{part}_pitch"], level, LEAP_FRAME, alone)
-        return times, np.where(plays_at(ctx.parts.levels(ctx.track_id), part, times), values, np.nan), True
+        return ctx.frames.times, _of_part(ctx, part, notes_level(lead["notes"]), alone), True
     values = tune(lead["notes"], lead["pitch"], leap=LEAP_BEAT, reader=alone)
     return ctx.beat_times, np.where(ctx.part_levels()[PARTS.index(part)] > PLAYS, values, np.nan), False
+
+
+def _of_part(ctx: SongContext, part: str, level: float, by: Reader) -> np.ndarray:
+    """The line of a part, or of an instrument, per frame; `level`, of its notes in the whole song."""
+    levels, row = ctx.parts.levels(ctx.track_id), PARTS.index(part) if part in PARTS else 0
+    if part not in PARTS:
+        own = ctx.parts.instruments(ctx.track_id).index(part)
+        levels = np.stack([ctx.parts.instrument_levels(ctx.track_id)[own], levels[-1]])
+    values = tune(ctx.frames[f"{part}_notes"], ctx.frames[f"{part}_pitch"], level, LEAP_FRAME, by)
+    return np.where(plays_at(levels, row, ctx.frames.times), values, np.nan)
+
+
+def _led(ctx: SongContext, leaders: Lead, per_frame: bool) -> tuple[np.ndarray, np.ndarray, bool]:
+    """As `_line`, the tune of whoever leads."""
+    there = [name for name in leaders.names if per_frame and f"{name}_notes" in ctx.frames.groups]
+    if not there:
+        return ctx.beat_times, leaders.tune, False
+    times = ctx.frames.times
+    now = leaders.who[np.clip(np.searchsorted(ctx.beat_times, times, side="right") - 1, 0, len(leaders.who) - 1)]
+    notes = part_notes(ctx.parts, ctx.track_id, ctx.store.cfg, len(ctx.beat_times), there)
+    values = np.full(len(times), np.nan)
+    for name in there:              # (of an excerpt, those that lead in it)
+        values = np.where(now == leaders.names.index(name), _of_part(ctx, name, notes_level(notes[name]["notes"]), reader(name)), values)
+    return times, values, True
 
 
 def song_novelty(coords: np.ndarray, times: np.ndarray, kernel_seconds: float = NOVELTY_SECONDS

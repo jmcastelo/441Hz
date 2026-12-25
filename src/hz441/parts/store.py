@@ -5,7 +5,8 @@
                         info.json                                   what separated it, and the song's length
                         saxophone.ogg  piano.ogg  left.ogg          its instruments and what is left of the rest, if they
                         instruments.npy                             were asked for (`pair`), and how loud they are
-                        notes-4342b02043.npz                        the notes of the pitched parts at each beat
+                        notes-4342b02043.npz                        the notes of the pitched parts, and of the instruments,
+                                                                    at each beat
 
 The levels are on a grid of time, not of beats, so that they outlive a change in the beats. The notes
 (`features.part_notes`) follow the beats of one analysis, the one named; the program reads them again for another.
@@ -107,11 +108,20 @@ class PartsStore:
         except OSError:
             return None
 
-    def notes(self, track_id: int, key: str) -> dict[str, np.ndarray] | None:
-        """{name: (beats, 84)} as `save_notes` was given them; None if there are none, or they cannot be read."""
+    def notes_names(self, track_id: int, key: str) -> set[str]:
+        """The names `save_notes` was given for the analysis `key`; empty if there are none, or they cannot be read."""
         try:
             with np.load(self._notes(track_id, key)) as data:
-                return {name: data[name].astype(np.float32) for name in data.files}
+                return set(data.files)
+        except (OSError, ValueError, zipfile.BadZipFile):
+            return set()
+
+    def notes(self, track_id: int, key: str, names: Iterable[str] | None = None) -> dict[str, np.ndarray] | None:
+        """{name: (beats, 84)} as `save_notes` was given them, all or these `names`; None if some are not there, or they cannot
+        be read."""
+        try:
+            with np.load(self._notes(track_id, key)) as data:
+                return {name: data[name].astype(np.float32) for name in (data.files if names is None else names)}
         except (OSError, ValueError, KeyError, zipfile.BadZipFile):
             return None
 

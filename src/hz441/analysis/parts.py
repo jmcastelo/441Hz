@@ -65,17 +65,18 @@ def over_beats(levels: np.ndarray, times: np.ndarray, durations: np.ndarray) -> 
 
 
 def plays(levels: np.ndarray) -> np.ndarray:
-    """(4, windows) whether each part plays, in each half second of the song."""
+    """(4, windows) whether each part plays, in each half second of the song (or each of any other rows, the mix the last)."""
     cuts = np.arange(0, levels.shape[1], WINDOW)
     if not len(cuts):
-        return np.zeros((len(PARTS), 0), bool)
+        return np.zeros((len(levels) - 1, 0), bool)
     sums = np.add.reduceat(levels[:-1].astype(np.float64), cuts, axis=1)
     return relative_db(sums / np.diff(np.append(cuts, levels.shape[1])), song_power(levels)) > PLAYS
 
 
-def plays_at(levels: np.ndarray, part: str, times: np.ndarray) -> np.ndarray:
-    """Whether a part plays at each of these moments (seconds): in the half second they fall in. Not past the end."""
-    on = np.append(plays(levels)[PARTS.index(part)], False)
+def plays_at(levels: np.ndarray, row: int, times: np.ndarray) -> np.ndarray:
+    """Whether the part in a `row` of the levels plays at each of these moments (seconds): in the half second they fall in. Not
+    past the end."""
+    on = np.append(plays(levels)[row], False)
     i = np.floor(np.asarray(times, np.float64) / (WINDOW * STEP) + 1e-9).astype(int)
     return on[np.where(i >= 0, np.minimum(i, len(on) - 1), len(on) - 1)]
 

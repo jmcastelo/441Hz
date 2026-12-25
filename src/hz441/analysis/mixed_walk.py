@@ -233,10 +233,19 @@ def _lane_series(key: str, plan, context, emb, cache: dict, label: str) -> Serie
     if key in LINES:
         part = LINES[key][0]
 
-        def line(p):
+        def line(p, instruments=False):
+            leaders = song(p.track_id).leaders() if key == "tune" else None
+            if leaders is not None:
+                return leaders.line(instruments) + p.up
+            if instruments:
+                return np.full(len(song(p.track_id).beat_times), np.nan)
             values = kept(key, p.track_id, lambda: song_series(key, song(p.track_id)).values)
             return np.where(song(p.track_id).part_levels()[PARTS.index(part)] > PLAYS, values + p.up, np.nan)
-        return Series("curve", times, _lane(plan, part, emb, line), duration, label)
+
+        own = _lane(plan, part, emb, line)
+        if key == "tune":                   # where nobody sings, the instrument that leads in the song whose rest is heard
+            own = np.where(np.isfinite(own), own, _lane(plan, "rest", emb, lambda p: line(p, instruments=True)))
+        return Series("curve", times, own, duration, label)
     if key == "chords":
         notes, known = {}, False
         for part in ("bass", "rest", "voice"):

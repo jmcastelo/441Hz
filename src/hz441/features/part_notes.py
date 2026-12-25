@@ -2,11 +2,12 @@
 
 The bass, the rest and the voice (`PITCHED`; drums have no notes worth the name) go each through the same note
 estimate as the mix (`features.pitch`), in the mix's tuning, and are averaged over the song's own beats: for every
-part, the `notes` and the `pitch` (energy per semitone, dB) of each beat, 84 semitones from C1, as the mix has them.
+part, the `notes` and the `pitch` (energy per semitone, dB) of each beat, 84 semitones from C1, as the mix has them. So do
+the song's instruments, if they were separated too (M48), for the tune of one that leads (`analysis.lead`).
 
 They are kept beside the parts' sound, marked with the analysis whose beats they follow (`PartsStore.save_notes`):
 when a song is analysed again they are out of date (`unread`), and are read again from the stored sound, without
-separating anything. About 1 % of the music's length on one core. No Qt.
+separating anything. About 0.4 % of the music's length for each part, on one core. No Qt.
 """
 
 from __future__ import annotations
@@ -19,6 +20,7 @@ import numpy as np
 from ..audio import load_audio
 from ..config import FeatureConfig
 from ..library import Track
+from ..parts.pair import LEFT
 from ..parts.store import PartsStore
 from .batch import ExtractOutcome, Task, run_songs
 from .extract import _segment_mean
@@ -28,6 +30,11 @@ from .store import FeatureStore
 
 PITCHED = ("bass", "rest", "voice")
 GROUPS = ("notes", "pitch")
+
+
+def pitched(store: PartsStore, track_id: int) -> tuple[str, ...]:
+    """The parts of a song whose notes are read: the `PITCHED`, and its instruments."""
+    return *PITCHED, *(name for name in store.instruments(track_id) if name != LEFT)
 
 
 def beat_notes(signal: np.ndarray, cfg: FeatureConfig, times: np.ndarray, durations: np.ndarray,
@@ -67,7 +74,7 @@ def read_song(track_id: int, _path: str, data_dir: str, cfg: FeatureConfig) -> E
         store = PartsStore(data_dir)
         song = FeatureStore(data_dir, cfg).load(track_id, groups=())
         found = {}
-        for part in PITCHED:
+        for part in pitched(store, track_id):
             signal = load_audio(store.sound(track_id, part), cfg.sample_rate)
             for name, v in beat_notes(signal, cfg, song.times, song.durations, song.frame_song.get("tuning")).items():
                 found[f"{part}_{name}"] = v
@@ -77,20 +84,27 @@ def read_song(track_id: int, _path: str, data_dir: str, cfg: FeatureConfig) -> E
         return ExtractOutcome(track_id, False, error=f"{type(exc).__name__}: {exc}")
 
 
-def part_notes(store: PartsStore, track_id: int, cfg: FeatureConfig, beats: int) -> dict[str, dict[str, np.ndarray]] | None:
-    """{part: {"notes", "pitch"}} of a song with that many beats; None if they have not been read, or follow other beats."""
-    found = store.notes(track_id, cfg.key)
-    if found is None or any(len(found.get(f"{p}_{g}", ())) != beats for p in PITCHED for g in GROUPS):
+def part_notes(store: PartsStore, track_id: int, cfg: FeatureConfig, beats: int, parts: Iterable[str] = PITCHED
+               ) -> dict[str, dict[str, np.ndarray]] | None:
+    """{part: {"notes", "pitch"}} of these `parts` of a song with that many beats; None if they have not been read, or follow
+    other beats."""
+    parts = tuple(parts)
+    found = store.notes(track_id, cfg.key, [f"{p}_{g}" for p in parts for g in GROUPS])
+    if found is None or any(len(v) != beats for v in found.values()):
         return None
-    return {p: {g: found[f"{p}_{g}"] for g in GROUPS} for p in PITCHED}
+    return {p: {g: found[f"{p}_{g}"] for g in GROUPS} for p in parts}
 
 
 def unread(parts: PartsStore, features: FeatureStore, track_ids: Iterable[int]) -> list[int]:
-    """Those of these songs, analysed and separated, whose notes were not read yet, or before the last analysis."""
-    out = []
+    """Those of these songs, analysed and separated, whose notes were not read yet, or before the last analysis, or without
+    those of its instruments."""
+    out, key, separated, instruments = [], features.cfg.key, parts.ids(), parts.with_instruments()
     for tid in track_ids:
         analysed = features.newest([tid])
-        if analysed and parts.exists(tid) and (parts.notes_written(tid, features.cfg.key) or 0) < analysed:
+        if not analysed or tid not in separated:
+            continue
+        if (parts.notes_written(tid, key) or 0) < analysed or (
+                tid in instruments and not {f"{p}_{GROUPS[0]}" for p in pitched(parts, tid)} <= parts.notes_names(tid, key)):
             out.append(int(tid))
     return out
 

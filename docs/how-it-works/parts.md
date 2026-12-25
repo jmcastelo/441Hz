@@ -153,7 +153,7 @@ and 371 a bass that carries the bass note.
 
 **Per frame**, the voice and the bass are analysed again from their stored sound, 0.6 s each for a song of four minutes. The mix is analysed first, so the line is drawn by beats for a moment, then by frames.
 
-*Where it fails.* The tune is the voice's, so a guitar solo in a sung song is a gap; the tune of the mix often followed it. A choir, or two singers, is still one line. And whatever the network got wrong is wrong here too.
+*Where it fails.* The tune is the voice's, so a guitar solo in a sung song is a gap (unless the song's instruments are separated too: then it is the line of whoever leads, `analysis/lead.py`); the tune of the mix often followed it. A choir, or two singers, is still one line. And whatever the network got wrong is wrong here too.
 
 ## The chords
 

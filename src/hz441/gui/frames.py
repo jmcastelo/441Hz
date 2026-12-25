@@ -10,8 +10,9 @@ of a second each, while a panel follows the playing song (`follow`: the Meters).
 whatever analysis covers a moment, the whole song's or an excerpt's. Timelines' walk mode asks for
 every piece of the walk (`excerpts`): those are kept while it shows them.
 
-The voice and the bass of a separated song are analysed too, after the mix: `ready` comes a second time when they are
-there (`features.part_notes.add_part_frames`), so that nobody waits for them who has no use for them.
+The voice and the bass of a separated song are analysed too, after the mix, or its bass and the instruments that lead in it
+(`analysis.lead`): `ready` comes a second time when they are there (`features.part_notes.add_part_frames`), so that nobody waits
+for them who has no use for them.
 """
 
 from __future__ import annotations
@@ -23,6 +24,7 @@ from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 from PySide6.QtCore import QObject, Signal
 
+from ..analysis.lead import who_leads
 from ..features.frames import MARGIN, FrameFeatures, analyse_file
 from ..features.part_notes import add_part_frames
 
@@ -173,12 +175,15 @@ class FrameCache(QObject):
         self._submit_parts(todo, emb)
 
     def _add_parts(self, track_id: int, ff: FrameFeatures, cfg) -> None:
-        """The voice and the bass of a separated song, after its analysis has been handed over."""
+        """The bass of a separated song and who leads in it, the voice or instruments, after its analysis has been handed over."""
         parts = getattr(self.project, "parts", None)
         if self._closed or parts is None or not parts.exists(track_id):
             return
         try:
-            add_part_frames(ff, parts, track_id, cfg)
+            song = self.project.store.load(track_id, groups=())
+            leaders = who_leads(parts, track_id, cfg, song.times, song.durations)
+            tune = ["voice"] if leaders is None else leaders.leading(*(ff.span or (0.0, np.inf)), song.times)
+            add_part_frames(ff, parts, track_id, cfg, ("bass", *tune))
         except Exception:  # noqa: BLE001 - removed meanwhile, or damaged: their lines stay per beat
             return
         if not self._closed:

@@ -10,6 +10,7 @@
 > More kinds of chords, read by two trained networks, are spiked (13.11) and built as [M46](../gui-plan/m46.md).
 > Chords read with the help of the song's other rounds are spiked (13.12) and built as [M47](../gui-plan/m47.md).
 > More instruments, with a newer network, are spiked (13.13) and being built as [M48](../gui-plan/m48.md).
+> What else the parts could be used for is gathered in 13.15, and the pictures that could be drawn from them, eight of them sketched, in 13.16.
 
 ## 13.1 The Idea
 
@@ -698,6 +699,23 @@ Judged where every instrument is known: the 20 songs of BabySlakh, sampled (40 s
 
 Real players slide, breathe and overlap more than single notes do, so in real recordings it will be less. But it is the largest gain found here.
 
+*On real solos* (step 4 of M48). Two collections mark who plays the solos of jazz records: JAAH names the soloist of each section [93], and the Weimar Jazz Database has solos written down note by note [109]. The library has 74 recordings of theirs whose marks fit, 67 with a single soloist named somewhere, in 17 186 beats; and 20 solos with their notes, by Armstrong, Beiderbecke, Hawkins,
+Parker, Davis, Coltrane, Rollins, Henderson and others.
+
+| Who leads, right in | |
+|---|---|
+| The loudest part over 17 beats | 80 % of the beats |
+| **From seven clues** (level, height, which kind of instrument, …), each song left out of its own fit | **92 %** |
+
+| Tune within a semitone in the 20 solos, read from | |
+|---|---|
+| The whole mix | 63 % |
+| **Whoever leads, as found** | **81 %** |
+| The soloist's part, if one knew it | 81 % |
+
+The clues are weighed as the notes of a tune are, by a conditional logistic regression (McFadden 1974 [84]). Height counts nearly as much as loudness (without it 89 %), and so does the kind of instrument (89 %), as a piano mostly accompanies. Of the errors left, many are of name only: Ellington's trombone lies in the part called *trumpet*, and is followed there.
+In one solo, Henderson's in *Punjab*, the choice of instruments had missed the saxophone, and only 12 % is right.
+
 **(f) The drum kit.** Mega 53 also gives kick, snare, hi-hat and toms. On BabySlakh, whose every hit is known, within 50 ms and with one threshold for all songs (F, the balance of hits found and hits right):
 
 | | Kick | Snare | Hi-hat | Toms (3 songs) |
@@ -738,6 +756,116 @@ Good enough to be worth a look for the rhythm wheels, once the drums are apart; 
 | Sections found with the help of the parts | No: no gain beyond chance on 20 songs, and a little worse by ear |
 
 The tagger would be worth another look for something other than names: its inner description of a sound as a space of its own, for instance, which nobody has tried here.
+
+## 13.15 Ideas: what the parts could be used for
+
+Once a song is apart into its parts and instruments, they can serve more than *Tune*, *Who plays*, the chords and the walks that mix them. These ideas were gathered during [M48](../gui-plan/m48.md) (2026-12-25), and the user wants all of them looked into.
+Only the last, (k), has been measured, and briefly.
+
+**Listening**
+
+- **(a) A mixer in the player.** A slider for each part: the voice down to sing over the band, the piano forward, the drums off. The player can now play one part *in place of* the song. As the parts add up to the song exactly, all of them at full level are the song itself. Walks that mix parts already play several at once,
+  so much of what it needs is there.
+- **(b) Go to the solos.** M48 finds who carries the tune at every beat. The stretches of one leader could be a ring of the portrait, as the phrases are, and a track of Timelines; a click plays that stretch, and only that.
+
+**Walks**
+
+- **(c) Jumps that cut nobody off.** An ordinary walk does not know that somebody is singing or playing a solo where it leaves a song. Let $`\ell(b)`$ be the level of the leading part at beat $`b`$, in dB beside the song's loudness, and $`q`$ a level that counts as rest. A jump from beat $`a`$ to beat $`b`$ could cost
+
+  $`c = \lambda \, [\max(0, \ell(a) - q) + \max(0, \ell(b) - q)]`$
+
+  more, so that walks change songs where the leader breathes. Walks that mix parts do this for the voice already ([M45](../gui-plan/m45.md)). To be found out: how many good jumps are left, as a cost too many makes a walk worse at everything else.
+- **(d) Walks that mix instruments**: a trumpet over the piano of another song. First in line after M48.
+- **(e) Following an instrument.** A walk from solo to solo, or one that hands the tune from the trumpet to a saxophone: (b) says where they are, and the instruments' names serve to choose.
+
+**Exploring the library**
+
+- **(f) The same tune elsewhere.** A tune is known by its steps rather than by its notes, whatever the key, the speed and the instrument. With the line read from the leader, 81 % right in 20 real solos where the mix gives 63 % (M48), melodies could be looked for as chords are in *Similar passages* ([13.9](#139-spike-chords-from-the-parts)),
+  in the twelve keys. Finding versions of a piece is an old problem, mostly solved with chroma (Serrà et al. 2008 [104]). The library has several versions of *Body and Soul* and of *Dinah* to try it on. To be found out: whether one wrong note in five is few enough, and how often players leave the tune as written.
+- **(g) Similar passages by one part**: other songs with this bass, or these drums, whatever is played over them.
+
+**Rhythm**
+
+- **(h) Who plays ahead, who plays behind.** Much of what is called swing, or *laid back*, is a player landing a little after the others. In 456 jazz solos the soloists' downbeats come on average some 30 ms late, and delaying them that much made jazz musicians far likelier to call a performance swinging, though they could not tell
+  what had changed (Nelias et al. 2022 [105]). On records measured by hand, too, the soloists' downbeats come after the drummer's (Friberg & Sundström 2002 [106]). With the parts apart, it is the median over the beats of
+
+  $`\delta_p = \mathrm{med}_b \, (t_p(b) - t_{\text{drums}}(b))`$
+
+  where $`t_p(b)`$ is the moment at which part $`p`$ starts the note nearest to beat $`b`$. To be found out first: whether the separation keeps the starts of the notes sharp enough for 10 ms, which songs whose true parts are known (MUSDB18) can tell.
+- **(i) The drum kit in the rhythm wheels**: kick, snare and hi-hat, found right 77 to 86 times of 100 ([13.13](#1313-spike-more-instruments-better-separated)).
+- **(j) Conversations**: who answers whom, as the piano answers the horns in *So What*. When one part's level follows another's rests, their levels correlate negatively at a lag of a few beats. It is not clear yet what one would do with it.
+
+**(k) Measures and spaces for each part.** The analysis describes each beat of a song by [257 numbers](../how-it-works/spaces.md), all read from the mix. The same can be read from a part alone, which would give a space of drums, one of basses, one of voices, and everything built on spaces with them: the 3D view, the Map, the neighbours of a song, walks.
+It is worth doing only if the parts say something that the mix does not. So 240 of the songs already separated were tried, two excerpts of 30 s from each. The 109 with all four parts sounding in both (16 artists) were described by timbre, brightness, activity and the pattern within the beat, from the mix and from each part:
+
+| Described by | An excerpt finds the other one of its song first, among 109 | Of a song's 10 nearest, also nearest by the mix | Distances, against the mix's (ρ) |
+|---|---|---|---|
+| The mix | 76 % | | |
+| Drums | 76 % | 32 % | 0.58 |
+| Bass | 70 % | 20 % | 0.34 |
+| The rest | 73 % | 37 % | 0.69 |
+| Voice | 57 % | 22 % | 0.35 |
+
+- **Each part has a character of its own**: by the bass alone a song is known nearly as well as by the whole mix. Chance would be 1 %. Part of it may be the sound of the record rather than of the player, as it was with voices ([13.7](#137-spike-the-voice-and-the-instruments)).
+- **And it is news**: two thirds to four fifths of the nearest songs are others than by the mix. The parts also differ among themselves (ρ from 0.11, bass and voice, to 0.44, drums and the rest).
+- **The four parts first.** Every separated song has them, so all songs can be compared. A space of trumpets would hold only the 84 songs that have one. The instruments could share a single space instead, with a point for each instrument of each song.
+- **Not every measure suits every part.** Drums have no harmony, and the percussive measures say little about a voice. Beats in which a part rests must be left out: they would all lie at one point.
+- **What it costs.** The analysis takes 444 MB for 681 songs, half of it notes and energies per semitone, which the parts have already. The other half for four parts would be some 0.9 GB, or half of that in half precision. The time is to be measured.
+- **How to begin**: spaces of the four parts at the level of songs, as [perspectives of the Map](../how-it-works/songs-as-points.md), and (g). Spaces by beat, which the 3D view and the walks need, after that if the first ones are liked.
+
+**In this order**: (b), nearly free with step 4 of M48; (c), which would make every walk better; (a), the most direct pleasure of having parts; then (k) and (g), which share their measures; (d) and (e); and the ones that need a spike first, (f), (h) and (i).
+
+## 13.16 Ideas: pictures from the parts
+
+The pictures of 441Hz ([14](portraits.md)) show the sound of a whole song: how loud, how high, how bright, in which key. None shows *who* makes it. With the parts apart, a picture can give each player a colour or a place of its own, and the band itself can be seen: who comes in, who leads, who keeps repeating and who never does.
+
+Eight pictures were sketched on real songs (2026-12-25), among them *So What*, *Bohemian Rhapsody*, *The Girl From Ipanema* and *Lonely Boy*. The leading part is the one found by M48.
+
+1. **River of the band.** Time runs from left to right, and each part is a band as thick as it is loud, one upon another around a middle line. This is a *streamgraph* (Byron & Wattenberg 2008 [107]), first made for a person's listening history. The river of *So What* tells its story at a glance: bass and piano, the trumpet, a long stretch of saxophones,
+   the piano, and the bass alone at the end. It could be a track of Timelines, taller than *Who plays* and easier to read from afar. The levels it needs are stored already.
+2. **Painted score.** The notes of all parts, pitch upwards and time to the right, each part in its colour and the leading line bright over the others. Scores drawn this way, with a colour for each instrument, are known from the *Music Animation Machine* (Malinowski 1990 [108]), which knows the notes beforehand; here they are read from the record.
+   In *So What* the walking bass draws zigzags under the trumpet. What gets in the way are the overtones, which leave faint copies of a line an octave or more above it.
+3. **Portrait by who leads.** The [portrait](portraits.md#143-the-pictures), with other meanings for the same shape: the ribbon's distance from the centre is the height of the leading line, its thickness how loud the leader is, and its colour which instrument it is. A ring on the rim shows the stretches of each leader, and a click would play that stretch, idea (b) of
+   [13.15](#1315-ideas-what-the-parts-could-be-used-for). *The Girl From Ipanema* goes from the singers to the saxophone, the piano and back to the singers. The drum solo of *St. Thomas* shows as if the percussion had a tune, which a drum solo has not: there the ribbon should break.
+4. **Band wheel.** The [rhythm wheel](portraits.md#143-the-pictures) with a ring for each part, the bass inside and the voice outside. Each ring shows at which of 16 places of a beat its part starts its notes, on average over all the song's bars. In *The Girl From Ipanema* the bass falls on 1 and 3, and the guitar and the piano play around it.
+   It shows how a groove is shared out, which the wheel of the mix cannot. It needs the starts of the notes of each part, which are not stored, and could take in the pieces of the drum kit, idea (i).
+5. **Line-up flowers.** A flower for each song, with a petal for each part: always at the same angle, as long as the part's share of the song and as wide as it is loud. Among 20 songs drawn side by side, a solo piano, a jazz quartet, an orchestra and a rock band are told apart without reading a word. Small enough for the herbarium, or for the points of the Map from near.
+6. **Question and answer.** The levels of two groups of parts, one above a line and the other below it. The theme of *So What*, in which the horns and the piano answer the bass, comes out perfectly. Few songs are built like that, though, and one must know beforehand which parts to put on which side.
+7. **Return map of a melody.** Each note against the next one: steps lie near the diagonal, leaps far from it. As a portrait of a soloist it says less than hoped. In *So What*, Davis, Coltrane and Adderley move by one or two semitones 51, 60 and 52 % of the time, and leap by five or more 12, 17 and 12 %.
+8. **A tapestry for each part.** A square in which each point compares two moments of the song, as in the recurrence plot, but made from a single part. Lines beside the diagonal are passages that come back. The parts of one song weave very different cloths: in *Lonely Boy* the bass repeats a short figure from beginning to end, while the voice returns only with the verses and the choruses.
+
+**How much a part comes back** is a measure that the eighth picture suggests. Let $`x_p(b)`$ be the notes that part $`p`$ plays in the eight beats from $`b`$ on, folded onto the 12 pitch classes, less their mean over the song. The part comes back at $`b`$ if something at least eight beats away is nearly the same,
+
+```math
+\max_{|b' - b| \ge 8} \; \cos\big(x_p(b), x_p(b')\big) > 0.7
+```
+
+and its return is the share of the beats at which it does, among those where it plays:
+
+| Song | Bass | Accompaniment | Voice | Saxophone |
+|---|---|---|---|---|
+| *Lonely Boy* | 100 % | guitar 92 % | 74 % | |
+| *The Girl From Ipanema* | 97 % | guitar 92 % | 94 % | 10 % |
+| *Bohemian Rhapsody* | 81 % | piano 66 % | 19 % | |
+| *Burning Down the House* | 99 % | synthesiser 44 % | 8 % | |
+| *So What* | 85 % | piano 22 % | | 7 % (trumpet 15 %) |
+| *St. Thomas* | 75 % | piano 6 % | | 27 % |
+
+The singers of *The Girl From Ipanema* sing the same tune in every round, and Stan Getz hardly plays the same thing twice; the soloists of *So What* and *St. Thomas* repeat little too. So a low value may mean that a part is improvised, but not only that. The half-spoken voice of *Burning Down the House* has 8 %, perhaps as its notes are never quite the same,
+and the bass of *So What*, improvised as well, has 85 %, as it walks up and down the same few notes. The value also depends on the limit, which was not tuned: at 0.6 the saxophone of *The Girl From Ipanema* has 35 %, at 0.8 it has 2 %. What it can and cannot tell is to be found out on the jazz solos whose places are known (M48).
+If it holds, it would serve as a [perspective of the Map](../how-it-works/songs-as-points.md) too. For the drums, compared by the starts of their hits, it says little yet (43 % in *Lonely Boy*, whose beat hardly changes), so they need a better description.
+
+**Thought of but not drawn**
+
+- **A braid**: a strand for each part, at its height and as thick as it is loud, that cross when one part climbs over another.
+- **The parts in the 3D view**: a point for each part, moving at the same time, near one another when they sound alike. It needs the spaces of idea (k).
+- **A pitch helix with a strand for each part**, on the helix of [14.3](portraits.md#143-the-pictures).
+- **Phrases laid over one another**: all the phrases of a soloist from a common start, to see the shapes they prefer.
+
+**What they share.** Up to 17 parts can appear in a library, and nobody tells 17 colours apart. In the sketches bass and percussion came out almost the same. A song has some six of them at most, so the names must be on the picture or appear on hover, and near colours should go to instruments of one family.
+
+**In this order**: the portrait by who leads (3), with its ring to click, as it gives (b) its place; the tapestry for each part (8) with its measure, the one that says most that no other picture says; the river (1), as nothing new must be read; the band wheel (4), together with the drum kit; the flowers (5), when the Map gets its perspectives of the parts;
+and the painted score (2), once the overtones are dealt with. The question and answer (6) and the return map of a melody (7) are left out unless a use appears.
 
 ---
 

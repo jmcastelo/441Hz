@@ -45,8 +45,10 @@ from ..analysis.align import Alignment, align
 from ..analysis.meters import format_value
 from ..analysis.mixed_walk import from_sound, mixed_series
 from ..analysis.similarity import time_grid
+from ..analysis.lead import Lead
 from ..analysis.parts import LABELS as PART_LABELS
 from ..analysis.parts import PLAYS
+from ..analysis.parts import label as part_label
 from ..analysis.timeline import (LINES, RECURRENCE_TRACKS, Series, SongContext, is_part, needs_frames, reads_parts,
                                  resample, smooth, song_series, track_keys, track_label)
 from ..analysis.walk_timeline import (WALK_PRESET, WALK_TRACKS, piece_at, song_time, span_of, walk_label,
@@ -207,6 +209,7 @@ class TimelinesPanel(QWidget):
         self.playheads: list[pg.InfiniteLine] = []
         self.cursors: list[pg.InfiniteLine] = []    # dashed lines following the mouse
         self._chords: dict[int, Series] = {}  # the chords drawn, by song (-1: the walk's), for hovering
+        self._leaders: tuple[np.ndarray, Lead] | None = None    # the beats of the song drawn and who leads at each, if known
         self._rows: list[int] = []            # several songs, rows display: track id of each row
         self._x_of: dict[int, tuple] = {}     # several songs: track id -> (to_x, from_x) time maps
         self._alignments: dict[tuple, Alignment | Exception] = {}
@@ -570,7 +573,7 @@ class TimelinesPanel(QWidget):
     def _clear(self) -> None:
         self.glw.clear()
         self.plots, self.playheads, self.cursors = [], [], []
-        self._chords, self._axis_width = {}, AXIS_WIDTH
+        self._chords, self._leaders, self._axis_width = {}, None, AXIS_WIDTH
         self.cursor_text.setText("")
         self._picked_part = None
 
@@ -641,6 +644,8 @@ class TimelinesPanel(QWidget):
         if "parts" in self.keys() and ctx.instrument_levels()[0]:       # their names are longer than numbers
             rows = song_series("parts", ctx).rows
             self._axis_width = AXIS_MARGIN + max(map(self.fontMetrics().horizontalAdvance, rows))
+        if "tune" in self.keys() and (leaders := ctx.leaders()) is not None:
+            self._leaders = ctx.beat_times, leaders
         for i, key in enumerate(self.keys()):
             p = self._new_plot(i, track_label(key, ctx.emb))
             try:
@@ -1160,7 +1165,7 @@ class TimelinesPanel(QWidget):
                 text += " · " + describe_part(st, times, durations, i)
                 if self._picked_part is not None:
                     text += f" · Shift+click to put it on the decks beside part {st.parts[self._picked_part].label}"
-            return text + (self._who_text(x, y) if key == "parts" else "") + self._chord_text(self.track, x)
+            return text + (self._who_text(x, y) if key == "parts" else "") + self._leader_text(x) + self._chord_text(self.track, x)
         mode = self.time_mode.currentData()
         text = {"seconds": f"▸ {_fmt_precise(x)}", "percent": f"▸ {x:.1f} %",
                 "aligned": f"▸ reference at {_fmt_precise(x)}"}[mode]
@@ -1183,6 +1188,14 @@ class TimelinesPanel(QWidget):
         level = s.values[min(int(x / s.duration * len(s.values)), len(s.values) - 1), int(y)]
         name = s.rows[int(y)].removeprefix("· ")
         return f" · {name}, " + (f"{level:.0f} dB".replace("-", "−") if level > PLAYS else "not playing")
+
+    def _leader_text(self, x: float) -> str:
+        """" · tune: saxophone": who carries the tune at a moment of the song shown, if its *Tune* follows its instruments."""
+        if self._leaders is None:
+            return ""
+        times, found = self._leaders
+        name = found.names[found.who[max(0, int(np.searchsorted(times, x, side="right")) - 1)]]
+        return f" · tune: {part_label(name).lower()}"
 
     def _chord_text(self, tid: int, t: float) -> str:
         """" · A minor, 84 % sure": the chord at time t of a song (-1: of the walk), if the chords are shown."""

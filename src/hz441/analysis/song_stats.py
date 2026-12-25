@@ -27,7 +27,7 @@ beat and from the song summaries; nothing is stored. Silent beats are left out t
   (their short-scale DFA exponents, `features.fluctuation`, from the song summaries, if given).
 - **Harmony**: harmonic change (median) and the bass amount (from the song summaries, if given).
 - **Tune** (`analysis.tune`, from the song summaries, if given): the median pitch of the line its voice or
-  lead draws.
+  lead draws; of whoever leads at each moment in the songs whose instruments were separated (`analysis.lead`).
 - **Parts** (`analysis.parts`, if given): the shares of the song in which its voice, its drums and its bass play.
   Missing for a song that has not been separated into parts.
 
@@ -153,7 +153,8 @@ STATS: tuple[SongStat, ...] = (
              "Tonnetz moves from beat to beat)", _num),
     SongStat("bass", "Harmony", "Bass amount", "", "The share of its notes below C3", _share),
     SongStat("tune_pitch", "Tune", "Tune pitch", "", "The median pitch of its tune, the line its voice or lead "
-             "draws between D3 and D6, or what is most like one while there is none", _note),
+             "draws; from whoever leads at each moment, in the songs separated into their instruments, else what is "
+             "most like a lead in the whole mix, between D3 and D6", _note),
     SongStat("voice_share", "Parts", "Voice", "", "The share of the song in which a voice sounds, or an instrument "
              "that leads like one, such as a trumpet or a violin (songs separated into parts)", _share),
     SongStat("drums_share", "Parts", "Drums", "", "The share of the song in which its drums play (songs separated "

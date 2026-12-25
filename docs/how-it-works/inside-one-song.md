@@ -706,7 +706,7 @@ tremble. How it was fitted and compared is in [New ideas §13.6](../new-ideas/in
 **What it does not know.** The line does not tell whether anyone sings. Where nobody does, it follows what is most like
 a lead: a guitar solo, a violin, the top of a piano part. In a full mix it falls now and then to
 the accompaniment, as in Queen's *Love Of My Life*, where it goes back and forth between the voice and the piano. It is a line
-to look at beside the notes, not a transcription. In the *Tune* of a separated song most of this is gone: the line breaks where the voice stops. The statistic *Tune pitch* always reads the mix, so that all songs compare; being a median, it suffers little from beats gone astray. Voices under D3 are out of its range on purpose: a line allowed lower follows the bass and the
+to look at beside the notes, not a transcription. In the *Tune* of a separated song most of this is gone: the line breaks where the voice stops. The statistic *Tune pitch* reads the mix too, except in songs separated into their instruments, where it follows whoever leads. Voices under D3 are out of its range on purpose: a line allowed lower follows the bass and the
 guitars more often than it finds a low voice.
 
 **In Timelines** it is drawn as steps on an axis of note names, one step a beat, or one a frame (43 a second), where
