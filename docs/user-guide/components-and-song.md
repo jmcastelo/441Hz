@@ -24,21 +24,22 @@ seen from inside; during a walk with *Follow the walk* on, the song the walk pla
   moments x and y sound alike. Repeated sections show as bright squares and diagonal stripes
   parallel to the main diagonal.
 - **Recurrence** (the choice above the matrix, in place of *Self-similarity*; remembered): the
-  song's recurrence plot in the current space, a dot wherever two moments at least 4 beats apart
+  song's recurrence plot in the current space, lit wherever two moments at least 4 beats apart
   are among the closest 5 % of the song's pairs, in the colour of the part (A, B, C…) of the moment
-  on the horizontal axis (white outside any part). A **loop** draws short diagonal lines, one beside
+  on the horizontal axis (white outside any part). With a whole song in sight, one point stands for
+  many pairs of beats, and it is the brighter the more of them come back; zoom in to tell them apart. A **loop** draws short diagonal lines, one beside
   the other; a sound that **stays** (a held chord, a drone) draws filled blocks and stripes; a part
   that returns draws a long diagonal in its colour. The plot is read with the portrait's chord
   options (**Chords: … ▾** beside the choice; the same form as the portrait's, and a change in either
   changes both): the returns found, the portrait's chords, are outlined in light blue on both sides
-  of the diagonal, the **longest return** dashed white; grey dots are recurrences dropped as held
+  of the diagonal, the **longest return** dashed white; grey points are recurrences dropped as held
   sounds. Hover an outline to read it (*16 beats at 1:20 come back at 2:05*). The line above gives
   *Repeats*, *Stays*, *Repeat length* and the repeat period, marked *fixed* (song statistics, which
   do not follow the options), and the longest return, whose times play from there. In a context
   space the plot shows that space's own returns (sections coming back), and the line says that the
   portrait's chords come from the space it was built from. A song needs 64 to 5 000 audible beats.
 - **What comes back** (the third choice above the matrix, for songs [separated into parts](parts.md)): where
-  each part or instrument plays the same again ([below](#what-comes-back)).
+  the tune, or each part or instrument, plays the same again ([below](#what-comes-back)).
 - **State strip**: the sound state of every moment, in the state colours.
 - **Form**: the song's parts that come back, as lettered bands (A B A B C B):
   the same letter where the song sounds alike, each letter in its own colour (A blue, B orange, C
@@ -75,8 +76,11 @@ The recurrence plot shows where the whole song returns. **What comes back** asks
 
 - **A diagonal line** is a tune or a pattern that is played again later. **A block** full of lines is one that goes round and round. **Darkness** is something played only once, as most solos are.
 - **The boxes** above say which parts are shown. The number beside each name tells how much of what it plays comes back: *Bass 85 %*. Tick one to see it alone, several to compare them, or **All**. Of several, the colour says who repeats, and the brighter a point, the more of those who play do.
+- **Tune**, the first box, is no part. It is what [whoever leads](portraits.md#who-leads) plays at each moment, the singer or an instrument, in the colour of whoever leads at the moment across. So a theme that the trumpet begins and the saxophone takes up later has come back. **All** goes without it, as the parts have its notes already; tick it while all of them are ticked, and it is shown by itself. It needs a song separated into its [instruments](parts.md#the-instruments).
 - The choice goes on to the next song. A song that has none of the parts ticked shows them all.
-- **Hover** a line to read who repeats, and when: *Trumpet, saxophone, piano: 8 beats at 0:37 come back at 2:28*. **Click** to play from there.
+- **Hover** a line to read who repeats, and when: *Trumpet, saxophone, piano: 8 beats at 0:37 come back at 2:28*, or who leads there and there, *Tune (saxophone, then piano)*. **Click** to play from there.
+
+To see this picture, or the other two, of several songs at once, open [Side by side](side-by-side.md).
 
 A tune an octave higher counts as the same, one in another key does not. A bass that walks up and down the same few notes comes back a lot even if the player makes it up as they go. A singer who half speaks hardly ever does, as the notes are never quite the same. [How it works](../how-it-works/inside-one-song.md#what-comes-back-of-each-part) explains how alike two passages must be.
 

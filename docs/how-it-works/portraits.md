@@ -13,7 +13,8 @@ The code is in `analysis/portrait.py` (the portrait's numbers) and `gui/portrait
 All this is the portrait of the *sound*. A song separated into its instruments has a second one, [of who leads](#the-portrait-of-who-leads) in it.
 A [rhythm wheel](#rhythm-wheels) draws what the portrait leaves out, the rhythm inside the beat; a
 [tapestry](#tapestries) weaves the song's beats in rows, coloured by any of their measures, so that
-repeats and periods show; a [key path](#key-paths) draws where the harmony goes.
+repeats and periods show; a [key path](#key-paths) draws where the harmony goes. All of them, and those of
+[a song against itself](inside-one-song.md), can stand [side by side](#songs-side-by-side) for several songs.
 Nothing is stored: a portrait is computed from the space when it is drawn. Portraits are shown in
 the [Portraits panel](../user-guide/portraits.md).
 
@@ -603,6 +604,47 @@ first) into a cache, so a large library fills in while the window stays responsi
 pixels 5–21 ms; a herbarium of the 535 songs at 110 pixels 2.3 s in all, of 25 songs 0.1 s. Of who leads, the first 80 songs are
 there after 1.3 s and all 680 after 12 s, as the notes of each must be read from the disk. On the
 reference processor, 161 tapestries or key paths at 120 pixels 1.2 s.
+
+## Songs side by side
+
+`gui/side_by_side.py`; the [Side by side](../user-guide/side-by-side.md) panel.
+
+A picture shows how a song is made. But much of what is worth knowing about it shows only beside another: that this take has a piano solo and that one has none, or that one band returns to the theme and the other never does. Two things can be compared by standing them beside each other, by laying one over the other, or by drawing what sets them apart (Gleicher et al. 2011). *[Compare two songs](across-songs.md#compare-two-songs)* does the last, as it draws how alike each moment of one song is to each moment of another. Circles and squares laid over each other cannot be read, so for the pictures of a whole song the first way is left: a table with a song in each column and a picture in each row. Where the herbarium has one picture of every song, this has every picture of a few songs, up to **24**, and large enough to be read, at least **200** pixels a side.
+
+All pictures of a song are drawn by the same classes wherever they stand (`gui/pictures.py`, `gui/matrix_pictures.py`, `gui/river_view.py`), so a picture made for one panel can join the others.
+
+**What may be compared.** The eye takes equal colours and equal places for equal things. In a picture of one song it hardly matters on which scale it is drawn, but beside another it does. The scales are of three kinds:
+
+- **One for every song.** Hue is the key, and an instrument has [one colour](instruments.md#a-colour-for-each) everywhere. The portrait of the sound, the rhythm wheel and the tapestry are drawn on the scales of the whole space (the tapestry with its scale on *Space*, which is where it starts here), and the portrait of who leads goes from E1 to E6 in every song.
+- **Beside the song itself.** How loud somebody leads, and how wide the [river](parts.md#the-river-of-the-band) is, are measured against the loudness of their own song. So they tell a loud moment from a soft one, not a loud song from a soft one.
+- **Of no meaning elsewhere.** Part A is the part with which a song begins, and its blue says nothing about the blue in another song.
+
+As nobody could remember which is which for nine pictures, each says it itself: what is the same in every song, and what is each song's own, for the options it has at the moment (`Key` in `gui/picture_keys.py`).
+
+**The self-similarity on one scale.** Alone, the [matrix](inside-one-song.md#self-similarity) of the Song panel stretches its colours from the 5th to the 99.5th percentile of its own values, so that every song shows all the contrast it has. Beside others, that would make a song that never changes look as varied as an opera. So here the colours go from a likeness of **−0.5** to one of **0.95** in every song. These fit nearly all. At 270 points a side, over the 680 songs of the development library:
+
+| | Lowest tenth of the songs | Median | Highest tenth |
+|---|---|---|---|
+| 5th percentile of the values | −0.59 | −0.47 | −0.34 |
+| 99.5th percentile | 0.67 | 0.85 | 0.96 |
+| Points beyond the scale | 0.5 % | 4 % | 10 % |
+
+**The same made small.** A point then stands for several beats across, $`B_i`$, and several down, $`B_j`$, and shows the mean likeness of their pairs. As a cosine is a product of unit vectors, that is simply the product of their means,
+
+```math
+\bar S_{ij} = \frac{1}{|B_i|\,|B_j|} \sum_{a \in B_i} \sum_{b \in B_j} \mathbf{u}_a^{\top} \mathbf{u}_b
+= \bar{\mathbf{u}}_i^{\top} \bar{\mathbf{u}}_j ,
+\qquad
+\bar{\mathbf{u}}_i = \frac{1}{|B_i|} \sum_{a \in B_i} \mathbf{u}_a ,
+```
+
+so even a song of 5 000 beats takes a third of a millisecond. In the recurrence plot the mean is [the share of the pairs that recur](inside-one-song.md#in-the-song-panel), and as its lines are only a beat thin, it is lifted to keep them in sight. In [what comes back](inside-one-song.md#what-comes-back-of-each-part) each point has the most alike of its pairs.
+
+**The tune first.** *What comes back* starts with the tune, not with every part. All parts together make a dark and crowded small square, and each song has other parts. But somebody leads in nearly all of them, and whether they come back to what they played is a question one can put to a trio and to an orchestra.
+
+**One at a time.** The pictures are filled one after another, those in sight first, and between two of them the window answers. While the panel is hidden nothing is worked out. What was worked out for the Portraits panel serves here too, and the other way round.
+
+**Cost** (one core of the development PC): all nine pictures of a song take less than 0.14 s for half of the songs and less than 0.3 s for nine in ten. 24 songs in nine pictures stand there after 2.4 s, and the window waits 0.13 s at most. Moving the playhead in five pictures of the song that plays takes 1 ms. The image of the largest grid tried, 24 songs in five pictures, takes 3 to 5 s to save. Nothing is stored.
 
 ---
 

@@ -67,4 +67,4 @@ list.
 
 ---
 
-← [Portraits](portraits.md) · [Contents](index.md) · [States](states.md) →
+← [Side by side](side-by-side.md) · [Contents](index.md) · [States](states.md) →

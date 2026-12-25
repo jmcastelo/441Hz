@@ -5,7 +5,7 @@
 ## The window
 
 The window is made of panels: one or more **3D views**, Songs, Components, Song, Across songs,
-Timelines, the eight Meters, Audition, Shadow, Walks, Map, Statistics, Portraits, States and 3D surface. All of them can be arranged freely:
+Timelines, the eight Meters, Audition, Shadow, Walks, Map, Statistics, Portraits, Side by side, States and 3D surface. All of them can be arranged freely:
 
 - drag a panel by its tab to another side of the window or onto another panel; drop targets
   appear while you drag;
@@ -30,7 +30,7 @@ The 3D surface is in none of them (it opens from Timelines), and extra maps stay
 | Inside a song | Ctrl+3 | 3D view, Songs, Timelines and Song (tabs), the Meters (a grid of two columns) | the rest |
 | Across songs | Ctrl+4 | 3D view, Songs, Across songs | the rest |
 | Sound states | Ctrl+5 | 3D view, Songs, States | the rest |
-| Everything | Ctrl+6 | all panels but the 3D surface (the Meters as tabs), Portraits beside the 3D view | none |
+| Everything | Ctrl+6 | all panels but the 3D surface (the Meters as tabs), Portraits and Side by side (tabs) beside the 3D view | none |
 | Listen | Ctrl+7 | 3D view, Songs, Audition, Shadow and Walks (tabs), Across songs, the Meters (a grid of two columns) | the rest |
 | Songs map | Ctrl+8 | 3D view, Songs, Map, Audition | the rest |
 | Walks | Ctrl+9 | as Everything, with Timelines and Walks side by side under the 3D view | none |

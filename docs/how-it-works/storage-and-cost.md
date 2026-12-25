@@ -361,7 +361,7 @@ four minutes takes about 2 s of one core. With 19 processes, 41 songs (3 hours 4
 
 The hits of the drums are read at the same time, a third of a second a song. If only they are missing, as in songs whose notes were read before 441Hz knew of them, only they are read, by themselves when the program starts.
 
-**The pictures of the parts** store nothing. Of a song, [the portrait of who leads](portraits.md#the-portrait-of-who-leads) takes 20 ms, [the river](parts.md#the-river-of-the-band) 10 ms, and [what comes back](inside-one-song.md#what-comes-back-of-each-part) 12 ms for half of the songs and 0.6 s for the longest, of 32 minutes.
+**The pictures of the parts** store nothing. Of a song, [the portrait of who leads](portraits.md#the-portrait-of-who-leads) takes 20 ms, [the river](parts.md#the-river-of-the-band) 10 ms, and [what comes back](inside-one-song.md#what-comes-back-of-each-part) 12 ms for half of the songs and 0.6 s for the longest, of 32 minutes. All nine pictures that can stand [side by side](portraits.md#songs-side-by-side) take less than 0.14 s together for half of the songs, and less than 0.3 s for nine in ten.
 
 ### Hearing chords
 

@@ -19,4 +19,4 @@ spin boxes, sliders, QSplitter, QTabWidget):
 
 ---
 
-← [M50 – Songs side by side](m50.md) · [Contents](index.md) · [Open, decided and scale notes](open.md) →
+← [M50 – Songs side by side (done)](m50.md) · [Contents](index.md) · [Open, decided and scale notes](open.md) →

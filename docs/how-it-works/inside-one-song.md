@@ -571,11 +571,46 @@ song's sections (as in *Bohemian Rhapsody*), and a walk lingering in one region.
 ### In the Song panel
 
 The Song panel's matrix offers **Self-similarity**, **Recurrence** or, for separated songs, [**What comes
-back**](#what-comes-back-of-each-part) of each part. The recurrence view draws the
-song's plot on the same time grid, each recurrent point in the form strip's colour of the part its
+back**](#what-comes-back-of-each-part) of the tune or of each part. The recurrence view draws the
+song's plot over the same time axes, each recurrent point in the form strip's colour of the part its
 column's beat belongs to (white for a beat in no part, silent beats empty): a loop shows as a
 lattice of short diagonals in one colour, held chords as stripes, a part's return as a diagonal in
-its colour. The plot is read with the [chord options](portraits.md#parts-and-repeats) the
+its colour.
+
+**Many beats, few points.** The plot has a cell for each pair of beats, and the picture seldom has
+room for them: with 1 000 beats on 270 pixels, 14 pairs fall on each. To draw one of them and drop the
+others, as was done at first, loses the thin diagonals, which are what one looks for: the theme at both ends
+of *So What* almost vanished. To light a point if any of its pairs recurs keeps them, but floods a long song,
+where a third of the points have such a pair by the mere number of them. So a point shows the **share** of its pairs that recur. With
+$`B_i`$ the beats whose middle falls in column $`i`$ of the picture,
+
+```math
+s_{ij} = \frac{1}{|B_i|\,|B_j|} \sum_{a \in B_i} \sum_{b \in B_j} R_{ab} ,
+\qquad
+v_{ij} = \min\left(1,\ \frac{s_{ij}}{0.5}\right)^{0.6} ,
+```
+
+and the point is $`v_{ij}`$ of the way from the background to its colour. Half of the pairs give all of the
+colour, and the exponent lifts what is faint: a single diagonal through a point of 4 × 4 pairs has a quarter
+of them, and two thirds of the colour. The theme of *So What* then stands out as four squares, one near each
+corner.
+
+As 5 % of the pairs recur in every song, the mean share is nearly the same in all of them. The lift undoes a
+little of that. Over the 680 songs of the development library, at 270 points a side, the mean brightness is
+
+| | Shortest tenth of the songs | Longest tenth |
+|---|---|---|
+| Any pair lights its point | 0.05 | 0.36 |
+| The share $`s`$, lifted: $`v`$, as drawn | 0.05 | 0.15 |
+
+so a long song still looks somewhat fuller than a short one. The picture is to be read for *where* a song comes
+back; for how much, there are the measures *Repeats* and *Stays*.
+
+The picture has as many points as there are pixels, and is worked out anew after a zoom, up to 1 200 points for the
+length of the song (`shares` in `analysis/recurrence.py`; `RecurrenceSquare` in `gui/song_squares.py`, drawn
+[side by side](portraits.md#songs-side-by-side) as well).
+
+The plot is read with the [chord options](portraits.md#parts-and-repeats) the
 portrait uses (M33): it is drawn at their threshold, the recurrences they drop as held sounds are
 grey, and the returns they find, the portrait's chords, are outlined in light blue on both sides of
 the main diagonal, the longest dashed white (hovering one names it). The panel's line adds the song's measures and its repeat period, marked *fixed* (they are song
@@ -635,7 +670,7 @@ knowest, Lord*, 0.63); in *percussion*, REP finds groove loops (*Soul Wandering*
 
 ## What comes back of each part
 
-`analysis/comes_back.py`; *What comes back* in the Song panel's matrix (`gui/song_matrix.py`), and the song statistics *Tune comes back* and *Bass comes back*.
+`analysis/comes_back.py`; *What comes back* in the Song panel's matrix (`gui/song_matrix.py`) and for [songs side by side](portraits.md#songs-side-by-side), both drawn by `gui/song_squares.py`, and the song statistics *Tune comes back* and *Bass comes back*.
 
 The recurrence plot asks where the whole sound returns. But a song hardly ever repeats itself as a whole. The bass goes round the same riff from beginning to end while the singer tells a story, and in a jazz record the theme comes back once, at the end, and the solos never do. With the song [separated into its parts](parts.md), the question can be put to each of them.
 
@@ -685,7 +720,7 @@ So those who accompany repeat themselves and those who improvise do not. In *Lon
 
 Whoever leads repeats the theme more than the solos in 33 of the 37. The bass hardly tells them apart, as it walks on under both.
 
-**The tune** can be asked as well: what is compared are then the notes of [whoever leads](instruments.md#who-leads) at each beat, so that a theme that the trumpet begins and the saxophone takes over has come back. That, and the bass, are two [song statistics](song-statistics.md#recurrence).
+**The tune** can be asked as well: what is compared are then the notes of [whoever leads](instruments.md#who-leads) at each beat, so that a theme that the trumpet begins and the saxophone takes over has come back. That, and the bass, are two [song statistics](song-statistics.md#recurrence). The tune is known for 676 of the 680 songs, whoever plays it, so it is also what compares best from song to song. Of three records of *Body and Soul*, 44 % of the tune comes back in Benny Goodman's, 4 % in Coleman Hawkins's, and nothing in the third, by Gene Norman's Just Jazz, where four soloists follow each other.
 
 **The picture.** As in the recurrence plot, both axes are time, and a tune that is played again draws a diagonal. Each part shows in [its colour](instruments.md#a-colour-for-each), with the strength
 
@@ -693,8 +728,9 @@ Whoever leads repeats the theme more than the solos in 33 of the 37. The bass ha
 v = \operatorname{clip}\left( \frac{s / \theta - 0.36}{0.64},\ 0,\ 1 \right)^{1.3} ,
 ```
 
-so that all that is above the limit has the full colour and what is somewhat below still shows faintly. If several parts are shown, a point has the mixture of the colours of those that repeat themselves there, weighted by $`v`$, and it is the brighter the more of those who play do: with $`n`$ of them, the colour is $`(\sum v / n)^{0.7}`$ of the way from the background. Where none of them plays the ground is darker.
-Each point of the picture stands for several passages and shows the most alike of them. Drawn larger and then made smaller, thin diagonals such as those of *So What* were lost.
+so that all that is above the limit has the full colour and what is somewhat below still shows faintly. If several parts are shown, a point has the mixture of the colours of those that repeat themselves there, weighted by $`v`$, and it is the brighter the more of those who play do: with $`n`$ of them, the colour is $`(\sum v / n)^{0.7}`$ of the way from the background. Where none of them plays the ground is darker. The tune is no part of its own, so it takes the colour of whoever leads at the moment across: where the trumpet's theme is taken up by the saxophone, the line is yellow on one side of the main diagonal and red on the other.
+
+Each point of the picture stands for several passages, those that begin at a beat whose middle is in it, and shows the most alike of them. That would flood the recurrence plot, of which 5 % of all pairs are lit by definition, but not this one, as hardly any two passages pass the limit by chance. Drawn larger and then made smaller, thin diagonals such as those of *So What* were lost.
 
 **Percussion** is asked only in songs that it leads somewhere, as a vibraphone does: else its notes mean nothing.
 

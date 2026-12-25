@@ -210,11 +210,12 @@ Any two that share 20 songs or more are at least 11.9 apart (distances in OKLab,
 - **[Timelines](../user-guide/timelines.md)**: *Who plays* has a row for each instrument of the song shown, under *The rest*, and the [river](parts.md#the-river-of-the-band) a stream. The *Tune* follows who leads, and the mouse names them. Drawn per frame, the instruments that lead are analysed again from their stored sound, as the voice is.
 - **[The portrait of who leads](portraits.md#the-portrait-of-who-leads)** draws the tune of the whole song round a circle, and its ring plays a solo when it is clicked.
 - **[What comes back](inside-one-song.md#what-comes-back-of-each-part)** shows where each of them plays the same again.
+- **[Songs side by side](portraits.md#songs-side-by-side)** compares who leads, what comes back and the rivers of several songs.
 - **[The player](../user-guide/window.md#the-player)** can play one instrument, or what is left, in place of the song.
 - **[Song statistics](song-statistics.md#sound-harmony-tune-and-parts)**: *Winds*, *Guitars*, *Keyboards* and *Strings*, the share of the song in which each family plays, and *Tune comes back*; and from there the [Map](songs-as-points.md#axes-layout).
 - **[Walks that mix parts](mixed-walks.md)** play the four parts, as before. Where nobody sings, the tune shown is that of the instrument that leads in the song whose rest is heard.
 
-With several songs side by side, in the lanes round a portrait and in a walk, the four parts stay: there the rows must be the same for all, and thirteen would be too thin to read.
+With several songs in Timelines, in the lanes round a portrait and in a walk, the four parts stay: there the rows must be the same for all, and thirteen would be too thin to read.
 
 ## Where it fails
 

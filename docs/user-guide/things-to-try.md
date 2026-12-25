@@ -177,6 +177,14 @@
 - Set the Song panel's matrix to **What comes back** and focus *Lonely Boy* by The Black Keys, or another song on a riff. Tick **Bass** alone: a cloth of lines, all of it comes back. Then the **Voice** alone: only the verses and the choruses.
 - With *St. Thomas* there, tick the **Saxophone** alone. The four corners are bright: that is the theme, played at the beginning and at the end. All between them is dark, since a solo is made up on the way. **Hover** a line in a corner to read the two places, and **click** to hear one. In *So What* the corners belong to the **Bass**.
 - In the Map's **Axes** layout, put **Bass comes back** on X and **Tune comes back** on Y. At the top right are the songs whose verses and choruses return over a riff. At the bottom right the band goes round and the tune does not: jazz solos, but also Bob Dylan, who hardly sings a line twice in the same way. In *Stuck Inside of Mobile* 99 % of the bass comes back, and 2 % of the tune.
+- With *The Girl From Ipanema* in the same picture, tick **Tune** and read its number: 80 % comes back. Now tick the **Saxophone** alone: 10 %. All that was bright in the tune belonged to the singers.
+- Check the records of a tune that you have by several bands and open [Side by side](side-by-side.md) with *Who leads*, *What comes back* and *River*. Of *Body and Soul*, Benny Goodman's clarinet and the piano take turns, and the theme draws one diagonal after another. Coleman Hawkins plays on to the end after ten seconds of piano, and next to nothing comes back: his record is famous
+  for leaving the theme behind.
+- Do the same with two takes from one session. In the takes of *Giant Steps* and of *Naima* that John Coltrane issued, the piano has a solo; in the alternate ones it has none. Is anything else different? Look at the corners of *What comes back*, where the theme is.
+- A song and its shortened single: *The Girl From Ipanema* in 5:24 and in 2:54. In *Who leads*, the singing before the saxophone goes from two and a half minutes to one, and the saxophone's solo from 1:16 to 0:16. **Click** both solos: which bars are left?
+- Put the **Key path** of *So What* beside that of *Giant Steps*. The one makes two clouds, as it has two chords, a semitone apart, whose keys are far from each other on the circle. The other ties a knot in the middle: it runs so fast through three keys, evenly spread round the circle, that in eight beats they cancel out.
+- In Side by side, set **What comes back** to **Of: Piano** for a few jazz records, and then to *Bass*. Who has a figure to go back to, and who makes it up as they go?
+- Choose the **River** for all the songs of an album, with **Songs: Down**. Look for the one that begins with a trickle, the one that never narrows, and the one that stops and comes back: *Strawberry Fields Forever* has its false ending as an island after the end.
 
 ---
 

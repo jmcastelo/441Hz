@@ -109,7 +109,7 @@ The levels are thus more reliable than the sound itself: an error at a tenth of 
 
 ## The river of the band
 
-`analysis/river.py`, `gui/river.py`; the *River* and *Shares* tracks of Timelines.
+`analysis/river.py`, `gui/river.py`; the *River* and *Shares* tracks of Timelines, and the *River* of [songs side by side](portraits.md#songs-side-by-side) (`gui/river_view.py`).
 
 The rows of *who plays* answer whether a part plays at some moment. How the band is made up, who fills the sound and who only colours it, is harder to see in rows that are all equally high. In the **river** each part or instrument is a stream as wide as it is loud, one lying upon another round a middle line. Pictures of this kind are called *streamgraphs* (Byron & Wattenberg 2008). The river as a whole is as wide as the band is loud, so it narrows in a quiet
 verse and swells in the chorus.
@@ -135,7 +135,9 @@ e_k(b) = \frac{1}{2} + \frac{1}{\max(W(b),\, H)} \left( \sum_{p \le k} w_p(b) - 
 
 **One order.** The streams lie in the same order in every song: the drums and the bass at the foot, those who accompany in the middle, and those who sing and lead at the top. So two rivers can be compared, at the price of some waves that another order would spare.
 
-The instruments, with what is left, take the place of the rest. A walk has a river too, of the four parts, which in a walk that mixes parts come from different songs. Several songs side by side have none, for want of room. Drawing it takes about 10 ms, and moving the playhead over it 1 ms.
+**Every song has its own height.** In both views the fullest moment of a song fills the height, so two rivers side by side do not say which song is the louder. One height for all was looked into. With 1 the width of a part that is as loud as the song on the whole, the fullest moment is between 1.9 and 3.3 wide in eight songs of ten, and 2.5 in the median one. The extremes are Jelly Roll Morton's *King Porter Stomp*, for piano alone (1.3), and Holst's *Mercury*, soft but for a few moments (7.5). As every width is measured beside the song's own loudness, one height for all would show only how far a song swells beyond its own average, and would be read as how loud it is.
+
+The instruments, with what is left, take the place of the rest. A walk has a river too, of the four parts, which in a walk that mixes parts come from different songs. In Timelines several songs have none, for want of room; [side by side](portraits.md#songs-side-by-side) each has its own. Drawing it takes about 10 ms, and moving the playhead over it 1 ms.
 
 ## What is read from them
 

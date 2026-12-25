@@ -45,6 +45,7 @@ every beat in a sound space shared by the whole library, and lets you:
   a saxophone, a piano, an electric guitar, to hear and see one by one, and the tune goes to whoever leads;
 - see **the band** in those songs, each instrument in a colour of its own: a **portrait of who leads**, whose ring plays a solo when it is clicked; a **river** in which each is a stream as wide as it is loud; and
   **what comes back** of each, where the bass goes round its riff and the soloist never does;
+- put songs **side by side** in up to nine pictures at once, two takes of a tune or three bands on the same standard, each picture saying what may be compared in it, and save it all as one image;
 - read the **chords** of any song under the music (optional, heard by one or two small trained networks), sevenths and diminished ones too, each with how sure it is, and find where else the same ones are played, in any key;
 - compare songs **by ear** on up to six audition decks, each with its own cue and loop;
 - play a song with a **shadow voice**: stretches of other songs close to it in a space, switching

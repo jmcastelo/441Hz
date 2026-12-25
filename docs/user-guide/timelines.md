@@ -47,7 +47,7 @@ How it works explains [both](../how-it-works/parts.md#the-tune-and-the-bass-note
 - The names stand in the streams where there is room, and the others are named beside the track. Hover to read who it is, how loud, and how much of the band: *Saxophone, −4 dB, 51 % of the band*.
 - Zoom in to see who enters on which beat.
 
-The preset *River* puts in both, with the form. A walk has a river too, of the four parts; several songs side by side have none. The colours are the same in every picture of the program: a saxophone is red here, in *who plays*, in its [portrait](portraits.md#who-leads) and in [what comes back](components-and-song.md#what-comes-back).
+The preset *River* puts in both, with the form. A walk has a river too, of the four parts. With *One track, several songs* there is none here, but [Side by side](side-by-side.md) shows a river for each. The colours are the same in every picture of the program: a saxophone is red here, in *who plays*, in its [portrait](portraits.md#who-leads) and in [what comes back](components-and-song.md#what-comes-back).
 
 **Chords** (per beat) are read from what the program has of a song. *Music › Hear the chords…* lets one or two networks listen to it, separated or not, and gives the better reading ([Chords](chords.md)). Without that, a [separated](parts.md) song has its chords read from
 the notes of its parts. The line under the tracks says which it was. They are drawn as a band whose

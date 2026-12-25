@@ -265,6 +265,7 @@ A few conventions are shared by all the pages.
   - [Tapestries](portraits.md#tapestries)
   - [Key paths](portraits.md#key-paths)
   - [Herbarium](portraits.md#herbarium)
+  - [Songs side by side](portraits.md#songs-side-by-side)
 - [Storage, caching and cost](storage-and-cost.md)
   - [Storage and caching](storage-and-cost.md#storage-and-caching)
     - [The catalog](storage-and-cost.md#the-catalog)

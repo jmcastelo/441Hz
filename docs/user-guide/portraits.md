@@ -7,7 +7,8 @@ visual channel, so a song can be read as a whole and compared with others at a g
 rhythm, as a **rhythm wheel**; its beats woven in rows, as a **tapestry**; or its harmony, as a
 **key path**. A song separated into its instruments can also be drawn as the portrait of [who leads](#who-leads) in it. Open it with
 *Everything* (Ctrl+6) or *Walks* (Ctrl+9), where it sits beside the 3D view, or with *View → Panels
-→ Portraits*. How the picture is made is in [How it works: Portraits](../how-it-works/portraits.md).
+→ Portraits*. How the picture is made is in [How it works: Portraits](../how-it-works/portraits.md). To see several songs in several pictures at once, open
+[Side by side](side-by-side.md).
 
 ## Portrait
 
@@ -170,7 +171,8 @@ measure. Rows that repeat stack into a motif, and a new section changes the patt
     groups as in Timelines), the key's **clarity** and the **speed** (how far the beat moves in the
     space), from dark violet (low) to yellow (high).
 - **Scale** (for values): *Song* stretches each measure over the song's own range, so patterns
-  within it show at full contrast; *Space* uses the whole space's range, so two songs compare.
+  within it show at full contrast; *Space* uses the whole space's range, so two songs compare,
+  as they do [side by side](side-by-side.md).
   Silent beats are black, beats without a value (no notes for the register) grey.
 - Hover a cell to outline its beat in every tapestry and read its time, part and each measure's
   value. While the song plays, the playing beat's cell is outlined on its edges. The legend, a strip along the bottom,
@@ -206,7 +208,8 @@ paths](../how-it-works/portraits.md#key-paths).
 ## Herbarium
 
 **View: Herbarium** draws songs of the current space as small portraits, in a grid, so albums and
-artists can be compared at a glance. Thumbnails fill in a few at a time; the window stays usable
+artists can be compared at a glance. (A few songs, large and in several pictures, are for
+[Side by side](side-by-side.md).) Thumbnails fill in a few at a time; the window stays usable
 meanwhile.
 
 - **Songs**: *All songs in the space* (the default), the *Checked songs* (following the Songs list
@@ -231,4 +234,4 @@ meanwhile.
 
 ---
 
-← [Statistics](statistics.md) · [Contents](index.md) · [Across songs](across-songs.md) →
+← [Statistics](statistics.md) · [Contents](index.md) · [Side by side](side-by-side.md) →

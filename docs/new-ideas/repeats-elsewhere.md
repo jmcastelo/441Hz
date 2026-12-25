@@ -136,7 +136,8 @@ cross-recurrence plot, the shared passages outlined over either and listed ("16 
 are B at 2:05"), each playable as an A/B pair on the decks. In *Across songs*, the search "Shares
 passages with" that §12.4 left for later: one song against 160 takes about 13 s of one core, so it
 is a background job with progress, and against 2 000 songs about 2.5 minutes. Further off, chords
-between two portraits drawn side by side, from one song's wedges to the other's.
+between two portraits drawn side by side, from one song's wedges to the other's; the portraits do stand
+[side by side](../how-it-works/portraits.md#songs-side-by-side) now ([M50](../gui-plan/m50.md)).
 
 ## 15.5 Anywhere in the Library: Similar Passages
 

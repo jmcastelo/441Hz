@@ -65,6 +65,7 @@ gui/
   components_panel.py  composition and scalar correlations of the current space's components
   song_panel.py    inside one song: state strip, form, novelty, sections, and the matrix
   song_matrix.py   the matrix, a class for each picture: self-similarity, recurrence, what comes back of each part
+  song_squares.py  what these pictures show and say, in any size: for the matrix and for songs side by side
   part_colours.py  one colour for each part and instrument, the same in every picture
   portraits_panel.py   Portraits: one picture of the focused song, large, or of every song, small (the herbarium);
                    it puts together the files below
@@ -74,7 +75,13 @@ gui/
                    when its options change
   portrait_view.py, lead_view.py, rhythm_view.py, tapestry_view.py   the views that draw them
   herbarium.py     the herbarium's songs, and the orders they can be put in
-  river.py         the band as streams, in Timelines
+  side_by_side.py  Side by side: the checked songs in several pictures at once; it puts together the files below
+  picture_grid.py  square cells in rows and columns, whose names stay in sight; it knows nothing of songs
+  side_names.py, side_options.py, side_image.py   the names of songs and pictures; the panel's controls; the grid as one drawing
+  picture_keys.py  what the colours of a picture stand for, and what may be compared from song to song
+  matrix_view.py, matrix_pictures.py, river_view.py   a song against itself, and the river, as pictures like those of Portraits
+  image_file.py    a drawing in a file, as PNG or SVG
+  river.py         the band as streams, in any size, and in Timelines
   part_ticks.py    a song's parts and instruments as boxes to tick, each in its colour
   timelines_panel.py   measures, components and states against time, one song or several
   spectrogram3d.py a vector measure over time as a pygfx surface (3D surface panel)

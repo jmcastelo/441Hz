@@ -11,7 +11,7 @@
 > Chords read with the help of the song's other rounds are spiked (13.12) and built as [M47](../gui-plan/m47.md).
 > More instruments, with a newer network, are spiked (13.13) and built as [M48](../gui-plan/m48.md), with the tune of whichever leads.
 > What else the parts could be used for is gathered in 13.15, and the pictures that could be drawn from them, eight of them sketched, in 13.16.
-> Three of those pictures, with the solos of the bass and the drums, are spiked (13.17) and planned as [M49](../gui-plan/m49.md).
+> Three of those pictures, with the solos of the bass and the drums, are spiked (13.17) and built as [M49](../gui-plan/m49.md). They can be compared for several songs since [M50](../gui-plan/m50.md).
 
 ## 13.1 The Idea
 
@@ -822,7 +822,7 @@ It is worth doing only if the parts say something that the mix does not. So 240 
 
 ## 13.16 Ideas: pictures from the parts
 
-**Status.** 3, 8 and 1 are **built** as [M49](../gui-plan/m49.md): the [portrait of who leads](../how-it-works/portraits.md#the-portrait-of-who-leads), [what comes back](../how-it-works/inside-one-song.md#what-comes-back-of-each-part) and the [river](../how-it-works/parts.md#the-river-of-the-band). 4, 6 and 2 are to follow as M51, in that order, once pictures of several songs stand [side by side](../gui-plan/m50.md) (M50); 5 and 7 are left out.
+**Status.** 3, 8 and 1 are **built** as [M49](../gui-plan/m49.md): the [portrait of who leads](../how-it-works/portraits.md#the-portrait-of-who-leads), [what comes back](../how-it-works/inside-one-song.md#what-comes-back-of-each-part) and the [river](../how-it-works/parts.md#the-river-of-the-band). The three can stand [side by side](../how-it-works/portraits.md#songs-side-by-side) for several songs ([M50](../gui-plan/m50.md)), as every picture made from now on will. 4, 6 and 2 are to follow as M51, in that order; 5 and 7 are left out.
 
 The pictures of 441Hz ([14](portraits.md)) show the sound of a whole song: how loud, how high, how bright, in which key. None shows *who* makes it. With the parts apart, a picture can give each player a colour or a place of its own, and the band itself can be seen: who comes in, who leads, who keeps repeating and who never does.
 

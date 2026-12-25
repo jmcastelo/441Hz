@@ -8,6 +8,7 @@
   current size.
 - **Save image…** in *Portraits* writes the song's portrait, rhythm wheel, tapestry or key path, with its legend over it if shown,
   as a PNG image or, ending the name in *.svg*, an SVG drawing.
+- **Save image…** in *Side by side* writes [all the songs in all their pictures](side-by-side.md#songs-and-pictures), with the names, also what is out of sight.
 - **Save playlist…** in *Similar passages* writes an M3U playlist of the source and its matches.
   Each entry carries start and stop times (20 s from just before the passage), which VLC honours,
   so VLC plays only the passages; other players play the whole songs.

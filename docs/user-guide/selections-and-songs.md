@@ -56,7 +56,7 @@ focused song opens when the focus moves; the playing song's group is in bold.
 Two different things are chosen here:
 
 - **Checked** songs (the checkboxes) are drawn and compared: their paths in the 3D views, the rows
-  of *several songs* timelines, the States usage rows. A checked song shows its colour.
+  of *several songs* timelines, the States usage rows, the pictures of [Side by side](side-by-side.md). A checked song shows its colour.
 - The **focused** song (click its name; it is highlighted) is the one you are looking at: the Song
   panel, one-song Timelines, the 3D surface and Similar songs show it, and **Play** (or Space)
   plays it from its start. Clicking another song does not interrupt playback: Play pauses the

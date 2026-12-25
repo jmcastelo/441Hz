@@ -52,7 +52,8 @@ If the dialog says that nothing can run it yet, install one of these:
 - **[Walks](walks.md)**: **Mix parts** plays the parts of [different songs together](walks.md#walks-that-mix-parts).
 - **[Chords](chords.md)**: a separated song has its chords read from its parts, unless a network has heard them, which is better.
 - **[Portraits](portraits.md#portrait)**: four lanes outside the rim, from the voice on the outside to the drums. With the instruments, a portrait of [who leads](portraits.md#who-leads), whose ring plays a solo when you click it.
-- **[The Song panel](components-and-song.md#what-comes-back)**: *What comes back* shows where each part or instrument plays the same again.
+- **[The Song panel](components-and-song.md#what-comes-back)**: *What comes back* shows where the tune, or each part or instrument, plays the same again.
+- **[Side by side](side-by-side.md)**: who leads, what comes back and the river of several songs at once.
 - **[Statistics](statistics.md#the-table)**: *Voice*, *Drums* and *Bass*, the share of each song in which they play; *Bass comes back*, how much of its line the bass repeats; and *Winds*, *Guitars*, *Keyboards* and *Strings*, and *Tune comes back*, if its instruments were separated too. From there, as any statistic, they can be an axis of the [Map](map.md#layouts).
 - **[The player](window.md#the-player)**: the list in the bar plays one part, or one instrument, in place of the song, from the same moment.
 

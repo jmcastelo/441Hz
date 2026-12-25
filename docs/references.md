@@ -567,8 +567,11 @@ How it works: [Portraits](how-it-works/portraits.md)
   and loudness. *American Journal of Psychology*, 87(1–2). People match bright sounds with light
   colours: the portrait's lightness is the sound's brightness.
 - **Tufte, E. R. (1990).** *Envisioning Information*. Graphics Press. Small multiples: many small,
-  consistent pictures compared at a glance, the idea of the herbarium and of the tapestry's measures
-  side by side.
+  consistent pictures compared at a glance, the idea of the herbarium, of the tapestry's measures
+  side by side and of [songs side by side](how-it-works/portraits.md#songs-side-by-side).
+- **Gleicher, M., Albers, D., Walker, R., Jusufi, I., Hansen, C. D., & Roberts, J. C. (2011).** Visual comparison for
+  information visualization. *Information Visualization*, 10(4), 289–309. doi:10.1177/1473871611416549. The three ways to compare in a picture: beside each
+  other, one over the other, or the difference itself; *Side by side* is the first, *Compare two songs* the third.
 - **Wattenberg, M. (2002).** Arc diagrams: visualizing structure in strings. *Proc. IEEE Symposium
   on Information Visualization*. *The Shape of Song*: repeats drawn as arcs, the precedent for the
   portrait's chords.
