@@ -58,11 +58,18 @@ class RMSNorm(nn.Module):
         return F.normalize(x, dim=-1) * self.scale * self.gamma
 
 
+def turns(places: int, device, dtype):
+    """Rotary position embedding: the cosines and sines, (places, `HEAD_WIDTH`), of angles that grow with the place. The angles
+    in full precision, whatever the `dtype` of what they turn."""
+    angles = torch.outer(torch.arange(places, device=device, dtype=torch.float32), torch.tensor(SPEEDS, device=device))
+    cos, sin = angles.cos(), angles.sin()
+    return torch.stack((cos, cos), dim=-1).flatten(1).type(dtype), torch.stack((-sin, sin), dim=-1).flatten(1).type(dtype)
+
+
 def turned(x, cos, sin):
-    """Rotary position embedding: each pair of numbers of x (…, places, width) turned by an angle that grows with the place."""
-    with torch.autocast(x.device.type, enabled=False):
-        a, b = x.float().unflatten(-1, (-1, 2)).unbind(-1)
-        return torch.stack((a * cos - b * sin, b * cos + a * sin), dim=-1).flatten(-2).type(x.dtype)
+    """Each pair of numbers of x (…, places, `HEAD_WIDTH`) turned: (a, b) into (a cos - b sin, b cos + a sin). Written so as to
+    touch the memory little: done pair by pair, in full precision, it took half the time of the network."""
+    return torch.addcmul(x * cos, x.unflatten(-1, (-1, 2)).flip(-1).flatten(-2), sin)
 
 
 class Attention(nn.Module):
@@ -77,9 +84,7 @@ class Attention(nn.Module):
     def forward(self, x):
         x = self.norm(x)
         q, k, v = self.to_qkv(x).unflatten(-1, (3, HEADS, HEAD_WIDTH)).permute(2, 0, 3, 1, 4)
-        places = torch.arange(x.shape[1], device=x.device, dtype=torch.float32)
-        angles = torch.outer(places, torch.tensor(SPEEDS, device=x.device))
-        cos, sin = angles.cos(), angles.sin()
+        cos, sin = turns(x.shape[1], x.device, q.dtype)
         y = F.scaled_dot_product_attention(turned(q, cos, sin), turned(k, cos, sin), v)
         y = y * self.to_gates(x).sigmoid().transpose(1, 2).unsqueeze(-1)
         return self.to_out(y.transpose(1, 2).flatten(2))
