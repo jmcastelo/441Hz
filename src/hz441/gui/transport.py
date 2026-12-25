@@ -6,7 +6,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtGui import QAction
 from PySide6.QtWidgets import QComboBox, QHBoxLayout, QLabel, QPushButton, QSlider, QStyle, QToolButton, QWidget
 
-from ..analysis.parts import LABELS
+from ..analysis.parts import label, under_the_rest
 from .player import Player
 from .persist import remember
 from .state import AppState
@@ -38,9 +38,8 @@ class Transport(QWidget):
         self.title.setMinimumWidth(200)
 
         self.part = QComboBox()                 # hidden until a song has been separated into parts
-        self.part.addItem("Whole song", "")
-        for name, label in LABELS.items():
-            self.part.addItem(label, name)
+        self.part.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
+        self._list_parts(())
 
         self.volume = QSlider(Qt.Orientation.Horizontal)
         self.volume.setRange(0, 100)
@@ -100,15 +99,27 @@ class Transport(QWidget):
         self.part.setVisible(bool(self.state.project.parts.ids()))
         self._show_part()
 
+    def _list_parts(self, instruments: tuple[str, ...]) -> None:
+        """The whole song, its parts and, under the rest, its `instruments`."""
+        self._instruments = instruments
+        self.part.clear()
+        self.part.addItem("Whole song", "")
+        for name in under_the_rest(instruments):
+            self.part.addItem(("    " if name in instruments else "") + label(name), name)
+
     def _show_part(self) -> None:
         """The part heard of the song Play acts on; a song that has not been separated is heard whole."""
         if self.part.isHidden():
             return
         tid = self._track()
         separated = tid >= 0 and self.state.project.parts.exists(tid)
+        instruments = self.state.project.parts.instruments(tid) if separated else ()
+        if instruments != self._instruments:
+            self._list_parts(instruments)
         self.part.setEnabled(separated)
         self.part.setCurrentIndex(self.part.findData(self.player.heard_part(tid)))
-        self.part.setToolTip("Hear one part in place of the song, from the same moment on" if separated else
+        self.part.setToolTip("Hear one part" + " or one instrument" * bool(instruments) + " in place of the song, from the same "
+                             "moment on" if separated else
                              "This song has not been separated into parts: it is heard whole")
 
     def _on_duration(self, seconds: float) -> None:

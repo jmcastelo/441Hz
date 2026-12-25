@@ -24,7 +24,7 @@ class Player(QObject):
 
     Of a song separated into parts it can play one (`part`, "" for the whole song) in its place: the
     part's file is loaded under the same playhead. The choice stays from song to song; one that has
-    not been separated plays whole.
+    not been separated, or does not have the instrument chosen, plays whole.
     """
 
     playingChanged = Signal(bool)
@@ -122,8 +122,8 @@ class Player(QObject):
     # --- one part in place of the song --------------------------------------------------
 
     def heard_part(self, track_id: int) -> str:
-        """The part that plays when this song does: the chosen one if the song has been separated, else ""."""
-        return self.part if self.part and self.state.project.parts.exists(track_id) else ""
+        """The part, or the instrument, that plays when this song does: the chosen one if the song has it, else ""."""
+        return self.part if self.part and self.state.project.parts.has(track_id, self.part) else ""
 
     def _file(self, track) -> str:
         part = self.heard_part(track.id)

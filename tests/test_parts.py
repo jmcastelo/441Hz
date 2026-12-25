@@ -746,6 +746,39 @@ def test_part_tracks(project, tmp_path):
     assert [track_label(k) for k in ("parts", "part:voice", "part:rest")] == ["Who plays", "Voice part", "The rest"]
 
 
+def save_with_instruments(store, tid, x, names=("saxophone", "piano")):
+    """The song in its four parts, `SHARES` of it, and the rest in halves: these instruments' and what is left."""
+    each = SHARES[PARTS.index("rest")] / (len(names) + 1)
+    store.save(tid, [np.concatenate([SHARES * x, np.stack([each * x] * (len(names) + 1))])], x, {}, [*names, "left"])
+
+
+def test_instruments_under_the_rest(project, tmp_path):
+    """*Who plays* of a song shown alone has its instruments; of one among others, the four parts."""
+    from dataclasses import replace
+
+    from helpers import ids_by_label
+    from hz441.analysis.parts import label, under_the_rest
+    from hz441.analysis.timeline import SongContext, song_series
+
+    assert under_the_rest(()) == ["voice", "rest", "bass", "drums"]
+    assert [label(p) for p in under_the_rest(["low brass", "left"])] == ["Voice", "The rest", "Low brass", "What is left", "Bass",
+                                                                         "Drums"]
+    emb = project.load_embedding("all")
+    tid = ids_by_label(project, emb)["mixed"]
+    store = PartsStore(tmp_path)
+    x = load_audio(project.tracks()[tid].path, SAMPLE_RATE, stereo=True)
+    ctx = SongContext(tid, emb, lambda n: emb, lambda n: None, project.store, parts=store, alone=True)
+    assert song_series("parts", ctx).values.shape[1] == 4 and np.isnan(song_series("parts", ctx).values).all()
+    save_with_instruments(store, tid, x)
+    assert store.has(tid, "piano") and store.has(tid, "voice") and not store.has(tid, "organ") and not store.has(77, "voice")
+    who = song_series("parts", replace(ctx, _cache={}))
+    assert who.rows == ["Drums", "Bass", "· What is left", "· Piano", "· Saxophone", "The rest", "Voice"]
+    assert who.values.shape == (len(ctx.beat_times), 7)
+    assert np.allclose(who.values[:, 5] - who.values[:, 3], 20 * np.log10(3), atol=0.1)       # a third of the rest's sound
+    others = song_series("parts", replace(ctx, _cache={}, alone=False))
+    assert others.rows == ["Drums", "Bass", "The rest", "Voice"] and np.array_equal(others.values, who.values[:, [0, 1, 5, 6]])
+
+
 def made_up_notes(n):
     """Notes of n beats as `PartsStore.save_notes` keeps them: a voice, a bass and triads on C, F and A minor."""
     from helpers import leaky_energy
@@ -957,6 +990,18 @@ def test_parts_in_the_window(project, monkeypatch, tmp_path):
         w.state.partsChanged.emit()
         assert not any("not separated" in t for t in notes()) and w.state.cached_song_stats(emb) is None
         assert tl.images[0].rows[-1] == "Voice"
+        # With its instruments: a row each, named and told by hovering; their names have room beside every track.
+        narrow = tl.plots[0].getAxis("left").fixedWidth
+        save_with_instruments(project.parts, tid, x)
+        w.state.partsChanged.emit()
+        assert tl.images[0].rows[2:5] == ["· What is left", "· Piano", "· Saxophone"]
+        ticks = [label for _at, label in tl.plots[0].getAxis("left")._tickLevels[0]]
+        assert ticks == tl.images[0].rows
+        assert len({p.getAxis("left").fixedWidth for p in tl.plots}) == 1 and tl.plots[-1].getAxis("left").fixedWidth > narrow
+        assert "Piano, −" in tl._describe_x(2.0, 3.5, "parts") and "Piano" not in tl._describe_x(2.0, 3.5, "form")
+        project.parts.save(tid, separate_blocks(Shares(), x), x, {})
+        w.state.partsChanged.emit()
+        assert tl.images[0].values.shape[1] == 4 and tl.plots[0].getAxis("left").fixedWidth == narrow
         stats._show(w.state.song_stats(emb))
         found = w.state.song_stats(emb)
         assert found.values[found.row(tid), KEYS.index("voice_share")] == 1
@@ -1143,6 +1188,20 @@ def test_one_part_in_place_of_the_song(project, monkeypatch, tmp_path):
         assert file() == song
         _wait(app, sounding)
         assert before - 0.1 <= player.media.position() / 1000 <= before + 1.5
+
+        # Its instruments, under the rest; a song without the one chosen is heard whole, and the choice waits.
+        save_with_instruments(project.parts, tid, x)
+        save_with_instruments(project.parts, other, load_audio(project.tracks()[other].path, SAMPLE_RATE, stereo=True), ["organ"])
+        w.state.partsChanged.emit()
+        assert [chooser.itemText(i).strip() for i in range(chooser.count())] == [
+            "Whole song", "Voice", "The rest", "Saxophone", "Piano", "What is left", "Bass", "Drums"]
+        choose("piano")
+        assert file() == str(project.parts.sound(tid, "piano"))
+        w.state.request_seek(other, 1.0)
+        assert file() == project.tracks()[other].path and chooser.currentData() == "" and chooser.findData("piano") < 0
+        assert chooser.isEnabled() and chooser.findData("organ") > 0
+        w.state.request_seek(tid, 2.0)
+        assert file() == str(project.parts.sound(tid, "piano")) and chooser.currentData() == "piano"
 
         choose("voice")
         _wait(app, sounding)

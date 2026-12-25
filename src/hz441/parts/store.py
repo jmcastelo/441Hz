@@ -82,6 +82,10 @@ class PartsStore:
         """(instruments, steps): as `levels`, of what `instruments` names."""
         return np.load(self.path(track_id) / "instruments.npy")
 
+    def has(self, track_id: int, part: str) -> bool:
+        """Whether the song has the sound of this part or instrument."""
+        return self.sound(track_id, part).is_file()
+
     def sound(self, track_id: int, part: str) -> Path:
         """The file of one of the `PARTS`, or of one of the song's `instruments`."""
         return self.path(track_id) / f"{part}.ogg"

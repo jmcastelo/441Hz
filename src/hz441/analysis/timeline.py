@@ -17,7 +17,8 @@ A *track* is named by a key:
     chords             the chords and how sure each is (`analysis.harmony`), of a song that networks have
                        heard or that has been separated
     parts              who plays: the level of the song's four separated parts (`analysis.parts`;
-                       an image, a row each), for a song that has been separated (else NaN)
+                       an image, a row each), for a song that has been separated (else NaN); of a song
+                       shown alone (`SongContext.alone`), its instruments too, under the rest
     part:<name>        the level of one of them (drums, bass, rest, voice), a curve
     speed              how fast the song moves through the current space
 
@@ -51,7 +52,8 @@ from ..parts import PARTS
 from ..parts.store import PartsStore
 from .harmony import Chords, best_chords
 from .parts import LABELS as PART_LABELS
-from .parts import PLAYS, over_beats, plays, plays_at
+from .parts import PLAYS, over_beats, plays, plays_at, under_the_rest
+from .parts import label as part_label
 from .similarity import novelty, pool, self_similarity
 from .tune import BASS, BASS_MIX, LEAP_BEAT, LEAP_FRAME, MIX, VOICE, tune
 
@@ -90,6 +92,7 @@ class SongContext:
     frames: FrameFeatures | None = None             # per-frame analysis, when available
     parts: PartsStore | None = None                 # the separated parts, of the songs that have them
     heard: ChordStore | None = None                 # what the networks heard, of the songs they have
+    alone: bool = False                             # shown by itself: also with what only this song has, its instruments
     _cache: dict = field(default_factory=dict)
 
     @property
@@ -131,6 +134,18 @@ class SongContext:
                 levels = np.full((len(PARTS), len(self.beat_times)), np.nan, np.float32)
             self._cache["parts"] = levels
         return self._cache["parts"]
+
+    def instrument_levels(self) -> tuple[tuple[str, ...], np.ndarray]:
+        """The song's instruments and what is left of the rest, and (instruments, beats) the level of each in dB; none if only
+        its four parts were separated."""
+        if "instruments" not in self._cache:
+            names, levels = (), np.zeros((0, len(self.beat_times)), np.float32)
+            if self.parts is not None and self.parts.exists(self.track_id) and (found := self.parts.instruments(self.track_id)):
+                names, mix = found, self.parts.levels(self.track_id)[-1:]
+                levels = over_beats(np.concatenate([self.parts.instrument_levels(self.track_id), mix]), self.beat_times,
+                                    self.emb.durations[self.rows])
+            self._cache["instruments"] = names, levels
+        return self._cache["instruments"]
 
     def part_notes(self) -> dict[str, dict[str, np.ndarray]] | None:
         """The notes of the separated bass, rest and voice; None if the song has none (yet)."""
@@ -241,9 +256,11 @@ def song_series(key: str, ctx: SongContext, per_frame: bool = False) -> Series:
         levels = ctx.part_levels()
         if key != "parts":
             return Series("curve", ctx.beat_times, levels[PARTS.index(rest)], ctx.duration, label, unit="dB")
-        order = list(PART_LABELS)[::-1]                 # an image's rows go from the bottom up
-        return Series("image", ctx.beat_times, levels[[PARTS.index(p) for p in order]].T, ctx.duration, label,
-                      rows=[PART_LABELS[p] for p in order], unit="dB")
+        names, own = ctx.instrument_levels() if ctx.alone else ((), levels[:0])
+        level = dict(zip([*PARTS, *names], [*levels, *own]))
+        order = under_the_rest(names)[::-1]             # an image's rows go from the bottom up
+        return Series("image", ctx.beat_times, np.stack([level[p] for p in order], axis=1), ctx.duration, label,
+                      rows=[f"· {part_label(p)}" if p in names else part_label(p) for p in order], unit="dB")
     if key in LINES:
         times, values, per_frame = _line(key, ctx, per_frame)
         return Series("curve", times, values.astype(np.float32), ctx.duration, label, per_frame=per_frame)

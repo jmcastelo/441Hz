@@ -93,6 +93,8 @@ WALK_REDRAW_MS = 1200   # The walk: redraw at most this often as the walk grows 
 FRAME_SECONDS = 512 / 22050   # a frame (per-frame walk images: columns no finer)
 STEM = "#3dd6d0"
 RETURN = "#f5a623"      # a song walk's returns among the junctions
+AXIS_WIDTH, AXIS_MARGIN = 56, 16        # pixels: of the numbers beside a track; around the names of the instruments
+ROW_STRETCH = 0.7       # the height of a row of *Who plays*, where a curve has 2
 PART_RANGE = (-45.0, 8.0)       # dB beside the song's loudness: the scale of the parts' tracks, one for all
 NOT_SEPARATED = "not separated into parts yet (Music → Separate into parts…)"
 NOT_READ = "the notes of its parts have not been read yet (it is done in the background, once)"
@@ -551,7 +553,8 @@ class TimelinesPanel(QWidget):
         if per_frame:
             frames = self.state.frames.get(tid, float(np.median(emb.durations[emb.rows(tid)])))
         return SongContext(tid, emb, self.state.get_embedding, self.state.get_model, self.state.project.store,
-                           frames, self.state.project.parts, self.state.project.heard)
+                           frames, self.state.project.parts, self.state.project.heard,
+                           alone=self.mode.currentData() == "song")
 
     def _frames_ready(self, tid: int) -> None:
         if self.resolution.currentData() != "frame":
@@ -567,7 +570,7 @@ class TimelinesPanel(QWidget):
     def _clear(self) -> None:
         self.glw.clear()
         self.plots, self.playheads, self.cursors = [], [], []
-        self._chords = {}
+        self._chords, self._axis_width = {}, AXIS_WIDTH
         self.cursor_text.setText("")
         self._picked_part = None
 
@@ -579,7 +582,7 @@ class TimelinesPanel(QWidget):
         p.setMenuEnabled(False)
         p.hideButtons()
         p.setMouseEnabled(x=True, y=False)
-        p.getAxis("left").setWidth(56)
+        p.getAxis("left").setWidth(self._axis_width)
         frame(p, bottom=False)      # a closed box; only the last track numbers the time axis
         if self.plots:
             p.setXLink(self.plots[0])
@@ -635,6 +638,9 @@ class TimelinesPanel(QWidget):
         waiting = per_frame and ctx.frames is None and error is None
         self.duration = ctx.duration
         self.images: list[Series] = []
+        if "parts" in self.keys() and ctx.instrument_levels()[0]:       # their names are longer than numbers
+            rows = song_series("parts", ctx).rows
+            self._axis_width = AXIS_MARGIN + max(map(self.fontMetrics().horizontalAdvance, rows))
         for i, key in enumerate(self.keys()):
             p = self._new_plot(i, track_label(key, ctx.emb))
             try:
@@ -645,6 +651,8 @@ class TimelinesPanel(QWidget):
                 continue
             self._draw_series(p, s, key, i)
             stretch = {"image": 3, "curve": 2, "chords": 2, "strip": 1, "form": 1}[s.kind]
+            if key == "parts":
+                stretch = max(stretch, round(ROW_STRETCH * len(s.rows)))
             self.glw.ci.layout.setRowStretchFactor(i, stretch)
         if self.plots:
             self.plots[-1].setLabel("bottom", "time (s)")
@@ -861,7 +869,7 @@ class TimelinesPanel(QWidget):
         if is_note_rows(s.rows):        # pitch over octaves: C2, C4, C6 (every C would crowd a short track)
             p.getAxis("left").setTicks([[(i + 0.5, s.rows[i]) for i in range(12, len(s.rows), 24)]])
         elif s.rows:
-            step = max(1, int(np.ceil(len(s.rows) / 4)))
+            step = 1 if key == "parts" else max(1, int(np.ceil(len(s.rows) / 4)))
             p.getAxis("left").setTicks([[(i + 0.5, s.rows[i]) for i in range(0, len(s.rows), step)]])
 
     def _why_missing(self, key: str) -> str:
@@ -1152,7 +1160,7 @@ class TimelinesPanel(QWidget):
                 text += " · " + describe_part(st, times, durations, i)
                 if self._picked_part is not None:
                     text += f" · Shift+click to put it on the decks beside part {st.parts[self._picked_part].label}"
-            return text + self._chord_text(self.track, x)
+            return text + (self._who_text(x, y) if key == "parts" else "") + self._chord_text(self.track, x)
         mode = self.time_mode.currentData()
         text = {"seconds": f"▸ {_fmt_precise(x)}", "percent": f"▸ {x:.1f} %",
                 "aligned": f"▸ reference at {_fmt_precise(x)}"}[mode]
@@ -1166,6 +1174,15 @@ class TimelinesPanel(QWidget):
             tid = self._rows[int(np.floor(y))]
             text += f" · {self.state.label(tid)}" + self._chord_text(tid, x)
         return text
+
+    def _who_text(self, x: float, y: float) -> str:
+        """" · Saxophone, −4 dB": the part or the instrument under the mouse in *Who plays*, of one song."""
+        s = next((s for s in self.images if s.label == track_label("parts")), None)
+        if s is None or not 0 <= y < len(s.rows):
+            return ""
+        level = s.values[min(int(x / s.duration * len(s.values)), len(s.values) - 1), int(y)]
+        name = s.rows[int(y)].removeprefix("· ")
+        return f" · {name}, " + (f"{level:.0f} dB".replace("-", "−") if level > PLAYS else "not playing")
 
     def _chord_text(self, tid: int, t: float) -> str:
         """" · A minor, 84 % sure": the chord at time t of a song (-1: of the walk), if the chords are shown."""

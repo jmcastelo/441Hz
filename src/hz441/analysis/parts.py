@@ -9,7 +9,8 @@ The store (`parts.store`) keeps the mean square of the drums, the bass, the rest
   96–99 % of the time (New ideas §13.8);
 - the **shares** of a song in which the voice, the drums and the bass play, for the song statistics.
 
-The *voice* is what the separation takes for one: also a trumpet or a violin that leads like a singer. No Qt.
+The *voice* is what the separation takes for one: also a trumpet or a violin that leads like a singer, unless the song's
+instruments were separated too (`parts.pair`): then these lie apart, and their levels are read in the same way. No Qt.
 """
 
 from __future__ import annotations
@@ -19,13 +20,27 @@ from collections.abc import Iterable
 import numpy as np
 
 from ..parts import PARTS
+from ..parts.pair import LEFT
 
 STEP = 0.1              # seconds of a stored level
 WINDOW = 5              # steps over which a part is judged to play (half a second)
 PLAYS = -30.0           # dB beside the song's loudness
 FLOOR = -60.0           # dB: anything quieter, and silence
 LABELS = {"voice": "Voice", "rest": "The rest", "bass": "Bass", "drums": "Drums"}    # from top to bottom
+LEFT_LABEL = "What is left"      # of the rest, without its instruments
 SHARES = {"voice_share": "voice", "drums_share": "drums", "bass_share": "bass"}      # song statistic → part
+
+
+def label(part: str) -> str:
+    """The name of a part, or of an instrument, for people."""
+    return LABELS.get(part) or (LEFT_LABEL if part == LEFT else part.capitalize())
+
+
+def under_the_rest(instruments: Iterable[str]) -> list[str]:
+    """The parts from top to bottom, with a song's `instruments` where they belong: under the rest."""
+    order = list(LABELS)
+    at = order.index("rest") + 1
+    return [*order[:at], *instruments, *order[at:]]
 
 
 def relative_db(power: np.ndarray, song: float) -> np.ndarray:
@@ -40,10 +55,10 @@ def song_power(levels: np.ndarray) -> float:
 
 
 def over_beats(levels: np.ndarray, times: np.ndarray, durations: np.ndarray) -> np.ndarray:
-    """(4, beats): each part's level in dB over each beat, in the order of `parts.PARTS`. A beat past the end of the
-    sound is silent."""
+    """(4, beats): each part's level in dB over each beat, in the order of `parts.PARTS` (or of any other rows, the whole mix
+    the last of `levels`). A beat past the end of the sound is silent."""
     edges = STEP * np.arange(levels.shape[1] + 1)
-    total = np.concatenate([np.zeros((len(PARTS), 1)), np.cumsum(levels[:-1].astype(np.float64), axis=1) * STEP], axis=1)
+    total = np.concatenate([np.zeros((len(levels) - 1, 1)), np.cumsum(levels[:-1].astype(np.float64), axis=1) * STEP], axis=1)
     start, end = np.asarray(times, np.float64), np.asarray(times, np.float64) + np.asarray(durations, np.float64)
     power = np.stack([np.interp(end, edges, t) - np.interp(start, edges, t) for t in total])
     return relative_db(power / np.maximum(end - start, 1e-9), song_power(levels))
