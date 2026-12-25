@@ -822,7 +822,7 @@ It is worth doing only if the parts say something that the mix does not. So 240 
 
 ## 13.16 Ideas: pictures from the parts
 
-**Status.** 3, 8 and 1 are **built** as [M49](../gui-plan/m49.md): the [portrait of who leads](../how-it-works/portraits.md#the-portrait-of-who-leads), [what comes back](../how-it-works/inside-one-song.md#what-comes-back-of-each-part) and the [river](../how-it-works/parts.md#the-river-of-the-band). 4, 6 and 2 are to follow, in that order, and 5 and 7 are left out.
+**Status.** 3, 8 and 1 are **built** as [M49](../gui-plan/m49.md): the [portrait of who leads](../how-it-works/portraits.md#the-portrait-of-who-leads), [what comes back](../how-it-works/inside-one-song.md#what-comes-back-of-each-part) and the [river](../how-it-works/parts.md#the-river-of-the-band). 4, 6 and 2 are to follow as M51, in that order, once pictures of several songs stand [side by side](../gui-plan/m50.md) (M50); 5 and 7 are left out.
 
 The pictures of 441Hz ([14](portraits.md)) show the sound of a whole song: how loud, how high, how bright, in which key. None shows *who* makes it. With the parts apart, a picture can give each player a colour or a place of its own, and the band itself can be seen: who comes in, who leads, who keeps repeating and who never does.
 
