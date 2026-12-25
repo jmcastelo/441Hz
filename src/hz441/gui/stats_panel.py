@@ -1,12 +1,13 @@
 """The Statistics panel: a selection of songs in numbers (M27).
 
 At the top, **Space** and **Songs** (as in Walks: the toolbar's space or another; all songs, the
-checked ones, an artist or an album) and **Compare with** (*All music*: all the space's songs; or
-nothing). Below, side by side (the divider remembered):
+checked ones, an artist or an album), **Compare with** (*All music*: all the space's songs; or
+nothing) and **Columns** (`stats_columns.ColumnChooser`: those the table shows). Below, side by side (the
+divider remembered):
 
-- **the song table**: a row per song, a column per statistic (`analysis.song_stats.STATS`, each
-  header's tooltip says how it is computed), sortable; clicking a row focuses the song,
-  double-clicking plays it; right-click to check the songs, copy them or export the table as CSV;
+- **the song table** (`stats_table.StatsTable`): a row per song, a column per statistic chosen, sortable;
+  clicking a row focuses the song, double-clicking plays it; right-click to check the songs, copy them or
+  export the table as CSV;
 - **a view**, chosen by the buttons above it (`VIEW_TIPS` says what each shows):
   - *Distribution*: a histogram of the chosen statistic (or the column clicked in the table) over
     the selection, the comparison's in grey behind it (when the selection is not all of it), the
@@ -26,30 +27,27 @@ spaces; the panel computes only while visible.
 
 from __future__ import annotations
 
-import csv
-import io
 import math
-from pathlib import Path
 
 import numpy as np
 import pyqtgraph as pg
-from PySide6.QtCore import QAbstractTableModel, QModelIndex, QSettings, QSortFilterProxyModel, Qt
-from PySide6.QtCore import QPointF
-from PySide6.QtGui import QBrush, QColor, QGuiApplication, QPen, QPolygonF
-from PySide6.QtWidgets import (QAbstractItemView, QButtonGroup, QComboBox, QFileDialog, QHBoxLayout, QHeaderView,
-                               QGraphicsPolygonItem, QLabel, QMenu, QSplitter, QStackedWidget, QTableView, QToolButton, QVBoxLayout,
-                               QWidget)
+from PySide6.QtCore import QPointF, QSettings, Qt
+from PySide6.QtGui import QBrush, QColor, QPen, QPolygonF
+from PySide6.QtWidgets import (QButtonGroup, QComboBox, QGraphicsPolygonItem, QHBoxLayout, QLabel, QSplitter, QStackedWidget,
+                               QToolButton, QVBoxLayout, QWidget)
 
-from ..analysis.keys import PLACES, RELATIVES, TONICS, place_name
-from ..analysis.song_stats import BY_KEY, FROM_PARTS, KEYS, STATS, SongStat, SongStats, pooled_sections, profile
+from ..analysis.keys import PLACES, RELATIVES, TONICS
+from ..analysis.song_stats import BY_KEY, KEYS, STATS, SongStat, SongStats, pooled_sections, profile
 from ..analysis.songmap import GROUPINGS, MISSING, group_songs
 from . import plot_style
+from .flow_layout import FlowLayout, pair
 from .persist import remember, restore_combo
 from .space_pool import SpacePool
 from .state import AppState
+from .stats_columns import COLUMNS, ColumnChooser
+from .stats_table import StatsTable, home_text
 
 BINS = 30               # most histogram bins (2√n for n songs; whole numbers one bin each, up to this many)
-FIXED = ("Artist", "Title", "Home key")
 VIEWS = ("Distribution", "Groups", "Keys", "Sections", "Profile")
 VIEW_TIPS = {
     "Distribution": "How the chosen statistic spreads over these songs: a histogram, the comparison in grey "
@@ -77,85 +75,6 @@ FOCUS_PEN = pg.mkPen("#ffd75e", width=2)
 WHOLE = ("places", "sections")   # statistics that are whole numbers
 
 
-def home_text(place: int, short: bool = True) -> str:
-    if place < 0:
-        return "–"
-    return f"{TONICS[place]} / {RELATIVES[place]}m" if short else place_name(place)
-
-
-class StatsModel(QAbstractTableModel):
-    """The selection's songs (rows) by statistic (columns after Artist, Title and Home key)."""
-
-    SORT = Qt.ItemDataRole.UserRole + 1
-    TRACK = Qt.ItemDataRole.UserRole + 2
-
-    def __init__(self, parent=None):
-        super().__init__(parent)
-        self.stats: SongStats | None = None
-        self.rows = np.zeros(0, int)
-        self.meta: list[tuple[str, str]] = []
-
-    def set_rows(self, stats: SongStats | None, rows: np.ndarray, meta: list[tuple[str, str]]) -> None:
-        self.beginResetModel()
-        self.stats, self.rows, self.meta = stats, np.asarray(rows, int), meta
-        self.endResetModel()
-
-    def rowCount(self, parent=QModelIndex()) -> int:
-        return 0 if parent.isValid() else len(self.rows)
-
-    def columnCount(self, parent=QModelIndex()) -> int:
-        return 0 if parent.isValid() else len(FIXED) + len(STATS)
-
-    def track_id(self, row: int) -> int:
-        return int(self.stats.track_ids[self.rows[row]])
-
-    def value(self, row: int, col: int) -> float:
-        return float(self.stats.values[self.rows[row], col - len(FIXED)])
-
-    def data(self, index: QModelIndex, role=Qt.ItemDataRole.DisplayRole):
-        if not index.isValid() or self.stats is None:
-            return None
-        r, c = index.row(), index.column()
-        i = self.rows[r]
-        if role == self.TRACK:
-            return self.track_id(r)
-        if c < len(FIXED):
-            home = int(self.stats.homes[i])
-            if role == Qt.ItemDataRole.DisplayRole:
-                return self.meta[r][c] if c < 2 else home_text(home)
-            if role == self.SORT:
-                return self.meta[r][c].lower() if c < 2 else (home if home >= 0 else 99)
-            if role == Qt.ItemDataRole.ToolTipRole and c == 2:
-                return home_text(home, short=False) if home >= 0 else "No clear key"
-            return None
-        v = self.value(r, c)
-        s = STATS[c - len(FIXED)]
-        if role == Qt.ItemDataRole.DisplayRole:
-            return s.fmt(v)
-        if role == self.SORT:
-            return v if math.isfinite(v) else -math.inf
-        if role == Qt.ItemDataRole.TextAlignmentRole:
-            return int(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
-        return None
-
-    def headerData(self, section: int, orientation, role=Qt.ItemDataRole.DisplayRole):
-        if orientation != Qt.Orientation.Horizontal:
-            return None
-        if section < len(FIXED):
-            if role == Qt.ItemDataRole.DisplayRole:
-                return FIXED[section]
-            if role == Qt.ItemDataRole.ToolTipRole and section == 2:
-                return ("The most common key of the song's clear beats: a place on the circle of fifths, a major "
-                        "key with its relative minor (sorted round the circle: C, G, D…)")
-            return None
-        s = STATS[section - len(FIXED)]
-        if role == Qt.ItemDataRole.DisplayRole:
-            return s.label + (f" ({s.unit})" if s.unit else "")
-        if role == Qt.ItemDataRole.ToolTipRole:
-            return f"{s.group}: {s.tip}"
-        return None
-
-
 class StatsPanel(QWidget):
     def __init__(self, state: AppState, jobs, parent=None):
         super().__init__(parent)
@@ -175,55 +94,39 @@ class StatsPanel(QWidget):
         self.compare.setToolTip("What the selection is set against in the views")
         remember(self.compare, "stats/compare")
 
-        self.model = StatsModel(self)
-        self.proxy = QSortFilterProxyModel(self)
-        self.proxy.setSourceModel(self.model)
-        self.proxy.setSortRole(StatsModel.SORT)
-        self.table = QTableView()
-        self.table.setModel(self.proxy)
-        self.table.setSortingEnabled(True)
-        self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
-        self.table.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
-        self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
-        self.table.verticalHeader().setVisible(False)
-        self.table.verticalHeader().setDefaultSectionSize(self.fontMetrics().height() + 6)
-        header = self.table.horizontalHeader()
-        header.setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
-        header.setStretchLastSection(False)
-        header.sectionClicked.connect(self._on_header)
-        header.sortIndicatorChanged.connect(self._save_sort)
-        self.table.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
-        self.table.customContextMenuRequested.connect(self._menu)
-        self.table.clicked.connect(self._on_click)
-        self.table.doubleClicked.connect(self._on_double)
-        self.table.setToolTip("The selection's songs: click a header to sort (and to show that statistic in the "
-                              "view), click a song to focus it, double-click to play it, right-click to check, "
-                              "copy or export")
+        self.columns = ColumnChooser()
+        self.table = StatsTable()
+        self.table.show_columns(self.columns.keys())
+        self.table.songClicked.connect(self._on_click)
+        self.table.songDoubleClicked.connect(self._on_double)
+        self.table.checkRequested.connect(self._check)
+        self.table.statisticClicked.connect(lambda key: restore_combo(self.statistic, key))
+        self.table.hideRequested.connect(lambda key: self.columns.set_keys([k for k in self.columns.keys() if k != key]))
+        self.table.orderChanged.connect(self._tell)
+        self.columns.changed.connect(self._on_columns)
 
         self.view_buttons = QButtonGroup(self)
-        bar = QHBoxLayout()
+        bar = QWidget()                 # wraps, so that the table can have the room
+        wrap = FlowLayout(bar)
+        buttons = []
         for i, name in enumerate(VIEWS):
             b = QToolButton(text=name, checkable=True, autoRaise=True)
             b.setToolTip(VIEW_TIPS[name])
             self.view_buttons.addButton(b, i)
-            bar.addWidget(b)
-        bar.addStretch(1)
+            buttons.append(b)
+        wrap.add_group(buttons, apart=False)
         self.grouping = QComboBox()
         for key, label in GROUPINGS.items():
             self.grouping.addItem(label, key)
         self.grouping.setToolTip("How the Groups view groups the songs")
         remember(self.grouping, "stats/grouping")
-        self.grouping_label = QLabel("By:")
-        bar.addWidget(self.grouping_label)
-        bar.addWidget(self.grouping)
+        self._by = pair("By:", self.grouping)
         self.statistic = QComboBox()
         for s in STATS:
             self.statistic.addItem(s.label if s.label == s.group else f"{s.group}: {s.label}", s.key)
         self.statistic.setToolTip("The statistic the view shows (or click a column of the table)")
         remember(self.statistic, "stats/statistic")
-        self.statistic_label = QLabel("Statistic:")
-        bar.addWidget(self.statistic_label)
-        bar.addWidget(self.statistic)
+        self._of = pair("Statistic:", self.statistic)
         self.against = QComboBox()
         for s in STATS:
             self.against.addItem(s.label if s.label == s.group else f"{s.group}: {s.label}", s.key)
@@ -235,10 +138,9 @@ class StatsPanel(QWidget):
                                "of the selection placed by them, in their units (the Map reads the toolbar's "
                                "space, which sections and sounds come from)")
         self.to_map.clicked.connect(self._show_in_map)
-        self.against_label = QLabel("against")
-        bar.addWidget(self.against_label)
-        bar.addWidget(self.against)
-        bar.addWidget(self.to_map)
+        self._and = pair("against", self.against)
+        for group in ([self._by], [self._of], [self._and, self.to_map]):
+            wrap.add_group(group, apart=False)
 
         self.stack = QStackedWidget()
         self.texts: list[QLabel] = []
@@ -269,7 +171,7 @@ class StatsPanel(QWidget):
         right = QWidget()
         rl = QVBoxLayout(right)
         rl.setContentsMargins(0, 0, 0, 0)
-        rl.addLayout(bar)
+        rl.addWidget(bar)
         rl.addWidget(self.stack, 1)
 
         self.split = QSplitter(Qt.Orientation.Horizontal)
@@ -278,6 +180,7 @@ class StatsPanel(QWidget):
         self.split.setStretchFactor(0, 3)
         self.split.setStretchFactor(1, 2)
         self.split.setChildrenCollapsible(False)
+        self.split.setSizes([600, 400])         # (in proportion)
         remember(self.split, "stats/split")
         self.status = QLabel()
         self.status.setStyleSheet("color: gray;")
@@ -287,7 +190,7 @@ class StatsPanel(QWidget):
         self.pool.pool.setMinimumContentsLength(SONGS_CHARS)
         top = QHBoxLayout()
         for i, (label, w) in enumerate((("Space:", self.pool.space), ("Songs:", self.pool.pool),
-                                        ("Compare with:", self.compare))):
+                                        ("Compare with:", self.compare), ("Columns:", self.columns))):
             if i:
                 top.addSpacing(12)
             top.addWidget(QLabel(label))
@@ -328,7 +231,7 @@ class StatsPanel(QWidget):
         emb = self.pool.embedding()
         if emb is None:
             self.stats = None
-            self.model.set_rows(None, np.zeros(0, int), [])
+            self.table.show_songs(None, np.zeros(0, int), [])
             self.status.setText("No space.")
             self._draw()
             return
@@ -355,110 +258,47 @@ class StatsPanel(QWidget):
         for i in rows:
             t = tracks.get(int(stats.track_ids[i]))
             meta.append((getattr(t, "artist", "") or "", getattr(t, "title", "") or f"#{int(stats.track_ids[i])}"))
-        header = self.table.horizontalHeader()
-        sort = (header.sortIndicatorSection(), header.sortIndicatorOrder())
-        self.model.set_rows(stats, rows, meta)
-        for j, s in enumerate(STATS):           # nothing to show while no song has been separated
-            if s.key in FROM_PARTS:
-                self.table.setColumnHidden(len(FIXED) + j, not np.isfinite(stats.values[:, j]).any())
-        if not self.table.property("sized"):
-            self.table.resizeColumnsToContents()
-            for c in (0, 1):
-                self.table.setColumnWidth(c, min(self.table.columnWidth(c), 220))
-            self.table.setProperty("sized", True)
-            saved = QSettings().value("stats/sort")
-            if saved:
-                try:
-                    col, order = (int(x) for x in str(saved).split(":"))
-                    sort = (col, Qt.SortOrder(order))
-                except ValueError:
-                    pass
-        if sort[0] >= 0:
-            self.table.sortByColumn(sort[0], sort[1])
-        missing = int(np.sum(stats.homes[rows] < 0))
-        self.status.setText(f"{len(rows)} songs" + (f" · {missing} without a clear key" if missing else ""))
+        self.table.show_songs(stats, rows, meta)
+        self.columns.form.show_known(self.table.known())
+        self._tell()
         self._on_focus(self.state.focus, select=True)
         self._draw()
 
     # --- the table ---------------------------------------------------------------------------
 
-    def _tid(self, index: QModelIndex) -> int:
-        return int(self.proxy.data(index, StatsModel.TRACK)) if index.isValid() else -1
+    def _on_columns(self) -> None:
+        self.table.show_columns(self.columns.keys())
+        self._tell()
 
-    def _on_click(self, index: QModelIndex) -> None:
-        tid = self._tid(index)
+    def _tell(self) -> None:
+        """How many songs there are, how many have no clear key, and what they are in order of when that is not shown."""
+        if self.stats is None:
+            return
+        rows, order = self.table.songs.rows, self.table.order()
+        missing = int(np.sum(self.stats.homes[rows] < 0))
+        hidden = order in COLUMNS and order not in self.table.columns()
+        self.status.setText(f"{len(rows)} songs" + (f" · {missing} without a clear key" if missing else "")
+                            + (f" · in order of {self.table.name_of(order)}, which is not shown" if hidden else ""))
+
+    def _on_click(self, tid: int) -> None:
         if tid >= 0:
             self.state.set_focus(tid)
 
-    def _on_double(self, index: QModelIndex) -> None:
-        tid = self._tid(index)
+    def _on_double(self, tid: int) -> None:
         if tid >= 0:
             self.state.set_focus(tid)
             self.state.request_seek(tid, 0.0)
 
-    def _on_header(self, section: int) -> None:
-        if section >= len(FIXED):
-            restore_combo(self.statistic, STATS[section - len(FIXED)].key)
-
-    def _save_sort(self, section: int, order) -> None:
-        QSettings().setValue("stats/sort", f"{section}:{int(order.value) if hasattr(order, 'value') else int(order)}")
-
-    def _selected_ids(self) -> list[int]:
-        rows = sorted({i.row() for i in self.table.selectionModel().selectedRows()})
-        return [self._tid(self.proxy.index(r, 0)) for r in rows]
-
-    def _menu(self, pos) -> None:
-        ids = self._selected_ids()
-        menu = QMenu(self)
-        check = menu.addAction(f"Check these {len(ids)} songs" if len(ids) != 1 else "Check this song")
-        check.setEnabled(bool(ids))
-        copy = menu.addAction("Copy")
-        copy.setEnabled(bool(ids))
-        menu.addSeparator()
-        export = menu.addAction("Export CSV…")
-        chosen = menu.exec(self.table.viewport().mapToGlobal(pos))
-        if chosen is check:
-            shown = list(self.state.shown)
-            self.state.set_shown(shown + [t for t in ids if t not in shown])
-        elif chosen is copy:
-            QGuiApplication.clipboard().setText(self.table_text(ids, "\t"))
-        elif chosen is export:
-            self._export()
-
-    def table_text(self, ids: list[int] | None = None, sep: str = ",") -> str:
-        """The table (its sorted rows; only `ids` if given) as text: values unformatted, units in the header."""
-        out = io.StringIO()
-        w = csv.writer(out, delimiter=sep, lineterminator="\n")
-        w.writerow(["Artist", "Title", "Home key"] + [s.label + (f" ({s.unit})" if s.unit else "") for s in STATS])
-        keep = None if ids is None else set(ids)
-        for r in range(self.proxy.rowCount()):
-            src = self.proxy.mapToSource(self.proxy.index(r, 0)).row()
-            tid = self.model.track_id(src)
-            if keep is not None and tid not in keep:
-                continue
-            i = self.model.rows[src]
-            artist, title = self.model.meta[src]
-            vals = ["" if not math.isfinite(v) else f"{v:.6g}" for v in self.stats.values[i]]
-            w.writerow([artist, title, home_text(int(self.stats.homes[i]), short=False)] + vals)
-        return out.getvalue()
-
-    def _export(self) -> None:
-        start = QSettings().value("stats/export_dir", str(Path.home()))
-        path, _ = QFileDialog.getSaveFileName(self, "Export the statistics", str(Path(start) / "statistics.csv"),
-                                              "CSV (*.csv)")
-        if path:
-            QSettings().setValue("stats/export_dir", str(Path(path).parent))
-            Path(path).write_text(self.table_text(), encoding="utf-8")
+    def _check(self, ids: list[int]) -> None:
+        """Added to the songs checked."""
+        shown = list(self.state.shown)
+        self.state.set_shown(shown + [t for t in ids if t not in shown])
 
     def _on_focus(self, track_id: int, select: bool = True) -> None:
         if self.stats is None:
             return
         if select and track_id >= 0:
-            for r in range(self.proxy.rowCount()):
-                if self._tid(self.proxy.index(r, 0)) == track_id:
-                    self.table.selectRow(r)
-                    self.table.scrollTo(self.proxy.index(r, 0), QAbstractItemView.ScrollHint.EnsureVisible)
-                    break
+            self.table.select_song(track_id)
         self._draw()
 
     # --- views -------------------------------------------------------------------------------
@@ -491,10 +331,9 @@ class StatsPanel(QWidget):
     def _show_controls(self) -> None:
         view = VIEWS[max(self.view_buttons.checkedId(), 0)]
         self.stack.setCurrentIndex(VIEWS.index(view))
-        for w in (self.statistic_label, self.statistic, self.against_label, self.against, self.to_map):
+        for w in (self._of, self._and, self.to_map):
             w.setVisible(view in ("Distribution", "Groups"))
-        for w in (self.grouping_label, self.grouping):
-            w.setVisible(view == "Groups")
+        self._by.setVisible(view == "Groups")
 
     def _show_in_map(self) -> None:
         x = self.statistic.currentData() or KEYS[0]
@@ -509,12 +348,12 @@ class StatsPanel(QWidget):
     def _comparing(self) -> bool:
         """Whether there is a comparison: chosen, and the songs not all of the space."""
         return (self.compare.currentData() == "all" and self.stats is not None
-                and len(self.model.rows) < len(self.stats))
+                and len(self.table.songs.rows) < len(self.stats))
 
     def _values(self, key: str) -> tuple[np.ndarray, np.ndarray | None]:
         """The chosen statistic over the selection and over the comparison (None: nothing)."""
         col = self.stats.column(key)
-        return col[self.model.rows], (col if self._comparing() else None)
+        return col[self.table.songs.rows], (col if self._comparing() else None)
 
     def _focus_row(self) -> int:
         focus = self.state.focus
@@ -525,7 +364,7 @@ class StatsPanel(QWidget):
 
     def _draw(self, *_):
         view = VIEWS[max(self.view_buttons.checkedId(), 0)]
-        empty = self.stats is None or not len(self.model.rows)
+        empty = self.stats is None or not len(self.table.songs.rows)
         if empty:
             for t in self.texts:
                 t.setText("")
@@ -586,7 +425,7 @@ class StatsPanel(QWidget):
     def _groups(self) -> dict[str, np.ndarray]:
         """The selection's groups by the chosen tag: name → rows of the statistics (no missing-tag group)."""
         by = self.grouping.currentData() or "artist"
-        tids = [int(t) for t in self.stats.track_ids[self.model.rows]]
+        tids = [int(t) for t in self.stats.track_ids[self.table.songs.rows]]
         memberships = None
         project = self.state.project
         if by == "selection":
@@ -595,7 +434,7 @@ class StatsPanel(QWidget):
                            for sel in project.selections() if not sel.builtin}
         groups = group_songs(by, project.tracks(), tids, memberships)
         groups.pop(MISSING[by], None)
-        return {name: self.model.rows[np.asarray(rows, int)] for name, rows in groups.items()}
+        return {name: self.table.songs.rows[np.asarray(rows, int)] for name, rows in groups.items()}
 
     def _draw_groups(self) -> None:
         plot = self.groups_plot
@@ -642,7 +481,7 @@ class StatsPanel(QWidget):
     def _draw_keys(self) -> None:
         plot = self.keys_plot
         plot.clear()
-        rows = self.model.rows
+        rows = self.table.songs.rows
         homes = self.stats.homes[rows]
         major = self.stats.column("major")[rows]
         keyed = homes >= 0
@@ -699,7 +538,7 @@ class StatsPanel(QWidget):
     def _draw_sections(self) -> None:
         for plot in (self.offsets_plot, self.lengths_plot):
             plot.clear()
-        offsets, lengths = self._pooled_of(self.model.rows)
+        offsets, lengths = self._pooled_of(self.table.songs.rows)
         if not len(lengths):
             self.sections_text.setText("No sections here (the space has no parts).")
             return
@@ -737,7 +576,7 @@ class StatsPanel(QWidget):
         self.offsets_plot.setYRange(0, share.max() * 1.18, padding=0)
         home = np.mean(offsets == 0) if len(offsets) else math.nan
         near = np.mean(np.abs(offsets) == 1) if len(offsets) else math.nan
-        text = (f"<b>{len(lengths)} sections</b> of {len(self.model.rows)} songs: at home {100 * home:.0f} %, "
+        text = (f"<b>{len(lengths)} sections</b> of {len(self.table.songs.rows)} songs: at home {100 * home:.0f} %, "
                 f"a fifth away {100 * near:.0f} %; a multiple of 4 beats {100 * np.mean(lengths % 4 == 0):.0f} %, "
                 f"median {np.median(lengths):.0f} beats")
         if ref is not None and len(ref[0]):
@@ -756,7 +595,7 @@ class StatsPanel(QWidget):
             self.profile_text.setText(f"The profile sets these songs against the comparison, but {why}.")
             plot.getAxis("left").setTicks([[]])
             return
-        rows = profile(self.stats.values[self.model.rows], self.stats.values)
+        rows = profile(self.stats.values[self.table.songs.rows], self.stats.values)
         total = len(rows)
         fits = max(6, int(plot.height() / (self.fontMetrics().height() + 4)) - 2)
         rows = rows[:fits]
@@ -794,7 +633,7 @@ class StatsPanel(QWidget):
         apart = ", ".join(f"{BY_KEY[r.key].label.lower()} (at the {_ordinal(r.percentile)} percentile: "
                           f"{BY_KEY[r.key].text(r.median)}, all music {BY_KEY[r.key].text(r.ref_median)})"
                           for r in top)
-        text = f"<b>{len(self.model.rows)} songs</b> against all music: most apart in {apart}"
+        text = f"<b>{len(self.table.songs.rows)} songs</b> against all music: most apart in {apart}"
         if n < total:
             text += f"; the {n} most apart of {total} statistics shown (enlarge the panel for more)"
         if i >= 0:

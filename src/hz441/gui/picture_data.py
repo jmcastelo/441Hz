@@ -1,0 +1,186 @@
+"""What the pictures of a song draw (`PictureData`), made from the current space for any song and any options.
+
+No controls here: a picture's options come as arguments, so the same song can be drawn in several ways, and several songs in
+one, side by side. What is made is kept until another space is loaded.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from dataclasses import dataclass
+
+import numpy as np
+
+from ..analysis import key_path as KP
+from ..analysis import portrait as P
+from ..analysis import rhythm_wheel as RW
+from ..analysis import tapestry as T
+from ..analysis.lead import who_leads
+from ..analysis.lead_portrait import LeadPortrait, lead_portrait
+from ..analysis.parts import over_beats
+from ..features.part_notes import unread
+from .state import AppState
+from .tapestry_view import Weave, WeaveContext, key_loudness, make_weave
+
+NO_SPACE = "No space loaded"
+NO_SONG = "No song: click one in Songs"
+NO_PERCUSSION = "This space has no percussive measures (refit it to draw rhythm wheels)"
+NO_INSTRUMENTS = "The instruments of this song have not been separated yet (Music → Separate into parts…)"
+NOT_READ = "The notes of its instruments have not been read yet (it is done in the background, once)"
+NO_LEADER = "Nobody is known to lead in this song"
+
+
+@dataclass(frozen=True)
+class Rows:
+    """How a tapestry lays the beats in rows."""
+    beats: int = 0                  # in reading order, so many a row (0: by parts, in whole groups of beats)
+    bars: int = 0                   # by parts: the groups a row (0: as makes it about square)
+    group: int | None = None        # the group of beats (None: the rhythm's own), and by how many beats it is turned, …
+    turn: int = 0                   # … as in the rhythm wheel
+
+
+class PictureData:
+    def __init__(self, state: AppState):
+        self.state = state
+        self._of = None                             # the space they were made from
+        self._made: dict[tuple, object] = {}        # (what, …) → it
+
+    # --- the space ---
+
+    def _keep(self, key: tuple, make: Callable):
+        """What was made under `key`, or `make(space)` if it was not; None without a space."""
+        emb = self.state.embedding
+        if self._of is not emb:
+            self._made.clear()
+            self._of = emb
+        if emb is None:
+            return None
+        if key not in self._made:
+            self._made[key] = make(emb)
+        return self._made[key]
+
+    def has(self, tid: int) -> bool:
+        emb = self.state.embedding
+        return emb is not None and tid >= 0 and tid in emb
+
+    def nothing(self) -> str:
+        """Why no song is drawn."""
+        return NO_SPACE if self.state.embedding is None else NO_SONG
+
+    def scales(self) -> P.Scales | None:
+        """The scales every portrait of the space is drawn on."""
+        return self._keep(("scales",), P.scales)
+
+    def rhythm_scales(self) -> RW.RhythmScales | None:
+        """The scales every wheel of the space is drawn on; None in a space without percussive measures."""
+        return self._keep(("rhythm scales",), RW.rhythm_scales)
+
+    def weave_context(self) -> WeaveContext | None:
+        return self._keep(("weave context",), lambda emb: WeaveContext(emb, self.state.state_palette(emb)))
+
+    def forget_weaves(self) -> None:
+        """The colours of the states changed: tapestries are woven again."""
+        self._made = {key: made for key, made in self._made.items() if key[0] not in ("weave", "weave context")}
+
+    # --- a song ---
+
+    def portrait(self, tid: int, smooth: bool = False) -> P.Portrait | None:
+        if not self.has(tid):
+            return None
+        return self._keep(("portrait", tid, smooth), lambda emb: P.song_portrait(emb, tid, self.scales(), smooth=smooth))
+
+    def lead(self, tid: int, smooth: bool = False) -> LeadPortrait | None:
+        """The portrait of who leads in the song (some 20 ms; not kept: its parts and notes may change); None if it is not known."""
+        if not self.has(tid):
+            return None
+        project, emb = self.state.project, self.state.embedding
+        beats = emb.times[emb.rows(tid)], emb.durations[emb.rows(tid)]
+        try:
+            lead = who_leads(project.parts, tid, project.cfg, *beats)
+        except (OSError, ValueError):               # removed meanwhile, or damaged
+            return None
+        return None if lead is None else lead_portrait(tid, *beats, lead, smooth)
+
+    def why_no_leader(self, tid: int) -> str:
+        if not self.has(tid):
+            return self.nothing()
+        parts = self.state.project.parts
+        if not parts.exists(tid) or not parts.instruments(tid):
+            return NO_INSTRUMENTS
+        return NOT_READ if unread(parts, self.state.project.store, [tid]) else NO_LEADER
+
+    def part_levels(self, tid: int) -> np.ndarray | None:
+        """(4, beats) how loud each part of the song is, in dB; None if it has not been separated."""
+        parts = self.state.project.parts
+        if not self.has(tid) or not parts.exists(tid):
+            return None
+        emb = self.state.embedding
+        rows = emb.rows(tid)
+        return over_beats(parts.levels(tid), emb.times[rows], emb.durations[rows])
+
+    def wheel(self, tid: int, group: int | None = None, turn: int = 0) -> RW.Wheel | None:
+        """The song's rhythm wheel, on groups of so many beats (None: as its rhythm takes to come round), turned by `turn`."""
+        scales = self.rhythm_scales()
+        if scales is None or not self.has(tid):
+            return None
+        return self._keep(("wheel", tid, group, turn), lambda emb: RW.rhythm_wheel(emb, tid, scales, group, turn))
+
+    def fold(self, tid: int, group: int | None = None, turn: int = 0) -> tuple[int, np.ndarray]:
+        """(group, count of the beats) a tapestry folds the song on: the rhythm wheel's, or 4 from the first beat in a space
+        without percussive measures."""
+        wheel = self.wheel(tid, group, turn)
+        if wheel is not None:
+            return wheel.group, wheel.count
+        rows = self.state.embedding.rows(tid)
+        return 4, np.arange(rows.stop - rows.start)
+
+    def parts_of(self, tid: int) -> np.ndarray | None:
+        """The part of the form each beat of the song is in, if the space knows."""
+        emb = self.state.embedding
+        parts = getattr(emb, "parts", None)
+        return None if parts is None else np.asarray(parts[emb.rows(tid)])
+
+    def tapestry(self, tid: int, rows: Rows = Rows(), keys: tuple[str, ...] = ("state",), scale: str = "song") -> Weave | None:
+        """The song's tapestry: a strand for each measure of `keys`, on the song's or the space's `scale`."""
+        context = self.weave_context()
+        if context is None or not self.has(tid):
+            return None
+
+        def weave(emb):
+            if rows.beats:
+                sl = emb.rows(tid)
+                layout = T.sequential(sl.stop - sl.start, rows.beats)
+            else:
+                group, count = self.fold(tid, rows.group, rows.turn)
+                layout = T.by_parts(len(count), self.parts_of(tid), group, count, rows.bars)
+            return make_weave(context, tid, layout, list(keys), scale)
+
+        return self._keep(("weave", tid, rows, tuple(keys), scale), weave)
+
+    def recurring_rows(self, tid: int) -> float:
+        """The share of the song's rows that come back (`tapestry.recurring_rows`), on its rhythm's own group; NaN if not known."""
+        wheel, emb = self.wheel(tid), self.state.embedding
+        if wheel is None or emb.states is None:
+            return np.nan
+        return T.recurring_rows(np.asarray(emb.states[emb.rows(tid)]), self.parts_of(tid), wheel.group, wheel.count)
+
+    def row_lengths(self, tid: int, group: int | None = None, turn: int = 0, period: int | None = None) -> list[tuple[int, str]]:
+        """(beats, why) the row lengths worth trying for the song; `period`: its repeat period, if it is known."""
+        if not self.has(tid):
+            return []
+        group, _ = self.fold(tid, group, turn)
+        out = []
+        for n in T.suggested_lengths(group, period):
+            groups = n // group if n % group == 0 else 0
+            why = ["a group" if groups == 1 else f"{groups} groups"] if groups else []
+            if period and n == period:
+                why.append("the repeat period")
+            out.append((n, ", ".join(why)))
+        return out
+
+    def key_path(self, tid: int, smoothing: int = KP.SMOOTHING["chords"]) -> tuple[KP.KeyPath, np.ndarray] | None:
+        """(the song's key path, its beats' loudness from 0 to 1 on the portrait's scale), over `smoothing` beats."""
+        if not self.has(tid):
+            return None
+        return self._keep(("key path", tid, smoothing),
+                          lambda emb: (KP.key_path(emb, tid, smoothing), key_loudness(emb, tid, self.scales())))

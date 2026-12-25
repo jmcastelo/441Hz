@@ -240,6 +240,10 @@ class WheelView(PortraitView):
         self.rscales: RhythmScales | None = None
         self.colour = "strength"
 
+    @property
+    def drawn(self):
+        return self.wheel
+
     def set_wheel(self, wheel: Wheel | None, scales: RhythmScales | None, title: str = "",
                   message: str = "No song") -> None:
         self.wheel, self.rscales, self.title, self.message = wheel, scales, title, message

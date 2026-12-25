@@ -26,7 +26,7 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QDoubleSpinBox, QFormLayout
 from ..blocks import BLOCKS, CHORDS, LABELS, PRESENT, PRESENT_CHORDS, SCORES, SPACE, WEIGHTED, as_weights, score_weights
 from ..song import NAMED_FORMS, parse_form
 from ..walk import PRESETS, WalkOptions, song_states
-from .controls import choice, choose, number, percent, tick
+from .controls import choice, choose, edited, number, percent, tick
 from .persist import restore_combo
 from .picker import PickerCombo
 from .space_pool import SpacePool
@@ -174,9 +174,7 @@ class Group(QGroupBox):
     def tell(self, *boxes: QWidget) -> None:
         """An edit of any of these fires `changed`."""
         for box in boxes:
-            signal = (box.currentIndexChanged if isinstance(box, QComboBox) else
-                      box.toggled if isinstance(box, QCheckBox) else box.valueChanged)
-            signal.connect(self._edited)
+            edited(box).connect(self._edited)
 
     def _edited(self, *_) -> None:
         if not self._quiet:

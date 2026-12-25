@@ -44,6 +44,7 @@ This guide walks through the window. [How it works](../how-it-works/index.md) ex
 - [Statistics](statistics.md)
   - [Choosing the songs](statistics.md#choosing-the-songs)
   - [The table](statistics.md#the-table)
+    - [The columns](statistics.md#the-columns)
   - [Views](statistics.md#views)
 - [Portraits](portraits.md)
   - [Portrait](portraits.md#portrait)

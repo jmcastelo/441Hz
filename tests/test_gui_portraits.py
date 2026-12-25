@@ -5,6 +5,7 @@ import dataclasses
 import os
 
 import numpy as np
+from helpers import pick
 
 
 def _window(project, monkeypatch, settings=None):
@@ -60,8 +61,8 @@ def test_portrait(project, monkeypatch, tmp_path):
     w.docking.builtin["Everything"].trigger()
     for _ in range(10):
         app.processEvents()
-    panel.view_box.setCurrentIndex(panel.view_box.findData("portrait"))
-    view = panel.portrait_view
+    pick(panel.choice.view, "portrait")
+    view = panel.views["sound"]
     emb = w.state.embedding
     tid = int(emb.track_ids[1])
     w.state.set_focus(tid)
@@ -146,7 +147,7 @@ def test_portrait(project, monkeypatch, tmp_path):
 
     # Hairy and Smooth: two portraits of the song.
     hairy = view.portrait
-    panel.ribbon.setCurrentIndex(panel.ribbon.findData("smooth"))
+    pick(panel.options.portrait.ribbon, "smooth")
     assert view.portrait is not hairy and np.abs(np.diff(view.portrait.radius)).mean() <= np.abs(np.diff(hairy.radius)).mean()
     # Export: a picture that is not blank, with and without the legend; an SVG drawing.
     png, svg = tmp_path / "p.png", tmp_path / "p.svg"
@@ -154,11 +155,11 @@ def test_portrait(project, monkeypatch, tmp_path):
     img = QImage(str(png))
     assert img.height() == img.width() == 600                         # the legend over the portrait
     framed = view._frame(view.width(), view.height())
-    panel.legend.setChecked(False)
+    panel.image.legend.setChecked(False)
     assert view._frame(view.width(), view.height()) == framed         # the portrait keeps its size
-    panel.legend.setChecked(True)
+    panel.image.legend.setChecked(True)
     assert len({img.pixel(x, y) for x in range(0, 600, 7) for y in range(0, 600, 7)}) > 20
-    panel.legend.setChecked(False)
+    panel.image.legend.setChecked(False)
     assert not view.legend
     view.save(str(svg), size=600)
     assert svg.read_text().lstrip().startswith("<?xml") and "<path" in svg.read_text()
@@ -202,15 +203,15 @@ def test_chord_options(project, monkeypatch):
     monkeypatch.setattr(C, "find", find)
     app, w, errors = _window(project, monkeypatch, {"chords/show": "off"})    # remembered: Off
     try:
-        panel, view, form = w.portraits, w.portraits.portrait_view, w.portraits.chord_form
+        panel, view, form = w.portraits, w.portraits.views["sound"], w.portraits.image.chord_form
         assert form.options().show == "off" and w.state.chords.options.show == "off"
         w.docking.builtin["Everything"].trigger()
-        panel.view_box.setCurrentIndex(panel.view_box.findData("portrait"))
+        pick(panel.choice.view, "portrait")
         w.state.set_focus(int(w.state.embedding.track_ids[0]))
         _settle(app, lambda: view.portrait is not None and view.chords is not None)
         assert view.chord_options.show == "off" and not view.chords.bands
-        panel.chords_button.click()                     # the form opens under the button
-        assert form.isVisible() and form.y() >= panel.chords_button.mapToGlobal(panel.chords_button.rect().topLeft()).y()
+        panel.image.chords.click()                     # the form opens under the button
+        assert form.isVisible() and form.y() >= panel.image.chords.mapToGlobal(panel.image.chords.rect().topLeft()).y()
         form.hide()
         form.reset()
         _settle(app, lambda: view.chord_options.show == "all" and view.chords.bands)
@@ -223,7 +224,7 @@ def test_chord_options(project, monkeypatch):
         assert view.chords.coverage < every.coverage and len(computed) == 1
         # Each repeat to the next, 8 beats apart: one lag only; lags 1–3 skipped.
         form.gap.setValue(1)
-        form.show_box.setCurrentIndex(form.show_box.findData("next"))
+        pick(form.show_box, "next")
         assert form.lag.isEnabled() and form.tolerance.isEnabled()
         form.lag.setValue(1)
         assert form.lag.value() == 4
@@ -241,7 +242,7 @@ def test_chord_options(project, monkeypatch):
         assert QSettings().value("chords/lighten") in (10, "10")
         # Remembered: a new window has the same options.
         w2 = MainWindow(project)
-        assert w2.portraits.chord_form.options() == chosen
+        assert w2.portraits.image.chord_form.options() == chosen
         w2.close()
         # Reset: the defaults, saved.
         form.reset()
@@ -267,21 +268,21 @@ def test_herbarium(project, monkeypatch):
     w.docking.builtin["Everything"].trigger()
     for _ in range(10):
         app.processEvents()
-    panel.view_box.setCurrentIndex(panel.view_box.findData("herbarium"))
+    pick(panel.choice.view, "herbarium")
     grid = panel.herbarium.grid
     emb = w.state.embedding
     _settle(app, grid.done)
     assert grid.done() and len(grid.songs) == len(emb.track_ids)
     assert all(grid.cache[int(t)] is not None for t in emb.track_ids)
-    assert not panel.legend.isVisible() and panel.order_pair.isVisible()
+    assert not panel.image.legend.isVisible() and panel.songs.order.isVisible()
     # Ordered by duration: shortest first.
-    panel.order.setCurrentIndex(panel.order.findData("duration"))
+    pick(panel.songs.order, "duration")
     durations = [float(emb.durations[emb.rows(t)].sum()) for t, _ in grid.songs]
     assert durations == sorted(durations)
-    panel.order.setCurrentIndex(panel.order.findData("loudness"))
-    assert [t for t, _ in grid.songs] == panel.ordered()
-    panel.order.setCurrentIndex(panel.order.findData("songstat.duration"))
-    _settle(app, lambda: grid.songs and panel.order_values([t for t, _ in grid.songs], "songstat.duration") is not None)
+    pick(panel.songs.order, "loudness")
+    assert [t for t, _ in grid.songs] == panel.order.songs(None, "loudness")
+    pick(panel.songs.order, "songstat.duration")
+    _settle(app, lambda: grid.songs and panel.order.values([t for t, _ in grid.songs], "songstat.duration") is not None)
     # Clicks: the second song focused, then played.
     seeks = []
     w.state.seekRequested.connect(lambda t, s: seeks.append((t, s)))
@@ -296,9 +297,9 @@ def test_herbarium(project, monkeypatch):
     w.state.set_current_track(grid.songs[0][0], 0.0)
     assert grid.playing == grid.songs[0][0]
     # The songs: the checked ones, an artist, an album; then all again.
-    pool = panel.songs.pool
+    pool = panel.songs.songs
     w.state.set_shown([int(t) for t in emb.track_ids[:2]])
-    pool.setCurrentIndex(pool.findData("checked"))
+    pick(pool, "checked")
     assert sorted(t for t, _ in grid.songs) == sorted(int(t) for t in emb.track_ids[:2])
     w.state.set_shown([int(emb.track_ids[2])])                  # checked songs followed as they change
     assert [t for t, _ in grid.songs] == [int(emb.track_ids[2])]
@@ -312,18 +313,55 @@ def test_herbarium(project, monkeypatch):
     tagged = {t: dataclasses.replace(tr, artist=tags[t][0], album=tags[t][1]) if t in tags else tr
               for t, tr in real.items()}
     monkeypatch.setattr(w.state.project, "tracks", lambda: tagged)
-    panel.songs.refill()
+    panel.songs.chooser.refill()
     for key, want in (("artist:Ann", ids[:3]), ("album:Ann\x1fFirst", ids[:2]), ("album:Bob\x1fThird", ids[3:])):
-        pool.setCurrentIndex(pool.findData(key))
+        pick(pool, key)
         assert pool.currentData() == key and sorted(t for t, _ in grid.songs) == sorted(want), key
-    pool.setCurrentIndex(pool.findData("all"))
+    pick(pool, "all")
     assert len(grid.songs) == len(emb.track_ids)
     # A larger size: drawn again at that size.
-    panel.size_box.setValue(160)
+    panel.songs.size.setValue(160)
     _settle(app, grid.done)
     pix = grid.cache[second]
     assert grid.size_px == 160 and round(pix.width() / pix.devicePixelRatio()) == 160
     assert not errors, "".join(traceback.format_exception(*errors[0]))
+    w.close()
+
+
+def test_only_what_is_shown_is_drawn(project, monkeypatch):
+    """One picture at a time is kept up to date; the herbarium is drawn again when its pictures, its songs or the space changed,
+    not on every visit."""
+    app, w, errors = _window(project, monkeypatch)
+    panel, options = w.portraits, w.portraits.options
+
+    def drawn():
+        return [name for name, picture in panel.pictures.items() if picture.shown]
+
+    for view, names in (("portrait", ["sound"]), ("wheel", ["wheel"]), ("tapestry", ["tapestry"]), ("keypath", ["keypath"])):
+        pick(panel.choice.view, view)
+        assert drawn() == names
+    grid, filled = panel.herbarium.grid, []
+    monkeypatch.setattr(panel.herbarium, "set_songs", lambda songs, *a: (filled.append(len(songs)), grid.set_songs(songs, *a)))
+    pick(panel.choice.view, "herbarium")
+    assert drawn() == [] and len(filled) == 1
+
+    def visit(change):
+        """Whether the herbarium is drawn again after a change made while a large picture is shown."""
+        pick(panel.choice.view, "wheel")
+        before = len(filled)
+        change()
+        assert len(filled) == before                                  # not while it is hidden
+        pick(panel.choice.view, "herbarium")
+        return len(filled) > before
+
+    assert not visit(lambda: None)
+    assert not visit(lambda: pick(options.wheel.colour, "parts"))     # it draws portraits, not wheels
+    assert not visit(lambda: pick(options.fold.group_box, 5))
+    assert visit(lambda: pick(options.portrait.ribbon, "smooth"))
+    assert visit(lambda: panel.songs.size.setValue(100))
+    assert visit(lambda: w.state.set_shown([])) == (panel.songs.songs.currentData() == "checked")
+    pick(panel.choice.drawn, "grooves")
+    assert visit(lambda: pick(options.fold.group_box, 3)) and not errors, errors
     w.close()
 
 
@@ -356,9 +394,9 @@ def test_chords_in_a_context_space(project, monkeypatch):
     monkeypatch.setattr(C, "find", find)
     app, w, errors = _window(project, monkeypatch)
     try:
-        panel, view = w.portraits, w.portraits.portrait_view
+        panel, view = w.portraits, w.portraits.views["sound"]
         w.docking.builtin["Everything"].trigger()
-        panel.view_box.setCurrentIndex(panel.view_box.findData("portrait"))
+        pick(panel.choice.view, "portrait")
         for name, source in (("portrait ctx", "all"), ("all", "")):
             w.state.load_embedding(name)
             w.state.set_focus(int(w.state.embedding.track_ids[0]))
@@ -416,23 +454,23 @@ def test_chords_in_a_context_space(project, monkeypatch):
         assert not pt.audible[13] or lit.pixel(q) != plain.pixel(q)        # the echo's wedge lit
         view.set_playhead(None)
         # The Chords button: only with the portrait; Show: Off, the picture loses its bands.
-        assert panel.chords_button.isVisible() and panel.chords_button.text().startswith("Chords: All repeats")
+        assert panel.image.chords.isVisible() and panel.image.chords.text().startswith("Chords: All repeats")
         view.setFixedSize(500, 400)          # a change of size would draw it anew by itself
         on = view.grab().toImage()
-        panel.chord_form.show_box.setCurrentIndex(panel.chord_form.show_box.findData("off"))
+        pick(panel.image.chord_form.show_box, "off")
         _settle(app, lambda: view.chord_options.show == "off")
-        assert view.grab().toImage() != on and panel.chords_button.text().startswith("Chords: Off")
-        panel.view_box.setCurrentIndex(panel.view_box.findData("wheel"))
-        assert not panel.chords_button.isVisible()
-        panel.view_box.setCurrentIndex(panel.view_box.findData("portrait"))
-        panel.chord_form.reset()
+        assert view.grab().toImage() != on and panel.image.chords.text().startswith("Chords: Off")
+        pick(panel.choice.view, "wheel")
+        assert not panel.image.chords.isVisible()
+        pick(panel.choice.view, "portrait")
+        panel.image.chord_form.reset()
         _settle(app, lambda: view.chord_options.show == "all" and view.chords is not None)
         # The legend names the source space.
         rows = []
         monkeypatch.setattr(QPainter, "drawText", lambda self, *a: rows.append(str(a[-1])))
         img = QImage(400, 400, QImage.Format.Format_RGB32)
         p = QPainter(img)
-        PV.paint_legend(p, panel.scales(), 0, 0, PV.chords_caption(view.chords, view.chord_options, "all"))
+        PV.paint_legend(p, panel.data.scales(), 0, 0, PV.chords_caption(view.chords, view.chord_options, "all"))
         p.end()
         assert any(r.startswith("Chords: 1 band, 20 % of the beats (stays dropped, gaps of 1 beat, 5 %, in 'all')")
                    for r in rows)
@@ -456,13 +494,13 @@ def test_rhythm_wheel(project, monkeypatch, tmp_path):
 
     app, w, errors = _window(project, monkeypatch)
     try:
-        panel, view = w.portraits, w.portraits.wheel_view
+        panel, view = w.portraits, w.portraits.views["wheel"]
         w.docking.builtin["Everything"].trigger()
         for _ in range(10):
             app.processEvents()
-        panel.view_box.setCurrentIndex(panel.view_box.findData("wheel"))
-        assert view.isVisible() and panel.group_pair.isVisible() and panel.colour_pair.isVisible()
-        assert not panel.ribbon_pair.isVisible() and not panel.order_pair.isVisible() and panel.legend.isVisible()
+        pick(panel.choice.view, "wheel")
+        assert view.isVisible() and panel.options.fold.group_box.isVisible() and panel.options.wheel.colour.isVisible()
+        assert not panel.options.portrait.ribbon.isVisible() and not panel.songs.order.isVisible() and panel.image.legend.isVisible()
         emb = w.state.embedding
         tid = int(emb.track_ids[1])
         w.state.set_focus(tid)
@@ -504,22 +542,22 @@ def test_rhythm_wheel(project, monkeypatch, tmp_path):
             pt = outline.elementAt(1 + k)
             assert np.isclose(pt.x, 2 * np.sin(a)) and np.isclose(pt.y, -2 * np.cos(a))
         # Group and Turn: another wheel; Colour: another picture of the same wheel.
-        panel.group_box.setCurrentIndex(panel.group_box.findData(3))
+        pick(panel.options.fold.group_box, 3)
         assert view.wheel.group == 3 and not view.wheel.auto_group
         phase = view.wheel.phase
-        panel.turn_box.setValue(1)
+        panel.options.fold.turn_box.setValue(1)
         assert view.wheel.turn == 1 and view.wheel.phase == (phase + 1) % 3
-        assert panel.turn_box.maximum() == 2            # once round the group
-        panel.group_box.setCurrentIndex(panel.group_box.findData(7))
-        panel.turn_box.setValue(5)
-        assert view.wheel.group == 7 and view.wheel.turn == 5 and panel.turn_box.maximum() == 6
+        assert panel.options.fold.turn_box.maximum() == 2            # once round the group
+        pick(panel.options.fold.group_box, 7)
+        panel.options.fold.turn_box.setValue(5)
+        assert view.wheel.group == 7 and view.wheel.turn == 5 and panel.options.fold.turn_box.maximum() == 6
         view.repaint()
-        panel.group_box.setCurrentIndex(panel.group_box.findData(3))
-        assert view.wheel.turn == panel.turn_box.value() == 2       # five beats on in threes
-        panel.turn_box.setValue(1)
+        pick(panel.options.fold.group_box, 3)
+        assert view.wheel.turn == panel.options.fold.turn_box.value() == 2       # five beats on in threes
+        panel.options.fold.turn_box.setValue(1)
         png, svg, parts = tmp_path / "w.png", tmp_path / "w.svg", tmp_path / "parts.png"
         view.save(str(png), size=500)
-        panel.colour_box.setCurrentIndex(panel.colour_box.findData("parts"))
+        pick(panel.options.wheel.colour, "parts")
         assert view.colour == "parts"
         view.save(str(parts), size=500)
         a_img, b_img = QImage(str(png)), QImage(str(parts))
@@ -528,23 +566,23 @@ def test_rhythm_wheel(project, monkeypatch, tmp_path):
         view.save(str(svg), size=500)
         assert "<path" in svg.read_text()
         # The herbarium of grooves, ordered by steadiness.
-        panel.view_box.setCurrentIndex(panel.view_box.findData("herbarium"))
-        panel.pictures.setCurrentIndex(panel.pictures.findData("grooves"))
-        assert panel.group_pair.isVisible() and not panel.ribbon_pair.isVisible() and not panel.colour_pair.isVisible()
+        pick(panel.choice.view, "herbarium")
+        pick(panel.choice.drawn, "grooves")
+        assert panel.options.fold.group_box.isVisible() and not panel.options.portrait.ribbon.isVisible() and not panel.options.wheel.colour.isVisible()
         grid = panel.herbarium.grid
         _settle(app, grid.done)
         assert grid.done() and grid.paint is paint_signature and len(grid.songs) == len(emb.track_ids)
-        panel.order.setCurrentIndex(panel.order.findData("rhythm.steadiness"))
-        values = [panel.wheel(t, None, 0).steadiness for t, _ in grid.songs]
+        pick(panel.songs.order, "rhythm.steadiness")
+        values = [panel.data.wheel(t).steadiness for t, _ in grid.songs]
         finite = [v for v in values if np.isfinite(v)]
         assert finite == sorted(finite) and values[:len(finite)] == finite
-        panel.pictures.setCurrentIndex(panel.pictures.findData("portraits"))
-        assert grid.paint is not paint_signature and panel.ribbon_pair.isVisible()
+        pick(panel.choice.drawn, "portraits")
+        assert grid.paint is not paint_signature and panel.options.portrait.ribbon.isVisible()
         # A context space draws wheels too (the percussive measures are not projected).
         project.fit_context_space("wheel ctx", "all", n_components=4, n_states=8)
         w.state.invalidate()
         w.state.load_embedding("wheel ctx")
-        panel.view_box.setCurrentIndex(panel.view_box.findData("wheel"))
+        pick(panel.choice.view, "wheel")
         w.state.set_focus(int(w.state.embedding.track_ids[0]))
         app.processEvents()
         assert view.wheel is not None and view.wheel.track_id == int(w.state.embedding.track_ids[0])
@@ -678,7 +716,7 @@ def test_herbarium_of_tapestries_and_key_paths(project, monkeypatch):
     from PySide6.QtTest import QTest
 
     from hz441.analysis import key_path as KP
-    from hz441.gui.portraits_panel import paint_key_thumb
+    from hz441.gui.pictures import paint_key_thumb
     from hz441.gui.tapestry_view import paint_weave_thumb
 
     app, w, errors = _window(project, monkeypatch)
@@ -688,31 +726,32 @@ def test_herbarium_of_tapestries_and_key_paths(project, monkeypatch):
         for _ in range(10):
             app.processEvents()
         emb = w.state.embedding
-        panel.view_box.setCurrentIndex(panel.view_box.findData("herbarium"))
-        panel.pictures.setCurrentIndex(panel.pictures.findData("tapestries"))
-        assert panel.group_pair.isVisible() and panel.turn_pair.isVisible() and not panel.ribbon_pair.isVisible()
+        pick(panel.choice.view, "herbarium")
+        pick(panel.choice.drawn, "tapestries")
+        assert panel.options.fold.group_box.isVisible() and panel.options.fold.turn_box.isVisible() and not panel.options.portrait.ribbon.isVisible()
         grid = panel.herbarium.grid
         _settle(app, grid.done)
         assert grid.done() and grid.paint is paint_weave_thumb and len(grid.songs) == len(emb.track_ids)
         tid = int(emb.track_ids[0])
-        thumb = panel.tapestry_thumb(tid)
+        thumb = panel.pictures["tapestry"].thumbnail()[0](tid)
         assert thumb.scale == "space" and [s.key for s in thumb.strands] == ["state"]
-        assert thumb.layout.by_parts and thumb.layout.group == panel.wheel(tid).group
-        panel.tapestry_keys = ["loudness", "brightness"]          # the first measure chosen
-        assert [s.key for s in panel.tapestry_thumb(tid).strands] == ["loudness"]
-        panel.tapestry_layout, panel.tapestry_beats = "sequential", 12
-        assert panel.tapestry_of(tid).layout.width == 12 and len(panel.tapestry_of(tid).strands) == 2
-        panel.pictures.setCurrentIndex(panel.pictures.findData("keypaths"))
+        assert thumb.layout.by_parts and thumb.layout.group == panel.data.wheel(tid).group
+        panel.options.weave.measures.set_keys(["loudness", "brightness"])
+        assert [s.key for s in grid.make(tid).strands] == ["loudness"]          # the first measure chosen
+        pick(panel.options.weave.layout, "sequential")
+        panel.options.weave.beats.setValue(12)
+        assert grid.make(tid).layout.width == 12 and not grid.make(tid).layout.by_parts
+        pick(panel.choice.drawn, "keypaths")
         _settle(app, grid.done)
-        assert grid.done() and grid.paint.func is paint_key_thumb and not panel.group_pair.isVisible()
-        path, loud = panel.key_path_of(tid)
+        assert grid.done() and grid.paint.func is paint_key_thumb and not panel.options.fold.group_box.isVisible()
+        path, loud = panel.data.key_path(tid)
         assert path.smooth == KP.SMOOTHING["chords"] and loud.shape == path.times.shape
-        panel.order.setCurrentIndex(panel.order.findData("harmony.focus"))
-        values = [panel.key_path_of(t)[0].focus for t, _ in grid.songs]
+        pick(panel.songs.order, "harmony.focus")
+        values = [panel.data.key_path(t)[0].focus for t, _ in grid.songs]
         finite = [v for v in values if np.isfinite(v)]
         assert finite and finite == sorted(finite) and values[:len(finite)] == finite
-        panel.order.setCurrentIndex(panel.order.findData("rhythm.recurring"))
-        rec = panel.order_values([t for t, _ in grid.songs], "rhythm.recurring")
+        pick(panel.songs.order, "rhythm.recurring")
+        rec = panel.order.values([t for t, _ in grid.songs], "rhythm.recurring")
         ok = rec[np.isfinite(rec)]
         assert len(ok) and list(ok) == sorted(ok) and ((ok >= 0) & (ok <= 1)).all()
         cw, ch = grid.cell()                                       # a click on a key path focuses its song
@@ -745,33 +784,33 @@ def test_tapestry_and_key_path_in_the_panel(project, monkeypatch, tmp_path):
         emb = w.state.embedding
         tid = int(emb.track_ids[1])
         w.state.set_focus(tid)
-        panel.view_box.setCurrentIndex(panel.view_box.findData("tapestry"))
-        view = panel.tapestry_view
+        pick(panel.choice.view, "tapestry")
+        view = panel.views["tapestry"]
         assert panel.stack.currentWidget() is view and view.isVisible()
-        assert panel.layout_pair.isVisible() and panel.bars_pair.isVisible() and not panel.beats_pair.isVisible()
-        assert panel.measures_pair.isVisible() and panel.scale_pair.isVisible() and panel.group_pair.isVisible()
-        assert not panel.try_button.isVisible() and not panel.ribbon_pair.isVisible() and panel.save_button.isVisible()
+        assert panel.options.weave.layout.isVisible() and panel.options.weave.bars.isVisible() and not panel.options.weave.beats.isVisible()
+        assert panel.options.weave.measures.isVisible() and panel.options.weave.scale.isVisible() and panel.options.fold.group_box.isVisible()
+        assert not panel.options.weave.suggest.isVisible() and not panel.options.portrait.ribbon.isVisible() and panel.image.save.isVisible()
         assert view.weave is not None and view.weave.track_id == tid and view.weave.layout.by_parts
         # Two measures: two strands, in the menu's order.
-        panel.measures.set_keys(["loudness", "state"])
+        panel.options.weave.measures.set_keys(["loudness", "state"])
         assert [s.key for s in view.weave.strands] == ["state", "loudness"]
-        assert panel.measures.text() == "State + 1" and QSettings().value("portraits/measures") == "state,loudness"
-        panel.measures.actions_["state"].setChecked(False)
-        panel.measures.actions_["loudness"].setChecked(False)              # the last one stays
-        assert panel.measures.keys() == ["loudness"]
-        panel.measures.set_keys(["state", "loudness"])
+        assert panel.options.weave.measures.text() == "State + 1" and QSettings().value("portraits/measures") == "state,loudness"
+        panel.options.weave.measures.actions_["state"].setChecked(False)
+        panel.options.weave.measures.actions_["loudness"].setChecked(False)              # the last one stays
+        assert panel.options.weave.measures.keys() == ["loudness"]
+        panel.options.weave.measures.set_keys(["state", "loudness"])
         # In sequence: Beats a row and Try; the repeat period offered once worked out.
-        panel.layout_box.setCurrentIndex(panel.layout_box.findData("sequential"))
-        assert panel.beats_pair.isVisible() and not panel.bars_pair.isVisible() and panel.try_button.isVisible()
-        _settle(app, lambda: panel.finder.measured(tid))
-        group = panel._fold(tid)[0]
-        lengths = dict(panel.suggested_lengths())
+        pick(panel.options.weave.layout, "sequential")
+        assert panel.options.weave.beats.isVisible() and not panel.options.weave.bars.isVisible() and panel.options.weave.suggest.isVisible()
+        _settle(app, lambda: w.state.chords.answer(tid) is not None)
+        group = panel.data.fold(tid)[0]
+        lengths = dict(panel.data.row_lengths(tid))
         assert group in lengths and lengths[group] == "a group" and 2 * group in lengths
-        actions = panel.try_button.menu().actions()
+        actions = panel.options.weave.suggest.menu().actions()
         assert any(f"{2 * group} beats" in a.text() for a in actions)
         next(a for a in actions if a.text().startswith(f"{2 * group} beats")).trigger()
-        assert panel.beats_box.value() == 2 * group and view.weave.layout.width == 2 * group
-        panel.beats_box.setValue(13)
+        assert panel.options.weave.beats.value() == 2 * group and view.weave.layout.width == 2 * group
+        panel.options.weave.beats.setValue(13)
         assert view.weave.layout.width == 13 and not view.weave.layout.by_parts
         # A click on a cell plays its beat; the playhead.
         asked = []
@@ -784,21 +823,21 @@ def test_tapestry_and_key_path_in_the_panel(project, monkeypatch, tmp_path):
         w.state.set_current_track(tid, 2.0)
         w.state.set_position(float(view.weave.times[b]))
         assert view.playhead == float(view.weave.times[b])
-        panel.scale_box.setCurrentIndex(panel.scale_box.findData("space"))
+        pick(panel.options.weave.scale, "space")
         assert view.weave.scale == "space"
         png = tmp_path / "t.png"
         monkeypatch.setattr("hz441.gui.portraits_panel.QFileDialog.getSaveFileName", lambda *a, **k: (str(png), ""))
         panel._save()
         assert png.exists()
         # The key path: Path and Colour.
-        panel.view_box.setCurrentIndex(panel.view_box.findData("keypath"))
-        kv = panel.key_view
-        assert panel.stack.currentWidget() is kv and panel.path_pair.isVisible() and panel.key_colour_pair.isVisible()
-        assert not panel.layout_pair.isVisible() and not panel.group_pair.isVisible()
+        pick(panel.choice.view, "keypath")
+        kv = panel.views["keypath"]
+        assert panel.stack.currentWidget() is kv and panel.options.key_path.path.isVisible() and panel.options.key_path.colour.isVisible()
+        assert not panel.options.weave.layout.isVisible() and not panel.options.fold.group_box.isVisible()
         assert kv.path is not None and kv.path.track_id == tid and kv.path.smooth == KP.SMOOTHING["chords"]
-        panel.path_box.setCurrentIndex(panel.path_box.findData("sections"))
+        pick(panel.options.key_path.path, "sections")
         assert kv.path.smooth == KP.SMOOTHING["sections"]
-        panel.key_colour.setCurrentIndex(panel.key_colour.findData("time"))
+        pick(panel.options.key_path.colour, "time")
         assert kv.colour == "time" and kv.playhead is not None
         kpng = tmp_path / "k.png"
         monkeypatch.setattr("hz441.gui.portraits_panel.QFileDialog.getSaveFileName", lambda *a, **k: (str(kpng), ""))
@@ -812,18 +851,18 @@ def test_tapestry_and_key_path_in_the_panel(project, monkeypatch, tmp_path):
         w.state.set_focus(first)
         app.processEvents()
         assert kv.path is not None and kv.path.track_id == first
-        panel.view_box.setCurrentIndex(panel.view_box.findData("tapestry"))
+        pick(panel.choice.view, "tapestry")
         assert view.weave is not None and view.weave.track_id == first
-        panel.view_box.setCurrentIndex(panel.view_box.findData("keypath"))   # as it is to be remembered
+        pick(panel.choice.view, "keypath")   # as it is to be remembered
         assert not errors, "".join(traceback.format_exception(*errors[0]))
         # Remembered.
         w.close()
         w2 = MainWindow(project)
         p2 = w2.portraits
-        assert p2.view_box.currentData() == "keypath" and p2.layout_box.currentData() == "sequential"
-        assert p2.beats_box.value() == 13 and p2.measures.keys() == ["state", "loudness"]
-        assert p2.scale_box.currentData() == "space" and p2.path_box.currentData() == "sections"
-        assert p2.key_colour.currentData() == "time"
+        assert p2.choice.view.currentData() == "keypath" and p2.options.weave.layout.currentData() == "sequential"
+        assert p2.options.weave.beats.value() == 13 and p2.options.weave.measures.keys() == ["state", "loudness"]
+        assert p2.options.weave.scale.currentData() == "space" and p2.options.key_path.path.currentData() == "sections"
+        assert p2.options.key_path.colour.currentData() == "time"
         w2.close()
     finally:
         w.close()
@@ -844,7 +883,7 @@ def test_views_follow_the_walk(project, monkeypatch):
     song, timelines, portraits = w.docking.docks["song"].widget(), w.docking.docks["timelines"].widget(), w.portraits
     assert walks.follow.isChecked()                                   # on by default
     w.state.set_focus(int(w.state.embedding.track_ids[0]))
-    walks.controls.route.start_from.setCurrentIndex(walks.controls.route.start_from.findData("focus"))
+    pick(walks.controls.route.start_from, "focus")
     walks.new_button.click()
     _settle(app, lambda: walks.walk is not None and not walks._planning, 20)
     walks.pause()
@@ -855,16 +894,16 @@ def test_views_follow_the_walk(project, monkeypatch):
     emb = w.state.embedding
     other = next(int(t) for t in emb.track_ids if t not in (first.track_id, second.track_id))
     w.state.set_focus(other)
-    timelines.mode.setCurrentIndex(timelines.mode.findData("song"))
+    pick(timelines.mode, "song")
 
     def shown():
-        return portraits._track, song.track, timelines.track
+        return portraits.track, song.track, timelines.track
 
     walks._tick_now(first.at + FOLLOW_AFTER / 2)                       # too early: the focused song
     assert w.state.follow == -1 and shown() == (other,) * 3
     walks._tick_now(first.at + FOLLOW_AFTER + 0.1)
     assert w.state.follow == first.track_id and shown() == (first.track_id,) * 3
-    assert portraits.portrait_view.playhead == w.state.position
+    assert portraits.views["sound"].playhead == w.state.position
     k = first.source_length / first.length if first.source_length else 1.0
     assert np.isclose(w.state.position, first.start + (FOLLOW_AFTER + 0.1) * k)
     w.state.set_focus(other)                                          # clicked: shown until the next piece
@@ -915,8 +954,8 @@ def test_state_colours_everywhere(project, monkeypatch):
     panel = w.portraits
     tid = int(emb.track_ids[1])
     state.set_focus(tid)
-    panel.view_box.setCurrentIndex(panel.view_box.findData("tapestry"))
-    view.color_mode.setCurrentIndex(view.color_mode.findData("state"))
+    pick(panel.choice.view, "tapestry")
+    pick(view.color_mode, "state")
     for _ in range(5):
         app.processEvents()
     rows = emb.rows(tid)
@@ -924,7 +963,7 @@ def test_state_colours_everywhere(project, monkeypatch):
     audible = s >= 0
 
     def strand():
-        return next(st for st in panel.tapestry_view.weave.strands if st.key == "state").rgb
+        return next(st for st in panel.views["tapestry"].weave.strands if st.key == "state").rgb
 
     def strip_colours():
         return {tuple(int(v) for v in c) for c in song.state_img.image[:, 0, :3]}
@@ -946,7 +985,7 @@ def test_state_colours_everywhere(project, monkeypatch):
     info = state.state_info()
     strip = states.strip.image[:, 0, :3]
     assert np.array_equal(strip, (distinct(k)[info.order] * 255).astype(np.uint8))
-    states.order_box.setCurrentIndex(states.order_box.findData("sound"))
+    pick(states.order_box, "sound")
     strip = states.strip.image[:, 0, :3]
     assert np.array_equal(strip, (distinct(k)[info.by_sound] * 255).astype(np.uint8))
     assert sorted(info.by_sound) == list(range(k)) and QSettings().value("states/order") is not None

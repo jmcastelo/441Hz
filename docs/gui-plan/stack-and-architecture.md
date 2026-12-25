@@ -66,13 +66,23 @@ gui/
   song_panel.py    inside one song: state strip, form, novelty, sections, and the matrix
   song_matrix.py   the matrix, a class for each picture: self-similarity, recurrence, what comes back of each part
   part_colours.py  one colour for each part and instrument, the same in every picture
-  lead_view.py, river.py   the portrait of who leads; the band as streams, in Timelines
+  portraits_panel.py   Portraits: one picture of the focused song, large, or of every song, small (the herbarium);
+                   it puts together the files below
+  picture_options.py   its options, one class per group of controls, each made and tested alone
+  picture_data.py  what a picture draws, for any song and any options, kept while the space is the same; no controls
+  pictures.py      a class for each picture: it puts any song in any number of views, and draws them again
+                   when its options change
+  portrait_view.py, lead_view.py, rhythm_view.py, tapestry_view.py   the views that draw them
+  herbarium.py     the herbarium's songs, and the orders they can be put in
+  river.py         the band as streams, in Timelines
   part_ticks.py    a song's parts and instruments as boxes to tick, each in its colour
   timelines_panel.py   measures, components and states against time, one song or several
   spectrogram3d.py a vector measure over time as a pygfx surface (3D surface panel)
   meters_panel.py  the measures at the playing instant (levels, spectrum, harmony, space)
   audition_panel.py    decks and the audio engine (QAudioSink in its own thread)
   across_panel.py  across songs: similar passages (A/B), compare two songs (DTW), similar songs
+  stats_panel.py   Statistics: the songs chosen, the views beside their table
+  stats_table.py, stats_columns.py   the table; which of its columns are shown (presets, and those ticked by hand)
   states_panel.py  selection-wide states: usage per song, transition matrix
   map_panel.py     Map: every song as one point (Map/Axes layouts, 2D, 3D, distance matrix)
   walks_panel.py   Walks: the walks made, the pieces' table and lanes, playing and saving them

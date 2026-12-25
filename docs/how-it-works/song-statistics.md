@@ -342,6 +342,24 @@ a few values). The statistics are sorted by $`|P - 50|`$, most unusual first, an
 used rather than a difference of medians in standard deviations because the statistics have very
 different, often skewed, distributions, and a percentile reads the same for all of them.
 
+## Few columns, or all
+
+Nobody reads 38 columns at once, so the table opens with ten of them and the home key (*Overview*). How much do ten say
+of the rest? Turn each statistic into the songs' ranks, standardised, with correlations $`C`$ between them, and
+foretell every statistic from a chosen set $`S`$ by the best linear combination; the share of all their variance that
+is foretold, over the $`n`$ statistics, is
+
+```math
+\frac{1}{n} \sum_{j=1}^{n} C_{jS}\, C_{SS}^{-1}\, C_{Sj}
+```
+
+which is 1 when the set tells everything. Over the 680 songs of the development PC, and 34 of the statistics (the four read
+from the song summaries were left out), the best ten, each picked in turn for what it adds, tell 58 %; the ten of *Overview*,
+picked because they are easy to read, 50 %. So nothing much is lost by choosing the readable ones, and no ten tell it all: the
+statistics are largely independent. Only four pairs have a rank correlation above 0.65: *Repeats* with *Repetition* and
+*Places used* with *Home share* (0.75 each), *Drums* with *Brightness* (0.68) and *Key changes* with *Home share* (0.66). That is
+why the other presets show the statistics of one subject together, instead of fewer of all.
+
 ## In the Map
 
 The 38 statistics are also a [perspective](songs-as-points.md#perspective) item of the Map, *Song

@@ -27,30 +27,65 @@ while it is hidden.
 
 ## The table
 
-One row per song: **Artist**, **Title**, **Home key** (*G / Em*: a major key with its relative
-minor; hover it for the full name) and the 38 statistics, grouped as *Key*, *Sections*,
-*Recurrence* (**Repeats**: passages that come back as passages, such as loops and riffs; **Stays**:
-staying in one sound, such as held chords and drones; **Repeat length**: how long a repeat runs, in
-beats; **Tune comes back** and **Bass comes back**: how much of the tune, and of what the bass plays, is played again elsewhere in the
-song, near 100 % for a riff and near 0 for a long solo; for [separated](parts.md) songs, the tune only with their instruments),
-*Tempo* (with **Jitter**: how many milliseconds its beats typically fall from where the beats
-round them say they were due, about 1 for a machine, 13 for a typical song, 30 and more for free playing),
-*Sound* (with **Loudness smoothness** and **Brightness smoothness**: how the level
-moves within a bar or two, about 0.6 for choppy, punchy songs, 1 for most, 1.5 for smooth swells),
-*Harmony*, *Tune* (**Tune pitch**: how high the voice or the lead instrument typically
-lies, as a note name), *Parts* (**Voice**, **Drums**, **Bass**: the share of the song in which each plays; only for songs
-[separated into parts](parts.md), and hidden, as the two above, while there are none; the voice may be a trumpet or a violin that leads like one; and **Winds**, **Guitars**, **Keyboards**, **Strings**,
-for songs separated into their instruments: "–" there means that the family was not found, but that much of the sound has no name, as in an orchestra) and *Song*. *Repetition* counts repeats and stays alike; *Repeats* and *Stays* tell them
-apart. Songs with fewer than 64 audible beats have no recurrence statistics, and songs whose beats mostly lack a
-clear hit (much orchestral and sung music) no *Jitter*. Hover a column header for what it measures. Click a header to
-sort (songs without a value go last) and to show that statistic in the view. The status line says
-how many songs there are and how many have no clear key (their key statistics show "–").
+One row per song: **Artist**, **Title** and the [columns](#the-columns) you choose. Hover a header for
+what it measures. Click it to sort (songs without a value go last) and to show that statistic in the
+view; **right-click** it to hide the column. The status line says how many songs there are, how many
+have no clear key (their key statistics show "–"), and what the songs are in order of when its column
+is not shown.
 
 - **Click** a song to focus it (the other panels follow; the views mark it in yellow);
   **double-click** to play it.
 - **Right-click** the selected songs to **check** them (added to the checked songs), **copy** them
-  (tab-separated, to paste into a spreadsheet), or **Export CSV…** the whole table as sorted
-  (plain numbers, units in the header).
+  (tab-separated, to paste into a spreadsheet), or **Export CSV…** the table: the columns shown and the
+  songs in their order (plain numbers, units in the header). **Export CSV with all columns…** writes
+  the hidden ones too.
+
+### The columns
+
+There are 38 statistics and the home key, too many to read at once. **Columns**, above the table, shows
+those about one thing:
+
+| preset | what it shows |
+|--------|---------------|
+| **Overview** | a few of each kind, the ones easiest to read: home key, sections, repetition, tempo, loudness, dynamic range, brightness, tune pitch, voice, drums and duration |
+| **Key and harmony** | the key, how clear it is, how it changes and how long it holds; how much the chords move; how high the tune lies |
+| **Form and repeats** | sections, their length, what repeats, and how much of the tune and of the bass comes back |
+| **Rhythm** | tempo, how steady it is, onsets, and how much of the song the drums play in |
+| **Sound** | loudness and brightness, how smoothly they move, how much bass, how many sounds |
+| **Who plays** | the share of the song in which the voice, the drums, the bass and each family of instruments play |
+| **All** | everything |
+
+**Choose…** opens a form with every column to tick, by groups (a group's own box ticks them all, or none).
+What you tick is shown at once, and the list says *Custom*. To keep it, write a name under **Save as a
+preset** and press **Save**: it joins the list, and **Remove this preset** forgets it. The order of the
+songs does not change with the columns, so you can sort by loudness and then look at the keys of the
+loudest songs.
+
+What each column says, by group:
+
+- *Key*: **Home key** (*G / Em*: a major key with its relative minor; hover it for the full name) and how
+  clear it is, how much of the song stays in it, how it changes.
+- *Sections*: how many, how long, and how alike. **Repetition** counts repeats and stays alike; *Repeats*
+  and *Stays* tell them apart.
+- *Recurrence*: **Repeats**, passages that come back as passages, such as loops and riffs; **Stays**,
+  staying in one sound, such as held chords and drones; **Repeat length**, how long a repeat runs, in beats;
+  **Tune comes back** and **Bass comes back**, how much of the tune, and of what the bass plays, is played
+  again elsewhere in the song, near 100 % for a riff and near 0 for a long solo (for
+  [separated](parts.md) songs, the tune only with their instruments). Songs with fewer than 64 audible beats
+  have none.
+- *Tempo*: with **Jitter**, how many milliseconds the beats typically fall from where the beats round them
+  say they were due, about 1 for a machine, 13 for a typical song, 30 and more for free playing. Songs whose
+  beats mostly lack a clear hit (much orchestral and sung music) have none.
+- *Sound*: with **Loudness smoothness** and **Brightness smoothness**, how the level moves within a bar or
+  two, about 0.6 for choppy, punchy songs, 1 for most, 1.5 for smooth swells.
+- *Harmony*, and *Tune* (**Tune pitch**: how high the voice or the lead instrument typically lies, as a note
+  name).
+- *Parts*: **Voice**, **Drums** and **Bass**, the share of the song in which each plays (the voice may be a
+  trumpet or a violin that leads like one); and **Winds**, **Guitars**, **Keyboards** and **Strings**, for songs
+  separated into their instruments, where "–" means that the family was not found, but that much of the sound
+  has no name, as in an orchestra. These, and the two that come back, are only for songs
+  [separated into parts](parts.md): while there are none they are not shown, and grey in the form.
+- *Song*: its duration.
 
 ## Views
 
@@ -80,7 +115,7 @@ Beside the table, the buttons choose a view. A line of text above each view give
 and the one chosen **against** it on Y in the Map's [Axes layout](map.md#layouts), every song of the
 selection placed by them. The Map reads the toolbar's space.
 
-The panel remembers its space, songs, comparison, view, statistics, grouping, sort and divider.
+The panel remembers its space, songs, comparison, columns, presets, view, statistics, grouping, sort and divider.
 
 ---
 

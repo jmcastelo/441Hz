@@ -412,6 +412,10 @@ class TapestryView(PortraitView):
         self.weave: Weave | None = None
         self.hover: int | None = None
 
+    @property
+    def drawn(self):
+        return self.weave
+
     def set_weave(self, weave: Weave | None, title: str = "", message: str = "No song") -> None:
         self.weave, self.title, self.message = weave, title, message
         self.hover = None
@@ -630,6 +634,10 @@ class KeyPathView(PortraitView):
         self.path: KP.KeyPath | None = None
         self.loud: np.ndarray | None = None
         self.colour = "parts"
+
+    @property
+    def drawn(self):
+        return self.path
 
     def set_path(self, path: KP.KeyPath | None, loud: np.ndarray | None, scales, title: str = "",
                  message: str = "No song") -> None:

@@ -1354,6 +1354,7 @@ def test_parts_in_the_window(project, monkeypatch, tmp_path):
         tl._preset_chosen(0)
         assert tl.keys() == ["parts", "part:voice", "part:rest", "part:bass", "part:drums", "form"]
         voice = 3 + KEYS.index("voice_share")
+        stats.columns.set_keys(KEYS)
         stats._show(w.state.song_stats(emb))
         assert {key for i, key in enumerate(KEYS) if stats.table.isColumnHidden(3 + i)} == FROM_PARTS
 
@@ -1495,7 +1496,7 @@ def test_lanes_of_a_portrait(project, monkeypatch, tmp_path):
         tid = ids_by_label(project, state.embedding)["mixed"]
         state.set_focus(tid)
         app.processEvents()
-        view = panel.portrait_view
+        view = panel.views["sound"]
         cx, cy, radius = view._frame(view.width(), view.height())
         assert PV.LANES > PV.RIM + PV.RIM_WIDTH / 2 and cx + PV.LANES_END * radius <= view.width()
         assert cy + PV.LANES_END * radius <= view.height()
@@ -1539,10 +1540,11 @@ def test_who_leads_in_the_portraits(project, monkeypatch, tmp_path):
     from PySide6.QtWidgets import QApplication
 
     from helpers import ids_by_label
-    from hz441.gui import portraits_panel as PP
+    from hz441.gui import picture_data as PD
     from hz441.gui.lead_view import EDGE, INNER, NAMES, describe_lead_beat
     from hz441.gui.part_colours import COLOURS
     from hz441.gui.portrait_view import _point
+    from hz441.gui.portraits_panel import PortraitsPanel
     from hz441.gui.state import AppState
 
     app = QApplication.instance() or QApplication([])
@@ -1552,7 +1554,7 @@ def test_who_leads_in_the_portraits(project, monkeypatch, tmp_path):
     monkeypatch.setattr(project, "parts", PartsStore(tmp_path))
     state = AppState(project)
     state.load_embedding("all")
-    panel = PP.PortraitsPanel(state)
+    panel = PortraitsPanel(state)
     try:
         panel.resize(700, 800)
         panel.show()
@@ -1560,16 +1562,16 @@ def test_who_leads_in_the_portraits(project, monkeypatch, tmp_path):
         tid = ids_by_label(project, emb)["mixed"]
         rows = emb.rows(tid)
         times, n = emb.times[rows], rows.stop - rows.start
-        view, chosen = panel.lead_view, panel.of_box
-        assert panel.stack.currentWidget() is panel.portrait_view and not panel.others.isVisible()
+        view, chosen = panel.views["lead"], panel.choice.of
+        assert panel.stack.currentWidget() is panel.views["sound"] and not panel.options.portrait.others.isVisible()
         state.set_focus(tid)
         chosen.setCurrentIndex(chosen.findData("lead"))
-        assert panel.stack.currentWidget() is view and panel.others.isVisible() and not panel.chords_button.isVisible()
-        assert view.portrait is None and view.message == PP.NO_INSTRUMENTS and view.beat_under(300, 300) is None
+        assert panel.stack.currentWidget() is view and panel.options.portrait.others.isVisible() and not panel.image.chords.isVisible()
+        assert view.portrait is None and view.message == PD.NO_INSTRUMENTS and view.beat_under(300, 300) is None
         x = load_audio(project.tracks()[tid].path, SAMPLE_RATE, stereo=True)
         save_with_instruments(project.parts, tid, x)
         state.partsChanged.emit()
-        assert view.portrait is None and view.message == PP.NOT_READ
+        assert view.portrait is None and view.message == PD.NOT_READ
         half, cut = n // 2, int(times[n // 2] * 10)
         levels, own = project.parts.levels(tid), project.parts.instrument_levels(tid)
         levels[3, cut:], own[0, :cut], own[1] = 0, 0, own[1] / 2       # a voice, then a saxophone, over a soft piano
@@ -1606,10 +1608,10 @@ def test_who_leads_in_the_portraits(project, monkeypatch, tmp_path):
         said = view.text_under(beat.x(), beat.y(), b)
         assert "Saxophone: " in said and "dB" in said and "Behind" not in said
         # The others behind: named by the mouse, and drawn.
-        panel.others.setChecked(True)
+        panel.options.portrait.others.setChecked(True)
         said = view.text_under(beat.x(), beat.y(), b)
         assert "Behind:" in said and "Piano: " in said and view.grab().toImage() != picture
-        panel.others.setChecked(False)
+        panel.options.portrait.others.setChecked(False)
         assert view.grab().toImage() == picture
         pt.who[b] = -1
         assert "Nobody leads" in describe_lead_beat(pt, b)
@@ -1623,20 +1625,20 @@ def test_who_leads_in_the_portraits(project, monkeypatch, tmp_path):
         view.save(str(tmp_path / "p.png"), size=500)
         view.save(str(tmp_path / "p.svg"), size=500)
         assert QImage(str(tmp_path / "p.png")).width() == 500 and "<svg" in (tmp_path / "p.svg").read_text()
-        panel.ribbon.setCurrentIndex(panel.ribbon.findData("smooth"))
+        panel.options.portrait.ribbon.setCurrentIndex(panel.options.portrait.ribbon.findData("smooth"))
         assert view.portrait is not pt and view.portrait.stretches == pt.stretches
 
         # The herbarium has the same choice; a song without a leader is left out of it.
-        panel.view_box.setCurrentIndex(panel.view_box.findData("herbarium"))
-        assert panel.of_box.isVisible() and not panel.others.isVisible()
+        panel.choice.view.setCurrentIndex(panel.choice.view.findData("herbarium"))
+        assert panel.choice.of.isVisible() and not panel.options.portrait.others.isVisible()
         grid = panel.herbarium.grid
         _wait(app, grid.done)
         assert {t for t, pix in grid.cache.items() if pix is not None} == {tid}
         chosen.setCurrentIndex(chosen.findData("sound"))
         _wait(app, grid.done)
         assert all(pix is not None for pix in grid.cache.values())
-        panel.view_box.setCurrentIndex(panel.view_box.findData("portrait"))
-        assert panel.stack.currentWidget() is panel.portrait_view and panel.chords_button.isVisible()
+        panel.choice.view.setCurrentIndex(panel.choice.view.findData("portrait"))
+        assert panel.stack.currentWidget() is panel.views["sound"] and panel.image.chords.isVisible()
     finally:
         panel.close()
         shiboken6.delete(panel)

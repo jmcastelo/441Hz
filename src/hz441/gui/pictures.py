@@ -1,0 +1,236 @@
+"""The pictures of a song, each knowing its options and how to put a song in a view: `SoundPicture`, `LeadPicture`,
+`WheelPicture`, `TapestryPicture`, `KeyPathPicture`.
+
+A picture makes views (`view`) and puts songs in them (`put(view, song)`): as many views as wanted, of the same song or of
+others, until told to `forget` one. It draws them again by itself when its options or what it draws change; `changed` says that
+its small drawings (`thumbnail`, for the herbarium) are other ones too.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from functools import partial
+
+from PySide6.QtCore import QObject, Signal
+
+from .lead_view import LeadView, paint_lead
+from .picture_data import NO_PERCUSSION, PictureData
+from .picture_options import (FoldOptions, KeyPathOptions, Options, PictureOptions, PortraitOptions, WeaveOptions,
+                              WheelOptions)
+from .portrait_view import PortraitView, paint_portrait
+from .rhythm_view import WheelView, paint_signature
+from .tapestry_view import KeyPathView, TapestryView, paint_key_path, paint_weave_thumb
+
+THUMB_KEY_PATH = 0.9       # a key path's rim in a thumbnail, as a share of its radius (the places outside)
+
+
+def paint_key_thumb(p, picture, cx: float, cy: float, radius: float, colour: str = "parts") -> None:
+    """A key path in a herbarium's thumbnail: `picture` is (path, loudness)."""
+    paint_key_path(p, picture[0], picture[1], cx, cy, radius * THUMB_KEY_PATH, colour, labels=False)
+
+
+class Picture(QObject):
+    changed = Signal()              # its thumbnails are drawn otherwise
+    name = ""                       # what it is, in words
+    file = ""                       # what is added to the song's name in the file of an image
+    view: type[PortraitView] = PortraitView
+
+    def __init__(self, data: PictureData, *options: Options):
+        super().__init__()
+        self.data = data
+        self.shown: dict[PortraitView, int] = {}
+        for group in options:
+            group.changed.connect(self.remake)
+            group.largeChanged.connect(self.again)
+
+    def put(self, view: PortraitView, tid: int) -> None:
+        """Show the song in the view, and keep it up to date; without the song, why there is none."""
+        self.shown[view] = tid
+        self.draw(view, tid)
+
+    def forget(self, view: PortraitView) -> None:
+        """The view shows something else now, or is hidden: it is left as it is."""
+        self.shown.pop(view, None)
+
+    def again(self) -> None:
+        for view, tid in list(self.shown.items()):
+            self.draw(view, tid)
+
+    def remake(self) -> None:
+        self.again()
+        self.changed.emit()
+
+    def draw(self, view: PortraitView, tid: int) -> None:
+        raise NotImplementedError
+
+    def thumbnail(self) -> tuple[Callable, Callable]:
+        """(what makes a song's picture, None if it has none; what paints it): `HerbariumView.set_songs`."""
+        raise NotImplementedError
+
+
+class SoundPicture(Picture):
+    """The portrait of the sound, with who plays outside it and the chords inside: those come once they are worked out."""
+
+    name = "portrait"
+
+    def __init__(self, data: PictureData, options: PortraitOptions):
+        super().__init__(data, options)
+        self.options, self.finder = options, data.state.chords
+        self.finder.answered.connect(self._answered)
+        self.finder.optionsChanged.connect(self._chord_options)
+        for signal in (data.state.partsChanged, data.state.partNotesRead):
+            signal.connect(self._lanes)
+
+    def draw(self, view, tid):
+        portrait = self.data.portrait(tid, self.options.smooth())
+        view.chord_options = self.finder.options
+        if portrait is None:
+            view.set_portrait(None, None, message=self.data.nothing())
+            return
+        view.set_portrait(portrait, self.data.scales(), self.data.state.label(tid))
+        view.set_lanes(self.data.part_levels(tid))
+        self._chords(view, tid)
+
+    def _chords(self, view, tid) -> None:
+        """The song's chords at the options chosen, if they are known; else they are worked out, and `_answered`. A context space's
+        are measured in its source (passages played again)."""
+        answer = self.finder.answer(tid, source=True)
+        if answer is not None:
+            view.set_chords(answer.found, answer.source, self.finder.options)
+
+    def _answered(self, key) -> None:
+        for view, tid in self.shown.items():
+            if self.data.has(tid) and key == self.finder.key(tid):
+                self._chords(view, tid)
+
+    def _chord_options(self, new, old) -> None:
+        """Drawn again at once if only the colours changed; else when the chords are found again, those shown staying meanwhile."""
+        for view, tid in self.shown.items():
+            view.chord_options = new
+            if new.detection() == old.detection() or new.show == "off":       # (hiding them does not wait)
+                view.update_chord_style()
+            if new.detection() != old.detection() and self.data.has(tid):
+                self._chords(view, tid)
+
+    def _lanes(self) -> None:
+        for view, tid in self.shown.items():
+            view.set_lanes(self.data.part_levels(tid))
+
+    def thumbnail(self):
+        smooth = self.options.smooth()
+        return lambda tid: self.data.portrait(tid, smooth), paint_portrait
+
+
+class LeadPicture(Picture):
+    """The portrait of who leads, of a song whose instruments were separated and their notes read."""
+
+    name, file, view = "portrait of who leads", "who leads", LeadView
+
+    def __init__(self, data: PictureData, options: PortraitOptions):
+        super().__init__(data, options)
+        self.options = options
+        for signal in (data.state.partsChanged, data.state.partNotesRead):
+            signal.connect(self.remake)
+
+    def draw(self, view, tid):
+        view.set_others(self.options.others.isChecked())
+        portrait = self.data.lead(tid, self.options.smooth())
+        if portrait is None:
+            view.set_lead(None, message=self.data.why_no_leader(tid))
+        else:
+            view.set_lead(portrait, self.data.state.label(tid))
+
+    def thumbnail(self):
+        smooth = self.options.smooth()
+        return lambda tid: self.data.lead(tid, smooth), paint_lead
+
+
+class WheelPicture(Picture):
+    """The rhythm wheel; small, the groove signature."""
+
+    name, file, view = "rhythm wheel", "rhythm", WheelView
+
+    def __init__(self, data: PictureData, fold: FoldOptions, options: WheelOptions):
+        super().__init__(data, fold, options)
+        self.fold, self.options = fold, options
+
+    def draw(self, view, tid):
+        view.set_colour(self.options.colour.currentData())
+        wheel, scales = self.data.wheel(tid, self.fold.group(), self.fold.turn()), self.data.rhythm_scales()
+        if wheel is not None:
+            view.set_wheel(wheel, scales, self.data.state.label(tid))
+        else:
+            no_drums = self.data.state.embedding is not None and scales is None
+            view.set_wheel(None, None, message=NO_PERCUSSION if no_drums else self.data.nothing())
+
+    def thumbnail(self):
+        group, turn = self.fold.group(), self.fold.turn()
+        return lambda tid: self.data.wheel(tid, group, turn), paint_signature
+
+
+class TapestryPicture(Picture):
+    """The tapestry; small, its first measure on the space's scale. *Try* offers the row lengths of one song (`offer`)."""
+
+    name, file, view = "tapestry", "tapestry", TapestryView
+
+    def __init__(self, data: PictureData, options: WeaveOptions, fold: FoldOptions):
+        super().__init__(data, options, fold)
+        self.options, self.fold, self.finder = options, fold, data.state.chords
+        self.offered = -1
+        self.finder.answered.connect(self._answered)
+        data.state.stateColorsChanged.connect(self._colours)
+        fold.changed.connect(lambda: self.offer(self.offered))
+
+    def draw(self, view, tid):
+        rows, keys = self.options.rows(self.fold.group(), self.fold.turn()), self.options.measures.keys()
+        weave = self.data.tapestry(tid, rows, tuple(keys), self.options.scale.currentData())
+        if weave is None:
+            view.set_weave(None, message=self.data.nothing())
+        else:
+            view.set_weave(weave, self.data.state.label(tid))
+
+    def offer(self, tid: int) -> None:
+        """*Try* is for this song: its repeat period too, once it is worked out (with its chords)."""
+        self.offered = tid
+        answer = self.finder.answer(tid, source=True)
+        period = None if answer is None else answer.period
+        self.options.offer(self.data.row_lengths(tid, self.fold.group(), self.fold.turn(), period), answer is None and self.data.has(tid))
+
+    def _answered(self, key) -> None:
+        if self.data.has(self.offered) and key == self.finder.key(self.offered):
+            self.offer(self.offered)
+
+    def _colours(self) -> None:
+        self.data.forget_weaves()
+        self.remake()
+
+    def thumbnail(self):
+        rows, first = self.options.rows(self.fold.group(), self.fold.turn()), tuple(self.options.measures.keys()[:1])
+        return lambda tid: self.data.tapestry(tid, rows, first, "space"), paint_weave_thumb
+
+
+class KeyPathPicture(Picture):
+    name, file, view = "key path", "key path", KeyPathView
+
+    def __init__(self, data: PictureData, options: KeyPathOptions):
+        super().__init__(data, options)
+        self.options = options
+
+    def draw(self, view, tid):
+        view.set_colour(self.options.colour.currentData())
+        made = self.data.key_path(tid, self.options.smoothing())
+        if made is None:
+            view.set_path(None, None, None, message=self.data.nothing())
+        else:
+            view.set_path(*made, self.data.scales(), self.data.state.label(tid))
+
+    def thumbnail(self):
+        smoothing, colour = self.options.smoothing(), self.options.colour.currentData()
+        return lambda tid: self.data.key_path(tid, smoothing), partial(paint_key_thumb, colour=colour)
+
+
+def pictures_of(data: PictureData, options: PictureOptions) -> dict[str, Picture]:
+    """Every picture, under the names of `ViewOptions.picture`."""
+    return {"sound": SoundPicture(data, options.portrait), "lead": LeadPicture(data, options.portrait),
+            "wheel": WheelPicture(data, options.fold, options.wheel),
+            "tapestry": TapestryPicture(data, options.weave, options.fold), "keypath": KeyPathPicture(data, options.key_path)}

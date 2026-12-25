@@ -71,7 +71,7 @@
   sets that artist apart from all music? Then switch to **Keys**: which keys do they write in, and
   do they lean major or minor?
 - In **Statistics**, view **Groups** by **artist** with **Key changes**: who modulates, who stays
-  put? Sort the table by **Key changes**, double-click the top song and listen for its key changes.
+  put? Choose the **Columns** *Key and harmony*, sort the table by **Key changes**, double-click the top song and listen for its key changes.
 - In **Statistics**, view **Sections** for the checked songs and for all songs: do sections leave
   the home key more in some artists than others, and how many last a multiple of 4 beats?
 - In **Statistics**, choose **Tempo** against **Clear beats** and press **Show in the Map**:
@@ -83,14 +83,14 @@
 - In **Statistics**, choose **Repeats** against **Stays** and press **Show in the Map**: loops in
   one corner, drones and held chords in another, music that neither loops nor stays near the origin.
   Then change the panel's **Space** to *harmony* and to *percussion*: chord loops and groove loops.
-- Sort the **Statistics** table by **Loudness smoothness** and play the top and the bottom songs:
+- In **Statistics**, choose the **Columns** *Sound*, sort by **Loudness smoothness** and play the top and the bottom songs:
   smooth swells against choppy, punchy playing.
 - In Timelines, choose the **Pitch** preset, focus a song whose tune you know and follow the **Tune** track under the
   notes: where does it hold the singer, and where does it slip to the accompaniment? Then look at it per frame, for glides and vibrato.
 - Sort the **Statistics** table by **Tune pitch**: which artists sing or play highest?
 - In Timelines, add **Repeats** and **Stays** from *Current space* and play a song with contrasting
   sections: the two curves trade places as it moves from a riff to a held passage.
-- Sort the **Statistics** table by **Drift** and play the songs at both ends: the ones that hurry and
+- In **Statistics**, choose the **Columns** *Rhythm*, sort by **Drift** and play the songs at both ends: the ones that hurry and
   the ones that slow down. Follow one in Timelines: its beats keep to the pulse as the tempo moves.
 - Sort by **Unsteadiness**: machines at one end, free players at the other. Compare the **Rhythm wheels**
   of a song from each.

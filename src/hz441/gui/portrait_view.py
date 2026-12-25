@@ -469,6 +469,11 @@ class PortraitView(QWidget):
 
     # --- content ---
 
+    @property
+    def drawn(self):
+        """What it draws; None if there is nothing to draw."""
+        return self.portrait
+
     def set_portrait(self, portrait: Portrait | None, scales: Scales | None, title: str = "",
                      message: str = "No song") -> None:
         self.portrait, self.scales, self.title, self.message = portrait, scales, title, message

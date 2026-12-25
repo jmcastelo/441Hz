@@ -9,11 +9,12 @@ picture can be watched while the options change.
 
 from __future__ import annotations
 
-from PySide6.QtCore import QPoint, Qt, Signal
+from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (QComboBox, QFormLayout, QFrame, QPushButton, QSpinBox, QToolButton,
                                QVBoxLayout, QWidget)
 
 from ..analysis import chords as C
+from .controls import open_under
 
 SHOW = {"off": "Off", "all": "All repeats", "next": "Each repeat to the next"}
 HELD = {"blocks": "Drop blocks", "stays": "Drop stays", "keep": "Keep all"}
@@ -176,6 +177,4 @@ class ChordsButton(QToolButton):
         self.setText(f"Chords: {SHOW[self.form.show_box.currentData()]} ▾")
 
     def open(self) -> None:
-        self.form.adjustSize()
-        self.form.move(self.mapToGlobal(QPoint(0, self.height())))
-        self.form.show()
+        open_under(self.form, self)

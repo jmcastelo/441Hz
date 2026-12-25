@@ -251,16 +251,16 @@ def test_returns_under_the_chord_options(project, monkeypatch):
         song.chord_form.rate.setValue(10)
         _settle(app, lambda: w.state.chords.options.rate == 0.10 and song.returns is not None
                 and song.returns.detection.rate == 0.10)
-        assert w.portraits.chord_form.options().rate == 0.10
+        assert w.portraits.image.chord_form.options().rate == 0.10
         assert song.rec_info.text().split(" (fixed)")[0] == fixed
         assert song.returns.r.sum() > 0
         # Show: Off (from the portrait's form): no outlines, the fixed longest return.
-        w.portraits.chord_form.show_box.setCurrentIndex(w.portraits.chord_form.show_box.findData("off"))
+        w.portraits.image.chord_form.show_box.setCurrentIndex(w.portraits.image.chord_form.show_box.findData("off"))
         _settle(app, lambda: w.state.chords.options.show == "off")
         app.processEvents()
         assert song.chord_form.options().show == "off" and not song._bands()
         assert len(song.square.recurrence.outlines.getData()[0] or []) == 0 and "(chord options)" not in song.rec_info.text()
-        w.portraits.chord_form.reset()
+        w.portraits.image.chord_form.reset()
         _settle(app, lambda: w.state.chords.options == C.ChordOptions())
         # A context space: its own plot and returns; the portrait's measured in the source.
         monkeypatch.setattr(C, "song_distances", real)
