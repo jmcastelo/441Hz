@@ -29,7 +29,7 @@ def test_recurrence_in_the_gui(project, monkeypatch):
     from hz441.analysis.timeline import BEAT_ONLY, SongContext, needs_frames, song_series, track_keys
     from hz441.gui.app import MainWindow
     from hz441.gui.form_strip import FORM_RGBA
-    from hz441.gui.song_panel import HELD_RGBA
+    from hz441.gui.song_matrix import HELD_RGBA
 
     # windowed_track: one value a row, NaN at silent rows; a trajectory too short has none.
     rng = np.random.default_rng(0)
@@ -72,14 +72,14 @@ def test_recurrence_in_the_gui(project, monkeypatch):
     w.state.set_focus(tid)
     song = w.docking.docks["song"].widget()
     song._choose_track(force=True)
-    assert song.recurrence is not None and song.ssm_img.isVisible() and not song.rec_img.isVisible()
+    assert song.recurrence is not None and song.square.similarity.image.isVisible() and not song.square.recurrence.image.isVisible()
     assert "repeats" in song.rec_info.text() and "stays" in song.rec_info.text()
     song.matrix.setCurrentIndex(song.matrix.findData("recurrence"))
     assert QSettings().value("song/matrix") == "recurrence"
-    assert song.rec_img.isVisible() and not song.ssm_bar.isVisible()
-    assert "Recurrence" in song.ssm_plot.getPlotItem().titleLabel.text
+    assert song.square.recurrence.image.isVisible() and not song.square.similarity.bar.isVisible()
+    assert "Recurrence" in song.square.getPlotItem().titleLabel.text
     _settle(app, lambda: song.returns is not None)              # read with the chord options
-    img = song.recurrence_image(emb, tid)
+    img = song.square.recurrence.image.image
     hit = img[..., 3] > 0
     assert img.dtype == np.uint8 and hit.any() and not hit.all()
     colours = {tuple(c) for c in (FORM_RGBA * 255).astype(np.uint8).tolist()} | {(255, 255, 255, 255)}
@@ -92,7 +92,8 @@ def test_recurrence_in_the_gui(project, monkeypatch):
         song.rec_info.linkActivated.emit("12.5")
         assert seeks == [(tid, 12.5)]
     song.matrix.setCurrentIndex(song.matrix.findData("similarity"))
-    assert song.ssm_img.isVisible() and not song.rec_img.isVisible() and song.ssm_bar.isVisible()
+    assert song.square.similarity.image.isVisible() and song.square.similarity.bar.isVisible()
+    assert not song.square.recurrence.image.isVisible()
     w.close()
     QSettings().clear()
 
@@ -196,7 +197,7 @@ def test_returns_under_the_chord_options(project, monkeypatch):
     from hz441.analysis import chords as C
     from hz441.analysis import recurrence as R
     from hz441.gui.app import MainWindow
-    from hz441.gui.song_panel import HELD_RGBA
+    from hz441.gui.song_matrix import HELD_RGBA
 
     real = C.song_distances
 
@@ -233,18 +234,18 @@ def test_returns_under_the_chord_options(project, monkeypatch):
         _settle(app, lambda: song.returns is not None and song.returns.r is not None)
         bands = song.returns.found.bands
         assert bands and song.finder.key(tid, source=False) == song.finder.key(tid)    # one answer for both panels
-        xs, _ys = song.outlines.getData()
+        xs, _ys = song.square.recurrence.outlines.getData()
         assert (0 if xs is None else len(xs)) == 6 * (len(bands) - 1)   # every return but the longest, both sides
-        assert len(song.return_line.getData()[0]) == 6
+        assert len(song.square.recurrence.longest.getData()[0]) == 6
         assert "(chord options)" in song.rec_info.text() and "(fixed)" in song.rec_info.text()
         assert f"longest return: {bands[0].beats} beats" in song.rec_info.text()
-        img = song.recurrence_image(emb, tid)
+        img = song.square.recurrence.image.image
         assert (img == HELD_RGBA).all(axis=-1).any()               # the held sound, grey
         # Hover a return: named; off it: nothing.
         t = emb.times[emb.rows(tid)]
         b = bands[-1]
-        assert song.return_at(float(t[b.a0]) + 0.01, float(t[b.b0]) + 0.01) is not None
-        assert song.return_at(float(t[b.b0]) + 0.01, float(t[b.a0]) + 0.01) is not None    # the mirror
+        assert song.square.recurrence.band_at(float(t[b.a0]) + 0.01, float(t[b.b0]) + 0.01) is not None
+        assert song.square.recurrence.band_at(float(t[b.b0]) + 0.01, float(t[b.a0]) + 0.01) is not None    # the mirror
         # The portrait's form follows the Song panel's; the fixed measures do not move.
         fixed = song.rec_info.text().split(" (fixed)")[0]
         song.chord_form.rate.setValue(10)
@@ -258,7 +259,7 @@ def test_returns_under_the_chord_options(project, monkeypatch):
         _settle(app, lambda: w.state.chords.options.show == "off")
         app.processEvents()
         assert song.chord_form.options().show == "off" and not song._bands()
-        assert len(song.outlines.getData()[0] or []) == 0 and "(chord options)" not in song.rec_info.text()
+        assert len(song.square.recurrence.outlines.getData()[0] or []) == 0 and "(chord options)" not in song.rec_info.text()
         w.portraits.chord_form.reset()
         _settle(app, lambda: w.state.chords.options == C.ChordOptions())
         # A context space: its own plot and returns; the portrait's measured in the source.

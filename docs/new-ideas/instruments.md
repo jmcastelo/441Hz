@@ -933,6 +933,17 @@ The measure of 13.16, *how much a part comes back*, had an open question: does a
 
 For who leads the theme comes back more in 33 of the 37 songs. The bass, which walks under both, hardly tells them apart. So for the leading line the measure says what one would hope, how much of a song is played again and how much is made up on the way.
 
+**The drums need another limit.** For notes, two passages are the same if their cosine is above 0.7. Hits are never as alike: each falls a little early or late, now louder and now softer. With that limit, only 18 % of a drum machine came back. A fair limit is one that chance passes as seldom. In passages of *another* song nothing really comes back, so what is found there is chance. In 226 songs, each compared with itself and with another one:
+
+| | Limit | Comes back in its own song | Found in another song |
+|---|---|---|---|
+| Bass | 0.7 | 77 % | 4 % |
+| Voice | 0.7 | 48 % | 1 % |
+| Drums | 0.7 | 27 % | 0.1 % |
+| **Drums** | **0.5** | **66 %** | **2 %** |
+
+Other ways to compare the hits were tried: spread over the neighbouring places, without the weak ones, with their mean left in or half of it. None finds more in the same song for as much found by chance.
+
 As song statistics both are worth having. Over the library, *the tune comes back* goes from 6 % to 77 % (10th to 90th percentile, median 39) and *the bass comes back* from 33 to 99 (median 82). They depend on the artist more than *Repeats* does, which reads the whole sound (η² 0.53 and 0.56, against 0.40), and are not the same as it (ρ 0.49 and 0.65).
 
 ### 13.17.4 One colour for each instrument

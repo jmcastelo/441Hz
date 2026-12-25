@@ -1,0 +1,487 @@
+"""What comes back of each part of a song (M49): the analysis (`analysis.comes_back`), the pictures of the Song panel's square and the
+row of parts to tick, each alone; then the panel."""
+
+import numpy as np
+import pytest
+
+from hz441.analysis import comes_back as CB
+
+from helpers import ids_by_label, pick
+from test_parts import SAMPLE_RATE, PartsStore, load_audio, save_with_instruments
+
+BEATS = CB.BEATS
+
+
+@pytest.fixture
+def app():
+    from PySide6.QtCore import QSettings
+    from PySide6.QtWidgets import QApplication
+
+    app = QApplication.instance() or QApplication([])
+    app.setOrganizationName("441hz-tests")
+    app.setApplicationName("441Hz")
+    QSettings().clear()
+    yield app
+    QSettings().clear()
+
+
+def tune(beats, seed):
+    """(beats, 84) a made-up tune: a note of its own at each beat, between C3 and B3."""
+    rng = np.random.default_rng(seed)
+    notes = np.zeros((beats, 84), np.float32)
+    notes[np.arange(beats), 24 + rng.integers(0, 12, beats)] = 1
+    return notes
+
+
+def theme_solo_theme(up=0):
+    """A theme of 32 beats, a solo of 64 and the theme again, this time `up` semitones."""
+    theme = tune(32, 1)
+    return np.concatenate([theme, tune(64, 2), np.roll(theme, up, axis=1)])
+
+
+def beats_of(n, each=0.5):
+    from hz441.gui.song_matrix import Beats
+
+    times = np.arange(n) * each
+    return Beats(times, times + each, n * each)
+
+
+# --- the analysis -------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("up, comes_back", [(0, True), (12, True), (5, False)], ids=["the same", "an octave up", "in another key"])
+def test_a_theme_comes_back_and_a_solo_does_not(up, comes_back):
+    r = CB.returns(CB.pitch_classes(theme_solo_theme(up)), np.ones(128, bool))
+    theme, solo = slice(0, 25), slice(32, 89)       # the passages wholly within each
+    assert r.best[solo].max() < CB.ALIKE
+    assert (r.best[theme] > 0.99).all() == comes_back and (r.best[96:] > 0.99).all() == comes_back
+    assert r.share == pytest.approx(50 / 121 if comes_back else 0, abs=0.06)
+    assert (r.alike(np.arange(25), 96 + np.arange(25)) > 0.99).all() == comes_back
+
+
+def test_a_passage_is_not_its_own_return():
+    """Two passages that share a beat do not count, however alike: a note held for 12 beats does not come back."""
+    notes = tune(100, 3)
+    notes[40:52] = notes[40]
+    r = CB.returns(CB.pitch_classes(notes), np.ones(100, bool))
+    assert r.alike(40, 40) == pytest.approx(1) == r.alike(40, 44) and r.best[40] < CB.ALIKE and r.share == 0
+
+
+def test_where_a_part_rests_nothing_comes_back():
+    on = np.ones(128, bool)
+    on[40:60] = False
+    r = CB.returns(CB.pitch_classes(theme_solo_theme()), on)
+    # A passage of 8 beats needs 6 with the part in it.
+    assert np.flatnonzero(~r.whole).tolist() == list(range(35, 58))
+    assert np.isnan(r.alike(45, 0)) and r.best[45] == -1 and np.isfinite(r.alike(34, 58))
+
+
+def test_a_part_that_hardly_plays_is_left_out():
+    on = np.zeros(200, bool)
+    on[:CB.LEAST - 1] = True
+    assert CB.returns(np.ones((200, 12)), on) is None and CB.returns(np.ones((5, 12)), np.ones(5, bool)) is None
+
+
+def test_alike_off_the_song():
+    r = CB.returns(CB.pitch_classes(tune(100, 3)), np.ones(100, bool))
+    last = 100 - BEATS
+    assert np.isnan(r.alike(np.array([-1, last + 1, 0]), np.array([0, 0, last + 1]))).all() and np.isfinite(r.alike(0, last))
+
+
+@pytest.mark.parametrize("every", [1, 3])
+def test_pooled_keeps_the_most_alike(every, monkeypatch):
+    """A point of a picture that stands for several beats shows the best of them, whatever the size of the pieces worked in."""
+    on = np.ones(128, bool)
+    on[40:60] = False
+    r = CB.returns(CB.pitch_classes(theme_solo_theme()), on)
+    i = np.arange(128)
+    each = np.nan_to_num(r.alike(i[:, None], i[None, :]), nan=-2)
+    cuts = np.arange(0, 128, every)
+    want = np.array([[each[a:a + every, b:b + every].max() for b in cuts] for a in cuts])
+    for rows in (1024, 7):
+        monkeypatch.setattr(CB, "_ROWS", rows)
+        r._pooled.clear()
+        found = r.pooled(cuts)
+        assert np.array_equal(np.isnan(found), want == -2) and np.allclose(np.nan_to_num(found, nan=-2), want, atol=1e-5)
+    assert r.pooled(cuts) is found
+
+
+def test_best_in_pieces(monkeypatch):
+    whole = CB.returns(CB.pitch_classes(theme_solo_theme()), np.ones(128, bool))
+    monkeypatch.setattr(CB, "_ROWS", 7)
+    assert np.allclose(CB.returns(CB.pitch_classes(theme_solo_theme()), np.ones(128, bool)).best, whole.best, atol=1e-5)
+
+
+def test_drums_have_a_lower_limit():
+    """A pattern that comes back with its hits a little early or late, now stronger and now weaker."""
+    rng = np.random.default_rng(4)
+    pattern = rng.random((16, 3, 12)) ** 4
+    hits = np.concatenate([pattern, rng.random((48, 3, 12)) ** 4, pattern]) + 0.22 * rng.random((80, 3, 12))
+    r = CB.returns(hits.reshape(80, -1), np.ones(80, bool), CB.DRUMS_ALIKE)
+    assert (r.best[:9] > CB.DRUMS_ALIKE).all() and r.best[24:56].max() < CB.DRUMS_ALIKE
+
+
+def separated(project, store, label, names):
+    """A song of the test library separated into these instruments, with nothing read yet. Returns (id, times, durations)."""
+    emb = project.load_embedding("all")
+    tid = ids_by_label(project, emb)[label]
+    save_with_instruments(store, tid, load_audio(project.tracks()[tid].path, SAMPLE_RATE, stereo=True), names)
+    rows = emb.rows(tid)
+    return tid, emb.times[rows], emb.durations[rows]
+
+
+def read(store, project, tid, n, names):
+    """Made-up notes for the parts and instruments of a song of n beats, the same 16 beats over and over, and hits."""
+    notes = np.tile(tune(16, 5), (n // 16 + 1, 1))[:n]
+    made = {f"{name}_{group}": notes for name in ("bass", "rest", "voice", *names) for group in ("notes", "pitch")}
+    hits = np.random.default_rng(6).random((n, 3, 12)).astype(np.float32)
+    store.save_notes(tid, project.cfg.key, made | {"drums_hits": hits})
+
+
+def test_parts_of_a_song(project, tmp_path, monkeypatch):
+    """The voice, the instruments, the bass and the drums, not the rest beside them; None before they are there and read."""
+    monkeypatch.setattr(CB, "LEAST", 32)            # (the test songs have 48 beats)
+    store, names = PartsStore(tmp_path), ("saxophone", "piano")
+    assert CB.song_returns(store, 1, project.cfg, np.zeros(1), np.ones(1)) is None
+    tid, times, durations = separated(project, store, "mixed", names)
+    assert CB.song_returns(store, tid, project.cfg, times, durations) is None
+    read(store, project, tid, len(times), names)
+    found = CB.song_returns(store, tid, project.cfg, times, durations)
+    assert list(found) == ["voice", "saxophone", "piano", "bass", "drums"]
+    assert found["piano"].share == 1 and found["drums"].limit == CB.DRUMS_ALIKE and found["drums"].share < 0.5
+
+
+@pytest.mark.parametrize("leads", [True, False])
+def test_percussion_only_where_it_leads(leads, project, tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    monkeypatch.setattr(CB, "LEAST", 32)
+    store, names = PartsStore(tmp_path), ("percussion",)
+    tid, times, durations = separated(project, store, "mixed", names)
+    read(store, project, tid, len(times), names)
+    who = np.full(len(times), int(leads))
+    monkeypatch.setattr(CB, "who_leads", lambda *_a: SimpleNamespace(names=("voice", "percussion"), who=who))
+    assert ("percussion" in CB.song_returns(store, tid, project.cfg, times, durations)) == leads
+
+
+# --- the pictures, each alone -------------------------------------------------------------------
+
+
+@pytest.fixture
+def plot(app):
+    import pyqtgraph as pg
+    import shiboken6
+
+    widget = pg.PlotWidget()
+    widget.resize(500, 500)
+    widget.show()
+    widget.setRange(xRange=(0, 64), yRange=(0, 64), padding=0)
+    app.processEvents()
+    yield widget.getPlotItem()
+    shiboken6.delete(widget)
+
+
+def test_colour_of_a_point():
+    """All of the colour from the limit up, less below, none far from it or where there is nothing."""
+    from hz441.gui.song_matrix import strength
+
+    v = strength(np.array([1.0, 0.7, 0.5, 0.2, -0.5, np.nan]), 0.7)
+    assert v[0] == v[1] == 1 and 0.2 < v[2] < 0.7 and not v[3:].any()
+    assert strength(np.array(0.5), CB.DRUMS_ALIKE) == 1
+
+
+def test_mixture_of_several_parts():
+    from hz441.gui.part_colours import GROUND
+    from hz441.gui.song_matrix import QUIET, returns_image
+
+    red, blue, ground = np.array([1.0, 0, 0]), np.array([0, 0, 1.0]), np.array(GROUND.getRgb()[:3])
+    #               both, red alone, red (blue rests), neither, nobody plays
+    a = np.array([[1.0, 1.0, 1.0, 0.0, np.nan]])
+    b = np.array([[1.0, 0.0, np.nan, 0.0, np.nan]])
+    one = returns_image([(a, red, 0.7)])[0]
+    assert one[0].tolist() == [255, 0, 0] and np.array_equal(one[3], ground)
+    assert np.array_equal(one[4], np.round(ground * QUIET))
+    two = returns_image([(a, red, 0.7), (b, blue, 0.7)])[0].astype(int)
+    assert two[0].tolist() == [128, 0, 128] and two[2].tolist() == [255, 0, 0]
+    assert 128 < two[1][0] < 255 and two[1][2] < 20             # red, but darker: the blue one plays something else
+
+
+def theme_returns():
+    return {"piano": CB.returns(CB.pitch_classes(theme_solo_theme()), np.ones(128, bool)),
+            "bass": CB.returns(CB.pitch_classes(tune(128, 9)), np.ones(128, bool))}
+
+
+def test_returns_picture(plot):
+    """Drawn, asked and cleared: the theme's return is on its diagonal, on both sides, and named with its times."""
+    from hz441.gui.part_colours import COLOURS
+    from hz441.gui.song_matrix import ReturnsPicture
+
+    picture, beats = ReturnsPicture(plot), beats_of(128)
+    assert picture.says(1, 1) == ""
+    picture.draw(beats, theme_returns())
+    assert picture.repeats_at(5.1, 53.1) == picture.repeats_at(53.1, 5.1) == (["piano"], 10, 106)
+    assert picture.repeats_at(5.1, 5.1) is None and picture.repeats_at(20, 40) is None
+    assert picture.says(5.1, 53.1) == "Piano: 8 beats at 0:05 come back at 0:53"
+    image = picture.image.image
+    assert len(image) == 256 and np.array_equal(image, image.transpose(1, 0, 2))        # (no finer than a quarter of a second)
+    at = lambda s: int(s / beats.duration * len(image))         # noqa: E731
+    picture.draw(beats, {"piano": theme_returns()["piano"]})
+    assert picture.image.image[at(5.1), at(53.1)].tolist() == list(COLOURS["piano"].getRgb()[:3])
+    picture.draw(beats, {})
+    assert picture.says(5.1, 53.1) == "" and picture.image.image is None
+
+
+def test_returns_picture_follows_its_size(plot, app):
+    """As fine as the pixels there are, so that no line falls between them; drawn anew after another size or zoom."""
+    from hz441.gui import song_matrix as M
+
+    picture, beats = M.ReturnsPicture(plot), beats_of(128)
+    picture.draw(beats, theme_returns())
+    coarse = picture.bins
+    assert coarse == pytest.approx(plot.vb.width(), abs=2)
+    plot.setRange(xRange=(0, 16), yRange=(0, 16), padding=0)
+    picture._later.stop()
+    picture._redraw()
+    assert picture.bins == pytest.approx(min(4 * coarse, M.GRID_BINS), abs=8)
+    picture.show(False)
+    plot.setRange(xRange=(0, 64), yRange=(0, 64), padding=0)
+    picture._redraw()
+    assert picture.bins != coarse                               # (not while another picture is shown)
+
+
+def test_recurrence_picture(plot):
+    """The points in the colour of their part, the held ones grey; the returns outlined on both sides, and named."""
+    from types import SimpleNamespace
+
+    from hz441.gui.form_strip import form_rgba
+    from hz441.gui.song_matrix import HELD_RGBA, RecurrencePicture, recurrence_image
+
+    beats, rows = beats_of(40), np.arange(4, 40)                # four silent beats first
+    matrix, held = np.zeros((36, 36), bool), np.zeros((36, 36), bool)
+    matrix[0, 20] = matrix[20, 0] = matrix[5, 9] = held[5, 9] = True
+    labels = np.full(40, -1)
+    labels[:20] = 1
+    image = recurrence_image(beats, matrix, rows, held, labels)
+    at = lambda b: int((b + 0.5) * 0.5 / beats.duration * len(image))      # noqa: E731
+    assert image[at(4), at(24)].tolist() == (form_rgba(np.array([1]))[0] * 255).astype(int).tolist()
+    assert image[at(24), at(4)].tolist() == [255] * 4 and image[at(9), at(13)].tolist() == HELD_RGBA.tolist()
+    assert not image[at(2)].any() and not image[at(30)].any()
+    picture = RecurrencePicture(plot)
+    bands = [SimpleNamespace(a0=0, a1=8, b0=20, b1=28, beats=8), SimpleNamespace(a0=10, a1=14, b0=30, b1=34, beats=4)]
+    picture.draw(beats, image, bands, None)
+    assert picture.says(2.1, 12.1) == picture.says(12.1, 2.1) == "8 beats at 0:00 come back at 0:10"
+    assert picture.band_at(6.1, 16.1) is bands[1] and picture.says(2.1, 18) == ""
+    assert np.nanmin(picture.outlines.getData()[0]) == 5 and np.nanmax(picture.longest.getData()[0]) == 14
+    picture.draw(beats, image, [], (1, 5, 21, 25))              # none found: the fixed rule's longest
+    assert np.nanmin(picture.longest.getData()[0]) == 0.5 and picture.says(2.1, 12.1) == ""
+
+
+@pytest.fixture
+def square(app):
+    import shiboken6
+
+    from hz441.gui.song_matrix import SongMatrix
+
+    made = SongMatrix()
+    made.resize(400, 600)
+    made.show()
+    app.processEvents()
+    yield made
+    shiboken6.delete(made)
+
+
+@pytest.mark.parametrize("key", ["similarity", "recurrence", "returns"])
+def test_one_picture_at_a_time(square, key):
+    square.choose(key)
+    assert [k for k, p in square.pictures.items() if p.image.isVisible()] == [key]
+    assert square.similarity.bar.isVisible() == (key == "similarity")
+    title = square.getPlotItem().titleLabel
+    assert title.text == square.pictures[key].title and title.minimumWidth() == 0
+
+
+def test_axes_follow_the_song(square, app):
+    """A short song after a long one: the time axis shows the short one's (pyqtgraph alone leaves the long one's)."""
+    for seconds in (100, 500, 100):
+        square.set_duration(seconds)
+        app.processEvents()
+        assert square.getAxis("bottom").range == pytest.approx([0, seconds])
+
+
+@pytest.mark.parametrize("size", [(900, 800), (800, 900), (850, 793), (1200, 500)])
+def test_all_of_the_song_in_view(square, app, size):
+    """However long the song and whatever the shape; a part of it that was zoomed into stays."""
+    view = square.plotItem.vb
+    square.resize(*size)
+    for seconds in np.random.default_rng(0).uniform(60, 1200, 12):
+        square.set_duration(seconds)
+        app.processEvents()
+        square.resize(size[0] + 7, size[1])
+        app.processEvents()
+        square.resize(*size)
+        app.processEvents()
+        for low, high in view.viewRange():
+            assert low <= 1e-3 * seconds and high >= (1 - 1e-3) * seconds
+    view.scaleBy((0.25, 0.25))
+    view.sigRangeChangedManually.emit(view.state["mouseEnabled"])       # (what the mouse's wheel does)
+    square.resize(size[0] + 60, size[1])
+    app.processEvents()
+    assert np.ptp(view.viewRange()[1]) < 0.6 * seconds
+
+
+def test_click_and_hover_in_the_square(square, app, monkeypatch):
+    from types import SimpleNamespace
+
+    from PySide6.QtCore import QPointF, Qt
+    from PySide6.QtWidgets import QToolTip
+
+    said, asked = [], []
+    monkeypatch.setattr(QToolTip, "showText", lambda _pos, text, *_a: said.append(text))
+    square.pointed.connect(asked.append)
+    square.set_duration(64)
+    square.choose("returns")
+    square.returns.draw(beats_of(128), theme_returns())
+    app.processEvents()
+    scene = lambda x, y: square.plotItem.vb.mapViewToScene(QPointF(x, y))       # noqa: E731
+    square._hover(scene(5.1, 53.1))
+    assert said == ["Piano: 8 beats at 0:05 come back at 0:53"]
+    square._hover(scene(5.1, -20))                              # over the song
+    assert len(said) == 1
+    left = Qt.MouseButton.LeftButton
+    square._click(SimpleNamespace(button=lambda: left, scenePos=lambda: scene(5.1, 53.1)))
+    square._click(SimpleNamespace(button=lambda: left, scenePos=lambda: QPointF(-5, -5)))
+    assert asked == [pytest.approx(5.1)]
+
+
+# --- the parts to tick --------------------------------------------------------------------------
+
+
+@pytest.fixture
+def ticks(app):
+    from hz441.gui.part_ticks import PartTicks
+
+    def make():
+        return PartTicks("{name}: {share} %", "test/parts")
+    return make
+
+
+def test_ticks_of_a_song(ticks):
+    """A box for each part, from top to bottom, with its share; or why there are none."""
+    t = ticks()
+    t.show_parts({"drums": float("nan"), "piano": 0.234, "voice": 1.0})
+    shown = [box.text() for box in t.boxes.values() if not box.isHidden()]
+    assert shown == ["Voice 100 %", "Piano 23 %", "Drums"] and t.ticked() == ["voice", "piano", "drums"]
+    assert t.boxes["piano"].toolTip() == "Piano: 23 %" and not t.boxes["piano"].icon().isNull() and t.note.isHidden()
+    t.show_parts({}, "not yet")
+    assert all(box.isHidden() for box in (t.all, *t.boxes.values())) and t.note.text() == "not yet" and t.ticked() == []
+
+
+def test_ticking_all_or_some(ticks):
+    from PySide6.QtCore import Qt
+
+    t, told = ticks(), []
+    t.changed.connect(lambda: told.append(t.ticked()))
+    t.show_parts({"voice": 0.5, "piano": 0.5, "bass": 0.5})
+    t.boxes["bass"].click()
+    assert t.all.checkState() == Qt.CheckState.PartiallyChecked
+    t.all.click()
+    t.all.click()
+    assert t.all.checkState() == Qt.CheckState.Unchecked
+    t.boxes["piano"].click()
+    t.boxes["piano"].click()
+    assert told == [["voice", "piano"], ["voice", "piano", "bass"], [], ["piano"], []]
+    for name in ("voice", "piano", "bass"):
+        t.boxes[name].click()
+    assert t.all.checkState() == Qt.CheckState.Checked
+
+
+def test_choice_goes_on_to_other_songs(ticks):
+    """Everything stays everything; names are kept, wait where a song has none of them, and are there the next time."""
+    t = ticks()
+    t.show_parts({"voice": 0.5, "bass": 0.5})
+    t.show_parts({"piano": 0.5, "bass": 0.5})
+    assert t.ticked() == ["piano", "bass"]                      # all of another song's
+    t.boxes["bass"].click()
+    t.show_parts({"voice": 0.5, "piano": 0.5})
+    assert t.ticked() == ["piano"] == ticks_again(ticks, {"voice": 0.5, "piano": 0.5})
+    t.show_parts({"voice": 0.5, "bass": 0.5})
+    assert t.ticked() == ["voice", "bass"]                      # none of them: everything, while the choice waits
+    t.show_parts({"piano": 0.5, "bass": 0.5, "voice": 0.5})
+    t.boxes["voice"].click()
+    t.show_parts({"voice": 0.5, "bass": 0.5})
+    t.boxes["voice"].click()                                    # the last one here off: nothing, though the piano waited
+    assert t.ticked() == [] == ticks_again(ticks, {"voice": 0.5, "bass": 0.5})
+
+
+def test_a_part_ticked_waits_while_others_are_ticked(ticks):
+    """The piano, ticked, is not in the song where the voice is ticked too: it is still ticked in the next one."""
+    t = ticks()
+    t.show_parts({"voice": 0.5, "piano": 0.5, "bass": 0.5})
+    t.boxes["voice"].click()
+    t.show_parts({"voice": 0.5, "bass": 0.5, "drums": 0.5})
+    assert t.ticked() == ["bass"]
+    t.boxes["voice"].click()
+    t.show_parts({"voice": 0.5, "piano": 0.5, "bass": 0.5, "drums": 0.5})
+    assert t.ticked() == ["voice", "piano", "bass"]
+
+
+def ticks_again(ticks, shares):
+    """What another session shows of these parts."""
+    t = ticks()
+    t.show_parts(shares)
+    return t.ticked()
+
+
+# --- the panel ----------------------------------------------------------------------------------
+
+
+def test_what_comes_back_in_the_song_panel(app, project, tmp_path, monkeypatch):
+    """Chosen in the matrix's list and remembered. Why there is none; the parts and their shares; only the ticked ones drawn;
+    another song; a long song followed in a walk."""
+    import shiboken6
+    from PySide6.QtCore import QSettings
+
+    from hz441.gui import song_panel as SP
+    from hz441.gui.state import AppState
+
+    monkeypatch.setattr(CB, "LEAST", 32)
+    monkeypatch.setattr(project, "parts", PartsStore(tmp_path))
+    state = AppState(project)
+    state.load_embedding("all")
+    panel = SP.SongPanel(state)
+    try:
+        panel.resize(1200, 700)
+        panel.show()
+        emb, picture, ticks = state.embedding, panel.square.returns, panel.ticks
+        ids = ids_by_label(project, emb)
+        state.set_focus(ids["mixed"])
+        assert ticks.isHidden()
+        pick(panel.matrix, "returns")
+        assert QSettings().value("song/matrix") == "returns" and ticks.isVisible() and panel.chords_button.isHidden()
+        assert ticks.note.text() == SP.NOT_SEPARATED and picture.beats is None
+        tid, times, _ = separated(project, project.parts, "mixed", ("saxophone", "piano"))
+        state.partsChanged.emit()
+        assert ticks.note.text() == SP.NOT_READ
+        read(project.parts, project, tid, len(times), ("saxophone", "piano"))
+        state.partNotesRead.emit()
+        assert list(picture.shown) == ["voice", "saxophone", "piano", "bass", "drums"] and ticks.note.isHidden()
+        assert ticks.boxes["piano"].text() == "Piano 100 %" and "Piano: 100 % of what it plays" in ticks.boxes["piano"].toolTip()
+        everybody = picture.image.image.copy()
+        ticks.boxes["piano"].click()
+        assert "piano" not in picture.shown and not np.array_equal(everybody, picture.image.image)
+        state.set_focus(ids["low"])
+        assert ticks.note.text() == SP.NOT_SEPARATED and picture.beats is None
+        state.set_focus(tid)
+        assert list(picture.shown) == ["voice", "saxophone", "bass", "drums"]
+        pick(panel.matrix, "similarity")
+        assert ticks.isHidden() and panel.square.similarity.image.isVisible() and not picture.image.isVisible()
+        # Followed in a walk, a song too long is left alone until it is clicked.
+        pick(panel.matrix, "returns")
+        monkeypatch.setattr(SP, "FOLLOW_RECURRENCE", 0)
+        state.set_focus(ids["low"])
+        state.set_follow(tid)
+        assert panel.track == tid and ticks.note.text() == SP.SKIPPED and picture.beats is None
+        state.set_focus(tid)
+        assert list(picture.shown) == ["voice", "saxophone", "bass", "drums"]
+    finally:
+        panel.close()
+        shiboken6.delete(panel)

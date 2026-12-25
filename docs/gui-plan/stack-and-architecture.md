@@ -62,7 +62,9 @@ gui/
                    text draws nothing on wgpu's OpenGL backend); optional labels that would overlap
                    are left out, so names stay readable
   components_panel.py  composition and scalar correlations of the current space's components
-  song_panel.py    inside one song: self-similarity, state strip, novelty, sections
+  song_panel.py    inside one song: state strip, form, novelty, sections, and the matrix
+  song_matrix.py   the matrix, a class for each picture: self-similarity, recurrence, what comes back of each part
+  part_ticks.py    a song's parts and instruments as boxes to tick, each in its colour
   timelines_panel.py   measures, components and states against time, one song or several
   spectrogram3d.py a vector measure over time as a pygfx surface (3D surface panel)
   meters_panel.py  the measures at the playing instant (levels, spectrum, harmony, space)
