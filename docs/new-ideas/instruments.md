@@ -9,7 +9,7 @@
 > Walks that mix the parts of different songs are spiked (13.10) and built as [M45](../gui-plan/m45.md).
 > More kinds of chords, read by two trained networks, are spiked (13.11) and built as [M46](../gui-plan/m46.md).
 > Chords read with the help of the song's other rounds are spiked (13.12) and built as [M47](../gui-plan/m47.md).
-> More instruments, with a newer network, are spiked (13.13) and planned as [M48](../gui-plan/m48.md).
+> More instruments, with a newer network, are spiked (13.13) and being built as [M48](../gui-plan/m48.md).
 
 ## 13.1 The Idea
 
@@ -676,7 +676,7 @@ Judged where every instrument is known: the 20 songs of BabySlakh, sampled (40 s
 - **Choosing is worth it**: 1 to 3 dB more for every instrument than the families, and far fewer pairs sharing a part.
 - **The parts that are none** are nearly all a *synthesiser* or a *percussion* with 2 % of the sound. The limit halves them; what it loses is soft, and stays in what is left.
 - **Six excerpts of 10 s are enough** to choose: in 12 whole songs they gave the same instruments as the whole song in 96 % (shared among all named), against 78 % with one. The choice so costs 3 s a song, and only the parts chosen are then computed for the whole of it.
-- **In pieces of 10 to 20 s.** The network learnt on 10 s at a time. Up to 20 s its voice is the same within 0.05 dB; in the 28 s pieces that SCNet is given it loses 3.3 dB, and the bass 2.7. So a song goes through each network in pieces of its own length.
+- **In pieces of 10 to 20 s.** The network learnt on 10 s at a time. Up to 20 s its voice is the same within 0.05 dB; in the 28 s pieces that SCNet is given it lost 3.3 dB here, and the bass 2.7. Most of that turned out to be a flaw of the published code, which numbers the moments of a piece in half precision and rounds them after 24 s. With exact numbers 28 s cost 0.2 dB in the voice and 0.5 in the bass (17 songs), so 20 s remains the better length. SCNet loses less than 0.1 dB in them, and one cutting serves both.
 
 **(d) The library.** Every song, by two excerpts of 10 s:
 

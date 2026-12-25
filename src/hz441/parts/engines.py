@@ -6,7 +6,8 @@ from dataclasses import dataclass
 from importlib.util import find_spec
 from pathlib import Path
 
-from .models import SCNET_ONNX, SCNET_TORCH, ModelFile, checked
+from .models import MEGA53, SCNET_ONNX, SCNET_TORCH, ModelFile, checked
+from .pair import Pair
 from .scnet import Engine
 
 CARD, PROCESSOR = "card", "processor"
@@ -51,3 +52,12 @@ def open_engine(kind: str, models: str | Path, threads: int = 1) -> Engine:
     from .onnx_engine import OnnxEngine
 
     return OnnxEngine(path, threads)
+
+
+def open_pair(models: str | Path) -> Pair:
+    """SCNet and Mega 53 on the graphics card, for the instruments too."""
+    many = checked(MEGA53, models)          # first, as the one more likely missing
+    four = open_engine(CARD, models)
+    from .mega import Mega
+
+    return Pair(four, Mega(many))

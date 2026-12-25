@@ -19,4 +19,4 @@ spin boxes, sliders, QSplitter, QTabWidget):
 
 ---
 
-← [M48 – The instruments of the rest (planned)](m48.md) · [Contents](index.md) · [Open, decided and scale notes](open.md) →
+← [M48 – The instruments of the rest (in progress)](m48.md) · [Contents](index.md) · [Open, decided and scale notes](open.md) →

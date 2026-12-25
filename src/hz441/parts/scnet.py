@@ -12,7 +12,7 @@ from typing import Protocol
 
 import numpy as np
 
-from . import PARTS, SAMPLE_RATE
+from . import SAMPLE_RATE
 
 N_FFT, HOP = 4096, 1024
 PIECE = 28 * SAMPLE_RATE        # samples that go through the network at once
@@ -24,7 +24,8 @@ class Engine(Protocol):
     name: str
 
     def separate(self, piece: np.ndarray) -> np.ndarray:
-        """One stereo piece (2, samples), float32 at 44.1 kHz, into its parts (4, 2, samples)."""
+        """One stereo piece (2, samples), float32 at 44.1 kHz, into its parts (4, 2, samples); or more than four, the same
+        number for every piece (`pair`)."""
 
 
 def starts(n: int, piece: int = PIECE, fade: int = FADE) -> list[int]:
@@ -44,7 +45,7 @@ def separate_blocks(engine: Engine, signal: np.ndarray, progress: Callable[[int,
     if signal.shape[0] != 2 or n == 0:
         raise ValueError(f"a stereo signal is needed, not one of shape {signal.shape}")
     at = starts(n, piece, fade)
-    total = np.zeros((len(PARTS), 2, piece), np.float32)    # from the current piece's start on
+    total = None            # the sum of the pieces so far, from the current one's start on
     weight = np.zeros(piece, np.float32)
     ramp = (np.arange(fade, dtype=np.float32) + 0.5) / fade
     for k, start in enumerate(at):
@@ -57,7 +58,8 @@ def separate_blocks(engine: Engine, signal: np.ndarray, progress: Callable[[int,
             w[:fade] = ramp
         if k < len(at) - 1:
             w[-fade:] *= ramp[::-1]
-        total += engine.separate(x) * w
+        y = engine.separate(x) * w
+        total = y if total is None else total + y
         weight += w
         done = (at[k + 1] if k < len(at) - 1 else n) - start     # nothing later reaches these samples
         yield total[:, :, :done] / weight[:done]

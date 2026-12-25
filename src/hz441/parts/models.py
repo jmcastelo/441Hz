@@ -34,6 +34,13 @@ SCNET_TORCH = ModelFile(
     "https://github.com/ZFTurbo/Music-Source-Separation-Training/releases/download/v.1.0.6/"
     "scnet_checkpoint_musdb18.ckpt",
     42_434_986, "1bc0d1abb20bfdf966dcd07637bafd03e4bc13653d09ef18bc9b3e342eafe2aa", SCNET_ABOUT)
+MEGA53 = ModelFile(
+    "mega53.ckpt",
+    "https://github.com/ZFTurbo/Music-Source-Separation-Training/releases/download/v1.0.21/"
+    "mvsep_mega_model_bs_roformer_53_stems_v1.ckpt",
+    1_368_919_887, "c62820893bbf86d4e734f966bd142d9157cfc8bb8e79e9d8f9ea553f3ff3519f",
+    "MVSep Mega 53, a network of the kind of BS-RoFormer (Wei-Tsung Lu and others, 2023), by Roman Solovyev: its published "
+    "weights, under the MIT licence by its author's word. What it learnt from is not said.")
 
 TIMEOUT = 30.0      # seconds without an answer before a download is given up
 BLOCK = 1 << 18

@@ -16,7 +16,11 @@ from hz441.audio import _load_soundfile, load_audio
 from hz441.chords import CLASSES
 from hz441.chords.store import ChordStore
 from hz441.parts import PARTS, SAMPLE_RATE, engines, models, run
+from hz441.parts.instruments import (
+    BASS, DRUMS, EXCERPT, EXCERPTS, INSTRUMENTS, OUTPUTS, VOICE, choose, excerpts, fewest,
+)
 from hz441.parts.onnx_engine import OnnxEngine
+from hz441.parts.pair import PIECE, Pair
 from hz441.parts.scnet import HOP, N_FFT, istft, padding, separate, separate_blocks, starts, stft
 from hz441.parts.store import STEP, Energies, PartsStore
 from hz441.progress import Cancelled
@@ -174,7 +178,7 @@ def test_download_fails_or_stops_cleanly(tmp_path):
 
 
 def test_model_files_are_pinned():
-    for file in (models.SCNET_ONNX, models.SCNET_TORCH):
+    for file in (models.SCNET_ONNX, models.SCNET_TORCH, models.MEGA53):
         assert file.url.startswith("https://") and len(file.sha256) == 64 and "/main/" not in file.url
 
 
@@ -197,12 +201,141 @@ def test_parts_need_only_numpy():
             f"s = u.spec_from_file_location('parts', {str(folder / '__init__.py')!r}, "
             f"submodule_search_locations=[{str(folder)!r}]); "
             "m = u.module_from_spec(s); sys.modules['parts'] = m; s.loader.exec_module(m); "
-            "import parts.engines, parts.scnet, parts.models, parts.onnx_engine, parts.torch_engine, parts.store; "
+            "import parts.engines, parts.scnet, parts.models, parts.onnx_engine, parts.torch_engine, parts.store, "
+            "parts.instruments, parts.mega, parts.pair; "
             "print([n for n in ('scipy', 'librosa', 'soundfile', 'PySide6', 'torch', 'onnxruntime', 'hz441') "
             "if n in sys.modules])")
     out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=60)
     assert out.returncode == 0, out.stderr
     assert out.stdout.strip() == "[]"
+
+
+# ----- the instruments of the rest -----
+
+
+def outputs_of(**sounds):
+    """What Mega 53 would give, (53, samples), of a mix of `sounds`, and the mix: each output silent but for those named."""
+    out = np.zeros((len(OUTPUTS), len(next(iter(sounds.values())))))
+    for name, sound in sounds.items():
+        out[OUTPUTS.index(name.replace("_", "-"))] = sound
+    return out
+
+
+def products_of(outputs, mix):
+    y = np.vstack([outputs, mix])
+    return y @ y.T
+
+
+def names(instruments):
+    return {name: {OUTPUTS[o] for o in outputs} for name, outputs in instruments.items()}
+
+
+def test_instruments_are_outputs():
+    assert len(OUTPUTS) == len(set(OUTPUTS)) == 53 and len(INSTRUMENTS) == 13
+    used = [o for outputs in INSTRUMENTS.values() for o in outputs]
+    assert len(used) == len(set(used)) and not {VOICE, DRUMS, BASS} & set(used)     # no sound under two names
+
+
+@pytest.mark.parametrize("samples", [1, EXCERPT - 1, EXCERPT, int(2.5 * EXCERPT), 6 * EXCERPT, 100 * EXCERPT + 7])
+def test_excerpts_are_spread(samples):
+    at = excerpts(samples)
+    assert len(at) == max(1, min(EXCERPTS, samples // EXCERPT))
+    assert at[0] >= 0 and (samples < EXCERPT or at[-1] + EXCERPT <= samples)
+    assert (np.diff(at) >= EXCERPT - 1).all()                       # none is heard twice
+    assert abs(at[0] - (samples - at[-1] - EXCERPT)) <= 1 or samples < EXCERPT      # as far from the start as from the end
+
+
+def test_a_song_keeps_the_fewest_parts():
+    """Sounds given twice, under a family's name or a neighbour's, are kept once; those too soft, or in no candidate, are not."""
+    rng = np.random.default_rng(4)
+    voice, drums, bass, sax, piano, soft = rng.normal(0, 1, (6, 20000)) * [[1], [1], [1], [0.8], [0.6], [0.05]]
+    out = outputs_of(vocal=voice, drums=drums, bass=bass, saxophone=sax, clarinet=0.3 * sax, piano=piano,
+                     synth=0.9 * piano, trumpet=soft)
+    out[OUTPUTS.index("wind")], out[OUTPUTS.index("keys")] = sax, piano
+    mix = voice + drums + bass + sax + piano + soft
+    assert names(choose(products_of(out, mix))) == {"saxophone": {"saxophone"}, "piano": {"piano"}}
+    assert choose(7.0 * products_of(out, mix)) == choose(products_of(out, mix))     # whatever the song's level
+    assert choose(products_of(0 * out, 0 * mix)) == {}
+
+
+def test_neighbours_are_one_instrument():
+    """A trombone and a tuba are *low brass*, though each alone might be too little."""
+    rng = np.random.default_rng(5)
+    drums, trombone, tuba, flute = rng.normal(0, 1, (4, 20000)) * [[1], [0.13], [0.13], [0.13]]
+    out = outputs_of(drums=drums, trombone=trombone, tuba=tuba, flute=flute)
+    assert names(choose(products_of(out, drums + trombone + tuba + flute))) == {"low brass": {"trombone", "tuba"}}
+
+
+def test_the_fewest_are_the_best_of_all_choices():
+    """Against every subset of a few outputs that overlap."""
+    from itertools import combinations
+
+    rng, equal = np.random.default_rng(6), 0
+    for _ in range(30):
+        sources = rng.normal(0, 1, (4, 400))
+        some = np.vstack([sources, sources[0] + sources[1], sources[2] + 0.5 * sources[3]]) + rng.normal(0, 0.3, (6, 400))
+        mix = sources.sum(axis=0)
+        g = products_of(some, mix)
+
+        def cost(kept, some=some, mix=mix):
+            return np.square(mix - some[list(kept)].sum(axis=0)).sum() / np.square(mix).sum() + 0.05 * len(kept)
+
+        found = fewest(g, np.arange(6), 0.05)
+        assert len(found) == len(set(found))
+        best = min((cost(c) for k in range(7) for c in combinations(range(6), k)))
+        assert cost(found) <= cost([]) and cost(found) < 1.6 * best
+        equal += np.isclose(cost(found), best)
+    assert equal >= 24                      # one change at a time finds nearly always the best
+
+
+class Many:
+    """Mega 53, made up: the output k is the sound times (k + 1) / 100; `song` is what it says of an excerpt."""
+    def __init__(self, song=None):
+        self.song, self.lengths = song, []
+
+    def separate(self, piece, parts):
+        self.lengths.append(piece.shape[1])
+        return np.stack([sum((k + 1) / 100 for k in outputs) * piece for outputs in parts]).astype(np.float32)
+
+    def products(self, piece):
+        self.lengths.append(piece.shape[1])
+        return self.song
+
+
+def test_two_networks_add_up_to_the_song():
+    """The drums of one, the mean of two basses, the voice of the other; the rest, and what is left of it, by difference."""
+    x, many = noise(45 * SAMPLE_RATE), Many()
+    asked = {"piano": INSTRUMENTS["piano"], "organ": INSTRUMENTS["organ"]}
+    seen = []
+    blocks = list(Pair(Shares(), many).separate_blocks(x, asked, lambda *a: seen.append(a)))
+    y = np.concatenate(blocks, axis=2)
+    assert y.shape == (len(PARTS) + 3, *x.shape) and seen[-1] == (3, 3) and set(many.lengths) == {PIECE}
+    share = dict(zip([*PARTS, "piano", "organ", "left"], (y * x).sum(axis=(1, 2)) / (x * x).sum()))
+    assert share["drums"] == pytest.approx(0.4, abs=1e-4)
+    assert share["bass"] == pytest.approx((0.3 + (BASS + 1) / 100) / 2, abs=1e-4)
+    assert share["voice"] == pytest.approx((VOICE + 1) / 100, abs=1e-4)
+    assert share["piano"] == pytest.approx(sum((k + 1) / 100 for k in INSTRUMENTS["piano"]), abs=1e-4)
+    assert np.allclose(y[:4].sum(axis=0), x, atol=1e-6)             # the four parts, the song
+    assert np.allclose(y[4:].sum(axis=0), y[2], atol=1e-6)          # the instruments and what is left, the rest
+    alone = np.concatenate(list(Pair(Shares(), Many()).separate_blocks(x, {})), axis=2)
+    assert alone.shape[0] == 5 and np.array_equal(alone[4], alone[2])       # no instrument: all is left
+
+
+def test_the_pair_hears_excerpts():
+    rng = np.random.default_rng(7)
+    drums, piano = rng.normal(0, 1, (2, 5000))
+    many = Many(products_of(outputs_of(drums=drums, piano=piano), drums + piano))
+    pair = Pair(Shares(), many)
+    assert names(pair.instruments(noise(95 * SAMPLE_RATE))) == {"piano": {"piano"}}
+    assert many.lengths == [EXCERPT] * EXCERPTS
+    many.lengths.clear()
+    pair.instruments(noise(1000))
+    assert many.lengths == [EXCERPT]                                # a short song, filled up with silence
+
+
+def test_the_pair_needs_both_files(tmp_path):
+    with pytest.raises(models.ModelError, match="mega53.ckpt has not been downloaded"):
+        engines.open_pair(tmp_path)
 
 
 @pytest.mark.parametrize("load", [load_audio, _load_soundfile])
