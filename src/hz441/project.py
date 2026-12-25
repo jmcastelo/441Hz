@@ -47,8 +47,8 @@ from .features.part_notes import read_notes, unread
 from .features.pitch import pitch_classes as pitch_class_shares
 from .features.pitch import tonnetz as pitch_tonnetz
 from .features.store import FeatureStore
-from .parts.engines import MODELS
-from .parts.models import ModelFile, download
+from .parts.engines import MODELS, files
+from .parts.models import MEGA53, ModelFile, download
 from .parts.run import Outcome, Runner, separate_songs
 from .parts.store import PartsStore
 from .parts_walk import Material, read_material
@@ -244,19 +244,22 @@ class Project:
         download(file, self.model_dir, lambda done, total: report(progress, "Downloading the network (KB)", done // 1000,
                                                                   total // 1000))
 
-    def to_separate(self, track_ids: Sequence[int]) -> list[int]:
-        """Those of these songs without parts."""
-        have = self.parts.ids()
+    def to_separate(self, track_ids: Sequence[int], instruments: bool = False) -> list[int]:
+        """Those of these songs without parts, or without their `instruments`."""
+        have = self.parts.with_instruments() if instruments else self.parts.ids()
         return [int(t) for t in track_ids if int(t) not in have]
 
-    def separate(self, track_ids: Sequence[int], runner: Runner, progress: Progress | None = None) -> Outcome:
+    def separate(self, track_ids: Sequence[int], runner: Runner, progress: Progress | None = None,
+                 instruments: bool = False) -> Outcome:
         """Separate the songs that have not been into drums, bass, voice and the rest, downloading the network the first
-        time. Those finished before a cancel are kept."""
+        time; and, on a card, the rest into its `instruments`, for which songs that have only the four parts are separated
+        again. Those finished before a cancel are kept."""
         report(progress, "Separating into parts", 0)
-        self._fetch(runner.model, progress)
+        for file in files(runner.kind, instruments):
+            self._fetch(file, progress)
         tracks = self.tracks()
-        songs = [(t, tracks[t].path) for t in self.to_separate(track_ids) if t in tracks]
-        return separate_songs(songs, self.data_dir, runner, self.model_dir, progress)
+        songs = [(t, tracks[t].path) for t in self.to_separate(track_ids, instruments) if t in tracks]
+        return separate_songs(songs, self.data_dir, runner, self.model_dir, progress, instruments=instruments)
 
     def parts_unread(self) -> list[int]:
         """The analysed songs whose parts have no notes for this analysis yet (`features.part_notes`)."""
@@ -273,7 +276,7 @@ class Project:
     def remove_parts(self) -> None:
         """Delete every song's parts and the networks' files."""
         self.parts.remove_all()
-        for file in MODELS.values():
+        for file in (*MODELS.values(), MEGA53):
             (self.model_dir / file.name).unlink(missing_ok=True)
 
     # --- chords -----------------------------------------------------------------------

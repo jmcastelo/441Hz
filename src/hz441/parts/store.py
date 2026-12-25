@@ -3,6 +3,8 @@
     parts/v1/0000/123/  drums.ogg  bass.ogg  rest.ogg  voice.ogg    the sound, in Vorbis
                         levels.npy                                  how loud each part is, every 0.1 s
                         info.json                                   what separated it, and the song's length
+                        saxophone.ogg  piano.ogg  left.ogg          its instruments and what is left of the rest, if they
+                        instruments.npy                             were asked for (`pair`), and how loud they are
                         notes-4342b02043.npz                        the notes of the pitched parts at each beat
 
 The levels are on a grid of time, not of beats, so that they outlive a change in the beats. The notes
@@ -16,7 +18,7 @@ import os
 import re
 import shutil
 import zipfile
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterable, Iterator, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -28,6 +30,7 @@ VERSION = 1                 # of what is stored: another one separates the songs
 STEP = SAMPLE_RATE // 10    # samples a level covers
 COMPRESSION = 0.8           # libsndfile's scale: about 340 kbit/s for the four parts, which changes no measure
 BYTES_PER_SECOND = 42_000   # what a second of music takes on the disk, about
+INSTRUMENTS_BYTES_PER_SECOND = 25_000       # and its instruments, with what is left, besides
 _BLOCK = 1 << 16            # frames handed to the encoder at once: a long block can overflow libvorbis's stack
 _VERSION_FOLDER = re.compile(r"v\d+")
 
@@ -67,7 +70,20 @@ class PartsStore:
         """The songs that have been separated."""
         return {int(f.parent.name) for f in self.root.glob("[0-9]*/[0-9]*/info.json") if f.parent.name.isdigit()}
 
+    def with_instruments(self) -> set[int]:
+        """Those whose instruments were separated too."""
+        return {int(f.parent.name) for f in self.root.glob("[0-9]*/[0-9]*/instruments.npy") if f.parent.name.isdigit()}
+
+    def instruments(self, track_id: int) -> tuple[str, ...]:
+        """The song's instruments and, last, what is left of the rest (`pair.LEFT`); empty if it has only the four parts."""
+        return tuple(self.info(track_id).get("instruments", ()))
+
+    def instrument_levels(self, track_id: int) -> np.ndarray:
+        """(instruments, steps): as `levels`, of what `instruments` names."""
+        return np.load(self.path(track_id) / "instruments.npy")
+
     def sound(self, track_id: int, part: str) -> Path:
+        """The file of one of the `PARTS`, or of one of the song's `instruments`."""
         return self.path(track_id) / f"{part}.ogg"
 
     def info(self, track_id: int) -> dict:
@@ -109,23 +125,27 @@ class PartsStore:
             if old != path:
                 old.unlink(missing_ok=True)
 
-    def save(self, track_id: int, blocks: Iterable[np.ndarray], mix: np.ndarray, info: dict) -> None:
-        """Write a song's parts as they come, `blocks` of (4, 2, samples) adding up to the stereo `mix`'s length. They
-        appear whole or not at all."""
+    def save(self, track_id: int, blocks: Iterable[np.ndarray], mix: np.ndarray, info: dict,
+             instruments: Sequence[str] = ()) -> None:
+        """Write a song's parts as they come, `blocks` of (4, 2, samples) adding up to the stereo `mix`'s length, or of more
+        rows, for the `instruments` named. They appear whole or not at all; until then the song keeps those it had."""
         import soundfile as sf
 
         path, samples = self.path(track_id), mix.shape[1]
         partial = path.with_name(f"{path.name}.part")
         shutil.rmtree(partial, ignore_errors=True)
         partial.mkdir(parents=True)
-        files, energies = [], Energies(samples, len(PARTS) + 1)
+        names = (*PARTS, *instruments)
+        files, energies = [], Energies(samples, len(names) + 1)
         try:
             files += [sf.SoundFile(partial / f"{p}.ogg", "w", SAMPLE_RATE, 2, format="OGG", subtype="VORBIS",
-                                   compression_level=COMPRESSION) for p in PARTS]
+                                   compression_level=COMPRESSION) for p in names]
             # Encoding takes as long as separating on a card: each block is encoded while the next is separated.
-            with ThreadPoolExecutor(len(PARTS)) as pool:
+            with ThreadPoolExecutor(len(names)) as pool:
                 writing = iter(())
                 for block in blocks:
+                    if len(block) != len(names):
+                        raise ValueError(f"{len(block)} sounds separated instead of {len(names)}")
                     list(writing)       # the block before, wholly written (or its error raised)
                     writing = pool.map(_write, files, block)
                     at = energies.at
@@ -135,8 +155,13 @@ class PartsStore:
                 f.close()
             if energies.at != samples:
                 raise ValueError(f"{energies.at} samples separated of {samples}")
-            np.save(partial / "levels.npy", energies.result())
-            (partial / "info.json").write_text(json.dumps(info | {"duration": samples / SAMPLE_RATE}, indent=2))
+            levels, n = energies.result(), len(PARTS)
+            np.save(partial / "levels.npy", np.concatenate([levels[:n], levels[-1:]]))
+            info = info | {"duration": samples / SAMPLE_RATE}
+            if instruments:
+                np.save(partial / "instruments.npy", levels[n:-1])
+                info["instruments"] = list(instruments)
+            (partial / "info.json").write_text(json.dumps(info, indent=2))
             shutil.rmtree(path, ignore_errors=True)
             os.replace(partial, path)
         finally:

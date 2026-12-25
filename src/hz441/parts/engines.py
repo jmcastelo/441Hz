@@ -14,6 +14,11 @@ CARD, PROCESSOR = "card", "processor"
 MODELS: dict[str, ModelFile] = {CARD: SCNET_TORCH, PROCESSOR: SCNET_ONNX}     # the file each needs
 
 
+def files(kind: str, instruments: bool = False) -> tuple[ModelFile, ...]:
+    """The files that the four parts need or, on a card, the instruments too."""
+    return (MODELS[kind], MEGA53) if instruments else (MODELS[kind],)
+
+
 @dataclass(frozen=True)
 class EngineInfo:
     kind: str           # CARD or PROCESSOR

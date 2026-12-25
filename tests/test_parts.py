@@ -409,6 +409,8 @@ def test_store(tmp_path):
 
     with pytest.raises(RuntimeError, match="no more"):
         store.save(1234, broken(), x, {})
+    with pytest.raises(ValueError, match="4 sounds separated instead of 6"):
+        store.save(1234, separate_blocks(Shares(), x), x, {}, ["piano", "left"])
     with pytest.raises(ValueError, match="1000 samples"):
         store.save(5, iter([SHARES * x[:, :1000]]), x, {})
     assert store.ids() == {1234} and store.info(1234)["engine"] == "made up"
@@ -539,7 +541,18 @@ def open_engine(kind, models, threads):
     if os.path.basename(models) == "nothing": raise RuntimeError("no such card")
     return Shares()
 
-audio.load_audio, engines.open_engine = load_audio, open_engine
+class Mega:
+    def separate(self, piece, parts): return np.stack([0.1 * piece for _ in parts])
+    def products(self, piece):
+        from hz441.parts.instruments import DRUMS, INSTRUMENTS, OUTPUTS
+        y = np.zeros((len(OUTPUTS) + 1, 2)); y[DRUMS, 0] = y[INSTRUMENTS["organ"][0], 1] = 1; y[-1] = 1
+        return y @ y.T
+
+def open_pair(models):
+    from hz441.parts.pair import Pair
+    return Pair(Shares(), Mega())
+
+audio.load_audio, engines.open_engine, engines.open_pair = load_audio, open_engine, open_pair
 worker.main()
 """
 
@@ -579,6 +592,25 @@ def test_many_songs(tmp_path, songs):
     assert PartsStore(tmp_path / "data").ids() == {1, 2, 4, 5}
     assert seen[0] == (run.STAGE, 0, 5) and seen[-1] == (run.STAGE, 5, 5)
     assert PartsStore(tmp_path / "data").info(1)["model"] == models.SCNET_ONNX.sha256
+
+
+def test_songs_with_their_instruments(tmp_path, songs):
+    """Separated again, a song keeps what it had until the new parts are whole."""
+    script, make = songs
+    both, data = make("one", "two"), tmp_path / "data"
+    run.separate_songs(both, data, CPU, tmp_path, worker=script)
+    store = PartsStore(data)
+    assert store.ids() == {1, 2} and store.with_instruments() == set() and store.instruments(1) == ()
+    out = run.separate_songs(both[:1], data, run.Runner(engines.CARD, "A card"), tmp_path, worker=script, instruments=True)
+    assert out.done == [1] and store.ids() == {1, 2} and store.with_instruments() == {1}
+    assert store.instruments(1) == ("organ", "left") and store.sound(1, "organ").is_file() and store.sound(1, "left").is_file()
+    info = store.info(1)
+    assert info["outputs"] == {"organ": ["organ"]} and info["engine"] == engines.CARD
+    assert (info["model"], info["instruments_model"]) == (models.SCNET_TORCH.sha256, models.MEGA53.sha256)
+    levels, own = store.levels(1), store.instrument_levels(1)
+    assert levels.shape == (5, 10) and own.shape == (2, 10)
+    share = np.sqrt(np.concatenate([levels[:4], own]) / levels[4])          # drums, bass, rest, voice; the organ, what is left
+    assert np.allclose(share, np.array([0.4, 0.2, 0.3, 0.1, 0.1, 0.2])[:, None], atol=1e-3)
 
 
 def test_a_crash_costs_one_song(tmp_path, songs):
@@ -1164,8 +1196,11 @@ def small(tmp_path, songs, monkeypatch):
     for t in p.tracks():
         p.library.record_features(t, p.cfg.key, status="ok", duration=1.0)
     real = run.separate_songs
-    monkeypatch.setattr("hz441.project.separate_songs", lambda *a: real(*a, worker=script))
+    monkeypatch.setattr("hz441.project.separate_songs", lambda *a, **k: real(*a, **k, worker=script))
     monkeypatch.setitem(engines.MODELS, engines.PROCESSOR, made_up_file(tmp_path))
+    monkeypatch.setitem(engines.MODELS, engines.CARD, made_up_file(tmp_path, name="net.ckpt"))
+    monkeypatch.setattr(engines, "MEGA53", made_up_file(tmp_path, name="many.ckpt", about="Many heads."))
+    monkeypatch.setattr("hz441.project.MEGA53", engines.MEGA53)
     yield app, p
     p.close()
 
@@ -1224,6 +1259,61 @@ def test_dialog(small, monkeypatch):
     _wait(app, lambda: "Looking" not in d4.message.text())
     assert "Not enough room" in d4.estimate.text() and not d4.start.isEnabled()
     assert [span_text(s) for s in (0.2, 89, 100, 5300, 13200)] == ["1 s", "89 s", "2 min", "88 min", "3 h 40 min"]
+
+
+def test_dialog_with_instruments(small, monkeypatch):
+    """Offered on a card; the songs that have only the four parts are separated again."""
+    from PySide6.QtCore import QSettings
+
+    from hz441.gui import runners
+    from hz441.gui.parts_dialog import INSTRUMENTS_KEY, PartsDialog, expected_speed, remember_speed
+
+    app, p = small
+    card, found = run.Runner(engines.CARD, "A card"), []
+    monkeypatch.setattr(runners, "look_for_runners", lambda python, what: (list(found), ""))
+    ids = sorted(p.analysed_ids(), key=lambda t: "bad" in p.tracks()[t].path)       # the one that cannot be read, last
+    p.separate(ids[:1], CPU)
+    assert p.to_separate(ids) == ids[1:] and p.to_separate(ids, instruments=True) == ids
+
+    def dialog(*choices):
+        d = PartsDialog(p, choices or [("Checked songs", ids[:1]), ("All music", ids)])
+        _wait(app, lambda: not d.runs_on.looking)
+        return d
+
+    found[:] = [CPU]
+    d = dialog()
+    assert not d.what.isEnabled() and d.what.currentText() == "Four parts"
+    found[:] = [card, CPU]
+    d = dialog()
+    assert d.what.isEnabled() and d.what.currentText() == "Four parts"      # as before, until asked otherwise
+    assert d.songs.currentText() == "All music: 2 of 3 to separate" and "again" not in d.estimate.text()
+    assert "Many heads." not in d.about.text()
+    d.what.setCurrentIndex(1)
+    d.what.activated.emit(1)
+    assert d.songs.currentText() == "All music: 3 of 3 to separate" and "(1 of the 3 songs separated again" in d.estimate.text()
+    assert "Many heads. It is downloaded once" in d.about.text() and "6 GB" in d.about.text()
+    d.runs_on.box.setCurrentIndex(1)                                        # the processor: not there
+    assert not d.what.isEnabled() and d.songs.currentText() == "All music: 2 of 3 to separate"
+    d.runs_on.box.setCurrentIndex(0)
+    assert d.what.currentIndex() == 1                                       # the card again: as it was asked
+    d.songs.setCurrentIndex(0)
+    assert "(all separated again" in d.estimate.text()
+    d.start.click()
+    assert d.instruments and d.track_ids == ids[:1] and QSettings().value(INSTRUMENTS_KEY, False, bool)
+
+    # The speed of each is its own.
+    remember_speed(card, 1000.0, 20.0)
+    remember_speed(card, 1000.0, 50.0, instruments=True)
+    assert (expected_speed(card, 5), expected_speed(card, 5, instruments=True)) == (50, 20)
+
+    # Done: nothing to do in either way; the processor's four parts do not undo it.
+    out = p.separate(ids, card, instruments=True)
+    assert sorted(out.done) == sorted(ids[:2]) and p.parts.with_instruments() == set(ids[:2])
+    assert (p.model_dir / "many.ckpt").exists() and (p.model_dir / "net.ckpt").exists()
+    d = dialog(("Checked songs", ids[:2]))
+    assert d.what.currentIndex() == 1 and not d.start.isEnabled() and "already" in d.estimate.text()
+    p.remove_parts()
+    assert not list(p.model_dir.iterdir()) and p.parts.ids() == set()
 
 
 def test_look_for_runners(monkeypatch):

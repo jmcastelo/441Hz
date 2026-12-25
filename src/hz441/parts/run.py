@@ -17,7 +17,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from ..progress import Progress, report
-from . import engines, models
+from . import engines
 from .store import PartsStore
 
 WORKER = Path(__file__).with_name("worker.py")
@@ -38,10 +38,6 @@ class Runner:
     kind: str               # engines.CARD or PROCESSOR
     label: str
     python: str = sys.executable
-
-    @property
-    def model(self) -> models.ModelFile:
-        return engines.MODELS[self.kind]
 
 
 @dataclass
@@ -143,16 +139,16 @@ class _Worker:
 
 def separate_songs(songs: Sequence[tuple[int, str]], data_dir: str | Path, runner: Runner, model_dir: str | Path,
                    progress: Progress | None = None, workers: int | None = None, worker: Path = WORKER,
-                   on_done: Callable[[int], None] | None = None) -> Outcome:
-    """Separate `songs`, (track id, path), into the parts store of `data_dir`, the network's file being there already.
-    As `in_processes`. (`worker`: tests give a made-up one.)"""
+                   on_done: Callable[[int], None] | None = None, instruments: bool = False) -> Outcome:
+    """Separate `songs`, (track id, path), into the parts store of `data_dir`, the networks' files being there already; with
+    their `instruments`, on a card. As `in_processes`. (`worker`: tests give a made-up one.)"""
     if not songs:
         return Outcome()
     store = PartsStore(data_dir)
     store.root.mkdir(parents=True, exist_ok=True)
     store.clean()
     count, threads = share_out(runner.kind, len(songs))
-    command = [str(worker), "separate", runner.kind, str(model_dir), str(data_dir), str(threads)]
+    command = [str(worker), "instruments" if instruments else "separate", runner.kind, str(model_dir), str(data_dir), str(threads)]
     try:
         return in_processes(songs, runner, command, workers or count, store.root, "the separation", STAGE, progress, on_done)
     finally:

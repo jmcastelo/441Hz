@@ -2,6 +2,7 @@
 
     python worker.py probe                                    says what that Python can run, and on what
     python worker.py separate KIND MODELS DATA THREADS        separates the songs it is told, until its input ends
+    python worker.py instruments KIND MODELS DATA THREADS     the same, with their instruments (on a card)
     python worker.py chords KIND MODELS DATA THREADS          the same, hearing their chords with Tsumugi
 
 Messages are lines of JSON. In: {"id": 12, "path": "…"}. Out: {"engines": […], "chords": […]}; {"ready": name}; and for
@@ -36,9 +37,11 @@ def main() -> None:
         say(engines=[[e.kind, e.label] for e in engines.available()], chords=[[e.kind, e.label] for e in available()])
         return
     kind, models, data, threads = sys.argv[2:6]
+    if kind == "card":          # (`engines.CARD`) the processor only hands over the sound: with a thread a core, two processes
+        os.environ["OMP_NUM_THREADS"] = "1"     # that open their networks at once stand in each other's way for 20 s
     if hasattr(os, "nice"):
         os.nice(10)             # the window and the player come first
-    name, work = {"separate": separator, "chords": listener}[sys.argv[1]](kind, models, data, int(threads))
+    name, work = {"separate": separator, "instruments": pair, "chords": listener}[sys.argv[1]](kind, models, data, int(threads))
     say(ready=name)
     for line in sys.stdin:
         song = json.loads(line)
@@ -65,6 +68,27 @@ def separator(kind: str, models: str, data: str, threads: int):
                    {"engine": kind, "ran_on": engine.name, "model": engines.MODELS[kind].sha256})
 
     return engine.name, work
+
+
+def pair(kind: str, models: str, data: str, threads: int):
+    """The same for the four parts and the song's instruments, by two networks."""
+    from hz441.audio import load_audio
+    from hz441.parts import SAMPLE_RATE, engines
+    from hz441.parts.instruments import OUTPUTS
+    from hz441.parts.pair import LEFT
+    from hz441.parts.store import PartsStore
+
+    networks, store = engines.open_pair(models), PartsStore(data)
+    four, many = engines.files(kind, instruments=True)
+
+    def work(song: int, path: str, progress) -> None:
+        mix = load_audio(path, SAMPLE_RATE, stereo=True)
+        found = networks.instruments(mix)
+        store.save(song, networks.separate_blocks(mix, found, progress), mix,
+                   {"engine": kind, "ran_on": networks.name, "model": four.sha256, "instruments_model": many.sha256,
+                    "outputs": {name: [OUTPUTS[o] for o in outputs] for name, outputs in found.items()}}, [*found, LEFT])
+
+    return networks.name, work
 
 
 def listener(kind: str, models: str, data: str, threads: int):

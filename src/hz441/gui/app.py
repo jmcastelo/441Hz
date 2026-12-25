@@ -397,18 +397,18 @@ class MainWindow(QMainWindow):
         dialog = PartsDialog(self.project, self._song_choices(), self)
         if not _ask(dialog):
             return
-        ids, runner = dialog.track_ids, dialog.runner
+        ids, runner, instruments = dialog.track_ids, dialog.runner, dialog.instruments
 
         def job(project, progress):
             start = time.monotonic()
-            outcome = project.separate(ids, runner, progress)
+            outcome = project.separate(ids, runner, progress, instruments)
             return outcome, time.monotonic() - start
 
-        self.jobs.submit(SEPARATING, job, lambda result: self._separated(runner, *result))
+        self.jobs.submit(SEPARATING, job, lambda result: self._separated(runner, *result, instruments))
 
-    def _separated(self, runner, outcome, seconds: float) -> None:
+    def _separated(self, runner, outcome, seconds: float, instruments: bool = False) -> None:
         tracks = self.project.tracks()
-        remember_speed(runner, sum(tracks[t].duration or 0 for t in outcome.done if t in tracks), seconds)
+        remember_speed(runner, sum(tracks[t].duration or 0 for t in outcome.done if t in tracks), seconds, instruments)
         if outcome.done:
             self.state.partsChanged.emit()
         n, bad = len(outcome.done), len(outcome.failed)
