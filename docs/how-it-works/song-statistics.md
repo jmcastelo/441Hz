@@ -218,14 +218,14 @@ From the per-beat [measures](analysis.md#measures) of the space and its sound st
   it).
 - **Tune pitch**: the median pitch of the song's [tune](inside-one-song.md#the-tune), the line of the voice or the
   lead, over the audible beats that have one (at least 20), shown as a note name. It says how
-  high a song is sung or played. In a song separated into its instruments it is the line of whoever leads at each moment; in the others it is read from the whole mix, by the summary, and is much less sure. On the reference library Orff's and Purcell's choirs are among the highest.
+  high a song is sung or played. In a song separated into its instruments it is the line of [whoever leads](instruments.md#the-tune-of-who-leads) at each moment, 0.9 semitones off on average in 20 written-down solos; in the others it is read from the whole mix, by the summary, and is much less sure (2.2). On the reference library Orff's and Purcell's choirs are among the highest.
 - **Voice**, **Drums** and **Bass**: the shares of the song in which each of these parts plays, for the songs [separated into parts](parts.md)
   (the others have no value). With $`e_w`$ the mean power of a part over the half second $`w`$ and $`e`$ that of the whole
   song, it plays where $`10 \log_{10}(e_w / e) > -30`$ dB; against the true parts of 50 songs this is right 96–99 % of the time. The voice may also be an
   instrument that leads like one: 65 % of *Burning Down the House*, but also 66 % of Miles Davis's *Catembe*, which is his trumpet. Art Tatum's
   solo piano has 0 % of all three.
 - **Winds**, **Guitars**, **Keyboards** and **Strings**: the shares of the song in which these families of instruments play, for the songs separated into their
-  instruments. The powers of a family's instruments are added up and judged as above: *trumpet*, *low brass*, *saxophone* and *woodwinds* are winds; the electric and acoustic guitars and other *plucked strings*, such as a
+  [instruments](instruments.md#which-instruments-a-song-has). The powers of a family's instruments are added up and judged as above: *trumpet*, *low brass*, *saxophone* and *woodwinds* are winds; the electric and acoustic guitars and other *plucked strings*, such as a
   harp or a sitar, guitars; *piano*, *organ* and *synthesiser* keyboards; *violins* and *cellos* strings. On 20 songs whose instruments are known this is right in 90 % of the half seconds, for the families that were found.
   One that was not found has 0 %, unless more than 15 % of the song's sound was given to no instrument: it may be in there, and has no value. This concerns 133 of 680 songs, most of all orchestras, whose strings the network hardly knows.
   Bob Dylan's harmonica counts as a wind, and is heard in about half of his songs; the pianist Hiromi has 98 % keyboards and none of the other three.

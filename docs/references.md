@@ -600,6 +600,18 @@ How it works: [A song in four parts](how-it-works/parts.md), `parts/`, `features
   scale-invariant score.
 - **Défossez, A. (2021).** Hybrid spectrogram and waveform source separation. *Proc. ISMIR 2021 Workshop on Music Source Separation*. <https://arxiv.org/abs/2111.03600>. Demucs, the network it was compared with.
 
+**The instruments, and who leads**. How it works: [The instruments of a song](how-it-works/instruments.md), `parts/pair.py`, `parts/instruments.py`, `parts/mega_model.py`, `analysis/lead.py`; spiked in [New ideas §13.13](new-ideas/instruments.md#1313-spike-more-instruments-better-separated):
+
+- **Lu, W.-T., Wang, J.-C., Kong, Q., & Hung, Y.-N. (2023).** Music source separation with band-split RoPE transformer. <https://arxiv.org/abs/2309.02612>. BS-RoFormer, the kind of network the second one is.
+- **Solovyev, R., Stempkovskiy, A., & Habruseva, T. (2023).** Benchmarks and leaderboards for sound demixing tasks. <https://arxiv.org/abs/2305.07489>. Its repository, <https://github.com/ZFTurbo/Music-Source-Separation-Training>, has the code and the weights of MVSep Mega 53 (MIT licence).
+- **Vaswani et al. (2017)**, below: the transformer.
+- **Su, J., Lu, Y., Pan, S., Murtadha, A., Wen, B., & Liu, Y. (2021).** RoFormer: enhanced transformer with rotary position embedding. <https://arxiv.org/abs/2104.09864>. Places as angles, so that only distances count.
+- **Manilow, E., Wichern, G., Seetharaman, P., & Le Roux, J. (2019).** Cutting music source separation some Slakh: a dataset to study the impact of training data quality and quantity. *Proc. WASPAA*. BabySlakh, 20 songs whose every instrument is known, is a part of it.
+- **Cella, C. E., Ghisi, D., Lostanlen, V., Lévy, F., Fineberg, J., & Maresz, Y. (2020).** OrchideaSOL: a dataset of extended instrumental techniques for computer-aided orchestration. *Proc. ICMC*. <https://arxiv.org/abs/2007.00763>. TinySOL, the real single notes of the trios, is a part of it.
+- **McFadden (1974)** (§4); **Viterbi (1967)** (§9): the weights of the clues, and the path of the leaders.
+- **Eremenko et al. (2018)**, below: who plays each section of the jazz recordings.
+- **Pfleiderer, M., Frieler, K., Abeßer, J., Zaddach, W.-G., & Burkhart, B. (Eds.) (2017).** *Inside the Jazzomat: New Perspectives for Jazz Research*. Schott Campus. The Weimar Jazz Database, <https://jazzomat.hfm-weimar.de>: solos written down note by note.
+
 **The tune, the bass note and the chords read from the parts**:
 
 - **Mauch, M., & Dixon, S. (2014).** pYIN: a fundamental frequency estimator using probabilistic threshold distributions. *Proc. ICASSP*. The tracker for one voice alone, run on the true voices and basses to have something to fit and judge the lines by.

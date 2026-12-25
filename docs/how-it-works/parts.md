@@ -5,7 +5,7 @@
 Everything on the other pages is measured on the whole mix, and a mix hides who is playing. The loudness of a beat does not say whether
 the drums stopped or the singer did; the [bass note](analysis.md#pitch-across-octaves) may be a kick drum's; the [tune](inside-one-song.md#the-tune) slips onto the guitar. Yet
 the entry of a voice, or eight bars without drums, is often what a listener notices first. This page describes how a song is separated into its **drums**, its
-**bass**, its **voice** and **the rest**, how the loudness of each is measured, how the tune, the bass note and the chords are read from them, and how far all that can be trusted.
+**bass**, its **voice** and **the rest**, how the loudness of each is measured, how the tune, the bass note and the chords are read from them, and how far all that can be trusted. With a graphics card the rest can be opened further, into [the instruments of the song](instruments.md), which has a page of its own; what is said here of the network and its scores is about the four parts alone.
 
 Separating is **optional**. It needs a trained network, much more computing than the analysis, and room on the disk, so a song is separated only when asked to be
 ([Songs in four parts](../user-guide/parts.md) in the user guide). Nothing else in 441Hz depends on it: the spaces, the states and the ordinary walks are the same with parts or without.
@@ -28,8 +28,8 @@ ideas keep it small, 10 million parameters in a file of 43 MB:
 - **Turns between time and rhythm.** Every other layer reads the Fourier transform of its input along time instead, where what repeats stands out.
 
 It learnt from the songs of MUSDB18 (Rafii et al. 2017), whose true parts are known. These four parts are what the collection has, so every instrument must
-go to one of them, and a trumpet that leads like a singer goes to the **voice**. The four are found side by side and nothing makes them add up to the mix: on three songs
-(*Burning Down the House*, Miles Davis's *Catembe*, Art Tatum's *Apollo Boogie*) what their sum misses lies 16, 17 and 21 dB below the song.
+go to one of them, and a trumpet that leads like a singer goes to the **voice** (with the [second network](instruments.md#two-networks-one-song) it does not). The four are found side by side and nothing makes them add up to the mix: on three songs
+(*Burning Down the House*, Miles Davis's *Catembe*, Art Tatum's *Apollo Boogie*) what their sum misses lies 16, 17 and 21 dB below the song. (With the instruments, they do add up, by the way they are made.)
 
 ## A song in pieces
 
@@ -109,14 +109,14 @@ The levels are thus more reliable than the sound itself: an error at a tenth of 
 
 ## What is read from them
 
-- The [Timelines](../user-guide/timelines.md) show *who plays* as four rows and the level of each part as a curve, on one scale and beside every other measure.
-- The [song statistics](song-statistics.md#sound-harmony-tune-and-parts) *Voice*, *Drums* and *Bass* are the shares above, with those of four families of instruments if these were separated too, and can be axes of the [Map](songs-as-points.md#axes-layout).
+- The [Timelines](../user-guide/timelines.md) show *who plays* as four rows (and one more for each instrument) and the level of each part as a curve, on one scale and beside every other measure.
+- The [song statistics](song-statistics.md#sound-harmony-tune-and-parts) *Voice*, *Drums* and *Bass* are the shares above, with those of four [families of instruments](instruments.md#which-instruments-a-song-has) if these were separated too, and can be axes of the [Map](songs-as-points.md#axes-layout).
 - The [portrait](portraits.md#parts-and-repeats) has a lane for each part outside its rim.
 - The player can play one part in place of the song. It changes the file under the playhead, about 10 ms of silence, which is why the parts have exactly the length of the song.
 - The Timelines' *Tune* and *Bass note* come from the voice and the bass, as the next section explains, and their *Chords* from all but the drums, if [no network has heard them](chords.md).
 - [Walks that mix parts](mixed-walks.md) play the parts of different songs together, and choose them by their chords, their levels and their groove.
 
-The spaces, the states and the song statistics other than those three still read the whole mix, for every song. If the notes of separated songs came from their parts, two songs could lie apart only
+The spaces, the states and nearly all the song statistics still read the whole mix, for every song. (The exceptions are those shares, and *Tune pitch* where [who leads](instruments.md#the-tune-of-who-leads) is known.) If the notes of separated songs came from their parts, two songs could lie apart only
 because one of them has been separated.
 
 ## The tune and the bass note
@@ -148,12 +148,12 @@ For the bass the plain reading, the strongest low note, is right in 56 % of the 
 bring that from 15 % of the beats down to 3 %. As they do well in the mix too, every song has a bass note, separated or not.
 
 **Where a line comes from.** The part is read only where it [plays](#how-loud-each-part-plays); elsewhere there is a gap, so a tune that stops is a singer who stops. And a part that plays in **less than a fifth of the song** carries neither line. What the
-network took for a voice in Holst's *Planets* or in Art Tatum's piano is a leak, now and then, so their tune is still read from the mix. Of the 542 songs of the development library, 452 have a voice that carries the tune
+network took for a voice in Holst's *Planets* or in Art Tatum's piano is a leak, now and then, so their tune is still read from the mix. Of the 542 songs the development library had when only the four parts were separated, 452 had a voice that carries the tune
 and 371 a bass that carries the bass note.
 
 **Per frame**, the voice and the bass are analysed again from their stored sound, 0.6 s each for a song of four minutes. The mix is analysed first, so the line is drawn by beats for a moment, then by frames.
 
-*Where it fails.* The tune is the voice's, so a guitar solo in a sung song is a gap (unless the song's instruments are separated too: then it is the line of whoever leads, `analysis/lead.py`); the tune of the mix often followed it. A choir, or two singers, is still one line. And whatever the network got wrong is wrong here too.
+*Where it fails.* The tune is the voice's, so a guitar solo in a sung song is a gap, where the tune of the mix often followed it. If the song's instruments are separated too, there is no gap: the tune is then the line of [whoever leads](instruments.md#who-leads), and the voice is one of the candidates. A choir, or two singers, is still one line. And whatever the network got wrong is wrong here too.
 
 ## The chords
 
@@ -164,4 +164,4 @@ What needs the parts all the same is a [walk that mixes them](mixed-walks.md): i
 
 ---
 
-← [Inside one song](inside-one-song.md) · [Contents](index.md) · [Chords](chords.md) →
+← [Inside one song](inside-one-song.md) · [Contents](index.md) · [The instruments of a song](instruments.md) →

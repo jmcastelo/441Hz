@@ -48,7 +48,7 @@ computers), add them as constraints:
 
 ### Separating songs into parts (optional)
 
-441Hz can [separate songs](user-guide/parts.md) into drums, bass, voice and the rest. That needs one more library, and nothing asks for it until you use it. There are two ways, and the dialog of *Music →
+441Hz can [separate songs](user-guide/parts.md) into drums, bass, voice and the rest and, with a graphics card, the rest into its [instruments](user-guide/parts.md#the-instruments). That needs one more library, and nothing asks for it until you use it. There are two ways, and the dialog of *Music →
 Separate into parts…* finds what is there.
 
 **On the processor**, ONNX Runtime (some 10 times faster than the music on a recent desktop computer, with 3.5 GB of memory for each song at once):
@@ -57,7 +57,7 @@ Separate into parts…* finds what is there.
 .venv/bin/pip install -e ".[parts]"
 ```
 
-**On a graphics card**, PyTorch (some 100 times faster than the music). It takes several gigabytes, and the build must be the one for your card: NVIDIA's cards use CUDA, AMD's use
+**On a graphics card**, PyTorch (some 100 times faster than the music; 30 times with the instruments, which ask for about 6 GB of the card's memory). It takes several gigabytes, and the build must be the one for your card: NVIDIA's cards use CUDA, AMD's use
 ROCm, and [pytorch.org](https://pytorch.org/get-started/locally/) gives the command for each. It has been tried on an AMD card only (RX 9070 XT). It can go in 441Hz's own environment or, to keep that small, in another one, which needs
 NumPy and soundfile too:
 
@@ -68,6 +68,8 @@ python -m venv ~/torch-env
 ```
 
 Then, in the dialog, choose **Another Python…** and give it `~/torch-env/bin/python`.
+
+The instruments need nothing else installed. Their network, MVSep Mega 53, is a file of 1.4 GB that the dialog downloads when you ask for them; its author offers it under the MIT licence, and does not say what it learnt from.
 
 ### Hearing chords (optional)
 
@@ -131,12 +133,12 @@ The folder holds:
 | `library.sqlite` | the catalog: music folders, files, tags, analysis status |
 | `features/<config>/` | one file of features per song (about 0.15 MB for a 4-minute song), in sub-folders of a thousand; `profiles.npz`, the song summaries of the Map |
 | `embeddings/<config>/s<id>/` | the fitted spaces of each selection: coordinates of every segment, states, model (about 0.05 MB per song and space) |
-| `parts/v1/` | only for songs separated into parts: their sound and levels (about 10 MB for a 4-minute song) |
+| `parts/v1/` | only for songs separated into parts: their sound and levels (about 10 MB for a 4-minute song, 15 MB with its instruments) |
 | `chords/v1/` | only for songs whose chords have been heard: what the networks heard (about 0.3 MB for a 4-minute song) |
-| `models/` | the networks, once downloaded: the one that separates (43 MB), the two that hear chords (36 and 68 MB) |
+| `models/` | the networks, once downloaded: the one that separates (43 MB), the one for the instruments (1.4 GB), the two that hear chords (36 and 68 MB) |
 
 There is one `<config>` for each version of the analysis that has been used; *Music → Remove old
-analyses…* deletes the ones no longer in use. *Music → Remove separated parts…* deletes the parts and their network, and *Music →
+analyses…* deletes the ones no longer in use. *Music → Remove separated parts…* deletes the parts and their networks, and *Music →
 Remove the chords heard…* the chords and theirs.
 
 Your music files are only read, never modified. Deleting the data folder resets 441Hz

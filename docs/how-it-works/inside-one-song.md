@@ -639,7 +639,7 @@ knowest, Lord*, 0.63); in *percussion*, REP finds groove loops (*Soul Wandering*
 The **tune** is the line a listener would hum: one pitch at each beat, that of the voice or of the instrument that leads.
 It is read from what is already stored for every beat, the [note estimates](analysis.md#pitch-across-octaves) and the energy
 of each semitone, so no song is analysed again. For a song [separated into parts](parts.md) the Timelines read it from the **voice** instead, in the same way but with weights of its own, and are right much more often
-([The tune and the bass note](parts.md#the-tune-and-the-bass-note)). What follows is how it is read from the mix.
+([The tune and the bass note](parts.md#the-tune-and-the-bass-note)); and if its instruments are separated too, from whoever [leads](instruments.md#who-leads) at each beat, the singer or an instrument. What follows is how it is read from the mix.
 
 The obvious reading, the strongest note of each beat, often gives the accompaniment: a piano's chord can be louder than the
 singer above it. So every semitone $`q`$ from D3 to D6, the range of most voices and leads, is weighed at every beat
@@ -706,7 +706,7 @@ tremble. How it was fitted and compared is in [New ideas §13.6](../new-ideas/in
 **What it does not know.** The line does not tell whether anyone sings. Where nobody does, it follows what is most like
 a lead: a guitar solo, a violin, the top of a piano part. In a full mix it falls now and then to
 the accompaniment, as in Queen's *Love Of My Life*, where it goes back and forth between the voice and the piano. It is a line
-to look at beside the notes, not a transcription. In the *Tune* of a separated song most of this is gone: the line breaks where the voice stops. The statistic *Tune pitch* reads the mix too, except in songs separated into their instruments, where it follows whoever leads. Voices under D3 are out of its range on purpose: a line allowed lower follows the bass and the
+to look at beside the notes, not a transcription. In the *Tune* of a separated song most of this is gone: the line breaks where the voice stops, or passes to [the instrument that leads](instruments.md#the-tune-of-who-leads). The statistic *Tune pitch* reads the mix too, except in songs separated into their instruments, where it follows whoever leads. Voices under D3 are out of its range on purpose: a line allowed lower follows the bass and the
 guitars more often than it finds a low voice.
 
 **In Timelines** it is drawn as steps on an axis of note names, one step a beat, or one a frame (43 a second), where

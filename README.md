@@ -41,7 +41,8 @@ every beat in a sound space shared by the whole library, and lets you:
   what repeats and its period by eye; its harmony as a **key path** on the circle of fifths; all saved
   as PNG or SVG;
 - separate songs into **drums, bass, voice and the rest** (optional, with a small trained network, on a graphics card or the processor), to see who plays, how loudly and when, and to hear
-  each part alone in place of the song, from the same moment; and follow the tune in the voice and the bass note in the bass;
+  each part alone in place of the song, from the same moment; and follow the tune in the voice and the bass note in the bass. With a graphics card, a larger network opens the rest into the **instruments** of each song,
+  a saxophone, a piano, an electric guitar, to hear and see one by one, and the tune goes to whoever leads;
 - read the **chords** of any song under the music (optional, heard by one or two small trained networks), sevenths and diminished ones too, each with how sure it is, and find where else the same ones are played, in any key;
 - compare songs **by ear** on up to six audition decks, each with its own cue and loop;
 - play a song with a **shadow voice**: stretches of other songs close to it in a space, switching

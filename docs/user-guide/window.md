@@ -76,8 +76,8 @@ board and a walk never play together, and Space pauses whichever plays.
 
 Once songs have been [separated into parts](parts.md), the bar also has a list to choose what is heard: the *Whole song*, or
 one part in its place, the *Voice*, *The rest*, the *Bass* or the *Drums*. The part takes over from the same
-moment, playing or paused, and changing back does the same, so a bass line can be followed alone for a few bars and then heard in its place. The choice stays
-from song to song, until 441Hz is closed, and clicks in the other panels play that part too: a phrase of the portrait, a passage, a beat. A song that has not been
+moment, playing or paused, and changing back does the same, so a bass line can be followed alone for a few bars and then heard in its place. If the song was separated into its [instruments](parts.md#the-instruments), they are in the list too, set in under *The rest*, with *What is left*. The choice stays
+from song to song, until 441Hz is closed, and clicks in the other panels play that part too: a phrase of the portrait, a passage, a beat. A song without the instrument chosen plays whole, and the next one that has it plays it again. A song that has not been
 separated is heard whole, and the list is greyed. The Audition board, the shadow and walks always play whole songs.
 
 ---

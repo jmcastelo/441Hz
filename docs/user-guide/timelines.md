@@ -23,8 +23,8 @@ Tracks are stacked under each other:
   **notes** (the notes estimated from it; see [How it works](../how-it-works/analysis.md#frames)), plus the
   **pitch** measure (each note's share of the beat's notes) and **bass** (one row per pitch class);
 - for songs [separated into parts](parts.md): **who plays**, a row for the voice, the rest, the bass and the drums, brighter where each is louder, and
-  each part's level as a curve, in dB beside the song's own loudness and all on one scale (under the dashed line, at −30 dB, it does not play). The *voice* may also be an
-  instrument that leads like one, such as a trumpet;
+  each part's level as a curve, in dB beside the song's own loudness and all on one scale (under the dashed line, at −30 dB, it does not play). With one song shown that was separated into its [instruments](parts.md#the-instruments), *who plays* has a row for each of them too, under the rest, and hovering names it.
+  Without them, the *voice* may also be an instrument that leads like one, such as a trumpet;
 - the **chords** (below), for songs whose chords have been heard, or that are separated;
 - the **sound states** strip, and the **form**: the song's parts that come back as lettered bands, as
   in the [Song panel](components-and-song.md#song) (hover names the part and which time it plays;
@@ -34,9 +34,10 @@ Tracks are stacked under each other:
 
 - The *tune* is the pitch of the voice or the lead instrument, and the *bass note* that of the bass.
 - In a song [separated into parts](parts.md) the tune follows the voice alone and stops when it does, and the bass note follows the bass. They are right in some 86 % and 91 % of the beats.
+- If it was separated into its [instruments](parts.md#the-instruments) too, the tune follows **whoever leads**: the singer, and where nobody sings the trumpet, the saxophone, the guitar or the piano that carries it. Hover the track to read who does. In solos written down by others it is right in some 81 % of the beats. A drum solo has no tune, but may be given one, and a bass solo is not followed.
 - In other songs, and in those where a voice or a bass hardly plays, they are read from the whole mix. The tune is then right a little more often than not: it can slip to the accompaniment, and does not know whether anyone sings. The bass note is right in some 83 % of the beats.
 
-[How it works](../how-it-works/parts.md#the-tune-and-the-bass-note) explains both.
+How it works explains [both](../how-it-works/parts.md#the-tune-and-the-bass-note), and [who leads](../how-it-works/instruments.md#who-leads).
 
 **Chords** (per beat) are read from what the program has of a song. *Music › Hear the chords…* lets one or two networks listen to it, separated or not, and gives the better reading ([Chords](chords.md)). Without that, a [separated](parts.md) song has its chords read from
 the notes of its parts. The line under the tracks says which it was. They are drawn as a band whose

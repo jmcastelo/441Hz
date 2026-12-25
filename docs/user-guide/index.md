@@ -63,6 +63,7 @@ This guide walks through the window. [How it works](../how-it-works/index.md) ex
   - [Keeping the library up to date](spaces.md#keeping-the-library-up-to-date)
 - [Songs in four parts](parts.md)
   - [Separating songs](parts.md#separating-songs)
+  - [The instruments](parts.md#the-instruments)
   - [What it needs](parts.md#what-it-needs)
   - [Where the parts show](parts.md#where-the-parts-show)
   - [Removing the parts](parts.md#removing-the-parts)

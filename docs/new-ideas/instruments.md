@@ -9,7 +9,7 @@
 > Walks that mix the parts of different songs are spiked (13.10) and built as [M45](../gui-plan/m45.md).
 > More kinds of chords, read by two trained networks, are spiked (13.11) and built as [M46](../gui-plan/m46.md).
 > Chords read with the help of the song's other rounds are spiked (13.12) and built as [M47](../gui-plan/m47.md).
-> More instruments, with a newer network, are spiked (13.13) and being built as [M48](../gui-plan/m48.md).
+> More instruments, with a newer network, are spiked (13.13) and built as [M48](../gui-plan/m48.md), with the tune of whichever leads.
 > What else the parts could be used for is gathered in 13.15, and the pictures that could be drawn from them, eight of them sketched, in 13.16.
 
 ## 13.1 The Idea
@@ -741,9 +741,9 @@ Good enough to be worth a look for the rhythm wheels, once the drums are apart; 
 | Instrument names from the same model | No: too unsure moment by moment, no help in separating, and whoever listens knows |
 | Separation from the program's own clues | No: 4 to 9 dB below a trained network, whatever was added |
 | **Separation by a small trained network (SCNet)** | **Built** ([M43](../gui-plan/m43.md)): optional, on the card or the processor, stored apart |
-| **The rest in the instruments each song has, by a larger network (Mega 53) beside SCNet** | **Planned** ([M48](../gui-plan/m48.md)): 1.9 dB more in the bass, 0.5 in the rest and 2.1 in the voice; 1.9 instruments a song besides voice, bass and drums; on a card only |
+| **The rest in the instruments each song has, by a larger network (Mega 53) beside SCNet** | **Built** ([M48](../gui-plan/m48.md)): 1.9 dB more in the bass, 0.5 in the rest and 2.1 in the voice; 2.1 instruments a song besides voice, bass and drums; on a card only |
 | Newer networks for the four parts (SC-Former, SCNet XL, SubRoFormer) | Not now: once Mega 53 is there, 0.6 dB more in the drums for one more network, or 1.8 in drums and rest for two and three times as long |
-| Tune from the instrument that leads | **Planned** ([M48](../gui-plan/m48.md)): 94 % right against 65 % from the mix, on real single notes |
+| **Tune from whoever leads** | **Built** ([M48](../gui-plan/m48.md)): 81 % right against 63 % from the mix, on 20 real solos; who leads right in 92 % of the beats |
 | Tune and bass note from the parts | **Built** ([M44](../gui-plan/m44.md)): the tune 86 % against 58 % from the mix, the bass note 91 % against 83 %, all with weights fitted to them |
 | Chords from the parts | **Built** ([M44](../gui-plan/m44.md)): 76 % on pop and rock; less sure of itself on jazz, funk and metal, and it shows |
 | Sevenths from the program's own reader | No: 22 % found, 22 % right |

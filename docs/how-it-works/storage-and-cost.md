@@ -137,9 +137,16 @@ The songs that have been [separated into parts](parts.md) have a folder each in 
 - `notes-<config>.npz`: the note estimates and the energy per semitone of the bass, the rest and the voice over each beat, in half precision, about 1.3 kB for each second of music;
 - `info.json`: the engine that separated it, the SHA-256 of the network's file and the song's length.
 
+A song separated into its [instruments](instruments.md) has besides:
+
+- a sound for each, such as `saxophone.ogg`, and `left.ogg` for what is left of the rest: 25 kB for each second of music on average;
+- `instruments.npy`: their mean squares, as in `levels.npy`;
+- in the same file of notes, those of each instrument, so that it takes 2.0 kB a second instead of 1.3;
+- in `info.json`, the instruments, which of the network's outputs make each of them, and the SHA-256 of the second network.
+
 They are kept apart from the features, with a version of their own (the `v1`), because the two change for different reasons: a new analysis must not throw away hours of separating, and need
 not, since the levels are on a grid of time and not of beats. Only the notes follow the beats: their file is named after the analysis it belongs to, and when a song is analysed again they are read again from the stored sound. A folder is written under another name and renamed when it is complete, so a song is separated whole or not at all. A song whose file has changed or
-gone loses its parts when the library is updated. *Music → Remove separated parts…* deletes them all, with the network's file, which is in `models/`.
+gone loses its parts when the library is updated. *Music → Remove separated parts…* deletes them all, with the networks' files, which are in `models/`.
 
 ### Chords heard
 
@@ -341,14 +348,15 @@ By far the heaviest step, and the only optional one. Measured on the development
 |---|---|---|---|
 | Graphics card, two songs at once | 110 × real time | about 22 minutes | 1.2 GB of the card for the network |
 | Processor, on 12 of its threads | 10 × real time | about 4 hours | 3.5 GB for each song at once |
+| Graphics card, with the [instruments](instruments.md) too, two songs at once | 30 × real time | about 1 hour 25 minutes | 2.8 GB of the card for each song at once |
 
 On the processor, one thread separates a little less than a second of music a second, so on another computer the time is about the length of the music divided by the threads put to work, 60 % of what it
 has. The dialog guesses so the first time, and then goes by the speed it measured. On the card, encoding the four parts takes as long as separating them, so each piece is encoded while the next one is separated.
 
-On the disk, 42 kB a second make 150 MB an hour, about 10 MB a song and 6 GB for the 542 songs, against 0.15 MB a song for its features. Reading the levels of a song takes well under a millisecond.
+On the disk, 42 kB a second make 150 MB an hour, about 10 MB a song and 6 GB for the 542 songs, against 0.15 MB a song for its features. The instruments add 25 kB a second, 90 MB an hour. The 680 songs of the library as it is now, 52 hours, took 1 hour 45 minutes with their instruments and fill 12 GB: 6.9 the four parts, 4.7 the instruments and 0.4 the notes. Reading the levels of a song takes well under a millisecond.
 
 **The notes of the parts** are read afterwards, in the background and at a lower priority than other programs: when a separation ends, when an analysis has changed the beats, and at the start for what is left. On the development PC a song of
-four minutes takes about 2 s of one core. With 19 processes, 41 songs (3 hours 47 minutes) took 42 s, 320 × real time, which makes some 8 minutes for the 542 songs, once, and 190 MB. Reading a song's chords, tune and bass note from them, and drawing them, takes 0.04 s.
+four minutes takes about 2 s of one core. With 19 processes, 41 songs (3 hours 47 minutes) took 42 s, 320 × real time, which makes some 8 minutes for the 542 songs, once, and 190 MB. With the instruments there are more parts to read: the 680 songs took 12 minutes, 250 × real time. Reading a song's chords, tune and bass note from them, and drawing them, takes 0.04 s, and finding who leads some 25 ms more.
 
 ### Hearing chords
 

@@ -163,7 +163,13 @@
 - Set **Songs** to one artist and **Mix parts** to *Handover*: a band that plays its own records into each other.
 - Remove the drums' pieces from half a minute of a patchwork: what holds the rest together then? Watch the **Chords** in Timelines (preset *Walk of mixed parts*) where the bands are low, and listen whether you hear the doubt.
 - In the Map's **Axes** layout, put the song statistic **Voice** on X and **Drums** on Y: songs without words gather on the left, solo pianos in the corner. The ones that surprise you on the right are
-  probably led by a trumpet or a violin.
+  probably led by a trumpet or a violin, unless they were separated into their instruments.
+- With a jazz record separated into its [instruments](parts.md#the-instruments), put the *Parts* preset and the **Tune** in Timelines and move the mouse along the tune: it names each soloist. In *So What* the trumpet hands over to the saxophones after three and a half minutes. Click there and hear the change; do you agree with the moment?
+- During that trumpet solo, choose **Piano** in the player's bar: hear what the pianist plays behind Miles Davis, which the trumpet covers. Then *Trumpet*, alone.
+- Choose **What is left** in a pop song with strings or in an orchestral piece, and find what the network had no name for.
+- Follow one instrument through an album: choose **Electric guitar** in the player's bar and play one song after another. Those without a guitar play whole.
+- In the Map's **Axes** layout, put **Winds** on X and **Guitars** on Y, with **Keyboards** as the colour. Rock goes up the left side and jazz along the bottom. Who is in the middle?
+- In [Statistics](statistics.md), choose your jazz records in **Songs** and sort by **Tune pitch**: the tenor saxophones of Stan Getz and Coleman Hawkins are at one end, Louis Armstrong's trumpet and the clarinet of *Dippermouth Blues* at the other. A solo piano can be at either.
 
 ---
 

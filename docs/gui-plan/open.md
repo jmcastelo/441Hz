@@ -67,7 +67,7 @@ analysis on disk until *Music → Remove old analyses…*.
 | 1 | [Long lead-ins and endings cut into beats](#1-long-lead-ins-and-endings) | An ending no longer counts as one beat | **Built** ([M35](m35.md), version 9) |
 | 2 | [Finer beat times](#2-finer-beat-times) | Beats at their hits; expressive timing | **Built** ([M36](m36.md), version 10); *Jitter* ([M37](m37.md)); swing spiked, for the next analysis |
 | 3 | [Melody pitch](#3-melody-pitch) | The tune as a line, and a measure of it | **Built** ([M42](m42.md)), without a new analysis |
-| 4 | [Voice and instruments](#4-voice-and-instruments) | Who plays and how loudly | **Built** ([M43](m43.md)), by separating songs into parts; without a new analysis |
+| 4 | [Voice and instruments](#4-voice-and-instruments) | Who plays and how loudly | **Built** ([M43](m43.md), [M48](m48.md)), by separating songs into parts and instruments; without a new analysis |
 | 5 | [Bar starts](#5-bar-starts) | True bars in the rhythm wheels and tapestries | **Built** ([M39](m39.md)), without a new analysis |
 | 6 | [Loudness bursts and complexity](#6-loudness-bursts-and-complexity) | A song statistic, the attack skew | Spiked; for the next analysis, with swing |
 | 7 | [Sections that begin on a bar](#7-sections-that-begin-on-a-bar) | Forms whose parts start where the music's do | **Built** ([M40](m40.md)), without a new analysis |
@@ -92,8 +92,8 @@ the audio, so it would come as a song statistic with the next new analysis.
 ### 3. Melody pitch
 
 **Built** as [M42](m42.md), without a new analysis: `pyin` fails in a mix, and the stored notes, with nine clues weighed together, do much better
-([New ideas §13.6](../new-ideas/instruments.md#136-spike-the-tune)). Still open: gaps where nobody sings or leads, which would need the
-[voice](#4-voice-and-instruments); and searching for a tune.
+([New ideas §13.6](../new-ideas/instruments.md#136-spike-the-tune)). The gaps where nobody sings came with the parts ([M44](m44.md)), and the
+[instrument that leads](#4-voice-and-instruments) with M48. Still open: searching for a tune.
 
 ### 4. Voice and instruments
 
@@ -101,7 +101,7 @@ Who plays, how loudly and when, as Timelines tracks, song statistics, a Map item
 stored features are not enough: they learn records rather than voices ([New ideas §13.7](../new-ideas/instruments.md#137-spike-the-voice-and-the-instruments)).
 A small trained network separates a song into drums, bass, voice and the rest ([§13.8](../new-ideas/instruments.md#138-spike-separating-the-parts)): optional, and
 stored apart, without a new feature version. The tune, the bass note and the chords are read from the parts since [M44](m44.md), and shown in Timelines; the chords serve *Similar passages* and, as an option, the walks. Walks that mix the parts of different songs are **built** as [M45](m45.md). Naming the instruments was dropped: it helps nothing else. The other
-instruments, separated by a larger network, are **being built** as [M48](m48.md), with the tune of whichever of them leads; the drum kit's pieces follow it.
+instruments, separated by a larger network, are **built** as [M48](m48.md), with the tune of whichever of them leads. The pieces of the drum kit are left for the rhythm wheels ([§13.15](../new-ideas/instruments.md#1315-ideas-what-the-parts-could-be-used-for)).
 
 ### 5. Bar starts
 

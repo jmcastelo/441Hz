@@ -1,0 +1,189 @@
+[How it works](index.md) › The instruments of a song
+
+# The instruments of a song
+
+The [four parts](parts.md) of a song are few. In a rock song they are nearly all there is to tell apart, but in jazz the saxophone and the piano stay together in *the rest*, and Miles Davis's trumpet is taken for a *voice*, because the network was taught nothing else.
+This page describes how a second, larger network opens the rest into the **instruments** each song has, how a song chooses its own, and how the program finds out which of them **leads**, so that the [tune](inside-one-song.md#the-tune) can pass from a singer to a saxophone and on to a piano.
+
+It is an option of the separation, *Four parts and the instruments* ([user guide](../user-guide/parts.md#the-instruments)), and for a graphics card only. A song separated so has the four parts as well, better ones, so all that reads them goes on as before.
+The code is in `parts/pair.py`, `parts/instruments.py`, `parts/mega.py` and `parts/mega_model.py`, and for who leads in `analysis/lead.py`. The trials behind it are in [New ideas §13.13](../new-ideas/instruments.md#1313-spike-more-instruments-better-separated) and [the plan](../gui-plan/m48.md).
+Measurements on the library are those of the 680 songs (52 hours) of the development PC, all separated with their instruments.
+
+## The second network
+
+The network is **Mega 53** (Solovyev et al. 2023, whose collection of networks it belongs to), a **BS-RoFormer** (Lu et al. 2023) that gives 53 sounds: instruments, groups of them, and pieces of the drum kit. It works on the STFT of the stereo sound at 44.1 kHz, in frames of **2 048** samples every **512**
+(46 ms every 12 ms), and it is a transformer, a network in which every place of a sequence looks at all the others and takes from each as much as it finds useful (Vaswani et al. 2017). Three ideas make that possible for music:
+
+- **Bands instead of frequencies.** The 1 025 rows of the spectrum are cut into **62** bands, narrow where instruments are told apart by single overtones (43 Hz each up to 1 kHz) and wide at the top (2.8 kHz), and each band at each moment becomes a vector of **256** numbers.
+- **Two directions, one after the other.** **12** times over, each band is read along time, which tells how a sound goes on, and then each moment along the bands, which tells which overtones belong together.
+- **Distances instead of places.** What matters is how far apart two moments are, not when they happen. So the vectors that are compared, $`\mathbf{q}`$ at place $`m`$ and $`\mathbf{k}`$ at place $`n`$, are first turned by an angle that grows with their place (Su et al. 2021). With $`R(m)`$ the turn of each
+  pair of coordinates $`j = 0, \dots, 31`$ by $`m \, 10\,000^{-2j/64}`$,
+
+```math
+\bigl\langle R(m)\,\mathbf{q},\ R(n)\,\mathbf{k} \bigr\rangle = \bigl\langle R(m - n)\,\mathbf{q},\ \mathbf{k} \bigr\rangle ,
+```
+
+so their product depends only on the distance between them.
+
+What comes out is common to all 53 sounds. Each has a **head** of its own, a small network for each band, that makes of it a mask $`M_a(f, t)`$, complex, so that it can move the phase too; and the sound is the inverse transform of the masked mix, $`\hat{s}_a = \mathrm{STFT}^{-1}(M_a \, X)`$.
+The common part has 26 million numbers and each head 12, which makes a file of 1.4 GB, thirty times SCNet's. But only the heads that are asked for have to work.
+
+It is written again for 441Hz with PyTorch alone, after its authors' code, and gives the same numbers: the difference lies 44–68 dB below the sound in pieces of 10 s. In longer pieces the published code does worse than it could: it numbers the moments in half precision, where whole numbers above 2 048 are rounded,
+and after 24 s neighbouring moments begin to share a place. Numbered exactly, pieces of 28 s lose 0.5 dB in the bass instead of 3.
+
+## Two networks, one song
+
+`parts/pair.py`.
+
+No network is best at everything. On the [50 songs](parts.md#how-good-it-is) whose true parts are known, SI-SDR against SCNet alone (mean change and its standard error, in dB):
+
+| | Drums | Bass | Rest | Voice |
+|---|---|---|---|---|
+| Mega 53 alone | −5.3 ± 0.7 | +2.1 ± 0.5 | −3.3 ± 0.5 | +2.1 ± 0.2 |
+| **The two together** | **0** | **+1.9 ± 0.3** | **+0.5 ± 0.3** | **+2.1 ± 0.2** |
+
+So both are run, and each gives what it does well. With $`x`$ the song, $`d_1`$ and $`b_1`$ SCNet's drums and bass, and $`b_2`$ and $`v_2`$ Mega 53's bass and voice,
+
+```math
+\hat{d} = d_1, \qquad \hat{b} = \tfrac{1}{2} (b_1 + b_2), \qquad \hat{v} = v_2, \qquad \hat{r} = x - \hat{d} - \hat{b} - \hat{v} .
+```
+
+The mean of the two basses is as good as the better one and varies less from song to song. And as the rest is a difference, the four parts now **add up to the song exactly**, which SCNet's alone do not. From them the tune is within a semitone in 86.2 % of the sung beats instead of 85.2, and the bass note in 92.7 % instead of 91.3.
+
+The greatest gain is not in the table. **The voice is now a singer's**: in 26 pieces without one, SCNet's *voice* had 4 % of the sound in jazz since 1959, 15 % in recordings from 1923 to 1945 and 92 % in Kala Ramnath's violin; Mega 53's has none in any of them.
+
+What it learnt from has not been published, so it may have heard some of the 50 songs before.
+
+## Which instruments a song has
+
+`parts/instruments.py`.
+
+The 53 sounds cannot be taken as they come. Many are the same sound twice: *keys* and *piano* agree wholly in songs that have both, and so do *guitar* and *electric guitar*. And all 53 always give something, a faint trace at least, whatever plays. So the question is which few of them a song is made of.
+
+The answer is the **fewest that add up to it**. Leave out the outputs for whole groups and for the pieces of the kit, and **34** candidates $`\hat{s}_a`$ remain, voice, drums and bass among them. The set $`A`$ chosen is the one that makes
+
+```math
+J(A) = \frac{\bigl\lVert x - \sum_{a \in A} \hat{s}_a \bigr\rVert^2}{\lVert x \rVert^2} + c \, |A|, \qquad c = 0.01,
+```
+
+least. The first term is the share of the song's sound that the chosen ones do not explain, and each of them costs **1 %** of it, so it must explain at least that much by itself. A sound that is taken twice makes the difference grow, not shrink, so of two that are the same only one stays.
+
+Written out, $`J`$ needs nothing but products. With $`g_{ab} = \hat{s}_a \cdot \hat{s}_b`$ and $`g_{ax} = \hat{s}_a \cdot x`$, divided by $`\lVert x \rVert^2`$,
+
+```math
+J(A) = 1 - 2 \sum_{a \in A} g_{ax} + \sum_{a, b \in A} g_{ab} + c \, |A| ,
+```
+
+and those are a table of 54 × 54 numbers, whatever the length of the song. The set begins empty. At each step the output is added, dropped or exchanged for another that lowers $`J`$ most, until nothing does, which takes a third of a millisecond. The table is filled from **six excerpts of 10 s**, spread evenly over the song: in 12 songs they gave the same
+instruments as the whole song in 96 % (those shared among all named), against 78 % with one. Only the chosen ones are then separated for the whole length.
+
+Neighbours that the network confuses are added up under one name that can be trusted, 13 in all, and an instrument with less than **2 %** of the song's sound is not worth a name:
+
+| Family | Instruments | Songs that have each |
+|---|---|---|
+| Winds | trumpet; saxophone; woodwinds (flute, oboe, clarinet, bassoon, harmonica, accordion); low brass (trombone, French horn, tuba) | 97; 142; 97; 78 |
+| Guitars | electric guitar; acoustic guitar; plucked strings (harp, banjo, mandolin, ukulele, dobro, sitar) | 277; 113; 48 |
+| Keyboards | piano (and harpsichord); synthesiser; organ | 280; 71; 47 |
+| Strings | violins (and violas); cellos | 72; 54 |
+| | percussion (and timpani, marimba, bells, glockenspiel) | 71 |
+
+What the instruments do not explain is kept as **what is left**, $`\hat{r} - \sum_i \hat{s}_i`$, so nothing is lost and the sum is again exact. In the library a song has 2.1 instruments besides voice, bass and drums: none in 2 % of the songs, one in 34, two in 29, three in 21, and more in 13.
+The line-ups are right nearly wherever the band is known, in recordings of 1925 as well: saxophone and piano for John Coltrane in 12 of 12, piano for Art Tatum in 38 of 38, electric guitar for Meshuggah in 20 of 20.
+
+## On the card
+
+Both networks take pieces of **20 s** that share 4 s, joined [as those of four parts](parts.md#a-song-in-pieces). Mega 53 learnt from 10 s at a time and does as well up to 20; SCNet, which likes them longer, loses less than 0.1 dB. It runs in half precision, and a piece that overflows it is done again in full. The heads take their turns, so that the card never holds 53 answers:
+the choice needs 2.1 GB of its memory and a song 2.8.
+
+Two songs at once go about **30 times** faster than the music, so the 52 hours of the library took **1 hour and 45 minutes**, storing included ([Cost](storage-and-cost.md#separating-into-parts)). A processor would need longer than the music lasts, so there it is not offered.
+
+## How good they are
+
+An instrument out of thirteen is harder than a part out of four. It was judged where every instrument is known: in trios of real single notes (TinySOL; Cella et al. 2020) over real drums and basses, and in the 20 songs of BabySlakh (Manilow et al. 2019), played by samplers, with 6 to 16 parts each. The figure is the SI-SDR of the part that fits each true instrument best:
+
+| | Four families, as the network gives them | **As a song chooses** |
+|---|---|---|
+| 60 trios | 0.8 dB, two instruments in one part for 71 % | **2.3 dB**, for 38 % |
+| 20 songs of BabySlakh | −3.6 dB, 72 % | **−2.5 dB**, 47 % |
+
+At 0 dB there is as much of the others as of the instrument itself. So an instrument is not as clean as a voice or a bass (9–12 dB); it can be followed by ear, and its level and its notes can be read, which is what 441Hz wants it for.
+
+- **Whether it plays** is judged as for the [four parts](parts.md#how-loud-each-part-plays), above −30 dB beside the song over half a second. On BabySlakh that is right in **90 %** of the half seconds, for the families that were found.
+- **The names are the network's guess.** Dorothy Ashby's harp is mostly *ukulele* to it (hence *plucked strings*), a choir of boys is *woodwinds* in some of Purcell's anthems, and Jimmie Noone's clarinet a *voice*. The sound is apart all the same.
+
+## Who leads
+
+`analysis/lead.py`; the *Tune* track of Timelines and the song statistic *Tune pitch*.
+
+With the trumpet no longer in the voice, somebody has to say who carries the tune of a jazz record. The loudest is not always the one: a piano that fills in between two phrases may be louder than the breath it covers. So the candidates $`i`$, the voice and the song's instruments, are weighed at every beat $`b`$ by several **clues**, each read over the **17** beats
+around it, two bars to either side:
+
+| Clue | Unit | Weight |
+|---|---|---|
+| How loud it is, beside the song | 10 dB | 0.44 |
+| … beside the loudest of the others | 10 dB | 0.71 |
+| How much of the time it plays | from 0 to 1 | 0.15 |
+| How high its line lies, from F4 | octaves | 0.26 |
+| … above the highest line of the others | octaves | 0.48 |
+| How much of what it plays is in one note at a time | from 0 to 1 | 0.12 |
+| What it is: voice, winds, bowed strings, percussion, guitars, keyboards | one of them | 1.60, 0.61, −0.04, 0.04, −0.33, −0.88 |
+
+The last row says what everybody knows, that a piano mostly accompanies and a trumpet hardly ever does. With $`\mathbf{x}_i(b)`$ the clues and $`\mathbf{w}`$ the weights, the chance that $`i`$ leads is again that of a conditional logistic regression (McFadden 1974), one choice among those offered,
+
+```math
+p_i(b) = \frac{\exp\bigl(\mathbf{w} \cdot \mathbf{x}_i(b)\bigr)}{\sum_j \exp\bigl(\mathbf{w} \cdot \mathbf{x}_j(b)\bigr)} ,
+```
+
+and as a tune is not handed over at every breath, the leaders are the path $`i(b)`$ that maximises
+
+```math
+\sum_b \ln p_{i(b)}(b) - C \cdot \#\{\, b : i(b) \ne i(b - 1) \,\}, \qquad C = 16 .
+```
+
+A change has to pay for itself: another candidate must be better by $`C`$ in all, over the beats it takes over. Where the leader rests there is no tune, rather than somebody else's.
+
+**How it was fitted.** Two collections mark who plays the solos of jazz records: JAAH (Eremenko et al. 2018) names the soloist of each section, and the Weimar Jazz Database (Pfleiderer et al. 2017) has solos written down note by note. The library has 67 of their recordings with a single soloist named somewhere, in 17 186 beats. The weights are fitted to them, but for one: few sing in those records, and a loud guitar would
+have taken the tune from a soft singer elsewhere, so the voice's was raised by 1, at no cost to the solos.
+
+**How good it is.**
+
+- The leader is right in **92 %** of the beats, each song judged by weights fitted to the others. The loudest part would be right in 80 %, and without the clues of height, or without the kinds of instruments, 89 %. Of the errors left, some are of name only: the trombone in one of Ellington's records lies in the part called *trumpet*, and is followed there.
+- Where someone sings, it is the voice: in the 314 songs sung for 40 % or more, it leads in **98.9 %** of the beats where it sounds.
+
+## The tune of who leads
+
+The line of each candidate is read [as that of the voice is](parts.md#the-tune-and-the-bass-note), from the notes of its own part. The voice, the winds and the bowed strings share the weights made for a voice. Guitars and keyboards play several notes at a time, and of two notes those weights prefer the lower, which gives the bottom of a chord; theirs are the weights made for a whole mix,
+which look higher up. On the known top notes of BabySlakh they are right in 42 % of the cases instead of 37 for guitars, and 32 instead of 21 for keyboards. A song in which those who lead play in less than a **fifth** of the beats has its tune read the old way.
+
+On 20 real solos written down by others, by Armstrong, Beiderbecke, Hawkins, Parker, Davis, Coltrane, Rollins, Henderson and others:
+
+| The tune, read from | Within a semitone | Median pitch of the solo |
+|---|---|---|
+| The whole mix | 63 % of the beats | 2.2 semitones off, correlation 0.42 |
+| **Whoever leads, as found** | **81 %** | **0.9 semitones off, 0.97** |
+| The soloist's own part, if one knew it | 81 % | |
+
+So knowing the soloist beforehand would gain nothing more, and the statistic *Tune pitch*, which said little of an instrumental song, now does.
+
+In the library 663 songs have a tune of this kind. The voice carries it in 39 % of its beats, winds in 23, keyboards in 17, guitars in 15 and bowed strings in 5. In 451 songs at least two share it, with a tenth of it each. *So What* passes from Davis's trumpet to the two saxophones and on to the piano, and *The Girl From Ipanema* from the singers to Stan Getz, the piano and back.
+
+## What is read from them
+
+- **[Timelines](../user-guide/timelines.md)**: *Who plays* has a row for each instrument of the song shown, under *The rest*. The *Tune* follows who leads, and the mouse names them. Drawn per frame, the instruments that lead are analysed again from their stored sound, as the voice is.
+- **[The player](../user-guide/window.md#the-player)** can play one instrument, or what is left, in place of the song.
+- **[Song statistics](song-statistics.md#sound-harmony-tune-and-parts)**: *Winds*, *Guitars*, *Keyboards* and *Strings*, the share of the song in which each family plays, and from there the [Map](songs-as-points.md#axes-layout).
+- **[Walks that mix parts](mixed-walks.md)** play the four parts, as before. Where nobody sings, the tune shown is that of the instrument that leads in the song whose rest is heard.
+
+With several songs side by side, in portraits and in the lanes of a walk, the four parts stay: there the rows must be the same for all, and thirteen would be too thin to read.
+
+## Where it fails
+
+- **An orchestra** is not made of soloists. In Holst's *Planets* some 40 % of the sound is given to no instrument, and strings are found in two of the seven. The network has an output for bowed strings in general, but it hardly hears them either, and takes the double bass of jazz records instead (70 % of the sound of *Mr. P.C.*), so it is left out.
+  Much electronic music is in the same case. In the median song what is left holds 7 % of the sound, and in one song of five more than 15 %. There the statistics show an instrument family that was not found as not known, instead of 0 %.
+- **An instrument may be missed.** In Joe Henderson's *Punjab* the saxophone was not chosen, so his solo has the wrong line.
+- **Drums twice.** SCNet gives congas and the like to the drums, and Mega 53 to *percussion*. As what is left is a difference, they are then in it upside down, softly. It happened in 2 of 24 songs.
+- **A solo without a tune.** A drum solo with percussion can pass for one, as in *St. Thomas*, and a bass solo is not followed, as the bass is not among the candidates.
+
+---
+
+← [A song in four parts](parts.md) · [Contents](index.md) · [Chords](chords.md) →

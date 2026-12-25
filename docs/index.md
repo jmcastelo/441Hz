@@ -38,6 +38,6 @@ across the library, the structure inside a song, songs made of the same sounds.
    and a map of the songs, each one point, placed by the measures you choose, in 2D, in 3D or as a
    distance matrix, with groups by artist, album, genre or decade, or a map of the songs' sections.
 5. **Parts** (optional). A small trained network separates songs into drums, bass, voice and the rest, which show who plays,
-   how loudly and when, can each be heard alone, and give the tune, the bass note and the chords.
+   how loudly and when, can each be heard alone, and give the tune, the bass note and the chords. On a graphics card a larger one opens the rest into the instruments of each song, and the tune follows whichever leads.
 6. **Chords** (optional). Two small trained networks hear the chords of any song, better than its parts give them, to be read in the timelines, looked for in other songs
    and followed by the walks.
