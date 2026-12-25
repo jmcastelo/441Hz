@@ -25,6 +25,7 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QDoubleSpinBox, QFrame, QHB
 from ..audition import MAX_DECKS, SR, Deck, DeckSpec, Mixer, beat_loop, decode_excerpt
 from .flow_layout import wrap_row
 from .persist import remember
+from .player import SILENT
 from .state import AppState
 
 FRAME_BYTES = 8                    # stereo float32
@@ -87,7 +88,7 @@ class _Worker(QObject):
             fmt.setSampleFormat(QAudioFormat.SampleFormat.Float)
             self.sink = QAudioSink(QMediaDevices.defaultAudioOutput(), fmt)
             self.sink.setBufferSize(BUFFER_FRAMES * FRAME_BYTES)
-            self.sink.setVolume(self.volume)
+            self.set_volume(self.volume)
             self.device = _Device(self.mixer)
             self.device.open(QIODevice.OpenModeFlag.ReadOnly)
             self.sink.start(self.device)
@@ -103,7 +104,7 @@ class _Worker(QObject):
     def set_volume(self, volume: float) -> None:
         self.volume = volume
         if self.sink is not None:
-            self.sink.setVolume(volume)
+            self.sink.setVolume(0.0 if SILENT else volume)
 
     @Slot()
     def stop(self) -> None:

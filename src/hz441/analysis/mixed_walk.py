@@ -33,7 +33,8 @@ from ..parts import PARTS
 from .harmony import chords
 from .parts import FLOOR, PLAYS, song_power
 from .parts import LABELS as PART_LABELS
-from .timeline import LINES, RECURRENCE_TRACKS, Series, SongContext, chord_values, is_part, song_novelty, song_series, song_speed
+from .timeline import (BAND_TRACKS, LINES, RECURRENCE_TRACKS, Series, SongContext, band_series, chord_values, is_part, song_novelty,
+                       song_series, song_speed)
 from .walk_timeline import GROOVE_BEATS, WALK_TRACKS, walk_label, walk_series
 
 STRETCH = 32            # beats analysed at a time
@@ -225,11 +226,9 @@ def _lane_series(key: str, plan, context, emb, cache: dict, label: str) -> Serie
         return kept("loud", tid, read)
 
     if is_part(key):
-        if key != "parts":
+        if key not in BAND_TRACKS:
             return Series("curve", times, _levels(plan, key.partition(":")[2], emb, song, loud), duration, label, unit="dB")
-        order = list(PART_LABELS)[::-1]                         # an image's rows go from the bottom up
-        return Series("image", times, np.stack([_levels(plan, p, emb, song, loud) for p in order], axis=1), duration, label,
-                      rows=[PART_LABELS[p] for p in order], unit="dB")
+        return band_series(key, times, {p: _levels(plan, p, emb, song, loud) for p in PARTS}, duration, label)
     if key in LINES:
         part = LINES[key][0]
 

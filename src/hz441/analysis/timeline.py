@@ -19,6 +19,8 @@ A *track* is named by a key:
     parts              who plays: the level of the song's four separated parts (`analysis.parts`;
                        an image, a row each), for a song that has been separated (else NaN); of a song
                        shown alone (`SongContext.alone`), its instruments too, under the rest
+    river, shares      the same as streams, each as wide as it is loud (`analysis.river`): the widths,
+                       which the picture stacks as they are, or as each one's share of them all
     part:<name>        the level of one of them (drums, bass, rest, voice), a curve
     speed              how fast the song moves through the current space
 
@@ -57,6 +59,7 @@ from .lead import LEADS, Lead, reader, who_leads
 from .parts import LABELS as PART_LABELS
 from .parts import PLAYS, over_beats, plays, plays_at, under_the_rest
 from .parts import label as part_label
+from .river import streams
 from .similarity import novelty, pool, self_similarity
 from .tune import BASS, BASS_MIX, LEAP_BEAT, LEAP_FRAME, MIX, VOICE, Reader, tune
 
@@ -69,14 +72,14 @@ LINES = {"tune": ("voice", VOICE, MIX), "bass_note": ("bass", BASS, BASS_MIX)}
 
 @dataclass
 class Series:
-    kind: str                       # "curve", "image", "strip", "form" or "chords" (walks: also "bands", "stems", "lanes")
+    kind: str                       # "curve", "image", "strip", "form", "chords" or "river" (walks: also "bands", "stems", "lanes")
     times: np.ndarray               # (n,) start time of each value, seconds
     values: np.ndarray              # curve (n,), image (n, d), strip (n,) state numbers (-1 = silent),
                                     # form (n,) each beat's part letter as a number (A = 0)
-                                    # chords (n, 4): `chord_values`
+                                    # chords (n, 4): `chord_values`; river (n, streams): `river.streams`
     duration: float                 # song duration, seconds
     label: str
-    rows: list[str] | None = None   # image: label of each row (bottom to top); walk bands: of each band
+    rows: list[str] | None = None   # image: label of each row (bottom to top); walk bands: of each band; river: the streams
     unit: str = ""
     per_frame: bool = False
     marks: np.ndarray | None = None  # walk stems: which are marked (a song walk's returns)
@@ -181,6 +184,7 @@ class SongContext:
 
 
 BEAT_ONLY = ("states", "form", "novelty", "repeats", "stays", "chords")
+BAND_TRACKS = {"parts": "Who plays", "river": "River", "shares": "Shares"}     # pictures of all the parts together
 RECURRENCE_TRACKS = {"repeats": "Repeats", "stays": "Stays"}
 # Image tracks of pitch over octaves (C1–B7, one row per semitone): key → stored feature group.
 PITCH_IMAGES = {"pitch_energy": "pitch", "notes": "notes"}
@@ -193,7 +197,7 @@ def needs_frames(key: str) -> bool:
 
 def is_part(key: str) -> bool:
     """Whether a track is read from the song's separated parts."""
-    return key == "parts" or key.startswith("part:")
+    return key in BAND_TRACKS or key.startswith("part:")
 
 
 def reads_parts(key: str) -> bool:
@@ -214,7 +218,7 @@ def track_label(key: str, emb: Embedding | None = None) -> str:
     return {"spectrogram": "Spectrogram", "pitch_energy": "Pitch energy", "notes": "Notes", "tune": "Tune",
             "bass_note": "Bass note", "chords": "Chords",
             "states": "Sound states", "form": "Form", "novelty": "Novelty", "speed": "Speed",
-            "parts": "Who plays", **RECURRENCE_TRACKS}.get(key, key)
+            **BAND_TRACKS, **RECURRENCE_TRACKS}.get(key, key)
 
 
 def track_keys(spaces: list[str], n_components: int = 4) -> list[tuple[str, list[tuple[str, str]]]]:
@@ -226,7 +230,7 @@ def track_keys(spaces: list[str], n_components: int = 4) -> list[tuple[str, list
         ("Dynamics and texture", [(MEASURES[s].label, f"measure:{s}") for s in DYNAMICS]),
         ("Percussion", [(MEASURES[m].label, f"measure:{m}") for m in PERCUSSIVE]),
         ("Modulation", [(MEASURES[m].label, f"measure:{m}") for m in MODULATION]),
-        ("Parts (separated songs)", [("Who plays", "parts")] + [(track_label(f"part:{p}"), f"part:{p}") for p in PART_LABELS]),
+        ("Parts (separated songs)", [(name, key) for key, name in BAND_TRACKS.items()] + [(track_label(f"part:{p}"), f"part:{p}") for p in PART_LABELS]),
         ("Current space", [(f"PC{k + 1}", f"pc:@:{k}") for k in range(n_components)] +
          [("Sound states", "states"), ("Form (labelled parts)", "form"), ("Novelty", "novelty"),
           ("Speed", "speed"), ("Repeats", "repeats"), ("Stays", "stays")]),
@@ -244,6 +248,17 @@ def chord_values(found: Chords | None, n: int) -> np.ndarray:
     kind = np.full(n, -1) if found.kind is None else found.kind
     kind_sure = np.zeros(n) if found.kind_sure is None else found.kind_sure
     return np.column_stack([found.chord, found.sure, kind, kind_sure]).astype(np.float32)
+
+
+def band_series(key: str, times: np.ndarray, level: dict[str, np.ndarray], duration: float, label: str) -> Series:
+    """One of the `BAND_TRACKS` from the level of each part, and of each instrument there is, at the beats."""
+    if key != "parts":
+        names, width = streams(level)
+        return Series("river", times, width, duration, label, rows=names)
+    instruments = [name for name in level if name not in PARTS]
+    order = under_the_rest(instruments)[::-1]           # an image's rows go from the bottom up
+    return Series("image", times, np.stack([level[p] for p in order], axis=1), duration, label,
+                  rows=[f"· {part_label(p)}" if p in instruments else part_label(p) for p in order], unit="dB")
 
 
 def song_series(key: str, ctx: SongContext, per_frame: bool = False) -> Series:
@@ -264,13 +279,10 @@ def song_series(key: str, ctx: SongContext, per_frame: bool = False) -> Series:
                       unit="dB" if key == "pitch_energy" else "", per_frame=per_frame)
     if is_part(key):
         levels = ctx.part_levels()
-        if key != "parts":
+        if key not in BAND_TRACKS:
             return Series("curve", ctx.beat_times, levels[PARTS.index(rest)], ctx.duration, label, unit="dB")
         names, own = ctx.instrument_levels() if ctx.alone else ((), levels[:0])
-        level = dict(zip([*PARTS, *names], [*levels, *own]))
-        order = under_the_rest(names)[::-1]             # an image's rows go from the bottom up
-        return Series("image", ctx.beat_times, np.stack([level[p] for p in order], axis=1), ctx.duration, label,
-                      rows=[f"· {part_label(p)}" if p in names else part_label(p) for p in order], unit="dB")
+        return band_series(key, ctx.beat_times, dict(zip([*PARTS, *names], [*levels, *own])), ctx.duration, label)
     if key in LINES:
         times, values, per_frame = _line(key, ctx, per_frame)
         return Series("curve", times, values.astype(np.float32), ctx.duration, label, per_frame=per_frame)
@@ -395,9 +407,9 @@ def song_speed(coords: np.ndarray, times: np.ndarray) -> np.ndarray:
 
 
 def smooth(series: Series, seconds: float) -> Series:
-    """Moving average over about `seconds` (curves and images; strips are left as they are). Where a track has
+    """Moving average over about `seconds` (curves, images and rivers; strips are left as they are). Where a track has
     no value it keeps none, and its neighbours are averaged without it."""
-    if seconds <= 0 or series.kind not in ("curve", "image") or len(series.times) < 3:
+    if seconds <= 0 or series.kind not in ("curve", "image", "river") or len(series.times) < 3:
         return series
     step = float(np.median(np.diff(series.times)))
     size = int(round(seconds / max(step, 1e-3)))

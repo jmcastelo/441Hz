@@ -89,8 +89,10 @@ For running the tests, install the development extra and run pytest:
 ```
 
 The tests run in parallel, one process for about every physical core (at most 8), and each test is
-stopped after 60 seconds (`HZ441_TEST_TIMEOUT` sets another limit). One file or one test can be run
-alone, as `.venv/bin/python -m pytest tests/test_analysis.py` or
+stopped after 60 seconds (`HZ441_TEST_TIMEOUT` sets another limit). Some of them play songs, at their real
+speed, but nothing is heard: the tests set the environment variable `HZ441_SILENT`, which mutes the program
+(`HZ441_SILENT= .venv/bin/python -m pytest` lets them be heard). One file or one test can be run alone, as
+`.venv/bin/python -m pytest tests/test_analysis.py` or
 `.venv/bin/python -m pytest tests/test_analysis.py::test_key_paths`, and `-n 0` runs them in one
 process.
 

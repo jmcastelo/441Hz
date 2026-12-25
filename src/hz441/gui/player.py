@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
+import os
+
 from PySide6.QtCore import QObject, QTimer, QUrl, Signal
 from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer
 
 from .state import AppState
+
+SILENT = bool(os.environ.get("HZ441_SILENT"))       # for the tests: everything plays, at its own pace, but nothing is heard
 
 
 class Player(QObject):
@@ -37,6 +41,7 @@ class Player(QObject):
         self.state = state
         self.media = QMediaPlayer(self)
         self.audio = QAudioOutput(self)
+        self.audio.setMuted(SILENT)
         self.media.setAudioOutput(self.audio)
         self._pending_seek: float | None = None
         self._loading_seen = False          # the new source has really started loading (see _on_status)

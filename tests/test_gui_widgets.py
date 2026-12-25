@@ -221,6 +221,29 @@ def test_picker_searches_grouped_entries():
     box.close()
 
 
+def test_the_tests_are_not_heard():
+    """Both ways to the speakers, the player's and the audio thread's, are silent whatever the volume (see `conftest.py`)."""
+    from types import SimpleNamespace
+
+    from PySide6.QtWidgets import QApplication
+
+    from hz441.gui import audition_panel
+    from hz441.gui.player import SILENT, Player
+    from hz441.gui.state import AppState
+
+    app = QApplication.instance() or QApplication([])
+    assert SILENT and app
+    set_to = []
+    worker = audition_panel._Worker(None)
+    worker.sink = SimpleNamespace(setVolume=set_to.append)
+    worker.set_volume(0.7)
+    assert set_to == [0.0] and worker.volume == 0.7
+    player = Player(AppState(SimpleNamespace(tracks=dict)))
+    player.set_volume(0.7)
+    assert player.audio.isMuted()
+    player.shutdown()
+
+
 def test_picker_let_go_before_its_popup_is_deleted():
     """A closed popup is deleted a moment later; if nobody holds its box any more, that must not delete it twice."""
     code = ("import gc; gc.disable()\n"             # (the collector would mostly come first and hide it)

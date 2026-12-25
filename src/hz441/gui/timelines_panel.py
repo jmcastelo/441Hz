@@ -25,6 +25,9 @@ The *Chords* track (songs whose chords have been heard, or that are separated) i
 fifths, as high as each chord is sure (`gui/chord_band.py`); hovering names the chord, and the line under the tracks says
 what they were read from.
 
+The *River* (songs that are separated) draws the parts and instruments as streams, as wide as they are loud, and *Shares*
+the same always as wide (`gui/river.py`); hovering says who it is and how loud.
+
 Resolution: per beat (stored, instant) or per frame (about 43 values a second, from an analysis of
 the audio made in the background; see `gui/frames.py`). Clicking anywhere plays from that moment.
 """
@@ -65,6 +68,7 @@ from .flow_layout import FlowLayout, pair
 from .part_colours import COLOURS, named, of_levels
 from .part_lanes import NAMES, moved
 from .plot_names import label_rows
+from .river import River, key_text
 from .space_view import SILENT_RGBA
 from .plot_style import frame, limit, numbered
 from .persist import remember
@@ -88,6 +92,7 @@ PRESETS: dict[str, list[str]] = {
     "Timbre": ["measure:timbre", "pc:timbre:0", "pc:timbre:1"],
     "Modulation": ["measure:modulation", "measure:mod_depth", "measure:mod_rate"],
     "Parts": ["parts", *(f"part:{p}" for p in PART_LABELS), "form"],
+    "River": ["river", "shares", "form"],
     "Components": ["pc:@:0", "pc:@:1", "pc:@:2", "pc:@:3", "states"],
     "Walk": WALK_PRESET,
     "Walk of mixed parts": ["walk:songs", "chords", "tune", "bass_note", "parts", "spectrogram", "states"],
@@ -97,6 +102,7 @@ FRAME_SECONDS = 512 / 22050   # a frame (per-frame walk images: columns no finer
 STEM = "#3dd6d0"
 RETURN = "#f5a623"      # a song walk's returns among the junctions
 AXIS_WIDTH, AXIS_MARGIN = 56, 16        # pixels: of the numbers beside a track; around the names of the instruments
+STRETCH = {"river": 4, "image": 3, "curve": 2, "chords": 2, "stems": 2, "lanes": 2, "strip": 1, "form": 1, "bands": 1}     # heights
 ROW_STRETCH = 0.7       # the height of a row of *Who plays*, where a curve has 2
 PART_RANGE = (-45.0, 8.0)       # dB beside the song's loudness: the scale of the parts' tracks, one for all
 PART_BAR = "#d8d8e0"            # *Who plays* has a colour a row: its bar shows how they darken on this grey
@@ -576,6 +582,7 @@ class TimelinesPanel(QWidget):
         self.glw.clear()
         self.plots, self.playheads, self.cursors = [], [], []
         self._chords, self._leaders, self._axis_width = {}, None, AXIS_WIDTH
+        self._rivers: dict[str, River] = {}
         self.cursor_text.setText("")
         self._picked_part = None
 
@@ -657,7 +664,7 @@ class TimelinesPanel(QWidget):
                 p.addItem(text)
                 continue
             self._draw_series(p, s, key, i)
-            stretch = {"image": 3, "curve": 2, "chords": 2, "strip": 1, "form": 1}[s.kind]
+            stretch = STRETCH[s.kind]
             if key == "parts":
                 stretch = max(stretch, round(ROW_STRETCH * len(s.rows)))
             self.glw.ci.layout.setRowStretchFactor(i, stretch)
@@ -731,8 +738,7 @@ class TimelinesPanel(QWidget):
                 p.addItem(pg.TextItem(f"{walk_label(key, emb)}: {exc}", color="#d9822b"))
                 continue
             self._draw_series(p, s, key, i)
-            stretch = {"image": 3, "curve": 2, "chords": 2, "strip": 1, "form": 1, "bands": 1, "stems": 2, "lanes": 2}[s.kind]
-            self.glw.ci.layout.setRowStretchFactor(i, stretch)
+            self.glw.ci.layout.setRowStretchFactor(i, STRETCH[s.kind])
         if self.plots:
             self.plots[-1].setLabel("bottom", "time in the walk (s)")
         if mix is not None:
@@ -832,6 +838,14 @@ class TimelinesPanel(QWidget):
             p.addItem(pg.InfiniteLine(chord_band.NAMED, angle=0, pen=pg.mkPen("#55555f", style=Qt.PenStyle.DashLine)))
             p.setYRange(0, 1, padding=0)
             p.getAxis("left").setTicks([[(0.5, "50 %"), (1.0, "sure")]])
+            return
+        if s.kind == "river":
+            if not self._rivers:            # (the second has the same streams)
+                self.glw.getItem(row, 0).setText(key_text(track_label(key), s.rows, s.values))
+            self._rivers[key] = River(s.times, s.values, s.rows, s.duration, shares=key == "shares")
+            p.addItem(self._rivers[key])
+            p.setYRange(0, 1, padding=0.02)
+            p.getAxis("left").setTicks([[]])
             return
         if s.kind == "curve":
             step = "right" if key in LINES and not s.per_frame else None        # a note lasts its beat
@@ -1153,6 +1167,8 @@ class TimelinesPanel(QWidget):
         """A moment of a walk that mixes parts: the part the track under the mouse is of (else the rest), and what it plays."""
         rows = [*PARTS][::-1] if key == "walk:songs" else [*PART_LABELS][::-1] if key in ("parts", "walk:gain") else []
         kind, _, name = key.partition(":")
+        if key in self._rivers and (stream := self._rivers[key].at(x, y)) >= 0:
+            kind, name = "part", self._rivers[key].streams[stream]
         part = rows[int(np.clip(y, 0, len(rows) - 1))] if rows else name if kind == "part" else LINES[key][0] if key in LINES else "rest"
         if not 0 <= x < self.state.walk_parts.length:
             return ""
@@ -1174,7 +1190,7 @@ class TimelinesPanel(QWidget):
             p = pieces[i]
             part = getattr(p, "part", "")
             return (f"▸ {_fmt_precise(x)} · {self.state.label(p.track_id)} at {_fmt_precise(song_time(p, x))}"
-                    + (f" · {part}" if part else "") + f" · piece {i + 1}" + self._chord_text(-1, x))
+                    + (f" · {part}" if part else "") + f" · piece {i + 1}" + self._river_text(x, y, key) + self._chord_text(-1, x))
         if self.mode.currentData() == "song":
             if not 0 <= x <= self.duration:
                 return ""
@@ -1185,7 +1201,7 @@ class TimelinesPanel(QWidget):
                 text += " · " + describe_part(st, times, durations, i)
                 if self._picked_part is not None:
                     text += f" · Shift+click to put it on the decks beside part {st.parts[self._picked_part].label}"
-            return text + (self._who_text(x, y) if key == "parts" else "") + self._leader_text(x) + self._chord_text(self.track, x)
+            return text + (self._who_text(x, y) if key == "parts" else self._river_text(x, y, key)) + self._leader_text(x) + self._chord_text(self.track, x)
         mode = self.time_mode.currentData()
         text = {"seconds": f"▸ {_fmt_precise(x)}", "percent": f"▸ {x:.1f} %",
                 "aligned": f"▸ reference at {_fmt_precise(x)}"}[mode]
@@ -1208,6 +1224,11 @@ class TimelinesPanel(QWidget):
         level = s.values[min(int(x / s.duration * len(s.values)), len(s.values) - 1), int(y)]
         name = s.rows[int(y)].removeprefix("· ")
         return f" · {name}, " + (f"{level:.0f} dB".replace("-", "−") if level > PLAYS else "not playing")
+
+    def _river_text(self, x: float, y: float, key: str) -> str:
+        """" · Saxophone, −4 dB, 38 % of the band": the stream under the mouse, in a river."""
+        found = self._rivers[key].describe(x, y) if key in self._rivers else ""
+        return f" · {found}" if found else ""
 
     def _leader_text(self, x: float) -> str:
         """" · tune: saxophone": who carries the tune at a moment of the song shown, if its *Tune* follows its instruments; or that

@@ -16,6 +16,7 @@ import pytest
 _CONFIG = tempfile.mkdtemp(prefix="441hz-tests-config-")
 os.environ["XDG_CONFIG_HOME"] = _CONFIG
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+os.environ.setdefault("HZ441_SILENT", "1")      # nothing is heard on the speakers (HZ441_SILENT= to listen)
 
 # Run in parallel (pytest-xdist), each worker keeps to a couple of threads for its numerical libraries
 # (BLAS, OpenMP, Numba: UMAP and the layouts would otherwise each start one a processor thread, and the

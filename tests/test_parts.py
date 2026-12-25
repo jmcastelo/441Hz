@@ -867,6 +867,75 @@ def test_instruments_under_the_rest(project, tmp_path):
     assert others.rows == ["Drums", "Bass", "The rest", "Voice"] and np.array_equal(others.values, who.values[:, [0, 1, 5, 6]])
 
 
+def test_river_of_the_band():
+    """As wide as each is loud, in one order; round the middle; the shares fill the height, but not in silence."""
+    from hz441.analysis.parts import FLOOR
+    from hz441.analysis.river import ORDER, banks, between, full_width, softened, streams, widths
+    from hz441.gui.part_colours import COLOURS
+
+    assert set(ORDER) == set(COLOURS)
+    got = widths(np.array([0, -20, FLOOR, np.nan]))
+    assert got[:3] == pytest.approx([1, 0.1, 0]) and np.isnan(got[3])
+    n = 200
+    level = {"voice": np.full(n, FLOOR), "rest": np.zeros(n), "bass": np.full(n, -6.0206), "drums": np.full(n, -20.0)}
+    assert streams(level)[0] == ["drums", "bass", "rest", "voice"]
+    level["voice"][100:150] = 0.0
+    level |= {"piano": level["rest"] - 6.0206, "left": level["rest"] - 6.0206}      # its instruments take the place of the rest
+    names, width = streams(level)
+    assert names == ["drums", "bass", "left", "piano", "voice"] and width.shape == (n, 5)
+    for v in level.values():
+        v[180:] = -28.0                         # nearly silent
+    names, width = streams(level)
+    soft, full = softened(width, 1.5), full_width(width)
+    assert full == pytest.approx(2.6, rel=0.01) and soft[125] == pytest.approx([0.1, 0.5, 0.5, 0.5, 1], abs=0.01)
+    assert np.allclose(between(soft, np.array([125, 125.5])), soft[125], atol=1e-3)
+    wide, shares = banks(soft, full, False), banks(soft, full, True)
+    assert np.allclose(wide[0] + wide[-1], 1) and np.allclose(shares[0] + shares[-1], 1) and (np.diff(wide, axis=0) >= 0).all()
+    assert np.diff(wide[:, 50]) == pytest.approx(np.array([0.1, 0.5, 0.5, 0.5, 0]) / full, abs=0.01)
+    assert np.ptp(shares[:, 50]) == pytest.approx(1) and np.ptp(wide[:, 50]) < 0.7 and np.ptp(shares[:, -1]) == pytest.approx(1)
+    assert np.ptp(banks(soft / 20, full, True)[:, 50]) < 0.6
+    assert banks(softened(np.full((9, 2), np.nan), 1.5), 1.0, True) == pytest.approx(0.5)       # not separated: no river
+
+
+def test_river_drawn():
+    """The names stand on their streams where there is room; the mouse tells who, how loud and how much of all."""
+    import pyqtgraph as pg
+    from PySide6.QtWidgets import QApplication
+
+    from hz441.gui.river import River, key_text
+
+    app = QApplication.instance() or QApplication([])
+    names, width = ["drums", "saxophone", "trumpet"], np.zeros((240, 3))
+    width[:, 0], width[:120, 1], width[120:, 2] = 0.1, 1.0, 0.9
+    river = River(np.arange(240) / 2, width, names, 120.0, shares=True)
+    view = pg.PlotWidget()
+    try:
+        view.resize(1100, 160)
+        view.addItem(river)
+        view.setYRange(0, 1, padding=0)
+        view.show()
+
+        def drawn(start, end):
+            view.setXRange(start, end, padding=0)
+            app.processEvents()
+            view.grab()
+            for name, x, y in river.names:              # each on its own stream
+                at = view.plotItem.vb.mapSceneToView(pg.Point(x, y))
+                assert river.streams[river.at(at.x(), at.y())] == name
+            return [name for name, _x, _y in river.names]
+
+        assert set(drawn(0, 120)) == {"saxophone", "trumpet"}                       # the drums' stream is lower than their name
+        assert drawn(0, 40) == ["saxophone"] * 3 and set(drawn(80, 120)) == {"trumpet"}
+        assert river.describe(20.2, 0.6) == "Saxophone, 0 dB, 91 % of the band"
+        assert river.describe(20.2, 0.02) == "Drums, −20 dB, 9 % of the band"
+        assert river.describe(60.2, 0.4).startswith("Saxophone, not playing") and river.describe(130, 0.5) == ""
+        text = key_text("River", names, width)
+        assert text.index("Trumpet") < text.index("Saxophone") < text.index("Drums") and "River" in text
+        assert "Trumpet" not in key_text("River", names, width * [1, 1, 0])
+    finally:
+        view.close()
+
+
 def made_up_notes(n):
     """Notes of n beats as `PartsStore.save_notes` keeps them: a voice, a bass and triads on C, F and A minor."""
     from helpers import leaky_energy
@@ -1294,6 +1363,18 @@ def test_parts_in_the_window(project, monkeypatch, tmp_path):
         assert tl.plots[1].listDataItems()[0].opts["pen"].color() == COLOURS["voice"]
         assert len({p.getAxis("left").fixedWidth for p in tl.plots}) == 1 and tl.plots[-1].getAxis("left").fixedWidth > narrow
         assert "Piano, −" in tl._describe_x(2.0, 3.5, "parts") and "Piano" not in tl._describe_x(2.0, 3.5, "form")
+        tl.preset.setCurrentIndex(tl.preset.findData("River"))
+        tl._preset_chosen(0)
+        assert tl.keys() == ["river", "shares", "form"] and tl._rivers["shares"].shares and not tl._rivers["river"].shares
+        assert tl._rivers["river"].streams == ["drums", "bass", "left", "piano", "saxophone", "voice"]
+        beside = [tl.glw.getItem(i, 0).text for i in range(3)]              # the colours are named once
+        assert "Saxophone" in beside[0] and beside[1:] == ["Shares", "Form"]
+        assert " dB, " in tl._describe_x(2.0, 0.5, "shares") and "% of the band" not in tl._describe_x(2.0, 0.5, "form")
+        w.state.set_focus(other)
+        assert not tl._rivers and sum("not separated" in t for t in notes()) == 2
+        w.state.set_focus(tid)
+        tl.preset.setCurrentIndex(tl.preset.findData("Parts"))
+        tl._preset_chosen(0)
         project.parts.save(tid, separate_blocks(Shares(), x), x, {})
         w.state.partsChanged.emit()
         assert tl.images[0].values.shape[1] == 4 and tl.plots[0].getAxis("left").fixedWidth == narrow

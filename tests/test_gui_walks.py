@@ -712,7 +712,7 @@ def test_walk_mixing_parts_in_timelines(in_parts, monkeypatch):
     import time
 
     from hz441.analysis.mixed_walk import from_sound
-    from hz441.analysis.parts import FLOOR
+    from hz441.analysis.parts import FLOOR, PLAYS
     from hz441.parts import PARTS
 
     project = in_parts
@@ -758,6 +758,9 @@ def test_walk_mixing_parts_in_timelines(in_parts, monkeypatch):
             assert plan.lanes[part].piece_at(t + 0.01).track_id == tid
     level = series("part:drums").values
     assert len(level) == len(s.times) and np.isfinite(level).all() and level.max() > FLOOR
+    river = series("river")
+    assert river.rows == ["drums", "bass", "rest", "voice"] and river.values.shape == (len(s.times), 4)
+    assert np.allclose(river.values[:, 0], np.where(level > PLAYS, 10 ** (level / 20), 0), atol=1e-5)
     # From the sound: a value for every beat, and per frame; the states are the space's.
     loud = series("measure:loudness")
     assert np.isfinite(loud.values).all() and len(loud.values) == len(s.times) and from_sound("measure:loudness")
@@ -770,6 +773,12 @@ def test_walk_mixing_parts_in_timelines(in_parts, monkeypatch):
     text = tl._describe_x(5.0, 0.5, "walk:songs")
     assert "Voice" in text and project.label(p.track_id) in text
     assert "Drums" in tl._describe_x(5.0, 3.5, "walk:songs") and "Bass" in tl._describe_x(5.0, 0.0, "bass_note")
+    tl._set_tracks(["river"])
+    tl._draw()
+    lane = tl._rivers["river"].at(5.0, 0.5)
+    assert lane >= 0 and PARTS[lane].capitalize().replace("Rest", "The rest") in tl._describe_x(5.0, 0.5, "river")
+    tl.preset.setCurrentIndex(tl.preset.findData("Walk of mixed parts"))
+    tl._preset_chosen(0)
     tl.resolution.setCurrentIndex(tl.resolution.findData("frame"))
     analysed()
     assert "per frame" in tl.info.text()
