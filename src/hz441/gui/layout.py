@@ -53,47 +53,47 @@ LAYOUTS: dict[str, tuple[str, dict[str, tuple]]] = {
     "Explore": ("The 3D view with the song list; everything else on the edges", {
         "library": ("left", 0.18), "across": ("pin-right",), "components": ("pin-right",),
         "song": ("pin-bottom",), "timelines": ("pin-bottom",), "states": ("pin-bottom",),
-        "audition": ("pin-bottom",), "shadow": ("pin-bottom",), "walks": ("pin-bottom",), "stats": ("pin-bottom",), "map": ("pin-right",), "portraits": ("pin-right",)}),
+        "audition": ("pin-bottom",), "shadow": ("pin-bottom",), "walks": ("pin-bottom",), "stats": ("pin-bottom",), "map": ("pin-right",), "portraits": ("pin-right",), "side": ("pin-right",)}),
     "3D only": ("Just the 3D view; all panels on the edges", {
         "library": ("pin-left",), "across": ("pin-right",), "components": ("pin-right",),
         "song": ("pin-bottom",), "timelines": ("pin-bottom",), "states": ("pin-bottom",),
-        "audition": ("pin-bottom",), "shadow": ("pin-bottom",), "walks": ("pin-bottom",), "stats": ("pin-bottom",), "map": ("pin-right",), "portraits": ("pin-right",)}),
+        "audition": ("pin-bottom",), "shadow": ("pin-bottom",), "walks": ("pin-bottom",), "stats": ("pin-bottom",), "map": ("pin-right",), "portraits": ("pin-right",), "side": ("pin-right",)}),
     "Inside a song": ("The playing song's timelines and structure under the 3D view, its meters beside it", {
         "library": ("left", 0.16), "timelines": ("bottom", 0.5), "song": ("bottom", 0.5),
         **METERS_GRID(0.36), "states": ("pin-bottom",), "across": ("pin-right",),
-        "components": ("pin-right",), "audition": ("pin-bottom",), "shadow": ("pin-bottom",), "walks": ("pin-bottom",), "stats": ("pin-bottom",), "map": ("pin-right",), "portraits": ("pin-right",)}),
+        "components": ("pin-right",), "audition": ("pin-bottom",), "shadow": ("pin-bottom",), "walks": ("pin-bottom",), "stats": ("pin-bottom",), "map": ("pin-right",), "portraits": ("pin-right",), "side": ("pin-right",)}),
     "Across songs": ("Similar passages, song comparison and similar songs beside the 3D view", {
         "library": ("left", 0.16), "across": ("right", 0.4), "components": ("pin-right",),
         "song": ("pin-bottom",), "timelines": ("pin-bottom",), "states": ("pin-bottom",),
-        "audition": ("pin-bottom",), "shadow": ("pin-bottom",), "walks": ("pin-bottom",), "stats": ("pin-bottom",), "map": ("pin-right",), "portraits": ("pin-right",)}),
+        "audition": ("pin-bottom",), "shadow": ("pin-bottom",), "walks": ("pin-bottom",), "stats": ("pin-bottom",), "map": ("pin-right",), "portraits": ("pin-right",), "side": ("pin-right",)}),
     "Sound states": ("State usage and transitions under the 3D view (turn on its State map)", {
         "library": ("left", 0.16), "states": ("bottom", 0.45), "song": ("pin-bottom",),
         "timelines": ("pin-bottom",), "components": ("pin-right",), "across": ("pin-right",),
-        "audition": ("pin-bottom",), "shadow": ("pin-bottom",), "walks": ("pin-bottom",), "stats": ("pin-bottom",), "map": ("pin-right",), "portraits": ("pin-right",)}),
+        "audition": ("pin-bottom",), "shadow": ("pin-bottom",), "walks": ("pin-bottom",), "stats": ("pin-bottom",), "map": ("pin-right",), "portraits": ("pin-right",), "side": ("pin-right",)}),
     "Everything": ("All panels docked at once", {
         "library": ("left", 0.17), "across": ("right", 0.3), "components": ("right", 0.3), **METERS_TABS(0.3), "map": ("right", 0.3),
         "timelines": ("bottom", 0.4), "song": ("bottom", 0.4), "states": ("bottom", 0.4),
         "audition": ("bottom", 0.4), "shadow": ("bottom", 0.4), "walks": ("bottom", 0.4), "stats": ("bottom", 0.4),
-        "portraits": ("views-right", 0.5)}),
+        "portraits": ("views-right", 0.5), "side": ("views-right", 0.5)}),
     "Listen": ("Songs side by side by ear: the Audition decks under the 3D view, passages and meters beside it", {
         "library": ("left", 0.16), "audition": ("bottom", 0.38), "shadow": ("bottom", 0.38), "walks": ("bottom", 0.38),
         "across": ("right", 0.24), **METERS_GRID(0.32), "song": ("pin-bottom",), "timelines": ("pin-bottom",),
-        "states": ("pin-bottom",), "stats": ("pin-bottom",), "components": ("pin-right",), "map": ("pin-right",), "portraits": ("pin-right",)}),
+        "states": ("pin-bottom",), "stats": ("pin-bottom",), "components": ("pin-right",), "map": ("pin-right",), "portraits": ("pin-right",), "side": ("pin-right",)}),
     "Songs map": ("Every song as a point beside the 3D view, the song list on the left, the decks below", {
         "library": ("left", 0.16), "map": ("right", 0.5), "audition": ("bottom", 0.3), "shadow": ("pin-bottom",), "walks": ("pin-bottom",),
         "across": ("pin-right",), "components": ("pin-right",),
         "song": ("pin-bottom",), "timelines": ("pin-bottom",), "states": ("pin-bottom",), "stats": ("pin-bottom",),
-        "portraits": ("pin-right",)}),
+        "portraits": ("pin-right",), "side": ("pin-right",)}),
     "Walks": ("As Everything, with the Timelines and the Walks panel side by side under the 3D view", {
         "library": ("left", 0.17), "across": ("right", 0.3), "components": ("right", 0.3), **METERS_TABS(0.3), "map": ("right", 0.3),
         "timelines": ("bottom", 0.45), "song": ("bottom", 0.45), "states": ("bottom", 0.45),
         "audition": ("bottom", 0.45), "shadow": ("bottom", 0.45), "stats": ("bottom", 0.45),
-        "walks": ("bottom-right", 0.5), "portraits": ("views-right", 0.5)}),
+        "walks": ("bottom-right", 0.5), "portraits": ("views-right", 0.5), "side": ("views-right", 0.5)}),
 }
 DEFAULT = "Explore"
 STATE_VERSION = 2   # 2: no central widget (the 3D views are panels)
 VIEW_PREFIX = "view"
-NEW_PANELS = ("timelines", "shadow", "walks", "stats", "portraits")   # panels newer than arrangements saved without "docks_panels"
+NEW_PANELS = ("timelines", "shadow", "walks", "stats", "portraits", "side")   # panels newer than arrangements saved without "docks_panels"
 
 
 def configure() -> None:

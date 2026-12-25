@@ -423,7 +423,8 @@ class TapestryView(PortraitView):
 
     def _area(self, w: float, h: float) -> tuple[float, float, float, float]:
         bottom = LEGEND_H if self.legend else 6.0
-        return 8.0, 30.0, w - 16.0, h - 30.0 - bottom
+        top = self.headroom() + 4
+        return 8.0, top, w - 16.0, h - top - bottom
 
     def _geoms(self) -> list[Geom]:
         return strand_geoms(self.weave, *self._area(self.width(), self.height()))
@@ -431,12 +432,9 @@ class TapestryView(PortraitView):
     def render(self, p: QPainter, w: float, h: float, chords: bool = True) -> None:
         p.fillRect(QRectF(0, 0, w, h), BACKGROUND)
         if self.weave is None or not len(self.weave.times):
-            p.setPen(DIM)
-            p.drawText(QRectF(0, 0, w, h), Qt.AlignmentFlag.AlignCenter, self.message)
+            self._paint_message(p, w, h)
             return
-        p.setPen(TEXT)
-        p.drawText(QRectF(8, 4, w - 16, 22), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
-                   p.fontMetrics().elidedText(self.title, Qt.TextElideMode.ElideRight, int(w - 16)))
+        self._paint_title(p, w)
         paint_weave(p, self.weave, *self._area(w, h))
         if self.legend:
             font = QFont(p.font())
@@ -656,17 +654,14 @@ class KeyPathView(PortraitView):
         p.fillRect(QRectF(0, 0, w, h), BACKGROUND)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         if self.path is None:
-            p.setPen(DIM)
-            p.drawText(QRectF(0, 0, w, h), Qt.AlignmentFlag.AlignCenter, self.message)
+            self._paint_message(p, w, h)
             return
         cx, cy, radius = self._frame(w, h)
         loud = self.loud if self.loud is not None else np.zeros(len(self.path.times))
         paint_key_path(p, self.path, loud, cx, cy, radius, self.colour)
-        p.setPen(TEXT)
-        p.drawText(QRectF(8, 4, w - 16, 22), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
-                   p.fontMetrics().elidedText(self.title, Qt.TextElideMode.ElideRight, int(w - 16)))
+        self._paint_title(p, w)
         if self.legend and self.scales is not None:
-            paint_key_legend(p, self.path, self.scales, 6, 30, self.colour)
+            paint_key_legend(p, self.path, self.scales, 6, self.headroom() + 4, self.colour)
 
     def _paint_playhead(self, p: QPainter, cx: float, cy: float, radius: float) -> None:
         kp = self.path

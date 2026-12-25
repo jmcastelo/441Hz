@@ -57,6 +57,7 @@ from .player import Player
 from .portraits_panel import PortraitsPanel
 from .scene3d import ROTATIONS, rotation, set_rotation
 from .shadow_panel import ShadowPanel
+from .side_by_side import SideBySidePanel
 from .song_panel import SongPanel
 from .space_view import SpaceView
 from .spectrogram3d import SpectrogramSurface
@@ -138,6 +139,8 @@ class MainWindow(QMainWindow):
         self.docking.add("stats", "Statistics", self.stats_panel)
         self.portraits = PortraitsPanel(self.state, self.jobs)
         self.docking.add("portraits", "Portraits", self.portraits)
+        self.side_by_side = SideBySidePanel(self.state, self.portraits.data)
+        self.docking.add("side", "Side by side", self.side_by_side)
         self.state.mapAxesRequested.connect(self._show_map_axes)
         for key in Docking.saved_extras():
             if key.startswith("map") and key[3:].isdigit():

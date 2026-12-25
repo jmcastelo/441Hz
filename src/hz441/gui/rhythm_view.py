@@ -20,7 +20,7 @@ from PySide6.QtGui import QColor, QFont, QLinearGradient, QPainter, QPainterPath
 from ..analysis.pattern import LAGS
 from ..analysis.rhythm_wheel import RING_IN, RING_OUT, STEPS, RhythmScales, Wheel
 from .form_strip import form_rgba
-from .portrait_view import BACKGROUND, DIM, HAND, LEGEND_EDGE, LEGEND_FILL, TEXT, PortraitView, _point
+from .portrait_view import BACKGROUND, HAND, LEGEND_EDGE, LEGEND_FILL, TEXT, PortraitView, _point
 
 COLOURS = {"strength": "Strength", "parts": "Parts"}
 FAINT = 0.03            # cells weaker than this are left dark
@@ -257,16 +257,13 @@ class WheelView(PortraitView):
         p.fillRect(QRectF(0, 0, w, h), BACKGROUND)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         if self.wheel is None:
-            p.setPen(DIM)
-            p.drawText(QRectF(0, 0, w, h), Qt.AlignmentFlag.AlignCenter, self.message)
+            self._paint_message(p, w, h)
             return
         cx, cy, radius = self._frame(w, h)
         paint_wheel(p, self.wheel, cx, cy, radius, self.colour)
-        p.setPen(TEXT)
-        p.drawText(QRectF(8, 4, w - 16, 22), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
-                   p.fontMetrics().elidedText(self.title, Qt.TextElideMode.ElideRight, int(w - 16)))
+        self._paint_title(p, w)
         if self.legend and self.rscales is not None:
-            paint_wheel_legend(p, self.wheel, self.rscales, 6, 30, self.colour)
+            paint_wheel_legend(p, self.wheel, self.rscales, 6, self.headroom() + 4, self.colour)
 
     def _paint_playhead(self, p: QPainter, cx: float, cy: float, radius: float) -> None:
         w = self.wheel

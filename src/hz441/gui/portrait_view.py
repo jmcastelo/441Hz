@@ -62,6 +62,7 @@ BAND_LIGHT = QColor(255, 255, 255, 60)     # laid over a chord the playing beat 
 ARROW_HALF = 0.018                         # the arrowhead's half width at the rim (radians)
 LEGEND_FILL = QColor(18, 18, 22, 175)     # the legend's background: the portrait shows through
 LEGEND_EDGE = QColor(255, 255, 255, 40)
+TITLE = 26.0          # pixels: the line of the title, over the picture
 
 
 def _point(cx: float, cy: float, r: float, theta: float) -> QPointF:
@@ -461,6 +462,7 @@ class PortraitView(QWidget):
         self.lanes: np.ndarray | None = None      # who plays: (4, beats) dB, of a song separated into parts
         self.bands: list[ChordBand] = []  # the chords as drawn
         self.title = ""
+        self.titled = True                # the title is written over the picture
         self.message = "No song"
         self.legend = True
         self.playhead: float | None = None
@@ -505,6 +507,11 @@ class PortraitView(QWidget):
         self.legend = on
         self._redraw()
 
+    def set_titled(self, on: bool) -> None:
+        """Without its title (one that stands elsewhere), the picture takes the title's line too."""
+        self.titled = on
+        self._redraw()
+
     def set_playhead(self, seconds: float | None) -> None:
         if seconds != self.playhead:
             self.playhead = seconds
@@ -516,11 +523,15 @@ class PortraitView(QWidget):
 
     # --- geometry ---
 
+    def headroom(self) -> float:
+        """The pixels kept for the title."""
+        return TITLE if self.titled else 0.0
+
     def _frame(self, w: float, h: float) -> tuple[float, float, float]:
-        """(centre x, centre y, radius) for a canvas of w × h, a line for the title at the top (the legend
+        """(centre x, centre y, radius) for a canvas of w × h, under the title's line (the legend
         is drawn over the portrait, which keeps its size). The lanes have their room even when there are none, so that
         songs compare."""
-        top = 26.0
+        top = self.headroom()
         radius = max(10.0, min(w, h - top) / 2 * 0.99 / LANES_END)
         return w / 2, top + (h - top) / 2, radius
 
@@ -529,8 +540,7 @@ class PortraitView(QWidget):
         p.fillRect(QRectF(0, 0, w, h), BACKGROUND)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         if self.portrait is None:
-            p.setPen(DIM)
-            p.drawText(QRectF(0, 0, w, h), Qt.AlignmentFlag.AlignCenter, self.message)
+            self._paint_message(p, w, h)
             return
         cx, cy, radius = self._frame(w, h)
         shown = chords and self.chord_options.show != "off"
@@ -541,9 +551,16 @@ class PortraitView(QWidget):
         self._paint_title(p, w)
         if self.legend and self.scales is not None:
             row = chords_caption(self.chords, self.chord_options, self.chords_from) if shown else None
-            paint_legend(p, self.scales, 6, 30, row, self.lanes is not None)
+            paint_legend(p, self.scales, 6, self.headroom() + 4, row, self.lanes is not None)
+
+    def _paint_message(self, p: QPainter, w: float, h: float) -> None:
+        """Why there is nothing to draw, on as many lines as it takes."""
+        p.setPen(DIM)
+        p.drawText(QRectF(12, 0, w - 24, h), Qt.AlignmentFlag.AlignCenter | Qt.TextFlag.TextWordWrap, self.message)
 
     def _paint_title(self, p: QPainter, w: float) -> None:
+        if not self.titled:
+            return
         p.setPen(TEXT)
         p.drawText(QRectF(8, 4, w - 16, 22), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
                    p.fontMetrics().elidedText(self.title, Qt.TextElideMode.ElideRight, int(w - 16)))

@@ -185,14 +185,15 @@ def test_image_options(state):
     assert _shown(group, "sound", True) == set()
 
 
-def test_every_option_is_remembered(app):
-    """Each control of the pictures' options comes back as it was left."""
+@pytest.mark.parametrize("under", ["portraits", "side"])
+def test_every_option_is_remembered(app, under):
+    """Each control of the pictures' options comes back as it was left, and those of another panel stay as they were."""
     from PySide6.QtWidgets import QCheckBox, QComboBox, QSpinBox
 
     from hz441.gui.picture_options import PictureOptions, ViewOptions
 
     def groups():
-        return ViewOptions(), *PictureOptions().groups
+        return *([ViewOptions()] if under == "portraits" else []), *PictureOptions(under).groups
 
     def controls(groups):
         return {f"{type(group).__name__}.{name}": w for group in groups for name, w in vars(group).items()
@@ -201,7 +202,11 @@ def test_every_option_is_remembered(app):
     def value(w):
         return w.currentData() if isinstance(w, QComboBox) else w.isChecked() if isinstance(w, QCheckBox) else w.value()
 
-    left, first = {}, groups()
+    def elsewhere():
+        made = PictureOptions({"portraits": "side", "side": "portraits"}[under]).groups
+        return {name: value(w) for name, w in controls(made).items()}
+
+    apart, left, first = elsewhere(), {}, groups()
     for name, w in controls(first).items():
         before = value(w)
         if isinstance(w, QComboBox):
@@ -213,7 +218,8 @@ def test_every_option_is_remembered(app):
         left[name] = value(w)
         assert left[name] != before, name
     again = groups()
-    assert len(left) == 14 and {name: value(w) for name, w in controls(again).items()} == left
+    assert len(left) == (14 if under == "portraits" else 11) and {name: value(w) for name, w in controls(again).items()} == left
+    assert elsewhere() == apart
 
 
 # --- what a picture draws ------------------------------------------------------------------------

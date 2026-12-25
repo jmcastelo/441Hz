@@ -10,7 +10,8 @@ only, not with the herbarium's small ones. It tells of an edit: `changed` when e
 - `ImageOptions`: the chords, the legend, saving an image;
 - the herbarium's songs, their order and size are in `herbarium.HerbariumOptions`.
 
-Every control is remembered under `portraits/…`.
+Every control is remembered under `portraits/…`; the groups of `PictureOptions` can be made again for another panel, under a name
+of its own (`under`).
 """
 
 from __future__ import annotations
@@ -24,12 +25,14 @@ from ..analysis import rhythm_wheel as RW
 from ..analysis import tapestry as T
 from ..analysis.lead_portrait import SMOOTH
 from .chord_options import ChordForm, ChordsButton
-from .controls import choice, edited, number, tick
+from .controls import choice, choose, edited, number, tick
 from .flow_layout import FlowLayout, pair
+from .persist import remember
 from .picture_data import Rows
 from .rhythm_view import COLOURS
 from .tapestry_view import KEY_COLOURS, MeasureChooser
 
+HOME = "portraits"      # the settings of the Portraits panel
 VIEWS = {"portrait": "Portrait", "wheel": "Rhythm wheel", "tapestry": "Tapestry", "keypath": "Key path",
          "herbarium": "Herbarium"}
 OF = {"sound": "The sound", "lead": "Who leads"}
@@ -139,12 +142,12 @@ class ViewOptions(Options):
 class PortraitOptions(Options):
     pictures = ("sound", "lead")
 
-    def __init__(self):
+    def __init__(self, under: str = HOME):
         super().__init__()
         self.ribbon = choice(RIBBONS, "Hairy: every beat as it is (a leaping melody draws spikes). Smooth: the register's median "
                              f"over {P.SMOOTH_REGISTER} beats and the loudness's mean over {P.SMOOTH_LOUDNESS}, so the ribbon "
-                             f"follows the sections; of who leads, their note's median over {SMOOTH} beats", "portraits/ribbon")
-        self.others = tick("The others", "Draw those who play without leading too, faintly behind", key="portraits/others")
+                             f"follows the sections; of who leads, their note's median over {SMOOTH} beats", f"{under}/ribbon")
+        self.others = tick("The others", "Draw those who play without leading too, faintly behind", key=f"{under}/others")
         self.add(self.ribbon, "Ribbon:")
         self.add(self.others)
         self.tell(self.ribbon)
@@ -163,22 +166,25 @@ class WeaveOptions(Options):
 
     pictures = ("tapestry",)
 
-    def __init__(self):
+    def __init__(self, under: str = HOME, scale: str = "song"):
+        """`scale`: the one of `SCALES` it starts with."""
         super().__init__()
         self.layout = choice(LAYOUTS, "By parts: rows of whole groups of beats, each part of the form on new rows. Sequential: the "
                              "beats in reading order, as many a row as you choose (at a repeat's length like stacks on like in "
-                             "vertical stripes; one beat off they lean)", "portraits/layout")
-        self.bars = choice(BARS, "Groups of beats a row. Auto: about square", "portraits/bars")
+                             "vertical stripes; one beat off they lean)", f"{under}/layout")
+        self.bars = choice(BARS, "Groups of beats a row. Auto: about square", f"{under}/bars")
         self.beats = number(1, T.MAX_WIDTH, "Beats a row: step one at a time and watch stripes straighten or lean", suffix=" beats",
-                            value=16, key="portraits/beats")
+                            value=16, key=f"{under}/beats")
         self.suggest = QToolButton()
         self.suggest.setText("Try")
         self.suggest.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         self.suggest.setMenu(QMenu(self.suggest))
         self.suggest.setToolTip("Row lengths worth trying: the group times 1, 2, 4 and 8, and the song's repeat period")
-        self.measures = MeasureChooser("portraits/measures")
+        self.measures = MeasureChooser(f"{under}/measures")
         self.scale = choice(SCALES, "Values from the song's 5th to 95th percentile (patterns within it at full contrast), or the "
-                            "space's (so songs compare; the herbarium always uses it)", "portraits/scale")
+                            "space's (so songs compare; the herbarium always uses it)")
+        choose(self.scale, scale)
+        remember(self.scale, f"{under}/scale")
         self.add(self.layout, "Layout:")
         self._bars, self._beats = self.add(self.bars, "Row:"), self.add(self.beats, "Row:")
         self.add(self.suggest)
@@ -217,15 +223,15 @@ class FoldOptions(Options):
 
     pictures = ("wheel", "tapestry")
 
-    def __init__(self):
+    def __init__(self, under: str = HOME):
         super().__init__()
         self.group_box = choice(GROUPS, "The beats in a group (a ring of the wheel). Auto: the beats the rhythm takes to come round "
                                 "(3, 4, 5 or 7, or 10 or 14 where the beats go twice as fast as the metre), 4 unless another stands "
                                 "out. The wheel's legend shows how alike the beats are at each distance: its peaks are the groups "
-                                "worth trying", "portraits/group")
+                                "worth trying", f"{under}/group")
         self.turn_box = number(0, max(RW.GROUPS) - 1, "Turn the wheel by whole beats. At 0 the bar's first beat is at twelve "
                                "o'clock, read from the drums, the harmony and the loudness; the wheel's legend says how sure it is",
-                               suffix=" beats", key="portraits/turn")
+                               suffix=" beats", key=f"{under}/turn")
         self.turn_box.setWrapping(True)               # round the group of the song shown: `fit`
         self.add(self.group_box, "Group:")
         self.add(self.turn_box, "Turn:")
@@ -250,10 +256,10 @@ class FoldOptions(Options):
 class WheelOptions(Options):
     pictures = ("wheel",)
 
-    def __init__(self):
+    def __init__(self, under: str = HOME):
         super().__init__()
         self.colour = choice(COLOURS, "Strength: how hard the drums hit, dark to yellow. Parts: the part's colour (as in the Form "
-                             "track), lighter where the drums hit harder", "portraits/colour")
+                             "track), lighter where the drums hit harder", f"{under}/colour")
         self.add(self.colour, "Colour:", large=True)
         self.tell(self.colour, large=True)
 
@@ -261,12 +267,12 @@ class WheelOptions(Options):
 class KeyPathOptions(Options):
     pictures = ("keypath",)
 
-    def __init__(self):
+    def __init__(self, under: str = HOME):
         super().__init__()
         self.colour = choice(KEY_COLOURS, "Parts: the part's colour (as in the Form track). Time: dark at the start, bright at the "
-                             "end", "portraits/keycolour")
+                             "end", f"{under}/keycolour")
         self.path = choice(PATHS, "The pitch classes averaged over 8 beats (the path follows the chords) or 32 (it follows the key "
-                           "at a section's scale)", "portraits/path")
+                           "at a section's scale)", f"{under}/path")
         self.add(self.colour, "Colour:")
         self.add(self.path, "Path:")
         self.tell(self.colour, self.path)
@@ -277,11 +283,11 @@ class KeyPathOptions(Options):
 
 
 class PictureOptions:
-    """How every picture is drawn: a group for each, in the order they are laid."""
+    """How every picture is drawn: a group for each, in the order they are laid; remembered `under` a name, the panel's."""
 
-    def __init__(self):
-        self.portrait, self.weave, self.fold = PortraitOptions(), WeaveOptions(), FoldOptions()
-        self.wheel, self.key_path = WheelOptions(), KeyPathOptions()
+    def __init__(self, under: str = HOME, scale: str = "song"):
+        self.portrait, self.weave, self.fold = PortraitOptions(under), WeaveOptions(under, scale), FoldOptions(under)
+        self.wheel, self.key_path = WheelOptions(under), KeyPathOptions(under)
         self.groups = (self.portrait, self.weave, self.fold, self.wheel, self.key_path)
 
 

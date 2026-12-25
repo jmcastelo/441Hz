@@ -205,13 +205,12 @@ class LeadView(PortraitView):
         p.fillRect(QRectF(0, 0, w, h), BACKGROUND)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         if self.portrait is None:
-            p.setPen(DIM)
-            p.drawText(QRectF(12, 0, w - 24, h), Qt.AlignmentFlag.AlignCenter | Qt.TextFlag.TextWordWrap, self.message)
+            self._paint_message(p, w, h)
             return
         paint_lead(p, self.portrait, *self._frame(w, h), self.others)
         self._paint_title(p, w)
         if self.legend:
-            paint_lead_legend(p, self.portrait, 6, 30, self.others)
+            paint_lead_legend(p, self.portrait, 6, self.headroom() + 4, self.others)
 
     def _paint_overlay(self, p: QPainter) -> None:
         if self._piece is None or self.portrait is None:

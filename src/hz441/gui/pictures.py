@@ -31,7 +31,8 @@ def paint_key_thumb(p, picture, cx: float, cy: float, radius: float, colour: str
 
 class Picture(QObject):
     changed = Signal()              # its thumbnails are drawn otherwise
-    name = ""                       # what it is, in words
+    name = ""                       # what it is, in words …
+    label = tip = ""                # … and beside others: its name in a word or two, and how it is read
     file = ""                       # what is added to the song's name in the file of an image
     view: type[PortraitView] = PortraitView
 
@@ -71,7 +72,9 @@ class Picture(QObject):
 class SoundPicture(Picture):
     """The portrait of the sound, with who plays outside it and the chords inside: those come once they are worked out."""
 
-    name = "portrait"
+    name, label = "portrait", "The sound"
+    tip = ("The portrait of the sound: clockwise, how high, loud and bright each beat is, its hue the key; on the rim the parts and the "
+           "phrases, and outside it who plays")
 
     def __init__(self, data: PictureData, options: PortraitOptions):
         super().__init__(data, options)
@@ -124,7 +127,9 @@ class SoundPicture(Picture):
 class LeadPicture(Picture):
     """The portrait of who leads, of a song whose instruments were separated and their notes read."""
 
-    name, file, view = "portrait of who leads", "who leads", LeadView
+    name, label, file, view = "portrait of who leads", "Who leads", "who leads", LeadView
+    tip = ("The portrait of who leads: clockwise, the tune of the singer or the instrument that leads at each moment, in its own colour "
+           "(songs separated into their instruments)")
 
     def __init__(self, data: PictureData, options: PortraitOptions):
         super().__init__(data, options)
@@ -148,7 +153,8 @@ class LeadPicture(Picture):
 class WheelPicture(Picture):
     """The rhythm wheel; small, the groove signature."""
 
-    name, file, view = "rhythm wheel", "rhythm", WheelView
+    name, label, file, view = "rhythm wheel", "Rhythm wheel", "rhythm", WheelView
+    tip = "The rhythm: a ring for each group of beats, from the centre out, brighter where the drums hit harder"
 
     def __init__(self, data: PictureData, fold: FoldOptions, options: WheelOptions):
         super().__init__(data, fold, options)
@@ -171,7 +177,8 @@ class WheelPicture(Picture):
 class TapestryPicture(Picture):
     """The tapestry; small, its first measure on the space's scale. *Try* offers the row lengths of one song (`offer`)."""
 
-    name, file, view = "tapestry", "tapestry", TapestryView
+    name, label, file, view = "tapestry", "Tapestry", "tapestry", TapestryView
+    tip = "The beats woven in rows, by the parts of the form, coloured by how they sound"
 
     def __init__(self, data: PictureData, options: WeaveOptions, fold: FoldOptions):
         super().__init__(data, options, fold)
@@ -210,7 +217,8 @@ class TapestryPicture(Picture):
 
 
 class KeyPathPicture(Picture):
-    name, file, view = "key path", "key path", KeyPathView
+    name, label, file, view = "key path", "Key path", "key path", KeyPathView
+    tip = "The harmony as a line in the circle of fifths: near the rim, a clear key"
 
     def __init__(self, data: PictureData, options: KeyPathOptions):
         super().__init__(data, options)
