@@ -12,6 +12,7 @@
 > More instruments, with a newer network, are spiked (13.13) and built as [M48](../gui-plan/m48.md), with the tune of whichever leads.
 > What else the parts could be used for is gathered in 13.15, and the pictures that could be drawn from them, eight of them sketched, in 13.16.
 > Three of those pictures, with the solos of the bass and the drums, are spiked (13.17) and built as [M49](../gui-plan/m49.md). They can be compared for several songs since [M50](../gui-plan/m50.md).
+> Three more are spiked (13.18) and planned as [M51](../gui-plan/m51.md): a rhythm wheel with a ring for each part, parts that answer each other, and a painted score.
 
 ## 13.1 The Idea
 
@@ -822,7 +823,7 @@ It is worth doing only if the parts say something that the mix does not. So 240 
 
 ## 13.16 Ideas: pictures from the parts
 
-**Status.** 3, 8 and 1 are **built** as [M49](../gui-plan/m49.md): the [portrait of who leads](../how-it-works/portraits.md#the-portrait-of-who-leads), [what comes back](../how-it-works/inside-one-song.md#what-comes-back-of-each-part) and the [river](../how-it-works/parts.md#the-river-of-the-band). The three can stand [side by side](../how-it-works/portraits.md#songs-side-by-side) for several songs ([M50](../gui-plan/m50.md)), as every picture made from now on will. 4, 6 and 2 are to follow as M51, in that order; 5 and 7 are left out.
+**Status.** 3, 8 and 1 are **built** as [M49](../gui-plan/m49.md): the [portrait of who leads](../how-it-works/portraits.md#the-portrait-of-who-leads), [what comes back](../how-it-works/inside-one-song.md#what-comes-back-of-each-part) and the [river](../how-it-works/parts.md#the-river-of-the-band). The three can stand [side by side](../how-it-works/portraits.md#songs-side-by-side) for several songs ([M50](../gui-plan/m50.md)), as every picture made from now on will. 4, 6 and 2 are spiked ([13.18](#1318-spike-starts-of-notes-turns-and-finer-notes)) and planned as [M51](../gui-plan/m51.md); 5 and 7 are left out.
 
 The pictures of 441Hz ([14](portraits.md)) show the sound of a whole song: how loud, how high, how bright, in which key. None shows *who* makes it. With the parts apart, a picture can give each player a colour or a place of its own, and the band itself can be seen: who comes in, who leads, who keeps repeating and who never does.
 
@@ -837,7 +838,7 @@ Eight pictures were sketched on real songs (2026-12-25), among them *So What*, *
 4. **Band wheel.** The [rhythm wheel](portraits.md#143-the-pictures) with a ring for each part, the bass inside and the voice outside. Each ring shows at which of 16 places of a beat its part starts its notes, on average over all the song's bars. In *The Girl From Ipanema* the bass falls on 1 and 3, and the guitar and the piano play around it.
    It shows how a groove is shared out, which the wheel of the mix cannot. It needs the starts of the notes of each part, which are not stored, and could take in the pieces of the drum kit, idea (i).
 5. **Line-up flowers.** A flower for each song, with a petal for each part: always at the same angle, as long as the part's share of the song and as wide as it is loud. Among 20 songs drawn side by side, a solo piano, a jazz quartet, an orchestra and a rock band are told apart without reading a word. Small enough for the herbarium, or for the points of the Map from near.
-6. **Question and answer.** The levels of two groups of parts, one above a line and the other below it. The theme of *So What*, in which the horns and the piano answer the bass, comes out perfectly. Few songs are built like that, though, and one must know beforehand which parts to put on which side.
+6. **Question and answer.** The levels of two groups of parts, one above a line and the other below it. The theme of *So What*, in which the horns and the piano answer the bass, comes out perfectly. Few songs are built like that, though, and one must know beforehand which parts to put on which side. (Both turned out otherwise: [13.18.2](#13182-parts-that-answer-each-other).)
 7. **Return map of a melody.** Each note against the next one: steps lie near the diagonal, leaps far from it. As a portrait of a soloist it says less than hoped. In *So What*, Davis, Coltrane and Adderley move by one or two semitones 51, 60 and 52 % of the time, and leap by five or more 12, 17 and 12 %.
 8. **A tapestry for each part.** A square in which each point compares two moments of the song, as in the recurrence plot, but made from a single part. Lines beside the diagonal are passages that come back. The parts of one song weave very different cloths: in *Lonely Boy* the bass repeats a short figure from beginning to end, while the voice returns only with the verses and the choruses.
 
@@ -957,6 +958,80 @@ As song statistics both are worth having. Over the library, *the tune comes back
 Voice, bass and drums keep the colours of the portrait's lanes. The other thirteen were searched for in OKLCH, each within the hues of its family, so that those that play together in many songs differ most, to normal and to colour-blind eyes (the simulation of Machado, Oliveira & Fernandes 2009 [110]). The winds are spread wider than a family should be, as they take their solos one after another.
 
 Pairs found together in 20 songs or more are at least 11.9 apart (OKLab, × 100); the closest are the electric guitar and the voice. For colour-blind eyes some stay close, the bass and the voice most of all (3.4). So a colour never stands alone: the name is on the picture, in the legend or under the mouse.
+
+## 13.18 Spike: starts of notes, turns and finer notes
+
+The next three pictures of [13.16](#1316-ideas-pictures-from-the-parts), the band wheel, the question and answer and the painted score, each needed something that was not known: when a part starts its notes, which parts answer each other, and which of the notes read are only overtones. The three were tried (2026-12-25) on songs whose notes are known, and then the pictures were drawn on songs of the library. They are planned as [M51](../gui-plan/m51.md).
+
+### 13.18.1 When a part starts its notes
+
+A note that starts is a sudden rise of loudness. So the measure of the drums' hits ([13.17.2](#13172-how-to-keep-the-drums-hits)) was tried on every part: each 6 ms, how much louder each of 64 mel bands has become, in dB, here averaged over all of them. Of each beat, 12 places are kept, each with the strongest rise that falls in it.
+
+Two things were asked. Does the measure tell a place where a note starts from one where none does (AUC: 50 is guessing, 100 is perfect)? And does the *average bar*, which is what the wheel would draw, look like the true one (their correlation *r* over the 48 places of a bar of 4 beats)? The truth comes from one minute of each of the 20 songs of BabySlakh, separated by the program as any other song, and from 19 jazz solos of the library that the Weimar Jazz Database has written down note by note [109].
+
+| Part | Songs | AUC | *r* of the average bar |
+|---|---|---|---|
+| Bass | 19 | 97 | 0.92 |
+| Piano | 18 | 94 | 0.92 |
+| Electric guitar | 11 | 91 | 0.84 |
+| Acoustic guitar | 8 | 91 | 0.87 |
+| Trumpet | 2 | 94 | 0.75 |
+| Percussion | 2 | 94 | 0.54 |
+| Drums, all pieces in one number | 20 | 75 | 0.67 |
+| Voice (a sampled choir) | 7 | 68 | 0.29 |
+| Synthesiser | 7 | 65 | 0.38 |
+| Woodwinds | 4 | 64 | 0.02 |
+| Violins | 9 | 59 | 0.01 |
+| **Real solos** of saxophone and trumpet | 19 | 84 | 0.75 |
+
+So it reads well what is struck, plucked or blown hard, and hardly what swells: strings, soft woodwinds and pads. How well it reads a real singer is not known, for want of songs whose sung notes are written down.
+
+- **Seven other ways were tried**, among them the flux that forgives a vibrato (SuperFlux, Böck & Widmer 2013), a flux weighted by loudness, the rises of each semitone, and those of the notes already read. The best two do about as well as this one; the rises of the notes are the worst nearly everywhere. So the simplest stays, which the program has already.
+- **Only the peaks count**, those that nothing exceeds within 35 ms on either side. Without this, a note also lights the place beside its own. The average bar gains a little (piano 0.89 → 0.92, solos 0.72 → 0.75).
+- **A drone must stay dark.** Beside its own strongest rise, a bass that holds one note through the song lights the whole ring, as nothing in it stands out. So a rise is measured against at least 2 dB. The bass's notes begin with some 2.2 dB in the median of 64 songs, and the drone of *Love Respect Truth* has 0.3.
+- **What is left has no ring**: it mostly echoes the starts of the others.
+
+### 13.18.2 Parts that answer each other
+
+Two parts talk to each other if one grows louder where the other falls silent, and by turns. Let $`a(b)`$ and $`c(b)`$ be the levels of two sides at beat $`b`$, in dB, not below −30 dB beside the song, and smoothed over 0.7 beats. In a window of 48 beats around $`b`$,
+
+```math
+s(b) = -\,\mathrm{corr}_{48}(a, c) \quad \text{if both vary by at least 4 dB (standard deviation), else } 0
+```
+
+is near 1 where they alternate. How much a song *talks* is
+
+```math
+S = \frac{1}{B} \sum_{b=1}^{B} \max\big(2\,s(b) - 1,\; 0\big)
+```
+
+with $`B`$ its beats. The two sides are found by trying every pair of parts, without the drums, and keeping the pair with the largest $`S`$. Then every other part may join either side, its power added, as long as $`S`$ grows by it. That takes 1 to 3 ms a song.
+
+**It finds the famous conversations by itself.** First come *Pledging My Time*, Dylan's voice and the harmonica (which the networks call woodwinds), and *St. Louis Blues* and *Lost Your Head Blues*, Bessie Smith and the cornet that answers her. In *So What* it is the bass against the piano and the saxophones, above all at the theme and at its return.
+
+**They are not as rare as 13.16 says.** Chance was measured by moving one side against the other by some random time, 20 times for each song. Of 660 songs, 315 talk more than in any of the 20 cases, where chance alone would give some 31. In 226 songs the parts take turns ($`s > 0.6`$) in more than a tenth of the song, in 114 in more than a fifth, and in 57 in more than 30 %.
+
+It is only the loudness that is compared. A singer and the band that plays between the verses count as a conversation, and so does a part that the networks have divided between two names. The ear must say whether it is one.
+
+### 13.18.3 The notes of a painted score
+
+**One line where there is one.** The notes stored of a part hold its overtones as well. For a part that plays one note at a time, the line that the program already follows ([13.6](#136-spike-the-tune)) leaves them out. Against BabySlakh, 91 % of the notes of the bass's line are right and it finds 81 % of them; without the line, 29 % are right. (The basses of BabySlakh sound an octave below what is written, which was put right first.) For the trumpet, 94 % are right in place of 38 %.
+
+**Without overtones where there are chords.** A note is dropped if another one is at least as strong 12, 19, 24, 28, 31, 34 or 36 semitones below it, where its overtones lie. That helps the electric guitar, whose false notes are overtones in 70 % of the cases: 40 % of its notes were right, and now 51 % are, while it still finds 57 % instead of 59 %. The piano (70 % right) and the acoustic guitar (59 %) gain next to nothing.
+
+**A beat is too coarse for a solo.** The notes are stored once a beat, but the soloists play 2.4 notes a beat. Read again at more steps a beat, on 22 solos of the Weimar Jazz Database:
+
+| Steps a beat | Written notes that appear | Time with the right note |
+|---|---|---|
+| 1 (as stored) | 37 % | 48 % |
+| 2 | 51 % | 59 % |
+| 3 | 58 % | 64 % |
+| **4** | **63 %** | **67 %** |
+| 6 | 67 % | 69 % |
+
+Four steps give most of the gain. Kept whole they would take four times the room, some 2 to 3 MB a song. With one byte a note, and nothing where hardly anything sounds, they take 50 to 90 kB.
+
+**Notes that no bass plays.** In a sample of 76 songs, 4 % of the bass's notes lie below E1, the lowest string of a double bass. In half of them the note itself hardly sounds, but the octave above it does, more than 15 dB louder: the ear would hear that one. Taken an octave up, they fall into place, in *Giant Steps* for one, and none of the 1 864 notes of BabySlakh's basses is moved.
 
 ---
 
