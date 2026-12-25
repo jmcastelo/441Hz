@@ -101,7 +101,7 @@
 ## Redesigning walks (§17)
 79. Hwang, C. L., & Yoon, K. (1981). *Multiple Attribute Decision Making: Methods and Applications*. Springer-Verlag (TOPSIS).
 
-## The tune, the voice and the parts (§13.6–13.16)
+## The tune, the voice and the parts (§13.6–13.17)
 80. Mauch, M., & Dixon, S. (2014). *pYIN: a fundamental frequency estimator using probabilistic threshold distributions*. Proceedings of IEEE ICASSP 2014.
 81. Poliner, G. E., Ellis, D. P. W., Ehmann, A. F., Gómez, E., Streich, S., & Ong, B. (2007). *Melody transcription from music audio: approaches and evaluation*. IEEE Transactions on Audio, Speech, and Language Processing, 15(4), 1247–1256 (the ADC2004 and MIREX05 clips).
 82. Salamon, J., Gómez, E., Ellis, D. P. W., & Richard, G. (2014). *Melody extraction from polyphonic music signals: approaches, applications, and challenges*. IEEE Signal Processing Magazine, 31(2), 118–134.
@@ -132,6 +132,7 @@
 107. Byron, L., & Wattenberg, M. (2008). *Stacked graphs – geometry & aesthetics*. IEEE Transactions on Visualization and Computer Graphics, 14(6), 1245–1252. doi:10.1109/TVCG.2008.166.
 108. Malinowski, S. (1990). *Music Animation Machine: first demonstration reel, viewer's guide*. <http://www.musanim.com/pdf/ViewersGuideMAM1990.pdf>.
 109. Pfleiderer, M., Frieler, K., Abeßer, J., Zaddach, W.-G., & Burkhart, B. (Eds.) (2017). *Inside the Jazzomat: new perspectives for jazz research*. Schott Campus (the Weimar Jazz Database, <https://jazzomat.hfm-weimar.de>).
+110. Machado, G. M., Oliveira, M. M., & Fernandes, L. A. F. (2009). *A physiologically-based model for simulation of color vision deficiency*. IEEE Transactions on Visualization and Computer Graphics, 15(6), 1291–1298. doi:10.1109/TVCG.2009.113.
 
 Hunt & Black (1996), Schwarz (2007) and Miettinen (1999), above under §16, are cited in §17 too.
 

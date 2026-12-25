@@ -11,6 +11,7 @@
 > Chords read with the help of the song's other rounds are spiked (13.12) and built as [M47](../gui-plan/m47.md).
 > More instruments, with a newer network, are spiked (13.13) and built as [M48](../gui-plan/m48.md), with the tune of whichever leads.
 > What else the parts could be used for is gathered in 13.15, and the pictures that could be drawn from them, eight of them sketched, in 13.16.
+> Three of those pictures, with the solos of the bass and the drums, are spiked (13.17) and planned as [M49](../gui-plan/m49.md).
 
 ## 13.1 The Idea
 
@@ -854,8 +855,8 @@ and its return is the share of the beats at which it does, among those where it 
 | *St. Thomas* | 75 % | piano 6 % | | 27 % |
 
 The singers of *The Girl From Ipanema* sing the same tune in every round, and Stan Getz hardly plays the same thing twice; the soloists of *So What* and *St. Thomas* repeat little too. So a low value may mean that a part is improvised, but not only that. The half-spoken voice of *Burning Down the House* has 8 %, perhaps as its notes are never quite the same,
-and the bass of *So What*, improvised as well, has 85 %, as it walks up and down the same few notes. The value also depends on the limit, which was not tuned: at 0.6 the saxophone of *The Girl From Ipanema* has 35 %, at 0.8 it has 2 %. What it can and cannot tell is to be found out on the jazz solos whose places are known (M48).
-If it holds, it would serve as a [perspective of the Map](../how-it-works/songs-as-points.md) too. For the drums, compared by the starts of their hits, it says little yet (43 % in *Lonely Boy*, whose beat hardly changes), so they need a better description.
+and the bass of *So What*, improvised as well, has 85 %, as it walks up and down the same few notes. The value also depends on the limit, which was not tuned: at 0.6 the saxophone of *The Girl From Ipanema* has 35 %, at 0.8 it has 2 %. On the jazz solos whose places are known it does tell a solo from a theme ([13.17.3](#13173-what-comes-back-tells-a-theme-from-a-solo)).
+So it can serve as a [perspective of the Map](../how-it-works/songs-as-points.md) too. For the drums, compared by the starts of their hits, it says little yet (43 % in *Lonely Boy*, whose beat hardly changes), so they need a better description ([13.17.2](#13172-how-to-keep-the-drums-hits)).
 
 **Thought of but not drawn**
 
@@ -866,10 +867,79 @@ If it holds, it would serve as a [perspective of the Map](../how-it-works/songs-
 
 **What they share.** Up to 17 parts can appear in a library, and nobody tells 17 colours apart. In the sketches bass and percussion came out almost the same. A song has some six of them at most, so the names must be on the picture or appear on hover, and near colours should go to instruments of one family.
 
-**In this order**, after looking at the sketches: the portrait by who leads (3), with its ring to click, as it gives (b) its place; the tapestry for each part (8) with its measure, the one that says most that no other picture says; the river (1), as nothing new must be read; the band wheel (4), together with the drum kit; the question and answer (6),
+**In this order**, after looking at the sketches (3, 8 and 1 are planned as [M49](../gui-plan/m49.md)): the portrait by who leads (3), with its ring to click, as it gives (b) its place; the tapestry for each part (8) with its measure, the one that says most that no other picture says; the river (1), as nothing new must be read; the band wheel (4), together with the drum kit; the question and answer (6),
 once the program can find by itself which parts answer each other, as those whose loudness goes up when that of the others goes down; and the painted score (2), once the overtones are dealt with.
 
 Two are left out. The flowers (5) did not attract. The return map of a melody (7) has to be explained before it can be read, and even then the soloists look much alike on it; what it does say fits in two numbers, how often a part moves by step and how often it leaps.
+
+## 13.17 Spike: solos, hits and what comes back
+
+Three of the pictures of [13.16](#1316-ideas-pictures-from-the-parts) were drawn again on nine songs (2026-12-25), with one colour for each instrument: the portrait by who leads, the river and the returns of each part. Drawing them raised three questions, which were measured on the library of the development PC (680 songs).
+
+### 13.17.1 Solos of the bass and the drums
+
+Who leads ([13.13](#1313-spike-more-instruments-better-separated)) is chosen among the voice and the instruments. The bass and the drums are not candidates, as they play nearly all the time and lead hardly ever. So a bass solo went to whoever was heard faintly meanwhile: in *Moanin'* to a "voice" that is not there. A drum solo went to the percussion, with a tune that it has not.
+
+When they do lead, the others are silent or nearly so. That can be read from the levels alone. Let $`D`$, $`P`$, $`B`$, $`V`$ and $`R`$ be the power of the drums, the percussion, the bass, the voice and the rest, averaged over 9 beats. The **drums** play a solo where
+
+```math
+10 \log_{10} \frac{D + P}{(R - P) + V + B} > 8 \; \mathrm{dB}
+```
+
+The percussion is taken out of the rest because it belongs with the drums. *What is left* would not do in its place: the hits that the first network has already given to the drums are in it upside down ([M48](../gui-plan/m48.md), step 1), and in the solo of *St. Thomas* it is only 3 dB softer than the drums. The **bass** plays one where
+
+```math
+10 \log_{10} \frac{B}{\sum_i P_i} > 10 \; \mathrm{dB} \quad \text{and} \quad 10 \log_{10} \frac{B}{L} > -3 \; \mathrm{dB}
+```
+
+with $`P_i`$ the power of each of those who could lead and $`L`$ that of what is left, but no more than $`(R - P) + V`$. What is left may hold an instrument without a name, as the vibraphone in *When Lights Are Low*, which then leads, and not the bass. It may also hold a half of the bass itself, as in the solos of Paul Chambers with John Coltrane, so it is allowed to be a little louder. In both cases it must last 16 beats, a pause of less than 8 does not end it, and the soloist must be no more than 20 dB below the song.
+
+On the jazz records whose sections were marked by people, the same ones as in 13.13:
+
+| | Marked solos found | Beats of others' solos taken by mistake |
+|---|---|---|
+| Drums | 3 of 4 | none of 17,895 |
+| Bass | 1 of 2 | 0.06 % |
+
+The drum solo that was missed lasts 16 beats. The bass solo that was missed is Slam Stewart's in *I Got Rhythm*: he bows and hums along, and the networks hear a cello and a saxophone. Six marked solos are few to go by. But the library says the same: the rule finds 30 minutes of drums in 51 songs, among them the solos of *Blue 7* and *Pent-Up House* and the opening of *Countdown*, and 35 minutes of bass in 67, among them the
+opening of *Haitian Fight Song* and the solos of *Cousin Mary* and *Moanin'*. In rock and electronic music it also finds the places where the bass is left alone with its riff, which is as it should be: nobody else leads there.
+
+### 13.17.2 How to keep the drums' hits
+
+The drums have no notes, so what they play is described by their hits: how strongly the sound rises at some places of each beat. To see which description is best, pairs of places of a song were compared, each 8 beats long, at the same place of the bar. Two that belong to the same part of the form (two choruses) should be more alike than two that do not. And at a distance of whole bars they should be more alike than at others. In 106 songs, as the
+chance in 100 that the right pair is the more alike (50 is blind guessing):
+
+| Description | Same part of the song | Same place of the bar |
+|---|---|---|
+| The mix's groove, 8 places a beat (stored) | 61.1 | 60.6 |
+| The timbre of the mix's hits (stored) | 66.2 | 56.5 |
+| One band, 16 places | 62.2 | 62.1 |
+| One band, 16 places, the strongest in each | 63.0 | 62.5 |
+| Three bands, 16 places, the strongest in each | 64.3 | 64.4 |
+| **Three bands, 12 places, the strongest in each** | **64.5** | **64.5** |
+
+The bands are below 150 Hz, up to 2.5 kHz and above, roughly where the kick, the snare and the cymbals are. Twelve places can be divided by 4 and by 3, so they fit sixteenths as well as triplets and swing. The numbers are low since a drummer often plays the same in the verse and in the chorus. The timbre of the hits tells the parts of a song apart better still, as a chorus is often louder and has more cymbals, but it hardly knows where in the bar it is: it hears what is hit, not the pattern. Of the patterns, the last row is the best in both columns.
+
+The hits are read from the stored sound of the drums, half a second a song besides decoding it, and take 36 numbers a beat.
+
+### 13.17.3 What comes back tells a theme from a solo
+
+The measure of 13.16, *how much a part comes back*, had an open question: does a low value mean improvising? In 37 of the jazz records both the themes and the solos are marked. For whoever leads:
+
+| | Comes back in the themes | Comes back in the solos |
+|---|---|---|
+| **Who leads** | 36 % | 8 % |
+| The bass | 58 % | 47 % |
+
+For who leads the theme comes back more in 33 of the 37 songs. The bass, which walks under both, hardly tells them apart. So for the leading line the measure says what one would hope, how much of a song is played again and how much is made up on the way.
+
+As song statistics both are worth having. Over the library, *the tune comes back* goes from 6 % to 77 % (10th to 90th percentile, median 39) and *the bass comes back* from 33 to 99 (median 82). They depend on the artist more than *Repeats* does, which reads the whole sound (η² 0.53 and 0.56, against 0.40), and are not the same as it (ρ 0.49 and 0.65).
+
+### 13.17.4 One colour for each instrument
+
+Voice, bass and drums keep the colours of the portrait's lanes. The other thirteen were searched for in OKLCH, each within the hues of its family, so that those that play together in many songs differ most, to normal and to colour-blind eyes (the simulation of Machado, Oliveira & Fernandes 2009 [110]). The winds are spread wider than a family should be, as they take their solos one after another.
+
+Pairs found together in 20 songs or more are at least 11.9 apart (OKLab, × 100); the closest are the electric guitar and the voice. For colour-blind eyes some stay close, the bass and the voice most of all (3.4). So a colour never stands alone: the name is on the picture, in the legend or under the mouse.
 
 ---
 
