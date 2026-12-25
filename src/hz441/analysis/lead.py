@@ -57,6 +57,8 @@ SOLO_LEVEL = -20.0          # dB beside the song: a softer one is no solo
 SOLO_WINDOW = 9             # beats over which those levels are averaged
 SOLO_BEATS = 16             # the shortest solo …
 SOLO_PAUSE = 8              # … and the pause that ends one
+REST = 16                   # beats: who leads and rests so long does not lead there …
+STRETCH = 4                 # … nor does who plays less than this between two such rests
 _NO_HEIGHT = 60.0           # MIDI: of a part that hardly plays
 _LOWEST = 45.0              # and the highest other line, when no other plays
 
@@ -66,11 +68,27 @@ class Lead:
     names: tuple[str, ...]  # the voice, first, the song's instruments, and the `SOLOISTS`
     who: np.ndarray         # (beats,) which of them leads
     lines: np.ndarray       # (names, beats) the line of each, as MIDI numbers; NaN where it does not play, and for the drums
+    levels: np.ndarray      # (names, beats) how loud each is, dB beside the song
 
     @property
     def tune(self) -> np.ndarray:
         """(beats,) the line of who leads."""
         return self.lines[self.who, np.arange(len(self.who))]
+
+    @property
+    def sounding(self) -> np.ndarray:
+        """(beats,) whether who leads plays."""
+        return np.isfinite(self.tune) | (np.array(self.names)[self.who] == "drums")
+
+    def stretches(self) -> list[tuple[int, int, int]]:
+        """(first beat, end beat, who) of each stretch that one of them leads, but for the rests of `REST` beats or more, in which
+        nobody does, and for what is shorter than `STRETCH`."""
+        who = self.who.copy()
+        for a, b in _runs(~self.sounding):
+            if b - a >= REST:
+                who[a:b] = -1
+        cuts = np.flatnonzero(np.diff(who, prepend=-2, append=-2))
+        return [(int(a), int(b), int(who[a])) for a, b in zip(cuts[:-1], cuts[1:]) if who[a] >= 0 and b - a >= STRETCH]
 
     def line(self, instruments: bool) -> np.ndarray:
         """(beats,) the line of the instruments that lead, NaN where the voice or one of the `SOLOISTS` does; or of the voice,
@@ -194,8 +212,9 @@ def who_leads(store: PartsStore, track_id: int, cfg: FeatureConfig, times: np.nd
     names += SOLOISTS
     for name, at in solos(everybody, levels).items():
         who[at] = names.index(name)
-    lead = Lead(names, who, np.concatenate([lines, np.full((1, len(who)), np.nan)]))
-    return lead if (np.isfinite(lead.tune) | (who == names.index("drums"))).mean() >= LEADS else None
+    lead = Lead(names, who, np.concatenate([lines, np.full((1, len(who)), np.nan)]),
+                np.concatenate([mine, levels[[everybody.index("drums")]]]))
+    return lead if lead.sounding.mean() >= LEADS else None
 
 
 def tune_pitches(store: PartsStore, cfg: FeatureConfig, emb, track_ids: Iterable[int],

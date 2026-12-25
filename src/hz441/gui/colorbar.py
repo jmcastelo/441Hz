@@ -16,9 +16,10 @@ from PySide6.QtWidgets import QWidget
 BAR_WIDTH = 10
 
 
-def image_bar(cmap: str, label: str = "") -> pg.ColorBarItem:
+def image_bar(cmap: str | pg.ColorMap, label: str = "") -> pg.ColorBarItem:
     """A vertical colour bar for an image; `label` says what the colours measure (with the unit)."""
-    bar = pg.ColorBarItem(values=(0.0, 1.0), width=BAR_WIDTH, colorMap=pg.colormap.get(cmap),
+    bar = pg.ColorBarItem(values=(0.0, 1.0), width=BAR_WIDTH,
+                          colorMap=pg.colormap.get(cmap) if isinstance(cmap, str) else cmap,
                           interactive=False, colorMapMenu=False)
     bar.getAxis("right").setStyle(tickFont=_small_font())
     bar.getAxis("right").enableAutoSIPrefix(False)      # real values, not "(x0.001)"

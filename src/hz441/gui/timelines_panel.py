@@ -62,6 +62,7 @@ from . import chord_band
 from .colorbar import image_bar, set_levels
 from .form_strip import describe_part, draw_form, form_rgba, part_at, part_bounds
 from .flow_layout import FlowLayout, pair
+from .part_colours import COLOURS, named, of_levels
 from .part_lanes import NAMES, moved
 from .plot_names import label_rows
 from .space_view import SILENT_RGBA
@@ -98,6 +99,7 @@ RETURN = "#f5a623"      # a song walk's returns among the junctions
 AXIS_WIDTH, AXIS_MARGIN = 56, 16        # pixels: of the numbers beside a track; around the names of the instruments
 ROW_STRETCH = 0.7       # the height of a row of *Who plays*, where a curve has 2
 PART_RANGE = (-45.0, 8.0)       # dB beside the song's loudness: the scale of the parts' tracks, one for all
+PART_BAR = "#d8d8e0"            # *Who plays* has a colour a row: its bar shows how they darken on this grey
 NOT_SEPARATED = "not separated into parts yet (Music → Separate into parts…)"
 NOT_READ = "the notes of its parts have not been read yet (it is done in the background, once)"
 NOT_HEARD = "no chords yet (Music → Hear the chords…)"
@@ -833,7 +835,8 @@ class TimelinesPanel(QWidget):
             return
         if s.kind == "curve":
             step = "right" if key in LINES and not s.per_frame else None        # a note lasts its beat
-            p.plot(s.times, s.values, pen=pg.mkPen("#3dd6d0", width=1.2), connect="finite", stepMode=step)
+            colour = COLOURS[key.partition(":")[2]] if is_part(key) else "#3dd6d0"
+            p.plot(s.times, s.values, pen=pg.mkPen(colour, width=1.2), connect="finite", stepMode=step)
             _label_axis(p, key, s.values)
             if key in RECURRENCE_TRACKS:           # shares of the recurrences: one scale for both
                 p.setYRange(0, 1, padding=0.02)
@@ -852,6 +855,11 @@ class TimelinesPanel(QWidget):
             return
         values = self._uniform(s)
         self.images.append(Series("image", s.times, values, s.duration, s.label, s.rows, s.unit, s.per_frame))
+        if key == "parts":
+            self._draw_who(p, s, values, row)
+            p.setYRange(0, len(s.rows), padding=0)
+            p.getAxis("left").setTicks([[(i + 0.5, name) for i, name in enumerate(s.rows)]])
+            return
         img = pg.ImageItem(values)
         finite = values[np.isfinite(values)]
         lo, hi = (np.percentile(finite, [2, 99.5]) if finite.size else (0.0, 1.0))
@@ -861,8 +869,6 @@ class TimelinesPanel(QWidget):
             lo = hi - 60
         elif key == "notes":
             lo = 0.0
-        elif key == "parts":
-            lo, hi = PART_RANGE
         # The colour bar sits in a column of its own, so every track keeps the same width.
         bar = image_bar(COLORMAPS.get(key, "viridis"), bar_label(key, s))
         self.glw.addItem(bar, row=row, col=2)
@@ -874,8 +880,22 @@ class TimelinesPanel(QWidget):
         if is_note_rows(s.rows):        # pitch over octaves: C2, C4, C6 (every C would crowd a short track)
             p.getAxis("left").setTicks([[(i + 0.5, s.rows[i]) for i in range(12, len(s.rows), 24)]])
         elif s.rows:
-            step = 1 if key == "parts" else max(1, int(np.ceil(len(s.rows) / 4)))
+            step = max(1, int(np.ceil(len(s.rows) / 4)))
             p.getAxis("left").setTicks([[(i + 0.5, s.rows[i]) for i in range(0, len(s.rows), step)]])
+
+    def _draw_who(self, p: pg.PlotItem, s: Series, values: np.ndarray, row: int) -> None:
+        """*Who plays*: a row for each part or instrument in its own colour, as bright as it is loud."""
+        rgba = np.zeros((*values.shape, 4), np.uint8)
+        for i, name in enumerate(s.rows):
+            rgba[:, i, :3] = of_levels(values[:, i], COLOURS[named(name.removeprefix("· "))])
+        rgba[..., 3] = 255 * np.isfinite(values)
+        img = pg.ImageItem(rgba, levels=(0, 255))          # (as they are, not stretched to black and white)
+        img.setRect(0, 0, s.duration, values.shape[1])
+        p.addItem(img)
+        steps = np.linspace(*PART_RANGE, 64)
+        bar = image_bar(pg.ColorMap(None, of_levels(steps, pg.mkColor(PART_BAR)).astype(np.uint8)), bar_label("parts", s))
+        self.glw.addItem(bar, row=row, col=2)
+        set_levels(bar, *PART_RANGE)
 
     def _why_missing(self, key: str) -> str:
         """Why a track of the parts is empty."""

@@ -1,6 +1,8 @@
 """Small GUI pieces: axes, song trees, styles, layouts, pickers, remembered controls."""
 
 import os
+import subprocess
+import sys
 
 import numpy as np
 
@@ -217,6 +219,20 @@ def test_picker_searches_grouped_entries():
     key(box._popup.search, Qt.Key.Key_Escape)
     assert box._popup is None and box.currentData() == 3
     box.close()
+
+
+def test_picker_let_go_before_its_popup_is_deleted():
+    """A closed popup is deleted a moment later; if nobody holds its box any more, that must not delete it twice."""
+    code = ("import gc; gc.disable()\n"             # (the collector would mostly come first and hide it)
+            "from PySide6.QtWidgets import QApplication\n"
+            "from hz441.gui.picker import PickerCombo\n"
+            "app = QApplication([])\n"
+            "def use():\n"
+            "    box = PickerCombo(); box.add('one', 1, ('x',), 'one'); box.show(); box.showPopup(); box.hidePopup(); box.close()\n"
+            "for _ in range(5): use(); app.processEvents()\n")
+    env = {**os.environ, "QT_QPA_PLATFORM": "offscreen", "MALLOC_PERTURB_": "165"}      # (what is freed is overwritten)
+    done = subprocess.run([sys.executable, "-c", code], env=env, capture_output=True, text=True, timeout=50)
+    assert done.returncode == 0, done.stderr
 
 
 def test_walk_strip_song_column_fits_its_names():

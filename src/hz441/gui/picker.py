@@ -82,7 +82,6 @@ class _Popup(QFrame):
         self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
         self.setAttribute(Qt.WidgetAttribute.WA_NoMouseReplay)   # a click on the box closes, not reopens
         self.setFrameShape(QFrame.Shape.StyledPanel)
-        self.box = box
         self.search = QLineEdit(placeholderText="Type to search…")
         self.search.setClearButtonEnabled(True)
         self.model = QStandardItemModel(self)
@@ -111,6 +110,12 @@ class _Popup(QFrame):
         self.view.clicked.connect(self._clicked)
         self.search.installEventFilter(self)
         self._restore_view()
+
+    @property
+    def box(self) -> PickerCombo:
+        """The box it belongs to. Not kept: it is deleted a moment after it closes, and if it then let go of the last reference to
+        its box, the box would delete it a second time (a crash)."""
+        return self.parent()
 
     # --- contents -------------------------------------------------------------------------------
 

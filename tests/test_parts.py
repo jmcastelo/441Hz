@@ -972,7 +972,7 @@ def test_who_leads():
     assert x.shape == (n, 3, len(CLUES)) and np.isfinite(x).all()
     who = leaders(x)
     assert (who[:52] == 0).all() and (who[68:102] == 1).all() and (who[118:] == 2).all() and (np.diff(who) != 0).sum() == 2
-    led = Lead(names, who, lines)
+    led = Lead(names, who, lines, levels)
     assert np.isnan(led.tune[30:33]).all() and led.tune[10] == 67 and led.tune[80] == 70 and led.tune[150] == 60
     assert np.isnan(led.line(True)[:52]).all() and led.line(True)[80] == 70 and np.array_equal(led.line(False), lines[0], equal_nan=True)
     times = np.arange(n) * 0.5
@@ -1020,9 +1020,46 @@ def test_solos_of_the_bass_and_the_drums():
     assert not four["bass"].any() and not four["drums"].any()
 
     lines = np.array([[60.0], [70.0], [40.0], [np.nan]]) * np.ones(4)
-    led = Lead(("voice", "saxophone", *SOLOISTS), np.array([0, 1, 2, 3]), lines)
+    led = Lead(("voice", "saxophone", *SOLOISTS), np.array([0, 1, 2, 3]), lines, np.zeros((4, 4)))
     assert np.array_equal(led.tune, [60, 70, 40, np.nan], equal_nan=True)
     assert np.array_equal(led.line(True), [np.nan, 70, np.nan, np.nan], equal_nan=True) and (led.line(False) == 60).all()
+
+
+def test_portrait_of_who_leads():
+    """Its stretches, open where nobody leads; the leader's line for its radius, and a spoke a beat in a drum solo."""
+    from hz441.analysis.lead import REST, SOLOISTS, STRETCH, Lead
+    from hz441.analysis.lead_portrait import RADII, SPOKE, distance, lead_portrait
+    from hz441.analysis.portrait import OUTER, angles
+
+    names, n = ("voice", "saxophone", "percussion", *SOLOISTS), 120
+    who, lines, levels = np.zeros(n, int), np.full((5, n), np.nan), np.full((5, n), -10.0)
+    who[60:90], who[90:] = 1, 4
+    lines[0, :20], lines[0, 20 + REST:60] = 60, 64                      # the singer rests for long enough to lead no more …
+    lines[1, 60:70], lines[1, 72:] = 72, 74                             # … and the saxophone for a breath
+    lines[2] = 40
+    levels[2, 90:], levels[1, 60:90] = 0, 2
+    pt = lead_portrait(7, np.arange(n) * 0.5, np.full(n, 0.5), Lead(names, who, lines, levels))
+    assert pt.stretches == [(0, 20, 0), (20 + REST, 60, 0), (60, 90, 1), (90, 120, 4)]
+    assert (pt.who[20:20 + REST] == -1).all() and not pt.audible[20:20 + REST].any()
+    assert (pt.who[70:72] == 1).all() and not pt.audible[70:72].any() and pt.audible[72:].all()
+    assert RADII[0] < pt.radius[0] == distance(60) < pt.radius[50] < pt.radius[60] < pt.radius[80]
+    assert pt.half[60] > pt.half[0] and (pt.radius + pt.half <= OUTER + 1e-9).all()
+    assert (pt.radius[90:] == distance(SPOKE[0])).all() and (pt.half[90:] > 0.8 * SPOKE[1]).all() and (pt.level[90:] == 0).all()
+    assert list(pt.shares()) == ["voice", "saxophone", "drums"] and pt.shares()["drums"] == pytest.approx(0.25)
+    assert pt.behind() == [0, 1]                                        # percussion, whose line means nothing unless it leads
+    assert pt.beat_at(pt.angle(30.1)) == 60 and pt.duration == 60
+
+    leaps = lines.copy()
+    leaps[0, 10], leaps[0, 5] = 90, np.nan
+    lead = Lead(names, who, leaps, levels)
+    hairy, smooth = (lead_portrait(7, pt.times, np.full(n, 0.5), lead, smooth=on) for on in (False, True))
+    assert hairy.radius[10] > pt.radius[10] == smooth.radius[10] and not smooth.audible[5] and np.isnan(smooth.heights[0, 5])
+    assert smooth.heights[1, 72] == 74 and smooth.heights[1, 69] == 72 and smooth.heights[1, 73] == 74      # (each its own pauses)
+
+    lines[0, 20 + REST:] = np.nan
+    lines[0, 40:40 + STRETCH - 1] = 64                                  # a few notes between two rests
+    assert Lead(names, who, lines, levels).stretches()[0] == (0, 20, 0) and Lead(names, who, lines, levels).stretches()[1][0] == 60
+    assert angles(np.zeros(0), np.zeros(0))[2] == 0 and lead_portrait(7, [], [], Lead(names, who[:0], lines[:, :0], levels[:, :0])).stretches == []
 
 
 def test_tune_of_the_leader(project, tmp_path):
@@ -1090,6 +1127,16 @@ def test_tune_of_the_leader(project, tmp_path):
     np.save(store.path(tid) / "levels.npy", levels)
     assert context().leaders() is None and np.array_equal(song_series("tune", context()).values, mix, equal_nan=True)
     assert tune_pitches(store, project.cfg, emb, emb.track_ids) == {}
+
+
+def test_every_part_has_a_colour():
+    from hz441.analysis.parts import KINDS, label
+    from hz441.gui.part_colours import COLOURS, GROUND, named, shade
+
+    assert set(COLOURS) == {*PARTS, *INSTRUMENTS, "left"} == {*PARTS, *(name for kind in KINDS.values() for name in kind), "left"}
+    assert len({colour.name() for colour in COLOURS.values()}) == len(COLOURS)
+    assert all(named(label(name)) == name for name in COLOURS) and named("Kazoo") is None
+    assert shade("organ", 1.0) == COLOURS["organ"] and shade("organ", 0.0) == GROUND
 
 
 def test_plays_at():
@@ -1189,6 +1236,7 @@ def test_sevenths_in_the_band():
 
 def test_parts_in_the_window(project, monkeypatch, tmp_path):
     """The Parts preset and the statistics, before and after a song is separated."""
+    import pyqtgraph as pg
     import shiboken6
     from PySide6.QtCore import QSettings
     from PySide6.QtWidgets import QApplication
@@ -1196,6 +1244,7 @@ def test_parts_in_the_window(project, monkeypatch, tmp_path):
     from helpers import ids_by_label
     from hz441.analysis.song_stats import KEYS
     from hz441.gui.app import MainWindow
+    from hz441.gui.part_colours import COLOURS
     from hz441.shadow import Piece
 
     app = QApplication.instance() or QApplication([])
@@ -1239,6 +1288,10 @@ def test_parts_in_the_window(project, monkeypatch, tmp_path):
         assert tl.images[0].rows[2:5] == ["· What is left", "· Piano", "· Saxophone"]
         ticks = [label for _at, label in tl.plots[0].getAxis("left")._tickLevels[0]]
         assert ticks == tl.images[0].rows
+        shown = next(i for i in tl.plots[0].items if isinstance(i, pg.ImageItem))               # each row in its own colour
+        loudest = shown.image.reshape(-1, 7, 4).max(axis=0)
+        assert tuple(shown.levels) == (0, 255) and len({tuple(c) for c in loudest}) == 7
+        assert tl.plots[1].listDataItems()[0].opts["pen"].color() == COLOURS["voice"]
         assert len({p.getAxis("left").fixedWidth for p in tl.plots}) == 1 and tl.plots[-1].getAxis("left").fixedWidth > narrow
         assert "Piano, −" in tl._describe_x(2.0, 3.5, "parts") and "Piano" not in tl._describe_x(2.0, 3.5, "form")
         project.parts.save(tid, separate_blocks(Shares(), x), x, {})
@@ -1316,6 +1369,7 @@ def test_lanes_of_a_portrait(project, monkeypatch, tmp_path):
 
     from helpers import ids_by_label
     from hz441.gui import portrait_view as PV
+    from hz441.gui.part_colours import COLOURS, of_levels
     from hz441.gui.portraits_panel import PortraitsPanel
     from hz441.gui.state import AppState
 
@@ -1324,7 +1378,7 @@ def test_lanes_of_a_portrait(project, monkeypatch, tmp_path):
     app.setApplicationName("441Hz")
     QSettings().clear()
     steps = np.array([-60.0, -30.0, -29.0, -10.0, 0.0, 6.0])
-    colours = {part: PV.lane_colours(steps, part) for part in PARTS}
+    colours = {part: of_levels(steps, COLOURS[part]) for part in PARTS}
     for rgb in colours.values():
         light = rgb.sum(axis=1)
         assert light[0] == light[1] < light[2] < light[3] < light[4] == light[5]
@@ -1368,6 +1422,119 @@ def test_lanes_of_a_portrait(project, monkeypatch, tmp_path):
         project.parts.remove_all()
         state.partsChanged.emit()
         assert view.lanes is None and view.grab().toImage() == plain
+    finally:
+        panel.close()
+        shiboken6.delete(panel)
+        QSettings().clear()
+
+
+def test_who_leads_in_the_portraits(project, monkeypatch, tmp_path):
+    """*Portrait of*: *Who leads*. Why there is none, the ring that plays a stretch, the others behind, the image and the herbarium."""
+    import shiboken6
+    from PySide6.QtCore import QSettings, Qt
+    from PySide6.QtGui import QImage
+    from PySide6.QtTest import QTest
+    from PySide6.QtWidgets import QApplication
+
+    from helpers import ids_by_label
+    from hz441.gui import portraits_panel as PP
+    from hz441.gui.lead_view import EDGE, INNER, NAMES, describe_lead_beat
+    from hz441.gui.part_colours import COLOURS
+    from hz441.gui.portrait_view import _point
+    from hz441.gui.state import AppState
+
+    app = QApplication.instance() or QApplication([])
+    app.setOrganizationName("441hz-tests")
+    app.setApplicationName("441Hz")
+    QSettings().clear()
+    monkeypatch.setattr(project, "parts", PartsStore(tmp_path))
+    state = AppState(project)
+    state.load_embedding("all")
+    panel = PP.PortraitsPanel(state)
+    try:
+        panel.resize(700, 800)
+        panel.show()
+        emb = state.embedding
+        tid = ids_by_label(project, emb)["mixed"]
+        rows = emb.rows(tid)
+        times, n = emb.times[rows], rows.stop - rows.start
+        view, chosen = panel.lead_view, panel.of_box
+        assert panel.stack.currentWidget() is panel.portrait_view and not panel.others.isVisible()
+        state.set_focus(tid)
+        chosen.setCurrentIndex(chosen.findData("lead"))
+        assert panel.stack.currentWidget() is view and panel.others.isVisible() and not panel.chords_button.isVisible()
+        assert view.portrait is None and view.message == PP.NO_INSTRUMENTS and view.beat_under(300, 300) is None
+        x = load_audio(project.tracks()[tid].path, SAMPLE_RATE, stereo=True)
+        save_with_instruments(project.parts, tid, x)
+        state.partsChanged.emit()
+        assert view.portrait is None and view.message == PP.NOT_READ
+        half, cut = n // 2, int(times[n // 2] * 10)
+        levels, own = project.parts.levels(tid), project.parts.instrument_levels(tid)
+        levels[3, cut:], own[0, :cut], own[1] = 0, 0, own[1] / 2       # a voice, then a saxophone, over a soft piano
+        levels[3, :cut] *= 5
+        own[0, cut:] *= 5
+        np.save(project.parts.path(tid) / "levels.npy", levels)
+        np.save(project.parts.path(tid) / "instruments.npy", own)
+        _, made = made_up_notes(n)
+        for name, found in (("voice", solo(n, 65, slice(half))), ("saxophone", solo(n, 72, slice(half, n))), ("piano", solo(n, 55, slice(n)))):
+            made |= {f"{name}_{group}": v for group, v in found.items()}
+        project.parts.save_notes(tid, project.cfg.key, made | {"drums_hits": np.zeros((n, 3, 12), np.float32)})
+        state.partNotesRead.emit()
+        pt = view.portrait
+        assert [pt.lead.names[i] for _, _, i in pt.stretches] == ["voice", "saxophone"]
+
+        # The ring, and the names outside it, play a stretch; the ribbon a beat.
+        asked = []
+        state.excerptsRequested.connect(lambda found, _key: asked.append(found))
+        cx, cy, radius = view._frame(view.width(), view.height())
+        a, e, i = pt.stretches[1]
+        middle = float(pt.start[a] + pt.end[e - 1]) / 2
+        for r in ((INNER + EDGE) / 2, NAMES + 0.02):
+            q = _point(cx, cy, r * radius, middle)
+            assert view.piece_under(q.x(), q.y()) == (a, e, False)
+            QTest.mouseClick(view, Qt.MouseButton.LeftButton, pos=q.toPoint())
+            assert asked[-1][0][0] == tid and np.allclose(asked[-1][0][1:], (times[a], pt.times[0] + pt.duration))
+            assert view.text_under(q.x(), q.y(), a).startswith("Saxophone leads\n") and "Click to play it" in view.text_under(q.x(), q.y(), a)
+        b = (a + e) // 2
+        beat = _point(cx, cy, pt.radius[b] * radius, float(pt.start[b] + pt.end[b]) / 2)
+        assert view.piece_under(beat.x(), beat.y()) is None and view.beat_under(beat.x(), beat.y()) == b
+        picture = view.grab().toImage()
+        ring = _point(cx, cy, (INNER + EDGE) / 2 * radius, middle).toPoint()
+        assert picture.pixelColor(ring) == COLOURS["saxophone"]
+        said = view.text_under(beat.x(), beat.y(), b)
+        assert "Saxophone: " in said and "dB" in said and "Behind" not in said
+        # The others behind: named by the mouse, and drawn.
+        panel.others.setChecked(True)
+        said = view.text_under(beat.x(), beat.y(), b)
+        assert "Behind:" in said and "Piano: " in said and view.grab().toImage() != picture
+        panel.others.setChecked(False)
+        assert view.grab().toImage() == picture
+        pt.who[b] = -1
+        assert "Nobody leads" in describe_lead_beat(pt, b)
+        pt.who[b] = i
+        # Lit under the mouse, and the beat that plays.
+        view._set_piece((a, e, False))
+        assert view.grab().toImage().pixelColor(ring).lightness() > picture.pixelColor(ring).lightness()
+        view._set_piece(None)
+        state.set_current_track(tid, float(times[b]) + 0.01)
+        assert view.playing_beat() == b and view.grab().toImage() != picture
+        view.save(str(tmp_path / "p.png"), size=500)
+        view.save(str(tmp_path / "p.svg"), size=500)
+        assert QImage(str(tmp_path / "p.png")).width() == 500 and "<svg" in (tmp_path / "p.svg").read_text()
+        panel.ribbon.setCurrentIndex(panel.ribbon.findData("smooth"))
+        assert view.portrait is not pt and view.portrait.stretches == pt.stretches
+
+        # The herbarium has the same choice; a song without a leader is left out of it.
+        panel.view_box.setCurrentIndex(panel.view_box.findData("herbarium"))
+        assert panel.of_box.isVisible() and not panel.others.isVisible()
+        grid = panel.herbarium.grid
+        _wait(app, grid.done)
+        assert {t for t, pix in grid.cache.items() if pix is not None} == {tid}
+        chosen.setCurrentIndex(chosen.findData("sound"))
+        _wait(app, grid.done)
+        assert all(pix is not None for pix in grid.cache.values())
+        panel.view_box.setCurrentIndex(panel.view_box.findData("portrait"))
+        assert panel.stack.currentWidget() is panel.portrait_view and panel.chords_button.isVisible()
     finally:
         panel.close()
         shiboken6.delete(panel)

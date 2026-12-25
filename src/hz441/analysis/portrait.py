@@ -68,25 +68,17 @@ def scales(emb) -> Scales:
 
 
 @dataclass
-class Portrait:
-    """One song's portrait, per beat (angles in radians, clockwise from twelve o'clock; radii and
-    half thicknesses as shares of the portrait's radius; colours as HSL in 0–1)."""
+class Turn:
+    """A song's beats once round a circle, each a wedge (angles in radians, clockwise from twelve o'clock; radii and half
+    thicknesses as shares of the picture's radius)."""
     track_id: int
     times: np.ndarray           # (n,) the beats' start times (s)
     start: np.ndarray           # (n,) θ_b
     end: np.ndarray             # (n,) θ'_b
+    duration: float             # T
     radius: np.ndarray          # (n,) the wedge's centre
     half: np.ndarray            # (n,) half its thickness
-    hue: np.ndarray             # (n,)
-    saturation: np.ndarray      # (n,)
-    lightness: np.ndarray       # (n,)
     audible: np.ndarray         # (n,) bool: drawn
-    places: np.ndarray          # (n,) int: the place on the circle of fifths
-    clarity: np.ndarray         # (n,) its clarity, 0–1
-    values: dict[str, np.ndarray]   # (n,) the raw loudness (dB), brightness (log₂ Hz), register (MIDI)
-    parts: list[tuple[int, int, int]]   # (first beat, end beat, letter: A = 0) of each part
-    phrases: list[tuple[int, int, int]]     # (first beat, end beat, its part's place in `parts`) of each phrase
-    duration: float             # T
 
     def angle(self, seconds: float) -> float:
         """The angle of a moment of the song."""
@@ -98,14 +90,32 @@ class Portrait:
         return int(np.clip(np.searchsorted(self.start, a, side="right") - 1, 0, len(self.start) - 1))
 
 
+@dataclass
+class Portrait(Turn):
+    """One song's portrait, per beat (colours as HSL in 0–1)."""
+    hue: np.ndarray             # (n,)
+    saturation: np.ndarray      # (n,)
+    lightness: np.ndarray       # (n,)
+    places: np.ndarray          # (n,) int: the place on the circle of fifths
+    clarity: np.ndarray         # (n,) its clarity, 0–1
+    values: dict[str, np.ndarray]   # (n,) the raw loudness (dB), brightness (log₂ Hz), register (MIDI)
+    parts: list[tuple[int, int, int]]   # (first beat, end beat, letter: A = 0) of each part
+    phrases: list[tuple[int, int, int]]     # (first beat, end beat, its part's place in `parts`) of each phrase
+
+
+def angles(times: np.ndarray, durations: np.ndarray) -> tuple[np.ndarray, np.ndarray, float]:
+    """θ_b, θ'_b and T of a song's beats."""
+    if not len(times) or not (total := float(times[-1] + durations[-1] - times[0])) > 0:
+        return np.zeros(len(times)), np.zeros(len(times)), 0.0
+    return 2 * np.pi * (times - times[0]) / total, 2 * np.pi * (times + durations - times[0]) / total, total
+
+
 def song_portrait(emb, track_id: int, sc: Scales, smooth: bool = False) -> Portrait:
     sl = emb.rows(track_id)
     t = np.asarray(emb.times[sl], np.float64)
     d = np.asarray(emb.durations[sl], np.float64)
     n = len(t)
-    total = float(t[-1] + d[-1] - t[0]) if n else 0.0
-    start = 2 * np.pi * (t - t[0]) / total if total > 0 else np.zeros(n)
-    end = 2 * np.pi * (t + d - t[0]) / total if total > 0 else np.zeros(n)
+    start, end, total = angles(t, d)
     loud_raw, bright_raw, reg_raw = (np.asarray(emb.scalar(m)[sl], np.float64) for m in SCALED)
     audible = ~np.asarray(emb.silent[sl], bool)
     reg = sc.unit("register", reg_raw)
