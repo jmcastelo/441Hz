@@ -34,7 +34,8 @@ features/          per-beat extraction (extract.py), the parallel batch (batch.p
 embedding/         measures and spaces (measures.py), PCA model, embeddings, states, UMAP (model.py),
                    sticky HMM decoding (_sticky.py), display axes (axes.py)
 analysis/          self-similarity and novelty, passage search, DTW alignment, state statistics,
-                   timelines, meters, song summaries (profiles.py) and the song map (songmap.py)
+                   timelines, meters, song summaries (profiles.py) and the song map (songmap.py);
+                   of separated songs: who leads (lead.py), the river, what comes back of each part
 audition.py        decks, excerpts, loudness matching and the mixer of the Audition panel
 playlist.py        M3U8 playlists of songs or passages
 project.py         Project: catalog, feature cache and spaces per selection, in one entry point
@@ -64,6 +65,8 @@ gui/
   components_panel.py  composition and scalar correlations of the current space's components
   song_panel.py    inside one song: state strip, form, novelty, sections, and the matrix
   song_matrix.py   the matrix, a class for each picture: self-similarity, recurrence, what comes back of each part
+  part_colours.py  one colour for each part and instrument, the same in every picture
+  lead_view.py, river.py   the portrait of who leads; the band as streams, in Timelines
   part_ticks.py    a song's parts and instruments as boxes to tick, each in its colour
   timelines_panel.py   measures, components and states against time, one song or several
   spectrogram3d.py a vector measure over time as a pygfx surface (3D surface panel)

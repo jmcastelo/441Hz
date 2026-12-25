@@ -22,9 +22,10 @@ Tracks are stacked under each other:
   to B7 (like a piano roll): **pitch energy** (the level of each semitone, overtones included) and
   **notes** (the notes estimated from it; see [How it works](../how-it-works/analysis.md#frames)), plus the
   **pitch** measure (each note's share of the beat's notes) and **bass** (one row per pitch class);
-- for songs [separated into parts](parts.md): **who plays**, a row for the voice, the rest, the bass and the drums, brighter where each is louder, and
+- for songs [separated into parts](parts.md): **who plays**, a row for the voice, the rest, the bass and the drums, each in its own colour and brighter where it is louder, and
   each part's level as a curve, in dB beside the song's own loudness and all on one scale (under the dashed line, at −30 dB, it does not play). With one song shown that was separated into its [instruments](parts.md#the-instruments), *who plays* has a row for each of them too, under the rest, and hovering names it.
-  Without them, the *voice* may also be an instrument that leads like one, such as a trumpet;
+  If a song has only its four parts, the *voice* may also be an instrument that leads like one, such as a trumpet;
+- the **river** of the band and its **shares** (below), for the same songs;
 - the **chords** (below), for songs whose chords have been heard, or that are separated;
 - the **sound states** strip, and the **form**: the song's parts that come back as lettered bands, as
   in the [Song panel](components-and-song.md#song) (hover names the part and which time it plays;
@@ -34,10 +35,19 @@ Tracks are stacked under each other:
 
 - The *tune* is the pitch of the voice or the lead instrument, and the *bass note* that of the bass.
 - In a song [separated into parts](parts.md) the tune follows the voice alone and stops when it does, and the bass note follows the bass. They are right in some 86 % and 91 % of the beats.
-- If it was separated into its [instruments](parts.md#the-instruments) too, the tune follows **whoever leads**: the singer, and where nobody sings the trumpet, the saxophone, the guitar or the piano that carries it. Hover the track to read who does. In solos written down by others it is right in some 81 % of the beats. A drum solo has no tune, but may be given one, and a bass solo is not followed.
+- If it was separated into its [instruments](parts.md#the-instruments) too, the tune follows **whoever leads**: the singer, and where nobody sings the trumpet, the saxophone, the guitar or the piano that carries it. Hover the track to read who does. In solos written down by others it is right in some 81 % of the beats. It follows a bass solo too. In a drum solo it breaks, as there is no tune, and the mouse says *drum solo*.
 - In other songs, and in those where a voice or a bass hardly plays, they are read from the whole mix. The tune is then right a little more often than not: it can slip to the accompaniment, and does not know whether anyone sings. The bass note is right in some 83 % of the beats.
 
 How it works explains [both](../how-it-works/parts.md#the-tune-and-the-bass-note), and [who leads](../how-it-works/instruments.md#who-leads).
+
+**The river** draws the whole band as one stream of many colours, for a song separated into its parts. Each part or instrument is a band of colour **as wide as it is loud**, one upon another, so you see at a glance who fills the sound, who comes in and who leaves. The drums and the bass lie at the foot, those who sing or lead at the top, in the same order in every song.
+
+- *River* is as wide as the band is loud: it narrows in a quiet verse and swells in the chorus.
+- *Shares* always fills the height, and shows how the sound is shared out whatever its loudness: a voice alone is all green, however softly it sings.
+- The names stand in the streams where there is room, and the others are named beside the track. Hover to read who it is, how loud, and how much of the band: *Saxophone, −4 dB, 51 % of the band*.
+- Zoom in to see who enters on which beat.
+
+The preset *River* puts in both, with the form. A walk has a river too, of the four parts; several songs side by side have none. The colours are the same in every picture of the program: a saxophone is red here, in *who plays*, in its [portrait](portraits.md#who-leads) and in [what comes back](components-and-song.md#what-comes-back).
 
 **Chords** (per beat) are read from what the program has of a song. *Music › Hear the chords…* lets one or two networks listen to it, separated or not, and gives the better reading ([Chords](chords.md)). Without that, a [separated](parts.md) song has its chords read from
 the notes of its parts. The line under the tracks says which it was. They are drawn as a band whose
@@ -73,7 +83,7 @@ see [How it works](../how-it-works/inside-one-song.md#along-the-song))
 and one per space; drag tracks in the list to reorder them; **Remove** or Delete takes one
 away. **Preset** puts in a ready arrangement (*Song*: spectrogram, states, form, novelty; *Dynamics*;
 *Variation*; *Pitch*: pitch energy, notes, tune, bass note, bass, register; *Chords*: chords, bass note, tune, form; *Harmony*; *Timbre*; *Modulation*:
-the spectrum, depth and rate; *Parts*; *Components*); **Save…** keeps the current one under a name.
+the spectrum, depth and rate; *Parts*; *River*; *Components*); **Save…** keeps the current one under a name.
 Tracks added from *Current space* follow the toolbar's space (the list names the space in use).
 The tracks and every setting of the panel are kept between sessions.
 

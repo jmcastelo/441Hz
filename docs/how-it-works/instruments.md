@@ -6,7 +6,7 @@ The [four parts](parts.md) of a song are few. In a rock song they are nearly all
 This page describes how a second, larger network opens the rest into the **instruments** each song has, how a song chooses its own, and how the program finds out which of them **leads**, so that the [tune](inside-one-song.md#the-tune) can pass from a singer to a saxophone and on to a piano.
 
 It is an option of the separation, *Four parts and the instruments* ([user guide](../user-guide/parts.md#the-instruments)), and for a graphics card only. A song separated so has the four parts as well, better ones, so all that reads them goes on as before.
-The code is in `parts/pair.py`, `parts/instruments.py`, `parts/mega.py` and `parts/mega_model.py`, and for who leads in `analysis/lead.py`. The trials behind it are in [New ideas §13.13](../new-ideas/instruments.md#1313-spike-more-instruments-better-separated) and [the plan](../gui-plan/m48.md).
+The code is in `parts/pair.py`, `parts/instruments.py`, `parts/mega.py` and `parts/mega_model.py`, and for who leads in `analysis/lead.py`. The trials behind it are in New ideas [§13.13](../new-ideas/instruments.md#1313-spike-more-instruments-better-separated) and [§13.17](../new-ideas/instruments.md#1317-spike-solos-hits-and-what-comes-back), and the plans are [M48](../gui-plan/m48.md) and [M49](../gui-plan/m49.md).
 Measurements on the library are those of the 680 songs (52 hours) of the development PC, all separated with their instruments.
 
 ## The second network
@@ -113,7 +113,7 @@ At 0 dB there is as much of the others as of the instrument itself. So an instru
 
 ## Who leads
 
-`analysis/lead.py`; the *Tune* track of Timelines and the song statistic *Tune pitch*.
+`analysis/lead.py`; the *Tune* track of Timelines, the [portrait of who leads](portraits.md#the-portrait-of-who-leads) and the song statistics *Tune pitch* and *Tune comes back*.
 
 With the trumpet no longer in the voice, somebody has to say who carries the tune of a jazz record. The loudest is not always the one: a piano that fills in between two phrases may be louder than the breath it covers. So the candidates $`i`$, the voice and the song's instruments, are weighed at every beat $`b`$ by several **clues**, each read over the **17** beats
 around it, two bars to either side:
@@ -150,6 +150,33 @@ have taken the tune from a soft singer elsewhere, so the voice's was raised by 1
 - The leader is right in **92 %** of the beats, each song judged by weights fitted to the others. The loudest part would be right in 80 %, and without the clues of height, or without the kinds of instruments, 89 %. Of the errors left, some are of name only: the trombone in one of Ellington's records lies in the part called *trumpet*, and is followed there.
 - Where someone sings, it is the voice: in the 314 songs sung for 40 % or more, it leads in **98.9 %** of the beats where it sounds.
 
+### Solos of the bass and the drums
+
+The bass and the drums are not among the candidates. They play nearly all the time and hardly ever lead, so a loud bass would take the tune from a soft trumpet. But they have solos, and without a rule of their own these went to whoever could faintly be heard meanwhile: the bass solo of Art Blakey's *Moanin'* to a "voice" that is not there.
+
+When they do lead, the others are silent or nearly so, and the levels alone can tell. Let $`D`$, $`P`$, $`B`$, $`V`$ and $`R`$ be the power of the drums, the percussion, the bass, the voice and the rest, averaged over **9** beats. The drums, with the percussion, play a solo where they are 8 dB louder than everybody else together,
+
+```math
+10 \log_{10} \frac{D + P}{(R - P) + V + B} > 8 \text{ dB} ,
+```
+
+and the bass plays one where it is 10 dB louder than all who could lead, $`C`$ (the voice and the instruments), and at most 3 dB softer than what is left, $`N`$ (counted as no more than $`R - P + V`$):
+
+```math
+10 \log_{10} \frac{B}{C} > 10 \text{ dB} \quad \text{and} \quad 10 \log_{10} \frac{B}{N} > -3 \text{ dB} .
+```
+
+What is left may hide an instrument without a name, which then leads. But it may also hold a half of the bass itself, hence the 3 dB. Three more conditions keep chance out:
+
+- a solo lasts at least **16** beats, and a pause of less than **8** does not end it;
+- the soloist is no more than 20 dB below the song;
+- in a drum solo the drums are no more than 10 dB below the percussion. Else the percussion may be a vibraphone, which has a tune.
+
+In a bass solo the tune is the line of the bass. A drum solo has none, so there the tune breaks.
+
+On the jazz records whose solos were marked by people, the rule finds 3 of 4 drum solos and 1 of 2 bass solos, and takes 0.06 % of the beats of the others. Six solos are few to judge by, but the library agrees: it finds 30 minutes of drum solos in 50 songs, such as *St. Thomas* and *Blue 7*, and 34 minutes of the bass in 58, such as the opening of *Haitian Fight Song*.
+In rock and electronic music it also finds the places where the bass is left alone with its riff, as it should: nobody else leads there.
+
 ## The tune of who leads
 
 The line of each candidate is read [as that of the voice is](parts.md#the-tune-and-the-bass-note), from the notes of its own part. The voice, the winds and the bowed strings share the weights made for a voice. Guitars and keyboards play several notes at a time, and of two notes those weights prefer the lower, which gives the bottom of a chord; theirs are the weights made for a whole mix,
@@ -165,16 +192,29 @@ On 20 real solos written down by others, by Armstrong, Beiderbecke, Hawkins, Par
 
 So knowing the soloist beforehand would gain nothing more, and the statistic *Tune pitch*, which said little of an instrumental song, now does.
 
-In the library 663 songs have a tune of this kind. The voice carries it in 39 % of its beats, winds in 23, keyboards in 17, guitars in 15 and bowed strings in 5. In 451 songs at least two share it, with a tenth of it each. *So What* passes from Davis's trumpet to the two saxophones and on to the piano, and *The Girl From Ipanema* from the singers to Stan Getz, the piano and back.
+In the library somebody is known to lead in 679 of the 680 songs; in 16 of them it is a voice alone, as in Purcell's anthems, where no instrument has a name. It is the voice in 40 % of the beats, winds in 22, keyboards in 16, guitars in 14, bowed strings in 4, and the bass, the drums and the percussion in about 1 each. In 459 songs at least two share the lead, with a tenth of it each. *So What* passes from Davis's trumpet to the two saxophones, the piano and at the end the bass, which has its theme, and *The Girl From Ipanema* from the singers to Stan Getz, the piano and back.
+
+## A colour for each
+
+`gui/part_colours.py`.
+
+Every picture that shows who plays gives an instrument the same colour: the rows and curves of Timelines, the [river](parts.md#the-river-of-the-band), the [portrait of who leads](portraits.md#the-portrait-of-who-leads) and [what comes back](inside-one-song.md#what-comes-back-of-each-part). So an instrument that has been learnt in one is known in the others.
+
+The voice, the bass, the drums and the rest have the colours of the [portrait's lanes](portraits.md#parts-and-repeats), and what is left is grey, as nobody knows what it is. The other thirteen had to meet two wishes that pull apart. Instruments of one family should have near colours, so that all winds look like winds; and instruments that play together should have colours that nobody confuses. So they were
+searched for by a program: each within the hues of its family, in OKLCH (Ottosson 2020), so that those found together in many songs differ most, both to normal eyes and to colour-blind ones as simulated by Machado et al. (2009). The winds are spread wider than a family should be, since they take their solos one after another.
+
+Any two that share 20 songs or more are at least 11.9 apart (distances in OKLab, × 100, where 2 is about the least one can see); the closest are the electric guitar and the voice. To colour-blind eyes some stay close, most of all the bass and the voice (3.4). And nobody tells seventeen colours apart, although a song has only some six. So **a colour never stands alone**: the name is in the picture, in its legend or under the mouse.
 
 ## What is read from them
 
-- **[Timelines](../user-guide/timelines.md)**: *Who plays* has a row for each instrument of the song shown, under *The rest*. The *Tune* follows who leads, and the mouse names them. Drawn per frame, the instruments that lead are analysed again from their stored sound, as the voice is.
+- **[Timelines](../user-guide/timelines.md)**: *Who plays* has a row for each instrument of the song shown, under *The rest*, and the [river](parts.md#the-river-of-the-band) a stream. The *Tune* follows who leads, and the mouse names them. Drawn per frame, the instruments that lead are analysed again from their stored sound, as the voice is.
+- **[The portrait of who leads](portraits.md#the-portrait-of-who-leads)** draws the tune of the whole song round a circle, and its ring plays a solo when it is clicked.
+- **[What comes back](inside-one-song.md#what-comes-back-of-each-part)** shows where each of them plays the same again.
 - **[The player](../user-guide/window.md#the-player)** can play one instrument, or what is left, in place of the song.
-- **[Song statistics](song-statistics.md#sound-harmony-tune-and-parts)**: *Winds*, *Guitars*, *Keyboards* and *Strings*, the share of the song in which each family plays, and from there the [Map](songs-as-points.md#axes-layout).
+- **[Song statistics](song-statistics.md#sound-harmony-tune-and-parts)**: *Winds*, *Guitars*, *Keyboards* and *Strings*, the share of the song in which each family plays, and *Tune comes back*; and from there the [Map](songs-as-points.md#axes-layout).
 - **[Walks that mix parts](mixed-walks.md)** play the four parts, as before. Where nobody sings, the tune shown is that of the instrument that leads in the song whose rest is heard.
 
-With several songs side by side, in portraits and in the lanes of a walk, the four parts stay: there the rows must be the same for all, and thirteen would be too thin to read.
+With several songs side by side, in the lanes round a portrait and in a walk, the four parts stay: there the rows must be the same for all, and thirteen would be too thin to read.
 
 ## Where it fails
 
@@ -182,7 +222,7 @@ With several songs side by side, in portraits and in the lanes of a walk, the fo
   Much electronic music is in the same case. In the median song what is left holds 7 % of the sound, and in one song of five more than 15 %. There the statistics show an instrument family that was not found as not known, instead of 0 %.
 - **An instrument may be missed.** In Joe Henderson's *Punjab* the saxophone was not chosen, so his solo has the wrong line.
 - **Drums twice.** SCNet gives congas and the like to the drums, and Mega 53 to *percussion*. As what is left is a difference, they are then in it upside down, softly. It happened in 2 of 24 songs.
-- **A solo without a tune.** A drum solo with percussion can pass for one, as in *St. Thomas*, and a bass solo is not followed, as the bass is not among the candidates.
+- **A solo may be missed** if the networks take the soloist for somebody else. In *I Got Rhythm* Slam Stewart plays his bass with the bow and hums along, and they hear a cello and a saxophone.
 
 ---
 

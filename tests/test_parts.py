@@ -1094,6 +1094,27 @@ def test_solos_of_the_bass_and_the_drums():
     assert np.array_equal(led.line(True), [np.nan, 70, np.nan, np.nan], equal_nan=True) and (led.line(False) == 60).all()
 
 
+def test_a_singer_without_named_instruments_leads(tmp_path):
+    """As a choir, or a voice over what the networks have no name for; but in a song with only the four parts nobody is known to."""
+    from hz441 import FeatureConfig
+    from hz441.analysis.lead import who_leads
+    from hz441.features.part_notes import PITCHED
+
+    cfg, store, beats = FeatureConfig(), PartsStore(tmp_path), 60
+    x = np.random.default_rng(0).normal(0, 0.1, (2, beats * SAMPLE_RATE // 2)).astype(np.float32)
+    save_with_instruments(store, 1, x, names=())
+    store.save(2, [SHARES * x], x, {})
+    notes = np.zeros((beats, 84), np.float32)
+    notes[:, 69 - 24] = 1                                               # A4
+    times, durations = np.arange(beats) * 0.5, np.full(beats, 0.5)
+    for tid in (1, 2):
+        store.save_notes(tid, cfg.key, {f"{p}_{g}": notes if p == "voice" else 0 * notes for p in PITCHED for g in ("notes", "pitch")})
+    lead = who_leads(store, 1, cfg, times, durations)
+    assert store.instruments(1) == ("left",) and lead.names == ("voice", "bass", "drums")
+    assert not lead.who.any() and np.allclose(lead.tune, 69) and lead.stretches() == [(0, beats, 0)]
+    assert who_leads(store, 2, cfg, times, durations) is None
+
+
 def test_portrait_of_who_leads():
     """Its stretches, open where nobody leads; the leader's line for its radius, and a spoke a beat in a drum solo."""
     from hz441.analysis.lead import REST, SOLOISTS, STRETCH, Lead

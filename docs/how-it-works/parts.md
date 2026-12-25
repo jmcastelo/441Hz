@@ -107,16 +107,47 @@ The levels are thus more reliable than the sound itself: an error at a tenth of 
 *Meera Bhajan*, a violin. A second network, trained to name instruments, tells the trumpet from a singer but misses choirs, and gets hardly more moments right on songs with marked voices
 (94.5 % against 93.8 %), so it was left out. In music without any of the three, such as Art Tatum's solo piano, all is in the rest, as it should be.
 
+## The river of the band
+
+`analysis/river.py`, `gui/river.py`; the *River* and *Shares* tracks of Timelines.
+
+The rows of *who plays* answer whether a part plays at some moment. How the band is made up, who fills the sound and who only colours it, is harder to see in rows that are all equally high. In the **river** each part or instrument is a stream as wide as it is loud, one lying upon another round a middle line. Pictures of this kind are called *streamgraphs* (Byron & Wattenberg 2008). The river as a whole is as wide as the band is loud, so it narrows in a quiet
+verse and swells in the chorus.
+
+**How wide.** The width of part $`p`$ at beat $`b`$ is its amplitude, from its level $`\ell_{pb}`$:
+
+```math
+w_p(b) = \begin{cases} 10^{\,\ell_{pb}/20} & \ell_{pb} > -30 \text{ dB} \\ 0 & \text{otherwise.} \end{cases}
+```
+
+It is 1 where the part is as loud as the song is on the whole, a third of that at −10 dB and a tenth at −20. In decibels themselves a part that one can hardly hear would be half as wide as the loudest.
+
+**Where it lies.** With $`W(b) = \sum_p w_p(b)`$, the upper edge of the $`k`$-th stream from the foot, in a picture of height 1, is
+
+```math
+e_k(b) = \frac{1}{2} + \frac{1}{\max(W(b),\, H)} \left( \sum_{p \le k} w_p(b) - \frac{W(b)}{2} \right) .
+```
+
+- **River**: $`H`$ is almost the greatest width of the song, the 99.7th percentile of $`W`$ once it is averaged over a couple of beats. Taken from single beats, one loud hit made the whole river of *So What* half as high.
+- **Shares**: $`H = 0.15`$, so that the streams always fill the height and show how the band is shared out, whatever its loudness. Only where hardly anybody plays do they not, or a rest would show who is loudest in it.
+
+**Soft edges.** The widths are first averaged round each moment with a Gaussian window of 1.5 beats, or of 4 pixels if that is more, or the drums would tear the river into threads. So a whole song shows its shape, and a few bars show who enters when.
+
+**One order.** The streams lie in the same order in every song: the drums and the bass at the foot, those who accompany in the middle, and those who sing and lead at the top. So two rivers can be compared, at the price of some waves that another order would spare.
+
+The instruments, with what is left, take the place of the rest. A walk has a river too, of the four parts, which in a walk that mixes parts come from different songs. Several songs side by side have none, for want of room. Drawing it takes about 10 ms, and moving the playhead over it 1 ms.
+
 ## What is read from them
 
-- The [Timelines](../user-guide/timelines.md) show *who plays* as four rows (and one more for each instrument) and the level of each part as a curve, on one scale and beside every other measure.
-- The [song statistics](song-statistics.md#sound-harmony-tune-and-parts) *Voice*, *Drums* and *Bass* are the shares above, with those of four [families of instruments](instruments.md#which-instruments-a-song-has) if these were separated too, and can be axes of the [Map](songs-as-points.md#axes-layout).
+- The [Timelines](../user-guide/timelines.md) show *who plays* as four rows (and one more for each instrument), the level of each part as a curve, on one scale and beside every other measure, and all of them as the [river](#the-river-of-the-band).
+- The [Song panel](inside-one-song.md#what-comes-back-of-each-part) shows where each part plays the same again.
+- The [song statistics](song-statistics.md#sound-harmony-tune-and-parts) *Voice*, *Drums* and *Bass* are the shares above, with those of four [families of instruments](instruments.md#which-instruments-a-song-has) if these were separated too; *Bass comes back* tells how much of its line the bass repeats. They can all be axes of the [Map](songs-as-points.md#axes-layout).
 - The [portrait](portraits.md#parts-and-repeats) has a lane for each part outside its rim.
 - The player can play one part in place of the song. It changes the file under the playhead, about 10 ms of silence, which is why the parts have exactly the length of the song.
 - The Timelines' *Tune* and *Bass note* come from the voice and the bass, as the next section explains, and their *Chords* from all but the drums, if [no network has heard them](chords.md).
 - [Walks that mix parts](mixed-walks.md) play the parts of different songs together, and choose them by their chords, their levels and their groove.
 
-The spaces, the states and nearly all the song statistics still read the whole mix, for every song. (The exceptions are those shares, and *Tune pitch* where [who leads](instruments.md#the-tune-of-who-leads) is known.) If the notes of separated songs came from their parts, two songs could lie apart only
+The spaces, the states and nearly all the song statistics still read the whole mix, for every song. (The exceptions are those named here, and *Tune pitch* and *Tune comes back* where [who leads](instruments.md#the-tune-of-who-leads) is known.) If the notes of separated songs came from their parts, two songs could lie apart only
 because one of them has been separated.
 
 ## The tune and the bass note
@@ -125,7 +156,7 @@ because one of them has been separated.
 
 In the mix the singer is one of many, and the line that follows [the tune](inside-one-song.md#the-tune) has to guess at each beat which note is whose. Alone, the voice has nobody to be mistaken for. So the bass, the rest and
 the voice each go through the same [note estimate](analysis.md#pitch-across-octaves) as the mix, in the mix's tuning, and are averaged over the song's own beats. That is done once, in the background, and
-[stored beside the parts](storage-and-cost.md#separated-parts). The drums are left out, as they have no notes worth the name.
+[stored beside the parts](storage-and-cost.md#separated-parts). The drums have no notes worth the name, so what is kept of them is [their hits](#the-hits-of-the-drums).
 
 The line is then followed as in the mix: nine clues for every semitone, the chance $`p_t(q)`$ they give it, and the path that best joins the beats. Two things change, the range and the weights:
 
@@ -154,6 +185,25 @@ and 371 a bass that carries the bass note.
 **Per frame**, the voice and the bass are analysed again from their stored sound, 0.6 s each for a song of four minutes. The mix is analysed first, so the line is drawn by beats for a moment, then by frames.
 
 *Where it fails.* The tune is the voice's, so a guitar solo in a sung song is a gap, where the tune of the mix often followed it. If the song's instruments are separated too, there is no gap: the tune is then the line of [whoever leads](instruments.md#who-leads), and the voice is one of the candidates. A choir, or two singers, is still one line. And whatever the network got wrong is wrong here too.
+
+## The hits of the drums
+
+`features/hits.py`.
+
+To tell whether the drums play the same again, one must know what they play. They have no notes; what there is to describe is what is hit, when, and how hard. At each frame $`t`$ (46 ms of sound, every 6 ms) and in each of three bands of frequency $`k`$, the **rise** is how much louder the sound has become since the frame before,
+
+```math
+r_k(t) = \frac{1}{|k|} \sum_{m \in k} \max\bigl(L_m(t) - L_m(t - 1),\ 0\bigr) ,
+```
+
+with $`L_m`$ the level of mel band $`m`$ in dB, none lower than 60 dB under the song's loudest, so that the noise of the stored sound in a pause is no hit. The bands are below 150 Hz, up to 2.5 kHz and above, roughly where the kick, the snare and the cymbals are.
+
+Each beat is divided into **12** places, the first on the beat itself, and each place keeps the strongest rise that is nearer to it than to the next one. The rise of a hit comes 15 ms before the hit is heard, as the window begins to hold it, which is allowed for. That makes 36 numbers a beat. Twelve can be divided by four and by three, so sixteenths, triplets and swing all fall on a place.
+
+Of the ways that were tried, this one tells best what drummers repeat. Two passages of 8 beats from the same part of a song's form are more alike than two from different parts in 64.5 cases of 100, against 61 for the [groove](analysis.md#the-percussive-part-and-the-groove) stored of the mix, and places a whole number of bars apart more than others in 64.5, against 61 again
+([New ideas §13.17.2](../new-ideas/instruments.md#13172-how-to-keep-the-drums-hits)). The numbers are low because a drummer often plays the same in the verse and in the chorus.
+
+The hits are read with the notes, a third of a second a song, and are what the Song panel compares to show [what comes back](inside-one-song.md#what-comes-back-of-each-part) of the drums.
 
 ## The chords
 

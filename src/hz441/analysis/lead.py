@@ -1,6 +1,6 @@
 """Who carries the tune of a song whose instruments were separated (M48): its singer or one of its instruments, beat by beat.
 
-The candidates i are the voice and the instruments (`parts.pair`), each with its own line (`analysis.tune`), read as a singer's is;
+The candidates i are the voice and the instruments (`parts.pair`), if any was found, each with its own line (`analysis.tune`), read as a singer's is;
 but those that play several notes at a time (`CHORDS`) as the tune of a whole mix is, which looks higher up. At a beat b each is
 weighed by `CLUES` x_i(b), read over the `WINDOW` beats around: how loud it is, beside the song and beside the loudest other;
 how much of the time it plays; how high its line lies, and how far over the highest other one; how much of what it plays is in
@@ -197,7 +197,7 @@ def who_leads(store: PartsStore, track_id: int, cfg: FeatureConfig, times: np.nd
         return None
     instruments = store.instruments(track_id)
     names = ("voice", *(name for name in instruments if name != LEFT))
-    found = part_notes(store, track_id, cfg, len(times), (*names, "bass")) if len(names) > 1 else None
+    found = part_notes(store, track_id, cfg, len(times), (*names, "bass")) if instruments else None
     if found is None:
         return None
     parts, everybody = store.levels(track_id), (*PARTS, *instruments)

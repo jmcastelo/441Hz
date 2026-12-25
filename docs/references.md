@@ -271,7 +271,8 @@ its loudness and brightness fluctuate within a bar or two. The spikes behind the
 [new ideas §12](new-ideas/dynamical-systems.md).
 
 - **Eckmann, J.-P., Kamphorst, S. O., & Ruelle, D. (1987).** Recurrence plots of dynamical
-  systems. *Europhysics Letters*, 4(9). The recurrence plot of the Song panel.
+  systems. *Europhysics Letters*, 4(9). The recurrence plot of the Song panel, and the model of the picture of
+  [what comes back](how-it-works/inside-one-song.md#what-comes-back-of-each-part) of each part.
 - **Zbilut, J. P., & Webber, C. L. (1992).** Embeddings and delays as derived from quantification
   of recurrence plots. *Physics Letters A*, 171(3–4). Recurrence quantification analysis.
 - **Webber, C. L., & Zbilut, J. P. (1994).** Dynamical assessment of physiological systems and
@@ -585,13 +586,19 @@ How it works: [Portraits](how-it-works/portraits.md)
   distances roughly match perceived differences: the tapestry's palette by sound places the states'
   colours in it, and the spike measured colour differences ΔE there.
 - **Ottosson, B. (2020).** A perceptual color space for image processing. <https://bottosson.github.io/posts/oklab/>. OKLab, and its form by lightness, chroma
-  and hue (OKLCH), in which colours of one lightness look equally light: the four lanes of a portrait.
+  and hue (OKLCH), in which colours of one lightness look equally light: the four lanes of a portrait, and the space in which the colours of the instruments were chosen.
 - **Harte, Sandler & Gasser (2006); Quinn (2006)** (§5): the circle of fifths as one component of the
   pitch classes, the key path's circle.
+- **Byron, L., & Wattenberg, M. (2008).** Stacked graphs – geometry & aesthetics. *IEEE Transactions on Visualization and
+  Computer Graphics*, 14(6). <https://doi.org/10.1109/TVCG.2008.166>. The streamgraph, first made for a person's listening history: the
+  [river](how-it-works/parts.md#the-river-of-the-band) of a band.
+- **Machado, G. M., Oliveira, M. M., & Fernandes, L. A. F. (2009).** A physiologically-based model for simulation of color vision
+  deficiency. *IEEE Transactions on Visualization and Computer Graphics*, 15(6). <https://doi.org/10.1109/TVCG.2009.113>. What
+  colour-blind eyes see: used to choose [a colour for each instrument](how-it-works/instruments.md#a-colour-for-each).
 
 ## 16. Separating a song into parts
 
-How it works: [A song in four parts](how-it-works/parts.md), `parts/`, `features/part_notes.py`, `analysis/parts.py`, `analysis/harmony.py`.
+How it works: [A song in four parts](how-it-works/parts.md), `parts/`, `features/part_notes.py`, `features/hits.py`, `analysis/parts.py`, `analysis/river.py`, `analysis/harmony.py`.
 
 - **Tong, W., Zhu, J., Chen, J., Kang, S., Jiang, T., Li, Y., Wu, Z., & Meng, H. (2024).** SCNet: sparse compression network for music source separation. *Proc. ICASSP*.
   <https://arxiv.org/abs/2401.13276>. The network, with the code and weights of its author, <https://github.com/starrytong/SCNet> (MIT licence).

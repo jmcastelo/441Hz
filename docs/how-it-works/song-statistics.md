@@ -9,13 +9,13 @@ and how the selection differs from the whole library. Such questions came up aga
 the walks learnt to hold their key ([Walks](walks.md#holding-the-key)), each answered by a table in
 a scratch script. Some answers are worth having at hand (Bob Dylan holds his home key on 73 % of his
 clear beats, Queen on 48 %), and so is sorting a selection by any of them. The **Statistics** panel
-gives every song of a space 36 numbers and its home key, and shows them as a table, distributions,
+gives every song of a space 38 numbers and its home key, and shows them as a table, distributions,
 groups, the home keys on the circle of fifths, the sections pooled and a profile of what sets the
 selection apart; the Map can place songs by them.
 
 `analysis/song_stats.py` computes the statistics from what a space already stores per beat, and
 reads four (the bass amount, the tune's pitch and the two smoothnesses) from the [song summaries](songs-as-points.md#summaries),
-and three from the songs' separated parts, where there are any, so no song is analysed again and nothing new is stored; `gui/stats_panel.py` shows them (the
+and nine from the songs' separated parts, where there are any, so no song is analysed again and nothing new is stored; `gui/stats_panel.py` shows them (the
 [Statistics panel](../user-guide/statistics.md)), and the Map reads them as a perspective item and
 as axes ([below](#in-the-map)). Silent beats are left out throughout. Let song $`s`$ have the audible
 beats $`t = 1, \dots, n_s`$ with durations $`\tau_t`$ and $`M_s = \sum_t \tau_t / 60`$ its length in
@@ -101,6 +101,15 @@ development PC's), which tell them apart. On the reference library (*all*) *Repe
 (0.62) and *Stays* like *harmonic change* (0.56). Like the sections, they follow the panel's
 **Space**: in *harmony*, *Repeats* finds chord loops and *Stays* held harmony; in *percussion*, groove
 loops ([On the library](inside-one-song.md#on-the-library)).
+
+These read the whole sound. Two more ask who repeats it, of the songs [separated into parts](parts.md) (the others have no value), and are the same in every space:
+
+- **Tune comes back**: of the passages of 8 beats that whoever [leads](instruments.md#who-leads) plays, the share that is played again elsewhere in the song, by the same or by another, in any octave ([how it is measured](inside-one-song.md#what-comes-back-of-each-part)). It is high where verses and choruses return, and low where the tune is improvised or goes on changing. The song must be separated into its
+  [instruments](instruments.md) too.
+- **Bass comes back**: the same of the bass, near 100 % for a riff.
+
+A song needs **48** whole passages for either. In the library on the development PC the tune has a value in 676 of 680 songs, 7 / 39 / 78 % (10th / median / 90th percentile), and the bass in 551, 33 / 83 / 99 %. In jazz records whose sections were marked by people, 36 % of the tune comes back in the themes and 8 % in the solos. Charlie Parker's *Embraceable You*, one long solo, is among the
+lowest, and Talking Heads' *Once in a Lifetime*, on a single bass line, among the highest of the bass. They say something else than the three above: their rank correlation with *Repeats* is 0.49 and 0.65, and with each other 0.44.
 
 ### Tempo
 
@@ -254,7 +263,7 @@ songs).
 
 | Statistics | Artist $`\eta^2`$ | Use |
 |---|---|---|
-| loudness, brightness, bass amount, jitter, sounds used, harmonic change | 0.51–0.75 | characterise artists |
+| loudness, brightness, bass amount, jitter, sounds used, harmonic change, tune comes back, bass comes back | 0.51–0.75 | characterise artists |
 | repeats, repetition, onsets, duration, loudness and brightness smoothness, dynamic range, clear beats, stays, repeat length | 0.31–0.47 | both |
 | state changes, unsteadiness, hold, sections, parts a minute, drift | 0.18–0.26 | vary from song to song |
 | home share, places used, key changes, major lean, tempo, section length | 0.09–0.17 | vary from song to song |
@@ -263,7 +272,7 @@ songs).
 from M28's second spike on the same songs, at feature version 7, the exponents from the audio.
 *Drift* was measured with the first and last segments still in its line, and all three tempo statistics
 with one tempo a song. *Jitter* came with M37: 0.55 over its 463 songs, on which *Unsteadiness*, measured
-again, has 0.45. The three statistics of sections were measured again with M40's forms, on 542 songs: 0.21, 0.23 and, the length, 0.09. *Tune pitch* came with M42: 0.51 on the
+again, has 0.45. The three statistics of sections were measured again with M40's forms, on 542 songs: 0.21, 0.23 and, the length, 0.09. *Tune comes back* and *Bass comes back* came with M49: 0.54 on 560 songs of the 680 that the library has now, and 0.53 on 452. *Tune pitch* came with M42: 0.51 on the
 161 songs of the reference library, where a song's two halves agree on it at ρ 0.69 and the other measures explain little of
 it, $`R^2`$ 0.28.)
 
@@ -335,7 +344,7 @@ different, often skewed, distributions, and a percentile reads the same for all 
 
 ## In the Map
 
-The 36 statistics are also a [perspective](songs-as-points.md#perspective) item of the Map, *Song
+The 38 statistics are also a [perspective](songs-as-points.md#perspective) item of the Map, *Song
 statistics (current space)*: each standardised as the other items, a missing value replaced by the
 median so that a song without a clear key sits at the middle of the key statistics
 ([Missing values](songs-as-points.md#missing-values-standardising-and-capping)). On the scratch
@@ -352,7 +361,8 @@ second), with at most 100 song summaries still to compute, is done at once; a la
 background job** (`AppState.song_stats_soon`) that the panel and the Map both wait for, the panel
 saying so, the Map leaving its *Song statistics* item out meanwhile and drawing it when they
 arrive. A job that fails or is cancelled is asked for again the next time either needs it. On the
-reference library the panel's job takes 5.3 s.
+reference library the panel's job takes 5.3 s. Songs separated into their instruments take 31 ms more each, to find who leads
+and what comes back; once a separation has ended and the notes are read, the statistics are computed again by themselves.
 
 ---
 

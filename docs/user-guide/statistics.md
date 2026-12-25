@@ -2,7 +2,7 @@
 
 # Statistics
 
-The **Statistics** panel puts a selection of songs in numbers: each song's home key and 28
+The **Statistics** panel puts a selection of songs in numbers: each song's home key and 38
 statistics of its key, sections, recurrence, tempo, sound and harmony, in a table you can sort, with views of
 how they spread, how artists or albums differ, which keys the songs are in, how their sections
 behave and what sets the selection apart from the rest. Open it with *View → Panels → Statistics*;
@@ -28,16 +28,18 @@ while it is hidden.
 ## The table
 
 One row per song: **Artist**, **Title**, **Home key** (*G / Em*: a major key with its relative
-minor; hover it for the full name) and the 36 statistics, grouped as *Key*, *Sections*,
+minor; hover it for the full name) and the 38 statistics, grouped as *Key*, *Sections*,
 *Recurrence* (**Repeats**: passages that come back as passages, such as loops and riffs; **Stays**:
 staying in one sound, such as held chords and drones; **Repeat length**: how long a repeat runs, in
-beats), *Tempo* (with **Jitter**: how many milliseconds its beats typically fall from where the beats
+beats; **Tune comes back** and **Bass comes back**: how much of the tune, and of what the bass plays, is played again elsewhere in the
+song, near 100 % for a riff and near 0 for a long solo; for [separated](parts.md) songs, the tune only with their instruments),
+*Tempo* (with **Jitter**: how many milliseconds its beats typically fall from where the beats
 round them say they were due, about 1 for a machine, 13 for a typical song, 30 and more for free playing),
 *Sound* (with **Loudness smoothness** and **Brightness smoothness**: how the level
 moves within a bar or two, about 0.6 for choppy, punchy songs, 1 for most, 1.5 for smooth swells),
 *Harmony*, *Tune* (**Tune pitch**: how high the voice or the lead instrument typically
 lies, as a note name), *Parts* (**Voice**, **Drums**, **Bass**: the share of the song in which each plays; only for songs
-[separated into parts](parts.md), and hidden while there are none; the voice may be a trumpet or a violin that leads like one; and **Winds**, **Guitars**, **Keyboards**, **Strings**,
+[separated into parts](parts.md), and hidden, as the two above, while there are none; the voice may be a trumpet or a violin that leads like one; and **Winds**, **Guitars**, **Keyboards**, **Strings**,
 for songs separated into their instruments: "–" there means that the family was not found, but that much of the sound has no name, as in an orchestra) and *Song*. *Repetition* counts repeats and stays alike; *Repeats* and *Stays* tell them
 apart. Songs with fewer than 64 audible beats have no recurrence statistics, and songs whose beats mostly lack a
 clear hit (much orchestral and sung music) no *Jitter*. Hover a column header for what it measures. Click a header to

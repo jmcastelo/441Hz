@@ -5,7 +5,7 @@
 The **Portraits** panel draws a song as a picture: seven of its measures at once, each in its own
 visual channel, so a song can be read as a whole and compared with others at a glance; its
 rhythm, as a **rhythm wheel**; its beats woven in rows, as a **tapestry**; or its harmony, as a
-**key path**. Open it with
+**key path**. A song separated into its instruments can also be drawn as the portrait of [who leads](#who-leads) in it. Open it with
 *Everything* (Ctrl+6) or *Walks* (Ctrl+9), where it sits beside the 3D view, or with *View → Panels
 → Portraits*. How the picture is made is in [How it works: Portraits](../how-it-works/portraits.md).
 
@@ -33,6 +33,8 @@ from twelve o'clock, one turn the whole song, and a ribbon goes round the circle
   from (the legend says which): a context space blurs neighbouring beats together, so it finds no
   returns of its own.
 
+This is the portrait of *the sound*. **Portrait of** changes it for that of [who leads](#who-leads).
+
 Every portrait of a space is on the same scale, so a quiet song looks quiet next to a loud one.
 
 - **Ribbon**: *Hairy* (the default) draws every beat as it is, so a leaping melody or a flickering
@@ -55,6 +57,24 @@ Every portrait of a space is on the same scale, so a quiet song looks quiet next
   the band. None of this goes into a saved image.
 - **Save image…** writes the portrait, square (with the legend over it if shown), as a PNG image
   or, ending the name in *.svg*, as an SVG drawing.
+
+### Who leads
+
+**Portrait of: Who leads** draws the same circle by another question: whom would you follow, listening? The singer, then the guitar in its solo, then the singer again. It needs a song separated into its [instruments](parts.md#the-instruments). Time runs clockwise from the top, as in the other portrait, and
+
+- the **ribbon** is the tune of whoever leads at each moment, in the colour of the voice or the instrument;
+- its **distance from the centre** is how high they sing or play, on the same scale in every song. The faint circles are the octaves, with their names above the centre;
+- its **thickness** is how loud they are;
+- a **drum solo** has no tune: it is drawn as **spokes**, one a beat, as long as the drums are loud;
+- the **ring** on the rim shows who leads for how long, with the names outside it where there is room. It is open where nobody leads for a while, as in an introduction before the singer comes in.
+
+**Click a stretch of the ring**, or its name, to play it: that is a solo, from beginning to end. Hover to read whose it is, which of theirs, and when. Hover the ribbon to read the note and how loud it is; click a beat to play it, or double-click to play on from there.
+
+- **The others** draws everybody who plays without leading too, thinner and darker, behind the leader: the bass walking near the centre, the piano between the phrases.
+- **Ribbon**: *Hairy* draws the note of each beat; *Smooth* the middle one of five, which shows the course of a tune better than its leaps.
+- **Legend** names everybody who leads, with how much of the song each has, and **Save image…** works as for the other portrait.
+
+Who leads is worked out by the program, right in some nine beats of ten in jazz records whose soloists are known; now and then it gives a phrase to the wrong player ([How it works](../how-it-works/instruments.md#who-leads)). The picture itself is explained [here](../how-it-works/portraits.md#the-portrait-of-who-leads).
 
 ### Chords
 
@@ -195,7 +215,7 @@ meanwhile.
 - **Order**: *Artist and album* (the default), *Year*, *Title*, *Duration*, the median of a portrait
   measure (*Loudness*, *Brightness*, *Register*, *Key clarity*), or any song statistic (type to
   search the grouped list).
-- **Pictures**: *Portraits*, or *Grooves*: each song's **groove signature**, its rhythm wheel
+- **Pictures**: *Portraits*, of the sound or, with **Portrait of**, of [who leads](#who-leads), which tells at a glance the songs of one singer from those that hand the tune round (a song not separated into its instruments keeps an empty place); or *Grooves*: each song's **groove signature**, its rhythm wheel
   averaged into one curve round the group (with a band for how much it varies). A straight beat is a
   four-pointed star, eighths an eight-pointed one, a shuffle has three points a beat, a song without
   drums a small circle. **Group** and **Turn** apply to the signatures too. *Tapestries* draws each

@@ -170,6 +170,13 @@
 - Follow one instrument through an album: choose **Electric guitar** in the player's bar and play one song after another. Those without a guitar play whole.
 - In the Map's **Axes** layout, put **Winds** on X and **Guitars** on Y, with **Keyboards** as the colour. Rock goes up the left side and jazz along the bottom. Who is in the middle?
 - In [Statistics](statistics.md), choose your jazz records in **Songs** and sort by **Tune pitch**: the tenor saxophones of Stan Getz and Coleman Hawkins are at one end, Louis Armstrong's trumpet and the clarinet of *Dippermouth Blues* at the other. A solo piano can be at either.
+- Focus a jazz record separated into its instruments and choose **Portrait of: Who leads**. In *So What* the ring goes from the trumpet to the saxophones, the piano and at the end the bass, which has the theme. **Click** each stretch, and you have heard every soloist of the record in turn. Then tick **The others**: who plays on under them all, close to the centre?
+- Look for a **drum solo** in the portrait of who leads, a fan of spokes with no tune, such as that of *St. Thomas* after two and a half minutes. For a bass solo, look for a ribbon that dives to the centre: nine and a half minutes into *Moanin'*, or the first minute and a half of *Haitian Fight Song*.
+- Switch to the **Herbarium** with **Portrait of: Who leads**, one artist at a time in **Songs**. Rounds of a single colour are singers who never let go, and patchworks are bands of soloists.
+- In Timelines, choose the preset **River** for *Bohemian Rhapsody* and play it: a trickle of voices, the piano, then the bass and the drums; the flood at four minutes, and the trickle again. Compare *River* with *Shares* at the beginning: who is alone there, however softly?
+- Set the Song panel's matrix to **What comes back** and focus *Lonely Boy* by The Black Keys, or another song on a riff. Tick **Bass** alone: a cloth of lines, all of it comes back. Then the **Voice** alone: only the verses and the choruses.
+- With *St. Thomas* there, tick the **Saxophone** alone. The four corners are bright: that is the theme, played at the beginning and at the end. All between them is dark, since a solo is made up on the way. **Hover** a line in a corner to read the two places, and **click** to hear one. In *So What* the corners belong to the **Bass**.
+- In the Map's **Axes** layout, put **Bass comes back** on X and **Tune comes back** on Y. At the top right are the songs whose verses and choruses return over a riff. At the bottom right the band goes round and the tune does not: jazz solos, but also Bob Dylan, who hardly sings a line twice in the same way. In *Stuck Inside of Mobile* 99 % of the bass comes back, and 2 % of the tune.
 
 ---
 

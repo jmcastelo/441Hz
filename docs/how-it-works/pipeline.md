@@ -21,7 +21,7 @@ summaries also carry each song's scaling exponents, how its loudness, brightness
 frame series fluctuate within a bar or two, computed from the frames at analysis time.
 
 Apart from all this, and only when asked, a trained network separates a song into its drums, bass, voice and the rest, whose
-levels say [who plays](parts.md), and whose notes give the tune, the bass note and the chords. With a graphics card, a second one opens the rest into the [instruments](instruments.md) of the song, and the tune follows whichever leads. Two smaller networks can listen for the [chords](chords.md) in the whole mix instead, better, and in songs that are not separated. Nothing else in the diagram depends on either.
+levels say [who plays](parts.md), and whose notes give the tune, the bass note and the chords. With a graphics card, a second one opens the rest into the [instruments](instruments.md) of the song, and the tune follows whichever leads. Where the parts play the same again is asked of their notes, and of the drums' hits. Two smaller networks can listen for the [chords](chords.md) in the whole mix instead, better, and in songs that are not separated. Nothing else in the diagram depends on either.
 
 Each box is explained on the pages of [How it works](index.md): the left half of the diagram in
 [Analysis](analysis.md), the space in [Spaces, axes and layouts](spaces.md), and each reader of the
@@ -74,6 +74,9 @@ flowchart TB
     heard -.-> mixed
     bars --> mixed
     levels -.-> map
+    parts -.-> again["What comes back<br/>of each part"]
+    lines -.-> picture["Portrait of who leads"]
+    again -.-> map
 ```
 
 ---

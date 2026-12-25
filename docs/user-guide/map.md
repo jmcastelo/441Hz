@@ -29,7 +29,7 @@ there are many, and is kept for later.
   from through-composed ones, and songs that change section often apart from those that hold one.
   The first two follow the toolbar's space; the parts are the same in all. While a space's forms are being
   added (after an update, in the background) the item is unavailable.
-- **Song statistics (current space)**: the [Statistics](statistics.md) panel's 36 numbers per song
+- **Song statistics (current space)**: the [Statistics](statistics.md) panel's 38 numbers per song
   (how clear its key is and how often it changes, its sections, how much it loops and stays, its
   tempo, steadiness, loudness, dynamic range…), so songs gather by how they are built and played rather than by their sound
   alone; a song without a clear key sits at the middle of the key statistics. Computed once per

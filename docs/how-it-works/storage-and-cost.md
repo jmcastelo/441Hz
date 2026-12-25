@@ -134,14 +134,14 @@ The songs that have been [separated into parts](parts.md) have a folder each in 
 - `drums.ogg`, `bass.ogg`, `rest.ogg` and `voice.ogg`: the sound, in Vorbis at about 340 kbit/s for the four together, 42 kB for each second of music. Compressed so, they give the
   same levels, tune and bass note as uncompressed;
 - `levels.npy`: the mean square of the four parts and of the mix in every 0.1 s, 5 rows of 4-byte numbers, about 50 kB for a 4-minute song;
-- `notes-<config>.npz`: the note estimates and the energy per semitone of the bass, the rest and the voice over each beat, in half precision, about 1.3 kB for each second of music;
+- `notes-<config>.npz`: the note estimates and the energy per semitone of the bass, the rest and the voice over each beat, in half precision, about 1.3 kB for each second of music; and [the hits of the drums](parts.md#the-hits-of-the-drums), 0.1 kB more;
 - `info.json`: the engine that separated it, the SHA-256 of the network's file and the song's length.
 
 A song separated into its [instruments](instruments.md) has besides:
 
 - a sound for each, such as `saxophone.ogg`, and `left.ogg` for what is left of the rest: 25 kB for each second of music on average;
 - `instruments.npy`: their mean squares, as in `levels.npy`;
-- in the same file of notes, those of each instrument, so that it takes 2.0 kB a second instead of 1.3;
+- in the same file of notes, those of each instrument, so that it takes 2.1 kB a second instead of 1.4;
 - in `info.json`, the instruments, which of the network's outputs make each of them, and the SHA-256 of the second network.
 
 They are kept apart from the features, with a version of their own (the `v1`), because the two change for different reasons: a new analysis must not throw away hours of separating, and need
@@ -314,7 +314,8 @@ recurrence statistics: 4.6 s for the 161 songs of the reference library (5.3 s a
 panel's background job). Without them, on the development PC, 535 songs (302 212 beats) took 2.1 s:
 1.9 s for the two key tracks (each the evidence and a Viterbi pass over 12 places) and 0.2 s for the
 rest; 0.7 s more to read the pitch classes for a space stored before it kept them. Above 40 songs the
-statistics are computed in a background job. Pooling the 5 359 sections takes 0.01 s.
+statistics are computed in a background job. Pooling the 5 359 sections takes 0.01 s. A song separated into its instruments
+takes 31 ms more on the development PC: 23 to find who leads, for *Tune pitch*, and 8 for how much of the tune and of the bass comes back.
 
 ### Song layouts
 
@@ -357,6 +358,10 @@ On the disk, 42 kB a second make 150 MB an hour, about 10 MB a song and 6 GB for
 
 **The notes of the parts** are read afterwards, in the background and at a lower priority than other programs: when a separation ends, when an analysis has changed the beats, and at the start for what is left. On the development PC a song of
 four minutes takes about 2 s of one core. With 19 processes, 41 songs (3 hours 47 minutes) took 42 s, 320 × real time, which makes some 8 minutes for the 542 songs, once, and 190 MB. With the instruments there are more parts to read: the 680 songs took 12 minutes, 250 × real time. Reading a song's chords, tune and bass note from them, and drawing them, takes 0.04 s, and finding who leads some 25 ms more.
+
+The hits of the drums are read at the same time, a third of a second a song. If only they are missing, as in songs whose notes were read before 441Hz knew of them, only they are read, by themselves when the program starts.
+
+**The pictures of the parts** store nothing. Of a song, [the portrait of who leads](portraits.md#the-portrait-of-who-leads) takes 20 ms, [the river](parts.md#the-river-of-the-band) 10 ms, and [what comes back](inside-one-song.md#what-comes-back-of-each-part) 12 ms for half of the songs and 0.6 s for the longest, of 32 minutes.
 
 ### Hearing chords
 

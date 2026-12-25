@@ -19,4 +19,4 @@ spin boxes, sliders, QSplitter, QTabWidget):
 
 ---
 
-← [M49 – Three pictures of the band (planned)](m49.md) · [Contents](index.md) · [Open, decided and scale notes](open.md) →
+← [M49 – Three pictures of the band (done)](m49.md) · [Contents](index.md) · [Open, decided and scale notes](open.md) →

@@ -48,16 +48,19 @@ If the dialog says that nothing can run it yet, install one of these:
 
 ## Where the parts show
 
-- **[Timelines](timelines.md)**: the preset *Parts* puts in **who plays**, a row a part, and the level of each as a curve. The **tune** and the **bass note** follow the voice and the bass. With the instruments, *who plays* has a row for each of them, and the tune follows **whoever leads**, the singer or an instrument: the mouse tells who.
+- **[Timelines](timelines.md)**: the preset *Parts* puts in **who plays**, a row a part, and the level of each as a curve; the preset *River* draws the whole band as [one stream](timelines.md#timelines) in which each is as wide as it is loud. The **tune** and the **bass note** follow the voice and the bass. With the instruments, *who plays* has a row for each of them, and the tune follows **whoever leads**, the singer or an instrument: the mouse tells who.
 - **[Walks](walks.md)**: **Mix parts** plays the parts of [different songs together](walks.md#walks-that-mix-parts).
 - **[Chords](chords.md)**: a separated song has its chords read from its parts, unless a network has heard them, which is better.
-- **[Portraits](portraits.md#portrait)**: four lanes outside the rim, from the voice on the outside to the drums.
-- **[Statistics](statistics.md#the-table)**: *Voice*, *Drums* and *Bass*, the share of each song in which they play; and *Winds*, *Guitars*, *Keyboards* and *Strings*, if its instruments were separated too. From there, as any statistic, they can be an axis of the [Map](map.md#layouts).
+- **[Portraits](portraits.md#portrait)**: four lanes outside the rim, from the voice on the outside to the drums. With the instruments, a portrait of [who leads](portraits.md#who-leads), whose ring plays a solo when you click it.
+- **[The Song panel](components-and-song.md#what-comes-back)**: *What comes back* shows where each part or instrument plays the same again.
+- **[Statistics](statistics.md#the-table)**: *Voice*, *Drums* and *Bass*, the share of each song in which they play; *Bass comes back*, how much of its line the bass repeats; and *Winds*, *Guitars*, *Keyboards* and *Strings*, and *Tune comes back*, if its instruments were separated too. From there, as any statistic, they can be an axis of the [Map](map.md#layouts).
 - **[The player](window.md#the-player)**: the list in the bar plays one part, or one instrument, in place of the song, from the same moment.
+
+A part or instrument has the same colour in all of them: the voice is green, the bass orange, the drums pink, a saxophone red, a trumpet yellow, a piano blue.
 
 If only the four parts were separated, the *voice* may also be an instrument that leads like one, such as a trumpet or a violin. *The rest* is everything else: guitars, keyboards, strings, winds.
 
-After a separation, the notes of the parts are read in the background, a second or so a song; the status bar shows it. So are those of its instruments. The tune, the bass note and the chords are read from them.
+After a separation, the notes of the parts, and what the drums hit, are read in the background, a second or so a song; the status bar shows it. So are those of its instruments. The tune, the bass note and the chords are read from them.
 
 A song that has not been separated says so in its Timelines tracks (its tune and bass note are read from the whole song), has no lanes and no value in the statistics, and is heard whole.
 

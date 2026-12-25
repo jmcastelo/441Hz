@@ -10,6 +10,7 @@ song of a space as a grid of small pictures: Tufte's *small multiples* (Tufte 19
 consistent pictures that the eye compares well.
 
 The code is in `analysis/portrait.py` (the portrait's numbers) and `gui/portrait_view.py` (drawing).
+All this is the portrait of the *sound*. A song separated into its instruments has a second one, [of who leads](#the-portrait-of-who-leads) in it.
 A [rhythm wheel](#rhythm-wheels) draws what the portrait leaves out, the rhythm inside the beat; a
 [tapestry](#tapestries) weaves the song's beats in rows, coloured by any of their measures, so that
 repeats and periods show; a [key path](#key-paths) draws where the harmony goes.
@@ -266,6 +267,39 @@ panel's recurrence plot is read with the same ones, and a change in either panel
 changes both. A `ChordFinder` (`gui/chord_finder.py`) keeps the last 6 songs' distances and repeat
 periods and the chords of the last 64, finds in one background thread, and applies an edit 150 ms
 after the last one; in any space but a context space one answer serves both panels.
+
+## The portrait of who leads
+
+`analysis/lead_portrait.py`, `gui/lead_view.py`; *Portrait of: Who leads* in the panel.
+
+The portrait shows the sound of everybody together. Its register is a mean of all the notes, so a trumpet over a bass and a piano leaves a ribbon somewhere in the middle, and nothing says that it is a trumpet. But a listener follows somebody: the singer, then the guitar, then the singer again. For songs separated into their [instruments](instruments.md), where [who leads](instruments.md#who-leads) is known, a second portrait draws that: the same circle, with the tune as its ribbon.
+
+| What | Channel |
+|---|---|
+| Who leads | colour, [one for each instrument](instruments.md#a-colour-for-each) |
+| The height of their line | distance from the centre |
+| How loud they are | thickness, and how bright the colour is |
+| For how long each leads | arcs on the rim, with the name outside |
+
+With $`g_b`$ the leader's note at beat $`b`$ (a MIDI number), $`\ell_b`$ their level in dB beside the song and $`v_b = \mathrm{clip}\bigl((\ell_b + 24)/26,\ 0,\ 1\bigr)`$, the wedge of the beat has its centre and half its thickness at
+
+```math
+r_b = R \left( 0.16 + 0.70 \cdot \mathrm{clip}\Bigl(\frac{g_b - 28}{60},\ 0,\ 1\Bigr) \right), \qquad
+h_b = R \left( 0.008 + 0.062\, v_b^{\,1.3} \right) .
+```
+
+The scale goes from E1, a bass's lowest string, to E6, which hardly any singer or saxophone passes, and is the same for every song, so that a bass solo lies at the heart of the picture and a trumpet near the rim. Faint circles mark the octaves. A *hairy* ribbon has the note of each beat and a *smooth* one the median of 5, which draws the course of a tune rather than its leaps.
+
+**A drum solo** has no tune, so there each beat is a **spoke**, at the middle of the scale and as long as the drums are loud ($`0.17\, v_b R`$ to either side). The drum solo of *St. Thomas* stands between two stretches of saxophone as a fan of spokes.
+
+**The ring** shows the **stretches** in which one of them leads, in place of the parts and the phrases, which belong to the other portrait. Clicking one plays it, from its first beat to its last: a solo, usually. Where somebody would lead but rests for 16 beats or more, nobody does, and the ring is open: before the singer comes in, for instance. That is 5.3 % of the library's beats. A stretch of less than 4 beats is not
+shown. The library has 3 574 stretches, 4 in the median song and 10 or more in a tenth of the songs.
+
+**The others** can be drawn behind the leader: everybody who plays a line without leading, a third as thick and dark. In jazz they show the bass walking close to the centre under all the solos. Percussion is among them only where it leads somewhere, since its line means nothing else.
+
+The names are written round the circle, where there is room. Written level, they would need a margin at the sides, and the picture would be smaller than the portrait beside which it stands.
+
+**Cost** (development PC): 20 ms a song. A song in which those who lead play in less than a fifth of the beats has no such portrait. In the library that is one of 680, Summoning's *Orthanc*.
 
 ## Rhythm wheels
 
@@ -562,11 +596,12 @@ of its portrait, and the *Rhythm* orders sort by steadiness, drum level, points 
 the wheel as chosen from the grooves), or by the tapestry's recurring rows. **Pictures: Tapestries**
 draws each song's tapestry in the layout chosen, of the first measure chosen, on the space's scale;
 **Pictures: Key paths** its key path, and the *Harmony* orders sort by its focus, spread and wandering
-(always over 8 beats). Thumbnails are drawn a few at a time (24 a tick, those on screen
+(always over 8 beats). With *Portrait of: Who leads*, the portraits are those [of who leads](#the-portrait-of-who-leads), small, without names and octaves; a song without one keeps an empty place. Thumbnails are drawn a few at a time (24 a tick, those on screen
 first) into a cache, so a large library fills in while the window stays responsive.
 
 **Cost** (QPainter, one core of the development PC): a portrait's numbers 2–4 ms; drawing it at 900
-pixels 5–21 ms; a herbarium of the 535 songs at 110 pixels 2.3 s in all, of 25 songs 0.1 s. On the
+pixels 5–21 ms; a herbarium of the 535 songs at 110 pixels 2.3 s in all, of 25 songs 0.1 s. Of who leads, the first 80 songs are
+there after 1.3 s and all 680 after 12 s, as the notes of each must be read from the disk. On the
 reference processor, 161 tapestries or key paths at 120 pixels 1.2 s.
 
 ---

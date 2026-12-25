@@ -67,7 +67,7 @@ view of whole songs.
   - [M46 – More kinds of chords (done)](m46.md)
   - [M47 – Chords read with the song's other rounds (done)](m47.md)
   - [M48 – The instruments of the rest (done)](m48.md)
-  - [M49 – Three pictures of the band (planned)](m49.md)
+  - [M49 – Three pictures of the band (done)](m49.md)
 - [Remembered controls (done)](remembered-controls.md)
 - [Open, decided and scale notes](open.md)
   - [Open](open.md#open)

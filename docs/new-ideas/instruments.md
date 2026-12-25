@@ -762,6 +762,8 @@ The tagger would be worth another look for something other than names: its inner
 
 ## 13.15 Ideas: what the parts could be used for
 
+**Status.** Of (b), the ring that plays a solo is **built** ([M49](../gui-plan/m49.md)); a button in the player that goes to the next one is not. The others are open.
+
 Once a song is apart into its parts and instruments, they can serve more than *Tune*, *Who plays*, the chords and the walks that mix them. These ideas were gathered during [M48](../gui-plan/m48.md) (2026-12-25), and the user wants all of them looked into.
 Only the last, (k), has been measured, and briefly.
 
@@ -820,6 +822,8 @@ It is worth doing only if the parts say something that the mix does not. So 240 
 
 ## 13.16 Ideas: pictures from the parts
 
+**Status.** 3, 8 and 1 are **built** as [M49](../gui-plan/m49.md): the [portrait of who leads](../how-it-works/portraits.md#the-portrait-of-who-leads), [what comes back](../how-it-works/inside-one-song.md#what-comes-back-of-each-part) and the [river](../how-it-works/parts.md#the-river-of-the-band). 4, 6 and 2 are to follow, in that order, and 5 and 7 are left out.
+
 The pictures of 441Hz ([14](portraits.md)) show the sound of a whole song: how loud, how high, how bright, in which key. None shows *who* makes it. With the parts apart, a picture can give each player a colour or a place of its own, and the band itself can be seen: who comes in, who leads, who keeps repeating and who never does.
 
 Eight pictures were sketched on real songs (2026-12-25), among them *So What*, *Bohemian Rhapsody*, *The Girl From Ipanema* and *Lonely Boy*. The leading part is the one found by M48.
@@ -867,12 +871,14 @@ So it can serve as a [perspective of the Map](../how-it-works/songs-as-points.md
 
 **What they share.** Up to 17 parts can appear in a library, and nobody tells 17 colours apart. In the sketches bass and percussion came out almost the same. A song has some six of them at most, so the names must be on the picture or appear on hover, and near colours should go to instruments of one family.
 
-**In this order**, after looking at the sketches (3, 8 and 1 are planned as [M49](../gui-plan/m49.md)): the portrait by who leads (3), with its ring to click, as it gives (b) its place; the tapestry for each part (8) with its measure, the one that says most that no other picture says; the river (1), as nothing new must be read; the band wheel (4), together with the drum kit; the question and answer (6),
+**In this order**, after looking at the sketches: the portrait by who leads (3), with its ring to click, as it gives (b) its place; the tapestry for each part (8) with its measure, the one that says most that no other picture says; the river (1), as nothing new must be read; the band wheel (4), together with the drum kit; the question and answer (6),
 once the program can find by itself which parts answer each other, as those whose loudness goes up when that of the others goes down; and the painted score (2), once the overtones are dealt with.
 
 Two are left out. The flowers (5) did not attract. The return map of a melody (7) has to be explained before it can be read, and even then the soloists look much alike on it; what it does say fits in two numbers, how often a part moves by step and how often it leaps.
 
 ## 13.17 Spike: solos, hits and what comes back
+
+**Status.** **Built** as [M49](../gui-plan/m49.md). How it works today is in [How it works](../how-it-works/instruments.md#solos-of-the-bass-and-the-drums).
 
 Three of the pictures of [13.16](#1316-ideas-pictures-from-the-parts) were drawn again on nine songs (2026-12-25), with one colour for each instrument: the portrait by who leads, the river and the returns of each part. Drawing them raised three questions, which were measured on the library of the development PC (680 songs).
 

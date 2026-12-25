@@ -570,7 +570,8 @@ song's sections (as in *Bohemian Rhapsody*), and a walk lingering in one region.
 
 ### In the Song panel
 
-The Song panel's matrix offers **Self-similarity** or **Recurrence**. The recurrence view draws the
+The Song panel's matrix offers **Self-similarity**, **Recurrence** or, for separated songs, [**What comes
+back**](#what-comes-back-of-each-part) of each part. The recurrence view draws the
 song's plot on the same time grid, each recurrent point in the form strip's colour of the part its
 column's beat belongs to (white for a beat in no part, silent beats empty): a loop shows as a
 lattice of short diagonals in one colour, held chords as stripes, a part's return as a diagonal in
@@ -631,6 +632,79 @@ Each space reads its own aspect: in *harmony*, REP finds chord loops (*Money Mak
 *Just Had To Tell Somebody*, 0.28) and LAM held harmony (*Carmina Burana* 14, 0.74; Purcell's *Thou
 knowest, Lord*, 0.63); in *percussion*, REP finds groove loops (*Soul Wandering* 0.30, Meshuggah's
 *Obsidian*), and Art Tatum's solo piano has none.
+
+## What comes back of each part
+
+`analysis/comes_back.py`; *What comes back* in the Song panel's matrix (`gui/song_matrix.py`), and the song statistics *Tune comes back* and *Bass comes back*.
+
+The recurrence plot asks where the whole sound returns. But a song hardly ever repeats itself as a whole. The bass goes round the same riff from beginning to end while the singer tells a story, and in a jazz record the theme comes back once, at the end, and the solos never do. With the song [separated into its parts](parts.md), the question can be put to each of them.
+
+**A passage.** At each beat $`b`$, let $`\mathbf{x}(b)`$ be what a part plays: its [notes](parts.md#the-tune-and-the-bass-note) added up by pitch class (12 numbers), so that a tune an octave higher is the same tune; or, for the drums, [their hits](parts.md#the-hits-of-the-drums) (36 numbers). It is scaled to length 1 and the part's mean is taken away,
+
+```math
+\mathbf{f}(b) = \frac{\mathbf{x}(b)}{\max(\lVert \mathbf{x}(b) \rVert,\ q)} - \bar{\mathbf{f}} ,
+```
+
+with $`q`$ the length below which the softest fifth of its beats lie: those stay shorter, so that a note that dies away does not weigh as much as one that is played. Without the mean, two passages are not alike merely because both are in the key of the song. The passage $`\mathbf{p}(i)`$ is then the **8** beats from $`i`$ on, one after another in one long vector, and two of them are as alike as the cosine of their angle,
+
+```math
+s(i, j) = \frac{\mathbf{p}(i) \cdot \mathbf{p}(j)}{\lVert \mathbf{p}(i) \rVert \, \lVert \mathbf{p}(j) \rVert} .
+```
+
+**It comes back** if some passage that shares no beat with it is more alike than a limit $`\theta`$. How much a part comes back is the share of its passages that do:
+
+```math
+R = \frac{1}{|\mathcal{W}|} \, \Bigl| \bigl\{\, i \in \mathcal{W} : \max_{j \in \mathcal{W},\ |i - j| \ge 8} s(i, j) > \theta \,\bigr\} \Bigr| ,
+```
+
+where $`\mathcal{W}`$ are the passages in which the part plays for at least 6 of the 8 beats.
+
+**The limit** was set by chance. In passages of *another* song nothing really comes back, so what is found there is found by chance, and it should be little. In 226 songs, each compared with itself and with another:
+
+| | $`\theta`$ | Comes back in its own song | Found in another song |
+|---|---|---|---|
+| Bass | 0.7 | 77 % | 4 % |
+| Voice | 0.7 | 48 % | 1 % |
+| Drums, with the limit of notes | 0.7 | 27 % | 0.1 % |
+| **Drums** | **0.5** | **66 %** | **2 %** |
+
+Hits are never as alike as notes, since each falls a little early or late, now louder and now softer. With the limit of notes, 18 % of the drum machine of Goldfrapp's *Fly Me Away* came back; with its own, 91 % does.
+
+**What it says.** Of the 680 songs of the development library, the medians of those that have each part, from what is repeated most to least:
+
+| Bass | Drums | Acoustic guitar | Electric guitar | Voice | Piano | Saxophone | Trumpet |
+|---|---|---|---|---|---|---|---|
+| 82 % | 74 % | 66 % | 55 % | 47 % | 33 % | 26 % | 21 % |
+
+So those who accompany repeat themselves and those who improvise do not. In *Lonely Boy* by The Black Keys 100 % of the bass comes back, and 0 % of Charlie Parker's saxophone in the second take of *Embraceable You*. Where people have marked the themes and the solos of 37 jazz records, the difference can be measured:
+
+| | Comes back in the themes | Comes back in the solos |
+|---|---|---|
+| **Who leads** | 36 % | 8 % |
+| The bass | 58 % | 47 % |
+
+Whoever leads repeats the theme more than the solos in 33 of the 37. The bass hardly tells them apart, as it walks on under both.
+
+**The tune** can be asked as well: what is compared are then the notes of [whoever leads](instruments.md#who-leads) at each beat, so that a theme that the trumpet begins and the saxophone takes over has come back. That, and the bass, are two [song statistics](song-statistics.md#recurrence).
+
+**The picture.** As in the recurrence plot, both axes are time, and a tune that is played again draws a diagonal. Each part shows in [its colour](instruments.md#a-colour-for-each), with the strength
+
+```math
+v = \operatorname{clip}\left( \frac{s / \theta - 0.36}{0.64},\ 0,\ 1 \right)^{1.3} ,
+```
+
+so that all that is above the limit has the full colour and what is somewhat below still shows faintly. If several parts are shown, a point has the mixture of the colours of those that repeat themselves there, weighted by $`v`$, and it is the brighter the more of those who play do: with $`n`$ of them, the colour is $`(\sum v / n)^{0.7}`$ of the way from the background. Where none of them plays the ground is darker.
+Each point of the picture stands for several passages and shows the most alike of them. Drawn larger and then made smaller, thin diagonals such as those of *So What* were lost.
+
+**Percussion** is asked only in songs that it leads somewhere, as a vibraphone does: else its notes mean nothing.
+
+**Where it fails.**
+
+- A low value does not always mean that something is made up. The voice of *Burning Down the House* comes back in 8 %: it is half spoken, and its notes are never quite the same.
+- Nor does a high one mean that it is not. The bass of *So What* is improvised, and 85 % of it comes back, as it walks up and down the same few notes.
+- A tune that returns in another key is another tune here.
+
+**Cost.** Half of the songs take 12 ms, 99 in 100 less than 0.3 s and the longest, of 32 minutes, 0.6 s. Nothing is stored.
 
 ## The tune
 
