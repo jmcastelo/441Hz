@@ -2,7 +2,7 @@
 
 A column for each song and a row for each picture, or the other way round. The songs are those checked in Songs, in that order, at
 most `MOST`. The pictures are those of the Portraits panel (`pictures`), those of a song against itself (`matrix_pictures`) and the
-river (`river_view`), with options of their own: they start as comparing needs them, the tapestry's colours on the scale of the
+river and question and answer (`river_view`, `talk_view`), with options of their own: they start as comparing needs them, the tapestry's colours on the scale of the
 space, and what comes back of the tune.
 
 The options of a picture open from its name (`PictureForm`). Under the name stands what its colours mean in the songs shown, and the
@@ -35,6 +35,7 @@ from .river_view import RiverPicture
 from .side_names import PictureName, SongName
 from .side_options import PictureForm, SideOptions
 from .state import AppState
+from .talk_view import TalkPicture
 
 MOST = 24               # songs side by side
 NOTHING_CHECKED = "No song is checked: tick some in Songs to see them side by side"
@@ -43,7 +44,8 @@ NOTHING_CHECKED = "No song is checked: tick some in Songs to see them side by si
 def every_picture(data: PictureData, options: EveryOption) -> dict[str, Picture]:
     """Those that can stand side by side, in this order."""
     return {**pictures_of(data, options), "similarity": SimilarityMatrix(data), "recurrence": RecurrenceMatrix(data, options.recurrence),
-            "returns": ReturnsMatrix(data, options.returns), "river": RiverPicture(data, options.river)}
+            "returns": ReturnsMatrix(data, options.returns), "river": RiverPicture(data, options.river),
+            "talk": TalkPicture(data)}
 
 
 class SideViews(QObject):

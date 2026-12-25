@@ -313,7 +313,7 @@ def test_rivers_side_by_side(app, state, separate):
     songs = [separate("mixed", "saxophone"), separate("high", "piano")]
     panel = SideBySidePanel(state)
     try:
-        assert list(panel.pictures)[-1] == "river"
+        assert list(panel.pictures)[-2:] == ["river", "talk"]
         panel.options.pictures.choose(["river"])
         state.set_shown(songs)
         panel.resize(900, 600)

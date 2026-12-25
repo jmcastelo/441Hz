@@ -355,9 +355,10 @@ def test_lanes_that_come_later(app, state, ids, panel, monkeypatch):
 
 
 def test_without_legends(app, panel):
-    """Larger pictures; remembered."""
+    """Larger pictures, if their names are narrower than the legends; remembered."""
     from hz441.gui.side_options import SideOptions
 
+    panel.options.pictures.choose(["wheel", "river"])
     head, wide = panel.heads["wheel"], panel.grid.margins()[0]
     assert head.view.isVisible()
     panel.options.legend.click()

@@ -22,6 +22,8 @@ A *track* is named by a key:
     river, shares      the same as streams, each as wide as it is loud (`analysis.river`): the widths,
                        which the picture stacks as they are, or as each one's share of them all
     part:<name>        the level of one of them (drums, bass, rest, voice), a curve
+    talk               question and answer: the two sides of its band that take turns, as streams on two sides of a line
+                       (`analysis.turns`): those that are proposed, or `SongContext.sides`; of one song only (`ONE_SONG`)
     speed              how fast the song moves through the current space
 
 Values come per beat (the stored features and spaces: instant) or per frame (about 43 a second,
@@ -62,6 +64,7 @@ from .parts import label as part_label
 from .river import streams
 from .similarity import novelty, pool, self_similarity
 from .tune import BASS, BASS_MIX, LEAP_BEAT, LEAP_FRAME, MIX, VOICE, Reader, reader, tune
+from .turns import Sides, Talk, side_widths, talk, why_nobody
 
 PITCH_CLASSES = ["C", "C♯", "D", "E♭", "E", "F", "F♯", "G", "A♭", "A", "B♭", "B"]
 NOVELTY_SECONDS = 10.0
@@ -72,11 +75,11 @@ LINES = {"tune": ("voice", VOICE, MIX), "bass_note": ("bass", BASS, BASS_MIX)}
 
 @dataclass
 class Series:
-    kind: str                       # "curve", "image", "strip", "form", "chords" or "river" (walks: also "bands", "stems", "lanes")
+    kind: str                       # "curve", "image", "strip", "form", "chords", "river" or "talk" (walks: also "bands", "stems", "lanes")
     times: np.ndarray               # (n,) start time of each value, seconds
     values: np.ndarray              # curve (n,), image (n, d), strip (n,) state numbers (-1 = silent),
                                     # form (n,) each beat's part letter as a number (A = 0)
-                                    # chords (n, 4): `chord_values`; river (n, streams): `river.streams`
+                                    # chords (n, 4): `chord_values`; river (n, streams): `river.streams`; talk: `turns.side_widths`
     duration: float                 # song duration, seconds
     label: str
     rows: list[str] | None = None   # image: label of each row (bottom to top); walk bands: of each band; river: the streams
@@ -84,6 +87,8 @@ class Series:
     per_frame: bool = False
     marks: np.ndarray | None = None  # walk stems: which are marked (a song walk's returns)
     source: str = ""                # a song's chords: what they were read from
+    talk: Talk | None = None        # who is on each side, and how much they take turns
+    why: str = ""                   # why there are no values, if it is not the usual
 
 
 @dataclass
@@ -98,6 +103,7 @@ class SongContext:
     parts: PartsStore | None = None                 # the separated parts, of the songs that have them
     heard: ChordStore | None = None                 # what the networks heard, of the songs they have
     alone: bool = False                             # shown by itself: also with what only this song has, its instruments
+    sides: Sides | None = None                      # question and answer: who is on each side, if chosen by hand
     _cache: dict = field(default_factory=dict)
 
     @property
@@ -152,6 +158,12 @@ class SongContext:
             self._cache["instruments"] = names, levels
         return self._cache["instruments"]
 
+    def levels(self, instruments: bool = True) -> dict[str, np.ndarray]:
+        """The level of each part, and of each of the song's instruments, at each beat."""
+        levels = self.part_levels()
+        names, own = self.instrument_levels() if instruments else ((), levels[:0])
+        return dict(zip([*PARTS, *names], [*levels, *own]))
+
     def part_notes(self) -> dict[str, dict[str, np.ndarray]] | None:
         """The notes of the separated bass, rest and voice; None if the song has none (yet)."""
         if "part notes" not in self._cache:
@@ -184,7 +196,8 @@ class SongContext:
 
 
 BEAT_ONLY = ("states", "form", "novelty", "repeats", "stays", "chords")
-BAND_TRACKS = {"parts": "Who plays", "river": "River", "shares": "Shares"}     # pictures of all the parts together
+BAND_TRACKS = {"parts": "Who plays", "river": "River", "shares": "Shares", "talk": "Question and answer"}   # pictures of all the parts together
+ONE_SONG = ("talk",)            # tracks that a walk does not have
 RECURRENCE_TRACKS = {"repeats": "Repeats", "stays": "Stays"}
 # Image tracks of pitch over octaves (C1–B7, one row per semitone): key → stored feature group.
 PITCH_IMAGES = {"pitch_energy": "pitch", "notes": "notes"}
@@ -278,11 +291,11 @@ def song_series(key: str, ctx: SongContext, per_frame: bool = False) -> Series:
         return Series("image", times, values, ctx.duration, label, rows=note_labels(),
                       unit="dB" if key == "pitch_energy" else "", per_frame=per_frame)
     if is_part(key):
-        levels = ctx.part_levels()
+        if key == "talk":
+            return _talk(ctx, label)
         if key not in BAND_TRACKS:
-            return Series("curve", ctx.beat_times, levels[PARTS.index(rest)], ctx.duration, label, unit="dB")
-        names, own = ctx.instrument_levels() if ctx.alone else ((), levels[:0])
-        return band_series(key, ctx.beat_times, dict(zip([*PARTS, *names], [*levels, *own])), ctx.duration, label)
+            return Series("curve", ctx.beat_times, ctx.part_levels()[PARTS.index(rest)], ctx.duration, label, unit="dB")
+        return band_series(key, ctx.beat_times, ctx.levels(instruments=ctx.alone), ctx.duration, label)
     if key in LINES:
         times, values, per_frame = _line(key, ctx, per_frame)
         return Series("curve", times, values.astype(np.float32), ctx.duration, label, per_frame=per_frame)
@@ -343,6 +356,17 @@ def song_series(key: str, ctx: SongContext, per_frame: bool = False) -> Series:
         times, c = ctx.coords(ctx.emb.name, per_frame)
         return Series("curve", times, song_speed(c, times), ctx.duration, label, unit="/s", per_frame=per_frame)
     raise KeyError(key)
+
+
+def _talk(ctx: SongContext, label: str) -> Series:
+    """Question and answer; without values, and with the reason, if nobody answers."""
+    level = ctx.levels()
+    known = np.isfinite(level["voice"]).any()
+    found = talk(level, ctx.sides) if known else None
+    if found is None:
+        return Series("talk", ctx.beat_times, np.full((len(ctx.beat_times), 1), np.nan, np.float32), ctx.duration, label,
+                      why=why_nobody(level, ctx.sides) if known else "")
+    return Series("talk", ctx.beat_times, side_widths(level, found.sides), ctx.duration, label, rows=found.sides.streams, talk=found)
 
 
 def _line(key: str, ctx: SongContext, per_frame: bool) -> tuple[np.ndarray, np.ndarray, bool]:
@@ -409,7 +433,7 @@ def song_speed(coords: np.ndarray, times: np.ndarray) -> np.ndarray:
 def smooth(series: Series, seconds: float) -> Series:
     """Moving average over about `seconds` (curves, images and rivers; strips are left as they are). Where a track has
     no value it keeps none, and its neighbours are averaged without it."""
-    if seconds <= 0 or series.kind not in ("curve", "image", "river") or len(series.times) < 3:
+    if seconds <= 0 or series.kind not in ("curve", "image", "river", "talk") or len(series.times) < 3:
         return series
     step = float(np.median(np.diff(series.times)))
     size = int(round(seconds / max(step, 1e-3)))

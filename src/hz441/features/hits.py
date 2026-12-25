@@ -23,13 +23,15 @@ import numpy as np
 from scipy.fft import rfft
 from scipy.ndimage import maximum_filter1d
 
+from .beats import LEAD
+
 N_FFT, HOP = 1024, 128      # samples: windows of 46 ms every 6 ms, at 22 050 Hz
 N_MELS, TOP = 64, 10_000.0  # mel bands, up to so many Hz
 BANDS = (150.0, 2500.0)     # Hz: between the low and the middle band, and between the middle and the high one
 PLACES = 12
 FLOOR = 60.0                # dB
-EARLY = 0.015               # s: the rise of a hit peaks this long before it, when the window begins to hold it (beside the beats'
-                            # own times 0.005 fits better, but then every song has to be read again: M51, step 2)
+EARLY = 0.015               # s: the rise of a hit peaks this long before it, when the window begins to hold it …
+SHIFT = EARLY - LEAD        # … and a beat starts so long before its own hit (`beats.LEAD`), which is to fall on its first place
 REACH = 0.035               # s
 _BLOCK = 4096               # frames transformed at a time
 
@@ -72,6 +74,6 @@ def _by_place(up: np.ndarray, rate: int, times: np.ndarray, durations: np.ndarra
         return np.zeros((0, len(up), PLACES), np.float32)
     edges = start[:, None] + long[:, None] * (np.arange(PLACES) - 0.5) / PLACES
     edges = np.append(edges.ravel(), start[-1] + long[-1] * (1 - 0.5 / PLACES))
-    at = np.maximum.accumulate(np.clip(np.round((edges - EARLY) * rate / HOP).astype(int), 0, up.shape[1]))
+    at = np.maximum.accumulate(np.clip(np.round((edges - SHIFT) * rate / HOP).astype(int), 0, up.shape[1]))
     padded = np.pad(up, ((0, 0), (0, 1)))           # (past the end of the sound: nothing)
     return np.maximum.reduceat(padded, at, axis=1)[:, :-1].reshape(len(up), len(start), PLACES).transpose(1, 0, 2)

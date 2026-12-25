@@ -5,6 +5,7 @@ import numpy as np
 import pytest
 
 from hz441.analysis import comes_back as CB
+from hz441.features.part_notes import HITS
 
 from helpers import ids_by_label, pick
 from test_parts import SAMPLE_RATE, PartsStore, load_audio, save_with_instruments
@@ -135,7 +136,7 @@ def read(store, project, tid, n, names):
     notes = np.tile(tune(16, 5), (n // 16 + 1, 1))[:n]
     made = {f"{name}_{group}": notes for name in ("bass", "rest", "voice", *names) for group in ("notes", "pitch")}
     hits = np.random.default_rng(6).random((n, 3, 12)).astype(np.float32)
-    store.save_notes(tid, project.cfg.key, made | {"drums_hits": hits})
+    store.save_notes(tid, project.cfg.key, made | {HITS: hits})
 
 
 def test_parts_of_a_song(project, tmp_path, monkeypatch):

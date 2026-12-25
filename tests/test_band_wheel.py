@@ -15,6 +15,7 @@ from hz441.analysis.bars import Bars
 from hz441.analysis.rhythm_wheel import Wheel
 from hz441.audio import load_audio
 from hz441.features.hits import PLACES
+from hz441.features.part_notes import HITS, STARTS
 from hz441.parts import SAMPLE_RATE
 from hz441.parts.store import PartsStore
 
@@ -433,7 +434,7 @@ def read(state, tid):
     n = len(state.embedding.times[state.embedding.rows(tid)])
     hits, starts = np.zeros((n, 3, PLACES), np.float32), {part: np.zeros((n, PLACES), np.uint8) for part in ("bass", "rest", "voice")}
     hits[:, 0, 0], starts["bass"][:, 6] = 9, 90
-    state.project.parts.save_notes(tid, state.project.cfg.key, {"drums_hits": hits} | {f"{part}_starts": v for part, v in starts.items()})
+    state.project.parts.save_notes(tid, state.project.cfg.key, {HITS: hits} | {f"{part}_{STARTS}": v for part, v in starts.items()})
     state.partNotesRead.emit()
 
 

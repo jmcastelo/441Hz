@@ -90,6 +90,7 @@ WORDS = {
     "songstat.guitars_share": ("more guitars", "fewer guitars"),
     "songstat.keyboards_share": ("more keyboards", "fewer keyboards"),
     "songstat.strings_share": ("more strings", "fewer strings"),
+    "songstat.turns": ("sides that take turns", "no turns"),
 }
 ORDINALS = ("1st", "2nd", "3rd")
 # Spectrum regions (upper edge in Hz, name), so neighbouring bands share one word.

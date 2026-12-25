@@ -15,6 +15,7 @@ from hz441 import Project
 from hz441.audio import _load_soundfile, load_audio
 from hz441.chords import CLASSES
 from hz441.chords.store import ChordStore
+from hz441.features.part_notes import HITS
 from hz441.parts import PARTS, SAMPLE_RATE, engines, models, run
 from hz441.parts.instruments import (
     BASS, DRUMS, EXCERPT, EXCERPTS, INSTRUMENTS, OUTPUTS, VOICE, choose, excerpts, fewest,
@@ -812,7 +813,7 @@ def test_notes_of_the_instruments(project, tmp_path):
     import shutil
 
     from hz441.features.hits import PLACES
-    from hz441.features.part_notes import HITS, PITCHED, drum_hits, part_notes, read_song, unread
+    from hz441.features.part_notes import PITCHED, drum_hits, part_notes, read_song, unread
     from hz441.features.store import FeatureStore
 
     tid, key = project.analysed_ids()[0], project.cfg.key
@@ -920,12 +921,12 @@ def test_river_drawn():
     import pyqtgraph as pg
     from PySide6.QtWidgets import QApplication
 
-    from hz441.gui.river import River, key_text
+    from hz441.gui.river import River, RiverShape, key_text
 
     app = QApplication.instance() or QApplication([])
     names, width = ["drums", "saxophone", "trumpet"], np.zeros((240, 3))
     width[:, 0], width[:120, 1], width[120:, 2] = 0.1, 1.0, 0.9
-    river = River(np.arange(240) / 2, width, names, 120.0, shares=True)
+    river = River(RiverShape(np.arange(240) / 2, width, names, 120.0, shares=True))
     view = pg.PlotWidget()
     try:
         view.resize(1100, 160)
@@ -1600,7 +1601,7 @@ def test_who_leads_in_the_portraits(project, monkeypatch, tmp_path):
         _, made = made_up_notes(n)
         for name, found in (("voice", solo(n, 65, slice(half))), ("saxophone", solo(n, 72, slice(half, n))), ("piano", solo(n, 55, slice(n)))):
             made |= {f"{name}_{group}": v for group, v in found.items()}
-        project.parts.save_notes(tid, project.cfg.key, made | {"drums_hits": np.zeros((n, 3, 12), np.float32)})
+        project.parts.save_notes(tid, project.cfg.key, made | {HITS: np.zeros((n, 3, 12), np.float32)})
         state.partNotesRead.emit()
         pt = view.portrait
         assert [pt.lead.names[i] for _, _, i in pt.stretches] == ["voice", "saxophone"]

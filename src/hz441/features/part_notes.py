@@ -38,8 +38,9 @@ from .store import FeatureStore
 PITCHED = ("bass", "rest", "voice")
 GROUPS = ("notes", "pitch")
 FINE = ("fine", "line")
-KEPT = (*GROUPS, "starts", *FINE)       # of every part whose notes are read
-HITS = "drums_hits"
+READING = 2                             # of the starts and the hits, which have it in their names: another one reads them again
+STARTS, HITS = f"starts{READING}", f"drums_hits{READING}"
+KEPT = (*GROUPS, STARTS, *FINE)         # of every part whose notes are read
 START = 0.1                             # dB
 
 
@@ -74,12 +75,17 @@ def beat_notes(signal: np.ndarray, cfg: FeatureConfig, times: np.ndarray, durati
 
 
 def read_part(part: str, signal: np.ndarray, cfg: FeatureConfig, times: np.ndarray, durations: np.ndarray,
-              tuning: float | None) -> dict[str, np.ndarray]:
-    """What is `KEPT` of a part, from its mono `signal`: a row for each of the song's n beats."""
-    frames = _note_frames(signal, cfg, times, durations, tuning)
-    fine, line = packed(fine_notes(frames, cfg.sample_rate / cfg.hop_length, times, durations, part))
-    starts = np.round(np.minimum(note_starts(signal, cfg.sample_rate, times, durations) / START, 255)).astype(np.uint8)
-    return _by_beat(frames, cfg, times) | {"starts": starts, "fine": fine, "line": line}
+              tuning: float | None, kinds: Iterable[str] = KEPT) -> dict[str, np.ndarray]:
+    """What is `KEPT` of a part, or these `kinds` of it, from its mono `signal`: a row for each of the song's n beats."""
+    kinds, found = set(kinds), {}
+    if kinds - {STARTS}:                # (the notes take most of the time)
+        frames = _note_frames(signal, cfg, times, durations, tuning)
+        found = _by_beat(frames, cfg, times)
+        found |= zip(FINE, packed(fine_notes(frames, cfg.sample_rate / cfg.hop_length, times, durations, part)))
+    if STARTS in kinds:
+        rise = note_starts(signal, cfg.sample_rate, times, durations)
+        found[STARTS] = np.round(np.minimum(rise / START, 255)).astype(np.uint8)
+    return {kind: v for kind, v in found.items() if kind in kinds}
 
 
 def add_part_frames(frames: FrameFeatures, store: PartsStore, track_id: int, cfg: FeatureConfig,
@@ -105,18 +111,20 @@ def read_song(track_id: int, _path: str, data_dir: str, cfg: FeatureConfig) -> E
         song = features.load(track_id, groups=())
         found = {}
         if (store.notes_written(track_id, cfg.key) or 0) >= features.newest([track_id]):
-            found = store.notes(track_id, cfg.key) or {}
+            wanted = _names(store, track_id, KEPT)              # (not what was read in another way)
+            found = store.notes(track_id, cfg.key, store.notes_names(track_id, cfg.key) & wanted) or {}
             if any(len(v) != song.n_segments for v in found.values()):
                 found = {}
         if HITS not in found:
             signal = load_audio(store.sound(track_id, "drums"), cfg.sample_rate)
             found[HITS] = beat_hits(signal, cfg.sample_rate, song.times, song.durations)
         for part in pitched(store, track_id):
-            if all(f"{part}_{kind}" in found for kind in KEPT):
+            missing = [kind for kind in KEPT if f"{part}_{kind}" not in found]
+            if not missing:
                 continue
             signal = load_audio(store.sound(track_id, part), cfg.sample_rate)
-            read = read_part(part, signal, cfg, song.times, song.durations, song.frame_song.get("tuning"))
-            found = {f"{part}_{kind}": v for kind, v in read.items()} | found
+            read = read_part(part, signal, cfg, song.times, song.durations, song.frame_song.get("tuning"), missing)
+            found |= {f"{part}_{kind}": v for kind, v in read.items()}
         store.save_notes(track_id, cfg.key, found)
         return ExtractOutcome(track_id, True, n_segments=song.n_segments)
     except Exception as exc:
@@ -142,8 +150,8 @@ def part_starts(store: PartsStore, track_id: int, cfg: FeatureConfig, beats: int
                 ) -> dict[str, np.ndarray] | None:
     """{part: (beats, `hits.PLACES`) how much it rises where its notes start, in dB} of these `parts`."""
     parts = tuple(parts)
-    found = _kept(store, track_id, cfg, beats, [f"{p}_starts" for p in parts])
-    return None if found is None else {p: START * found[f"{p}_starts"].astype(np.float32) for p in parts}
+    found = _kept(store, track_id, cfg, beats, [f"{p}_{STARTS}" for p in parts])
+    return None if found is None else {p: START * found[f"{p}_{STARTS}"].astype(np.float32) for p in parts}
 
 
 def part_fine_notes(store: PartsStore, track_id: int, cfg: FeatureConfig, beats: int, parts: Iterable[str]

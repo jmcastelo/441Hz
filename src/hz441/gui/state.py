@@ -8,6 +8,7 @@ from PySide6.QtGui import QColor
 
 from ..analysis.state_colors import PALETTES
 from ..analysis.state_colors import palette as state_rgb
+from ..analysis.turns import Sides
 from ..embedding.model import Embedding
 from ..library import ALL_MUSIC
 from ..project import Project
@@ -46,6 +47,7 @@ class AppState(QObject):
     shadowChanged = Signal(object)         # (track_id, seconds) the shadow voice plays now, or None
     newSelectionRequested = Signal()       # make a hand-made selection of the checked songs (asks for a name)
     partsChanged = Signal()                # songs were separated into parts, or their parts removed
+    sidesChanged = Signal(int)             # who is on each side of a song's question and answer (`sides`) was chosen by hand, or no longer is
     partNotesRead = Signal()               # the notes of separated parts have been read
     chordsHeard = Signal()                 # networks have heard the chords of songs, or what they heard was removed
     libraryChanged = Signal()              # a job changed the library (songs, tags, analyses): reload
@@ -73,6 +75,7 @@ class AppState(QObject):
         self.walk_parts = None                            # of a walk that mixes parts: its plan (parts_walk.PartsPlan);
                                                           # walk_pieces are then those of its rest
         self.walk_time: float = 0.0                       # where the walk plays, on its clock (s)
+        self.sides: dict[int, Sides] = {}                 # question and answer: the songs' sides chosen by hand
         self.waypoints: list[tuple[int, float]] = []      # (track_id, seconds): journeys go through them
         self._colors: dict[int, QColor] = {}
         self._spaces: dict[str, Embedding] = {}
@@ -93,7 +96,7 @@ class AppState(QObject):
         self._song_stats: dict = {}      # (selection, space name, id) → analysis.song_stats.SongStats
         self._song_stats_waiting: dict = {}   # key → (job title, callbacks): being computed in a job
         self._song_stats_runners: list = []   # job runners whose failures and cancels are followed
-        self._lines: dict[int, dict[str, float]] = {}   # the statistics of the songs' tunes and basses (the same in every space)
+        self._lines: dict[int, dict[str, float]] = {}   # the statistics of the songs' tunes, basses and turns (the same in every space)
         self.libraryChanged.connect(self._song_stats.clear)
         self.libraryChanged.connect(self._forget_lines)
         for changed in (self.partsChanged, self.partNotesRead):     # what reads the song statistics reads them anew
@@ -101,6 +104,14 @@ class AppState(QObject):
 
     def _forget_lines(self) -> None:
         self._lines = {}                # (a new one: a job that still runs fills the old)
+
+    def set_sides(self, tid: int, sides: Sides | None) -> None:
+        """Who is on each side of a song's question and answer, while the program runs; None: as the program proposes."""
+        if sides != self.sides.get(tid):
+            self.sides.pop(tid, None)
+            if sides is not None:
+                self.sides[tid] = sides
+            self.sidesChanged.emit(tid)
 
     # --- song statistics (the Statistics panel and the Map) -----------------------------
 
@@ -410,14 +421,20 @@ class AppState(QObject):
 def _summaries(project, sel: int, emb, lines: dict[int, dict[str, float]], progress=None, profiles=None) -> dict | None:
     """The song statistics read from the song summaries (`analysis.song_stats.summary_values`), computing
     missing summaries, and from the songs' separated parts; those unavailable are left missing. The pitch of the tune is that
-    of who leads where it is known. `lines` keeps what the tunes and the basses tell (`analysis.comes_back.line_statistics`)."""
+    of who leads where it is known. `lines` keeps what the tunes and the basses tell (`analysis.comes_back.line_statistics`), and
+    how much the sides of the band take turns."""
     from ..analysis.comes_back import lines_of_songs
     from ..analysis.parts import library_shares
     from ..analysis.song_stats import summary_values
+    from ..analysis.turns import turns_of_songs
 
     ids = [int(t) for t in emb.track_ids]
     found = library_shares(project.parts, project.selection_ids(sel))
-    lines |= lines_of_songs(project.parts, project.cfg, emb, set(ids) - set(lines), progress)
+    new = set(ids) - set(lines)
+    turns = turns_of_songs(project.parts, emb, new, progress)
+    lines |= lines_of_songs(project.parts, project.cfg, emb, new, progress)
+    for tid, value in turns.items():
+        lines.setdefault(tid, {})["turns"] = value
     try:
         found |= summary_values(profiles if profiles is not None else project.song_profiles(sel, progress))
     except Exception:  # noqa: BLE001 - summaries unavailable: the statistics are left missing

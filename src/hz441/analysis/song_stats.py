@@ -1,6 +1,6 @@
 """Song statistics: a space's songs in numbers, for the Statistics panel (M27).
 
-Each song gets `STATS` (38 numbers in nine groups, plus its home key), from what a space stores per
+Each song gets `STATS` (39 numbers in nine groups, plus its home key), from what a space stores per
 beat, from the song summaries and from its separated parts; nothing is stored. Silent beats are left out throughout.
 
 - **Key**, from the key track (`analysis.keys`: each beat's place on the circle of fifths, a major
@@ -33,7 +33,8 @@ beat, from the song summaries and from its separated parts; nothing is stored. S
 - **Parts** (`analysis.parts`, if given): the shares of the song in which its voice, its drums and its bass play.
   Missing for a song that has not been separated into parts. And those of four families of instruments, winds,
   guitars, keyboards and strings: missing for a song whose instruments were not separated, and for a family that was
-  not found where much of the sound was given to no instrument.
+  not found where much of the sound was given to no instrument. And the *Turns* (`analysis.turns`): the share in which two sides
+  of its band alternate.
 
 `sections` lists one song's sections with their places; `pooled_sections` gathers the offsets from
 home and the lengths of many songs' sections; `profile` sets a selection's medians against a
@@ -184,6 +185,8 @@ STATS: tuple[SongStat, ...] = (
              "synthesiser plays" + _FAMILY, _share),
     SongStat("strings_share", "Parts", "Strings", "", "The share of the song in which violins, violas or cellos play, "
              "with a bow" + _FAMILY, _share),
+    SongStat("turns", "Parts", "Turns", "", "The share of the song in which two sides of the band take turns, as a singer and "
+             "the trumpet that answers it (songs separated into parts)", _share),
     SongStat("duration", "Song", "Duration", "min", "Length without silence", _one),
 )
 KEYS = tuple(s.key for s in STATS)

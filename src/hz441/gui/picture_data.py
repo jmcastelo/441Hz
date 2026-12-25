@@ -23,10 +23,12 @@ from ..analysis.lead_portrait import LeadPortrait, lead_portrait
 from ..analysis.parts import label, over_beats, song_levels
 from ..analysis.recurrence import MAX_BEATS, MIN_BEATS, song_pairs
 from ..analysis.river import streams
-from ..features.part_notes import GROUPS, drum_hits, part_starts, unread
+from ..analysis.turns import side_widths, talk, why_nobody
+from ..features.part_notes import GROUPS, STARTS, drum_hits, part_starts, unread
 from .river import RiverShape
 from .song_squares import Beats, RecurrenceSquare, ReturnsSquare, SimilaritySquare, part_colours
 from .state import AppState
+from .talk import TalkShape
 from .tapestry_view import Weave, WeaveContext, key_loudness, make_weave
 
 NO_SPACE = "No space loaded"
@@ -148,19 +150,39 @@ class PictureData:
     def river(self, tid: int, shares: bool = False) -> RiverShape | None:
         """The river of the song's band, as wide as it is loud, or its `shares` (a millisecond; not kept, as the song may be separated
         again); None if it has not been separated."""
-        parts = self.state.project.parts
-        if not self.has(tid) or not parts.exists(tid):
+        level = self._levels(tid)
+        if not level:
             return None
-        beats = self.beats(tid)
-        try:
-            names, levels = song_levels(parts, tid, beats.times, beats.ends - beats.times)
-        except (OSError, ValueError):               # removed meanwhile, or damaged
-            return None
-        names, width = streams(dict(zip(names, levels)))
+        beats, (names, width) = self.beats(tid), streams(level)
         return RiverShape(beats.times, width, names, beats.duration, shares)
 
     def why_no_river(self, tid: int) -> str:
         return NOT_SEPARATED if self.has(tid) else self.nothing()
+
+    def talk(self, tid: int) -> TalkShape | None:
+        """The two sides of the song's band, those chosen by hand or those proposed (some 2 ms; not kept, as the river); None if it has
+        not been separated, or nobody answers (`why_no_talk`)."""
+        level = self._levels(tid)
+        found = talk(level, self.state.sides.get(tid)) if level else None
+        if found is None:
+            return None
+        beats = self.beats(tid)
+        return TalkShape(beats.times, side_widths(level, found.sides), beats.duration, found)
+
+    def why_no_talk(self, tid: int) -> str:
+        level = self._levels(tid)
+        return why_nobody(level, self.state.sides.get(tid)) if level else self.why_no_river(tid)
+
+    def _levels(self, tid: int) -> dict[str, np.ndarray]:
+        """How loud each of the song's parts and instruments is at each beat, in dB beside the song; none if it is not separated."""
+        parts = self.state.project.parts
+        if not self.has(tid) or not parts.exists(tid):
+            return {}
+        beats = self.beats(tid)
+        try:
+            return dict(zip(*song_levels(parts, tid, beats.times, beats.ends - beats.times)))
+        except (OSError, ValueError):               # removed meanwhile, or damaged
+            return {}
 
     def wheel(self, tid: int, group: int | None = None, turn: int = 0) -> RW.Wheel | None:
         """The song's rhythm wheel, on groups of so many beats (None: as its rhythm takes to come round), turned by `turn`."""
@@ -195,7 +217,7 @@ class PictureData:
         parts = self.state.project.parts
         if not parts.exists(tid):
             return NOT_SEPARATED
-        return PARTS_NOT_READ if unread(parts, self.state.project.store, [tid], ("starts",)) else TOO_LITTLE
+        return PARTS_NOT_READ if unread(parts, self.state.project.store, [tid], (STARTS,)) else TOO_LITTLE
 
     def fold(self, tid: int, group: int | None = None, turn: int = 0) -> tuple[int, np.ndarray]:
         """(group, count of the beats) a tapestry folds the song on: the rhythm wheel's, or 4 from the first beat in a space

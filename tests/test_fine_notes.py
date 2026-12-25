@@ -5,9 +5,10 @@ import numpy as np
 import pytest
 
 from hz441.config import FeatureConfig
+from hz441.features.beats import LEAD
 from hz441.features.fine_notes import FAINT, STEPS, FineNotes, fine_notes, heard, packed, steps, unpacked
 from hz441.features.hits import PLACES, note_starts
-from hz441.features.part_notes import FINE, GROUPS, KEPT, part_fine_notes, part_notes, part_starts, read_part, read_song, unread
+from hz441.features.part_notes import FINE, GROUPS, HITS, KEPT, STARTS, part_fine_notes, part_notes, part_starts, read_part, read_song, unread
 from hz441.features.pitch import MIDI_LOW, pitch_groups
 from hz441.features.store import FeatureStore
 from hz441.parts import SAMPLE_RATE
@@ -27,10 +28,11 @@ def tone(midi, seconds, fade=6.0, partials=(1.0, 0.5, 0.25, 0.12)):
 
 
 def played(beats, notes):
-    """The sound of (start in beats, MIDI, length in beats, …) and the times and durations of its beats."""
+    """The sound of (start in beats, MIDI, length in beats, …) and the times and durations of its beats, which start just before what is
+    played on them, as those of a song do."""
     x = np.random.default_rng(0).normal(0, 1e-5, round((beats + 0.5) * BEAT * RATE))
     for at, midi, long in notes:
-        i, sound = round(at * BEAT * RATE), tone(midi, long * BEAT)
+        i, sound = round((at * BEAT + LEAD) * RATE), tone(midi, long * BEAT)
         x[i:i + len(sound)] += sound[:len(x) - i]
     return x, np.arange(beats) * BEAT, np.full(beats, BEAT)
 
@@ -44,6 +46,14 @@ def test_starts_fall_on_their_places():
     assert starts.shape == (20, PLACES) and not starts[:1].any()
     of = starts[3:19]
     assert of[:, [0, 4, 11]].min() > 3 * of[:, [1, 2, 3, 5, 6, 7, 8, 9, 10]].max()
+
+
+def test_a_place_is_centred_on_its_moment():
+    """Played a little early or late, a note is still on the beat: by half a place either way."""
+    late = np.linspace(-0.9, 0.9, 37)
+    x, times, durations = played(39, [(b + 1 + d / PLACES, C4, 0.5) for b, d in enumerate(late)])
+    on = late[note_starts(x, RATE, times, durations)[1:38, 0] > 1]
+    assert abs(on.mean()) < 0.1 and 0.35 < on.max() < 0.6 and -0.6 < on.min() < -0.35
 
 
 def test_a_start_lights_one_place():
@@ -149,8 +159,10 @@ def test_what_is_read_of_a_part():
     x, times, durations = played(12, [(b, C4, 0.5) for b in range(12)])
     found = read_part("voice", x, CFG, times, durations, 0.0)
     assert set(found) == set(KEPT) and all(len(v) == 12 for v in found.values())
-    assert found["starts"].dtype == np.uint8 and (found["starts"][1:].argmax(axis=1) == 0).all()
+    assert found[STARTS].dtype == np.uint8 and (found[STARTS][1:].argmax(axis=1) == 0).all()
     assert (found["line"][1:-1, 1] == C4).all()
+    some = read_part("voice", x, CFG, times, durations, 0.0, [STARTS])
+    assert list(some) == [STARTS] and np.array_equal(some[STARTS], found[STARTS])
 
 
 def test_songs_read_before_are_read_again(separated, tmp_path):
@@ -159,7 +171,7 @@ def test_songs_read_before_are_read_again(separated, tmp_path):
     beats, key = features.load(tid).n_segments, CFG.key
     assert read_song(tid, "", str(tmp_path), CFG).ok and unread(parts, features, [tid]) == []
     whole = parts.notes(tid, key)
-    before = {name: v + 1 for name, v in whole.items() if name.split("_")[1] in ("notes", "pitch", "hits")}
+    before = {name: v + 1 for name, v in whole.items() if name == HITS or name.split("_")[1] in GROUPS}
     parts.save_notes(tid, key, before)
     assert unread(parts, features, [tid]) == [tid] and part_notes(parts, tid, CFG, beats) is not None
     assert unread(parts, features, [tid], GROUPS) == []                     # nothing is missing for who needs those alone
@@ -167,8 +179,23 @@ def test_songs_read_before_are_read_again(separated, tmp_path):
     assert read_song(tid, "", str(tmp_path), CFG).ok and unread(parts, features, [tid]) == []
     now = parts.notes(tid, key)
     assert set(now) == set(whole) and all(np.allclose(now[name], v, rtol=2e-3) for name, v in before.items())
-    added = [name for name in whole if name.split("_")[1] in ("starts", *FINE)]
+    added = [name for name in whole if name.split("_")[1] in (STARTS, *FINE)]
     assert all(np.array_equal(now[name], whole[name]) and now[name].dtype == np.uint8 for name in added)
+
+
+def test_what_was_read_in_another_way_is_read_again(separated, tmp_path):
+    """The starts and the hits of another reading: they give way to the new ones, and the notes stay as they are."""
+    tid, features, parts = separated
+    assert read_song(tid, "", str(tmp_path), CFG).ok
+    whole = parts.notes(tid, CFG.key)
+    ours = {name for name in whole if name == HITS or name.endswith(STARTS)}
+    old = {f"{name[:-1]}1" if name in ours else name: v if v.dtype == np.uint8 else v + 1 for name, v in whole.items()}
+    parts.save_notes(tid, CFG.key, old)
+    assert unread(parts, features, [tid]) == [tid]
+    assert read_song(tid, "", str(tmp_path), CFG).ok and unread(parts, features, [tid]) == []
+    now = parts.notes(tid, CFG.key)
+    assert set(now) == set(whole) and all(np.array_equal(now[name], whole[name]) for name in ours)
+    assert all(np.allclose(now[name], old[name], rtol=2e-3) for name in set(whole) - ours)
 
 
 def test_asked_for_by_name(separated, tmp_path):

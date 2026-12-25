@@ -32,7 +32,7 @@ PRESETS = {
     "Sound": ("loudness", "dynamic_range", "loudness_smoothness", "brightness", "brightness_smoothness", "bass", "onsets",
               "sounds", "state_changes"),
     "Who plays": ("voice_share", "drums_share", "bass_share", "winds_share", "guitars_share", "keyboards_share", "strings_share",
-                  "tune_pitch"),
+                  "turns", "tune_pitch"),
     "All": COLUMNS,
 }
 CUSTOM = "Custom"
