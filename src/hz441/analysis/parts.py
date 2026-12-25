@@ -10,12 +10,16 @@ The store (`parts.store`) keeps the mean square of the drums, the bass, the rest
 - the **shares** of a song in which the voice, the drums and the bass play, for the song statistics.
 
 The *voice* is what the separation takes for one: also a trumpet or a violin that leads like a singer, unless the song's
-instruments were separated too (`parts.pair`): then these lie apart, and their levels are read in the same way. No Qt.
+instruments were separated too (`parts.pair`): then these lie apart, and their levels are read in the same way. Four families
+of them (`FAMILIES`) have shares too: right in 90 % of the half seconds of 20 songs whose instruments are known, where the
+family was found at all. One that was not found has a share of 0; but the networks do not know every sound, an orchestra's
+strings least of all, so where more than `NAMELESS` of the song's sound was given to no instrument, its share is missing (New
+ideas §13.13). No Qt.
 """
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 
 import numpy as np
 
@@ -29,6 +33,12 @@ FLOOR = -60.0           # dB: anything quieter, and silence
 LABELS = {"voice": "Voice", "rest": "The rest", "bass": "Bass", "drums": "Drums"}    # from top to bottom
 LEFT_LABEL = "What is left"      # of the rest, without its instruments
 SHARES = {"voice_share": "voice", "drums_share": "drums", "bass_share": "bass"}      # song statistic → part
+KINDS = {"voice": ("voice",), "winds": ("trumpet", "low brass", "saxophone", "woodwinds"), "bowed strings": ("violins", "cellos"),
+         "guitars": ("electric guitar", "acoustic guitar", "plucked strings"), "keyboards": ("piano", "organ", "synthesiser"),
+         "percussion": ("percussion",)}         # what the voice and the instruments are
+FAMILIES = {"winds_share": "winds", "guitars_share": "guitars", "keyboards_share": "keyboards",
+            "strings_share": "bowed strings"}   # song statistic → kind of instrument
+NAMELESS = 0.15         # of the song's sound given to no instrument: from there on a family not found may be in it
 
 
 def label(part: str) -> str:
@@ -89,17 +99,34 @@ def shares(levels: np.ndarray) -> dict[str, float]:
     return {key: float(on[PARTS.index(part)].mean()) for key, part in SHARES.items()}
 
 
+def family_shares(levels: np.ndarray, names: Sequence[str]) -> dict[str, float]:
+    """The share of the song in which each of the `FAMILIES` plays. `levels`: of its instruments, `names`, what is `LEFT` the
+    last of them, and of the whole mix. NaN for a silent song, and for a family that was not found but may be in what is left."""
+    song = song_power(levels)
+    if not song > 0:
+        return dict.fromkeys(FAMILIES, float("nan"))
+    rows = [[i for i, name in enumerate(names) if name in KINDS[kind]] for kind in FAMILIES.values()]
+    on = plays(np.stack([*(levels[r].sum(axis=0) for r in rows), levels[-1]]))
+    absent = 0.0 if levels[names.index(LEFT)].mean() <= NAMELESS * song else float("nan")
+    return {key: float(x.mean()) if r else absent for key, x, r in zip(FAMILIES, on, rows)}
+
+
 def library_shares(store, track_ids: Iterable[int]) -> dict[str, dict[int, float]]:
-    """`shares` of the songs that have been separated, as `song_stats` takes them: {statistic: {track id: value}}."""
-    out: dict[str, dict[int, float]] = {key: {} for key in SHARES}
+    """`shares` of the songs that have been separated, and `family_shares` of those with their instruments, as `song_stats`
+    takes them: {statistic: {track id: value}}."""
+    out: dict[str, dict[int, float]] = {key: {} for key in (*SHARES, *FAMILIES)}
     have = store.ids()
-    for tid in track_ids:
-        if int(tid) not in have:
+    for tid in (int(t) for t in track_ids):
+        if tid not in have:
             continue
         try:
-            found = shares(store.levels(int(tid)))
+            levels = store.levels(tid)
+            for key, value in shares(levels).items():
+                out[key][tid] = value
+            if names := store.instruments(tid):
+                own = np.concatenate([store.instrument_levels(tid), levels[-1:]])
+                for key, value in family_shares(own, names).items():
+                    out[key][tid] = value
         except (OSError, ValueError):           # removed meanwhile, or damaged
             continue
-        for key, value in found.items():
-            out[key][int(tid)] = value
     return out

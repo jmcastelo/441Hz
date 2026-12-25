@@ -685,6 +685,8 @@ Judged where every instrument is known: the 20 songs of BabySlakh, sampled (40 s
 - What is left has 6 % of the sound in the median song and more than 20 % in 8 % of them: orchestras (Holst 26 %) most of all.
 - Songs that have each: piano 262, electric guitar 261, saxophone 124, acoustic guitar 99, trumpet 84, woodwinds 77, percussion 69, low brass 60, violins 59, synthesiser 50, plucked strings 48, cellos 40, organ 35.
 - **The line-ups are right** nearly wherever the band is known, in recordings of 1925 as well: John Coltrane saxophone and piano in 12 of 12, Art Tatum piano in 38 of 38, Meshuggah electric guitar in 20 of 20, the Modern Jazz Quartet with its vibraphone (as percussion), Benny Goodman's trio with its clarinet, Louis Armstrong and Earl Hines a trumpet and a piano.
+- **An orchestra's strings are not heard.** The choice leaves out the outputs for whole groups, and one of them is for bowed strings in general. As a candidate beside the others (tried for step 5 of M48) it gives strings to 48 more songs, but to half of them wrongly, as it takes the bowed or walking double bass of jazz (70 % of *Mr. P.C.*); in Holst's *Planets* it has 1 to 13 % of the sound, and in Björk's
+  songs next to nothing. The output *strings* means everything with strings, and takes the guitars. Neither is used.
 - **Where the names fail**: Dorothy Ashby's harp is mostly *ukulele* to the network, hence the plucked strings, which gather it; a choir of boys gives *woodwinds* (Purcell); Jimmie Noone's clarinet is a *voice*. The sound is apart all the same.
 
 **(e) The tune, when an instrument leads.** Today a song whose voice part hardly plays has its tune read from the whole mix. With the trumpet no longer in the voice, that would be most jazz without a singer. Fourteen instruments playing real single notes, three melodies each, 3 dB under a real accompaniment:
@@ -864,8 +866,10 @@ If it holds, it would serve as a [perspective of the Map](../how-it-works/songs-
 
 **What they share.** Up to 17 parts can appear in a library, and nobody tells 17 colours apart. In the sketches bass and percussion came out almost the same. A song has some six of them at most, so the names must be on the picture or appear on hover, and near colours should go to instruments of one family.
 
-**In this order**: the portrait by who leads (3), with its ring to click, as it gives (b) its place; the tapestry for each part (8) with its measure, the one that says most that no other picture says; the river (1), as nothing new must be read; the band wheel (4), together with the drum kit; the flowers (5), when the Map gets its perspectives of the parts;
-and the painted score (2), once the overtones are dealt with. The question and answer (6) and the return map of a melody (7) are left out unless a use appears.
+**In this order**, after looking at the sketches: the portrait by who leads (3), with its ring to click, as it gives (b) its place; the tapestry for each part (8) with its measure, the one that says most that no other picture says; the river (1), as nothing new must be read; the band wheel (4), together with the drum kit; the question and answer (6),
+once the program can find by itself which parts answer each other, as those whose loudness goes up when that of the others goes down; and the painted score (2), once the overtones are dealt with.
+
+Two are left out. The flowers (5) did not attract. The return map of a melody (7) has to be explained before it can be read, and even then the soloists look much alike on it; what it does say fits in two numbers, how often a part moves by step and how often it leaps.
 
 ---
 

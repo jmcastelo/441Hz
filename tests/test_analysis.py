@@ -70,8 +70,8 @@ def test_song_stats():
                     pitch_classes=pc.astype(np.float16))
     st = song_stats(emb, {"bass": {10: 0.4}, "loudness_smoothness": {10: 1.25, 20: 0.7}, "jitter": {10: 6.25},
                           "tune_pitch": {10: 69.0}})
-    assert len(STATS) == len(set(KEYS)) == 32 and all(s.tip for s in STATS)
-    assert st.values.shape == (4, 32) and st.row(30) == 2 and st.row(99) == -1
+    assert len(STATS) == len(set(KEYS)) == 36 and all(s.tip for s in STATS)
+    assert st.values.shape == (4, 36) and st.row(30) == 2 and st.row(99) == -1
 
     def v(tid, k):
         return st.values[st.row(tid), KEYS.index(k)]

@@ -110,7 +110,7 @@ The levels are thus more reliable than the sound itself: an error at a tenth of 
 ## What is read from them
 
 - The [Timelines](../user-guide/timelines.md) show *who plays* as four rows and the level of each part as a curve, on one scale and beside every other measure.
-- The [song statistics](song-statistics.md#sound-harmony-tune-and-parts) *Voice*, *Drums* and *Bass* are the shares above, and can be axes of the [Map](songs-as-points.md#axes-layout).
+- The [song statistics](song-statistics.md#sound-harmony-tune-and-parts) *Voice*, *Drums* and *Bass* are the shares above, with those of four families of instruments if these were separated too, and can be axes of the [Map](songs-as-points.md#axes-layout).
 - The [portrait](portraits.md#parts-and-repeats) has a lane for each part outside its rim.
 - The player can play one part in place of the song. It changes the file under the playhead, about 10 ms of silence, which is why the parts have exactly the length of the song.
 - The Timelines' *Tune* and *Bass note* come from the voice and the bass, as the next section explains, and their *Chords* from all but the drums, if [no network has heard them](chords.md).

@@ -705,6 +705,7 @@ def test_levels_by_beat():
 
 def test_shares(tmp_path):
     from hz441.analysis.parts import library_shares, plays, shares
+    from hz441.analysis.song_stats import KEYS
 
     levels = made_up_levels()
     assert plays(levels).shape == (4, 40)
@@ -717,7 +718,37 @@ def test_shares(tmp_path):
         store.save(t, [np.array([1, 0, 0, 0], np.float32)[:, None, None] * x], x, {})
     (store.path(4) / "levels.npy").write_bytes(b"damaged")
     found = library_shares(store, [1, 3, 4])
-    assert found == {"voice_share": {3: 0.0}, "drums_share": {3: 1.0}, "bass_share": {3: 0.0}}
+    assert {key: by for key, by in found.items() if by} == {"voice_share": {3: 0.0}, "drums_share": {3: 1.0}, "bass_share": {3: 0.0}}
+    assert set(found) < set(KEYS)
+
+
+def test_shares_of_the_families(tmp_path):
+    """Of instruments, together where a family has several; a family not found is not known when much of the song has no name."""
+    from hz441.analysis.parts import FAMILIES, KINDS, family_shares, library_shares
+    from hz441.parts.instruments import INSTRUMENTS
+
+    assert set(INSTRUMENTS) == {name for kind, names in KINDS.items() if kind != "voice" for name in names}
+    names, steps = ("trumpet", "saxophone", "piano", "percussion", "left"), 200
+    levels = np.full((6, steps), 1e-7, np.float32)
+    levels[0, :50] = levels[1, 50:100] = levels[2, 100:120] = levels[3] = 0.01
+    levels[-1] = 0.03
+    known = {"winds_share": 0.5, "guitars_share": 0.0, "keyboards_share": 0.1, "strings_share": 0.0}
+    assert family_shares(levels, names) == pytest.approx(known)
+    levels[-2] = 0.006                                              # a fifth of the song
+    found = family_shares(levels, names)
+    assert {key for key, v in found.items() if np.isnan(v)} == {"guitars_share", "strings_share"}
+    assert found["winds_share"] == 0.5 and found["keyboards_share"] == pytest.approx(0.1)
+    assert all(np.isnan(v) for v in family_shares(np.zeros((6, steps), np.float32), names).values())
+
+    store, x = PartsStore(tmp_path), noise(3 * SAMPLE_RATE)
+    store.save(3, [SHARES * x], x, {})                              # the four parts alone
+    save_with_instruments(store, 4, x)
+    save_with_instruments(store, 5, x)
+    (store.path(5) / "instruments.npy").write_bytes(b"damaged")
+    found = library_shares(store, [3, 4, 5])
+    assert set(found["voice_share"]) == {3, 4, 5}
+    assert {key: found[key] for key in FAMILIES} == {"winds_share": {4: 1.0}, "guitars_share": {4: 0.0},
+                                                    "keyboards_share": {4: 1.0}, "strings_share": {4: 0.0}}
 
 
 def test_part_tracks(project, tmp_path):
@@ -1108,8 +1139,13 @@ def test_parts_in_the_window(project, monkeypatch, tmp_path):
         assert tl.images[0].rows[-1] == "Voice"
         # With its instruments: a row each, named and told by hovering; their names have room beside every track.
         narrow = tl.plots[0].getAxis("left").fixedWidth
+        winds = 3 + KEYS.index("winds_share")
+        stats._show(w.state.song_stats(emb))
+        assert stats.table.isColumnHidden(winds) and not stats.table.isColumnHidden(voice)
         save_with_instruments(project.parts, tid, x)
         w.state.partsChanged.emit()
+        stats._show(w.state.song_stats(emb))
+        assert not stats.table.isColumnHidden(winds) and np.nanmax(w.state.song_stats(emb).column("winds_share")) == 1
         assert tl.images[0].rows[2:5] == ["· What is left", "· Piano", "· Saxophone"]
         ticks = [label for _at, label in tl.plots[0].getAxis("left")._tickLevels[0]]
         assert ticks == tl.images[0].rows

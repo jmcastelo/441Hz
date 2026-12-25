@@ -30,7 +30,7 @@ every beat in a sound space shared by the whole library, and lets you:
   distance matrix, placed by its main directions or by a layout that keeps each song beside its
   nearest (UMAP, densMAP, PaCMAP, t-SNE), grouped by artist, album, genre or decade; or one point per **section** of a
   song, so the choruses of different songs can be found side by side;
-- read a selection **in numbers**: each song's home key and 32 statistics of its key, sections,
+- read a selection **in numbers**: each song's home key and 36 statistics of its key, sections,
   loops and stays, tempo, tune and sound (down to how smoothly its loudness moves), sorted in a table, as distributions, by artist or album, on the circle of
   fifths, pooled over sections, or as a profile of what sets the selection apart;
 - see a song as a **portrait**, seven of its measures round a circle (key as colour, brightness as

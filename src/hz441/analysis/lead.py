@@ -4,7 +4,7 @@ The candidates i are the voice and the instruments (`parts.pair`), each with its
 but those that play several notes at a time (`CHORDS`) as the tune of a whole mix is, which looks higher up. At a beat b each is
 weighed by `CLUES` x_i(b), read over the `WINDOW` beats around: how loud it is, beside the song and beside the loudest other;
 how much of the time it plays; how high its line lies, and how far over the highest other one; how much of what it plays is in
-one note at a time; and which kind of instrument it is (`KINDS`), as a piano mostly accompanies and a trumpet hardly ever does.
+one note at a time; and which kind of instrument it is (`parts.KINDS`), as a piano mostly accompanies and a trumpet hardly ever does.
 With s_i(b) = w · x_i(b),
 
     p_i(b) = exp s_i(b) / Σ_j exp s_j(b)
@@ -34,15 +34,12 @@ from ..parts import PARTS
 from ..parts.pair import LEFT
 from ..parts.store import PartsStore
 from ..progress import Progress, report
-from .parts import PLAYS, over_beats
+from .parts import KINDS, PLAYS, over_beats
 from .tune import LEAP_BEAT, MIX, VOICE, Reader, tune, tune_pitch
 
 WINDOW = 17                 # beats
 CHANGE = 16.0
 LEADS = 0.2                 # a part, or those who lead, that plays in less of the song than this does not carry its line
-KINDS = {"voice": ("voice",), "winds": ("trumpet", "low brass", "saxophone", "woodwinds"), "bowed strings": ("violins", "cellos"),
-         "guitars": ("electric guitar", "acoustic guitar", "plucked strings"), "keyboards": ("piano", "organ", "synthesiser"),
-         "percussion": ("percussion",)}
 CHORDS = KINDS["guitars"] + KINDS["keyboards"]
 CLUES = ("level", "level beside the loudest other", "how much of the time it plays", "height", "height over the highest other",
          "one note at a time", *KINDS)

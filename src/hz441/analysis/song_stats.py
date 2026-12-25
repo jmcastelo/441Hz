@@ -1,6 +1,6 @@
 """Song statistics: a space's songs in numbers, for the Statistics panel (M27).
 
-Each song gets `STATS` (32 numbers in nine groups, plus its home key), from what a space stores per
+Each song gets `STATS` (36 numbers in nine groups, plus its home key), from what a space stores per
 beat and from the song summaries; nothing is stored. Silent beats are left out throughout.
 
 - **Key**, from the key track (`analysis.keys`: each beat's place on the circle of fifths, a major
@@ -29,7 +29,9 @@ beat and from the song summaries; nothing is stored. Silent beats are left out t
 - **Tune** (`analysis.tune`, from the song summaries, if given): the median pitch of the line its voice or
   lead draws; of whoever leads at each moment in the songs whose instruments were separated (`analysis.lead`).
 - **Parts** (`analysis.parts`, if given): the shares of the song in which its voice, its drums and its bass play.
-  Missing for a song that has not been separated into parts.
+  Missing for a song that has not been separated into parts. And those of four families of instruments, winds,
+  guitars, keyboards and strings: missing for a song whose instruments were not separated, and for a family that was
+  not found where much of the sound was given to no instrument.
 
 `sections` lists one song's sections with their places; `pooled_sections` gathers the offsets from
 home and the lengths of many songs' sections; `profile` sets a selection's medians against a
@@ -97,6 +99,9 @@ class SongStat:
         return f"{t} {self.unit}" if self.unit and t != "–" else t
 
 
+# What the tips of the four families of instruments end with.
+_FAMILY = (" (songs separated into their instruments; – also where none was found, but much of the sound has no name, as "
+           "in an orchestra)")
 GROUPS = ("Key", "Sections", "Recurrence", "Tempo", "Sound", "Harmony", "Tune", "Parts", "Song")
 
 STATS: tuple[SongStat, ...] = (
@@ -161,6 +166,14 @@ STATS: tuple[SongStat, ...] = (
              "into parts)", _share),
     SongStat("bass_share", "Parts", "Bass", "", "The share of the song in which its bass plays (songs separated "
              "into parts)", _share),
+    SongStat("winds_share", "Parts", "Winds", "", "The share of the song in which trumpets, trombones, saxophones, "
+             "flutes or other winds play" + _FAMILY, _share),
+    SongStat("guitars_share", "Parts", "Guitars", "", "The share of the song in which guitars play, or a harp, a sitar "
+             "or another plucked instrument" + _FAMILY, _share),
+    SongStat("keyboards_share", "Parts", "Keyboards", "", "The share of the song in which a piano, an organ or a "
+             "synthesiser plays" + _FAMILY, _share),
+    SongStat("strings_share", "Parts", "Strings", "", "The share of the song in which violins, violas or cellos play, "
+             "with a bow" + _FAMILY, _share),
     SongStat("duration", "Song", "Duration", "min", "Length without silence", _one),
 )
 KEYS = tuple(s.key for s in STATS)

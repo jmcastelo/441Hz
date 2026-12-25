@@ -36,7 +36,7 @@ If the dialog says that nothing can run it yet, install one of these:
 - **[Walks](walks.md)**: **Mix parts** plays the parts of [different songs together](walks.md#walks-that-mix-parts).
 - **[Chords](chords.md)**: a separated song has its chords read from its parts, unless a network has heard them, which is better.
 - **[Portraits](portraits.md#portrait)**: four lanes outside the rim, from the voice on the outside to the drums.
-- **[Statistics](statistics.md#the-table)**: *Voice*, *Drums* and *Bass*, the share of each song in which they play. From there, as any statistic, they can be an axis of the [Map](map.md#layouts).
+- **[Statistics](statistics.md#the-table)**: *Voice*, *Drums* and *Bass*, the share of each song in which they play; and *Winds*, *Guitars*, *Keyboards* and *Strings*, if its instruments were separated too. From there, as any statistic, they can be an axis of the [Map](map.md#layouts).
 - **[The player](window.md#the-player)**: the list in the bar plays one part in place of the song, from the same moment.
 
 The *voice* may also be an instrument that leads like one, such as a trumpet or a violin. *The rest* is everything else: guitars, keyboards, strings, winds.

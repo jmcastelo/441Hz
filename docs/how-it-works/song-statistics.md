@@ -9,7 +9,7 @@ and how the selection differs from the whole library. Such questions came up aga
 the walks learnt to hold their key ([Walks](walks.md#holding-the-key)), each answered by a table in
 a scratch script. Some answers are worth having at hand (Bob Dylan holds his home key on 73 % of his
 clear beats, Queen on 48 %), and so is sorting a selection by any of them. The **Statistics** panel
-gives every song of a space 32 numbers and its home key, and shows them as a table, distributions,
+gives every song of a space 36 numbers and its home key, and shows them as a table, distributions,
 groups, the home keys on the circle of fifths, the sections pooled and a profile of what sets the
 selection apart; the Map can place songs by them.
 
@@ -224,6 +224,11 @@ From the per-beat [measures](analysis.md#measures) of the space and its sound st
   song, it plays where $`10 \log_{10}(e_w / e) > -30`$ dB; against the true parts of 50 songs this is right 96–99 % of the time. The voice may also be an
   instrument that leads like one: 65 % of *Burning Down the House*, but also 66 % of Miles Davis's *Catembe*, which is his trumpet. Art Tatum's
   solo piano has 0 % of all three.
+- **Winds**, **Guitars**, **Keyboards** and **Strings**: the shares of the song in which these families of instruments play, for the songs separated into their
+  instruments. The powers of a family's instruments are added up and judged as above: *trumpet*, *low brass*, *saxophone* and *woodwinds* are winds; the electric and acoustic guitars and other *plucked strings*, such as a
+  harp or a sitar, guitars; *piano*, *organ* and *synthesiser* keyboards; *violins* and *cellos* strings. On 20 songs whose instruments are known this is right in 90 % of the half seconds, for the families that were found.
+  One that was not found has 0 %, unless more than 15 % of the song's sound was given to no instrument: it may be in there, and has no value. This concerns 133 of 680 songs, most of all orchestras, whose strings the network hardly knows.
+  Bob Dylan's harmonica counts as a wind, and is heard in about half of his songs; the pianist Hiromi has 98 % keyboards and none of the other three.
 - **Duration**: $`M_s`$, without the silence.
 
 A song needs at least **16** audible beats for any statistic (64 for the recurrence statistics, and
@@ -330,7 +335,7 @@ different, often skewed, distributions, and a percentile reads the same for all 
 
 ## In the Map
 
-The 32 statistics are also a [perspective](songs-as-points.md#perspective) item of the Map, *Song
+The 36 statistics are also a [perspective](songs-as-points.md#perspective) item of the Map, *Song
 statistics (current space)*: each standardised as the other items, a missing value replaced by the
 median so that a song without a clear key sits at the middle of the key statistics
 ([Missing values](songs-as-points.md#missing-values-standardising-and-capping)). On the scratch
