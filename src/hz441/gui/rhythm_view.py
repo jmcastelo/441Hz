@@ -151,13 +151,14 @@ def wheel_summary(w: Wheel) -> str:
             f"drum level {w.level:.2f}")
 
 
-def _why(w: Wheel) -> str:
+def why_group(w: Wheel) -> str:
+    """Why the group is what it is."""
     if not w.auto_group:
         return "chosen"
     return "its rhythm comes round in them" if w.pattern.found else "the usual: no other group stands out"
 
 
-def _first(w: Wheel) -> str:
+def what_first(w: Wheel) -> str:
     """What is at twelve o'clock, and how sure it is."""
     how = f"{100 * w.sure:.0f} % sure" if w.bars.found else "a guess: no beat stands out"
     return f"the bar's first beat ({how})" if w.turn == 0 else f"turned {w.turn} from the bar's first beat ({how})"
@@ -190,8 +191,8 @@ def paint_wheel_legend(p: QPainter, w: Wheel, sc: RhythmScales, x: float, y: flo
     p.setFont(font)
     fm = p.fontMetrics()
     rows = [
-        f"Angle: the place in a group of {w.group} beats ({_why(w)}), clockwise",
-        f"At twelve o'clock: {_first(w)}",
+        f"Angle: the place in a group of {w.group} beats ({why_group(w)}), clockwise",
+        f"At twelve o'clock: {what_first(w)}",
         "Rings: one a group, from the centre (start) to the rim (end)",
         f"Colour: how hard the drums hit (groove × percussive loudness {sc.loud_low:.0f} to {sc.loud_high:.0f} dB)"
         if colour == "strength" else

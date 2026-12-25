@@ -28,7 +28,8 @@ N_MELS, TOP = 64, 10_000.0  # mel bands, up to so many Hz
 BANDS = (150.0, 2500.0)     # Hz: between the low and the middle band, and between the middle and the high one
 PLACES = 12
 FLOOR = 60.0                # dB
-EARLY = 0.015               # s: the rise of a hit peaks this long before it, when the window begins to hold it
+EARLY = 0.015               # s: the rise of a hit peaks this long before it, when the window begins to hold it (beside the beats'
+                            # own times 0.005 fits better, but then every song has to be read again: M51, step 2)
 REACH = 0.035               # s
 _BLOCK = 4096               # frames transformed at a time
 

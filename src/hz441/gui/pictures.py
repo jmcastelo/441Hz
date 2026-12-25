@@ -1,5 +1,5 @@
 """The pictures of a song, each knowing its options and how to put a song in a view: `SoundPicture`, `LeadPicture`,
-`WheelPicture`, `TapestryPicture`, `KeyPathPicture`.
+`WheelPicture`, `BandWheelPicture`, `TapestryPicture`, `KeyPathPicture`.
 
 A picture makes views (`view`) and puts songs in them (`put(view, song)`): as many views as wanted, of the same song or of
 others, until told to `forget` one. It draws them again by itself when its options or what it draws change; `changed` says that
@@ -16,11 +16,13 @@ from PySide6.QtCore import QObject, Signal
 
 from ..analysis import tapestry as T
 from ..analysis.parts import LABELS, label
+from ..analysis.river import ORDER
+from .band_wheel_view import BandWheelView, paint_band_wheel
 from .lead_view import LeadView, paint_lead
 from .part_colours import COLOURS
 from .picture_data import NO_PERCUSSION, PictureData
 from .picture_keys import Key, hues, strength
-from .picture_options import (FoldOptions, KeyPathOptions, Options, PictureOptions, PortraitOptions, WeaveOptions,
+from .picture_options import (BandOptions, FoldOptions, KeyPathOptions, Options, PictureOptions, PortraitOptions, WeaveOptions,
                               WheelOptions)
 from .portrait_view import PortraitView, paint_portrait
 from .rhythm_view import WheelView, paint_signature
@@ -28,6 +30,14 @@ from .tapestry_view import TIME_FROM, KeyPathView, TapestryView, measure_label, 
 
 AROUND = "once round: all of the song, long or short"
 THUMB_KEY_PATH = 0.9       # a key path's rim in a thumbnail, as a share of its radius (the places outside)
+
+
+def fold_key(group: int | None) -> tuple[str, tuple[str, ...], tuple[str, ...]]:
+    """What once round a wheel is, on groups of so many beats (None: each rhythm's own): a note, and what of it is the same in every
+    song, and what is each song's own."""
+    if group is None:
+        return "Once round: as suits each rhythm", (), ("once round: as many beats as each song's rhythm takes to come round",)
+    return f"Once round: {group} beats", (f"once round: {group} beats",), ()
 
 
 def paint_key_thumb(p, picture, cx: float, cy: float, radius: float, colour: str = "parts") -> None:
@@ -198,18 +208,54 @@ class WheelPicture(Picture):
             view.set_wheel(None, None, message=NO_PERCUSSION if no_drums else self.data.nothing())
 
     def key(self):
-        group, parts = self.fold.group(), self.options.colour.currentData() == "parts"
-        around = "once round: as many beats as each song's rhythm takes to come round" if group is None else f"once round: {group} beats"
-        hard = "how hard the drums hit"
+        parts, hard = self.options.colour.currentData() == "parts", "how hard the drums hit"
+        note, same, own = fold_key(self.fold.group())
         return Key(bars=() if parts else (("The drums", strength("soft", "hard")),),
                    notes=(*(["Colours: each song's own parts", "Lighter: the drums hit harder"] if parts else []),
-                          "Once round: as suits each rhythm" if group is None else f"Once round: {group} beats"),
-                   same=(f"lightness: {hard}" if parts else f"colour: {hard}", *([] if group is None else [around])),
-                   own=(*(["the hues: part A of a song is not part A of another"] if parts else []), *([around] if group is None else [])))
+                          note),
+                   same=(f"lightness: {hard}" if parts else f"colour: {hard}", *same),
+                   own=(*(["the hues: part A of a song is not part A of another"] if parts else []), *own))
 
     def thumbnail(self):
         group, turn = self.fold.group(), self.fold.turn()
         return lambda tid: self.data.wheel(tid, group, turn), paint_signature
+
+
+class BandWheelPicture(Picture):
+    """The band wheel, of a song whose parts were separated and read; small, its average bar."""
+
+    name, label, file, view = "band wheel", "Band wheel", "band wheel", BandWheelView
+    tip = ("The rhythm of the band: a ring for each part or instrument, bright at the places of the bar where it starts its notes, so "
+           "you see who plays together and who in between (songs separated into their parts)")
+
+    def __init__(self, data: PictureData, fold: FoldOptions, options: BandOptions):
+        super().__init__(data, fold, options)
+        self.fold, self.options = fold, options
+        for signal in (data.state.partsChanged, data.state.partNotesRead):
+            signal.connect(self.remake)
+
+    def draw(self, view, tid):
+        view.set_every(self.options.every())
+        band = self.data.band_wheel(tid, self.fold.group(), self.fold.turn())
+        if band is None:
+            view.set_band(None, message=self.data.why_no_band(tid))
+        else:
+            view.set_band(band, self.data.state.label(tid))
+
+    def key(self):
+        there = {ring.part for view in self.shown if view.drawn is not None for ring in view.drawn.rings}
+        note, same, own = fold_key(self.fold.group())
+        return Key(patches=tuple((label(name), COLOURS[name]) for name in ORDER[::-1] if name in there),
+                   notes=("Bright: notes start there", "Within a ring: every bar, the first inside" if self.options.every() else "The average bar",
+                          *(["The drums inside: kick, snare, cymbals"] if "drums" in there else []), note),
+                   same=("colour: the part or the instrument", "order: from the drums inside to the voice at the rim",
+                         "the angle: the place in the bar, its first beat at the top" if not self.fold.turn() else "the angle: the place in the bar",
+                         *same),
+                   own=("brightness: beside the strongest place of each ring", *own))
+
+    def thumbnail(self):
+        group, turn = self.fold.group(), self.fold.turn()
+        return lambda tid: self.data.band_wheel(tid, group, turn), paint_band_wheel
 
 
 class TapestryPicture(Picture):
@@ -313,5 +359,5 @@ class KeyPathPicture(Picture):
 def pictures_of(data: PictureData, options: PictureOptions) -> dict[str, Picture]:
     """Every picture, under the names of `ViewOptions.picture`."""
     return {"sound": SoundPicture(data, options.portrait), "lead": LeadPicture(data, options.portrait),
-            "wheel": WheelPicture(data, options.fold, options.wheel),
+            "wheel": WheelPicture(data, options.fold, options.wheel), "band": BandWheelPicture(data, options.fold, options.band),
             "tapestry": TapestryPicture(data, options.weave, options.fold), "keypath": KeyPathPicture(data, options.key_path)}

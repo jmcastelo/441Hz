@@ -19,9 +19,10 @@ from ..analysis.lead_portrait import HIGHEST, LOWEST, LeadPortrait, distance, ha
 from ..analysis.parts import label
 from ..analysis.portrait import OUTER
 from ..features.pitch import note_name
+from .legend_rows import paint_rows
 from .part_colours import COLOURS, shade
-from .portrait_view import (BACKGROUND, DIM, LANES_END, LEGEND_EDGE, LEGEND_FILL, PHRASES, PHRASES_FROM, PHRASES_WIDTH, PIECE_LIGHT,
-                            RIM, RIM_WIDTH, TEXT, PortraitView, _beats, _clock, _paint_arc, _point)
+from .portrait_view import (BACKGROUND, DIM, LANES_END, PHRASES, PHRASES_FROM, PHRASES_WIDTH, PIECE_LIGHT, RIM, RIM_WIDTH, TEXT,
+                            PortraitView, _beats, _clock, _paint_arc, _point)
 
 INNER, EDGE = PHRASES - PHRASES_WIDTH / 2, RIM + RIM_WIDTH / 2      # the ring of who leads: where the parts and the phrases are
 GAP = 0.005                 # radians, each side of a stretch
@@ -150,11 +151,6 @@ def describe_stretch(pt: LeadPortrait, a: int, e: int) -> str:
 
 def paint_lead_legend(p: QPainter, pt: LeadPortrait, x: float, y: float, others: bool) -> QRectF:
     """Who leads and for how much of the song, and what the shape means, in a frame whose top left is (x, y)."""
-    p.save()
-    font = QFont(p.font())
-    font.setPointSizeF(8.5)
-    p.setFont(font)
-    fm = p.fontMetrics()
     shares = pt.shares()
     rows = [(COLOURS[name], f"{label(name)}: {'under 1' if share < 0.01 else round(100 * share)} % of the song") for name, share in shares.items()]
     behind = [name for name in (pt.lead.names[i] for i in pt.behind()) if name not in shares] if others else []
@@ -165,23 +161,7 @@ def paint_lead_legend(p: QPainter, pt: LeadPortrait, x: float, y: float, others:
         "Thickness: how loud the leader is",
         *(["Spokes: a drum solo, one a beat"] if "drums" in shares else []),
         "Rim: who leads; open where nobody does", "Time: clockwise from the top")]
-    pad, side = 8.0, 0.7 * fm.ascent()
-    left = {True: side + 6, False: 0.0}
-    width = max(fm.horizontalAdvance(text) + left[c is not None] for c, text in rows) + 2 * pad
-    frame = QRectF(x, y, width, len(rows) * (fm.height() + 1) + 2 * pad)
-    p.setRenderHint(QPainter.RenderHint.Antialiasing)
-    p.setPen(QPen(LEGEND_EDGE, 1.0))
-    p.setBrush(LEGEND_FILL)
-    p.drawRoundedRect(frame, 6, 6)
-    p.setPen(TEXT)
-    ty = y + pad
-    for colour, text in rows:
-        if colour is not None:
-            p.fillRect(QRectF(x + pad, ty + fm.ascent() - side, side, side), colour)
-        p.drawText(QPointF(x + pad + left[colour is not None], ty + fm.ascent()), text)
-        ty += fm.height() + 1
-    p.restore()
-    return frame
+    return paint_rows(p, rows, x, y)
 
 
 class LeadView(PortraitView):

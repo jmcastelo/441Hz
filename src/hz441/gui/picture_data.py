@@ -16,13 +16,14 @@ from ..analysis import key_path as KP
 from ..analysis import portrait as P
 from ..analysis import rhythm_wheel as RW
 from ..analysis import tapestry as T
+from ..analysis.band_wheel import BandWheel, band_wheel, ring_names
 from ..analysis.comes_back import TUNE, song_returns, song_tune
 from ..analysis.lead import who_leads
 from ..analysis.lead_portrait import LeadPortrait, lead_portrait
 from ..analysis.parts import label, over_beats, song_levels
 from ..analysis.recurrence import MAX_BEATS, MIN_BEATS, song_pairs
 from ..analysis.river import streams
-from ..features.part_notes import GROUPS, unread
+from ..features.part_notes import GROUPS, drum_hits, part_starts, unread
 from .river import RiverShape
 from .song_squares import Beats, RecurrenceSquare, ReturnsSquare, SimilaritySquare, part_colours
 from .state import AppState
@@ -37,6 +38,7 @@ NO_LEADER = "Nobody is known to lead in this song"
 NOT_SEPARATED = "This song has not been separated into parts yet (Music → Separate into parts…)"
 PARTS_NOT_READ = "The notes of its parts have not been read yet (it is done in the background, once)"
 NO_TUNE = "Its tune is too short to come back"
+TOO_LITTLE = "Its parts play too little"
 LENGTH = f"Recurrence needs {MIN_BEATS} to {MAX_BEATS} beats that sound"
 EVERY = "every"         # of what comes back: all the parts together (beside the name of one, and `TUNE`)
 KEPT = 64               # squares, the last ones asked for: they are larger than the rest
@@ -167,6 +169,34 @@ class PictureData:
             return None
         return self._keep(("wheel", tid, group, turn), lambda emb: RW.rhythm_wheel(emb, tid, scales, group, turn))
 
+    def band_wheel(self, tid: int, group: int | None = None, turn: int = 0) -> BandWheel | None:
+        """The same with a ring for each of the song's parts (some 2 ms; not kept: they may be separated or read again); None if
+        that is not known."""
+        wheel, project = self.wheel(tid, group, turn), self.state.project
+        if wheel is None or not project.parts.exists(tid):
+            return None
+        try:
+            names, levels = song_levels(project.parts, tid, wheel.times, wheel.durations)
+            of = project.parts, tid, project.cfg, len(wheel.times)
+            starts, hits = part_starts(*of, [name for name in ring_names(names) if name != "drums"]), drum_hits(*of)
+        except (OSError, ValueError):               # removed meanwhile, or damaged
+            return None
+        if starts is None or hits is None:
+            return None
+        made = band_wheel(wheel, dict(zip(names, levels)), starts, hits)
+        return made if made.rings else None
+
+    def why_no_band(self, tid: int) -> str:
+        """Why there is no band wheel."""
+        if not self.has(tid):
+            return self.nothing()
+        if self.rhythm_scales() is None:
+            return NO_PERCUSSION
+        parts = self.state.project.parts
+        if not parts.exists(tid):
+            return NOT_SEPARATED
+        return PARTS_NOT_READ if unread(parts, self.state.project.store, [tid], ("starts",)) else TOO_LITTLE
+
     def fold(self, tid: int, group: int | None = None, turn: int = 0) -> tuple[int, np.ndarray]:
         """(group, count of the beats) a tapestry folds the song on: the rhythm wheel's, or 4 from the first beat in a space
         without percussive measures."""
@@ -283,4 +313,4 @@ class PictureData:
         if of == TUNE:
             why = self.why_no_leader(tid)
             return why if why != NO_LEADER or self.lead(tid) is None else NO_TUNE
-        return "Its parts play too little" if of == EVERY else f"No {label(of).lower()} in this song, or hardly any"
+        return TOO_LITTLE if of == EVERY else f"No {label(of).lower()} in this song, or hardly any"

@@ -74,7 +74,7 @@ def _wait(app, done, seconds=20.0):
 
 
 def test_which_picture(app):
-    """View, Portrait of and Pictures together say which picture is shown, and the herbarium's when it is not."""
+    """View, Portrait of, Wheel of and Pictures together say which picture is shown, and the herbarium's when it is not."""
     from hz441.gui.picture_options import ViewOptions
 
     group = ViewOptions()
@@ -85,14 +85,17 @@ def test_which_picture(app):
     pick(group.view, "wheel")
     pick(group.drawn, "tapestries")
     assert (group.picture(), group.small_picture()) == ("wheel", "tapestry")
+    pick(group.wheel_of, "band")
+    assert (group.picture(), group.small_picture()) == ("band", "tapestry")
     pick(group.view, "herbarium")
     assert group.small()
-    for drawn, picture in (("portraits", "lead"), ("grooves", "wheel"), ("keypaths", "keypath"), ("tapestries", "tapestry")):
+    for drawn, picture in (("portraits", "lead"), ("grooves", "band"), ("keypaths", "keypath"), ("tapestries", "tapestry")):
         pick(group.drawn, drawn)
         assert group.picture() == group.small_picture() == picture
-    assert set(told) == {"changed"} and len(told) == 8
+    assert set(told) == {"changed"} and len(told) == 9
     assert _shown(group, "sound", False) == _shown(group, "lead", False) == {"view", "of"}
-    assert _shown(group, "wheel", False) == {"view"} and _shown(group, "wheel", True) == {"view", "drawn"}
+    assert _shown(group, "wheel", False) == _shown(group, "band", False) == {"view", "wheel_of"}
+    assert _shown(group, "wheel", True) == {"view", "wheel_of", "drawn"} and _shown(group, "tapestry", True) == {"view", "drawn"}
     assert _shown(group, "lead", True) == {"view", "of", "drawn"}
 
 
@@ -154,7 +157,7 @@ def test_fold_options(app):
     assert int(QSettings().value("portraits/turn")) == 5
     group.fit(10)
     assert group.turn() == 2 and group.turn_box.maximum() == 9
-    for picture, small in (("wheel", False), ("wheel", True), ("tapestry", False), ("tapestry", True)):
+    for picture, small in (("wheel", False), ("wheel", True), ("band", False), ("band", True), ("tapestry", False), ("tapestry", True)):
         assert _shown(group, picture, small) == {"group_box", "turn_box"}
     assert _shown(group, "keypath", False) == set()
 
@@ -181,7 +184,7 @@ def test_image_options(state):
 
     group = ImageOptions(state.chords)
     assert group.legend.isChecked() and _shown(group, "sound", False) == {"chords", "legend", "save"}
-    assert _shown(group, "lead", False) == _shown(group, "tapestry", False) == {"legend", "save"}
+    assert _shown(group, "lead", False) == _shown(group, "band", False) == _shown(group, "tapestry", False) == {"legend", "save"}
     assert _shown(group, "sound", True) == set()
 
 
@@ -218,7 +221,7 @@ def test_every_option_is_remembered(app, under):
         left[name] = value(w)
         assert left[name] != before, name
     again = groups()
-    assert len(left) == 14 and {name: value(w) for name, w in controls(again).items()} == left
+    assert len(left) == {"portraits": 16, "side": 15}[under] and {name: value(w) for name, w in controls(again).items()} == left
     assert elsewhere() == apart
 
 
@@ -373,10 +376,11 @@ def test_options_of_the_large_picture_leave_the_small_alone(pictures):
     options.portrait.others.setChecked(True)
     pick(options.wheel.colour, "parts")
     pick(options.weave.scale, "space")
+    pick(options.band.rings, "every")
     assert not told
     pick(options.fold.group_box, 3)
     pick(options.portrait.ribbon, "smooth")
-    assert sorted(told) == ["lead", "sound", "tapestry", "wheel"]
+    assert sorted(told) == ["band", "lead", "sound", "tapestry", "wheel"]
 
 
 def test_chords_of_two_portraits(app, state, pictures):

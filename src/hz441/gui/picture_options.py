@@ -5,8 +5,8 @@ only, not with the herbarium's small ones. It tells of an edit: `changed` when e
 `largeChanged` when only the large one is.
 
 - `ViewOptions`: which picture, and whether of one song, large, or of every song, small (the herbarium);
-- `PortraitOptions`, `WeaveOptions`, `FoldOptions`, `WheelOptions`, `KeyPathOptions`: how each picture is drawn, together in
-  `PictureOptions`;
+- `PortraitOptions`, `WeaveOptions`, `FoldOptions`, `WheelOptions`, `BandOptions`, `KeyPathOptions`: how each picture is drawn,
+  together in `PictureOptions`;
 - `RecurrenceOptions`, `ReturnsOptions`, `RiverOptions`: how a song against itself is, and the river, with the others in `EveryOption`;
 - `ImageOptions`: the chords, the legend, saving an image;
 - the herbarium's songs, their order and size are in `herbarium.HerbariumOptions`.
@@ -40,13 +40,15 @@ HOME = "portraits"      # the settings of the Portraits panel
 VIEWS = {"portrait": "Portrait", "wheel": "Rhythm wheel", "tapestry": "Tapestry", "keypath": "Key path",
          "herbarium": "Herbarium"}
 OF = {"sound": "The sound", "lead": "Who leads"}
+WHEELS = {"wheel": "The mix", "band": "The band"}
 SMALL = {"portraits": "Portraits", "grooves": "Grooves", "tapestries": "Tapestries", "keypaths": "Key paths"}
-PICTURE_OF = {"grooves": "wheel", "tapestries": "tapestry", "keypaths": "keypath"}       # … drawn small (portraits: `OF`)
+PICTURE_OF = {"tapestries": "tapestry", "keypaths": "keypath"}      # … drawn small (portraits: `OF`, grooves: `WHEELS`)
 RIBBONS = {"hairy": "Hairy", "smooth": "Smooth"}
 LAYOUTS = {"parts": "By parts", "sequential": "Sequential"}
 BARS = {0: "Auto", 1: "1 group", 2: "2 groups", 4: "4 groups"}
 SCALES = {"song": "Song", "space": "Space"}
 GROUPS = {0: "Auto", **{n: f"{n} beats" for n in RW.GROUPS}}
+RINGS = {"average": "Average bar", "every": "Every bar"}
 PLOTS = {"plain": "Plain", "parts": "Parts"}
 RETURNS = {TUNE: "The tune", EVERY: "Every part", **{name: label(name) for name in EVERYBODY}}
 WIDTHS = {"loudness": "Loudness", "shares": "Shares"}
@@ -112,35 +114,42 @@ class ViewOptions(Options):
 
     def __init__(self):
         super().__init__()
-        self.view = choice(VIEWS, "Portrait: the focused song, large. Rhythm wheel: its rhythm, one ring a group of beats. "
+        self.view = choice(VIEWS, "Portrait: the focused song, large. Rhythm wheel: its rhythm round a group of beats. "
                            "Tapestry: its beats woven in rows, coloured by any measures. Key path: its harmony as a line in the "
                            "circle of fifths. Herbarium: the songs of the space, small, in an order", "portraits/view")
         self.of = choice(OF, "The sound: how high, loud, bright and in which key everybody sounds together. Who leads: the tune of "
                          "the singer or the instrument that leads at each moment, each in its own colour; click the ring to play a "
                          "stretch, such as a solo (songs separated into their instruments)", "portraits/of")
-        self.drawn = choice(SMALL, "Portraits; groove signatures (each song's rhythm wheel averaged into one curve round the group "
-                            "of beats); tapestries (the first measure chosen for the tapestry, on the space's scale); or key paths",
+        self.wheel_of = choice(WHEELS, "The mix: how hard the drums hit, a ring for each group of beats. The band: where in the bar "
+                               "each part or instrument plays, a ring for each in its own colour (songs separated into their parts)",
+                               "portraits/wheelof")
+        self.drawn = choice(SMALL, "Portraits; grooves (of the mix, each song's rhythm wheel averaged into one curve round the group "
+                            "of beats; of the band, its band wheel); tapestries (the first measure chosen for the tapestry, on the space's scale); or key paths",
                             "portraits/pictures")
         self.add(self.view, "View:")
         self._drawn = self.add(self.drawn, "Pictures:")
         self._of = self.add(self.of, "Portrait of:")
-        self.tell(self.view, self.of, self.drawn)
+        self._wheel_of = self.add(self.wheel_of, "Wheel of:")
+        self.tell(self.view, self.of, self.wheel_of, self.drawn)
 
     def small(self) -> bool:
         return self.view.currentData() == "herbarium"
 
     def picture(self) -> str:
-        """"sound", "lead", "wheel", "tapestry" or "keypath"."""
+        """"sound", "lead", "wheel", "band", "tapestry" or "keypath"."""
         view = self.view.currentData()
-        return self.small_picture() if view == "herbarium" else self.of.currentData() if view == "portrait" else view
+        two = {"portrait": self.of, "wheel": self.wheel_of}
+        return self.small_picture() if view == "herbarium" else two[view].currentData() if view in two else view
 
     def small_picture(self) -> str:
         """The herbarium's picture, whether or not it is shown now."""
-        return PICTURE_OF.get(self.drawn.currentData()) or self.of.currentData()
+        drawn = self.drawn.currentData()
+        return PICTURE_OF.get(drawn) or (self.wheel_of if drawn == "grooves" else self.of).currentData()
 
     def refresh(self, picture: str, small: bool) -> None:
         self._drawn.setVisible(small)
         self._of.setVisible(picture in OF)
+        self._wheel_of.setVisible(picture in WHEELS)
 
 
 # --- how it is drawn -----------------------------------------------------------------------------
@@ -226,13 +235,13 @@ class WeaveOptions(Options):
 
 
 class FoldOptions(Options):
-    """The group of beats a song is folded on, for the rhythm wheel and the tapestry."""
+    """The group of beats a song is folded on, for the rhythm wheel, the band wheel and the tapestry."""
 
-    pictures = ("wheel", "tapestry")
+    pictures = ("wheel", "band", "tapestry")
 
     def __init__(self, under: str = HOME):
         super().__init__()
-        self.group_box = choice(GROUPS, "The beats in a group (a ring of the wheel). Auto: the beats the rhythm takes to come round "
+        self.group_box = choice(GROUPS, "The beats in a group (once round the wheel). Auto: the beats the rhythm takes to come round "
                                 "(3, 4, 5 or 7, or 10 or 14 where the beats go twice as fast as the metre), 4 unless another stands "
                                 "out. The wheel's legend shows how alike the beats are at each distance: its peaks are the groups "
                                 "worth trying", f"{under}/group")
@@ -271,6 +280,21 @@ class WheelOptions(Options):
         self.tell(self.colour, large=True)
 
 
+class BandOptions(Options):
+    pictures = ("band",)
+
+    def __init__(self, under: str = HOME):
+        super().__init__()
+        self.rings = choice(RINGS, "Average bar: where in the bar each part starts its notes on the whole. Every bar: within the ring of "
+                            "each part all the bars of the song, from its start (inside) to its end, where one sees a part come in, "
+                            "leave or play another pattern", f"{under}/rings")
+        self.add(self.rings, "Rings:", large=True)
+        self.tell(self.rings, large=True)
+
+    def every(self) -> bool:
+        return self.rings.currentData() == "every"
+
+
 class KeyPathOptions(Options):
     pictures = ("keypath",)
 
@@ -294,8 +318,8 @@ class PictureOptions:
 
     def __init__(self, under: str = HOME, scale: str = "song"):
         self.portrait, self.weave, self.fold = PortraitOptions(under), WeaveOptions(under, scale), FoldOptions(under)
-        self.wheel, self.key_path = WheelOptions(under), KeyPathOptions(under)
-        self.groups = (self.portrait, self.weave, self.fold, self.wheel, self.key_path)
+        self.wheel, self.band, self.key_path = WheelOptions(under), BandOptions(under), KeyPathOptions(under)
+        self.groups = (self.portrait, self.weave, self.fold, self.wheel, self.band, self.key_path)
 
 
 class RecurrenceOptions(Options):
@@ -357,7 +381,7 @@ class EveryOption(PictureOptions):
 class ImageOptions(Options):
     """What goes with a large picture: the chords drawn in it (`finder`: `chord_finder.ChordFinder`), its legend, saving it."""
 
-    pictures = ("sound", "lead", "wheel", "tapestry", "keypath")
+    pictures = ("sound", "lead", "wheel", "band", "tapestry", "keypath")
 
     def __init__(self, finder):
         super().__init__()

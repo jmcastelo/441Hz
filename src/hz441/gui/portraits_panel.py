@@ -5,7 +5,8 @@ The pictures (`pictures`):
 - a portrait (`analysis.portrait`) draws a song round a circle, seven measures in their own visual channels. Of a song whose
   instruments were separated there is a second one, of who leads in it (`analysis.lead_portrait`), chosen by *Portrait of*;
 - a rhythm wheel (`analysis.rhythm_wheel`) folds the song on groups of beats (as many as its rhythm takes to come round, or as
-  chosen), one ring a group, each step as bright as the drums hit there;
+  chosen), one ring a group, each step as bright as the drums hit there. *Wheel of*: *The band* gives each part of a separated
+  song a ring of its own instead (`analysis.band_wheel`);
 - a tapestry (`analysis.tapestry`) weaves its beats in rows, by parts or in sequence, coloured by one or more measures;
 - a key path (`analysis.key_path`) draws its harmony as a line inside the circle of fifths.
 
