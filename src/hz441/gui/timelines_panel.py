@@ -1190,12 +1190,13 @@ class TimelinesPanel(QWidget):
         return f" · {name}, " + (f"{level:.0f} dB".replace("-", "−") if level > PLAYS else "not playing")
 
     def _leader_text(self, x: float) -> str:
-        """" · tune: saxophone": who carries the tune at a moment of the song shown, if its *Tune* follows its instruments."""
+        """" · tune: saxophone": who carries the tune at a moment of the song shown, if its *Tune* follows its instruments; or that
+        the drums play alone."""
         if self._leaders is None:
             return ""
         times, found = self._leaders
         name = found.names[found.who[max(0, int(np.searchsorted(times, x, side="right")) - 1)]]
-        return f" · tune: {part_label(name).lower()}"
+        return " · drum solo" if name == "drums" else f" · tune: {part_label(name).lower()}"
 
     def _chord_text(self, tid: int, t: float) -> str:
         """" · A minor, 84 % sure": the chord at time t of a song (-1: of the walk), if the chords are shown."""

@@ -24,7 +24,7 @@ from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 from PySide6.QtCore import QObject, Signal
 
-from ..analysis.lead import who_leads
+from ..analysis.lead import SOLOISTS, who_leads
 from ..features.frames import MARGIN, FrameFeatures, analyse_file
 from ..features.part_notes import add_part_frames
 
@@ -183,7 +183,7 @@ class FrameCache(QObject):
             song = self.project.store.load(track_id, groups=())
             leaders = who_leads(parts, track_id, cfg, song.times, song.durations)
             tune = ["voice"] if leaders is None else leaders.leading(*(ff.span or (0.0, np.inf)), song.times)
-            add_part_frames(ff, parts, track_id, cfg, ("bass", *tune))
+            add_part_frames(ff, parts, track_id, cfg, ("bass", *(name for name in tune if name not in SOLOISTS)))
         except Exception:  # noqa: BLE001 - removed meanwhile, or damaged: their lines stay per beat
             return
         if not self._closed:

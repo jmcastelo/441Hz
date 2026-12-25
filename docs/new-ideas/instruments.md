@@ -892,7 +892,7 @@ The percussion is taken out of the rest because it belongs with the drums. *What
 10 \log_{10} \frac{B}{\sum_i P_i} > 10 \; \mathrm{dB} \quad \text{and} \quad 10 \log_{10} \frac{B}{L} > -3 \; \mathrm{dB}
 ```
 
-with $`P_i`$ the power of each of those who could lead and $`L`$ that of what is left, but no more than $`(R - P) + V`$. What is left may hold an instrument without a name, as the vibraphone in *When Lights Are Low*, which then leads, and not the bass. It may also hold a half of the bass itself, as in the solos of Paul Chambers with John Coltrane, so it is allowed to be a little louder. In both cases it must last 16 beats, a pause of less than 8 does not end it, and the soloist must be no more than 20 dB below the song.
+with $`P_i`$ the power of each of those who could lead, the percussion among them as it may be a vibraphone, and $`L`$ that of what is left, but no more than $`(R - P) + V`$. What is left may hold an instrument without a name, which then leads, and not the bass. It may also hold a half of the bass itself, as in the solos of Paul Chambers with John Coltrane, so it is allowed to be a little louder. In both cases it must last 16 beats, a pause of less than 8 does not end it, and the soloist must be no more than 20 dB below the song. In a drum solo the drums themselves must be no more than 10 dB below the percussion, or it may be a tuned one.
 
 On the jazz records whose sections were marked by people, the same ones as in 13.13:
 
@@ -901,7 +901,7 @@ On the jazz records whose sections were marked by people, the same ones as in 13
 | Drums | 3 of 4 | none of 17,895 |
 | Bass | 1 of 2 | 0.06 % |
 
-The drum solo that was missed lasts 16 beats. The bass solo that was missed is Slam Stewart's in *I Got Rhythm*: he bows and hums along, and the networks hear a cello and a saxophone. Six marked solos are few to go by. But the library says the same: the rule finds 30 minutes of drums in 51 songs, among them the solos of *Blue 7* and *Pent-Up House* and the opening of *Countdown*, and 35 minutes of bass in 67, among them the
+The drum solo that was missed lasts 16 beats. The bass solo that was missed is Slam Stewart's in *I Got Rhythm*: he bows and hums along, and the networks hear a cello and a saxophone. Six marked solos are few to go by. But the library says the same: the rule finds 30 minutes of drums in 50 songs, among them the solos of *Blue 7* and *Pent-Up House* and the opening of *Countdown*, and 34 minutes of bass in 58, among them the
 opening of *Haitian Fight Song* and the solos of *Cousin Mary* and *Moanin'*. In rock and electronic music it also finds the places where the bass is left alone with its riff, which is as it should be: nobody else leads there.
 
 ### 13.17.2 How to keep the drums' hits
@@ -920,7 +920,7 @@ chance in 100 that the right pair is the more alike (50 is blind guessing):
 
 The bands are below 150 Hz, up to 2.5 kHz and above, roughly where the kick, the snare and the cymbals are. Twelve places can be divided by 4 and by 3, so they fit sixteenths as well as triplets and swing. The numbers are low since a drummer often plays the same in the verse and in the chorus. The timbre of the hits tells the parts of a song apart better still, as a chorus is often louder and has more cymbals, but it hardly knows where in the bar it is: it hears what is hit, not the pattern. Of the patterns, the last row is the best in both columns.
 
-The hits are read from the stored sound of the drums, half a second a song besides decoding it, and take 36 numbers a beat.
+The hits are read from the stored sound of the drums, a third of a second a song besides decoding it, and take 36 numbers a beat.
 
 ### 13.17.3 What comes back tells a theme from a solo
 

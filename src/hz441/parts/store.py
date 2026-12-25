@@ -117,8 +117,8 @@ class PartsStore:
             return set()
 
     def notes(self, track_id: int, key: str, names: Iterable[str] | None = None) -> dict[str, np.ndarray] | None:
-        """{name: (beats, 84)} as `save_notes` was given them, all or these `names`; None if some are not there, or they cannot
-        be read."""
+        """{name: one row a beat} as `save_notes` was given them, all or these `names`; None if some are not there, or they
+        cannot be read."""
         try:
             with np.load(self._notes(track_id, key)) as data:
                 return {name: data[name].astype(np.float32) for name in (data.files if names is None else names)}
@@ -126,7 +126,7 @@ class PartsStore:
             return None
 
     def save_notes(self, track_id: int, key: str, values: dict[str, np.ndarray]) -> None:
-        """Keep a separated song's notes, in place of those for any other analysis. Half precision: to 0.1 % of a note's
+        """Keep a separated song's notes and hits, in place of those for any other analysis. Half precision: to 0.1 % of a note's
         strength and 0.06 dB."""
         path = self._notes(track_id, key)           # (its folder has to be there: a song removed meanwhile stays so)
         partial = path.with_name("notes.tmp.npz")
