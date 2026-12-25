@@ -1,14 +1,16 @@
 """The names of the grid of pictures side by side: of a song (`SongName`), with what tells two takes of a tune apart, and of a
-picture (`PictureName`)."""
+picture (`PictureName`), with what its colours stand for. `paint_on` draws them in a saved image, as names only: without what
+answers the mouse, or tells what is going on in the program."""
 
 from __future__ import annotations
 
 from pathlib import Path
 
 from PySide6.QtCore import QPointF, QRectF, QSize, Qt, Signal
-from PySide6.QtGui import QColor, QFont, QFontMetrics, QPainter, QPen
-from PySide6.QtWidgets import QLabel, QWidget
+from PySide6.QtGui import QColor, QFont, QFontMetrics, QFontMetricsF, QPainter, QPen
+from PySide6.QtWidgets import QPushButton, QVBoxLayout, QWidget
 
+from .picture_keys import Key, KeyView, key_font, paint_key
 from .portrait_view import DIM, TEXT
 from .song_matrix import clock
 
@@ -17,6 +19,9 @@ WIDTH = 160             # pixels, where the songs go down
 MARGIN = 6
 DOT = 4.0               # the radius of the song's colour
 TITLE_LINES = 2
+KEY_WIDTH, KEY_LINES = 136, 5.6     # the room for a picture's key: pixels where the pictures go down, lines where they go across
+BUTTON = (f"QPushButton {{ color: {TEXT.name()}; border: none; border-radius: 4px; padding: 2px 4px 2px 0; font-weight: bold; text-align: left; }}"
+          "QPushButton:hover { background: rgba(255, 255, 255, 35); }")
 ELLIPSIS = Qt.TextElideMode.ElideRight
 
 
@@ -73,17 +78,20 @@ class SongName(QWidget):
         if self.focused or self.playing:
             p.setPen(QPen(FOCUSED if self.focused else PLAYING, 1.5))
             p.drawRoundedRect(QRectF(self.rect()).adjusted(1, 1, -1, -1), 4, 4)
-        lines, high = self.lines(self.width()), self.fontMetrics().height()
-        y = (self.height() - len(lines) * high) / 2
+        self.paint_on(p, self.width(), self.height())
+        p.end()
+
+    def paint_on(self, p: QPainter, width: float, height: float) -> None:
+        lines, high = self.lines(int(width)), self.fontMetrics().height()
+        y = (height - len(lines) * high) / 2
         p.setPen(Qt.PenStyle.NoPen)
         p.setBrush(self.colour)
         p.drawEllipse(QPointF(MARGIN + DOT, y + high / 2), DOT, DOT)
         for text, title in lines:
             p.setFont(self.bold if title else self.font())
             p.setPen(TEXT if title else DIM)
-            p.drawText(QRectF(2 * MARGIN + 2 * DOT, y, self.width(), high), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, text)
+            p.drawText(QRectF(2 * MARGIN + 2 * DOT, y, width, high), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, text)
             y += high
-        p.end()
 
     def mousePressEvent(self, event) -> None:  # noqa: N802 - Qt API
         if event.button() == Qt.MouseButton.LeftButton:
@@ -94,12 +102,43 @@ class SongName(QWidget):
             self.doubleClicked.emit(self.track_id)
 
 
-class PictureName(QLabel):
-    """What a row, or a column, of pictures shows."""
+class PictureName(QWidget):
+    """What a row, or a column, of pictures shows: a button with its name, for its options, and under it what its colours stand for.
+    It asks for the same room whatever they stand for, so that the pictures do not move."""
 
-    def __init__(self, text: str, tip: str = "", parent=None):
-        super().__init__(text, parent)
-        self.setToolTip(tip)
-        self.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.setMargin(MARGIN)
-        self.setStyleSheet(f"color: {TEXT.name()};")
+    def __init__(self, name: str, tip: str = "", parent=None):
+        super().__init__(parent)
+        self.name = name
+        self.button = QPushButton()
+        self.button.setText(f"{name} ▾")
+        self.button.setStyleSheet(BUTTON)
+        self.view = KeyView()
+        self.setToolTip(f"{tip}\n\nClick the name for its options".strip())
+        column = QVBoxLayout(self)
+        column.setContentsMargins(MARGIN, MARGIN // 2, MARGIN, MARGIN)
+        column.setSpacing(MARGIN // 2)
+        column.addWidget(self.button, 0, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
+        column.addWidget(self.view, 1)
+
+    def set_key(self, key: Key) -> None:
+        self.view.set_key(key)
+
+    def set_legend(self, on: bool) -> None:
+        self.view.setVisible(on)
+
+    def sizeHint(self) -> QSize:  # noqa: N802 - Qt API
+        name, line = self.button.sizeHint(), QFontMetricsF(key_font(self.font())).height()
+        wide, high = (KEY_WIDTH, round(KEY_LINES * line) + MARGIN // 2) if not self.view.isHidden() else (0, 0)
+        return QSize(max(name.width(), wide) + 2 * MARGIN, name.height() + high + 2 * MARGIN)
+
+    def paint_on(self, p: QPainter, width: float, height: float) -> None:
+        bold = QFont(self.font())
+        bold.setBold(True)
+        p.setFont(bold)
+        p.setPen(TEXT)
+        high = QFontMetrics(bold).height()
+        p.drawText(QRectF(MARGIN, MARGIN, width, high), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, self.name)
+        if not self.view.isHidden():
+            p.setFont(self.font())
+            top = 2 * MARGIN + high
+            paint_key(p, self.view.key, MARGIN, top, width - 2 * MARGIN, height - top)

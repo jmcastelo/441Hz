@@ -22,7 +22,7 @@ from collections.abc import Callable
 
 import numpy as np
 from PySide6.QtCore import QPointF, QRectF, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QFont, QImage, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap, QPolygonF
+from PySide6.QtGui import QColor, QFont, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap, QPolygonF
 from PySide6.QtWidgets import QScrollArea, QSizePolicy, QToolTip, QWidget
 
 from ..analysis import keys as K
@@ -32,6 +32,7 @@ from ..analysis.parts import LABELS, PLAYS
 from ..analysis.portrait import OUTER, ChordBand, Portrait, Scales, Turn
 from ..parts import PARTS
 from .form_strip import form_rgba
+from .image_file import write
 from .part_colours import COLOURS, of_levels
 from .part_colours import GROUND as BACKGROUND
 
@@ -731,25 +732,7 @@ class PortraitView(QWidget):
     def save(self, path: str, size: int = 1600) -> None:
         """Write the portrait (legend as shown, over it) to `path`, `size` pixels square: SVG when it ends
         in .svg, else an image."""
-        width = size
-        if path.lower().endswith(".svg"):
-            from PySide6.QtSvg import QSvgGenerator
-
-            gen = QSvgGenerator()
-            gen.setFileName(path)
-            gen.setSize(QSize(width, size))
-            gen.setViewBox(QRectF(0, 0, width, size))
-            gen.setTitle(self.title)
-            p = QPainter(gen)
-            self.render(p, width, size)
-            p.end()
-            return
-        img = QImage(width, size, QImage.Format.Format_ARGB32)
-        p = QPainter(img)
-        self.render(p, width, size)
-        p.end()
-        if not img.save(path):
-            raise OSError(f"Could not write {path}")
+        write(path, size, size, lambda p: self.render(p, size, size), title=self.title)
 
 
 class HerbariumView(QScrollArea):

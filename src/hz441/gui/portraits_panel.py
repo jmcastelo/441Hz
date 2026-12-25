@@ -29,12 +29,11 @@ and the pictures, which can put any song in any number of views.
 from __future__ import annotations
 
 from functools import partial
-from pathlib import Path
 
-from PySide6.QtCore import QSettings
-from PySide6.QtWidgets import QFileDialog, QMessageBox, QStackedWidget, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QMessageBox, QStackedWidget, QVBoxLayout, QWidget
 
 from .herbarium import HerbariumOptions, SongOrder
+from .image_file import ask
 from .picture_data import PictureData
 from .picture_options import ImageOptions, OptionsRow, PictureOptions, ViewOptions
 from .pictures import pictures_of
@@ -161,15 +160,10 @@ class PortraitsPanel(QWidget):
             return
         name = "".join(ch if ch.isalnum() or ch in " -_" else "_" for ch in self.state.label(self.track)).strip()
         name = f"{name} {picture.file}".strip() if name else "portrait"
-        start = str(Path(QSettings().value("portraits/dir", str(Path.home()))) / f"{name}.png")
-        path, _ = QFileDialog.getSaveFileName(self, f"Save {picture.name}", start, "PNG image (*.png);;SVG drawing (*.svg)")
-        if not path:
+        path = ask(self, picture.name, name)
+        if path is None:
             return
-        if not path.lower().endswith((".png", ".svg", ".jpg", ".jpeg")):
-            path += ".png"
         try:
             view.save(path)
         except OSError as exc:
             QMessageBox.warning(self, "Save portrait", str(exc))
-            return
-        QSettings().setValue("portraits/dir", str(Path(path).parent))

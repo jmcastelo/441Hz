@@ -40,7 +40,8 @@ GAP = 12.0                         # between strands
 LEGEND_H = 34.0                    # the legend's strip at the bottom
 KEY_COLOURS = {"parts": "Parts", "time": "Time"}
 PATH_LEVELS = 6                    # widths a key path is drawn with
-TIME_LEVELS = 24                   # colours of a key path by time
+TIME_LEVELS = 24                   # colours of a key path by time …
+TIME_FROM = 0.15                   # … and where they start on the inferno map
 TRAIL = 16                         # beats behind the playhead drawn bright
 _LUT: np.ndarray | None = None
 
@@ -121,14 +122,12 @@ class Weave:
         return int(np.clip(np.searchsorted(self.times, seconds, side="right") - 1, 0, len(self.times) - 1))
 
 
-def _label(key: str) -> str:
+def measure_label(key: str) -> str:
     return T.CATEGORIES.get(key) or T.value_measures().get(key, key)
 
 
-def _range_text(key: str, lo: float, hi: float) -> str:
-    if key in ("clarity", "speed"):
-        return f"{lo:.2f} to {hi:.2f}"
-    return f"{format_value(key, lo)} to {format_value(key, hi)}"
+def value_text(key: str, value: float) -> str:
+    return f"{value:.2f}" if key in ("clarity", "speed") else format_value(key, value)
 
 
 def make_strand(ctx: WeaveContext, track_id: int, key: str, audible: np.ndarray, scale: str = "song") -> Strand:
@@ -141,11 +140,11 @@ def make_strand(ctx: WeaveContext, track_id: int, key: str, audible: np.ndarray,
         pal = ctx.states
         rgb = pal[np.clip(raw, 0, len(pal) - 1)]
         rgb[raw < 0] = NO_VALUE
-        label = _label(key)
+        label = measure_label(key)
     elif key == "part":
         rgb = form_rgba(raw)[:, :3].astype(np.float64)
         rgb[raw < 0] = NO_VALUE
-        label = _label(key)
+        label = measure_label(key)
     elif key == "key":
         places, clarity = T.song_key(emb, track_id)
         clarity = clarity.astype(np.float64)
@@ -157,7 +156,7 @@ def make_strand(ctx: WeaveContext, track_id: int, key: str, audible: np.ndarray,
         lo, hi = lim if lim is not None else T.percentiles(np.asarray(raw, np.float64)[audible])
         rgb = inferno_rgb(v)
         rgb[~np.isfinite(raw)] = NO_VALUE
-        label = f"{_label(key)}  {_range_text(key, lo, hi)}"
+        label = f"{measure_label(key)}  {value_text(key, lo)} to {value_text(key, hi)}"
     rgb = np.array(rgb, np.float64)
     rgb[~audible] = SILENT
     return Strand(key=key, label=label, rgb=rgb, raw=raw, clarity=clarity)
@@ -385,7 +384,7 @@ def describe_weave_beat(weave: Weave, b: int) -> str:
             text = f"{float(v):.2f}" if np.isfinite(v) else "–"
         else:
             text = format_value(st.key, float(v))
-        lines.append(f"{_label(st.key)}: {text}")
+        lines.append(f"{measure_label(st.key)}: {text}")
     return "\n".join(lines)
 
 
@@ -546,7 +545,7 @@ def paint_key_path(p: QPainter, kp: KP.KeyPath, loud: np.ndarray, cx: float, cy:
         level = np.clip((loud * (PATH_LEVELS - 1)).round().astype(int), 0, PATH_LEVELS - 1)
         if colour == "time":
             idx = np.minimum((np.arange(n) / max(n - 1, 1) * TIME_LEVELS).astype(int), TIME_LEVELS - 1)
-            pal = inferno_rgb(0.15 + 0.85 * np.arange(TIME_LEVELS) / (TIME_LEVELS - 1))
+            pal = inferno_rgb(TIME_FROM + (1 - TIME_FROM) * np.arange(TIME_LEVELS) / (TIME_LEVELS - 1))
             tone = idx
         else:
             letters = kp.parts if kp.parts is not None else np.full(n, -1)

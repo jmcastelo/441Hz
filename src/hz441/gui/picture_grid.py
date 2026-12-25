@@ -87,6 +87,10 @@ class PictureGrid(QScrollArea):
         room = self.maximumViewportSize()
         return self.side or fitted(room.width(), room.height(), len(self.over.widgets), len(self.beside.widgets))
 
+    def margins(self) -> tuple[int, int]:
+        """(width of the names beside, height of those over the cells)."""
+        return self._margins
+
     def arrange(self) -> None:
         """Place everything for the room there is."""
         margins = self.beside.thickness(False), self.over.thickness(True)

@@ -826,7 +826,7 @@ def test_tapestry_and_key_path_in_the_panel(project, monkeypatch, tmp_path):
         pick(panel.options.weave.scale, "space")
         assert view.weave.scale == "space"
         png = tmp_path / "t.png"
-        monkeypatch.setattr("hz441.gui.portraits_panel.QFileDialog.getSaveFileName", lambda *a, **k: (str(png), ""))
+        monkeypatch.setattr("hz441.gui.image_file.QFileDialog.getSaveFileName", lambda *a, **k: (str(png), ""))
         panel._save()
         assert png.exists()
         # The key path: Path and Colour.
@@ -840,7 +840,7 @@ def test_tapestry_and_key_path_in_the_panel(project, monkeypatch, tmp_path):
         pick(panel.options.key_path.colour, "time")
         assert kv.colour == "time" and kv.playhead is not None
         kpng = tmp_path / "k.png"
-        monkeypatch.setattr("hz441.gui.portraits_panel.QFileDialog.getSaveFileName", lambda *a, **k: (str(kpng), ""))
+        monkeypatch.setattr("hz441.gui.image_file.QFileDialog.getSaveFileName", lambda *a, **k: (str(kpng), ""))
         panel._save()
         assert kpng.exists()
         # A context space draws both.

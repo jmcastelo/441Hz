@@ -3,7 +3,8 @@
 
 A picture makes views (`view`) and puts songs in them (`put(view, song)`): as many views as wanted, of the same song or of
 others, until told to `forget` one. It draws them again by itself when its options or what it draws change; `changed` says that
-its small drawings (`thumbnail`, for the herbarium) are other ones too.
+its small drawings (`thumbnail`, for the herbarium) are other ones too. `key` tells what its colours stand for in the songs it
+shows, and what of it may be compared from song to song.
 """
 
 from __future__ import annotations
@@ -13,13 +14,17 @@ from functools import partial
 
 from PySide6.QtCore import QObject, Signal
 
+from ..analysis import tapestry as T
+from ..analysis.parts import LABELS, label
 from .lead_view import LeadView, paint_lead
+from .part_colours import COLOURS
 from .picture_data import NO_PERCUSSION, PictureData
+from .picture_keys import Key, hues, strength
 from .picture_options import (FoldOptions, KeyPathOptions, Options, PictureOptions, PortraitOptions, WeaveOptions,
                               WheelOptions)
 from .portrait_view import PortraitView, paint_portrait
 from .rhythm_view import WheelView, paint_signature
-from .tapestry_view import KeyPathView, TapestryView, paint_key_path, paint_weave_thumb
+from .tapestry_view import TIME_FROM, KeyPathView, TapestryView, measure_label, paint_key_path, paint_weave_thumb, value_text
 
 THUMB_KEY_PATH = 0.9       # a key path's rim in a thumbnail, as a share of its radius (the places outside)
 
@@ -40,6 +45,7 @@ class Picture(QObject):
         super().__init__()
         self.data = data
         self.shown: dict[PortraitView, int] = {}
+        self.later: Callable[[PortraitView, int], None] | None = None       # who sees to `put` them again, each in its turn
         for group in options:
             group.changed.connect(self.remake)
             group.largeChanged.connect(self.again)
@@ -55,13 +61,17 @@ class Picture(QObject):
 
     def again(self) -> None:
         for view, tid in list(self.shown.items()):
-            self.draw(view, tid)
+            (self.later or self.draw)(view, tid)
 
     def remake(self) -> None:
         self.again()
         self.changed.emit()
 
     def draw(self, view: PortraitView, tid: int) -> None:
+        raise NotImplementedError
+
+    def key(self) -> Key:
+        """What its colours stand for, in the songs it shows and with its options as they are."""
         raise NotImplementedError
 
     def thumbnail(self) -> tuple[Callable, Callable]:
@@ -119,6 +129,14 @@ class SoundPicture(Picture):
         for view, tid in self.shown.items():
             view.set_lanes(self.data.part_levels(tid))
 
+    def key(self):
+        parted = any(view.lanes is not None for view in self.shown)
+        return Key(bars=(("Hue: the key", hues()),), patches=tuple((LABELS[part], COLOURS[part]) for part in LABELS) if parted else (),
+                   notes=("Rim: each song's own parts",),
+                   same=("hue: the key", "distance from the centre: how high", "thickness: how loud", "lightness: how bright",
+                         *(["outside the rim: who plays"] if parted else [])),
+                   own=("the rim's colours: part A of a song is not part A of another",))
+
     def thumbnail(self):
         smooth = self.options.smooth()
         return lambda tid: self.data.portrait(tid, smooth), paint_portrait
@@ -145,6 +163,15 @@ class LeadPicture(Picture):
         else:
             view.set_lead(portrait, self.data.state.label(tid))
 
+    def key(self):
+        others, drawn = self.options.others.isChecked(), [view.drawn for view in self.shown if view.drawn is not None]
+        lead = {name for portrait in drawn for name in portrait.shares()}
+        behind = {portrait.lead.names[i] for portrait in drawn for i in portrait.behind()} if others else set()
+        return Key(patches=tuple((label(name), colour) for name, colour in COLOURS.items() if name in lead | behind),
+                   notes=("Thin and dark: they do not lead",) if others and drawn else (),
+                   same=("colour: the singer or the instrument", "distance from the centre: how high, from E1 to E6"),
+                   own=("thickness: how loud, beside the song itself",))
+
     def thumbnail(self):
         smooth = self.options.smooth()
         return lambda tid: self.data.lead(tid, smooth), paint_lead
@@ -168,6 +195,16 @@ class WheelPicture(Picture):
         else:
             no_drums = self.data.state.embedding is not None and scales is None
             view.set_wheel(None, None, message=NO_PERCUSSION if no_drums else self.data.nothing())
+
+    def key(self):
+        group, parts = self.fold.group(), self.options.colour.currentData() == "parts"
+        around = "once round: as many beats as each song's rhythm takes to come round" if group is None else f"once round: {group} beats"
+        hard = "how hard the drums hit"
+        return Key(bars=() if parts else (("The drums", strength("soft", "hard")),),
+                   notes=(*(["Colours: each song's own parts", "Lighter: the drums hit harder"] if parts else []),
+                          "Once round: as suits each rhythm" if group is None else f"Once round: {group} beats"),
+                   same=(f"lightness: {hard}" if parts else f"colour: {hard}", *([] if group is None else [around])),
+                   own=(*(["the hues: part A of a song is not part A of another"] if parts else []), *([around] if group is None else [])))
 
     def thumbnail(self):
         group, turn = self.fold.group(), self.fold.turn()
@@ -211,6 +248,35 @@ class TapestryPicture(Picture):
         self.data.forget_weaves()
         self.remake()
 
+    def key(self):
+        measures, space = self.options.measures.keys(), self.options.scale.currentData() == "space"
+        values = [m for m in measures if not T.is_category(m)]
+        bars, notes, same, own = [], [], [], []
+        if "key" in measures:
+            bars.append(("Hue: the key", hues()))
+            same.append("hue: the key")
+        if values:
+            low, high = "low", "high"
+            context = self.data.weave_context()
+            if len(values) == 1 and space and context is not None:
+                low, high = (value_text(values[0], v) for v in context.scale(values[0]))
+            bars.append((measure_label(values[0]) if len(values) == 1 else "Each measure", strength(low, high)))
+            said = "dark to bright: " + ", ".join(measure_label(m).lower() for m in values)
+            (same if space else own).append(said)
+            if not space:
+                notes.append("Low and high: each song's own")
+        if "state" in measures:
+            notes.append("A sound state has one colour in every song")
+            same.append("colours of the sound states")
+        if "part" in measures:
+            notes.append("Part: each song's own")
+            own.append("colours of the parts: part A of a song is not part A of another")
+        if self.options.sequential():
+            same.append(f"a row: {self.options.beats.value()} beats")
+        else:
+            own.append("a row: as many beats as suit the song, a part of it on rows of its own")
+        return Key(tuple(bars), (), tuple(notes), tuple(same), tuple(own))
+
     def thumbnail(self):
         rows, first = self.options.rows(self.fold.group(), self.fold.turn()), tuple(self.options.measures.keys()[:1])
         return lambda tid: self.data.tapestry(tid, rows, first, "space"), paint_weave_thumb
@@ -231,6 +297,12 @@ class KeyPathPicture(Picture):
             view.set_path(None, None, None, message=self.data.nothing())
         else:
             view.set_path(*made, self.data.scales(), self.data.state.label(tid))
+
+    def key(self):
+        same = ("place on the circle: the key", "distance from the centre: how clear the key is", "width: how loud")
+        if self.options.colour.currentData() == "time":
+            return Key(bars=(("Time", strength("start", "end", TIME_FROM)),), same=same, own=("colour: from the start of each song to its end",))
+        return Key(notes=("Colours: each song's own parts",), same=same, own=("colours: part A of a song is not part A of another",))
 
     def thumbnail(self):
         smoothing, colour = self.options.smoothing(), self.options.colour.currentData()

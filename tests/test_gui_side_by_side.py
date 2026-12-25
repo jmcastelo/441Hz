@@ -397,12 +397,12 @@ def test_the_checked_songs_in_the_pictures(app, state, ids, panel):
     state.set_shown([ids[2], ids[0]])
     panel.options.pictures.choose(["wheel", "keypath"])
     grid = _shown(app, panel)
-    assert [n.track_id for n in grid.over.widgets] == [ids[2], ids[0]] and [n.text() for n in grid.beside.widgets] == ["Rhythm wheel", "Key path"]
+    assert [n.track_id for n in grid.over.widgets] == [ids[2], ids[0]] and [n.name for n in grid.beside.widgets] == ["Rhythm wheel", "Key path"]
     where = {at: (type(v).__name__, v.drawn.track_id) for at, v in grid.cells.items()}
     assert where == {(0, 0): ("WheelView", ids[2]), (1, 0): ("WheelView", ids[0]), (0, 1): ("KeyPathView", ids[2]), (1, 1): ("KeyPathView", ids[0])}
     kept = dict(panel.views.views)
     pick(panel.options.way, "down")
-    assert [n.track_id for n in grid.beside.widgets] == [ids[2], ids[0]] and [n.text() for n in grid.over.widgets] == ["Rhythm wheel", "Key path"]
+    assert [n.track_id for n in grid.beside.widgets] == [ids[2], ids[0]] and [n.name for n in grid.over.widgets] == ["Rhythm wheel", "Key path"]
     assert grid.cells[1, 0].drawn.track_id == ids[2] and type(grid.cells[1, 0]).__name__ == "KeyPathView"
     assert panel.views.views == kept and panel.views.full()             # only moved
     state.set_shown([ids[0], ids[1]])

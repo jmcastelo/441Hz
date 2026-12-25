@@ -4,6 +4,9 @@ A column for each song and a row for each picture, or the other way round. The s
 most `MOST`. The pictures are those of the Portraits panel (`pictures`), with options of their own: they start as comparing needs
 them, the tapestry's colours on the scale of the space.
 
+The options of a picture open from its name (`PictureForm`). Under the name stands what its colours mean in the songs shown, and the
+form says what may be compared from song to song. *Save image…* saves the whole grid with its names (`side_image`).
+
 A click plays that moment and a double-click plays on from there, as in every picture, and the song that plays shows where it is in
 all of its pictures. A click on a song's name focuses it, a double-click plays it.
 
@@ -15,17 +18,19 @@ answering. While it is hidden nothing is worked out.
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from functools import partial
 
 from PySide6.QtCore import QObject, Qt, QTimer, Signal
-from PySide6.QtWidgets import QLabel, QStackedWidget, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QLabel, QMessageBox, QStackedWidget, QVBoxLayout, QWidget
 
+from . import image_file, side_image
 from .picture_data import NO_SPACE, PictureData
 from .picture_grid import PictureGrid
-from .picture_options import OptionsRow, PictureOptions
+from .picture_options import PictureOptions
 from .pictures import Picture, pictures_of
 from .portrait_view import DIM, PortraitView
 from .side_names import PictureName, SongName
-from .side_options import SideOptions
+from .side_options import PictureForm, SideOptions
 from .state import AppState
 
 MOST = 24               # songs side by side
@@ -34,8 +39,9 @@ NOTHING_CHECKED = "No song is checked: tick some in Songs to see them side by si
 
 class SideViews(QObject):
     """A view for each song in each picture. `keep` makes those that are missing and drops those that are not wanted; each is
-    filled when its turn comes, once `go` is told and until `stop` is."""
+    filled when its turn comes, once `go` is told and until `stop` is; and so again when the options of its picture change."""
 
+    filled = Signal(str)                    # a view of this picture
     beatClicked = Signal(int, float, float)
     beatDoubleClicked = Signal(int, float)
 
@@ -48,6 +54,8 @@ class SideViews(QObject):
         self._going = False
         self._timer = QTimer(self, interval=0)
         self._timer.timeout.connect(self._fill)
+        for name, picture in pictures.items():
+            picture.later = partial(self._again, name)
 
     def keep(self, songs: Sequence[int], names: Sequence[str]) -> None:
         """Have these songs in these pictures, and nothing else."""
@@ -67,6 +75,16 @@ class SideViews(QObject):
         """What they draw is another: each is to be filled anew."""
         self._waiting = list(self.views)
         self._start()
+
+    def _again(self, name: str, _view: PortraitView, tid: int) -> None:
+        if (tid, name) not in self._waiting:
+            self._waiting.append((tid, name))
+            self._start()
+
+    def fill_now(self) -> None:
+        """Do not wait for those that are left."""
+        while self._waiting:
+            self._fill()
 
     def go(self) -> None:
         self._going = True
@@ -108,6 +126,7 @@ class SideViews(QObject):
         view, (tid, name) = self.views[key], key
         self.pictures[name].put(view, tid)
         view.set_playhead(self._playing[1] if self._playing[0] == tid else None)
+        self.filled.emit(name)
 
 
 class SideBySidePanel(QWidget):
@@ -123,14 +142,13 @@ class SideBySidePanel(QWidget):
         self.grid = PictureGrid()
         self.grid.set_side(self.options.side())
         self.names: dict[int, SongName] = {}
+        self.heads = {key: PictureName(p.label, p.tip, self) for key, p in self.pictures.items()}
+        self.form = PictureForm(self.how.groups, state.chords, self)
         self.message = QLabel(alignment=Qt.AlignmentFlag.AlignCenter, wordWrap=True)
         self.message.setStyleSheet(f"color: {DIM.name()};")
         self.stack = QStackedWidget()
         self.stack.addWidget(self.message)
         self.stack.addWidget(self.grid)
-        controls = OptionsRow(*self.how.groups)         # (not shown yet: they come with the names of the pictures)
-        controls.setParent(self)
-        controls.hide()
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(0)
@@ -140,6 +158,13 @@ class SideBySidePanel(QWidget):
 
         self.options.changed.connect(self.refresh)
         self.options.sideChanged.connect(self.grid.set_side)
+        self.options.legendChanged.connect(self._set_legend)
+        self.options.save.clicked.connect(self._save)
+        for name, head in self.heads.items():
+            head.hide()                                 # (until its picture is chosen)
+            head.set_legend(self.options.legend.isChecked())
+            head.button.clicked.connect(lambda _on=False, name=name: self._open(name))
+        self.views.filled.connect(self._tell_key)
         self.views.beatClicked.connect(lambda tid, t, d: state.request_excerpts([(tid, t, t + d)]))
         self.views.beatDoubleClicked.connect(state.request_seek)
         state.embeddingChanged.connect(lambda _e: self._on_space())
@@ -148,6 +173,8 @@ class SideBySidePanel(QWidget):
         for signal in (state.focusChanged, state.currentTrackChanged):
             signal.connect(lambda _t: self._mark())
         state.positionChanged.connect(lambda _s: self._move_playhead())
+        for signal in (state.partsChanged, state.partNotesRead):
+            signal.connect(self._tell_keys)
 
     # --- what is shown ---
 
@@ -163,14 +190,15 @@ class SideBySidePanel(QWidget):
         self.stack.setCurrentWidget(self.grid if self.songs else self.message)
         self.views.keep(self.songs, names)
         across = self.options.across()
-        songs, pictures = [self._song_name(t) for t in self.songs], [PictureName(self.pictures[n].label, self.pictures[n].tip) for n in names]
+        songs, pictures = [self._song_name(t) for t in self.songs], [self.heads[name] for name in names]
         cells = {(i, j) if across else (j, i): self.views.views[tid, name]
                  for i, tid in enumerate(self.songs) for j, name in enumerate(names)}
-        gone = [w for w in (*self.grid.over.widgets, *self.grid.beside.widgets) if w not in songs]
+        gone = [w for w in (*self.grid.over.widgets, *self.grid.beside.widgets) if isinstance(w, SongName) and w not in songs]
         self.grid.lay(songs if across else pictures, pictures if across else songs, cells)
         for w in gone:
             w.deleteLater()
         self.names = dict(zip(self.songs, songs))
+        self._tell_keys()
         self._mark()
 
     def _song_name(self, tid: int) -> SongName:
@@ -190,6 +218,47 @@ class SideBySidePanel(QWidget):
         """Titles, artists or albums may be others."""
         self.names = {}
         self.refresh()
+
+    # --- the pictures' names: keys and options ---
+
+    def _tell_key(self, name: str) -> None:
+        """What the colours of a picture stand for may be another thing: other songs, other options."""
+        key = self.pictures[name].key()
+        self.heads[name].set_key(key)
+        if self.form.picture == name:
+            self.form.tell(key)
+
+    def _tell_keys(self) -> None:
+        for name in self.options.pictures.chosen():
+            self._tell_key(name)
+
+    def _set_legend(self, on: bool) -> None:
+        for head in self.heads.values():
+            head.set_legend(on)
+        self.grid.arrange()
+
+    def _open(self, name: str) -> None:
+        """The options of a picture. *Try* offers the row lengths of the focused song, or of the first if that is not here."""
+        if name == "tapestry":
+            focused = self.state.focused_song()
+            self.pictures[name].offer(focused if focused in self.songs else self.songs[0])
+        self.form.open(name, self.pictures[name].key(), self.heads[name].button)
+
+    # --- the image ---
+
+    def _save(self) -> None:
+        if not self.songs:
+            return
+        path = image_file.ask(self, "the pictures side by side", "side by side")
+        if path is None:
+            return
+        self.views.fill_now()
+        width, height = side_image.size(self.grid)
+        try:
+            image_file.write(path, width, height, lambda p: side_image.paint_grid(p, self.grid), side_image.fineness(width, height),
+                             "Side by side")
+        except OSError as exc:
+            QMessageBox.warning(self, "Save image", str(exc))
 
     # --- the song that plays ---
 
