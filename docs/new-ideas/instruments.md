@@ -4,11 +4,12 @@
 
 > **Status: spiked** (2026-12-22 and 23), as designed in 13.4 and with the melody added. The tune is built as
 > [M42](../gui-plan/m42.md); the parts of a song (drums, bass, voice and the rest), from a small trained
-> network, are built as [M43](../gui-plan/m43.md) (13.8). The tagger was left out (13.13).
+> network, are built as [M43](../gui-plan/m43.md) (13.8). The tagger was left out (13.14).
 > The tune, the bass note and the chords read from the parts are built as [M44](../gui-plan/m44.md) (13.9).
 > Walks that mix the parts of different songs are spiked (13.10) and built as [M45](../gui-plan/m45.md).
 > More kinds of chords, read by two trained networks, are spiked (13.11) and built as [M46](../gui-plan/m46.md).
 > Chords read with the help of the song's other rounds are spiked (13.12) and built as [M47](../gui-plan/m47.md).
+> More instruments, with a newer network, are spiked (13.13) and planned as [M48](../gui-plan/m48.md).
 
 ## 13.1 The Idea
 
@@ -613,7 +614,102 @@ adding the level to them, in some 60 ways, brought at most 0.2 ± 0.1 points in 
 
 **Not tried:** rounds in another key, as when the last verse goes up a semitone; the same tune in other recordings of the library.
 
-## 13.13 Verdicts
+## 13.13 Spike: more instruments, better separated
+
+The four parts of [13.8](#138-spike-separating-the-parts) have two limits. **The rest** is everything that is not drums, bass or voice, so in jazz the saxophone and the piano stay together. And **the voice** takes what sings without being a singer, such as Miles Davis's trumpet. Networks have moved on since SCNet. Which of the newer ones that can be downloaded do better, and how
+many instruments can be told apart? Tried on 2026-12-24 on the development PC, whose library now has 680 songs, 52 hours.
+
+**(a) The four parts.** The newer networks on the 50 test songs of 13.8 (one minute each, SI-SDR in dB): the first row is a median, the others the mean change over it. The last column is the time for the whole library on the card.
+
+| | Drums | Bass | Rest | Voice | 52 hours |
+|---|---|---|---|---|---|
+| Today: SCNet small, 10 million numbers | 11.0 | 8.7 | 6.1 | 10.0 | 0.5 h |
+| SC-Former small, 20 million numbers [100] | +0.6 ± 0.1 | +0.5 ± 0.3 | +0.6 ± 0.3 | +1.0 ± 0.2 | 0.4 h |
+| SCNet XL [88, 100] | +1.4 ± 0.3 | −0.1 ± 0.5 | +1.0 ± 0.4 | +0.2 ± 1.2 | 2.3 h |
+| SubRoFormer [101] | +1.7 ± 0.4 | −0.1 ± 0.5 | +1.4 ± 0.4 | +3.0 ± 0.2 | 3 to 5 h |
+| Mega 53 [100] | −5.3 ± 0.7 | +2.1 ± 0.5 | −3.3 ± 0.5 | +2.1 ± 0.2 | 2 h |
+| **Today's and Mega 53** | **0** | **+1.9 ± 0.3** | **+0.5 ± 0.3** | **+2.1 ± 0.2** | **2.5 h** |
+| SC-Former and Mega 53 | +0.6 ± 0.1 | +2.0 ± 0.4 | +0.8 ± 0.4 | +2.1 ± 0.2 | 2.4 h |
+| SC-Former, SubRoFormer and Mega 53 | +1.8 | +2.0 | +1.8 | +3.1 | 6 to 8 h |
+
+In the joint rows the drums are the first network's (or the mean of two), the bass is the mean of two, the voice is Mega 53's, and the rest is the mix without the other three, so the four add up to the song.
+
+- **One new network is enough.** Mega 53, a band-split transformer [102] with one output for each of 53 instruments, joined to the network already there, gives nearly all that two more would.
+- **The voice is a singer's.** In 26 pieces without one, the voice had 4 % of the sound in jazz since 1959, 15 % in recordings from 1923 to 1945 (48 % in Count Basie's *Taxi War Dance*) and 92 % in Kala Ramnath's violin. With Mega 53 it has none in any of them.
+- **As the program reads them**: the tune right in 86.2 % of the sung beats instead of 85.2 (+0.9 ± 0.5; from the true voices 87.6), the bass note in 92.7 % instead of 91.3 (+1.4 ± 0.7; from the true basses 94.5).
+- **It needs the card.** On eight threads of the processor it takes longer than the music lasts (0.77 × real time, before the overlaps).
+- What it learnt from has not been published, so it may know some of these 50 songs.
+
+**(b) The narrow parts cannot be taken as they are.** Many of the 53 carry the same sound twice. *Keys* and *piano* agree wholly (1.00) in the songs that have both, *guitar* and *electric guitar* too, and *harmonica* is also the name for much of what an oboe or a flute plays. With melodies made of real single notes from TinySOL [103], two instruments at a time over real drums
+and basses, the families come apart well (6 to 16 dB with an instrument of another family beside), and so do most instruments: tuba, violin, cello and bassoon 10–11 dB, trombone and horn 8, flute, oboe, trumpet and clarinet 5–6, saxophone 3.5. A viola alone goes to the violin.
+
+**(c) A song chooses its own.** So the parts of a song are the fewest that add up to it. With $`x`$ the mix and $`\hat{s}_a`$ the narrow parts, the set $`A`$ is the one that makes
+
+```math
+J(A) = \frac{\bigl\lVert x - \sum_{a \in A} \hat{s}_a \bigr\rVert^2}{\lVert x \rVert^2} + c \, |A|, \qquad c = 0.01
+```
+
+least: each part has to explain 1 % of the sound that no other explains. A sound taken twice makes the difference grow, so of two parts that are the same only one stays. Everything comes from the products $`\hat{s}_a \cdot \hat{s}_b`$, a table of 54 × 54 numbers, and the search, adding, dropping and exchanging one part at a time, takes a millisecond or two. Then neighbours that are easily confused are added up into one instrument
+with a name that can be trusted, and an instrument with less than 2 % of the song's sound goes back to what is left.
+
+| Shown | Made of |
+|---|---|
+| Trumpet, saxophone, organ, electric guitar, acoustic guitar, synthesiser | themselves |
+| Low brass | trombone, French horn, tuba |
+| Woodwinds | flute, oboe, clarinet, bassoon, harmonica, accordion |
+| Violins, cellos | violin and viola; cello |
+| Piano | piano, harpsichord |
+| Plucked strings | harp, banjo, mandolin, ukulele, dobro, sitar |
+| Percussion | percussion, timpani, marimba, bells, glockenspiel |
+
+Judged where every instrument is known: the 20 songs of BabySlakh, sampled (40 s each), and 60 trios of TinySOL's instruments over real drums and basses (10 s each).
+
+| | True instruments: SI-SDR of the part that fits best, mean | Two instruments in one part | Parts that are none |
+|---|---|---|---|
+| *BabySlakh*: four families (winds, guitars, keyboards, bowed strings) | −3.6 dB | 72 % | 3 % |
+| the narrow parts chosen | −0.3 | 28 % | 24 % |
+| **and added up, with 2 % or more** | **−2.5** | **47 %** | **13 %** |
+| *Trios*: four families | 0.8 | 71 % | 6 % |
+| the narrow parts chosen | 3.5 | 24 % | 30 % |
+| **and added up, with 2 % or more** | **2.3** | **38 %** | **17 %** |
+
+- **Choosing is worth it**: 1 to 3 dB more for every instrument than the families, and far fewer pairs sharing a part.
+- **The parts that are none** are nearly all a *synthesiser* or a *percussion* with 2 % of the sound. The limit halves them; what it loses is soft, and stays in what is left.
+- **Six excerpts of 10 s are enough** to choose: in 12 whole songs they gave the same instruments as the whole song in 96 % (shared among all named), against 78 % with one. The choice so costs 3 s a song, and only the parts chosen are then computed for the whole of it.
+- **In pieces of 10 to 20 s.** The network learnt on 10 s at a time. Up to 20 s its voice is the same within 0.05 dB; in the 28 s pieces that SCNet is given it loses 3.3 dB, and the bass 2.7. So a song goes through each network in pieces of its own length.
+
+**(d) The library.** Every song, by two excerpts of 10 s:
+
+- Besides voice, bass and drums, 39 % of the songs get one instrument, 33 % two, 17 % three, 7 % four or more and 4 % none.
+- What is left has 6 % of the sound in the median song and more than 20 % in 8 % of them: orchestras (Holst 26 %) most of all.
+- Songs that have each: piano 262, electric guitar 261, saxophone 124, acoustic guitar 99, trumpet 84, woodwinds 77, percussion 69, low brass 60, violins 59, synthesiser 50, plucked strings 48, cellos 40, organ 35.
+- **The line-ups are right** nearly wherever the band is known, in recordings of 1925 as well: John Coltrane saxophone and piano in 12 of 12, Art Tatum piano in 38 of 38, Meshuggah electric guitar in 20 of 20, the Modern Jazz Quartet with its vibraphone (as percussion), Benny Goodman's trio with its clarinet, Louis Armstrong and Earl Hines a trumpet and a piano.
+- **Where the names fail**: Dorothy Ashby's harp is mostly *ukulele* to the network, hence the plucked strings, which gather it; a choir of boys gives *woodwinds* (Purcell); Jimmie Noone's clarinet is a *voice*. The sound is apart all the same.
+
+**(e) The tune, when an instrument leads.** Today a song whose voice part hardly plays has its tune read from the whole mix. With the trumpet no longer in the voice, that would be most jazz without a singer. Fourteen instruments playing real single notes, three melodies each, 3 dB under a real accompaniment:
+
+| Tune within a semitone, read from | |
+|---|---|
+| The whole mix | 65 ± 4 % |
+| Today's voice part | 14 ± 4 % |
+| Today's rest | 44 ± 5 % |
+| **The leading instrument's part** (its family) | **94 ± 1 %** |
+| The instrument by itself | 96 ± 1 % |
+
+Real players slide, breathe and overlap more than single notes do, so in real recordings it will be less. But it is the largest gain found here.
+
+**(f) The drum kit.** Mega 53 also gives kick, snare, hi-hat and toms. On BabySlakh, whose every hit is known, within 50 ms and with one threshold for all songs (F, the balance of hits found and hits right):
+
+| | Kick | Snare | Hi-hat | Toms (3 songs) |
+|---|---|---|---|---|
+| Listening to the mix | 71 | 77 | 81 | 39 |
+| Listening to the true drums | **86** | 77 | 80 | 43 |
+
+Good enough to be worth a look for the rhythm wheels, once the drums are apart; not the toms.
+
+**Not judged**: lead and backing voices, which it also separates (backing voices have 4 % of the sound or more in 16 % of the songs), for want of songs with both apart. **Not tried**: networks whose files are not public.
+
+## 13.14 Verdicts
 
 | Idea | Verdict |
 |---|---|
@@ -625,6 +721,9 @@ adding the level to them, in some 60 ways, brought at most 0.2 ± 0.1 points in 
 | Instrument names from the same model | No: too unsure moment by moment, no help in separating, and whoever listens knows |
 | Separation from the program's own clues | No: 4 to 9 dB below a trained network, whatever was added |
 | **Separation by a small trained network (SCNet)** | **Built** ([M43](../gui-plan/m43.md)): optional, on the card or the processor, stored apart |
+| **The rest in the instruments each song has, by a larger network (Mega 53) beside SCNet** | **Planned** ([M48](../gui-plan/m48.md)): 1.9 dB more in the bass, 0.5 in the rest and 2.1 in the voice; 1.9 instruments a song besides voice, bass and drums; on a card only |
+| Newer networks for the four parts (SC-Former, SCNet XL, SubRoFormer) | Not now: once Mega 53 is there, 0.6 dB more in the drums for one more network, or 1.8 in drums and rest for two and three times as long |
+| Tune from the instrument that leads | **Planned** ([M48](../gui-plan/m48.md)): 94 % right against 65 % from the mix, on real single notes |
 | Tune and bass note from the parts | **Built** ([M44](../gui-plan/m44.md)): the tune 86 % against 58 % from the mix, the bass note 91 % against 83 %, all with weights fitted to them |
 | Chords from the parts | **Built** ([M44](../gui-plan/m44.md)): 76 % on pop and rock; less sure of itself on jazz, funk and metal, and it shows |
 | Sevenths from the program's own reader | No: 22 % found, 22 % right |

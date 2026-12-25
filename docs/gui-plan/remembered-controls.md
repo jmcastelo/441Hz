@@ -19,4 +19,4 @@ spin boxes, sliders, QSplitter, QTabWidget):
 
 ---
 
-← [M47 – Chords read with the song's other rounds (done)](m47.md) · [Contents](index.md) · [Open, decided and scale notes](open.md) →
+← [M48 – The instruments of the rest (planned)](m48.md) · [Contents](index.md) · [Open, decided and scale notes](open.md) →
