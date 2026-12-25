@@ -19,9 +19,11 @@ from ..analysis import tapestry as T
 from ..analysis.comes_back import TUNE, song_returns, song_tune
 from ..analysis.lead import who_leads
 from ..analysis.lead_portrait import LeadPortrait, lead_portrait
-from ..analysis.parts import label, over_beats
+from ..analysis.parts import label, over_beats, song_levels
 from ..analysis.recurrence import MAX_BEATS, MIN_BEATS, song_pairs
+from ..analysis.river import streams
 from ..features.part_notes import unread
+from .river import RiverShape
 from .song_squares import Beats, RecurrenceSquare, ReturnsSquare, SimilaritySquare, part_colours
 from .state import AppState
 from .tapestry_view import Weave, WeaveContext, key_loudness, make_weave
@@ -140,6 +142,23 @@ class PictureData:
         emb = self.state.embedding
         rows = emb.rows(tid)
         return over_beats(parts.levels(tid), emb.times[rows], emb.durations[rows])
+
+    def river(self, tid: int, shares: bool = False) -> RiverShape | None:
+        """The river of the song's band, as wide as it is loud, or its `shares` (a millisecond; not kept, as the song may be separated
+        again); None if it has not been separated."""
+        parts = self.state.project.parts
+        if not self.has(tid) or not parts.exists(tid):
+            return None
+        beats = self.beats(tid)
+        try:
+            names, levels = song_levels(parts, tid, beats.times, beats.ends - beats.times)
+        except (OSError, ValueError):               # removed meanwhile, or damaged
+            return None
+        names, width = streams(dict(zip(names, levels)))
+        return RiverShape(beats.times, width, names, beats.duration, shares)
+
+    def why_no_river(self, tid: int) -> str:
+        return NOT_SEPARATED if self.has(tid) else self.nothing()
 
     def wheel(self, tid: int, group: int | None = None, turn: int = 0) -> RW.Wheel | None:
         """The song's rhythm wheel, on groups of so many beats (None: as its rhythm takes to come round), turned by `turn`."""

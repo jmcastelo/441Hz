@@ -35,7 +35,7 @@ from ..features.part_notes import part_notes
 from ..parts import PARTS
 from ..parts.pair import LEFT
 from ..parts.store import PartsStore
-from .parts import KINDS, PLAYS, over_beats
+from .parts import KINDS, PLAYS, song_levels
 from .tune import BASS, LEAP_BEAT, MIX, VOICE, Reader, tune
 
 WINDOW = 17                 # beats
@@ -200,8 +200,7 @@ def who_leads(store: PartsStore, track_id: int, cfg: FeatureConfig, times: np.nd
     found = part_notes(store, track_id, cfg, len(times), (*names, "bass")) if instruments else None
     if found is None:
         return None
-    parts, everybody = store.levels(track_id), (*PARTS, *instruments)
-    levels = over_beats(np.concatenate([parts[:-1], store.instrument_levels(track_id), parts[-1:]]), times, durations)
+    everybody, levels = song_levels(store, track_id, times, durations)
     mine = levels[[everybody.index(name) for name in found]]
     lines = np.stack([tune(v["notes"], v["pitch"], leap=LEAP_BEAT, reader=reader(name)) for name, v in found.items()])
     lines = np.where(mine > PLAYS, lines, np.nan)

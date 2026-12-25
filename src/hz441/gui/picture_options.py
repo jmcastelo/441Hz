@@ -7,7 +7,7 @@ only, not with the herbarium's small ones. It tells of an edit: `changed` when e
 - `ViewOptions`: which picture, and whether of one song, large, or of every song, small (the herbarium);
 - `PortraitOptions`, `WeaveOptions`, `FoldOptions`, `WheelOptions`, `KeyPathOptions`: how each picture is drawn, together in
   `PictureOptions`;
-- `RecurrenceOptions`, `ReturnsOptions`: how a song against itself is, with the others in `EveryOption`;
+- `RecurrenceOptions`, `ReturnsOptions`, `RiverOptions`: how a song against itself is, and the river, with the others in `EveryOption`;
 - `ImageOptions`: the chords, the legend, saving an image;
 - the herbarium's songs, their order and size are in `herbarium.HerbariumOptions`.
 
@@ -49,6 +49,7 @@ SCALES = {"song": "Song", "space": "Space"}
 GROUPS = {0: "Auto", **{n: f"{n} beats" for n in RW.GROUPS}}
 PLOTS = {"plain": "Plain", "parts": "Parts"}
 RETURNS = {TUNE: "The tune", EVERY: "Every part", **{name: label(name) for name in EVERYBODY}}
+WIDTHS = {"loudness": "Loudness", "shares": "Shares"}
 PATHS = {"chords": "Chords (8 beats)", "sections": "Sections (32 beats)"}
 
 
@@ -327,13 +328,27 @@ class ReturnsOptions(Options):
         return self.of_box.currentData()
 
 
+class RiverOptions(Options):
+    pictures = ("river",)
+
+    def __init__(self, under: str = HOME):
+        super().__init__()
+        self.measure = choice(WIDTHS, "Loudness: each part is as wide as it is loud, so the river narrows when the band plays softly. "
+                              "Shares: the river fills the height, and each part has its share of what sounds", f"{under}/river_width")
+        self.add(self.measure, "Width:")
+        self.tell(self.measure)
+
+    def shares(self) -> bool:
+        return self.measure.currentData() == "shares"
+
+
 class EveryOption(PictureOptions):
-    """Also those of a song against itself."""
+    """Also those of a song against itself, and of the river."""
 
     def __init__(self, under: str = HOME, scale: str = "song"):
         super().__init__(under, scale)
-        self.recurrence, self.returns = RecurrenceOptions(under), ReturnsOptions(under)
-        self.groups = (*self.groups, self.recurrence, self.returns)
+        self.recurrence, self.returns, self.river = RecurrenceOptions(under), ReturnsOptions(under), RiverOptions(under)
+        self.groups = (*self.groups, self.recurrence, self.returns, self.river)
 
 
 # --- the image -----------------------------------------------------------------------------------

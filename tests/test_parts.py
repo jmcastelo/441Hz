@@ -867,6 +867,24 @@ def test_instruments_under_the_rest(project, tmp_path):
     assert others.rows == ["Drums", "Bass", "The rest", "Voice"] and np.array_equal(others.values, who.values[:, [0, 1, 5, 6]])
 
 
+def test_levels_of_everybody(project, tmp_path):
+    """The four parts and then the instruments, beside the loudness of the whole song; the parts alone where there is no more."""
+    from hz441.analysis.parts import PLAYS, over_beats, song_levels
+
+    store, emb = PartsStore(tmp_path), project.load_embedding("all")
+    tid = int(emb.track_ids[0])
+    beats = emb.times[emb.rows(tid)], emb.durations[emb.rows(tid)]
+    x = load_audio(project.tracks()[tid].path, SAMPLE_RATE, stereo=True)
+    store.save(tid, separate_blocks(Shares(), x), x, {})
+    names, alone = song_levels(store, tid, *beats)
+    assert names == PARTS and alone.shape == (4, len(beats[0])) and np.allclose(alone, over_beats(store.levels(tid), *beats))
+    save_with_instruments(store, tid, x)
+    names, levels = song_levels(store, tid, *beats)
+    assert names == (*PARTS, *store.instruments(tid)) and len(levels) == len(names) > 4 and np.allclose(levels[:4], alone, atol=0.01)
+    rest = alone[PARTS.index("rest")]
+    assert np.allclose(levels[4:, rest > PLAYS / 2], rest[rest > PLAYS / 2] - 20 * np.log10(3), atol=0.1)     # a third of its sound each
+
+
 def test_river_of_the_band():
     """As wide as each is loud, in one order; round the middle; the shares fill the height, but not in silence."""
     from hz441.analysis.parts import FLOOR

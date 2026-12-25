@@ -111,6 +111,15 @@ def family_shares(levels: np.ndarray, names: Sequence[str]) -> dict[str, float]:
     return {key: float(x.mean()) if r else absent for key, x, r in zip(FAMILIES, on, rows)}
 
 
+def song_levels(store, track_id: int, times: np.ndarray, durations: np.ndarray) -> tuple[tuple[str, ...], np.ndarray]:
+    """The four parts of a separated song and its instruments, if it has them, and (names, beats) how loud each is, in dB beside
+    the song."""
+    parts, own = store.levels(track_id), store.instruments(track_id)
+    if own:
+        parts = np.concatenate([parts[:-1], store.instrument_levels(track_id), parts[-1:]])
+    return (*PARTS, *own), over_beats(parts, times, durations)
+
+
 def library_shares(store, track_ids: Iterable[int]) -> dict[str, dict[int, float]]:
     """`shares` of the songs that have been separated, and `family_shares` of those with their instruments, as `song_stats`
     takes them: {statistic: {track id: value}}."""

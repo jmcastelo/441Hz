@@ -1,9 +1,9 @@
 """The Side by side panel: the checked songs in several pictures at once, to compare them (M50).
 
 A column for each song and a row for each picture, or the other way round. The songs are those checked in Songs, in that order, at
-most `MOST`. The pictures are those of the Portraits panel (`pictures`) and those of a song against itself (`matrix_pictures`), with
-options of their own: they start as comparing needs them, the tapestry's colours on the scale of the space, and what comes back of
-the tune.
+most `MOST`. The pictures are those of the Portraits panel (`pictures`), those of a song against itself (`matrix_pictures`) and the
+river (`river_view`), with options of their own: they start as comparing needs them, the tapestry's colours on the scale of the
+space, and what comes back of the tune.
 
 The options of a picture open from its name (`PictureForm`). Under the name stands what its colours mean in the songs shown, and the
 form says what may be compared from song to song. *Save image…* saves the whole grid with its names (`side_image`).
@@ -25,18 +25,25 @@ from PySide6.QtCore import QObject, Qt, QTimer, Signal
 from PySide6.QtWidgets import QLabel, QMessageBox, QStackedWidget, QVBoxLayout, QWidget
 
 from . import image_file, side_image
-from .matrix_pictures import every_picture
+from .matrix_pictures import RecurrenceMatrix, ReturnsMatrix, SimilarityMatrix
 from .picture_data import NO_SPACE, PictureData
 from .picture_grid import PictureGrid
 from .picture_options import EveryOption
-from .pictures import Picture
+from .pictures import Picture, pictures_of
 from .portrait_view import DIM, PortraitView
+from .river_view import RiverPicture
 from .side_names import PictureName, SongName
 from .side_options import PictureForm, SideOptions
 from .state import AppState
 
 MOST = 24               # songs side by side
 NOTHING_CHECKED = "No song is checked: tick some in Songs to see them side by side"
+
+
+def every_picture(data: PictureData, options: EveryOption) -> dict[str, Picture]:
+    """Those that can stand side by side, in this order."""
+    return {**pictures_of(data, options), "similarity": SimilarityMatrix(data), "recurrence": RecurrenceMatrix(data, options.recurrence),
+            "returns": ReturnsMatrix(data, options.returns), "river": RiverPicture(data, options.river)}
 
 
 class SideViews(QObject):

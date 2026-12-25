@@ -66,8 +66,8 @@ def short(monkeypatch):
 @pytest.fixture
 def pictures(data):
     """(their options, the pictures)."""
-    from hz441.gui.matrix_pictures import every_picture
     from hz441.gui.picture_options import EveryOption
+    from hz441.gui.side_by_side import every_picture
 
     options = EveryOption("side", scale="space")
     return options, every_picture(data, options)

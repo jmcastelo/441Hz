@@ -218,7 +218,7 @@ def test_every_option_is_remembered(app, under):
         left[name] = value(w)
         assert left[name] != before, name
     again = groups()
-    assert len(left) == (14 if under == "portraits" else 13) and {name: value(w) for name, w in controls(again).items()} == left
+    assert len(left) == 14 and {name: value(w) for name, w in controls(again).items()} == left
     assert elsewhere() == apart
 
 

@@ -13,8 +13,8 @@ from .matrix_view import MatrixView
 from .part_colours import COLOURS, GROUND
 from .picture_data import EVERY, LENGTH, PictureData
 from .picture_keys import Bar, Key, strength
-from .picture_options import EveryOption, RecurrenceOptions, ReturnsOptions
-from .pictures import Picture, pictures_of
+from .picture_options import RecurrenceOptions, ReturnsOptions
+from .pictures import Picture
 from .song_squares import FULL, PLAIN, brightness
 
 TIME = "Time: across and down"
@@ -107,9 +107,3 @@ class ReturnsMatrix(MatrixPicture):
         return Key(patches=tuple((label(name), colour) for name, colour in COLOURS.items() if name in there),
                    notes=("Brighter: more alike", "Dark: it does not play", TIME),
                    same=(PLACE, *([whose[of]] if of in whose else []), "brightness: how alike the two passages are"), own=(LONG,))
-
-
-def every_picture(data: PictureData, options: EveryOption) -> dict[str, Picture]:
-    """Those of `pictures_of`, and a song against itself."""
-    return {**pictures_of(data, options), "similarity": SimilarityMatrix(data), "recurrence": RecurrenceMatrix(data, options.recurrence),
-            "returns": ReturnsMatrix(data, options.returns)}

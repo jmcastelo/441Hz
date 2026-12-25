@@ -39,7 +39,7 @@ from ..parts.pair import LEFT
 from ..parts.store import PartsStore
 from ..progress import Progress, report
 from .lead import Lead, who_leads
-from .parts import PLAYS, over_beats, under_the_rest
+from .parts import PLAYS, over_beats, song_levels, under_the_rest
 from .tune import tune_pitch
 
 TUNE = "tune"           # what whoever leads plays, beside the names of the parts
@@ -158,10 +158,8 @@ def song_returns(store: PartsStore, track_id: int, cfg: FeatureConfig, times: Se
         lead = who_leads(store, track_id, cfg, times, durations)
         if lead is None or not (np.array(lead.names)[lead.who] == "percussion").any():
             names.remove("percussion")
-    parts = store.levels(track_id)
-    everybody = (*PARTS, *own)
-    power = np.concatenate([parts[:-1], store.instrument_levels(track_id), parts[-1:]]) if own else parts
-    on = dict(zip(everybody, over_beats(power, times, durations) > PLAYS))
+    everybody, levels = song_levels(store, track_id, times, durations)
+    on = dict(zip(everybody, levels > PLAYS))
     found = {name: returns(hits.reshape(len(hits), -1), on[name], DRUMS_ALIKE) if name == "drums" else
              returns(pitch_classes(notes[name]["notes"]), on[name]) for name in names}
     return {name: r for name, r in found.items() if r is not None}
