@@ -5,7 +5,7 @@
 ## The window
 
 The window is made of panels: one or more **3D views**, Songs, Components, Song, Across songs,
-Timelines, the eight Meters, Audition, Shadow, Walks, Map, Statistics, Portraits, Side by side, States and 3D surface. All of them can be arranged freely:
+Timelines, the eight Meters, Audition, Shadow, Walks, Mixer, Map, Statistics, Portraits, Side by side, States and 3D surface. All of them can be arranged freely:
 
 - drag a panel by its tab to another side of the window or onto another panel; drop targets
   appear while you drag;
@@ -74,11 +74,11 @@ the Audition board's and the shadow's. While the board plays, the bar shows the 
 song and time. While a [walk](walks.md#walks) plays, the bar shows its piece's song; the player, the
 board and a walk never play together, and Space pauses whichever plays.
 
-Once songs have been [separated into parts](parts.md), the bar also has a list to choose what is heard: the *Whole song*, or
-one part in its place, the *Voice*, *The rest*, the *Bass* or the *Drums*. The part takes over from the same
+Once songs have been [separated into parts](parts.md), the bar also has a list to choose what is heard: the *Whole song*, ***My mix***, in which a [slider for each part](mixer.md) says how loud it is, or
+one part in place of the song, the *Voice*, *The rest*, the *Bass* or the *Drums*. The part takes over from the same
 moment, playing or paused, and changing back does the same, so a bass line can be followed alone for a few bars and then heard in its place. If the song was separated into its [instruments](parts.md#the-instruments), they are in the list too, set in under *The rest*, with *What is left*. The choice stays
 from song to song, until 441Hz is closed, and clicks in the other panels play that part too: a phrase of the portrait, a passage, a beat. A song without the instrument chosen plays whole, and the next one that has it plays it again. A song that has not been
-separated is heard whole, and the list is greyed. The Audition board, the shadow and walks always play whole songs.
+separated is heard whole, and the list is greyed. The Audition board, the shadow and walks of whole songs always play the songs whole.
 
 ---
 

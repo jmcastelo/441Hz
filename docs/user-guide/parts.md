@@ -2,7 +2,7 @@
 
 # Songs in four parts
 
-441Hz can separate a song into its **drums**, its **bass**, its **voice** and **the rest**, to show who plays, how loudly and when, to follow its tune and its bass, and to let you hear each part alone. With a graphics card it can also separate the rest into the **instruments** the song has: a saxophone, a piano, an electric guitar. All this is
+441Hz can separate a song into its **drums**, its **bass**, its **voice** and **the rest**, to show who plays, how loudly and when, to follow its tune and its bass, and to let you hear each part alone or [mix them anew](mixer.md). With a graphics card it can also separate the rest into the **instruments** the song has: a saxophone, a piano, an electric guitar. All this is
 optional: it takes longer than the analysis, needs room on the disk and something else installed, and all the other panels work without it. [How it works](../how-it-works/parts.md) explains the
 method and how far to trust it, for the [four parts](../how-it-works/parts.md) and for the [instruments](../how-it-works/instruments.md).
 
@@ -56,6 +56,7 @@ If the dialog says that nothing can run it yet, install one of these:
 - **[Side by side](side-by-side.md)**: who leads, what comes back, the band wheel, the river, question and answer and the painted score of several songs at once.
 - **[Statistics](statistics.md#the-table)**: *Voice*, *Drums* and *Bass*, the share of each song in which they play; *Bass comes back*, how much of its line the bass repeats; *Turns*, in how much of the song two sides answer each other; and *Winds*, *Guitars*, *Keyboards* and *Strings*, and *Tune comes back*, if its instruments were separated too. From there, as any statistic, they can be an axis of the [Map](map.md#layouts).
 - **[The player](window.md#the-player)**: the list in the bar plays one part, or one instrument, in place of the song, from the same moment.
+- **[The Mixer](mixer.md)**: a slider for each part and instrument, and for whoever leads: the voice down to sing along, the piano forward, everything but the drums.
 
 A part or instrument has the same colour in all of them: the voice is green, the bass orange, the drums pink, a saxophone red, a trumpet yellow, a piano blue.
 
@@ -74,4 +75,4 @@ When a music file changes or goes, **Update library** deletes its parts with its
 
 ---
 
-← [Spaces and the library](spaces.md) · [Contents](index.md) · [Chords](chords.md) →
+← [Spaces and the library](spaces.md) · [Contents](index.md) · [The Mixer](mixer.md) →

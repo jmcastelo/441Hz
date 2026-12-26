@@ -78,4 +78,4 @@ How often the plain chord is right, on songs whose chords have been written down
 
 ---
 
-← [Songs in four parts](parts.md) · [Contents](index.md) · [Saving and shortcuts](saving-and-shortcuts.md) →
+← [The Mixer](mixer.md) · [Contents](index.md) · [Saving and shortcuts](saving-and-shortcuts.md) →

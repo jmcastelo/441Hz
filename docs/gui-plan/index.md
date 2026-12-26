@@ -71,7 +71,7 @@ view of whole songs.
   - [M50 – Songs side by side (done)](m50.md)
   - [M51 – Three more pictures of the band (done)](m51.md)
   - [M52 – Walks that hear who plays (done)](m52.md)
-  - [M53 – A mixer in the player](m53.md)
+  - [M53 – A mixer in the player (done)](m53.md)
 - [Remembered controls (done)](remembered-controls.md)
 - [Open, decided and scale notes](open.md)
   - [Open](open.md#open)

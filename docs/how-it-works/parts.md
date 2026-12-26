@@ -182,6 +182,7 @@ It finds the famous conversations by itself: Bessie Smith and the cornet that an
 - The [song statistics](song-statistics.md#sound-harmony-tune-and-parts) *Voice*, *Drums* and *Bass* are the shares above, with those of four [families of instruments](instruments.md#which-instruments-a-song-has) if these were separated too; *Bass comes back* tells how much of its line the bass repeats, and *Turns* in how much of the song [two sides answer each other](#question-and-answer). They can all be axes of the [Map](songs-as-points.md#axes-layout).
 - The [portrait](portraits.md#parts-and-repeats) has a lane for each part outside its rim, and the [band wheel](portraits.md#the-band-wheel) a ring for each, with the places of the bar where it starts its notes.
 - The player can play one part in place of the song. It changes the file under the playhead, about 10 ms of silence, which is why the parts have exactly the length of the song.
+- The [Mixer](mixing.md) makes each of them softer or louder while the song plays, starting from the song itself.
 - The Timelines' *Tune* and *Bass note* come from the voice and the bass, as the next section explains, and their *Chords* from all but the drums, if [no network has heard them](chords.md).
 - [Walks that mix parts](mixed-walks.md) play the parts of different songs together, and choose them by their chords, their notes, their levels and their groove.
 - Other walks can [let singers finish](walks.md#singers-finish): they change songs where the voice pauses.

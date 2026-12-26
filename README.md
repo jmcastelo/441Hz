@@ -41,7 +41,7 @@ every beat in a sound space shared by the whole library, and lets you:
   what repeats and its period by eye; its harmony as a **key path** on the circle of fifths; all saved
   as PNG or SVG;
 - separate songs into **drums, bass, voice and the rest** (optional, with a small trained network, on a graphics card or the processor), to see who plays, how loudly and when, and to hear
-  each part alone in place of the song, from the same moment; and follow the tune in the voice and the bass note in the bass. With a graphics card, a larger network opens the rest into the **instruments** of each song,
+  each part alone in place of the song, from the same moment, or to **mix** them anew: a slider for each, to sing along without the singer or to take the soloist's place, live or saved as a WAV; and follow the tune in the voice and the bass note in the bass. With a graphics card, a larger network opens the rest into the **instruments** of each song,
   a saxophone, a piano, an electric guitar, to hear and see one by one, and the tune goes to whoever leads;
 - see **the band** in those songs, each instrument in a colour of its own: a **portrait of who leads**, whose ring plays a solo when it is clicked; a **river** in which each is a stream as wide as it is loud;
   **what comes back** of each, where the bass goes round its riff and the soloist never does; a **band wheel**, the bar as a circle with a ring for each player, that shows who comes in on the beat and who between;

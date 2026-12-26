@@ -242,4 +242,4 @@ The colour and the height are always those of the *plain* chord, so a song keeps
 
 ---
 
-← [The instruments of a song](instruments.md) · [Contents](index.md) · [Across songs and state statistics](across-songs.md) →
+← [A mix of a song's parts](mixing.md) · [Contents](index.md) · [Across songs and state statistics](across-songs.md) →

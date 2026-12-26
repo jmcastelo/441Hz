@@ -626,6 +626,10 @@ How it works: [A song in four parts](how-it-works/parts.md), `parts/`, `features
 - **Eremenko et al. (2018)**, below: who plays each section of the jazz recordings.
 - **Pfleiderer, M., Frieler, K., Abeßer, J., Zaddach, W.-G., & Burkhart, B. (Eds.) (2017).** *Inside the Jazzomat: New Perspectives for Jazz Research*. Schott Campus. The Weimar Jazz Database, <https://jazzomat.hfm-weimar.de>: solos written down note by note, by which also the notes at quarters of a beat were chosen.
 
+**A mix of the parts**. How it works: [A mix of a song's parts](how-it-works/mixing.md), `mix.py`; spiked in [New ideas §13.20](new-ideas/instruments.md#1320-spike-a-mixer-in-the-player):
+
+- **Hämäläinen, P. (2002).** Smoothing of the control signal without clipped output in digital peak limiters. *Proc. DAFx*. <https://www.dafx.de/papers/DAFX02_Hamalainen_smoothing_peak_limiters.pdf>. A limiter whose gain is smooth and still low enough at every peak, by an order-statistics filter where it looks for the peaks.
+
 **The tune, the bass note and the chords read from the parts**:
 
 - **Mauch, M., & Dixon, S. (2014).** pYIN: a fundamental frequency estimator using probabilistic threshold distributions. *Proc. ICASSP*. The tracker for one voice alone, run on the true voices and basses to have something to fit and judge the lines by.

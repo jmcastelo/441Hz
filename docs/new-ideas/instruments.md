@@ -14,7 +14,7 @@
 > Three of those pictures, with the solos of the bass and the drums, are spiked (13.17) and built as [M49](../gui-plan/m49.md). They can be compared for several songs since [M50](../gui-plan/m50.md).
 > Three more are spiked (13.18) and built as [M51](../gui-plan/m51.md): a rhythm wheel with a ring for each part, parts that answer each other, and a painted score.
 > Walks that let singers finish, and instruments in the walks that mix parts, are spiked (13.19) and built as [M52](../gui-plan/m52.md).
-> A mixer in the player is spiked (13.20) and planned as [M53](../gui-plan/m53.md).
+> A mixer in the player is spiked (13.20) and built as [M53](../gui-plan/m53.md).
 
 ## 13.1 The Idea
 
@@ -765,7 +765,7 @@ The tagger would be worth another look for something other than names: its inner
 
 ## 13.15 Ideas: what the parts could be used for
 
-**Status.** Of (b), the ring that plays a solo is **built** ([M49](../gui-plan/m49.md)); a button in the player that goes to the next one is not. (j) is **built** as [question and answer](../how-it-works/parts.md#question-and-answer), with the statistic *Turns* ([M51](../gui-plan/m51.md)). (c), for singers, is **built** as [*Singers finish*](../how-it-works/walks.md#singers-finish), and (d) as [*Who plays*](../how-it-works/mixed-walks.md#who-plays) ([M52](../gui-plan/m52.md), after the spike in [13.19](#1319-spike-walks-that-hear-who-plays)). (a) is **spiked** in [13.20](#1320-spike-a-mixer-in-the-player) and planned as [M53](../gui-plan/m53.md). The others are open.
+**Status.** Of (b), the ring that plays a solo is **built** ([M49](../gui-plan/m49.md)); a button in the player that goes to the next one is not. (j) is **built** as [question and answer](../how-it-works/parts.md#question-and-answer), with the statistic *Turns* ([M51](../gui-plan/m51.md)). (c), for singers, is **built** as [*Singers finish*](../how-it-works/walks.md#singers-finish), and (d) as [*Who plays*](../how-it-works/mixed-walks.md#who-plays) ([M52](../gui-plan/m52.md), after the spike in [13.19](#1319-spike-walks-that-hear-who-plays)). (a) is **built** as [the Mixer](../how-it-works/mixing.md) ([M53](../gui-plan/m53.md), after the spike in [13.20](#1320-spike-a-mixer-in-the-player)). The others are open.
 
 Once a song is apart into its parts and instruments, they can serve more than *Tune*, *Who plays*, the chords and the walks that mix them. These ideas were gathered during [M48](../gui-plan/m48.md) (2026-12-25), and the user wants all of them looked into.
 Only the last, (k), has been measured, and briefly.
@@ -773,7 +773,7 @@ Only the last, (k), has been measured, and briefly.
 **Listening**
 
 - **(a) A mixer in the player.** A slider for each part: the voice down to sing over the band, the piano forward, the drums off. The player can now play one part *in place of* the song. As the parts add up to the song, all of them at full level should be the song itself (not quite, as they are stored: [13.20.1](#13201-the-parts-do-not-quite-add-up-to-the-song)). Walks that mix parts already play several at once,
-  so much of what it needs is there.
+  so much of what it needs is there. **Built** as [M53](../gui-plan/m53.md), with a slider for whoever leads and one for each lane of such a walk: [A mix of a song's parts](../how-it-works/mixing.md).
 - **(b) Go to the solos.** M48 finds who carries the tune at every beat. The stretches of one leader could be a ring of the portrait, as the phrases are, and a track of Timelines; a click plays that stretch, and only that.
 
 **Walks**
@@ -1245,7 +1245,7 @@ With 2 048 samples nine of the instruments keep their notes about as well as the
 
 ## 13.20 Spike: a mixer in the player
 
-2026-12-26. The idea is (a) of [13.15](#1315-ideas-what-the-parts-could-be-used-for): a slider for each part, to turn the voice down and sing over the band, or to bring the piano forward. It is planned as [M53](../gui-plan/m53.md). Everything was measured on the 680 songs of the development PC, all of them separated.
+2026-12-26. The idea is (a) of [13.15](#1315-ideas-what-the-parts-could-be-used-for): a slider for each part, to turn the voice down and sing over the band, or to bring the piano forward. It is **built** as [M53](../gui-plan/m53.md), as [A mix of a song's parts](../how-it-works/mixing.md) describes. Everything was measured on the 680 songs of the development PC, all of them separated.
 
 ### 13.20.1 The parts do not quite add up to the song
 

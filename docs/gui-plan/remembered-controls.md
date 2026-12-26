@@ -19,4 +19,4 @@ spin boxes, sliders, QSplitter, QTabWidget):
 
 ---
 
-← [M53 – A mixer in the player](m53.md) · [Contents](index.md) · [Open, decided and scale notes](open.md) →
+← [M53 – A mixer in the player (done)](m53.md) · [Contents](index.md) · [Open, decided and scale notes](open.md) →

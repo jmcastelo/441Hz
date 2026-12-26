@@ -290,6 +290,19 @@ At a change the two pieces of a lane cross for 30 ms in the drums, 60 in the bas
 
 The four lanes are played by four copies of the stream that plays [the live voice](shadow-voice.md#the-live-voice), on one clock. What is played live is the same as what is [exported](walks.md#keeping-a-walk), sample by sample. The recipe keeps who plays each piece, its beats, its key and its gain, and the beats of the walk, so a loaded walk plays the same after a new analysis.
 
+### Louder and softer by hand
+
+`parts_sound.PartsStream.gains`, `gui/lane_mixer.py`; the [Mixer](../user-guide/mixer.md#the-lanes-of-a-walk).
+
+While the walk plays, each lane has a slider. The lane is multiplied by its gain, from 0 to 2, on top of the levels above, and the gain goes in a straight line over the next block of sound, so nothing clicks. There is no whole song to start from, as in the [mix of one song](mixing.md#start-from-the-song): the lanes are added up.
+
+With all lanes at full, nothing changes in how a walk sounds, sample by sample. Its peaks are bent above 0.8 of full scale, and that hardly ever matters: in 24 walks of a minute, the bend makes a difference in none of the time (median), and in 0.4 % of it in the worst (stretches of 10 ms in which the difference is above −30 dB). With a lane raised by 6 dB it would be up to 12 %, and with all four up to 36 %.
+So as soon as a lane is raised, the [limiter of the Mixer](mixing.md#over-full-scale) takes over and lowers the peaks to 0.8, where the bend begins.
+
+The bars show each lane as the walk plays it, over the last 0.1 s, beside the loudness of the song the walk began with. All lanes are brought to the levels of that song's parts, and over a whole walk their sum is 0.4 dB softer than it (median of the same 24).
+
+These gains belong to the listening, and not to the walk. They begin at 1 with every walk, and the recipe does not keep them. An exported WAV has them, and the panel says so.
+
 ## Changing one piece
 
 `PartsWalk.another`, `PartsPlan.change`.

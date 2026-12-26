@@ -306,7 +306,9 @@ are the songs you are hearing, lane by lane.
 
   The last two cannot be undone, so save the recipe first if you like what you have.
 
-The 3D views, the Meters and *Follow the walk* show the song that carries the **harmony**. In [Timelines](timelines.md), *The walk* shows all four. **Keep** works as for other walks; a loaded recipe plays exactly as it was, and its pieces can be removed but not changed for others.
+**Mixer**, beside *Keep*, opens the [Mixer](mixer.md#the-lanes-of-a-walk) with a slider for each lane, to hear it softer, louder, off or alone while the walk plays. A lane that is off is pale in the picture. Every walk begins with all of them at full.
+
+The 3D views, the Meters and *Follow the walk* show the song that carries the **harmony**. In [Timelines](timelines.md), *The walk* shows all four. **Keep** works as for other walks, and *Export as WAV…* writes the lanes as they are set in the Mixer; a loaded recipe plays exactly as it was, and its pieces can be removed but not changed for others.
 
 [How it works](../how-it-works/mixed-walks.md) explains how the pieces are chosen and fitted together, and where it fails.
 

@@ -364,6 +364,11 @@ The hits of the drums are read at the same time, a third of a second a song, and
 
 **The pictures of the parts** store nothing. Of a song, [the portrait of who leads](portraits.md#the-portrait-of-who-leads) takes 20 ms, [the band wheel](portraits.md#the-band-wheel) 8, [the river](parts.md#the-river-of-the-band) 10, [question and answer](parts.md#question-and-answer) 3, [the painted score](parts.md#the-painted-score) 30, and [what comes back](inside-one-song.md#what-comes-back-of-each-part) 12 ms for half of the songs and 0.6 s for the longest, of 32 minutes. All twelve pictures that can stand [side by side](portraits.md#songs-side-by-side) take less than 0.19 s together for half of the songs, and less than 0.32 s for nine in ten.
 
+### Mixing the parts
+
+A [mix](mixing.md) stores nothing but its sliders, with the program's other settings. Making it takes 3 ms for each second of music, on the development PC. Opening a song takes 3 ms, 2 of them to find out who leads, and the first sound after a click is there in 29 ms (median). In memory it keeps three stretches of 4 s of the song and of each of its players, about 30 MB for half of the songs and 47 MB at most.
+A song of three minutes is written to a WAV file in half a second.
+
 ### Hearing chords
 
 Optional too, and much lighter. BTC goes through as many songs at once as there are threads but one, and Tsumugi runs in processes of their own, as the separation does. On the same computer, decoding and storing included:

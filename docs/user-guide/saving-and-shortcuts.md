@@ -15,6 +15,7 @@
 - **Save playlist…** in *Similar songs* writes the song and the similar ones.
 - **Keep → Save a playlist of its songs…** in *Walks* writes the songs a walk uses, in order;
   **Export as WAV…** and **Save the recipe…** keep the walk itself.
+- **Save WAV…** in the *Mixer* writes the song [as you have mixed it](mixer.md#saving-a-mix).
 
 ## Keyboard shortcuts
 

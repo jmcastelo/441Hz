@@ -174,6 +174,13 @@
 - During that trumpet solo, choose **Piano** in the player's bar: hear what the pianist plays behind Miles Davis, which the trumpet covers. Then *Trumpet*, alone.
 - Choose **What is left** in a pop song with strings or in an orchestral piece, and find what the network had no name for.
 - Follow one instrument through an album: choose **Electric guitar** in the player's bar and play one song after another. Those without a guitar play whole.
+- Choose **My mix** in the player's bar and **Sing along** in the [Mixer](mixer.md), and sing a song you know by heart: the voice is yours. In *With a Little Help from My Friends* the friends are gone too, and you have to ask and answer. If you lose the line, bring the **Voice** back a little.
+- Play *So What* with **Take the solos**. From 0:50 the trumpet's place is yours, from 3:26 the saxophones', and from 7:09 the piano's, while the bass and the drums go on. **Whoever leads** says whose turn you have taken.
+- Play *Moanin'* with **Soloist forward**, and go to **Whole song** and back in the middle of a solo: trumpet, saxophone, trombone, piano, and at 9:35 the bass. For which of them does it make the most difference?
+- At the beginning of *The Girl From Ipanema* set the **Voice** and the **Acoustic guitar** to **Alone**: João Gilberto by himself. Then bring in the **Bass**. What does it add?
+- Take a rock song and compare **Without the bass** with the **Whole song**, a few bars of each. You may never have noticed what the bass plays. Do you notice that it is gone?
+- Save **Without the drums** of a song as a WAV file for a friend who plays them.
+- While a patchwork of parts plays, press **Mixer** and set the **Bass** and the **Drums** to **Alone**: two bands that never met, and one beat. Then only the *Rest* and the *Voice*. Do you still feel the beat without the drums?
 - In the Map's **Axes** layout, put **Winds** on X and **Guitars** on Y, with **Keyboards** as the colour. Rock goes up the left side and jazz along the bottom. Who is in the middle?
 - In [Statistics](statistics.md), choose your jazz records in **Songs** and sort by **Tune pitch**: the tenor saxophones of Stan Getz and Coleman Hawkins are at one end, Louis Armstrong's trumpet and the clarinet of *Dippermouth Blues* at the other. A solo piano can be at either.
 - Focus a jazz record separated into its instruments and choose **Portrait of: Who leads**. In *So What* the ring goes from the trumpet to the saxophones, the piano and at the end the bass, which has the theme. **Click** each stretch, and you have heard every soloist of the record in turn. Then tick **The others**: who plays on under them all, close to the centre?
