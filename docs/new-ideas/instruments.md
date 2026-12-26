@@ -1036,7 +1036,7 @@ Four steps give most of the gain. Kept whole they would take four times the room
 
 ## 13.19 Spike: walks that hear who plays
 
-Two wishes for the walks met here (2026-12-26): (c) of [13.15](#1315-ideas-what-the-parts-could-be-used-for), jumps that cut nobody off, and (d), instruments in the [walks that mix parts](../how-it-works/mixed-walks.md). Both were measured on the 680 songs of the development library. They are planned as [M52](../gui-plan/m52.md).
+Two wishes for the walks met here (2026-12-26): (c) of [13.15](#1315-ideas-what-the-parts-could-be-used-for), jumps that cut nobody off, and (d), instruments in the [walks that mix parts](../how-it-works/mixed-walks.md). Both were measured on the 680 songs of the development library. They are planned as [M52](../gui-plan/m52.md). On the way the walks that mix parts were found to need more: notes that fit (13.19.3), a tempo that is not imposed (13.19.4) and sounds that go together (13.19.5).
 
 ### 13.19.1 Jumps that cut nobody off
 
@@ -1162,6 +1162,30 @@ When the harmony goes on to another song, the tempo becomes that song's. Medians
 | 3 % | 1.4 % | 1.5 % | 1.9 % | 3.8 % | 0.60 | 0.62 |
 
 So nothing is lost by following, and nobody is bent more than before. The limit now holds for the steps of the tempo as well. Even at 3 % no lane is ever left without a piece. What the ear makes of a tempo that steps by 4 % every 16 s or so is still to be heard.
+
+### 13.19.5 Sounds that are alike
+
+Nothing told a walk that mixes parts [which sounds go together](../how-it-works/mixed-walks.md#where-it-fails): the voice of a Baroque aria could come over a metal guitar, if the chords allowed it. The blocks on which ordinary walks judge their jumps can tell. Six of them describe the sound and not the harmony: spectrum, timbre, register, dynamics, percussion and modulation. For two passages $`p`$ and $`h`$, with $`\bar{\mathbf{x}}_k`$ the mean coordinates of a passage in block $`k`$ and $`s_k`$ the block's typical distance, let
+
+```math
+D(p, h) = \frac16 \sum_{k=1}^{6} \frac{\lVert \bar{\mathbf{x}}_k(p) - \bar{\mathbf{x}}_k(h) \rVert}{s_k} ,
+```
+
+and $`u`$ the share of random pairs of passages that are closer than that. A piece for the bass, the drums or the tune loses $`w\,u`$, with $`h`$ what the harmony plays meanwhile, and one for the harmony too, with $`h`$ the last 8 beats of its piece before. The passages are heard whole, as their songs play them, not only the part that is taken.
+
+The songs' genres, as their files give them, were the judge. Gathered into five families (rock and pop, jazz, classical, metal, electronic), they are known for 469 of the 680 songs. Over 60 starts, walks of a minute:
+
+| $`w`$, bass, drums and tune | harmony | Heard together, of one family | The harmony stays in its family | Agreement of the harmony | bass | tune |
+|---|---|---|---|---|---|---|
+| 0, as now | 0 | 49 % | 53 % | 0.71 | 0.64 | 0.53 |
+| 0.3 | 0 | 60 % | 54 % | 0.72 | 0.63 | 0.52 |
+| 0 | 0.3 | 59 % | 61 % | 0.77 | 0.67 | 0.54 |
+| 0.6 | 0.3 | 63 % | 59 % | 0.75 | 0.63 | 0.51 |
+| 0.6 | 0.6 | 64 % | 71 % | 0.75 | 0.61 | 0.51 |
+
+Two passages at random are of one family in 30 % of the cases. The shares may be off by 3 to 5 points. So the sound can count for next to nothing in the chords, and the number of songs and artists in a walk hardly changes either (18 songs, 10 artists). More than 0.6 adds little.
+
+Staying near the sound of the **starting song**, as *Anchor* does, works less well: with 0.6 the pieces of the starting song's family go from 42 % to 50 %. Few songs fit at once in chords, beat and bars, and choosing the walk's **Songs** does it surely.
 
 ---
 
