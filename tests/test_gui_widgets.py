@@ -656,3 +656,32 @@ def test_songs_analysed_with_another_librosa(project, monkeypatch):
     finally:
         w.close()
         QSettings().clear()
+
+
+def test_no_chart_item_hides_a_method_of_qt():
+    """pyqtgraph calls the methods of its items by their names, `shape()` among them at each click: an attribute of ours with such a
+    name would be called in its place."""
+    import ast
+    import importlib
+    import inspect
+    import pkgutil
+    import textwrap
+
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    import pyqtgraph as pg
+    from PySide6.QtWidgets import QGraphicsItem
+
+    import hz441.gui
+
+    modules = [importlib.import_module(f"hz441.gui.{m.name}") for m in pkgutil.iter_modules(hz441.gui.__path__)]
+    items = {cls for module in modules for _, cls in inspect.getmembers(module, inspect.isclass)
+             if cls.__module__.startswith("hz441") and issubclass(cls, (QGraphicsItem, pg.GraphicsItem))}
+    assert len(items) >= 5
+    hidden = []
+    for cls in items:
+        theirs = [base for base in cls.__mro__ if not base.__module__.startswith("hz441")]
+        set_here = {node.attr for node in ast.walk(ast.parse(textwrap.dedent(inspect.getsource(cls))))
+                    if isinstance(node, ast.Attribute) and isinstance(node.ctx, ast.Store)
+                    and isinstance(node.value, ast.Name) and node.value.id == "self"}
+        hidden += [f"{cls.__name__}.{name}" for name in set_here if any(callable(vars(base).get(name)) for base in theirs)]
+    assert not hidden

@@ -44,12 +44,12 @@ class ShapeItem(pg.GraphicsObject):
 
     def __init__(self, shape: SongShape):
         super().__init__()
-        self.shape = shape
+        self.drawn = shape
         self.laid: Any = None                   # what was drawn last …
         self._made_for: tuple | None = None     # … and for what place
 
     def boundingRect(self) -> QRectF:  # noqa: N802 - Qt API
-        return QRectF(0.0, 0.0, max(float(self.shape.edges[-1]), 1e-6), 1.0)
+        return QRectF(0.0, 0.0, max(float(self.drawn.edges[-1]), 1e-6), 1.0)
 
     def pixel(self) -> float:
         """How many seconds one lasts."""
@@ -57,7 +57,7 @@ class ShapeItem(pg.GraphicsObject):
         return size.x() if size is not None else 0.0
 
     def describe(self, x: float, y: float) -> str:
-        return self.shape.describe(x, y, self.pixel())
+        return self.drawn.describe(x, y, self.pixel())
 
     def paint(self, p: QPainter, *_args) -> None:
         p.save()
@@ -71,6 +71,6 @@ class ShapeItem(pg.GraphicsObject):
         view = (self.viewRect() or self.boundingRect()).intersected(self.boundingRect())
         made_for = to_px.m11(), to_px.dx(), to_px.m22(), to_px.dy(), view.left(), view.right()
         if made_for != self._made_for:          # (the playhead repaints it many times a second)
-            self._made_for, self.laid = made_for, self.shape.lay_out(*made_for)
+            self._made_for, self.laid = made_for, self.drawn.lay_out(*made_for)
         p.resetTransform()
-        self.shape.paint(p, self.laid)
+        self.drawn.paint(p, self.laid)

@@ -8,7 +8,7 @@ import time
 import numpy as np
 import pytest
 
-from helpers import ids_by_label, pick
+from helpers import click_track, ids_by_label, pick
 from hz441.analysis import turns as Q
 from hz441.analysis.turns import Sides
 from test_parts import SAMPLE_RATE, SHARES, PartsStore, load_audio
@@ -456,7 +456,7 @@ def test_the_track(app, state, ids, separate, timelines):
     assert not timelines.sides.isEnabled() and "take turns" not in timelines.info.text()
     separate("mixed")
     state.partsChanged.emit()
-    talk = timelines._shapes["talk"].shape
+    talk = timelines._shapes["talk"].drawn
     assert talk.streams == ["trumpet", "voice"] and not any("separated" in t for t in _notes(timelines))
     assert "sides proposed by the program: they take turns in " in timelines.info.text() and timelines.sides.isEnabled()
     beside = [timelines.glw.getItem(i, 0).text for i in range(2)]
@@ -468,7 +468,7 @@ def test_the_track(app, state, ids, separate, timelines):
 
 def test_no_clear_turns_in_the_track(state, separate, timelines):
     state.set_focus(separate("mixed", by_turns=False))
-    assert "no clear turns" in timelines.info.text() and not timelines._shapes["talk"].shape.talk.clear
+    assert "no clear turns" in timelines.info.text() and not timelines._shapes["talk"].drawn.talk.clear
 
 
 def test_the_form_in_timelines(state, separate, timelines):
@@ -478,14 +478,14 @@ def test_the_form_in_timelines(state, separate, timelines):
     form = timelines.sides.form
     assert set(form.rows) == {"voice", "trumpet", "piano", "left", "bass", "drums"} and not form.auto.isEnabled()
     form.rows["piano"]["above"].click()
-    assert timelines._shapes["talk"].shape.streams == ["trumpet", "piano", "voice"] and "chosen by you" in timelines.info.text()
+    assert timelines._shapes["talk"].drawn.streams == ["trumpet", "piano", "voice"] and "chosen by you" in timelines.info.text()
     assert form.auto.isEnabled() and form.rows["piano"]["above"].isChecked() and "chosen by you" in form.said.text()
     state.set_focus(two)
-    assert timelines._shapes["talk"].shape.streams == ["trumpet", "voice"] and not form.auto.isEnabled()
+    assert timelines._shapes["talk"].drawn.streams == ["trumpet", "voice"] and not form.auto.isEnabled()
     state.set_focus(one)
-    assert timelines._shapes["talk"].shape.streams == ["trumpet", "piano", "voice"]
+    assert timelines._shapes["talk"].drawn.streams == ["trumpet", "piano", "voice"]
     form.auto.click()
-    assert timelines._shapes["talk"].shape.streams == ["trumpet", "voice"] and not state.sides
+    assert timelines._shapes["talk"].drawn.streams == ["trumpet", "voice"] and not state.sides
 
 
 def test_everybody_out(state, separate, timelines):
@@ -496,7 +496,7 @@ def test_everybody_out(state, separate, timelines):
         form.rows[name]["out"].click()
     assert "talk" not in timelines._shapes and "Nobody is on either side" in _notes(timelines) and timelines.sides.isEnabled()
     form.rows["bass"]["below"].click()
-    assert timelines._shapes["talk"].shape.streams == ["bass"]
+    assert timelines._shapes["talk"].drawn.streams == ["bass"]
 
 
 def test_the_button_only_with_the_track(state, separate, timelines):
@@ -511,12 +511,26 @@ def test_the_button_only_with_the_track(state, separate, timelines):
     assert timelines.sides.isHidden()
 
 
+def test_a_click_plays(app, state, separate, timelines):
+    """A click of the mouse on the picture itself, on either side of the line, and on the river's two."""
+    tid, asked = separate("mixed"), []
+    state.seekRequested.connect(lambda *it: asked.append(it))
+    state.set_focus(tid)
+    timelines._set_tracks(["talk", "river", "shares"])
+    timelines._tracks_changed()
+    app.processEvents()
+    for row, seconds, height in ((0, 5.0, 0.6), (0, 7.0, 0.4), (1, 9.0, 0.5), (2, 11.0, 0.5)):
+        asked.clear()
+        click_track(timelines, row, seconds, height)
+        assert asked == [(tid, pytest.approx(seconds, abs=0.1))], timelines.keys()[row]
+
+
 def test_smoothed_over_seconds(state, separate, timelines):
     """As the river is; the turns stay."""
     state.set_focus(separate("mixed"))
-    rough = timelines._shapes["talk"].shape
+    rough = timelines._shapes["talk"].drawn
     timelines.smoothing.setValue(4.0)
-    soft = timelines._shapes["talk"].shape
+    soft = timelines._shapes["talk"].drawn
     assert np.ptp(soft.width[8:-8, 0]) < 0.7 * np.ptp(rough.width[8:-8, 0]) and np.array_equal(soft.talk.turns, rough.talk.turns)
 
 

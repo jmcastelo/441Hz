@@ -941,7 +941,7 @@ def test_river_drawn():
             view.grab()
             for name, x, y in river.laid.names:              # each on its own stream
                 at = view.plotItem.vb.mapSceneToView(pg.Point(x, y))
-                assert river.shape.streams[river.shape.at(at.x(), at.y(), river.pixel())] == name
+                assert river.drawn.streams[river.drawn.at(at.x(), at.y(), river.pixel())] == name
             return [name for name, _x, _y in river.laid.names]
 
         assert set(drawn(0, 120)) == {"saxophone", "trumpet"}                       # the drums' stream is lower than their name
@@ -1407,8 +1407,8 @@ def test_parts_in_the_window(project, monkeypatch, tmp_path):
         assert "Piano, −" in tl._describe_x(2.0, 3.5, "parts") and "Piano" not in tl._describe_x(2.0, 3.5, "form")
         tl.preset.setCurrentIndex(tl.preset.findData("River"))
         tl._preset_chosen(0)
-        assert tl.keys() == ["river", "shares", "form"] and tl._shapes["shares"].shape.shares and not tl._shapes["river"].shape.shares
-        assert tl._shapes["river"].shape.streams == ["drums", "bass", "left", "piano", "saxophone", "voice"]
+        assert tl.keys() == ["river", "shares", "form"] and tl._shapes["shares"].drawn.shares and not tl._shapes["river"].drawn.shares
+        assert tl._shapes["river"].drawn.streams == ["drums", "bass", "left", "piano", "saxophone", "voice"]
         beside = [tl.glw.getItem(i, 0).text for i in range(3)]              # the colours are named once
         assert "Saxophone" in beside[0] and beside[1:] == ["Shares", "Form"]
         assert " dB, " in tl._describe_x(2.0, 0.5, "shares") and "% of the band" not in tl._describe_x(2.0, 0.5, "form")

@@ -1251,8 +1251,8 @@ class TimelinesPanel(QWidget):
         rows = [*PARTS][::-1] if key == "walk:songs" else [*PART_LABELS][::-1] if key in ("parts", "walk:gain") else []
         kind, _, name = key.partition(":")
         river = self._shapes.get(key)
-        if river is not None and (stream := river.shape.at(x, y, river.pixel())) >= 0:
-            kind, name = "part", river.shape.streams[stream]
+        if river is not None and (stream := river.drawn.at(x, y, river.pixel())) >= 0:
+            kind, name = "part", river.drawn.streams[stream]
         part = rows[int(np.clip(y, 0, len(rows) - 1))] if rows else name if kind == "part" else LINES[key][0] if key in LINES else "rest"
         if not 0 <= x < self.state.walk_parts.length:
             return ""

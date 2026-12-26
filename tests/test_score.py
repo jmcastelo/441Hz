@@ -7,7 +7,7 @@ import time
 import numpy as np
 import pytest
 
-from helpers import ids_by_label, pick
+from helpers import click_track, ids_by_label, pick
 from hz441.analysis import score as SC
 from hz441.analysis.comes_back import TUNE
 from hz441.analysis.lead import Lead
@@ -603,7 +603,7 @@ def _notes(panel):
 
 def _drawn(panel):
     """Whose notes are drawn."""
-    score = panel._shapes["score"].shape.score
+    score = panel._shapes["score"].drawn.score
     return {name for name, long in zip(score.names, score.seconds()) if long > 0}
 
 
@@ -622,7 +622,7 @@ def test_the_track(app, state, ids, separate, read, timelines):
     assert [beside.index(name) for name in ("Painted score", "Voice", "Saxophone", "Bass")] == sorted(
         beside.index(name) for name in ("Painted score", "Voice", "Saxophone", "Bass"))
     app.processEvents()
-    shape = timelines._shapes["score"].shape
+    shape = timelines._shapes["score"].drawn
     assert "Voice, C4, −" in timelines._describe_x(1.0, shape.height(C4 + 0.5), "score")
     assert "C4" not in timelines._describe_x(1.0, shape.height(C4 + 0.5), "form")
 
@@ -639,7 +639,7 @@ def test_the_track_alone(state, ids, separate, read, timelines):
 def test_the_axis_names_every_c(state, separate, read, timelines):
     """At their heights; every other one first, for a low track."""
     state.set_focus(read(separate("mixed", "saxophone")))
-    shape = timelines._shapes["score"].shape
+    shape = timelines._shapes["score"].drawn
     first, more = timelines.plots[0].getAxis("left")._tickLevels
     assert [name for _, name in first] == ["C3", "C5"] and [name for _, name in more] == ["C2", "C4"]
     assert dict((name, at) for at, name in first)["C5"] == shape.height(C5)
@@ -650,13 +650,26 @@ def test_quarters_when_zoomed_in(app, state, separate, read, timelines, monkeypa
     state.set_focus(read(separate("mixed", "saxophone")))
     item = timelines._shapes["score"]
     app.processEvents()
-    room = 1000 * item.shape.beat / item.shape.edges[-1]
-    assert room > 12 and item.shape.steps(item.pixel()) == STEPS
-    monkeypatch.setattr(item.shape, "describe", lambda _x, _y, pixel: str(item.shape.steps(pixel)))
+    room = 1000 * item.drawn.beat / item.drawn.edges[-1]
+    assert room > 12 and item.drawn.steps(item.pixel()) == STEPS
+    monkeypatch.setattr(item.drawn, "describe", lambda _x, _y, pixel: str(item.drawn.steps(pixel)))
     assert item.describe(1.0, 0.5) == str(STEPS)
     timelines.resize(420, 700)
     app.processEvents()
-    assert item.shape.steps(item.pixel()) == 1
+    assert item.drawn.steps(item.pixel()) == 1
+
+
+def test_a_click_plays(app, state, separate, read, timelines):
+    """A click of the mouse on the notes themselves, with the whole song in sight and zoomed in."""
+    tid, asked = read(separate("mixed", "saxophone")), []
+    state.seekRequested.connect(lambda *it: asked.append(it))
+    state.set_focus(tid)
+    app.processEvents()
+    click_track(timelines, 0, 6.0)
+    timelines.plots[0].setXRange(4.0, 9.0, padding=0)
+    app.processEvents()
+    click_track(timelines, 0, 8.0)
+    assert asked == [(tid, pytest.approx(6.0, abs=0.1)), (tid, pytest.approx(8.0, abs=0.02))]
 
 
 def test_laid_out_once_for_a_place(app, state, separate, read, timelines):
@@ -685,7 +698,7 @@ def test_choosing_whose_notes(state, separate, read, timelines):
     ticks.tune.click()
     ticks.boxes["voice"].click()
     ticks.boxes["saxophone"].click()
-    score = timelines._shapes["score"].shape.score
+    score = timelines._shapes["score"].drawn.score
     assert ticks.ticked() == [TUNE] and score.notes[1].leads.all() and _drawn(timelines) == {"voice", "saxophone"}
     assert "Bass" not in timelines.glw.getItem(0, 0).text
     state.set_focus(two)
@@ -724,9 +737,9 @@ def test_the_ticks_only_with_the_track(state, separate, read, timelines):
 
 def test_smoothing_leaves_the_score(state, separate, read, timelines):
     state.set_focus(read(separate("mixed", "saxophone")))
-    before = timelines._shapes["score"].shape.score.notes[1]
+    before = timelines._shapes["score"].drawn.score.notes[1]
     timelines.smoothing.setValue(4.0)
-    after = timelines._shapes["score"].shape.score.notes[1]
+    after = timelines._shapes["score"].drawn.score.notes[1]
     assert np.array_equal(before.start, after.start) and np.array_equal(before.strength, after.strength)
 
 
