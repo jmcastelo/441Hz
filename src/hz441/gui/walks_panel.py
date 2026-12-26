@@ -29,7 +29,8 @@ part, and a part can be re-rolled (walked anew wherever it comes back).
 
 A walk may **mix parts** (`parts_walk.py`, `parts_sound.py`): the drums, bass, rest and voice of different songs together.
 It is planned on the same thread and played by a stream of its own (`self.stream` is whichever plays); the strip becomes four
-lanes (`part_lanes.py`), and what follows the walk follows the song whose rest sounds. The options it does not use are greyed.
+lanes (`part_lanes.py`), and what follows the walk follows the song whose rest sounds, or whose instrument carries the harmony
+in its place (*Who plays*). The options it does not use are greyed.
 
 Keeping a walk: the strip's pieces can be re-rolled from one on (another jump into it, planned on
 from there) or removed, and sent to the decks; the walk is exported to WAV, saved as a recipe (JSON,
@@ -1154,7 +1155,7 @@ class WalksPanel(QWidget):
         a = menu.addAction("Send to a deck", lambda: self.state.send_to_decks([DeckSpec(piece.track_id, piece.start)], replace=True))
         a.setToolTip("Its song on a deck of the Audition panel, cued where the piece starts")
         menu.addSeparator()
-        name, why = NAMES[piece.lane].lower(), self._why_not_another(piece)
+        name, why = self.lanes.names[piece.lane].lower(), self._why_not_another(piece)
         a = menu.addAction("Another piece here", lambda: self.reroll_piece(piece))
         a.setToolTip(f"Another song's {name} in its place, as long, that fits what sounds there; the rest of the walk stays"
                      + (f" (not here: {why})" if why else ""))
@@ -1183,7 +1184,7 @@ class WalksPanel(QWidget):
         if gen != self.planner.gen or self._closed or walk is not self.walk:
             return
         if new is None:
-            self._show_status(f"No other {NAMES[old.lane].lower()} fits there.")
+            self._show_status(f"No other {self.lanes.names[old.lane].lower()} fits there.")
         else:
             self._change(old, new)
 
@@ -1254,16 +1255,21 @@ class WalksPanel(QWidget):
     def _mixed_status(self, walk) -> str:
         """A walk that mixes parts: its form, length, songs, and how many songs there are to mix."""
         plan, limit = walk.plan, self._limit()
+        planned = isinstance(walk, PartsWalk)                    # (not one loaded)
+        patchwork = planned and walk.options.mix == "patchwork"
         how = ("from a recipe, lasting" if self._frozen else "endless, planned to" if not limit
                else f"of {_clock(limit)}, planned to")
-        end = " (it ends there: nowhere left to go)" if walk.ended and not self._frozen and not limit else ""
+        why = "no other song can carry the harmony" if patchwork and not walk.able["rest"] else "nowhere left to go"
+        end = f" (it ends there: {why})" if planned and walk.short else ""
         text = (f"{MIXES.get(walk.options.mix, 'Walk')} in {self._space_name}, {how} {_clock(self._planned())}{end}: "
                 f"{len(plan.pieces)} pieces from {len(plan.songs())} songs")
-        if isinstance(walk, PartsWalk):
+        if planned:
             n = int(walk.pool.sum())
             text += f", of {n} that can be mixed"
             if n < FEW_SONGS:
                 text += f" ({songs_lacking(walk.material, self._made.pool)})"
+            if patchwork and self.lanes.names != NAMES:
+                text += f"; {walk.able['rest']} others can carry the harmony, {walk.able['voice']} the tune"
         return text
 
     def _likeness_text(self, walk) -> str:

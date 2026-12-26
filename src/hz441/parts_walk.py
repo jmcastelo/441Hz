@@ -10,10 +10,11 @@ steady beat, and at every moment they must agree. Two forms:
   best with those of the song that leaves.
 
 **Who plays** (M52). In a patchwork a lane need not play the part it is named after: the *sources* a lane may take are options
-(`band_of`), and each piece takes one of them, whichever fits best. The harmony, the lane *rest*, can be carried by an
-instrument that was separated from the rest, the better the more of its chords it plays (`chord_tones`); and the tune, the
-lane *voice*, too, but only where the instrument leads its song (`analysis.lead`). The starting song is always played whole, in its four parts. Two sources of one song that hold the
-same sound, as its rest and its piano, never play at once (`doubled`).
+(`band_of`; the choices that have a name are `BANDS`), and each piece takes one of them, whichever fits best. The harmony, the
+lane *rest*, can be carried by an instrument that was separated from the rest, the better the more of its chords it plays
+(`chord_tones`); and the tune, the lane *voice*, too, but only where the instrument leads its song (`analysis.lead`). The
+starting song is always played whole, in its four parts. Two sources of one song that hold the same sound, as its rest and its
+piano, never play at once (`doubled`).
 
 **What can be played** (`Material`): songs separated into parts, whose bars have four beats and are known. Every piece starts
 on the first beat of a bar and lasts whole bars (in a handover the lanes of a song enter inside a bar or two).
@@ -44,6 +45,7 @@ from collections import deque
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
+from functools import cached_property
 from typing import NamedTuple
 
 import numpy as np
@@ -65,6 +67,13 @@ FORMS = ("patchwork", "handover")
 SOURCES = {                 # what each lane of a patchwork can play
     "drums": ("drums", "percussion"), "bass": ("bass",), "rest": ("rest", *(name for name in INSTRUMENTS if name != "percussion")),
     "voice": ("voice", *INSTRUMENTS)}
+OWN_PARTS = {"mix_harmony": "rest", "mix_tune": "voice", "mix_drums": "drums"}      # each lane its own part
+EVERYBODY = ",".join(SOURCES["voice"])
+BANDS = {                   # who plays, by name: the options of each choice
+    "parts": OWN_PARTS,
+    "leads": OWN_PARTS | {"mix_tune": EVERYBODY},
+    "winds": OWN_PARTS | {"mix_harmony": "piano", "mix_tune": "trumpet,low brass,saxophone,woodwinds"},
+    "any": OWN_PARTS | {"mix_harmony": "piano,organ,synthesiser,electric guitar,acoustic guitar,plucked strings", "mix_tune": EVERYBODY}}
 BAR = 4                     # beats: the only bars mixed
 SURE = 0.7                  # how sure a bar's first beat must be for a piece to start there
 STRETCH_COST = 0.05         # what a beat 12 % longer or shorter takes from the agreement
@@ -133,7 +142,7 @@ class PartsPlan:
     """What a walk plays: a plan for each lane, all on the walk's own time."""
     lanes: dict[str, ShadowPlan]
     beat: float = 0.5                   # s
-    rests: dict[str, float] = field(default_factory=dict)       # how far (s) a lane whose last pieces were removed is planned
+    rests: dict[str, float] = field(default_factory=dict)       # how far (s) a lane that rests at its end is planned
 
     @property
     def track_id(self) -> int:
@@ -457,6 +466,11 @@ class PartsWalk:
     # --- growing ----------------------------------------------------------------------------
 
     @property
+    def short(self) -> bool:
+        """Whether it ended before it should have: there was nowhere left to go."""
+        return self.ended and (self.limit is None or min(self.ends.values()) < self.limit)
+
+    @property
     def time(self) -> float:
         """How far (s) every lane is planned."""
         return min(self.ends.values()) * self.plan.beat
@@ -530,6 +544,23 @@ class PartsWalk:
             ok &= ~np.isin(m.name[m.song[s]], self.recent[-recent:])
         return np.flatnonzero(ok)
 
+    def _able(self, s: np.ndarray, n: int, lane: str, source: str) -> np.ndarray:
+        """Whether a source can do a lane's work in the n beats from each of s: it plays there and, an instrument with the tune, leads."""
+        ok = self._good(s, n, source, *NEEDS[lane])
+        return ok & (self.material.leading(s, n, source) >= LEADS) if lane == "voice" and source in INSTRUMENTS else ok
+
+    @cached_property
+    def able(self) -> dict[str, int]:
+        """How many songs, but for the starting one, have somebody for the harmony (*rest*) and for the tune (*voice*) of a patchwork."""
+        m, found = self.material, {}
+        for lane in ("rest", "voice"):
+            n = LONG[lane] * self.unit
+            s = m.windows(n)[0]
+            s = s[self.pool[m.song[s]] & (m.name[m.song[s]] != m.name[m.song[self.row]])]
+            can = [s[self._able(s, n, lane, source)] for source in self.band[lane] if source in m.level]
+            found[lane] = len(np.unique(m.song[np.concatenate(can)])) if can else 0
+        return found
+
     def _good(self, s: np.ndarray, n: int, source: str, share: float, level: float) -> np.ndarray:
         """Whether a source plays in enough of the n beats from each of s, and loud enough."""
         return (self.material.plays(s, n, source) >= share) & (self.material.mean_level(s, n, source) >= level)
@@ -548,9 +579,7 @@ class PartsWalk:
         for source in self.band[lane]:
             if source not in m.level:                           # no song has it
                 continue
-            k = i[self._good(s[i], n, source, *NEEDS[lane])]
-            if lane == "voice" and source in INSTRUMENTS:
-                k = k[m.leading(s[k], n, source) >= LEADS]
+            k = i[self._able(s[i], n, lane, source)]
             if twice := [p.track_id for p in meanwhile if doubled(source, p.source)]:
                 k = k[~np.isin(m.track_ids[m.song[s[k]]], twice)]
             out.append(Offer(source, s[k], beat[k]))
@@ -657,6 +686,7 @@ class PartsWalk:
                                  notes=self._on_the_rest(t, beats))
         if found is None:                                       # nobody can play: a rest of one piece
             self.ends[part] += beats
+            self.plan.rests[part] = self.ends[part] * self.plan.beat
             return []
         self._heard(found.row)
         return [self._piece(part, found.row, beats, found.up, found.agreement, found.source)]

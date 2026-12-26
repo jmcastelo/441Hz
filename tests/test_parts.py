@@ -723,6 +723,19 @@ def test_shares(tmp_path):
     assert set(found) < set(KEYS)
 
 
+def test_how_many_songs_have_each_instrument(tmp_path):
+    from hz441.analysis.parts import players
+
+    store, x = PartsStore(tmp_path), noise(3 * SAMPLE_RATE)
+    store.save(3, [SHARES * x], x, {})                              # the four parts alone
+    for tid in (4, 5, 6):
+        save_with_instruments(store, tid, x)
+    names = store.instruments(4)
+    (store.path(6) / "info.json").write_text("damaged")
+    found = players(store, [3, 4, 5, 6, 7])
+    assert names[-1] == "left" and found == dict.fromkeys(names[:-1], 2) and not players(store, [3])
+
+
 def test_shares_of_the_families(tmp_path):
     """Of instruments, together where a family has several; a family not found is not known when much of the song has no name."""
     from hz441.analysis.parts import FAMILIES, KINDS, family_shares, library_shares

@@ -15,7 +15,7 @@ something to tell. Every option of a walk belongs to exactly one group (`test_ev
 from __future__ import annotations
 
 import dataclasses
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from contextlib import contextmanager
 from typing import NamedTuple
 
@@ -23,7 +23,9 @@ from PySide6.QtCore import QSettings, Qt, Signal
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QDoubleSpinBox, QFormLayout, QGroupBox, QHBoxLayout, QLabel,
                                QLineEdit, QPushButton, QSpinBox, QVBoxLayout, QWidget)
 
+from ..analysis.parts import players
 from ..blocks import BLOCKS, CHORDS, LABELS, PRESENT, PRESENT_CHORDS, SCORES, SPACE, WEIGHTED, as_weights, score_weights
+from ..parts_walk import BANDS, OWN_PARTS
 from ..song import NAMED_FORMS, parse_form
 from ..walk import PRESETS, WalkOptions, song_states
 from .controls import choice, choose, edited, number, percent, tick
@@ -31,6 +33,7 @@ from .persist import restore_combo
 from .picker import PickerCombo
 from .space_pool import SpacePool
 from .state import AppState
+from .who_plays import BandForm, band_in
 
 SETTINGS = "walks"      # the group of the settings
 CUSTOM = "Custom"
@@ -47,6 +50,15 @@ MIX_TIPS = {"off": "One song at a time, whole",
             "patchwork": "The drums, bass, rest and voice each go from song to song by themselves, on one beat; the bass and "
                          "the voice agree with the chords of the rest",
             "handover": "One song at a time; the next one comes in part by part: drums, bass, rest and voice"}
+
+WHO = {"parts": "Four parts", "leads": "Whoever leads", "winds": "Piano and winds", "any": "Any instrument", "own": "Choose…"}
+WHO_TIPS = {"parts": "The rest of a song carries the harmony (the chords under the tune), and its voice the tune",
+            "leads": "The rest carries the harmony, and the tune passes from singers to whichever instrument leads its song: a "
+                     "saxophone, a guitar solo",
+            "winds": "A piano alone carries the harmony, and the tune goes to trumpets, low brass, saxophones and woodwinds",
+            "any": "One guitar or keyboard at a time carries the harmony, and the tune goes to singers or to whichever instrument "
+                   "leads its song",
+            "own": "Tick who may carry the harmony, who the tune, and who may take the place of the drums"}
 
 FORMS = {"free": "Free walk", **{name: name for name in NAMED_FORMS}, "structure": "From the start's song",
          "custom": "Custom…"}
@@ -124,11 +136,6 @@ def chosen(box: QComboBox) -> Field:
 
 def ticked(box: QCheckBox) -> Field:
     return Field(box.isChecked, box.setChecked)
-
-
-def unasked(name: str) -> Field:
-    """An option without a control: always its default, whatever a saved walk had."""
-    return Field(lambda: getattr(WalkOptions(), name), lambda _v: None)
 
 
 class Row:
@@ -318,9 +325,13 @@ class RouteGroup(Group):
 
 
 class PartsGroup(Group):
+    """Who plays is a choice by name (`parts_walk.BANDS`), or one's own, ticked in a form that remembers it. It shows in a
+    patchwork, once instruments of the walk's songs have been separated; until then the four parts play, whatever was chosen."""
+
     heading = "Parts"
     tip = "The drums, bass, voice and rest of different songs together, for songs separated into parts"
     mixed = Signal()        # mixing was chosen, or another way of it, or none (`changed`: how it is done)
+    said = Signal(str)
 
     def __init__(self):
         super().__init__()
@@ -328,6 +339,12 @@ class PartsGroup(Group):
             f"{MIXES[k]}: {MIX_TIPS[k][0].lower() + MIX_TIPS[k][1:]}" for k in ("patchwork", "handover"))
             + ". For songs separated into parts whose bars have four beats. What jumps are judged on, the form, the journey, "
             "the end and the steering do not apply", tips=MIX_TIPS)
+        self.who = choice(WHO, "Who carries the harmony (the chords under the tune) and who the tune: the parts of the songs, or their "
+                               "instruments one by one. Each piece takes whichever fits best. An instrument takes the tune only where it "
+                               "leads its own song, and is made as loud as what it stands for", tips=WHO_TIPS)
+        self.band = BandForm()
+        self.instruments = True             # some of the walk's songs have theirs separated
+        self._own = False                   # the form holds a choice of one's own, not the last by name
         self.keys = number(0, 3, "How far a piece may be moved up or down so that its chords agree with what sounds. More finds "
                            "better matches, but changes the colour of a voice. The drums are never moved", suffix=" semitones",
                            zero="not at all")
@@ -341,11 +358,19 @@ class PartsGroup(Group):
         self.bpm = number(40, 240, "The walk's tempo, in beats per minute", suffix=" BPM", value=120)
         self.fields = {"mix": chosen(self.mix), "mix_keys": as_is(self.keys), "mix_stretch": share(self.stretch),
                        "mix_beat": Field(lambda: 60.0 / self.bpm.value() if self.sets_tempo() else 0.0, self._show_beat),
-                       **{name: unasked(name) for name in ("mix_harmony", "mix_tune", "mix_drums")}}
+                       # (shown together, by `_show_band`)
+                       **{option: Field(lambda option=option: self._playing()[option], lambda _v: None) for option in OWN_PARTS}}
+        self.kept = {"who": self.who}
         self.add("Mix parts:", self.mix)
+        self.who_row = self.add("Who plays:", self.who)
+        self._form.addRow(self.band)
+        self.band_row = Row(self._form, self.band)
         self.rows = [self.add("Tempo:", row_of(self.tempo, self.bpm)), self.add("Stretch by:", self.stretch),
                      self.add("Change key by:", self.keys)]
-        self.tell(self.tempo, self.bpm, self.keys, self.stretch)
+        self.who.currentIndexChanged.connect(self._on_who)      # (before `changed` is sent)
+        self.band.changed.connect(self._on_tick)
+        self.band.said.connect(self.said)
+        self.tell(self.who, self.band, self.tempo, self.bpm, self.keys, self.stretch)
         self.tempo.currentIndexChanged.connect(lambda _i: self.bpm.setVisible(self.sets_tempo()))
         self.bpm.setVisible(False)
         self.mix.currentIndexChanged.connect(lambda _i: self._quiet or self.mixed.emit())
@@ -361,9 +386,63 @@ class PartsGroup(Group):
         if beat > 0:
             self.bpm.setValue(int(round(60.0 / beat)))
 
+    # --- who plays ---
+
+    def chosen_band(self) -> dict[str, str]:
+        return BANDS.get(self.who.currentData()) or self.band.band()
+
+    def _playing(self) -> dict[str, str]:
+        return self.chosen_band() if self.instruments else OWN_PARTS
+
+    def _on_who(self) -> None:
+        """A choice by name is where one's own starts from, until there is one."""
+        if self.who.currentData() != "own" and not self._own:
+            self.band.show_band(self.chosen_band())
+
+    def _on_tick(self) -> None:
+        self._own = True
+
+    def _show_band(self, band: dict[str, str]) -> None:
+        """The name of this choice; without one, or if it is the one ticked, the form."""
+        if self.who.currentData() == "own" and self.band.band() == band:
+            return
+        name = next((name for name, options in BANDS.items() if options == band), "own")
+        if name == "own":
+            self.band.show_band(band)
+            self._own = True
+        choose(self.who, name)
+
+    def know_instruments(self, songs: Mapping[str, int]) -> None:
+        """How many of the walk's songs have each instrument."""
+        self.instruments = any(songs.values())
+        self.band.count(songs)
+
+    def show_options(self, options: WalkOptions) -> None:
+        super().show_options(options)
+        with self.quietly():
+            self._show_band(band_in(options))
+
+    def save(self, settings: QSettings) -> None:
+        """Who plays as it was chosen, also while no song has instruments; and one's own choice while another is made."""
+        super().save(settings)
+        for option, names in self.chosen_band().items():
+            settings.setValue(option, names)
+        if self._own:
+            for option, names in self.band.band().items():
+                settings.setValue(f"own_{option}", names)
+
+    def restore(self, settings: QSettings) -> None:
+        super().restore(settings)
+        own = {option: settings.value(f"own_{option}") for option in OWN_PARTS}
+        self._own = all(isinstance(names, str) for names in own.values())
+        self.band.show_band(own if self._own else self.chosen_band())
+
     def refresh(self, mixing: bool, free: bool) -> None:
         for row in self.rows:
             row.setVisible(mixing)
+        asked = self.instruments and self.mix.currentData() == "patchwork"
+        self.who_row.setVisible(asked)
+        self.band_row.setVisible(asked and self.who.currentData() == "own")
 
 
 class FormGroup(Group):
@@ -788,13 +867,14 @@ class WalkControls(QWidget):
         for group in (self.songs, self.route, self.parts, self.pieces, self.judge, self.sound, self.steering):
             group.changed.connect(self._on_edit)
         self.parts.mixed.connect(self._on_mixed)
+        self.parts.said.connect(self.said)
         self.form.changed.connect(self._on_form)
         self.form.said.connect(self.said)
         self.pieces.preset_chosen.connect(self._on_preset)
         self.songs.chooser.changed.connect(self._on_space)
         self.route.clear.clicked.connect(self.state.clear_waypoints)
         self.state.waypointsChanged.connect(self._on_waypoints)
-        self.state.partsChanged.connect(self._ask_for_singers)
+        self.state.partsChanged.connect(self._ask_who_there_is)
 
     # --- the options ---
 
@@ -878,12 +958,16 @@ class WalkControls(QWidget):
         self.route.fill(states, songs)
         self.steering.fill(states, emb is None or getattr(emb, "pitch_classes", None) is not None,
                            song_states(emb) if emb is not None else None)
-        self._ask_for_singers()
+        self._ask_who_there_is()
         self.judge.another_space()
 
-    def _ask_for_singers(self) -> None:
-        emb = self.songs.chooser.embedding()
-        self.steering.know_singers(emb is not None and not self.state.project.parts.ids().isdisjoint(map(int, emb.track_ids)))
+    def _ask_who_there_is(self) -> None:
+        """Which of the space's songs are separated, and the instruments of those the walk may use."""
+        emb, pool, store = self.songs.chooser.embedding(), self.songs.chooser.pool_ids(), self.state.project.parts
+        apart = set() if emb is None else store.ids() & {int(t) for t in emb.track_ids}
+        self.steering.know_singers(bool(apart))
+        self.parts.know_instruments(players(store, apart if pool is None else apart & {int(t) for t in pool}))
+        self.parts.refresh(self.parts.mixing(), self.form.free())
 
     # --- the settings ---
 

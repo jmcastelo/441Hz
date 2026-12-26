@@ -19,6 +19,7 @@ ideas §13.13). No Qt.
 
 from __future__ import annotations
 
+from collections import Counter
 from collections.abc import Iterable, Sequence
 
 import numpy as np
@@ -118,6 +119,17 @@ def song_levels(store, track_id: int, times: np.ndarray, durations: np.ndarray) 
     if own:
         parts = np.concatenate([parts[:-1], store.instrument_levels(track_id), parts[-1:]])
     return (*PARTS, *own), over_beats(parts, times, durations)
+
+
+def players(store, track_ids: Iterable[int]) -> Counter[str]:
+    """{instrument: how many of these separated songs have it}."""
+    found: Counter[str] = Counter()
+    for tid in track_ids:
+        try:
+            found.update(name for name in store.instruments(int(tid)) if name != LEFT)
+        except (OSError, ValueError):           # removed meanwhile, or damaged
+            continue
+    return found
 
 
 def library_shares(store, track_ids: Iterable[int]) -> dict[str, dict[int, float]]:

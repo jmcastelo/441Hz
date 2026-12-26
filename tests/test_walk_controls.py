@@ -12,8 +12,8 @@ from helpers import ids_by_label, pick
 
 # Options unlike the defaults, for the groups that need nothing else.
 OPTIONS = {
-    "PartsGroup": dict(mix="handover", mix_keys=1, mix_stretch=0.25, mix_beat=0.5, mix_harmony="rest", mix_tune="voice",
-                       mix_drums="drums"),
+    "PartsGroup": dict(mix="handover", mix_keys=1, mix_stretch=0.25, mix_beat=0.5, mix_harmony="piano,organ", mix_tune="trumpet",
+                       mix_drums="drums,percussion"),
     "PiecesGroup": dict(piece=2.5, regularity=0.4, look_back=7, look_ahead=5, variety=9, seed=33, no_repeat=2, plan_ahead=3),
     "JudgeGroup": dict(weights=(("harmony", 1.0), ("timbre", 0.5))),
     "SoundGroup": dict(tempo="stretch", beat=0.5, crossfade=0.12, crossfade_beats=0.0),
@@ -107,7 +107,7 @@ def test_group_shows_its_options(app, name):
 
 
 @pytest.mark.parametrize("name, controls", [
-    ("PartsGroup", "keys stretch tempo bpm"), ("PiecesGroup", "piece regularity look_back look_ahead variety seed no_repeat plan_ahead"),
+    ("PartsGroup", "who keys stretch tempo bpm"), ("PiecesGroup", "piece regularity look_back look_ahead variety seed no_repeat plan_ahead"),
     ("RouteGroup", "start_from length journey end"), ("JudgeGroup", "score"), ("SoundGroup", "tempo bpm crossfade unit"),
     ("SteeringGroup", "momentum key bar singers quiet palette_box palette_size anchor anchor_to"), ("FormGroup", "which")])
 def test_group_tells_of_edits(app, name, controls):
@@ -163,15 +163,6 @@ def test_tempo_of_mixed_parts(app):
     assert parts.options()["mix_beat"] == 0.0 and not parts.bpm.isVisibleTo(parts)
     parts.show_options(WalkOptions(mix_beat=0.5))
     assert parts.tempo.currentData() == "set" and parts.bpm.text() == "120 BPM"
-
-
-def test_no_control_no_effect(app):
-    """Who plays has no control yet: a walk loaded with others does not leave them behind, unseen."""
-    from hz441.gui.walk_controls import PartsGroup
-
-    parts = PartsGroup()
-    parts.show_options(WalkOptions(mix="patchwork", mix_harmony="piano", mix_tune="trumpet", mix_drums="percussion"))
-    assert WalkOptions(**parts.options()) == WalkOptions(mix="patchwork")
 
 
 def test_beat_of_stretched_walks_is_not_that_of_mixed_parts(controls):

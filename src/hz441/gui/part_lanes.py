@@ -4,6 +4,9 @@ Time runs to the right. A block is a piece: its song, the semitones it was moved
 the song it starts. Clicking plays the walk from there; a right click asks for a menu for the piece. The wheel moves along the walk, with Ctrl
 it changes how much of it is seen. While the walk plays the picture keeps up with it, unless it was moved away from the
 playhead. Below the lanes, what each part is playing.
+
+Where instruments may take the place of a part (M52), its lane is called after its work, *Harmony* or *Tune*, and each piece says
+who plays it.
 """
 
 from __future__ import annotations
@@ -15,9 +18,12 @@ from PySide6.QtCore import QEvent, QPoint, QRectF, QSettings, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QFontMetricsF, QPainter, QPalette, QPen
 from PySide6.QtWidgets import QAbstractScrollArea, QLabel, QSizePolicy, QToolTip, QVBoxLayout, QWidget
 
+from ..analysis.parts import label as part_label
 from ..parts import PARTS
+from ..parts_walk import OWN_PARTS
 
 NAMES = {"drums": "Drums", "bass": "Bass", "rest": "Rest", "voice": "Voice"}
+WORK = {"rest": ("mix_harmony", "Harmony"), "voice": ("mix_tune", "Tune")}      # lane → whose choice, and its name then
 SCALES = (2.0, 60.0)            # pixels a second
 SCALE = 12.0
 LANE = (20, 46)                 # pixels: a lane's least and greatest height
@@ -38,6 +44,12 @@ def moved(up: int) -> str:
     return f"{'+' if up > 0 else '−'}{abs(up)}" if up else ""
 
 
+def lane_names(options) -> dict[str, str]:
+    """What the lanes of a walk with these options are called."""
+    return NAMES | {lane: work for lane, (option, work) in WORK.items()
+                    if options is not None and options.mix == "patchwork" and getattr(options, option) != OWN_PARTS[option]}
+
+
 class LanesView(QAbstractScrollArea):
     clicked = Signal(float)                 # walk time (s)
     menuRequested = Signal(object, QPoint)  # the piece, where on the screen
@@ -47,6 +59,7 @@ class LanesView(QAbstractScrollArea):
         super().__init__(parent)
         self._label, self._color = label, color
         self.plan = None
+        self.names = NAMES                      # the lanes'
         self.time = 0.0
         self.scale = min(max(float(QSettings().value("walks/lanes_scale", SCALE)), SCALES[0]), SCALES[1])
         self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
@@ -60,6 +73,7 @@ class LanesView(QAbstractScrollArea):
 
     def set_plan(self, plan) -> None:
         self.plan, self.time = plan, 0.0
+        self.names = lane_names(plan.lanes["rest"].options if plan is not None else None)
         self.horizontalScrollBar().setValue(0)
         self.grown()
 
@@ -78,12 +92,16 @@ class LanesView(QAbstractScrollArea):
             bar.setValue(int(t * self.scale - 0.15 * room))
         self.viewport().update()
 
+    def player(self, p) -> str:
+        """The part or instrument that plays a piece; nothing if its lane is named after it."""
+        return "" if p.source == p.lane and self.names[p.lane] == NAMES[p.lane] else part_label(p.source)
+
     # --- geometry ---------------------------------------------------------------------------
 
     @property
     def gutter(self) -> int:
         """The width of the lanes' names."""
-        return int(max(QFontMetricsF(self.font()).horizontalAdvance(n) for n in NAMES.values())) + 12
+        return int(max(QFontMetricsF(self.font()).horizontalAdvance(n) for n in self.names.values())) + 12
 
     def x_of(self, t: float) -> float:
         return self.gutter + t * self.scale - self.horizontalScrollBar().value()
@@ -163,7 +181,8 @@ class LanesView(QAbstractScrollArea):
 
     def describe(self, p) -> str:
         """A piece in full, for its tooltip."""
-        lines = [f"{NAMES[p.lane]}: {self._label(p.track_id)}",
+        who = self.player(p)
+        lines = [f"{self.names[p.lane]}{f' ({who.lower()})' if who else ''}: {self._label(p.track_id)}",
                  f"from {clock(p.start)}, {p.beats} beats, at {clock(p.at)} in the walk"]
         if p.up:
             lines.append(f"moved {'up' if p.up > 0 else 'down'} {abs(p.up)} semitone{'s' * (abs(p.up) > 1)}")
@@ -189,7 +208,7 @@ class LanesView(QAbstractScrollArea):
             painter.fillRect(lane, faint)
             painter.setPen(gray)
             painter.drawText(QRectF(0, lane.y(), self.gutter - 6, lane.height()),
-                             Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter, NAMES[part])
+                             Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter, self.names[part])
         if self.plan is None:
             return
         painter.setClipRect(QRectF(self.gutter, 0, width - self.gutter, self.viewport().height()))
@@ -227,8 +246,11 @@ class LanesView(QAbstractScrollArea):
         text = QRectF(left, box.y(), box.right() - left - 2, box.height())
         if text.width() < 14:
             return
-        name = " ".join(t for t in (moved(p.up), self._label(p.track_id)) if t)
-        lines = [name] + ([f"from {clock(p.start)}"] if box.height() >= 2 * metrics.height() + 2 else [])
+        who, name = self.player(p), " ".join(t for t in (moved(p.up), self._label(p.track_id)) if t)
+        if box.height() >= 2 * metrics.height() + 2:
+            lines = [name, f"{who}, from {clock(p.start)}" if who else f"from {clock(p.start)}"]
+        else:
+            lines = [f"{who}: {name}" if who else name]
         painter.drawText(text, Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft,
                          "\n".join(metrics.elidedText(line, Qt.TextElideMode.ElideRight, text.width()) for line in lines))
 
@@ -258,6 +280,11 @@ class PartLanes(QWidget):
         if plan is not None:
             self.set_time(0.0)
 
+    @property
+    def names(self) -> dict[str, str]:
+        """What the lanes are called."""
+        return self.view.names
+
     def grown(self) -> None:
         self.view.grown()
 
@@ -271,11 +298,14 @@ class PartLanes(QWidget):
             self.words.setText("<table cellspacing='0'>" + "".join(self._line(part, p) for part, p in zip(PARTS, now)) + "</table>")
 
     def _line(self, part: str, p) -> str:
-        """A part's row: where in its song the piece starts, how far it was moved, and the song (last: a long name is cut)."""
+        """A lane's row: who plays, where in its song the piece starts, how far it was moved, and the song (last: a long name is
+        cut)."""
         gray = "color:gray; padding-right:8px"
         if p is None:
-            return f"<tr><td style='{gray}'>{NAMES[part]}</td><td style='{gray}'>–</td></tr>"
-        return (f"<tr><td style='{gray}'>{NAMES[part]}</td><td style='{gray}'>from {clock(p.start)}</td>"
+            return f"<tr><td style='{gray}'>{self.names[part]}</td><td style='{gray}'>–</td></tr>"
+        who = self.view.player(p)
+        return (f"<tr><td style='{gray}'>{self.names[part]}</td>"
+                f"<td style='{gray}'>{f'{who.lower()}, ' if who else ''}from {clock(p.start)}</td>"
                 f"<td style='{gray}'>{moved(p.up)}</td>"
                 f"<td style='white-space:nowrap'><span style='color:{self._color(p.track_id).name()}'>■</span> "
                 f"{html.escape(self._label(p.track_id))}</td></tr>")

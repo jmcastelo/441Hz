@@ -12,7 +12,7 @@ import pytest
 from hz441.analysis.parts import FLOOR
 from hz441.parts import PARTS
 from hz441.parts.instruments import INSTRUMENTS
-from hz441.parts_walk import SOURCES, PartPiece, PartsWalk, band_of, chord_tones, describe, doubled
+from hz441.parts_walk import BANDS, LONG, SOURCES, PartPiece, PartsWalk, band_of, chord_tones, describe, doubled
 from hz441.walk import WalkOptions
 from test_parts_walk import BEATS, HAND, PATCH, SONGS, check, material
 
@@ -88,6 +88,16 @@ def test_who_is_asked_for():
 def test_who_cannot_play_there(option, name):
     with pytest.raises(ValueError, match=name):
         band_of(WalkOptions(**{option: name}))
+
+
+@pytest.mark.parametrize("name, harmony, tune", [
+    ("parts", 1, 1), ("leads", 1, 1 + len(INSTRUMENTS)), ("winds", 1, 4), ("any", 6, 1 + len(INSTRUMENTS))])
+def test_choices_by_name(name, harmony, tune):
+    """In the order of the lanes' sources, as the form writes them; the first is what a walk does by itself."""
+    band = band_of(WalkOptions(**BANDS[name]))
+    assert (len(band["rest"]), len(band["voice"]), band["drums"]) == (harmony, tune, ("drums",))
+    assert BANDS[name] == {"mix_harmony": ",".join(band["rest"]), "mix_tune": ",".join(band["voice"]), "mix_drums": "drums"}
+    assert (WalkOptions(**BANDS[name]) == WalkOptions()) == (name == "parts")
 
 
 def test_somebody_carries_the_harmony(songs):
@@ -201,6 +211,7 @@ def test_a_lane_without_anybody_rests(songs):
     w = walk(songs, mix_tune="", mix_drums="")
     check(songs, w, gaps=True)
     assert not chosen(w, "voice") and not chosen(w, "drums") and len(chosen(w, "bass")) > 10 and w.time >= 90
+    assert w.plan.length == pytest.approx(w.time)                       # (whoever plays it goes by this)
     assert set(w.plan.sounding(60.0)) == {"rest", "bass"}
     assert pieces(walk(songs, mix_tune="trumpet", mix_drums="")) == pieces(w)                   # nobody has a trumpet
 
@@ -209,7 +220,35 @@ def test_nobody_can_carry_the_harmony(songs):
     """The starting song, then the end."""
     w = walk(songs, mix_harmony="organ")
     check(songs, w, gaps=True)
-    assert w.ended and not chosen(w, "rest") and w.time < 30
+    assert w.ended and not chosen(w, "rest") and w.time < 30 and w.short and w.able["rest"] == 0
+
+
+def test_a_walk_ends_in_time_or_short(songs):
+    """With a length, whether it got there; without one, never by itself but for want of songs."""
+    for harmony, limit, short in (("rest", 60, False), ("organ", 60, True), ("organ", None, True)):
+        w = PartsWalk(songs, 0, dataclasses.replace(PATCH, mix_harmony=harmony), seconds=limit)
+        assert not w.short
+        w.more(90)
+        assert w.ended and w.short is short, (harmony, limit)
+    assert not walk(songs).short
+
+
+@pytest.mark.parametrize("pool", [None, range(100, 112)])
+def test_how_many_songs_can(songs, pool):
+    """Those of the pool, but for the starting one, with a place long enough for somebody who may play there."""
+    short = np.repeat(np.arange(SONGS) >= 20, BEATS) & (np.arange(len(songs.times)) % 40 >= 12)     # a piano of three bars at a time
+    m = dataclasses.replace(songs, level=songs.level | {"piano": np.where(short, FLOOR, songs.level["piano"])})
+    first = int(m.offsets[3])
+    w = walk(m, 1, row=first, pool=pool, mix_harmony="piano", mix_tune="saxophone")
+    among = np.ones(SONGS, bool) if pool is None else np.isin(m.track_ids, list(pool))
+
+    def places(song, lane, ok):
+        n = LONG[lane] * w.unit
+        return any(ok[s:s + n].mean() >= 0.95 for s in m.windows(n)[0] if m.song[s] == song)
+    piano = [i for i in range(SONGS) if among[i] and PIANO[i] and i != 3 and places(i, "rest", m.level["piano"] > -30)]
+    sax = [i for i in range(SONGS) if among[i] and SAX[i] and i != 3 and places(i, "voice", m.leads["saxophone"])]
+    assert PIANO[3] and SAX[3] and w.able == {"rest": len(piano), "voice": len(sax)} and 0 < len(piano) and 0 < len(sax)
+    assert walk(m, 1, row=first, pool=pool, mix_harmony="piano", mix_tune="").able["voice"] == 0
 
 
 def test_handovers_are_of_whole_songs(songs):

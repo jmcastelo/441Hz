@@ -636,6 +636,67 @@ def test_walk_mixing_parts(in_parts, monkeypatch, tmp_path):
     w.close()
 
 
+def test_who_plays_in_a_walk(in_parts, monkeypatch):
+    """A piano for the harmony, chosen by name: planned, named in the lanes, their menu and the status, heard. An organ, which no
+    song has there: the walk ends, and says why."""
+    import shutil
+
+    from hz441.gui import walks_panel
+
+    project = in_parts
+    store, whole = project.parts, project.parts_material
+    for tid in store.ids():
+        shutil.copy(store.sound(tid, "rest"), store.sound(tid, "piano"))
+    monkeypatch.setattr(store, "instruments", lambda tid: ("piano", "organ", "left"))
+
+    def material(emb, tracks, sel=0):
+        m = whole(emb, tracks, sel)
+        return dataclasses.replace(m, level=m.level | {"piano": m.level["rest"]}, edge=m.edge | {"piano": m.edge["voice"]})
+    monkeypatch.setattr(project, "parts_material", material)
+    app, w, walks, errors = _window(project, monkeypatch)
+    ids = ids_by_label(project, project.load_embedding("all"))
+    parts = walks.controls.parts
+    pick(parts.mix, "patchwork")
+    walks.controls.pieces.piece.setValue(2.0)
+    walks.controls.pieces.no_repeat.setValue(1)
+    parts.keys.setValue(1)
+    pick(parts.who, "winds")
+    walks.new_walk(start=(ids["low"], 1.0))
+    _wait_planned(app, walks)
+    first, *later = walks.walk.plan.lanes["rest"].pieces
+    assert first.source == "rest" and later and {p.source for p in later} == {"piano"}, walks.status.text()
+    others = len(ids) - 1
+    assert f"; {others} others can carry the harmony, 0 the tune" in walks.status.text(), walks.status.text()
+    walks.seek(later[0].at + 0.5)
+    walks._tick()
+    assert "Harmony" in walks.lanes.words.text() and "piano, from" in walks.lanes.words.text()
+    walks.stream.prefetch(wait=True)
+    assert np.abs(walks.stream.render(8192)).max() > 0.01
+
+    menus = []
+
+    class Menu(walks_panel.QMenu):
+        def exec(self, _at):
+            menus.append([a.toolTip() for a in self.actions()])
+    monkeypatch.setattr(walks_panel, "QMenu", Menu)
+    walks._lanes_menu(later[0], None)
+    assert any("Another song's harmony in its place" in tip for tip in menus[0]) and "No harmony while it would last; nothing else moves" in menus[0]
+    walks._on_found(walks.planner.gen, walks.walk, later[0], None)
+    assert walks.status.text() == "No other harmony fits there."
+
+    pick(parts.who, "own")
+    parts.band.show_band(dict(mix_harmony="organ", mix_tune="voice", mix_drums="drums"))
+    walks.new_walk(start=(ids["low"], 1.0))
+    _wait_planned(app, walks)
+    assert walks.walk.short and "it ends there: no other song can carry the harmony" in walks.status.text(), walks.status.text()
+    assert "; 0 others can carry the harmony" in walks.status.text()
+    pick(parts.who, "parts")
+    walks.new_walk(start=(ids["low"], 1.0))
+    _wait_planned(app, walks)
+    assert "carry" not in walks.status.text() and "Rest" in walks.lanes.words.text() and not errors, (walks.status.text(), errors)
+    w.close()
+
+
 def test_walk_mixing_parts_endless(in_parts, monkeypatch):
     """Without a length it grows as it plays; a new option waits for the next walk; Stop clears the lanes; a start that
     cannot be mixed says why."""
