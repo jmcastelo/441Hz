@@ -11,8 +11,8 @@ So a track is read in one of two ways:
   less sure where the lanes disagree.
 - **From the sound of the walk itself**, all else: the spectrogram, the loudness, every measure and component, the states,
   the novelty. Nothing stored holds them, as the mixture was never a song. The walk is rendered stretch by stretch
-  (`STRETCH` beats) and analysed with the very code of the songs (`hear`), and its beats, which are steady, are pooled as a
-  song's are. A state is the one whose centre is nearest, which is what k-means states are.
+  (`STRETCH` beats) and analysed with the very code of the songs (`hear`), and what falls in each of its beats is pooled as in
+  a song's. A state is the one whose centre is nearest, which is what k-means states are.
 
 No Qt.
 """
@@ -59,22 +59,24 @@ class Heard:
 
 
 def n_beats(plan) -> int:
-    return int(round(plan.length / plan.beat))
+    return plan.beat_at(plan.length)
+
+
+def beat_times(plan) -> np.ndarray:
+    """(n_beats + 1,) when each beat of the walk starts (s), and where the last ends."""
+    return plan.when(np.arange(n_beats(plan) + 1))
 
 
 def stretches(plan) -> dict[int, tuple]:
     """The walk's stretches, each with what it is made of: while that stays the same, so does its analysis."""
     out = {}
-    pieces = plan.pieces
-    for k in range(-(-n_beats(plan) // STRETCH)):
-        a, b = _bounds(plan, k)
-        out[k] = (b, *((p.lane, p.source, p.track_id, p.start, p.at, p.length, p.bend, p.gain_db, p.fade) for p in pieces
+    pieces, times = plan.pieces, beat_times(plan)
+    for k in range(-(-(len(times) - 1) // STRETCH)):
+        beats = times[k * STRETCH:(k + 1) * STRETCH + 1]
+        a, b = beats[0], beats[-1]
+        out[k] = (*beats.tolist(), *((p.lane, p.source, p.track_id, p.start, p.at, p.length, p.bend, p.gain_db, p.fade) for p in pieces
                        if p.at < b + MARGIN and p.at + p.length > a - MARGIN))
     return out
-
-
-def _bounds(plan, k: int) -> tuple[float, float]:
-    return k * STRETCH * plan.beat, min((k + 1) * STRETCH, n_beats(plan)) * plan.beat
 
 
 def hear(plan, sound, k: int, cfg: FeatureConfig, song: dict | None = None) -> Heard:
@@ -85,16 +87,15 @@ def hear(plan, sound, k: int, cfg: FeatureConfig, song: dict | None = None) -> H
     from ..audition import SR
     from ..parts_sound import HEADROOM, render_parts
 
-    rate, d = cfg.sample_rate / cfg.hop_length, plan.beat
-    a, b = _bounds(plan, k)
+    rate, times = cfg.sample_rate / cfg.hop_length, beat_times(plan)[k * STRETCH:(k + 1) * STRETCH + 1]
+    a, b = float(times[0]), float(times[-1])
     origin = int(max(0.0, a - MARGIN) * rate)                   # a frame: its grid is the walk's
     x = render_parts(plan, sound, (origin / rate, min(b + MARGIN, plan.length)), workers=2) / HEADROOM
     x = x.sum(axis=1) / np.sqrt(2)                              # one channel as the songs' are made (`audio.load_audio`)
     x = librosa.resample(x, orig_sr=SR, target_sr=cfg.sample_rate)
-    found = frame_features(x, cfg, float(np.clip(d, 0.2, 2.0)), song=song, start=origin / rate)
+    found = frame_features(x, cfg, float(np.clip((b - a) / (len(times) - 1), 0.2, 2.0)), song=song, start=origin / rate)
     n = found.n_frames
-    starts = np.arange(k * STRETCH, round(b / d)) * d
-    cuts = np.minimum(np.round(np.append(starts, b) * rate).astype(int) - origin, n)
+    cuts = np.minimum(np.round(times * rate).astype(int) - origin, n)
     end = max(int(cuts[-1]), int(cuts[-2]) + 1)
     groups = {name: v.T for name, v in found.groups.items() if name != "mel_fine"}
     beats = {name: _segment_mean(v[:, :end], cuts[:-1]) for name, v in groups.items()}
@@ -122,9 +123,8 @@ def _sound_series(key: str, plan, heard: Mapping[int, Heard], emb, get, model, p
     """A track of the walk's own sound; NaN (or a silent state) where it has not been analysed yet."""
     per_frame = per_frame and key not in ("states", "novelty", "walk:palette") and key not in RECURRENCE_TRACKS
     duration, rate = plan.length, cfg.sample_rate / cfg.hop_length
-    step = 1 / rate if per_frame else plan.beat
-    n = int(np.ceil(duration * rate - 1e-6)) if per_frame else n_beats(plan)
-    times = np.arange(n) * step
+    times = np.arange(int(np.ceil(duration * rate - 1e-6))) / rate if per_frame else beat_times(plan)[:-1]
+    n = len(times)
     parts = [heard[k] for k in sorted(heard)]
     rows = [(h.frame, h.frames) if per_frame else (h.beat, h.beats) for h in parts]
     if not rows:
@@ -183,7 +183,7 @@ def _lane(plan, part: str, emb, values: Callable[[object], np.ndarray], shape: t
     piece plays them."""
     out = np.full((n_beats(plan), *shape), missing, np.float32)
     for p in plan.lanes[part].pieces:
-        k = int(round(p.at / plan.beat))
+        k = p.on
         a = emb.segment_at(p.track_id, p.marks[0] + 1e-6) - emb.rows(p.track_id).start
         v = values(p)[a:a + p.beats][:max(0, len(out) - k)]
         out[k:k + len(v)] = v
@@ -206,7 +206,8 @@ def _levels(plan, part: str, emb, song: Callable[[int], SongContext], loud: Call
 
 
 def _lane_series(key: str, plan, context, emb, cache: dict, label: str) -> Series:
-    times, duration = np.arange(n_beats(plan)) * plan.beat, plan.length
+    edges, duration = beat_times(plan), plan.length
+    times = edges[:-1]
 
     def kept(name, tid, make):
         k = ("mixed", name, int(tid))
@@ -270,12 +271,12 @@ def _lane_series(key: str, plan, context, emb, cache: dict, label: str) -> Serie
     if key == "walk:groove":
         g = _lane(plan, "drums", emb,
                   lambda p: kept(key, p.track_id, lambda: song_series("measure:groove", song(p.track_id)).values), (_width(plan, song),))
-        at = np.array([round(p.at / plan.beat) for p in plan.lanes["drums"].pieces if p.at < duration], int)
+        at = np.array([p.on for p in plan.lanes["drums"].pieces if p.at < duration], int)
         v = [np.nan if not i else float(np.linalg.norm(np.nan_to_num(g[max(0, i - GROOVE_BEATS):i]).mean(0)
                                                       - np.nan_to_num(g[i:i + GROOVE_BEATS]).mean(0))) for i in at]
-        return Series("stems", at * plan.beat, np.array(v, np.float32), duration, label)
+        return Series("stems", times[at], np.array(v, np.float32), duration, label)
     if key == "walk:tempo":
-        return Series("curve", times, np.full(len(times), 60 / plan.beat, np.float32), duration, label, unit="BPM")
+        return Series("curve", times, (60 / np.diff(edges)).astype(np.float32), duration, label, unit="BPM")
     # What is left has a meaning in one song only: the one whose rest sounds.
     s = walk_series(key, plan.lanes["rest"].pieces, context, emb, False, cache)
     here = s.times < duration                                   # (the rest is planned further than the others)

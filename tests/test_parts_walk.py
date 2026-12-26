@@ -13,6 +13,7 @@ from hz441.walk import WalkOptions
 SONGS, BEATS = 40, 160
 PATCH = WalkOptions(mix="patchwork", piece=4.0, no_repeat=6)
 HAND = dataclasses.replace(PATCH, mix="handover")
+STEADY, STEADY_HAND = (dataclasses.replace(o, mix_steady=True) for o in (PATCH, HAND))      # (the others follow the harmony's beats)
 
 
 def material(seed=0, **changes):
@@ -45,15 +46,17 @@ def songs():
 
 
 def check(m, w, gaps=False):
-    """What holds in every walk: each lane without overlaps (nor gaps), beats where the plan says, limits kept."""
-    o, d = w.options, w.plan.beat
-    for part, lane in w.plan.lanes.items():
-        t = 0.0
+    """What holds in every walk: each lane without overlaps (nor gaps), its pieces on the walk's beats, limits kept."""
+    o, plan = w.options, w.plan
+    for part, lane in plan.lanes.items():
+        k = 0                                                    # the walk's beats so far
         for p in lane.pieces:
-            if gaps and p.at > t + 1e-6:                         # nobody could play: whole bars of rest
-                assert (p.at - t) / d / BAR == pytest.approx(round((p.at - t) / d / BAR))
-                t = p.at
-            assert p.lane == part and p.at == pytest.approx(t) and p.length == pytest.approx(p.beats * d) and p.beats > 0
+            if gaps and p.on > k:                                # nobody could play: whole bars of rest
+                assert (p.on - k) % BAR == 0
+                k = p.on
+            assert p.lane == part and p.on == k and p.beats > 0
+            assert (p.at, p.at + p.length) == pytest.approx((plan.when(k), plan.when(k + p.beats)))
+            assert len(p.laid) == (p.beats + 1 if w.follows else 0) and list(p.laid) == sorted(set(p.laid))
             assert len(p.marks) == p.beats + 1 and (np.diff(p.marks) > 0).all() and p.marks[0] == m.times[p.row] == p.start
             assert m.song[p.row] == m.song[p.row + p.beats - 1] and m.track_ids[m.song[p.row]] == p.track_id
             assert abs(p.up) <= o.mix_keys and (part != "drums" or p.bend == 0)
@@ -61,13 +64,14 @@ def check(m, w, gaps=False):
                 assert abs(np.log2(p.source_length / p.length)) <= np.log2(1 + o.mix_stretch) + 0.02
                 assert part == "drums" or p.bend == pytest.approx(
                     p.up + m.tuning[m.song[w.row]] - m.tuning[m.song[p.row]])
-            t += p.length
+            k += p.beats
     return w.plan.pieces
 
 
-@pytest.mark.parametrize("options", [PATCH, HAND, dataclasses.replace(PATCH, piece=1.0), dataclasses.replace(HAND, piece=1.0)])
-def test_every_lane_plays_on(songs, options):
-    w = PartsWalk(songs, 2 * BEATS + 2, dataclasses.replace(options, seed=3))        # (song 2: no drums)
+@pytest.mark.parametrize("piece", [4.0, 1.0])
+@pytest.mark.parametrize("options", [PATCH, HAND, STEADY, STEADY_HAND])
+def test_every_lane_plays_on(songs, options, piece):
+    w = PartsWalk(songs, 2 * BEATS + 2, dataclasses.replace(options, seed=3, piece=piece))      # (song 2: no drums)
     w.more(60)
     check(songs, w)
     assert w.time >= 60 and not w.ended and w.row == 2 * BEATS + 4                   # from a bar's first beat
@@ -76,13 +80,15 @@ def test_every_lane_plays_on(songs, options):
     assert describe(w.plan, str).count("\n") == len(w.plan.pieces)
 
 
-def test_tempo_is_the_starting_songs_unless_set(songs):
+def test_a_steady_tempo_is_the_starting_songs_unless_set(songs):
     """And that of the ordinary stretched walks (`beat`) is none of its business."""
-    own = PartsWalk(songs, 0, PATCH).plan.beat
+    own = PartsWalk(songs, 0, STEADY).plan.beat
     first = songs.offsets[0]
     assert own == pytest.approx(np.median(songs.durations[first:first + 32]), rel=0.02)
-    assert PartsWalk(songs, 0, dataclasses.replace(PATCH, tempo="stretch", beat=0.3)).plan.beat == own
-    assert PartsWalk(songs, 0, dataclasses.replace(PATCH, mix_beat=0.4)).plan.beat == 0.4
+    assert PartsWalk(songs, 0, dataclasses.replace(STEADY, tempo="stretch", beat=0.3)).plan.beat == own
+    w = PartsWalk(songs, 0, dataclasses.replace(STEADY, mix_beat=0.4))
+    w.more(20)
+    assert w.plan.grid is None and [p.length / p.beats for p in w.plan.pieces] == pytest.approx([0.4] * len(w.plan.pieces))
 
 
 def test_grown_in_steps_and_seeds(songs):
@@ -144,7 +150,7 @@ def test_handover_one_song_after_another(songs):
         a, b, c, v = (w.plan.lanes[part].pieces[i] for part in PARTS)
         assert a.at < b.at < c.at <= v.at                       # drums, bass, rest, then the voice
         assert len({p.gain_db for p in (a, b, c, v)}) == 1 and len({p.up for p in (b, c, v)}) == 1
-        assert b.row - a.row == round((b.at - a.at) / w.plan.beat)       # one song, in time with itself
+        assert b.row - a.row == b.on - a.on                    # one song, in time with itself
 
 
 def test_dull_harmony_costs():
@@ -246,22 +252,23 @@ def sounding(tmp_path_factory):
     return m, sound
 
 
-def test_on_the_beat_and_in_tune(sounding):
+@pytest.mark.parametrize("steady", [False, True])
+def test_on_the_beat_and_in_tune(sounding, steady):
     """The rendered lanes: every click on the walk's beat, every tone moved by its piece's semitones, tunings made alike."""
     from hz441.audition import SR
     from hz441.parts_sound import render_parts
 
     m, sound = sounding
-    w = PartsWalk(m, 0, dataclasses.replace(PATCH, seed=2), seconds=30)
+    w = PartsWalk(m, 0, dataclasses.replace(PATCH, seed=2, mix_steady=steady), seconds=30)
     w.more(100)
     check(m, w)
     plan, d = w.plan, w.plan.beat
-    assert w.ended and plan.length == pytest.approx(round(30 / d / BAR) * BAR * d)
+    assert w.ended and abs(plan.length - 30) < BAR * d
     assert all(lane.pieces[-1].at + lane.pieces[-1].length == pytest.approx(plan.length) for lane in plan.lanes.values())
     drums = render_parts(plan, sound, parts=["drums"])
     assert len(drums) == int(plan.length * SR)
-    for k in range(1, int(plan.length / d) - 8):
-        i = int((k * d - 0.05) * SR)
+    for k in range(1, plan.beat_at(plan.length) - 8):
+        i = int((plan.when(k) - 0.05) * SR)
         near = np.abs(drums[i:i + int(0.1 * SR), 0])
         if near.max() > 0.02:                                                       # (the songs without drums)
             assert abs(np.flatnonzero(near > near.max() / 4)[0] / SR - 0.05) < 0.004
@@ -276,10 +283,11 @@ def test_on_the_beat_and_in_tune(sounding):
     level = [np.abs(rest[int(t * SR):int((t + d) * SR)]).max() for t in plan.length - d * np.array([9, 4, 1])]
     assert level[0] > level[1] > level[2] and np.abs(rest[-100:]).max() < 1e-3
     for seconds in (7, 30):                                                         # a handover too
-        h = PartsWalk(m, 0, HAND, seconds=seconds)
+        h = PartsWalk(m, 0, dataclasses.replace(HAND, mix_steady=steady), seconds=seconds)
         h.more(100)
         check(m, h)
-        assert h.ended and {round((x.pieces[-1].at + x.pieces[-1].length) / d) for x in h.plan.lanes.values()} == {round(seconds / d / BAR) * BAR}
+        assert h.ended and {x.pieces[-1].on + x.pieces[-1].beats for x in h.plan.lanes.values()} == {h.limit} and h.limit % BAR == 0
+        assert abs(h.plan.length - seconds) < BAR * d
 
 
 def test_played_live_as_rendered(sounding):
@@ -340,6 +348,7 @@ def test_recipes():
     data = json.loads(json.dumps(to_recipe(w.plan, w.options, tracks, "all")))
     plan, missing = from_recipe(data, space, tracks, everything)
     assert not missing and recipe_options(data) == w.options and plan.beat == w.plan.beat and plan.track_id == 100
+    assert plan.grid == w.plan.grid and all(p.laid for p in plan.pieces)
     for a, b in zip(plan.pieces, w.plan.pieces, strict=True):
         a, b = dataclasses.asdict(a), dataclasses.asdict(b)
         assert a.keys() == b.keys() and all(np.allclose(a[k], b[k], equal_nan=True) if k not in ("lane", "source") else a[k] == b[k]

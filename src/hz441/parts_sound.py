@@ -35,7 +35,7 @@ def part_audio(p: PartPiece, sound: Callable[[str], Path], crossfade: float) -> 
     first = max(0.0, p.marks[0] - lead - more)
     x = decode_excerpt(str(sound(p.source)), first, p.marks[-1] + tail + more - first).astype(np.float32) / 32768
     marks = np.asarray(p.marks)
-    beats = lead + np.linspace(0.0, p.length, len(marks))
+    beats = lead + (np.array(p.laid) if p.laid else np.linspace(0.0, p.length, len(marks)))
     n = int(round((lead + p.length + tail) * SR))
     y = lay(x, marks - first, beats, p.bend, p.source)[:n]        # (the song may end sooner)
     y = np.pad(y, ((0, n - len(y)), (0, 0))) * np.float32(10 ** (p.gain_db / 20))

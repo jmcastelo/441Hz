@@ -51,6 +51,11 @@ MIX_TIPS = {"off": "One song at a time, whole",
                          "the voice agree with the chords of the rest",
             "handover": "One song at a time; the next one comes in part by part: drums, bass, rest and voice"}
 
+TEMPOS = {"harmony": "The harmony's", "start": "The starting song's", "set": "Set to"}
+TEMPO_TIPS = {"harmony": "The song that carries the harmony (the chords) plays exactly as recorded, and the others are laid on its beats. "
+                         "When the harmony goes on to another song, the tempo becomes that song's; in a handover, little by little",
+              "start": "One steady tempo from start to end, that of the starting song, and everybody is laid on it",
+              "set": "One steady tempo, which you give; the starting song follows it too"}
 WHO = {"parts": "Four parts", "leads": "Whoever leads", "winds": "Piano and winds", "any": "Any instrument", "own": "Choose…"}
 WHO_TIPS = {"parts": "The rest of a song carries the harmony (the chords under the tune), and its voice the tune",
             "leads": "The rest carries the harmony, and the tune passes from singers to whichever instrument leads its song: a "
@@ -73,7 +78,7 @@ PRESET_TIPS = {
 }
 # What presets leave as it is: which walk it is, its sound and its steering.
 NOT_OF_PRESETS = ("seed", "other_songs", "tempo", "beat", "momentum", "anchor", "palette", "palette_size", "bar", "quiet",
-                  "singers", "plan_ahead", "weights", "mix", "mix_keys", "mix_stretch", "mix_beat", "mix_harmony", "mix_tune",
+                  "singers", "plan_ahead", "weights", "mix", "mix_keys", "mix_stretch", "mix_steady", "mix_beat", "mix_harmony", "mix_tune",
                   "mix_drums")
 PIECE_TIP = ("How long pieces last: each ends between half and twice this (about 15 % above it, typically), at the beat where "
              "its jump joins best (sooner at a song's end, before silence or before its key changes)")
@@ -348,16 +353,17 @@ class PartsGroup(Group):
         self.keys = number(0, 3, "How far a piece may be moved up or down so that its chords agree with what sounds. More finds "
                            "better matches, but changes the colour of a voice. The drums are never moved", suffix=" semitones",
                            zero="not at all")
-        self.stretch = number(1, 50, "How much faster or slower than in its song a piece may be played, to follow the walk's tempo. "
-                                     "Songs that sound together must share one beat, so it cannot be nothing: the less, the fewer "
-                                     "songs fit",
+        self.stretch = number(1, 50, "How much faster or slower than in its song a piece may be played, to follow the walk's tempo; and "
+                                     "how far the tempo may step when it passes to another song. Songs that sound together must "
+                                     "share one beat, so it cannot be nothing: the less, the fewer songs fit",
                               suffix=" %")
-        self.tempo = choice({"start": "The starting song's", "set": "Set to"},
-                            "The songs that sound together share one beat. The starting song's: it plays at its own tempo, and "
-                            "the others follow it. Set to: all of them, the starting song too, play at the tempo you give")
+        self.tempo = choice(TEMPOS, "The songs that sound together share one beat: that of the song that carries the harmony, or a "
+                                    "steady one", tips=TEMPO_TIPS)
         self.bpm = number(40, 240, "The walk's tempo, in beats per minute", suffix=" BPM", value=120)
         self.fields = {"mix": chosen(self.mix), "mix_keys": as_is(self.keys), "mix_stretch": share(self.stretch),
-                       "mix_beat": Field(lambda: 60.0 / self.bpm.value() if self.sets_tempo() else 0.0, self._show_beat),
+                       "mix_steady": Field(lambda: self.tempo.currentData() != "harmony",
+                                           lambda steady: choose(self.tempo, "start" if steady else "harmony")),
+                       "mix_beat": Field(lambda: 60.0 / self.bpm.value() if self.sets_tempo() else 0.0, self._show_beat),   # (after it)
                        # (shown together, by `_show_band`)
                        **{option: Field(lambda option=option: self._playing()[option], lambda _v: None) for option in OWN_PARTS}}
         self.kept = {"who": self.who}
@@ -382,8 +388,8 @@ class PartsGroup(Group):
         return self.tempo.currentData() == "set"
 
     def _show_beat(self, beat: float) -> None:
-        choose(self.tempo, "set" if beat > 0 else "start")
-        if beat > 0:
+        if beat > 0 and self.tempo.currentData() != "harmony":
+            choose(self.tempo, "set")
             self.bpm.setValue(int(round(60.0 / beat)))
 
     # --- who plays ---

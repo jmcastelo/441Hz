@@ -7,7 +7,7 @@ import pytest
 
 from hz441.analysis import note_fit as F
 from hz441.parts_walk import NOTES, PartsWalk
-from test_parts_walk import BEATS, HAND, PATCH, material
+from test_parts_walk import BEATS, HAND, PATCH, STEADY, material
 
 C, CIS, D, E, G, B = 0, 1, 2, 4, 7, 11
 
@@ -214,7 +214,7 @@ def test_another_rest_fits_the_bass_and_the_voice(songs):
         new = w.another(old)
         w.plan.change(old, new)
         assert m.song[new.row] % 4 == 3
-        a = int(round(new.at / w.plan.beat))
+        a = new.on
         assert (w.playing[a:a + new.beats] == 1 << C).all()
 
 
@@ -225,7 +225,7 @@ def test_the_others_are_moved_too(songs):
     plays = {part: np.zeros((n, 12), np.uint8) for part in ("bass", "rest", "voice")}
     for part, i in (("bass", C), ("rest", C), ("voice", G)):
         plays[part][:, i] = 100
-    w = PartsWalk(dataclasses.replace(songs, notes=plays), 0, PATCH)
+    w = PartsWalk(dataclasses.replace(songs, notes=plays), 0, STEADY)          # (the pieces are put where no beats are known yet)
     bass, voice, drums = (w._make(part, 0, beats, at, up, 0.0) for part, beats, at, up in
                           (("bass", 16, 24, 2), ("voice", 32, 32, 0), ("drums", 32, 32, 0)))
     fit_of = w._under_the_others([bass, voice, drums], 32, 32)

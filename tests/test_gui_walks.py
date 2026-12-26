@@ -814,6 +814,11 @@ def test_walk_mixing_parts_in_timelines(in_parts, monkeypatch):
     assert fine.per_frame and np.isfinite(fine.values).all() and fine.times[-1] == pytest.approx(plan.length, abs=0.05)
     states = series("states").values
     assert (states < w.state.embedding.n_states).all() and (states >= 0).any()
+    # The walk's beats are those of the song that carries the harmony, and so is its tempo.
+    lead = [p for p in plan.lanes["rest"].pieces if p.at < plan.length]
+    assert np.allclose(s.times, plan.when(np.arange(len(s.times)))) and len(set(np.diff(s.times).round(6))) > 1
+    bpm = np.concatenate([60 / np.diff(p.marks) for p in lead])[:len(s.times)]
+    assert np.allclose(series("walk:tempo").values, bpm, rtol=1e-4)
     # The mouse over a lane names its song.
     p = plan.lanes["voice"].piece_at(5.0)
     text = tl._describe_x(5.0, 0.5, "walk:songs")
@@ -852,7 +857,7 @@ def test_walk_mixing_parts_in_timelines(in_parts, monkeypatch):
     walks.remove_part(gone)
     assert plan.length == pytest.approx(length) and plan.lanes["drums"].piece_at(gone.at + 0.1) is None
     analysed()
-    k = int(round(gone.at / plan.beat))
+    k = gone.on
     assert (series("walk:songs").values[k:k + gone.beats, 0] == -1).all() and (series("part:drums").values[k:k + gone.beats] == FLOOR).all()
     walks.stop()
     app.processEvents()

@@ -12,7 +12,7 @@ from helpers import ids_by_label, pick
 
 # Options unlike the defaults, for the groups that need nothing else.
 OPTIONS = {
-    "PartsGroup": dict(mix="handover", mix_keys=1, mix_stretch=0.25, mix_beat=0.5, mix_harmony="piano,organ", mix_tune="trumpet",
+    "PartsGroup": dict(mix="handover", mix_keys=1, mix_stretch=0.25, mix_steady=True, mix_beat=0.5, mix_harmony="piano,organ", mix_tune="trumpet",
                        mix_drums="drums,percussion"),
     "PiecesGroup": dict(piece=2.5, regularity=0.4, look_back=7, look_ahead=5, variety=9, seed=33, no_repeat=2, plan_ahead=3),
     "JudgeGroup": dict(weights=(("harmony", 1.0), ("timbre", 0.5))),
@@ -151,18 +151,26 @@ def test_beat_shown_as_tempo(app):
 
 
 def test_tempo_of_mixed_parts(app):
-    """The starting song's, unless one is set; the number shows only then."""
+    """That of the harmony's song at first; or steady, the starting song's or one that is set: the number shows only then."""
     from hz441.gui.walk_controls import PartsGroup
 
     parts = PartsGroup()
-    assert parts.options()["mix_beat"] == 0.0 and not parts.bpm.isVisibleTo(parts)
+
+    def now():
+        o = parts.options()
+        return o["mix_steady"], o["mix_beat"], parts.bpm.isVisibleTo(parts)
+    assert now() == (False, 0.0, False) and parts.tempo.currentText() == "The harmony's"
+    pick(parts.tempo, "start")
+    assert now() == (True, 0.0, False)
     pick(parts.tempo, "set")
     parts.bpm.setValue(96)
-    assert parts.options()["mix_beat"] == 0.625 and parts.bpm.isVisibleTo(parts)
+    assert now() == (True, 0.625, True)
     parts.show_options(WalkOptions())
-    assert parts.options()["mix_beat"] == 0.0 and not parts.bpm.isVisibleTo(parts)
-    parts.show_options(WalkOptions(mix_beat=0.5))
-    assert parts.tempo.currentData() == "set" and parts.bpm.text() == "120 BPM"
+    assert now() == (False, 0.0, False)
+    for options, tempo in ((dict(mix_steady=True), "start"), (dict(mix_steady=True, mix_beat=0.5), "set"), (dict(mix_beat=0.5), "harmony")):
+        parts.show_options(WalkOptions(**options))
+        assert parts.tempo.currentData() == tempo and now()[0] is (tempo != "harmony")
+    assert parts.bpm.text() == "120 BPM" and now()[1] == 0.0         # (one that is not steady has no number)
 
 
 def test_beat_of_stretched_walks_is_not_that_of_mixed_parts(controls):
