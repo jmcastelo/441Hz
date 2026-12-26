@@ -1748,7 +1748,7 @@ def test_one_part_in_place_of_the_song(project, monkeypatch, tmp_path):
         save_with_instruments(project.parts, other, load_audio(project.tracks()[other].path, SAMPLE_RATE, stereo=True), ["organ"])
         w.state.partsChanged.emit()
         assert [chooser.itemText(i).strip() for i in range(chooser.count())] == [
-            "Whole song", "Voice", "The rest", "Saxophone", "Piano", "What is left", "Bass", "Drums"]
+            "Whole song", "My mix", "Voice", "The rest", "Saxophone", "Piano", "What is left", "Bass", "Drums"]
         choose("piano")
         assert file() == str(project.parts.sound(tid, "piano"))
         w.state.request_seek(other, 1.0)

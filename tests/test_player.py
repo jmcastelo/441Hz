@@ -103,8 +103,9 @@ class TestAFile:
 class Places:
     """A source in which every frame says where it is, in samples."""
 
-    def __init__(self, seconds, ready=True):
-        self.length, self.ready, self.at, self.closed = seconds, ready, 0, False
+    def __init__(self, seconds, read=True, takes=0.0):
+        """`read`: it has its sound at hand; `takes`: the seconds until it has, for whom waits."""
+        self.length, self.read, self.takes, self.at, self.closed = seconds, read, takes, 0, False
 
     @property
     def position(self):
@@ -114,9 +115,14 @@ class Places:
         assert not self.closed
         self.at = round(seconds * SR)
 
+    def ready(self, wait=0.0):
+        time.sleep(min(wait, self.takes))
+        self.read = self.read or wait >= self.takes > 0
+        return self.read
+
     def render(self, n):
         assert not self.closed
-        if not self.ready:
+        if not self.read:
             return np.zeros((n, 2), np.float32)
         out = np.repeat(np.arange(self.at, self.at + n, dtype=np.float32)[:, None], 2, axis=1)
         out[out >= self.length * SR] = 0
@@ -132,9 +138,10 @@ class Recipe:
     name: str = "mix"
     seconds: float = 4.0
     made: list = field(default_factory=list, compare=False)
+    how: dict = field(default_factory=dict, compare=False)
 
     def open(self):
-        self.made.append(Places(self.seconds))
+        self.made.append(Places(self.seconds, **self.how))
         return self.made[-1]
 
 
@@ -187,10 +194,28 @@ class TestAStream:
 
     def test_waits_until_it_is_ready(self, sound, recipe):
         sound.load(recipe, 1.0, play=True)
-        recipe.made[0].ready = False
+        recipe.made[0].read = False
         for _ in range(10):
             assert not sound.render(4410).any()
         assert sound.position == 1.0 and sound.playing
+
+    def test_soon_it_begins_where_the_other_sound_is_by_then(self, sound):
+        """That one plays on while this one gets ready, so nothing is heard twice, and there is no pause."""
+        slow = Recipe(how=dict(read=False, takes=0.05))
+        since = time.perf_counter()
+        sound.load(slow, 1.0, True, soon=True)
+        took = time.perf_counter() - since
+        assert sound.playing and 0.05 <= took < 0.14
+        assert 1.05 <= slow.made[0].at / SR <= 1.0 + took and abs(sound.position - slow.made[0].at / SR) < 1e-4
+        assert sound.render(3)[0, 0] > 0
+
+    @pytest.mark.parametrize("play, soon, most", [(True, False, 0.05), (False, True, 0.05), (True, True, 0.5)])
+    def test_nothing_is_waited_for_in_vain(self, sound, play, soon, most):
+        """Nor longer than `SOON`: then it begins where it was told to."""
+        never = Recipe(how=dict(read=False, takes=100.0))
+        since = time.perf_counter()
+        sound.load(never, 1.0, play, soon=soon)
+        assert time.perf_counter() - since < most and never.made[0].at == SR and sound.playing == play
 
     def test_the_end(self, sound, recipe):
         said = told(sound)
@@ -276,59 +301,6 @@ class TestTheAudioThread:
         _Worker(None).drop()                                    # nothing has played yet
 
 
-@pytest.fixture
-def stand_ins(monkeypatch):
-    """Two sounds that make none, and do at once what they are told."""
-    from PySide6.QtCore import QObject, Signal
-
-    from hz441.gui import player
-
-    class Sound(QObject):
-        playingChanged = Signal(bool)
-        durationChanged = Signal(float)
-        ended = Signal()
-
-        def __init__(self, parent=None):
-            super().__init__(parent)
-            self.what, self.playing, self.settled, self.position, self.volume = None, False, True, 0.0, None
-
-        active = property(lambda self: self.playing)
-        resume = property(lambda self: self.position)
-
-        def _play(self, on):
-            if on != self.playing:
-                self.playing = on
-                self.playingChanged.emit(on)
-
-        def load(self, what, seconds, play):
-            self.what, self.position = what, seconds
-            self.durationChanged.emit(100.0)
-            self._play(play)
-
-        def release(self):
-            self.what = None
-            self._play(False)
-            self.durationChanged.emit(0.0)
-
-        def play(self):
-            self._play(True)
-
-        def pause(self):
-            self._play(False)
-
-        def seek(self, seconds):
-            self.position = seconds
-
-        def set_volume(self, volume):
-            self.volume = volume
-
-        def shutdown(self):
-            self.what = "shut down"
-
-    monkeypatch.setattr(player, "FileSound", type("FileSound", (Sound,), {}))
-    monkeypatch.setattr(player, "StreamSound", type("StreamSound", (Sound,), {}))
-
-
 class TestThePlayer:
     @pytest.fixture
     def player(self, app, stand_ins):
@@ -349,8 +321,11 @@ class TestThePlayer:
         return said
 
     def mix(self, player, *ids):
-        """Mix these songs from now on."""
+        """Mix these songs from now on, and play every other one whole."""
+        from hz441.gui.player import MIX
+
         player.mixed = lambda tid: Recipe(f"mix of {tid}") if tid in ids else None
+        player.set_part(MIX)
         player._reload()
 
     def test_a_song_plays_as_its_file(self, player):
@@ -392,16 +367,45 @@ class TestThePlayer:
         player.play_at(1, 30.0)
         player.play_at(2, 5.0)
         assert player.sound is player.file and player.file.what == "2.wav" and player.playing
-        player.set_part("voice")
-        player.mixed = lambda _tid: None
+        assert [player.heard_part(tid) for tid in (1, 2)] == ["mix", ""]
+        player.set_part("voice")                                # one part, though the song could be mixed
         player.play_at(1, 7.0)
-        assert player.file.what == "1-voice.ogg" and player.file.position == 7.0
+        assert player.file.what == "1-voice.ogg" and player.file.position == 7.0 and player.heard_part(1) == "voice"
+
+    def test_the_one_before_plays_until_the_other_can(self, player):
+        """Under the same playhead: what plays is only let go once the other sounds. Another song does not wait."""
+        player.play_at(1, 30.0)
+        did = []
+        for name in ("file", "stream"):
+            sound = getattr(player, name)
+            for call in ("load", "release"):
+                old = getattr(sound, call)
+                setattr(sound, call, lambda *a, old=old, what=f"{name} {call}", **k: (did.append((what, k.get("soon"))), old(*a, **k)))
+        self.mix(player, 1)
+        assert did == [("stream load", True), ("file release", None)]
+        player.set_part("")
+        assert did[2:] == [("file load", True), ("stream release", None)]
+        self.mix(player, 2)
+        did.clear()
+        player.play_at(2, 0.0)
+        assert did == [("file release", None), ("stream load", False)]
+        player.play_at(1, 0.0)
+        assert did[2:] == [("stream release", None), ("file load", False)]
+
+    def test_the_song_at_hand(self, player):
+        """What Play acts on: the song that plays, else the one that is looked at."""
+        assert player.at_hand == -1
+        player.play_at(1, 0.0)
+        player.state.set_focus(2)
+        assert player.at_hand == 1
+        player.pause()
+        assert player.at_hand == 2
 
     def test_the_old_moment_is_not_taken_for_the_new_songs(self, player):
         """Whoever follows the focus may ask where the song is, before it has loaded."""
         player.play_at(1, 90.0)
         loads, load, seen = [], player.file.load, []
-        player.file.load = lambda what, seconds, play: (loads.append((what, seconds)), load(what, seconds, play))
+        player.file.load = lambda what, seconds, play, soon: (loads.append((what, seconds)), load(what, seconds, play))
         player.state.currentTrackChanged.connect(lambda _t: (player._tick(), player._reload(), seen.append(player.state.position)))
         player.play_at(2, 5.0)
         assert seen == [0.0] and loads == [("2.wav", 5.0)]

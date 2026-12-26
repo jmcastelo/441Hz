@@ -9,12 +9,14 @@ from PySide6.QtCore import QObject, QTimer, Signal
 from .sounds import FileSound, Recipe, StreamSound
 from .state import AppState
 
+MIX = "mix"             # the choice of `Player.part` that is no part: the song as `Player.mixed` gives it
+
 
 class Player(QObject):
     """Plays the current track and publishes the position at ~30 Hz for smooth animation.
 
     What it plays it hands to one of two sounds (`sounds.py`), which take each other's place under the playhead: a file, the
-    song's or a part's, or a stream of our own, where `mixed` gives one to play in place of the song.
+    song's or a part's, or a stream of our own, for a mix of its parts.
 
     With no song in it, it **cues** the focused song: loads it paused at its start and makes it the
     current song, so that the playhead, the seek slider and the views have a song before anything
@@ -26,8 +28,9 @@ class Player(QObject):
     any other seek, or pausing, ends it.
 
     Of a song separated into parts it can play one (`part`, "" for the whole song) in its place: the
-    part's file is loaded under the same playhead. The choice stays from song to song; one that has
-    not been separated, or does not have the instrument chosen, plays whole.
+    part's file is loaded under the same playhead. Or, with `MIX`, all of them as its user mixes them
+    (`mixed`, which the `mixer.Mixer` gives). The choice stays from song to song; one that has not
+    been separated, or does not have the instrument chosen, plays whole.
     """
 
     playingChanged = Signal(bool)
@@ -41,12 +44,12 @@ class Player(QObject):
         self.file = FileSound(self)
         self._stream: StreamSound | None = None         # made when it is first needed: it has a thread of its own
         self.sound: FileSound | StreamSound = self.file         # the one in use
-        self.mixed: Callable[[int], Recipe | None] = lambda _track_id: None     # what to play in place of a song, if anything
+        self.mixed: Callable[[int], Recipe | None] = lambda _track_id: None     # the mix of a song, if it can be mixed
         self._loaded_track = -1
         self._loaded: str | Recipe = ""     # … and what plays: the song's file, a part's, or a recipe for the stream
         self._changing = False              # another song is about to be loaded
         self._cued = False                  # the loaded song was cued (loaded paused), not played yet
-        self.part = ""                      # the part to play in place of the songs ("": the whole song)
+        self.part = ""                      # what to play in place of the songs: a part, or `MIX` ("": the whole song)
         self.others: list = []  # other sound sources (Audition board, walks): Space pauses the one playing
         self._tour: list[tuple[int, float, float]] | None = None
         self._tour_key = None
@@ -112,13 +115,18 @@ class Player(QObject):
         self._load(self._what(track), 0.0, play=False)
         self.state.set_current_track(tid, 0.0)
 
-    def _load(self, what: str | Recipe, seconds: float, play: bool) -> None:
-        """Put `what` in the player at `seconds`, playing or not, by the sound that can play it."""
+    def _load(self, what: str | Recipe, seconds: float, play: bool, under: bool = False) -> None:
+        """Put `what` in the player at `seconds`, playing or not, by the sound that can play it. `under` the same playhead, the one
+        before plays on until this one can."""
         self._loaded, self._changing = what, False
         before, self.sound = self.sound, self.file if isinstance(what, str) else self.stream
-        if before is not self.sound:
+        if before is self.sound:
+            before = None
+        if before is not None and not under:
             before.release()            # (no longer in use, so nobody is told that it stops)
-        self.sound.load(what, seconds, play)
+        self.sound.load(what, seconds, play, soon=under)
+        if before is not None and under:
+            before.release()
 
     def shutdown(self) -> None:
         """At quit: stop the sound."""
@@ -126,22 +134,23 @@ class Player(QObject):
         if self._stream is not None:
             self._stream.shutdown()
 
-    # --- one part in place of the song --------------------------------------------------
+    # --- one part in place of the song, or a mix of them ---------------------------------
 
     def heard_part(self, track_id: int) -> str:
-        """The part, or the instrument, that plays when this song does: the chosen one if the song has it, else ""."""
+        """What plays when this song does: the part, or the instrument, chosen, or the `MIX`, if the song has it, else ""."""
+        if self.part == MIX:
+            return MIX if self.mixed(track_id) is not None else ""
         return self.part if self.part and self.state.project.parts.has(track_id, self.part) else ""
 
     def _what(self, track) -> str | Recipe:
-        """What to play of a song: a file's path, or what `mixed` says."""
-        mixed = self.mixed(track.id)
-        if mixed is not None:
-            return mixed
+        """What to play of a song: a file's path, or a recipe for the stream."""
+        if self.part == MIX:
+            return self.mixed(track.id) or track.path
         part = self.heard_part(track.id)
         return str(self.state.project.parts.sound(track.id, part)) if part else track.path
 
     def set_part(self, part: str) -> None:
-        """Play `part` ("" for the whole song) in place of the songs, the loaded one from the same moment on."""
+        """Play `part` ("" for the whole song, or `MIX`) in place of the songs, the loaded one from the same moment on."""
         if part != self.part:
             self.part = part
             self._reload()
@@ -154,7 +163,7 @@ class Player(QObject):
             return
         what = self._what(track)
         if what != self._loaded:
-            self._load(what, self.sound.resume, play=self.sound.active)
+            self._load(what, self.sound.resume, play=self.sound.active, under=True)
 
     def _on_parts(self) -> None:
         """Songs may have been separated, or their parts removed: with none left, whole songs again."""
@@ -204,6 +213,11 @@ class Player(QObject):
         if self._loaded_track >= 0:
             self.sound.seek(seconds)
             self.state.set_position(seconds)
+
+    @property
+    def at_hand(self) -> int:
+        """The song Play acts on: the playing one, else the focused one (-1: none)."""
+        return self.state.current_track if self.playing or self.state.focus < 0 else self.state.focus
 
     @property
     def loaded_track(self) -> int:

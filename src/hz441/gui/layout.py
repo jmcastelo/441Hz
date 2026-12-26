@@ -53,47 +53,47 @@ LAYOUTS: dict[str, tuple[str, dict[str, tuple]]] = {
     "Explore": ("The 3D view with the song list; everything else on the edges", {
         "library": ("left", 0.18), "across": ("pin-right",), "components": ("pin-right",),
         "song": ("pin-bottom",), "timelines": ("pin-bottom",), "states": ("pin-bottom",),
-        "audition": ("pin-bottom",), "shadow": ("pin-bottom",), "walks": ("pin-bottom",), "stats": ("pin-bottom",), "map": ("pin-right",), "portraits": ("pin-right",), "side": ("pin-right",)}),
+        "audition": ("pin-bottom",), "shadow": ("pin-bottom",), "walks": ("pin-bottom",), "stats": ("pin-bottom",), "map": ("pin-right",), "portraits": ("pin-right",), "side": ("pin-right",), "mixer": ("pin-right",)}),
     "3D only": ("Just the 3D view; all panels on the edges", {
         "library": ("pin-left",), "across": ("pin-right",), "components": ("pin-right",),
         "song": ("pin-bottom",), "timelines": ("pin-bottom",), "states": ("pin-bottom",),
-        "audition": ("pin-bottom",), "shadow": ("pin-bottom",), "walks": ("pin-bottom",), "stats": ("pin-bottom",), "map": ("pin-right",), "portraits": ("pin-right",), "side": ("pin-right",)}),
+        "audition": ("pin-bottom",), "shadow": ("pin-bottom",), "walks": ("pin-bottom",), "stats": ("pin-bottom",), "map": ("pin-right",), "portraits": ("pin-right",), "side": ("pin-right",), "mixer": ("pin-right",)}),
     "Inside a song": ("The playing song's timelines and structure under the 3D view, its meters beside it", {
         "library": ("left", 0.16), "timelines": ("bottom", 0.5), "song": ("bottom", 0.5),
         **METERS_GRID(0.36), "states": ("pin-bottom",), "across": ("pin-right",),
-        "components": ("pin-right",), "audition": ("pin-bottom",), "shadow": ("pin-bottom",), "walks": ("pin-bottom",), "stats": ("pin-bottom",), "map": ("pin-right",), "portraits": ("pin-right",), "side": ("pin-right",)}),
+        "components": ("pin-right",), "audition": ("pin-bottom",), "shadow": ("pin-bottom",), "walks": ("pin-bottom",), "stats": ("pin-bottom",), "map": ("pin-right",), "portraits": ("pin-right",), "side": ("pin-right",), "mixer": ("pin-right",)}),
     "Across songs": ("Similar passages, song comparison and similar songs beside the 3D view", {
         "library": ("left", 0.16), "across": ("right", 0.4), "components": ("pin-right",),
         "song": ("pin-bottom",), "timelines": ("pin-bottom",), "states": ("pin-bottom",),
-        "audition": ("pin-bottom",), "shadow": ("pin-bottom",), "walks": ("pin-bottom",), "stats": ("pin-bottom",), "map": ("pin-right",), "portraits": ("pin-right",), "side": ("pin-right",)}),
+        "audition": ("pin-bottom",), "shadow": ("pin-bottom",), "walks": ("pin-bottom",), "stats": ("pin-bottom",), "map": ("pin-right",), "portraits": ("pin-right",), "side": ("pin-right",), "mixer": ("pin-right",)}),
     "Sound states": ("State usage and transitions under the 3D view (turn on its State map)", {
         "library": ("left", 0.16), "states": ("bottom", 0.45), "song": ("pin-bottom",),
         "timelines": ("pin-bottom",), "components": ("pin-right",), "across": ("pin-right",),
-        "audition": ("pin-bottom",), "shadow": ("pin-bottom",), "walks": ("pin-bottom",), "stats": ("pin-bottom",), "map": ("pin-right",), "portraits": ("pin-right",), "side": ("pin-right",)}),
+        "audition": ("pin-bottom",), "shadow": ("pin-bottom",), "walks": ("pin-bottom",), "stats": ("pin-bottom",), "map": ("pin-right",), "portraits": ("pin-right",), "side": ("pin-right",), "mixer": ("pin-right",)}),
     "Everything": ("All panels docked at once", {
         "library": ("left", 0.17), "across": ("right", 0.3), "components": ("right", 0.3), **METERS_TABS(0.3), "map": ("right", 0.3),
         "timelines": ("bottom", 0.4), "song": ("bottom", 0.4), "states": ("bottom", 0.4),
         "audition": ("bottom", 0.4), "shadow": ("bottom", 0.4), "walks": ("bottom", 0.4), "stats": ("bottom", 0.4),
-        "portraits": ("views-right", 0.5), "side": ("views-right", 0.5)}),
+        "portraits": ("views-right", 0.5), "side": ("views-right", 0.5), "mixer": ("right", 0.3)}),
     "Listen": ("Songs side by side by ear: the Audition decks under the 3D view, passages and meters beside it", {
         "library": ("left", 0.16), "audition": ("bottom", 0.38), "shadow": ("bottom", 0.38), "walks": ("bottom", 0.38),
         "across": ("right", 0.24), **METERS_GRID(0.32), "song": ("pin-bottom",), "timelines": ("pin-bottom",),
-        "states": ("pin-bottom",), "stats": ("pin-bottom",), "components": ("pin-right",), "map": ("pin-right",), "portraits": ("pin-right",), "side": ("pin-right",)}),
+        "states": ("pin-bottom",), "stats": ("pin-bottom",), "components": ("pin-right",), "map": ("pin-right",), "portraits": ("pin-right",), "side": ("pin-right",), "mixer": ("pin-right",)}),
     "Songs map": ("Every song as a point beside the 3D view, the song list on the left, the decks below", {
         "library": ("left", 0.16), "map": ("right", 0.5), "audition": ("bottom", 0.3), "shadow": ("pin-bottom",), "walks": ("pin-bottom",),
         "across": ("pin-right",), "components": ("pin-right",),
         "song": ("pin-bottom",), "timelines": ("pin-bottom",), "states": ("pin-bottom",), "stats": ("pin-bottom",),
-        "portraits": ("pin-right",), "side": ("pin-right",)}),
+        "portraits": ("pin-right",), "side": ("pin-right",), "mixer": ("pin-right",)}),
     "Walks": ("As Everything, with the Timelines and the Walks panel side by side under the 3D view", {
         "library": ("left", 0.17), "across": ("right", 0.3), "components": ("right", 0.3), **METERS_TABS(0.3), "map": ("right", 0.3),
         "timelines": ("bottom", 0.45), "song": ("bottom", 0.45), "states": ("bottom", 0.45),
         "audition": ("bottom", 0.45), "shadow": ("bottom", 0.45), "stats": ("bottom", 0.45),
-        "walks": ("bottom-right", 0.5), "portraits": ("views-right", 0.5), "side": ("views-right", 0.5)}),
+        "walks": ("bottom-right", 0.5), "portraits": ("views-right", 0.5), "side": ("views-right", 0.5), "mixer": ("right", 0.3)}),
 }
 DEFAULT = "Explore"
 STATE_VERSION = 2   # 2: no central widget (the 3D views are panels)
 VIEW_PREFIX = "view"
-NEW_PANELS = ("timelines", "shadow", "walks", "stats", "portraits", "side")   # panels newer than arrangements saved without "docks_panels"
+NEW_PANELS = ("timelines", "shadow", "walks", "stats", "portraits", "side", "mixer")   # panels newer than arrangements saved without "docks_panels"
 
 
 def configure() -> None:
@@ -174,9 +174,11 @@ class Docking:
         self.docks[key] = d
         return d
 
-    def show_beside_views(self, key: str, below: bool = False) -> None:
-        """Show a panel; if it is closed or pinned, dock it to the right of (or below) the 3D views."""
+    def show_beside_views(self, key: str, below: bool = False, fitted: bool = False) -> None:
+        """Show a panel; if it is closed, dock it to the right of (or below) the 3D views, and if it is pinned, at its edge of the
+        window. `fitted`: as wide then as it asks for."""
         d = self.docks[key]
+        placed = d.isAutoHide() or d.isClosed()
         if d.isAutoHide():
             d.setAutoHide(False)
         if d.isClosed() or (not d.isFloating() and d.dockAreaWidget() is None):
@@ -188,6 +190,8 @@ class Docking:
                 self.manager.addDockWidget(area, d)
         d.toggleView(True)
         d.setAsCurrentTab()
+        if fitted and placed:
+            QTimer.singleShot(0, lambda: self._fit(d.dockAreaWidget(), d.widget().sizeHint().width()))
 
     def _forget(self, key: str) -> None:
         self.docks.pop(key, None)
@@ -352,6 +356,19 @@ class Docking:
                      for j, s in enumerate(sizes)]
             splitter.setSizes(sizes)
 
+    @staticmethod
+    def _fit(area, width: int) -> None:
+        """Give an area this width, and its widest neighbour what is left of theirs; no more than half of it."""
+        splitter = area.parentWidget() if area is not None else None
+        if not isinstance(splitter, QSplitter) or splitter.orientation() != Qt.Orientation.Horizontal or splitter.count() < 2:
+            return
+        sizes, i = splitter.sizes(), splitter.indexOf(area)
+        j = max((k for k in range(len(sizes)) if k != i), key=sizes.__getitem__)
+        room = sizes[i] + sizes[j]
+        sizes[i] = min(width, room // 2)
+        sizes[j] = room - sizes[i]
+        splitter.setSizes(sizes)
+
     def _size_pinned(self, keys: list[str] | None = None) -> None:
         """Pinned panels slide out at their share of the window (PIN_SHARE)."""
         w, h = self.manager.width(), self.manager.height()
@@ -444,7 +461,7 @@ class Docking:
         if not state or not self.manager.restoreState(state, STATE_VERSION):
             self.apply(DEFAULT)
             return
-        # Panels added in a newer version than the saved arrangement: pinned to the bottom edge.
+        # Panels added in a newer version than the saved arrangement: pinned to the edge they have in the default layout.
         known = s.value("docks_panels") or [k for k in self.order if k not in NEW_PANELS]
         for key in self.order:
             if key not in known:
@@ -452,7 +469,7 @@ class Docking:
                 # could float it, and pinning a floating panel deletes it), then pin it.
                 d = self.docks[key]
                 self.manager.addDockWidget(A.BottomDockWidgetArea, d)
-                d.setAutoHide(True, ads.SideBarBottom)
+                d.setAutoHide(True, EDGE.get(LAYOUTS[DEFAULT][1][key][0].removeprefix("pin-"), ads.SideBarBottom))
                 QTimer.singleShot(0, lambda key=key: self._size_pinned([key]))
 
     def save(self) -> None:

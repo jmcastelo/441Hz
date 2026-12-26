@@ -99,3 +99,56 @@ def project(tmp_path_factory):
     assert (ok, err) == (n, 0)
     p.fit("all", STANDARD_SPACES["all"], n_components=8, n_states=6, per_track=100)
     return p
+
+
+@pytest.fixture
+def stand_ins(monkeypatch):
+    """Two sounds that make none, and do at once what they are told."""
+    from PySide6.QtCore import QObject, Signal
+
+    from hz441.gui import player
+
+    class Sound(QObject):
+        playingChanged = Signal(bool)
+        durationChanged = Signal(float)
+        ended = Signal()
+
+        def __init__(self, parent=None):
+            super().__init__(parent)
+            self.what, self.playing, self.settled, self.position, self.volume = None, False, True, 0.0, None
+
+        active = property(lambda self: self.playing)
+        resume = property(lambda self: self.position)
+
+        def _play(self, on):
+            if on != self.playing:
+                self.playing = on
+                self.playingChanged.emit(on)
+
+        def load(self, what, seconds, play, soon=False):
+            self.what, self.position, self.soon = what, seconds, soon
+            self.durationChanged.emit(100.0)
+            self._play(play)
+
+        def release(self):
+            self.what = None
+            self._play(False)
+            self.durationChanged.emit(0.0)
+
+        def play(self):
+            self._play(True)
+
+        def pause(self):
+            self._play(False)
+
+        def seek(self, seconds):
+            self.position = seconds
+
+        def set_volume(self, volume):
+            self.volume = volume
+
+        def shutdown(self):
+            self.what = "shut down"
+
+    monkeypatch.setattr(player, "FileSound", type("FileSound", (Sound,), {}))
+    monkeypatch.setattr(player, "StreamSound", type("StreamSound", (Sound,), {}))

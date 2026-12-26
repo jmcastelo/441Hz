@@ -1,6 +1,7 @@
 """The mix of a song (M53): the sliders, what is taken from the song and what from its parts, the limiter, the sound (no GUI)."""
 
 import time
+from itertools import product
 
 import numpy as np
 import pytest
@@ -8,7 +9,7 @@ import soundfile as sf
 
 from hz441 import mix as M
 from hz441.audio import load_audio
-from hz441.mix import AHEAD, GRID, LONG, SR, Desk, Limiter, Sliders, SongMix, players, rows, write_mix
+from hz441.mix import AHEAD, GRID, LONG, SR, Desk, Limiter, Loudness, Sliders, SongMix, players, rows, write_mix
 from hz441.parts.store import PartsStore
 
 PLAYERS = ("drums", "bass", "voice", "piano", "trumpet", "left")
@@ -124,6 +125,87 @@ class TestTheSliders:
         assert rows(names, levels) == ("rest", "piano", "left", "drums")
         assert rows(("drums", "bass", "voice", "rest"), np.ones((5, 100))) == ("voice", "rest", "bass", "drums")
         assert rows(names, np.zeros((6, 100))) == ()
+
+
+class TestASilentPartIsHeardAgain:
+    """Its slider was moved: whatever kept it silent, it is heard, and nobody else is heard more or less than before."""
+
+    ROWS = ("voice", "rest", "piano", "trumpet", "bass")
+    HERE = ("voice", "piano", "trumpet", "bass")
+
+    def heard(self, sliders):
+        return {name for name in self.HERE if not sliders.among(self.ROWS).silent(name)}
+
+    @pytest.mark.parametrize("part", ROWS)
+    def test_whatever_was_set(self, part):
+        """Each of the five rows as it is, off or alone, and an organ that is alone in another song: 486 ways."""
+        for states in product(("", "off", "alone"), repeat=5):
+            for organ in (set(), {"organ"}):
+                off = frozenset(n for n, s in zip(self.ROWS, states) if s == "off")
+                before = Sliders({"voice": 0.5}, off, frozenset({n for n, s in zip(self.ROWS, states) if s == "alone"} | organ))
+                after, was = before.heard_again(part, self.ROWS), self.heard(before)
+                now = self.heard(after)
+                if part != "rest":
+                    assert now == was | {part}, before
+                elif was & {"piano", "trumpet"}:
+                    assert after is before
+                else:                               # those of its instruments that are not off themselves, or else both
+                    assert now == was | ({"piano", "trumpet"} - off or {"piano", "trumpet"}), before
+                assert after.level == before.level and organ <= after.alone
+                assert now != was or after is before
+
+    def test_a_rest_without_instruments(self):
+        rows = ("voice", "rest", "bass")
+        assert Sliders(off=frozenset({"rest"})).heard_again("rest", rows) == Sliders()
+        assert Sliders(alone=frozenset({"voice"})).heard_again("rest", rows).alone == {"voice", "rest"}
+
+
+class TestKeptBetweenSessions:
+    def test_what_was_written_is_read(self):
+        s = Sliders().moved("voice", 0.25).moved("piano", 2).turned_off("bass").left_alone("low brass").left_alone("rest")
+        assert Sliders.read(s.text()) == s and Sliders.read(Sliders().text()) == Sliders()
+
+    @pytest.mark.parametrize("text", ["", "None", "[1]", "{}", '{"level": 3, "off": [], "alone": []}', '{"level": {"voice": "loud"}, "off": [], "alone": []}'])
+    def test_anything_else_is_nothing(self, text):
+        assert Sliders.read(text) == Sliders()
+
+    def test_no_louder_than_can_be_set(self):
+        assert Sliders.read('{"level": {"voice": 90, "bass": -1}, "off": [], "alone": []}').level == {"voice": 2.0, "bass": 0.0}
+
+
+class TestHowLoudEachIsNow:
+    """The voice begins after five of the ten seconds; the rest is a piano and what is left, one as loud as the other."""
+
+    NAMES = ("drums", "bass", "voice", "piano", "left")
+    FULL = [1.0] * 5
+
+    @pytest.fixture
+    def loudness(self):
+        levels = np.tile([[0.1], [1e-9], [0.4], [0.2], [0.2], [1.0]], (1, 100))
+        levels[2, :50] = 1e-9
+        return Loudness(self.NAMES, levels)
+
+    def test_its_rows(self, loudness):
+        assert loudness.rows == ("voice", "rest", "piano", "left", "drums")     # (no bass plays)
+
+    def test_beside_the_song(self, loudness):
+        at = loudness.at(2.0, self.FULL)
+        assert at == pytest.approx({"voice": -60, "rest": 10 * np.log10(0.4), "piano": 10 * np.log10(0.2), "left": 10 * np.log10(0.2), "drums": -10}, abs=1e-4)
+        assert loudness.at(8.0, self.FULL)["voice"] == pytest.approx(10 * np.log10(0.4), abs=1e-4)
+
+    def test_as_the_sliders_are(self, loudness):
+        at = loudness.at(8.0, [1.0, 1.0, 0.5, 0.0, 1.0])
+        assert at["voice"] == pytest.approx(10 * np.log10(0.1), abs=1e-4)       # half the gain: 6 dB less
+        assert at["piano"] == -60 and at["rest"] == at["left"] == pytest.approx(10 * np.log10(0.2), abs=1e-4)
+
+    def test_from_one_tenth_of_a_second_to_the_next(self, loudness):
+        """In the middle of the last silent one, of the first loud one, and half way between the two."""
+        silent, between, loud = (loudness.at(t, self.FULL)["voice"] for t in (4.95, 5.0, 5.05))
+        assert silent == -60 and between == pytest.approx(10 * np.log10(0.2), abs=1e-4) and loud == pytest.approx(10 * np.log10(0.4), abs=1e-4)
+
+    def test_before_and_past_the_song(self, loudness):
+        assert loudness.at(-1.0, self.FULL) == loudness.at(0.0, self.FULL) and loudness.at(99.0, self.FULL) == loudness.at(9.95, self.FULL)
+        assert Loudness(self.NAMES, np.zeros((6, 0))).at(1.0, self.FULL) == {}
 
 
 class TestHowMuchOfTheSong:
@@ -307,6 +389,22 @@ class TestWhatCannotBeRead:
         assert not source.render(1000).any() and source.position == 0
         slow.clear()
         assert source.render(1000, wait=True).any() and source.position == 1000 / SR
+
+    def test_the_first_sound_can_be_waited_for(self, mixed, monkeypatch):
+        import threading
+
+        go, song = threading.Event(), M._song
+        monkeypatch.setattr(M, "_song", lambda *args: go.wait(10) and song(*args))
+        source, _ = mixed()
+        since = time.monotonic()
+        assert not source.ready() and time.monotonic() - since < 0.05
+        assert not source.ready(0.1) and 0.09 < time.monotonic() - since < 1
+        threading.Timer(0.1, go.set).start()
+        since = time.monotonic()
+        assert source.ready(10) and time.monotonic() - since < 5
+        assert tone(source.render(SR // 10), "voice") > 0
+        source.seek(1000.0)
+        assert source.ready()                       # past the end there is nothing to wait for
 
     def test_without_the_song_its_parts_add_up(self, mixed, store, sounds):
         source, _ = mixed(1, Sliders().moved("voice", 0.5), file="gone.wav")

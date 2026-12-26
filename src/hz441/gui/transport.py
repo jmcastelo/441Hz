@@ -1,13 +1,13 @@
-"""Play/pause, seek slider, time, current track, and which part of it is heard."""
+"""Play/pause, seek slider, time, current track, and what is heard of it: the whole song, my mix, or one part."""
 
 from __future__ import annotations
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QAction
 from PySide6.QtWidgets import QComboBox, QHBoxLayout, QLabel, QPushButton, QSlider, QStyle, QToolButton, QWidget
 
 from ..analysis.parts import label, under_the_rest
-from .player import Player
+from .player import MIX, Player
 from .persist import remember
 from .state import AppState
 
@@ -20,6 +20,8 @@ def fmt(seconds: float) -> str:
 
 
 class Transport(QWidget):
+    mixChosen = Signal()            # *My mix*, by hand: the mixer is wanted
+
     def __init__(self, state: AppState, player: Player, parent=None):
         super().__init__(parent)
         self.state, self.player = state, player
@@ -69,7 +71,7 @@ class Transport(QWidget):
         state.positionChanged.connect(self._on_position)
         state.currentTrackChanged.connect(lambda _t: self._on_track())
         state.focusChanged.connect(lambda _t: self._on_track())
-        self.part.activated.connect(lambda _i: player.set_part(self.part.currentData()))
+        self.part.activated.connect(self._choose_part)
         player.partChanged.connect(self._show_part)
         state.libraryChanged.connect(self._on_parts)      # (also when parts are made or removed)
         self._on_parts()
@@ -84,42 +86,45 @@ class Transport(QWidget):
 
     def _on_track(self) -> None:
         """The title names what Play acts on."""
-        tid = self._track()
+        tid = self.player.at_hand
         self.play.setEnabled(tid >= 0)
         self.title.setText(self.state.label(tid) if tid >= 0 else "No song")
         self.title.setToolTip(self.title.text())
         self._show_part()
-
-    def _track(self) -> int:
-        """The song Play acts on: the playing one, else the focused one (-1: none)."""
-        playing = self.player.playing
-        return self.state.current_track if playing or self.state.focus < 0 else self.state.focus
 
     def _on_parts(self) -> None:
         self.part.setVisible(bool(self.state.project.parts.ids()))
         self._show_part()
 
     def _list_parts(self, instruments: tuple[str, ...]) -> None:
-        """The whole song, its parts and, under the rest, its `instruments`."""
+        """The whole song, my mix of its parts, each of them and, under the rest, its `instruments`."""
         self._instruments = instruments
         self.part.clear()
         self.part.addItem("Whole song", "")
+        self.part.addItem("My mix", MIX)
         for name in under_the_rest(instruments):
             self.part.addItem(("    " if name in instruments else "") + label(name), name)
+
+    def _choose_part(self) -> None:
+        part = self.part.currentData()
+        self.player.set_part(part)
+        self._show_part()
+        if part == MIX:
+            self.mixChosen.emit()
 
     def _show_part(self) -> None:
         """The part heard of the song Play acts on; a song that has not been separated is heard whole."""
         if self.part.isHidden():
             return
-        tid = self._track()
+        tid = self.player.at_hand
         separated = tid >= 0 and self.state.project.parts.exists(tid)
         instruments = self.state.project.parts.instruments(tid) if separated else ()
         if instruments != self._instruments:
             self._list_parts(instruments)
         self.part.setEnabled(separated)
         self.part.setCurrentIndex(self.part.findData(self.player.heard_part(tid)))
-        self.part.setToolTip("Hear one part" + " or one instrument" * bool(instruments) + " in place of the song, from the same "
-                             "moment on" if separated else
+        self.part.setToolTip("Hear one part" + " or one instrument" * bool(instruments) + " in place of the song, or your own mix "
+                             "of them (Mixer), from the same moment on" if separated else
                              "This song has not been separated into parts: it is heard whole")
 
     def _on_duration(self, seconds: float) -> None:

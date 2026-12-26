@@ -18,21 +18,24 @@ instruments: the song's **rows**. What is set for a part that has no row in a so
 - `Sliders`: what is set, by the names of the parts, for whatever song plays; a `Desk` holds those in force.
 - `SongMix`: a song to be mixed, by a desk. `open()` makes the sound, a `MixSource`: `render(n)` gives the next frames, wherever
   the sliders are by then.
+- `Loudness`: how loud each row is, moment by moment, for the bars under the sliders.
 - `Stretches` reads the files ahead, in a few threads, and `Limiter` keeps what is raised under full scale.
 - `write_mix` writes a whole song as mixed. No Qt.
 """
 
 from __future__ import annotations
 
+import json
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from concurrent.futures import Future, ThreadPoolExecutor
+from concurrent.futures import wait as wait_for
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 import numpy as np
 from scipy.ndimage import minimum_filter1d, uniform_filter1d
 
-from .analysis.parts import STEP, plays, under_the_rest
+from .analysis.parts import FLOOR, STEP, plays, relative_db, song_power, under_the_rest
 from .audio import DecodeError, go_to, load_audio
 from .audition import SR
 from .parts import PARTS
@@ -76,15 +79,56 @@ class Sliders:
         rows = frozenset(rows)
         return Sliders({name: gain for name, gain in self.level.items() if name in rows}, self.off & rows, self.alone & rows)
 
-    def gain(self, player: str) -> float:
-        """How much of a player is heard. The rest's slider, and its *off* and *alone*, are for all its instruments; one that is
-        *alone* itself is heard though the rest is off."""
-        own = {player} if player in PARTS else {player, "rest"}
+    def silent(self, player: str) -> bool:
+        """Whether a player is kept from being heard, wherever its slider is. The rest's *off* and *alone* are for all its
+        instruments; one that is *alone* itself is heard though the rest is off."""
+        own = _own(player)
         if self.alone:
-            silent = not self.alone & own or player in self.off or (player not in self.alone and bool(self.off & own))
-        else:
-            silent = bool(self.off & own)
-        return 0.0 if silent else float(np.prod([self.level.get(name, 1.0) for name in own]))
+            return not self.alone & own or player in self.off or (player not in self.alone and bool(self.off & own))
+        return bool(self.off & own)
+
+    def gain(self, player: str) -> float:
+        """How much of a player is heard. The rest's slider is for all its instruments."""
+        return 0.0 if self.silent(player) else float(np.prod([self.level.get(name, 1.0) for name in _own(player)]))
+
+    def heard_again(self, part: str, rows: Iterable[str]) -> Sliders:
+        """`part` not silent any more, whatever kept it so, and nothing else changed among the `rows` of the song. *Off* is taken
+        from it; beside others that are *alone* it is *alone* too; and if the rest is off, its other instruments are in its place."""
+        rows = set(rows)
+        instruments = rows - set(PARTS)
+        its = instruments if part == "rest" and instruments else {part}
+
+        def quiet(sliders: Sliders) -> bool:
+            here = sliders.among(rows)
+            return all(here.silent(name) for name in its)
+
+        out = self
+        if quiet(out):
+            out = replace(out, off=out.off - {part} - (its if its <= out.off else set()))
+        if quiet(out) and out.alone & rows:
+            out = replace(out, alone=out.alone | {part})
+        if quiet(out):
+            out = replace(out, off=out.off - {"rest"} | instruments - {part})
+        return out
+
+    def text(self) -> str:
+        """To be kept; `read` makes sliders of it again."""
+        return json.dumps({"level": dict(self.level), "off": sorted(self.off), "alone": sorted(self.alone)})
+
+    @classmethod
+    def read(cls, text: str) -> Sliders:
+        """Nothing set, if it is not a `text`."""
+        try:
+            kept = json.loads(text)
+            level = {str(name): float(np.clip(float(gain), 0.0, HIGHEST)) for name, gain in kept["level"].items()}
+            return cls(level, frozenset(map(str, kept["off"])), frozenset(map(str, kept["alone"])))
+        except (ValueError, TypeError, KeyError, AttributeError):
+            return cls()
+
+
+def _own(player: str) -> set[str]:
+    """The rows whose sliders are for a player: its own, and the rest's for an instrument."""
+    return {player} if player in PARTS else {player, "rest"}
 
 
 class Desk:
@@ -116,6 +160,25 @@ def rows(names: Sequence[str], levels: np.ndarray) -> tuple[str, ...]:
     heard = {name for name, x in zip(names, on) if x.size and x.mean() >= HEARD}
     own = [name for name in names if name not in PARTS]
     return tuple(name for name in under_the_rest(own) if name in heard or (name == "rest" and heard & set(own)))
+
+
+class Loudness:
+    """How loud each row of a song is, moment by moment."""
+
+    def __init__(self, names: Sequence[str], levels: np.ndarray):
+        """As from `player_levels`."""
+        self.names, self.rows = tuple(names), rows(names, levels)
+        self._power, self._song = np.asarray(levels[:-1], np.float64), song_power(levels)
+        self._of = np.array([[name == row or (row == "rest" and name not in PARTS) for name in names] for row in self.rows], float)
+
+    def at(self, seconds: float, gains: Sequence[float]) -> dict[str, float]:
+        """In dB beside the song's own loudness, with these gains of the players. The rest is what its instruments are together."""
+        if not self._power.shape[1] or not self.rows:
+            return dict.fromkeys(self.rows, FLOOR)
+        at = float(np.clip(seconds / STEP - 0.5, 0, self._power.shape[1] - 1))          # (each level is that of 0.1 s)
+        i = int(at)
+        power = self._power[:, i] + (self._power[:, min(i + 1, self._power.shape[1] - 1)] - self._power[:, i]) * (at - i)
+        return dict(zip(self.rows, relative_db(self._of @ (power * np.square(gains)), self._song).tolist()))
 
 
 def of_the_song(gains: np.ndarray, power: np.ndarray) -> float:
@@ -182,14 +245,9 @@ class Stretches:
                 self._asked[i] = [self._readers.submit(_song, self.song, i),
                                   *(self._readers.submit(_directly, path, i) for path in self.sounds)]
 
-    def ready(self, k: int, wait: bool = False) -> bool:
-        """Whether one of these has been read, or lies past the end; `wait` for it."""
-        if k * LONG >= self.frames:
-            return True
-        if wait:
-            for reading in self._asked[k]:
-                reading.result()
-        return all(reading.done() for reading in self._asked[k])
+    def ready(self, k: int, wait: float | None = 0.0) -> bool:
+        """Whether one of these has been read, or lies past the end; `wait` so many seconds for it, or as long as it takes (None)."""
+        return k * LONG >= self.frames or not wait_for(self._asked[k], wait).not_done
 
     def __getitem__(self, k: int) -> tuple[np.ndarray | None, list[np.ndarray | None]]:
         """The song and each of its players, (frames, 2), in a stretch that is `ready`; None for what cannot be read."""
@@ -283,6 +341,10 @@ class MixSource:
     def close(self) -> None:
         self.files.close()
 
+    def ready(self, wait: float = 0.0) -> bool:
+        """Whether the next sound is at hand; `wait` for it, so many seconds at most."""
+        return self.files.ready(self._made // LONG, wait)
+
     def render(self, n: int, wait: bool = False) -> np.ndarray:
         """The next `n` frames, (n, 2) float32: silence past the end, and, without moving on, while they have not been read, unless
         it may `wait` for them."""
@@ -290,7 +352,7 @@ class MixSource:
             return np.concatenate([self.render(min(LONG // 2, n - i), wait) for i in range(0, n, LONG // 2)])
         end = self._at + n + AHEAD
         self.files.near(self._made // LONG)
-        if not all([self.files.ready(k, wait) for k in range(self._made // LONG, (end - 1) // LONG + 1)]):
+        if not all([self.files.ready(k, None if wait else 0.0) for k in range(self._made // LONG, (end - 1) // LONG + 1)]):
             return np.zeros((n, 2), np.float32)
         out = self._limiter.push(self._mixed(self._made, end))
         self._at, self._made = self._at + n, end

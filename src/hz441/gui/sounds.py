@@ -3,7 +3,8 @@
 `player.Player` knows about songs, excerpts, the one that waits and the parts. What it plays them with is one of these two, which
 answer to the same calls, so that one can take the other's place under the playhead:
 
-- `load(what, seconds, play)`: something else, from there on, playing or waiting; and `release()`: nothing any more;
+- `load(what, seconds, play)`: something else, from there on, playing or waiting, or with `soon` as soon as it can sound without a
+  pause; and `release()`: nothing any more;
 - `play()`, `pause()`, `seek(seconds)`, `set_volume(0–1)`, `shutdown()` at the end;
 - `playing`; `active`, playing or about to, once it has loaded; `settled`, whether nothing is still to be waited for;
 - `position`, in seconds: where it is, or while it loads where it will begin; `resume`, where it would go on;
@@ -13,6 +14,7 @@ answer to the same calls, so that one can take the other's place under the playh
 from __future__ import annotations
 
 import threading
+import time
 from typing import Protocol
 
 import numpy as np
@@ -22,6 +24,7 @@ from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer
 from .audio_engine import LATENCY, SILENT, AudioEngine
 
 WATCH_MS = 33       # how often a stream is asked whether it has ended
+SOON = 0.15         # s: the most that is waited for a stream's first sound, while another still plays
 
 Status = QMediaPlayer.MediaStatus
 
@@ -67,7 +70,8 @@ class FileSound(QObject):
         over = self._pending_seek is None and self.media.mediaStatus() == Status.EndOfMedia
         return 0.0 if over else self.position       # (at the end, `play` starts it again)
 
-    def load(self, file: str, seconds: float, play: bool) -> None:
+    def load(self, file: str, seconds: float, play: bool, soon: bool = False) -> None:
+        """(`soon` or not: Qt loads it by itself, in some 10 ms.)"""
         url = QUrl.fromLocalFile(file)
         if url == self.media.source() and self.settled and self.media.mediaStatus() != Status.InvalidMedia:
             self.seek(seconds)              # Qt would do nothing, and never say that it has loaded
@@ -150,6 +154,8 @@ class Source(Protocol):
 
     def seek(self, seconds: float) -> None: ...
 
+    def ready(self, wait: float = 0.0) -> bool: ...     # whether the next sound is at hand; it may wait so many seconds for it
+
     def render(self, n: int) -> np.ndarray:
         """The next `n` frames, (n, 2) float32: silence past the end, and, without moving on, while it is not ready."""
 
@@ -205,9 +211,13 @@ class StreamSound(QObject):
     def resume(self) -> float:
         return 0.0 if self._over else self.position
 
-    def load(self, recipe: Recipe, seconds: float, play: bool) -> None:
-        source = recipe.open()
+    def load(self, recipe: Recipe, seconds: float, play: bool, soon: bool = False) -> None:
+        """`soon`: another sound still plays this moment, so its first sound is waited for, and it begins where that one is by then."""
+        source, since = recipe.open(), time.perf_counter()
         source.seek(seconds)
+        if soon and play and source.ready(SOON):
+            seconds = min(source.length, seconds + time.perf_counter() - since)
+            source.seek(seconds)
         if not play:
             self.pause()
         self._change(source, seconds)
