@@ -4,17 +4,18 @@
 
 At a jump of an ordinary [walk](walks.md) everything changes at once: drums, bass, harmony and voice. That is what makes a jump audible, however well its two sides fit. When songs are [separated into parts](parts.md), a jump
 need not be one: a bass can play under a guitar it never met, and the drums of the next song can come in while a voice finishes its phrase. DJs do this by hand and call it a *mashup*. Programs that look for songs to combine compare
-their beats, their harmony and their loudness (Davies et al. 2014), or learn from separated parts which of them go together (Huang et al. 2021). Here the beats, the bars, the chords and the level of every part are
+their beats, their harmony and their loudness (Davies et al. 2014), or learn from separated parts which of them go together (Huang et al. 2021). Here the beats, the bars, the chords, the notes and the level of every part are
 already known, so what remains is to choose well and to make the pieces fit.
 
-A walk that mixes parts is thus four chains of pieces, one for each part, called **lanes**: drums, bass, rest and voice. They play over one steady beat, and at every moment they must agree. It is an option of the walks, *Mix parts*, off by
-default, and comes in two forms:
+A walk that mixes parts is thus four chains of pieces, called **lanes**: drums, bass, harmony and tune. The **harmony** is the chords under the tune; at first the *rest* of a song plays it, and the *voice* the tune. The lanes share one beat, and at every moment they must agree. It is an option of the walks,
+*Mix parts*, off by default, and comes in two forms:
 
 - **Patchwork of parts**: each lane goes from song to song by itself, and they change at different moments. Four songs may sound at once.
 - **Handover**: one song plays at a time, and the next one comes in lane by lane.
 
-The code is in `parts_walk.py` (what is played), `lay.py` and `parts_sound.py` (how it sounds) and `analysis/mixed_walk.py` (what Timelines shows of it). The trials behind the choices are in
-[New ideas §13.10](../new-ideas/instruments.md#1310-spike-walks-that-mix-parts) and [the plan](../gui-plan/m45.md). Measurements are on the 542 songs of the development library (41 hours, all separated), and times on the development PC (an i5-14600K).
+The code is in `parts_walk.py` (what is played), `analysis/note_fit.py` (whether notes fit), `lay.py` and `parts_sound.py` (how it sounds) and `analysis/mixed_walk.py` (what Timelines shows of it). The trials behind the choices are in New ideas
+[§13.10](../new-ideas/instruments.md#1310-spike-walks-that-mix-parts) and [§13.19](../new-ideas/instruments.md#1319-spike-walks-that-hear-who-plays), and the plans in [M45](../gui-plan/m45.md) and [M52](../gui-plan/m52.md). Unless said otherwise, measurements are on the 680 songs of the development library
+(52 hours, all separated into parts and instruments), with the options as they are at first, and times on the development PC (an i5-14600K).
 
 ## What can be mixed
 
@@ -25,18 +26,55 @@ Four songs that sound together leave no room for doubt about where the beat is, 
 - that is **separated**, and whose [chords](chords.md) are known, heard by networks or read from the notes of its parts;
 - whose [bars](portraits.md#rhythm-wheels) have **four beats**, where the first beat is told with a certainty above **0.7**. Every piece begins on such a beat and lasts whole bars.
 
-And the part that is wanted has to play. A piece of a lane must have its part above [−30 dB](parts.md#how-loud-each-part-plays) in most of its beats, and loud enough on the whole, beside its song:
+And whoever is wanted has to play. A piece of a lane must have its part, or its instrument, above [−30 dB](parts.md#how-loud-each-part-plays) in most of its beats, and loud enough on the whole, beside its song:
 
-| | Drums | Bass | Rest | Voice |
+| | Drums | Bass | Harmony | Tune |
 |---|---|---|---|---|
 | Share of the beats in which it plays, at least | 95 % | 90 % | 90 % | 65 % |
 | Mean level, at least | −24 dB | −26 dB | −20 dB | −20 dB |
 
-The voice may pause, as singers do. Of the 542 songs, **485** have a place for a piece of four bars. Of the 57 others, 45 have bars of **three** beats, such as *Mr. Bojangles*, *She's Leaving Home* and *I'm In Love With My Car*, and nine bars of five, seven or fourteen, such as Holst's *Mars*. In the last three the bar is not clear enough.
+The tune may pause, as singers do. Of the 680 songs, **622** have a place for a piece of four bars in their four parts. Of the 58 others, 46 have bars of **three** beats, such as *Love, Reign o'er Me* and *Silver*, and nine bars of five, seven or fourteen, such as Holst's *Mars* and *3-3-1*. In the last three the bar is not clear enough.
+
+## Who plays
+
+`parts_walk.band_of`, `BANDS`, `SOURCES`; *Who plays* in the Walks panel, for the patchwork.
+
+Since the rest of a song can be separated into its [instruments](instruments.md), a trumpet can take the place of the singer, and a piano alone that of the whole rest. So a lane does not have a part of its own but a list of **sources** it may take, and each piece takes one of them, whichever fits best. The bass is always the bass.
+
+| *Who plays* | Harmony | Tune |
+|---|---|---|
+| *Four parts* (at first) | the rest | the voice |
+| *Whoever leads* | the rest | the voice, or any instrument |
+| *Piano and winds* | the piano | trumpet, low brass, saxophone, woodwinds |
+| *Any instrument* | a piano, an organ, a synthesiser, a guitar, plucked strings | the voice, or any instrument |
+| *Choose…* | any of these, ticked in a form | |
+
+**An instrument takes the tune only where it leads.** It must be the one that [carries the tune](instruments.md#who-leads) of its song in at least **half** of the piece's beats. A guitar that accompanies a singer is no tune, even if it plays all the time. Percussion can take the tune where it leads, as a vibraphone does, or the place of the drums.
+
+**There are enough of them.** A singer carries the tune for four bars in 391 songs, and some instrument does in 543. The piano can carry the harmony in 261 songs, and plucked strings, the scarcest, in 38.
+
+**A trumpet is no piano.** In a quarter of the places where a piece could start, two or more instruments of the song play enough to carry the harmony. By their chords they all tie, as the chords are the song's. But a wind plays one note at a time, and a piano whole chords. With $`c_b`$ the three notes of the song's chord at beat $`b`$, and
+$`Y_b`$ the notes that the instrument plays there, both without regard to the octave, the share of the harmony that it plays by itself is
+
+```math
+H = \frac{1}{3n} \sum_{b=1}^{n} \lvert c_b \cap Y_b \rvert
+```
+
+over the $`n`$ beats of the piece. In the median it is 0.52 for an acoustic guitar, 0.49 for the whole rest, 0.47 for a piano and 0.27 for a trumpet. Once anything but the rest may carry the harmony, a piece for it loses $`0.1\,(1 - H)`$ of its worth. Over 36 walks this took $`H`$ from 0.54 to 0.65, and cost the agreement nothing.
+
+**Nothing is heard twice.** The instruments of a song are in its rest too. So a song's rest and one of its own instruments are never played at the same time.
+
+**The start is always whole.** The walk begins with its song in its four parts, whoever plays afterwards.
 
 ## Do two passages agree?
 
-Two passages clash when their chords do. The question is the one the search for [the same chords](across-songs.md#the-same-chords) asks, so the answer is its agreement. With $`p_b(c)`$ the chance of chord $`c`$ at beat $`b`$ of a candidate, and $`q_b(c)`$ that of
+`parts_walk._agree`, `Material.unlike`, `analysis/note_fit.py`.
+
+Three things are asked of a candidate: that its chords agree with what sounds, that its notes do not rub, and that it sounds like music of the same kind.
+
+### The chords
+
+The question is the one the search for [the same chords](across-songs.md#the-same-chords) asks, so the answer is its agreement. With $`p_b(c)`$ the chance of chord $`c`$ at beat $`b`$ of a candidate, and $`q_b(c)`$ that of
 the chords already sounding, both are on the same chord at beat $`b`$, once the candidate is moved up by $`r`$ semitones, with the chance
 
 ```math
@@ -51,7 +89,7 @@ A_r = \min\Bigl( \sum_b u_b\, a_r(b),\ \sum_b v_b\, a_r(b) \Bigr) ,
 
 where the weights $`u_b`$ and $`v_b`$, which add up to 1, make every chord count the same however long it lasts, in the one passage and in the other. It goes from 0 to 1, and is good from about 0.6 on.
 
-A piece can be bent to fit, at a price. With $`d`$ the mean length of its beats and $`d_0`$ that of the walk's, a candidate is worth
+A piece can be bent to fit, at a price. With $`d`$ the mean length of its beats and $`d_0`$ that of the walk's beats there, a candidate is worth
 
 ```math
 v = \max_{|r| \le R} \bigl( A_r - 0.015\, |r| \bigr) - 0.05\, \frac{\lvert \log_2 (d / d_0) \rvert}{\log_2 1.12} .
@@ -59,7 +97,7 @@ v = \max_{|r| \le R} \bigl( A_r - 0.015\, |r| \bigr) - 0.05\, \frac{\lvert \log_
 
 $`R`$ is *Change key by*, **2** semitones at first, and candidates whose beat differs by more than *Stretch by*, **12 %** at first, are left out.
 
-**Moving the key matters more than bending the tempo.** Over 120 passages of 16 beats, the share of those that find a good match somewhere in the library:
+**Moving the key matters more than bending the tempo.** Over 120 passages of 16 beats, the share of those that find a good match somewhere in the library (542 songs then):
 
 | The beat may differ by | 5 % | 10 % | 20 % |
 |---|---|---|---|
@@ -69,60 +107,131 @@ $`R`$ is *Change key by*, **2** semitones at first, and candidates whose beat di
 
 Two semitones give most of the gain, and are kinder to the voices, whose colour moves with their pitch. The drums are never moved.
 
-## The patchwork
+### The notes
 
-Someone has to lead. The **rest** does, because it has the most chords in it: guitars, keyboards, strings. The others follow it.
+Two passages can be on the same chord while a note of the one lies a semitone beside a note of the other, and that is what is heard as wrong. The [notes of every part](storage-and-cost.md#separated-parts) are kept, so they can be asked themselves. In a patchwork the bass and the tune are compared with the notes of the harmony.
 
-At the start all four lanes play the starting song, and leave it one after another: with a piece length $`n`$ (*Length*, **8 s** at first, rounded to whole bars), the drums after about $`n`$, the bass after $`1.5n`$, the rest after $`2n`$, the voice after
-$`2.5n`$. From then on the bass and the voice change every $`n`$, the drums and the rest every $`2n`$. As the lanes are out of step, there is seldom a moment when everything changes.
-
-- **The rest** goes on elsewhere as an ordinary walk does: its next piece is compared with the one that ends, on the **4** beats just played and the **4** that were due.
-- **The bass and the voice** are compared with what the rest plays during the whole piece.
-- **The drums** have no chords. They are chosen by their [groove](analysis.md#the-percussive-part-and-the-groove): the candidate's first two bars are set beside the last two that were played, beat by beat, so that a beat 1 is compared with a beat 1. With
-  $`\mathbf{g}`$ the coordinates of a beat's percussive block, in units of its typical distance, a candidate from beat $`i`$ loses $`\frac{0.6}{8} \sum_{k=0}^{7} \lVert \mathbf{g}_{i+k} - \mathbf{g}_{e-8+k} \rVert`$, where $`e`$ is the beat at which the last piece ended.
-- **The voice** must not be cut in the middle of a word. Each dB by which it is louder than −40 dB where a piece starts and where it ends costs **0.006**.
-
-**Looking ahead.** Whatever the rest chooses, a bass and a voice must then agree with it. So its **8** best next pieces are tried: for each, the best bass and the best voice of the library are looked up, and the mean of their worth is added to its own. Left to itself, this choice is a trap. The agreement rose from
-0.59 to 0.74, and the walks had moved to music that stays on one chord, with which anything agrees: 1.5 changes of chord in 16 beats, and 27 % of the pieces on a single one. A piece for the rest therefore loses
+In every beat the notes of a part are folded into one octave, and those weaker than **0.3** of the beat's strongest are left out. Let $`x_{bi}`$ be how strongly the candidate plays the note $`i`$ (one of the twelve) at beat $`b`$, moved to its new key; $`Y_b`$ the notes that the harmony plays there; and $`N_b`$ those a semitone beside
+one of them that are not in $`Y_b`$ themselves. Then the fit of the notes is
 
 ```math
-0.1\, \max\Bigl( 0,\ 1 - \frac{16\, h / n'}{H} \Bigr) ,
+F = \frac{\sum_b \bigl( \sum_{i \in Y_b} x_{bi} - \sum_{i \in N_b} x_{bi} \bigr)}{\sum_b \sum_i x_{bi}} ,
 ```
 
-with $`h`$ the changes of chord among its $`n'`$ beats and $`H`$ the mean of the space's songs in 16 beats. It depends on what the chords are read from: 5.1 from the notes of the parts, 3.0 from the networks, which hold a chord for longer. The effect, in medians over 60 starts, with the chords of the notes and
-$`H = 4.5`$, against a rest that does not look ahead:
+over the beats in which the harmony plays: 1 if every note is one of the harmony's, −1 if every one lies beside one. It tells what belongs together. In the songs themselves 38 % of a voice's notes are among those of the rest and 19 % lie beside one; with the rest of another passage, drawn at random, 22 % and 32 %.
 
-| | Changes of chord in 16 beats | Pieces on a single chord | Agreement, bass | voice |
-|---|---|---|---|---|
-| Not looking ahead | 2.8 | 6 % | 0.60 | 0.49 |
-| **Looking ahead, and dull harmony costs** | **4.0** | **0 %** | **0.59** | **0.47** |
+A quarter of $`F`$ is added to $`A_r`$, for each key that is tried. Over walks from 100 starts:
 
-With the chords that the networks hear it holds as well: over 48 starts, 23 % of the rest's pieces stay on a single chord without this cost and 2 % with it, and the agreement is 0.63 for the bass and 0.54 for the voice.
+| | Notes on one of the harmony's | a semitone beside one | Agreement of the chords |
+|---|---|---|---|
+| Bass | 47 % → 60 % | 25 % → 17 % | 0.67 → 0.65 |
+| Tune | 32 % → 46 % | 24 % → 16 % | 0.54 → 0.54 |
 
-What is gained is livelier harmony at the same agreement. *Length* is the other way to ease it: with pieces of 4 s the bass reaches 0.74 and the voice 0.66, as a short piece has fewer chords to agree on.
+So a third of the clashes go, and the chords agree about as well as before. With a half in place of a quarter, the notes begin to win over the chords.
+
+### The sound
+
+Chords and notes know nothing of the sound: by them alone, the voice of a Baroque aria may come over a metal guitar. The [blocks of measures](walks.md#blocks) on which ordinary walks judge their jumps can tell. Six of them describe the sound and not the harmony: spectrum, timbre, register, dynamics, percussion and modulation. For two passages $`p`$ and
+$`h`$, with $`\bar{\mathbf{x}}_k`$ the mean coordinates of a passage in block $`k`$ and $`s_k`$ the block's typical distance, let
+
+```math
+D(p, h) = \frac16 \sum_{k=1}^{6} \frac{\lVert \bar{\mathbf{x}}_k(p) - \bar{\mathbf{x}}_k(h) \rVert}{s_k} ,
+```
+
+and let $`u`$, from 0 to 1, be the share of 20 000 random pairs of passages of the space that are closer than that. A candidate loses $`w\,u`$, where $`w`$ is ***Alike sounds***, **30 %** at first. The drums, the bass and the tune are compared with what the harmony plays meanwhile, and the harmony with the last eight beats of its own lane. The songs are
+heard whole here, and not only the part that is taken.
+
+The songs' genres, as their files give them, were the judge. Gathered into five families (rock and pop, jazz, classical, metal, electronic) they are known for 469 songs, and two passages at random are of one family in 30 % of the cases. Over 60 walks:
+
+| Heard together, of one family | *Alike sounds* off | at 30 % |
+|---|---|---|
+| Patchwork, *Four parts* | 55 % | 63 % |
+| Patchwork, *Any instrument* | 52 % | 62 % |
+| Handover | 42 % | 58 % |
+
+The chords agree as well as before, and by ear such a walk holds together better. More than 60 % adds little. Pulling a walk towards the sound of its **starting song**, as the [anchor](walks.md#anchor-and-tether) does, was tried and helps little, since few songs fit at once in chords, beat and bars. Choosing the walk's **Songs** does it surely.
+
+## The patchwork
+
+Someone has to lead, and it is the **harmony**, because it has the most chords in it. The others follow it.
+
+At the start all four lanes play the starting song, and leave it one after another: with a piece length $`n`$ (*Length*, **8 s** at first, rounded to whole bars), the drums after about $`n`$, the bass after $`1.5n`$, the harmony after $`2n`$, the tune after
+$`2.5n`$. From then on the bass and the tune change every $`n`$, the drums and the harmony every $`2n`$. As the lanes are out of step, there is seldom a moment when everything changes.
+
+- **The harmony** goes on elsewhere as an ordinary walk does: its next piece is compared with the one that ends, on the **4** beats just played and the **4** that were due.
+- **The bass and the tune** are compared with what the harmony plays during the whole piece.
+- **The drums** have no chords. They are chosen by their [groove](analysis.md#the-percussive-part-and-the-groove): the candidate's first two bars are set beside the last two that were played, beat by beat, so that a beat 1 is compared with a beat 1. With
+  $`\mathbf{g}`$ the coordinates of a beat's percussive block, in units of its typical distance, a candidate from beat $`i`$ loses $`\frac{0.6}{8} \sum_{k=0}^{7} \lVert \mathbf{g}_{i+k} - \mathbf{g}_{e-8+k} \rVert`$, where $`e`$ is the beat at which the last piece ended.
+- **The tune** must not be cut in the middle of a word. Each dB by which it is louder than −40 dB where a piece starts and where it ends costs **0.006**.
+
+**Looking ahead.** Whatever the harmony chooses, a bass and a tune must then agree with it. So its **8** best next pieces are tried: for each, the best bass and the best tune of the library are looked up, and the mean of their worth is added to its own. Left to itself, this choice is a trap. In the trials the agreement rose from
+0.59 to 0.74, and the walks had moved to music that stays on one chord, with which anything agrees: 27 % of the pieces were on a single one. A piece for the harmony therefore loses
+
+```math
+0.1\, \max\Bigl( 0,\ 1 - \frac{16\, h / n'}{\bar h} \Bigr) ,
+```
+
+with $`h`$ the changes of chord among its $`n'`$ beats and $`\bar h`$ the mean of the space's songs in 16 beats. It depends on what the chords are read from: 2.9 in the library as the networks hear it, and some 5 from the notes of the parts. With this cost the harmony of the walks changes chord as often as the songs do, 2.8 times in 16 beats, and 5 % of its
+pieces stay on a single chord.
+
+**What comes out.** Medians over 60 walks of a minute:
+
+| | Agreement, harmony | bass | tune | Songs in a minute | Artists |
+|---|---|---|---|---|---|
+| *Four parts* | 0.80 | 0.64 | 0.54 | 18 | 10 |
+| *Whoever leads* | 0.76 | 0.66 | 0.55 | 17 | 10 |
+| *Piano and winds* | 0.68 | 0.66 | 0.49 | 18 | 12 |
+| *Any instrument* | 0.74 | 0.66 | 0.57 | 17 | 10 |
+
+*Length* moves them more than anything else, as a short piece has fewer chords to agree on. With pieces of 4 s the bass reaches 0.84 and the tune 0.81, with 33 songs in a minute; with 16 s they fall to 0.51 and 0.55, with 9 songs.
 
 **Variety and repeats.** The candidates are reduced to the best place in each song, and one of the best *Variety* songs is drawn, with a weight $`e^{-\Delta / 0.03}`$ for one that is worth $`\Delta`$ less than the best. The songs of the last *No repeats* pieces, whatever their lane, are left out, two versions of a
-song counting as one. When nobody else fits, those heard lately come back; when nobody does at all, the lane rests for one piece. In 24 walks of a minute that never happened.
+song counting as one. When nobody else fits, those heard lately come back; when nobody does at all, the lane rests for one piece. In these 240 walks that never happened. If no other song can carry the harmony, the walk ends, and says why.
 
 ## The handover
 
 Here a whole song leads, and what is chosen is when and to whom it hands over. After between $`n`$ and $`2n`$ beats (the starting song may leave after half of $`n`$), at every bar where the change could begin, the best next song is looked for, by the agreement of the **four bars** of the change (fewer
-with a short *Length*); the bar and the song that are worth most together win.
+with a short *Length*) and by how alike it sounds to the song it comes in over; the bar and the song that are worth most together win.
 
 Over the change the lanes pass one by one: the drums on its first beat, the bass a quarter of the way through, the rest halfway, and the voice in the second half or the bar after it, where both singers are quietest. The next song must be able to play on for the two lengths that may follow.
 
-A handover agrees better than a patchwork, 0.74 against 0.59 when keys may move by 3 semitones, because only the few bars of the change have to. It is also the tamer of the two: about 6 songs a minute instead of 21. Of six walks compared by ear, the patchwork was much preferred, although its chords agree less.
+A handover agrees better than a patchwork, 0.82 in the median, because only the few bars of the change have to. It is also the tamer of the two: 6 songs of 4 artists in a minute. Of six walks compared by ear, the patchwork was much preferred, although its chords agree less.
+
+*Who plays* does not apply here, since a whole song passes to another, and the notes are not compared.
+
+## The beat they share
+
+`PartsPlan.grid`, `PartsWalk._go_on`, `_pass_on`; *Tempo* in the Walks panel.
+
+Songs that sound together must share a beat. The obvious way is one **steady** beat, to which everybody is bent. That is felt as a loss: a song that breathes is put on a grid. But the shared beat need not be steady. It can be that of one of the songs.
+
+- ***The harmony's*** (at first): the song that carries the harmony plays exactly as it was recorded, and its beats are the walk's. The others are laid on them. When the harmony goes on to another song, the tempo becomes that song's.
+- ***The starting song's*** and ***Set to***: a steady beat, the mean one of the starting song's first eight bars in the walk or the one you give, on which everybody is laid.
+
+Following costs nothing. The others are stretched by 3.6 % in the median either way, and agree as well (over 70 starts, the tune by 0.007 less, give or take 0.023). The pieces of the harmony are not stretched at all. By ear, following sounds more natural, although the tempo changes a little.
+
+**How far the tempo moves.** *Stretch by* limits its steps too, as a candidate for the harmony is compared with the tempo of the two bars before it. A step is 4.5 % in the median. As every step starts from where the last one ended, the tempo wanders in the long run: in walks of ten minutes by 20 to 25 % around its mean, up and down alike.
+
+**In a handover it passes little by little.** If $`a_k`$ and $`b_k`$ are the lengths of the $`k`$-th beat of the change in the song that leaves and in the one that comes, and the change lasts $`c`$ beats, the walk's beat lasts
+
+```math
+d_k = a_k^{\,1 - s_k}\; b_k^{\,s_k}, \qquad s_k = \frac{k + \frac12}{c}, \quad k = 0, \dots, c - 1 .
+```
+
+**A list that grows.** The walk's beats are then not known beforehand, but come with each new piece of the harmony, and nobody else is planned further than it is. So a walk with a set length ends on the bar nearest to it, which is known only when the end comes close: 58 to 61.5 s when a minute is asked for.
 
 ## Laying a part on the beat
 
 `lay.py`.
 
-Players do not keep perfect time, and four records do not share a tempo. A piece stretched by one ratio has the right length, but its inner beats stray from a steady beat by 48 ms in the median piece, and by 109 ms in one of ten. Two drummers 50 ms apart are heard as two. So
-**every beat is put in its place**, not only every piece. If $`t_0, \dots, t_n`$ are the instants of the piece's beats in its song and $`g_k = a + k\, d_0`$ those of the walk, the output at time $`t`$ between two beats comes from the song's time
+Players do not keep perfect time. A piece stretched by one ratio has the right length, but its inner beats stray from a steady beat by 48 ms in the median piece, and by 109 ms in one of ten. Two drummers 50 ms apart are heard as two. So
+**every beat is put in its place**, not only every piece. If $`t_0, \dots, t_n`$ are the instants of the piece's beats in its song and $`g_0, \dots, g_n`$ those of the walk's beats, the output at time $`t`$ between two beats comes from the song's time
 
 ```math
-m(t) = t_k + (t - g_k)\, \frac{t_{k+1} - t_k}{d_0}, \qquad g_k \le t < g_{k+1} .
+m(t) = t_k + (t - g_k)\, \frac{t_{k+1} - t_k}{g_{k+1} - g_k}, \qquad g_k \le t < g_{k+1} .
 ```
+
+For the song whose beats are the walk's, this only shifts the time, and it comes out as it went in.
 
 To move the **key**, the sound is first resampled by $`2^{r/12}`$, which changes its pitch and its length together, and the map then puts the length right. With $`r`$ goes the small difference in tuning between the two records, as an old one may lie a quarter of a tone off.
 
@@ -133,9 +242,20 @@ apart in the source. The source itself says how much a wave turns in one hop: wi
 Y_k = X_k\, u_k , \qquad u_k = \frac{\sum_{c} Y'_{ck}\, A^{*}_{ck}}{\bigl\lvert \sum_{c} Y'_{ck}\, A^{*}_{ck} \bigr\rvert} ,
 ```
 
-the sums being over the two channels, so that both turn alike and the stereo image stays. The bins around a peak turn with it (Puckette 1995; Laroche & Dolson 1999), so that a note remains one note. Where nothing is stretched, $`A`$ is what was written last, $`u_k = 1`$, and the sound comes out as it went in.
+the sums being over the two channels, so that both turn alike and the stereo image stays. The bins around a peak turn with it (Puckette 1995; Laroche & Dolson 1999), so that a note remains one note. Where nothing is stretched, $`A`$ is what was written last, $`u_k = 1`$, and the sound is untouched.
 
-One window does not suit all. A hit is smeared over the length of the window, and a low note needs a long one to be told from its neighbours, so the drums have **1 024** samples (23 ms), the voice **2 048** and the bass and the rest **4 096**. Against Rubber Band, a program made for this, on 140 pieces:
+**One window does not suit all.** A hit is smeared over the length of the window, and a low note needs a long one to be told from its neighbours:
+
+| Window | Who |
+|---|---|
+| **1 024** samples (23 ms) | drums |
+| **2 048** (46 ms) | voice, trumpet, low brass, saxophone, woodwinds, violins, cellos, organ, plucked strings, percussion |
+| **4 096** (93 ms) | bass, rest, piano, synthesiser, electric and acoustic guitar |
+
+Those of the instruments were chosen by stretching and moving 14 passages of each. With 2 048 samples the winds and the strings keep their notes about as well as the voice does. The piano, the synthesiser and the guitars play low notes and several at a time, as the rest does, and need the long one ([New ideas
+§13.19.6](../new-ideas/instruments.md#13196-a-window-for-each-instrument)).
+
+Against Rubber Band, a program made for this, on 140 pieces:
 
 | | Attacks kept (1: as recorded) | Likeness of the attacks to the recording's | Pitch, median error |
 |---|---|---|---|
@@ -150,25 +270,25 @@ The attacks fall within 4 ms of their place in 95 % of the pieces, and a second 
 
 A record is mastered so that its own parts together just fit. Parts from four records need bringing together:
 
-- In a **patchwork** each piece is brought to the level that the same part had in the starting song, by at most **±10 dB**. Only the beats in which the part plays are measured: raising a silent part would raise the faint remains of the other instruments left in it.
+- In a **patchwork** each piece is brought to the level that its lane had in the starting song: a trumpet to that of the voice, a piano alone to that of the whole rest, by at most **±10 dB**. Only the beats in which it plays are measured: raising a silent part would raise the faint remains of the other instruments left in it.
 - In a **handover** the whole song gets one gain, by at most ±14 dB, which keeps the balance its makers gave it.
 - The sum is played **3 dB** lower. Four parts of four records added up to as much as twice the full scale; what still goes over is bent softly instead of cut.
 
-At a change the two pieces of a lane cross for 30 ms in the drums, 60 in the bass and 80 in the rest and the voice, and the crossing ends where the new piece starts, so that its first hit comes in whole. A walk with a set *Length* ends on a bar, all lanes together, fading over its last two bars.
+At a change the two pieces of a lane cross for 30 ms in the drums, 60 in the bass and 80 in the harmony and the tune, and the crossing ends where the new piece starts, so that its first hit comes in whole. A walk with a set *Length* ends on a bar, all lanes together, fading over its last two bars.
 
-The four lanes are played by four copies of the stream that plays [the live voice](shadow-voice.md#the-live-voice), on one clock. What is played live is the same as what is [exported](walks.md#keeping-a-walk), sample by sample. The recipe keeps each piece's beats, key and gain, so a loaded walk plays the same after a new analysis.
+The four lanes are played by four copies of the stream that plays [the live voice](shadow-voice.md#the-live-voice), on one clock. What is played live is the same as what is [exported](walks.md#keeping-a-walk), sample by sample. The recipe keeps who plays each piece, its beats, its key and its gain, and the beats of the walk, so a loaded walk plays the same after a new analysis.
 
 ## Changing one piece
 
 `PartsWalk.another`, `PartsPlan.change`.
 
-In an ordinary walk a piece that is replaced changes all that follow. Here the grid is fixed, so one piece can be swapped for another as long, and **nothing else moves**. The bass, the voice and the drums are chosen again as they were the first time, from songs not tried in that place. The rest needs another rule, because the bass and the voice
-have already been chosen: it is compared with the mean of their chords. It therefore fits a little less well. Medians over 24 walks:
+In an ordinary walk a piece that is replaced changes all that follow. Here the beats and the bars are given, so one piece can be swapped for another as long, and **nothing else moves**. The bass, the tune and the drums are chosen again as they were the first time, from songs not tried in that place. The harmony needs another rule, because the bass and the
+tune have already been chosen: it is compared with their chords, with their notes and with how they sound, and it is laid on the beats that are there, although it gave them the first time. It therefore fits a little less well. Medians over 60 walks:
 
-| Agreement | Bass | Voice | Rest (that of the bass and the voice with it) |
+| Agreement | Bass | Tune | Harmony (that of the bass and the tune with it) |
 |---|---|---|---|
-| Before | 0.54 | 0.44 | 0.53 |
-| After one change | 0.53 | 0.46 | 0.46 |
+| Before | 0.55 | 0.48 | 0.56 |
+| After one change | 0.56 | 0.49 | 0.47 |
 
 The draw has a seed of its own, so that the walk is planned on as if nothing had happened. A handover offers no change of this kind, since there the four parts of a song come together.
 
@@ -178,22 +298,29 @@ The draw has a seed of its own, so that the walk is planned on as if nothing had
 
 The tracks of an [ordinary walk](inside-one-song.md#a-walks-timeline) are cut out of the songs' own. That cannot be done here, as none of the four songs sounds whole: the spectrogram of one would show a voice and drums that nobody hears. There are two ways round it.
 
-**What belongs to a part is read from its lane.** The tune comes from the songs that sing (where nobody does, from the instrument that [leads](instruments.md#who-leads) in the song whose rest is heard, if its instruments are separated) and the bass note from those that play the bass, both moved by the piece's $`r`$. The level of a part is the one heard, beside the loudness $`L_0`$ of the starting song: with $`\ell`$ its [level](parts.md#how-loud-each-part-plays) in its own song, $`L_s`$ that
-song's loudness and $`G`$ the piece's gain, $`\ell + L_s + G - L_0`$. The **chords** are read from the notes of the three pitched lanes together, by the same reader as a song's. They are then the chords that sound, and their certainty drops where the lanes disagree.
+**What belongs to a player is read from its lane**, of the instrument that plays there and of the song it is taken from, moved by the piece's $`r`$:
+
+- The **tune** is the line of whoever has the tune's lane, a singer or an instrument. Where that lane rests, it is the line of the instrument that [leads](instruments.md#who-leads) in the song that carries the harmony, but only if that instrument is heard. The **bass note** is that of the bass's lane.
+- The **levels** are those heard, beside the loudness $`L_0`$ of the starting song: with $`\ell`$ the [level](parts.md#how-loud-each-part-plays) of who plays in its own song, $`L_s`$ that song's loudness and $`G`$ the piece's gain, $`\ell + L_s + G - L_0`$.
+- ***Who plays***, the *River* and the *Shares* have a row, or a stream, for each part and each instrument that is heard anywhere in the walk, four to nine in all. If two songs lend the same instrument at once, it is one row, as loud as both together.
+- The **chords** are read from the notes that sound in the three pitched lanes together, by the same reader as a song's. Their certainty drops where the lanes disagree.
+
+Set beside the lanes themselves, each rendered alone, the levels are right to 0.2 dB in the median. The chords are those of the harmony's own song in 75 to 82 % of the beats where an instrument carries it, since the rest of what that song plays there is not heard.
 
 **Everything else is read from the walk itself.** It is rendered and analysed in the background, **32 beats** at a time, by the code that analyses the songs, with 2 s to spare on either side; its components come from the space's [model](spaces.md#principal-components), and a beat's sound state is the one whose centre is nearest, which is how
 [k-means](sound-states.md#k-means) gives them (for the other two kinds of states it is an approximation). A walk of 1:22 takes 5 s.
 
-As a check, six walks were compared, while only their starting song played, with what is stored for that song. The beats fall 0.09–0.15 of a typical distance from their stored places, and 50–100 % of them (median 85 %) keep their sound state. The rendered sound is 0.4–2 dB quieter there: the parts of one record add up a little less exactly once each has been laid on the beat by itself.
+As a check, six walks on a steady beat were compared, while only their starting song played, with what is stored for that song. The beats fall 0.09–0.15 of a typical distance from their stored places, and 50–100 % of them (median 85 %) keep their sound state.
 
 A context space has no model, so it cannot place the sound of a mixed walk, and its tracks say so.
 
 ## Where it fails
 
-- **The agreement is modest.** In a patchwork, about 0.6 for the bass and 0.5 for the voice: now and then a note rubs. Part of it is the [chord reader's own doubt](chords.md#from-chances-to-chords), which counts as disagreement.
-- **Chords are not melodies.** A voice may agree with every chord and still have its phrase end where the harmony does not.
-- **Nothing tells which sounds go together.** A metal guitar under a Baroque voice is judged by its chords alone. To hold a walk to a kind of music, choose its **Songs**.
-- **What the separation got wrong is heard**, more than in the whole song, where the parts hide each other's faults.
+- **The agreement is modest.** In a patchwork it is about 0.65 for the bass and 0.55 for the tune, and one note in six still lies beside one of the harmony's. In the songs themselves it is one in five, but there somebody meant it. Part of the disagreement is the [chord reader's own doubt](chords.md#from-chances-to-chords).
+- **Chords and notes are not phrases.** A tune may agree with every chord and still end where the harmony does not.
+- **Loud pieces may stay loud.** The gain stops at 10 dB. When the starting song has soft drums, a soft bass or a soft voice, that is often not enough: a quarter of the pieces of the drums and of the tune, and a third of those of the bass, are more than 10 dB louder than what they replace. A piano alone may stay too soft for the same reason.
+- **The sound is that of whole songs.** *Alike sounds* finds a trumpet from a record of the same kind, but not one whose own sound suits the piano it joins.
+- **What the separation got wrong is heard**, more than in the whole song, where the parts hide each other's faults. An instrument is [less clean](instruments.md#how-good-they-are) than a voice or a bass, so it shows them more when it is on its own.
 - **Only bars of four beats** are mixed.
 
 ---

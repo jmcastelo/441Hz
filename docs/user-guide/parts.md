@@ -49,7 +49,7 @@ If the dialog says that nothing can run it yet, install one of these:
 ## Where the parts show
 
 - **[Timelines](timelines.md)**: the preset *Parts* puts in **who plays**, a row a part, and the level of each as a curve; the preset *River* draws the whole band as [one stream](timelines.md#timelines) in which each is as wide as it is loud. *Question and answer* sets two sides of the band against each other, bright where they take turns, and the *Painted score* draws their notes. The **tune** and the **bass note** follow the voice and the bass. With the instruments, *who plays* has a row for each of them, and the tune follows **whoever leads**, the singer or an instrument: the mouse tells who.
-- **[Walks](walks.md)**: **Mix parts** plays the parts of [different songs together](walks.md#walks-that-mix-parts).
+- **[Walks](walks.md)**: **Mix parts** plays the parts of [different songs together](walks.md#walks-that-mix-parts), and with **Who plays** their instruments: a trumpet over the piano of another song. In walks of whole songs, **Singers finish** changes songs where the singer pauses.
 - **[Chords](chords.md)**: a separated song has its chords read from its parts, unless a network has heard them, which is better.
 - **[Portraits](portraits.md#portrait)**: four lanes outside the rim, from the voice on the outside to the drums. With the instruments, a portrait of [who leads](portraits.md#who-leads), whose ring plays a solo when you click it. And the [rhythm wheel of the band](portraits.md#the-band), with a ring for each part.
 - **[The Song panel](components-and-song.md#what-comes-back)**: *What comes back* shows where the tune, or each part or instrument, plays the same again.

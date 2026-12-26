@@ -47,7 +47,7 @@ How it works explains [both](../how-it-works/parts.md#the-tune-and-the-bass-note
 - The names stand in the streams where there is room, and the others are named beside the track. Hover to read who it is, how loud, and how much of the band: *Saxophone, −4 dB, 51 % of the band*.
 - Zoom in to see who enters on which beat.
 
-The preset *River* puts in both, with the form. A walk has a river too, of the four parts. With *One track, several songs* there is none here, but [Side by side](side-by-side.md) shows a river for each. The colours are the same in every picture of the program: a saxophone is red here, in *who plays*, in its [portrait](portraits.md#who-leads) and in [what comes back](components-and-song.md#what-comes-back).
+The preset *River* puts in both, with the form. A walk has a river too, of the four parts, and one that [mixes parts](walks.md#walks-that-mix-parts) of every instrument you hear in it. With *One track, several songs* there is none here, but [Side by side](side-by-side.md) shows a river for each. The colours are the same in every picture of the program: a saxophone is red here, in *who plays*, in its [portrait](portraits.md#who-leads) and in [what comes back](components-and-song.md#what-comes-back).
 
 **Question and answer** shows two sides of the band that take turns, as a singer and the trumpet that replies. One side stands on a line and the other hangs from it, each part as wide as it is loud. Where one side grows loud as the other falls silent the colours are **bright**; where they play on together, or have nothing to do with each other, they are dim.
 
@@ -142,11 +142,12 @@ shows meanwhile): until then a piece shows its per-beat values, and is blank in 
 
 A walk that [mixes parts](walks.md#walks-that-mix-parts) is shown as it sounds. The preset *Walk of mixed parts* puts in the tracks that say most about it:
 
-- **Songs** has a row for each part, in the colours of the songs; the cursor names the song under it and the moment in it.
-- **Tune**, **Bass note**, **Who plays** and the levels come from the songs that sing, play the bass and so on, in the key and as loud as you hear them.
+- **Songs** has a row for each lane, in the colours of the songs; the cursor names the song under it, who plays there and the moment in it.
+- **Tune**, **Bass note** and the levels come from whoever plays in each lane, a singer or an instrument, in the key and as loud as you hear them.
+- **Who plays**, the *River* and the *Shares* have a row or a stream for every part and instrument that is heard in the walk.
 - **Chords** are those that sound together. Low bands mean that the program is unsure, often because the parts disagree.
 - **Junctions** tell, for each piece, how far its chords are from agreeing with the others' (lower is better).
-- The spectrogram, the measures, the sound states, novelty and speed are read from the walk's own sound, which is analysed in the background (some 4 s for each minute; "analysing the sound of the walk…" shows meanwhile). **Form** is that of the song whose rest sounds.
+- The spectrogram, the measures, the sound states, novelty and speed are read from the walk's own sound, which is analysed in the background (some 4 s for each minute; "analysing the sound of the walk…" shows meanwhile). **Form** is that of the song that carries the harmony.
 
 **Resolution**: *Per beat* uses the stored values (one per beat, instant). *Per frame* gives about
 43 values a second: the song's audio is analysed again in the background (about 0.8 s of one

@@ -545,12 +545,12 @@ weight on the percussion block).
   returns are further costs of the same
   kind.
 
-**Walks that mix parts** (How it works: [Walks that mix parts](how-it-works/mixed-walks.md), `parts_walk.py`, `lay.py`):
+**Walks that mix parts** (How it works: [Walks that mix parts](how-it-works/mixed-walks.md), `parts_walk.py`, `analysis/note_fit.py`, `lay.py`):
 
 - **Davies, M. E. P., Hamel, P., Yoshii, K., & Goto, M. (2014).** AutoMashUpper: automatic creation of multi-song music mashups. *IEEE/ACM Transactions on Audio, Speech, and
   Language Processing*, 22(12). Songs to combine found by their rhythm, their harmony in any key and their loudness.
 - **Huang, J., Wang, J.-C., Smith, J. B. L., Song, X., & Wang, Y. (2021).** Modeling the compatibility of stem tracks to generate music mashups. *Proc. AAAI*, 35(1). A network that learns
-  from separated parts which go together; here chords, levels and groove decide.
+  from separated parts which go together; here chords, notes, levels, groove and likeness of sound decide.
 - **Flanagan & Golden (1966); Puckette (1995); Laroche & Dolson (1999)**, above: the phase vocoder that puts every beat in its place.
 - **Mauch et al. (2009)** (§6): the published chords behind the chances by which two passages are compared.
 

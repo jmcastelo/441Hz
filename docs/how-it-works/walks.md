@@ -466,16 +466,16 @@ was. Its threshold has no counterpart, and loading it says so (`recipe_notes`).
 
 ## Steering
 
-Left to itself, a walk goes wherever the best jumps lead. Six options steer it, each a **cost**
+Left to itself, a walk goes wherever the best jumps lead. Seven options steer it, each a **cost**
 added to every candidate's score before the cut and the jump are chosen (`Walk._steer`); the
 junction shown stays the plain one. The costs are measured in units of the cut's **typical
 candidate score**, the median $`\tilde S_q`$ of the scores of the cut's candidates, so that a
 strength means the same thing in any space, any weighting and with any look back. With strengths
-$`\mu`$ (momentum), $`\alpha`$ (anchor), $`\pi`$ (palette), $`\kappa`$ (key), $`\rho`$ (bar) and $`\eta`$ (quiet
-landings), all 0–1, the steered score is
+$`\mu`$ (momentum), $`\alpha`$ (anchor), $`\pi`$ (palette), $`\kappa`$ (key), $`\rho`$ (bar), $`\nu`$ (singers finish) and
+$`\eta`$ (quiet landings), all 0–1, the steered score is
 
 ```math
-S'_q(c) = S_q(c) + \tilde S_q \,\Bigl[ \mu\, C_{\text{mom}}(c) + \alpha \bigl( C_{\text{anc}}(c) + C_{\text{teth}}(c) \bigr) + \pi\, C_{\text{pal}}(c) + \kappa\, C_{\text{key}}(c) + \rho\, C_{\text{bar}}(c) + \eta\, C_{\text{quiet}}(c) \Bigr],
+S'_q(c) = S_q(c) + \tilde S_q \,\Bigl[ \mu\, C_{\text{mom}}(c) + \alpha \bigl( C_{\text{anc}}(c) + C_{\text{teth}}(c) \bigr) + \pi\, C_{\text{pal}}(c) + \kappa\, C_{\text{key}}(c) + \rho\, C_{\text{bar}}(c) + \nu\, C_{\text{sing}}(c) + \eta\, C_{\text{quiet}}(c) \Bigr],
 ```
 
 each cost $`C`$ lying between 0 and 1, so a strength of 1 adds at most one typical score (the
@@ -701,6 +701,51 @@ land a little oftener where the bar is not clear (16 % of jumps against 9 %).
 
 The bars are worked out when a walk first needs them (about 1.5 s for 540 songs). Hovering over a piece in the list tells which beat it
 starts on, and which was due if another. Routes to waypoints and endings know no bars, as they know no keys.
+
+### Singers finish
+
+`analysis/singers.py`, `WalkOptions.singers`; *Singers finish* in the Walks panel, off by default.
+
+A jump does not know that somebody is singing. Left alone, half of them (49 %, over 66 walks) leave a song or enter one in the middle of a word. For songs that are [separated into parts](parts.md) the level of the voice is known in every tenth of a second, so such places can be made to cost.
+
+A jump leaves a song after beat $`a`$ and lands on beat $`c`$ of another. It cuts a singer off if the voice sounds on **both** sides of the place where a song is cut, before beat $`a + 1`$ in the one or before beat $`c`$ in the other. So for every beat $`b`$ let
+
+```math
+\ell(b) = \min\bigl( \ell_{-}(b),\ \ell_{+}(b) \bigr) ,
+```
+
+with $`\ell_{-}`$ and $`\ell_{+}`$ the mean levels of the voice in the **0.2 s** before the beat starts and in the 0.2 s after, in dB [beside the song](parts.md#how-loud-each-part-plays). What a cut there costs grows from nothing at **−30 dB** to the whole at **−15 dB**:
+
+```math
+k(b) = \mathrm{clip}\Bigl( \frac{\ell(b) + 30}{15},\ 0,\ 1 \Bigr) .
+```
+
+**The catch.** The surest way never to interrupt a singer is to go where nobody sings. With this cost alone the walks did just that: 13 % of their time was sung, instead of 41 %. So a landing where nobody is about to sing costs something too, and the pause before a phrase becomes the best place of all. With $`\sigma(c)`$ the share of the
+**8** beats from $`c`$ on in which the voice plays,
+
+```math
+C_{\text{sing}}(c) = \tfrac12 \Bigl[ k(a + 1) + \max\bigl( k(c),\ \beta\, (1 - \sigma(c)) \bigr) \Bigr] .
+```
+
+How large $`\beta`$ must be depends on the length $`L`$ of the pieces, as short ones find a stretch without singing more easily. It is **1** for pieces of 0.5 s, **0.3** for 2 s and **0.2** from 4 s on, and in between it follows the logarithm of $`L`$. So a walk keeps about as much singing as it had, but for a *Collage*.
+
+*What it does and costs.* 220 walks, with the option at 100 % and without it, from the same 22 starts for each preset:
+
+| | Jumps that cut a singer off | Share of the walk that is sung | [Seam](#the-seam) |
+|---|---|---|---|
+| *Collage* | 61 % → 26 % | 49 % → 33 % | +8.0 ± 2.3 |
+| *Patchwork* | 52 % → 5 % | 44 % → 40 % | −0.1 ± 1.9 |
+| *Wander* | 52 % → 6 % | 43 % → 39 % | +6.6 ± 1.9 |
+| *Drift* | 46 % → 4 % | 39 % → 43 % | +5.7 ± 2.3 |
+| *DJ* | 51 % → 4 % | 42 % → 39 % | +6.8 ± 2.8 |
+
+The joins become rougher by some 6 points of 100, twice what [the bar](#keeping-the-bar) costs. That is why it is off by default. In a *Collage* a piece lasts one beat, which has no room for a phrase: whatever $`\beta`$ is, either singers are cut off or hardly anybody sings.
+
+*Only singers count*, and not [whoever leads](instruments.md#who-leads). Guitars and pianos hardly ever pause: 18 % of all beats interrupt no leader, and 67 % no singer. The seams were some 9 points higher in *Drift* and *DJ*, and a guitar cut in the middle of a riff is less of an accident than a word cut in two.
+
+**Songs that are not separated** can be used. As nothing is known of their voice, they are left freely, and a landing there costs what one without singing does. The first beat of a song cuts nobody off, nor does leaving after its last.
+
+The voice of the 680 songs is read in 0.2 s, when a walk first asks for it. Hovering over a piece then tells whether it cuts a singer off, from −25 dB on. Routes to waypoints and endings know no singers, as they know no keys.
 
 ### Quiet landings
 

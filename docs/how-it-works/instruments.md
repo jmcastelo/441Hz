@@ -214,9 +214,9 @@ Any two that share 20 songs or more are at least 11.9 apart (distances in OKLab,
 - **[Songs side by side](portraits.md#songs-side-by-side)** compares who leads, what comes back, the band wheels, the rivers, the two sides and the scores of several songs.
 - **[The player](../user-guide/window.md#the-player)** can play one instrument, or what is left, in place of the song.
 - **[Song statistics](song-statistics.md#sound-harmony-tune-and-parts)**: *Winds*, *Guitars*, *Keyboards* and *Strings*, the share of the song in which each family plays, *Tune comes back*, and *Turns*, which finds the two sides among the instruments; and from there the [Map](songs-as-points.md#axes-layout).
-- **[Walks that mix parts](mixed-walks.md)** play the four parts, as before. Where nobody sings, the tune shown is that of the instrument that leads in the song whose rest is heard.
+- **[Walks that mix parts](mixed-walks.md#who-plays)** can give the harmony and the tune to any of them: a trumpet over the piano of another song. An instrument takes the tune only where it leads its own.
 
-With several songs in Timelines, in the lanes round a portrait and in a walk, the four parts stay: there the rows must be the same for all, and thirteen would be too thin to read.
+With several songs in Timelines, in the lanes round a portrait and in a walk of whole songs, the four parts stay: there the rows must be the same for all, and thirteen would be too thin to read.
 
 ## Where it fails
 

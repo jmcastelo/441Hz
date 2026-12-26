@@ -19,4 +19,4 @@ spin boxes, sliders, QSplitter, QTabWidget):
 
 ---
 
-← [M52 – Walks that hear who plays](m52.md) · [Contents](index.md) · [Open, decided and scale notes](open.md) →
+← [M52 – Walks that hear who plays (done)](m52.md) · [Contents](index.md) · [Open, decided and scale notes](open.md) →

@@ -137,7 +137,7 @@ e_k(b) = \frac{1}{2} + \frac{1}{\max(W(b),\, H)} \left( \sum_{p \le k} w_p(b) - 
 
 **Every song has its own height.** In both views the fullest moment of a song fills the height, so two rivers side by side do not say which song is the louder. One height for all was looked into. With 1 the width of a part that is as loud as the song on the whole, the fullest moment is between 1.9 and 3.3 wide in eight songs of ten, and 2.5 in the median one. The extremes are Jelly Roll Morton's *King Porter Stomp*, for piano alone (1.3), and Holst's *Mercury*, soft but for a few moments (7.5). As every width is measured beside the song's own loudness, one height for all would show only how far a song swells beyond its own average, and would be read as how loud it is.
 
-The instruments, with what is left, take the place of the rest. A walk has a river too, of the four parts, which in a walk that mixes parts come from different songs. In Timelines several songs have none, for want of room; [side by side](portraits.md#songs-side-by-side) each has its own. Drawing it takes about 10 ms, and moving the playhead over it 1 ms.
+The instruments, with what is left, take the place of the rest. A walk has a river too, of the four parts. In a walk that [mixes parts](mixed-walks.md#its-timeline) these come from different songs, and every instrument that is heard has a stream. In Timelines several songs have none, for want of room; [side by side](portraits.md#songs-side-by-side) each has its own. Drawing it takes about 10 ms, and moving the playhead over it 1 ms.
 
 ## Question and answer
 
@@ -183,7 +183,8 @@ It finds the famous conversations by itself: Bessie Smith and the cornet that an
 - The [portrait](portraits.md#parts-and-repeats) has a lane for each part outside its rim, and the [band wheel](portraits.md#the-band-wheel) a ring for each, with the places of the bar where it starts its notes.
 - The player can play one part in place of the song. It changes the file under the playhead, about 10 ms of silence, which is why the parts have exactly the length of the song.
 - The Timelines' *Tune* and *Bass note* come from the voice and the bass, as the next section explains, and their *Chords* from all but the drums, if [no network has heard them](chords.md).
-- [Walks that mix parts](mixed-walks.md) play the parts of different songs together, and choose them by their chords, their levels and their groove.
+- [Walks that mix parts](mixed-walks.md) play the parts of different songs together, and choose them by their chords, their notes, their levels and their groove.
+- Other walks can [let singers finish](walks.md#singers-finish): they change songs where the voice pauses.
 
 The spaces, the states and nearly all the song statistics still read the whole mix, for every song. (The exceptions are those named here, and *Tune pitch* and *Tune comes back* where [who leads](instruments.md#the-tune-of-who-leads) is known.) If the notes of separated songs came from their parts, two songs could lie apart only
 because one of them has been separated.

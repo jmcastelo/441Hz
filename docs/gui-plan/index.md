@@ -70,7 +70,7 @@ view of whole songs.
   - [M49 – Three pictures of the band (done)](m49.md)
   - [M50 – Songs side by side (done)](m50.md)
   - [M51 – Three more pictures of the band (done)](m51.md)
-  - [M52 – Walks that hear who plays](m52.md)
+  - [M52 – Walks that hear who plays (done)](m52.md)
 - [Remembered controls (done)](remembered-controls.md)
 - [Open, decided and scale notes](open.md)
   - [Open](open.md#open)

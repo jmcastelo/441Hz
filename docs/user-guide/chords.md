@@ -53,7 +53,7 @@ There are others, and they take the name of the nearest.
 
 - **[Timelines](timelines.md)**: the track **Chords**, and the preset of that name, which puts the bass note and the tune under it. Zoom in to read the names.
 - **[Similar passages](across-songs.md#similar-passages)**: *By chords* finds where else in the library the same chords are played, in any key.
-- **[Walks](walks.md)**: the score *Present with Chords* makes jumps land on the chord that was due. Walks that [mix parts](walks.md#walks-that-mix-parts) choose by the chords what sounds together (these songs must be separated too).
+- **[Walks](walks.md)**: the score *Present with Chords* makes jumps land on the chord that was due. Walks that [mix parts](walks.md#walks-that-mix-parts) choose by the chords, and by the notes, what sounds together (these songs must be separated too).
 
 A [separated](parts.md) song that no network has heard still has chords, read from the notes of its parts: major and minor only, and less often right.
 

@@ -7,7 +7,7 @@ A walk is new music stitched from the library: it plays on from a moment of one 
 again, and so on, for as long as you like. With short pieces it is a collage; with long ones,
 something like a DJ moving between records. A **journey** walks to a chosen song, or through
 points you click in the 3D view. A **song walk** has a form, as songs do: parts that come back. And with separated songs, a walk can
-**mix parts**: the drums of one song, the bass of another and the voice of a third, [together](#walks-that-mix-parts).
+**mix parts**: the drums of one song, the bass of another and the voice of a third, or a trumpet over another song's piano, [together](#walks-that-mix-parts).
 
 The **Walks** layout (Ctrl+9) puts this panel beside the Timelines under the 3D view, so the walk's
 pieces and junctions show as it plays.
@@ -31,8 +31,8 @@ The walk's pieces are listed on the left and the controls are on the right; drag
 between them to share the width (the panel remembers it). Above the controls are **Play**, **Stop**, **New
 walk**, **Keep** and **Follow the walk**; the options are in groups: **Songs**, **Walk** (start, length, journey and
 waypoints, end), **Parts** ([mixing them](#walks-that-mix-parts)), **Form** (song walks), **Pieces** (the preset, with *Cuts* and *Jumps*), **Judge jumps
-by** (what a jump must keep), **Sound** and **Steering** (momentum, key, bar and quiet landings, with
-*Palette* and *Anchor*). The groups are stacked in one column, nested groups under their group;
+by** (what a jump must keep), **Sound** and **Steering** (momentum, key, bar, singers and quiet landings, with
+*Palette* and *Anchor*). Only the controls that apply to the walk you have chosen are shown. The groups are stacked in one column, nested groups under their group;
 scroll it (or drag the divider to give the strip more room) when they do not fit.
 
 **Start**: *the playing moment* (in the player, on the decks or in a walk), *the focused song* (its
@@ -57,7 +57,7 @@ its fade included, as a song ends. The walk may last up to a minute longer than 
 | Wander | pieces of about 2 s, lightly smoothed: it moves around more |
 | DJ | pieces of about 12 s, crossfaded over a beat, holding the key |
 
-The score (*Judge jumps by*), planning ahead, the bar and quiet landings stay as you set them when you
+The score (*Judge jumps by*), planning ahead, the bar, *Singers finish* and quiet landings stay as you set them when you
 change the preset, as momentum and the anchor do.
 
 **Where it goes**: **Space** (the toolbar's or another: in *timbre* a walk stays with the
@@ -133,6 +133,8 @@ key and directions, whatever the weights. The weights are remembered.
   *off* lets jumps land on any beat. Hover over a piece in the list to read which beat it starts on, and
   which was due if it is another. The bars are those of the
   [rhythm wheel](portraits.md#rhythm-wheel).
+- **Singers finish** (*off* by default) lets singers finish: a walk leaves a song, and enters the next, where nobody is singing or where the singer takes a breath, and not in the middle of a word. About half of all jumps cut a singer off without it, and one in twenty at 100 %. The joins become a little rougher for it. It needs
+  songs [separated into parts](parts.md). Those that are not can still be used, but nothing is known of their singers. In *Collage*, whose pieces last one beat, there is no room for a phrase, so it helps only in part. Hover over a piece in the list to read whether it cuts a singer off.
 - **Palette** keeps the walk to a few sounds, as a song does: once it has played its **Size** in
   sound states, jumps into beats whose sounds it has not played yet cost more. *off* by default; at
   100 % a walk comes back to its sounds rather than collecting new ones. Size *auto* (the default)
@@ -177,7 +179,7 @@ played, joined at the best place near its start. Choose the form in the **Form**
   `A32 B24 x x C16@>90 x`. Mistakes are shown in red, and the status line says what is wrong.
   Tempos stretch the part's pieces (pitch kept), so a form with tempos makes the walk stretch.
 
-The form sets the length (**Length** and **Journey** are off for song walks). Choosing a form turns
+The form sets the length and the way (**Length** and **Journey** are hidden for song walks). Choosing a form turns
 the **Palette** on (100 %) if it was off, since a song keeps to a few sounds; later parts are also
 drawn a little to the sounds earlier parts use, so the parts share sounds as a song's do. **Start**
 works as for walks: from *the focused song's beginning*, the song's opening up to its first
@@ -249,42 +251,62 @@ Ctrl+click then starts a new one.
 
 ## Walks that mix parts
 
-An ordinary walk plays one song at a time, whole. With songs [separated into parts](parts.md), the **Parts** group makes a walk play the drums, the bass, the voice and *the rest* (guitars, keyboards, strings, winds) of different songs at once, on one steady beat, their
-chords chosen to agree. **Mix parts** offers:
+An ordinary walk plays one song at a time, whole. With songs [separated into parts](parts.md), the **Parts** group makes a walk play the drums and the bass of different songs at once, with the **harmony** of a third (the chords under the tune: guitars, keyboards, strings) and the **tune** of a fourth. They share one
+beat, and are chosen so that their chords and notes agree. **Mix parts** offers:
 
 - **Off** (the default): walks as described above.
-- **Patchwork of parts**: each part goes from song to song by itself, and they change at different moments. Up to four songs sound together, and you meet some twenty in a minute.
+- **Patchwork of parts**: each part goes from song to song by itself, and they change at different moments. Up to four songs sound together, and you meet some eighteen in a minute.
 - **Handover**: one song at a time; the next one comes in part by part, first its drums, then its bass, the rest and the voice. It stays closer to music as it was played, some six songs in a minute.
-
-Songs that sound together have to share one beat. Under it are the tempo and two limits on how far a piece may be bent to fit the others:
-
-- **Tempo**: *The starting song's*, at first: that song plays at its own speed and the others follow it. *Set to* gives all of them the tempo you choose, the starting song too.
-- **Stretch by**: how much faster or slower than in its song a piece may be played, 12 % at first. It cannot be nothing, as no two songs have quite the same tempo. The less you allow, the fewer songs fit.
-- **Change key by**: up to 2 semitones at first (3 at most; *not at all* plays everything in its own key). More finds better matches and changes the colour of a voice more. The drums are never moved.
-
-Press **New walk** to hear a change of options. Some of the other options keep their meaning:
-
-- **Length** in *Cuts* is how long the bass and the voice stay with a song, and the drums and the rest stay twice as long (in a handover, it is how long a song stays, or up to twice that). It is remembered apart from that of the other walks, and is 8 s at first. Shorter pieces agree
-  better in their chords; longer ones let you recognise the song.
-- **Start**, **Length** in *Walk*, **Songs**, **Variety**, **Seed** and **No repeats** work as in other walks. **Songs** is the way to hold a walk to one kind of music, as only chords and rhythm are compared, and not the sound.
-
-What does not apply is greyed: the journey and the end, the form, the preset, what jumps are judged by and the steering.
 
 Songs can take part if they are separated and have steady bars of **four beats**. The status line says how many there are. A walk cannot start from a song in three-four time, for instance, and says so.
 
-**The lanes** take the place of the list of pieces: one for the drums, the bass, the rest and the voice, with a block for each piece in its song's colour. A block shows the song, where in it the piece starts, and how many semitones it was moved (*+2*, *−1*). Under them are the songs you are hearing, part by part.
+**Who plays** (patchwork) says who may carry the harmony and the tune. It appears once some song of the walk has its [instruments](parts.md#the-instruments) separated.
+
+| | Harmony | Tune |
+|---|---|---|
+| **Four parts** (the default) | the rest of a song, whole | the voice |
+| **Whoever leads** | the rest | singers, and any instrument where it leads its song: a saxophone, a guitar solo |
+| **Piano and winds** | a piano alone | trumpets, low brass, saxophones, woodwinds |
+| **Any instrument** | one guitar or keyboard at a time | singers, and any instrument where it leads |
+
+**Choose…** opens a form with a tick for each part and instrument, for the **Harmony**, the **Tune** and the **Drums**, and says how many of the walk's songs have it. Several ticks in a column are alternatives: each piece takes whichever fits best. The form starts from your last choice and remembers your own. The walk always begins with its
+song whole.
+
+**Tempo** says whose beat they share:
+
+- **The harmony's** (the default): the song that carries the harmony plays exactly as it was recorded, and the others follow its beats. When the harmony goes on to another song, the tempo moves to that song's, by a few per cent. In a handover it passes little by little.
+- **The starting song's**: one steady tempo from start to end. Every song is laid on it, the starting one too.
+- **Set to**: a steady tempo you give, in beats a minute.
+
+Two limits say how far a piece may be bent to fit the others. The less you allow, the fewer songs fit:
+
+- **Stretch by**: how much faster or slower than in its song a piece may be played, 12 % at first. With *The harmony's* tempo it also limits how far the tempo moves from one song to the next.
+- **Change key by**: up to 2 semitones at first (3 at most; *not at all* plays everything in its own key). More finds better matches and changes the colour of a voice more. The drums are never moved.
+
+**Alike sounds**, 30 % at first, is how much it counts that the songs sound alike: the more, the more the walk stays with one kind of music at a time. *off* takes whatever fits in chords and beat, a Baroque voice over a metal guitar included. To hold a whole walk to one kind of music, choose its **Songs**.
+
+Press **New walk** to hear a change of options. Some of the other options keep their meaning:
+
+- **Length** in *Cuts* is how long the bass and the tune stay with a song, and the drums and the harmony stay twice as long (in a handover, it is how long a song stays, or up to twice that). It is remembered apart from that of the other walks, and is 8 s at first. Shorter pieces agree
+  better in their chords; longer ones let you recognise the song.
+- **Start**, **Length** in *Walk*, **Songs**, **Variety**, **Seed** and **No repeats** work as in other walks. A walk with a length ends on the bar nearest to it.
+
+The options for walks of whole songs are hidden meanwhile: the journey and the end, the form, the preset, what jumps are judged by and the steering. The bar is always kept, and the loudness evened out.
+
+**The lanes** take the place of the list of pieces: one for the drums, the bass, the rest and the voice, with a block for each piece in its song's colour. Where instruments may play, the last two are called *Harmony* and *Tune*, and each block says who plays it. A block shows the song, where in it the piece starts, and how many semitones it was moved (*+2*, *−1*). Under them
+are the songs you are hearing, lane by lane.
 
 - **Click** to play from there. The **wheel** moves along the walk, and with **Ctrl** it shows more or less of it.
-- **Hover** over a piece to read how much faster or slower it is played, and how well its chords agree with the others': 1 is best, and 0.6 is already good.
+- **Hover** over a piece to read who plays, how much faster or slower than recorded, and how well its chords agree with the others': 1 is best, and 0.6 is already good.
 - **Right-click** a piece for:
   - **Hear the original**: its song, whole, from there.
   - **Send to a deck**: its song on the Audition board.
-  - **Another piece here** (patchwork): another song for this part and this place. Nothing else changes. Choose it again for yet another. The song the walk starts with stays.
-  - **Remove this piece**: the part is silent for as long as the piece would last.
+  - **Another piece here** (patchwork): another song for this lane and this place. Nothing else changes, the beats included. Choose it again for yet another. The song the walk starts with stays.
+  - **Remove this piece**: the lane is silent for as long as the piece would last.
 
   The last two cannot be undone, so save the recipe first if you like what you have.
 
-The 3D views, the Meters and *Follow the walk* show the song whose **rest** you hear. In [Timelines](timelines.md), *The walk* shows all four. **Keep** works as for other walks; a loaded recipe plays exactly as it was, and its pieces can be removed but not changed for others.
+The 3D views, the Meters and *Follow the walk* show the song that carries the **harmony**. In [Timelines](timelines.md), *The walk* shows all four. **Keep** works as for other walks; a loaded recipe plays exactly as it was, and its pieces can be removed but not changed for others.
 
 [How it works](../how-it-works/mixed-walks.md) explains how the pieces are chosen and fitted together, and where it fails.
 

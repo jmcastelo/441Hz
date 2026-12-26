@@ -13,7 +13,7 @@
 > What else the parts could be used for is gathered in 13.15, and the pictures that could be drawn from them, eight of them sketched, in 13.16.
 > Three of those pictures, with the solos of the bass and the drums, are spiked (13.17) and built as [M49](../gui-plan/m49.md). They can be compared for several songs since [M50](../gui-plan/m50.md).
 > Three more are spiked (13.18) and built as [M51](../gui-plan/m51.md): a rhythm wheel with a ring for each part, parts that answer each other, and a painted score.
-> Walks that let singers finish, and instruments in the walks that mix parts, are spiked (13.19) and planned as [M52](../gui-plan/m52.md).
+> Walks that let singers finish, and instruments in the walks that mix parts, are spiked (13.19) and built as [M52](../gui-plan/m52.md).
 
 ## 13.1 The Idea
 
@@ -764,7 +764,7 @@ The tagger would be worth another look for something other than names: its inner
 
 ## 13.15 Ideas: what the parts could be used for
 
-**Status.** Of (b), the ring that plays a solo is **built** ([M49](../gui-plan/m49.md)); a button in the player that goes to the next one is not. (j) is **built** as [question and answer](../how-it-works/parts.md#question-and-answer), with the statistic *Turns* ([M51](../gui-plan/m51.md)). (c), for singers, and (d) are spiked ([13.19](#1319-spike-walks-that-hear-who-plays)) and planned as [M52](../gui-plan/m52.md). The others are open.
+**Status.** Of (b), the ring that plays a solo is **built** ([M49](../gui-plan/m49.md)); a button in the player that goes to the next one is not. (j) is **built** as [question and answer](../how-it-works/parts.md#question-and-answer), with the statistic *Turns* ([M51](../gui-plan/m51.md)). (c), for singers, is **built** as [*Singers finish*](../how-it-works/walks.md#singers-finish), and (d) as [*Who plays*](../how-it-works/mixed-walks.md#who-plays) ([M52](../gui-plan/m52.md), after the spike in [13.19](#1319-spike-walks-that-hear-who-plays)). The others are open.
 
 Once a song is apart into its parts and instruments, they can serve more than *Tune*, *Who plays*, the chords and the walks that mix them. These ideas were gathered during [M48](../gui-plan/m48.md) (2026-12-25), and the user wants all of them looked into.
 Only the last, (k), has been measured, and briefly.
@@ -1036,7 +1036,7 @@ Four steps give most of the gain. Kept whole they would take four times the room
 
 ## 13.19 Spike: walks that hear who plays
 
-Two wishes for the walks met here (2026-12-26): (c) of [13.15](#1315-ideas-what-the-parts-could-be-used-for), jumps that cut nobody off, and (d), instruments in the [walks that mix parts](../how-it-works/mixed-walks.md). Both were measured on the 680 songs of the development library. They are planned as [M52](../gui-plan/m52.md). On the way the walks that mix parts were found to need more: notes that fit (13.19.3), a tempo that is not imposed (13.19.4) and sounds that go together (13.19.5). Section 13.19.6 is about the sound of the instruments themselves.
+Two wishes for the walks met here (2026-12-26): (c) of [13.15](#1315-ideas-what-the-parts-could-be-used-for), jumps that cut nobody off, and (d), instruments in the [walks that mix parts](../how-it-works/mixed-walks.md). Both were measured on the 680 songs of the development library. They are built as [M52](../gui-plan/m52.md), where the numbers were measured again; "now" is before it. On the way the walks that mix parts were found to need more: notes that fit (13.19.3), a tempo that is not imposed (13.19.4) and sounds that go together (13.19.5). Section 13.19.6 is about the sound of the instruments themselves.
 
 ### 13.19.1 Jumps that cut nobody off
 
@@ -1089,7 +1089,7 @@ Each value may be off by 2 to 3 points (the seam) or 4 to 5 (the singing). So th
 
 **Whoever leads is not worth it.** The walks can avoid interrupting the leader too, in 89 % of the jumps instead of 5 %, but the seams are 6.7 ± 1.5 points higher, and some 9 in *Drift* and *DJ* (measured without *Bar*), before anything is done to keep the singing. A guitar that is cut in the middle of a riff is also less of an accident than a word cut in two.
 
-This is all read from the levels of the separated voices. Nobody has listened to it yet.
+This is all read from the levels of the separated voices, not judged by ear.
 
 ### 13.19.2 Instruments in the walks that mix parts
 

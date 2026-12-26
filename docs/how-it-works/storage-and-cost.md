@@ -141,7 +141,7 @@ A song separated into its [instruments](instruments.md) has besides:
 
 - a sound for each, such as `saxophone.ogg`, and `left.ogg` for what is left of the rest: 25 kB for each second of music on average;
 - `instruments.npy`: their mean squares, as in `levels.npy`;
-- in the same file of notes, those of each instrument, so that it takes 2.4 kB a second;
+- in the same file of notes, those of each instrument, so that it takes 2.4 kB a second, and who [leads](instruments.md#who-leads) at each beat, in one byte. It takes 33 ms a song to work out, too long to ask again for a whole library at every start, so it is kept until the notes change;
 - in `info.json`, the instruments, which of the network's outputs make each of them, and the SHA-256 of the second network.
 
 They are kept apart from the features, with a version of their own (the `v1`), because the two change for different reasons: a new analysis must not throw away hours of separating, and need
@@ -173,7 +173,8 @@ expensive to build is kept **in memory** until the program quits:
   300 000 beats), so that a Drift walk on 300 000 beats takes about 0.7 GB, and up to 1.6 GB with
   three window lengths;
 - the [map of joins](walks.md#the-map-of-joins), per space, pool, weights and look back / ahead;
-- what [walks that mix parts](mixed-walks.md) choose from (the chances of the chords, the levels and the groove of every beat): about 100 MB for the 317 000 beats of 542 songs, read when the first such walk is asked for;
+- what [walks that mix parts](mixed-walks.md) choose from (the chances of the chords, the notes and the levels of every part and instrument, the groove, who leads): about 250 MB for the 396 000 beats of 680 songs, read when the first such walk is asked for. How alike two passages sound is read from the walks' blocks, above;
+- the voice at the edges of the beats, for [*Singers finish*](walks.md#singers-finish): 4 MB, read when a walk first asks for it;
 - the analysis of such a walk's own sound, while Timelines shows it: the 120 stretches of 32 beats nearest the playhead, about 1 MB each.
 
 ## Cost
@@ -288,8 +289,8 @@ pieces with ffmpeg (about half a second in all).
   needs.
 - **Song walks**: a song's form is read from the space; a whole song walk (2–3
   minutes) about 0.2 s, or up to about 4 s with the outro's journey when it ends at a song's end.
-- **Walks that mix parts** (542 separated songs, on the development PC): 2.4 s to read what they choose from, once; a minute is planned in about 0.7 s
-  (patchwork) or 0.3 s (handover) and rendered in 0.8 s, and the first sound comes 0.6 s after it is asked for. A piece changed for another takes 0.02 s. Timelines renders and analyses the walk itself in about 4 s a
+- **Walks that mix parts** (680 songs with their instruments, on the development PC): 1.1 s to read what they choose from, once, after the [chords](#hearing-chords) if nothing has asked for these yet. A minute is planned in 1 to 2 s
+  (patchwork) or 0.7–0.9 s (handover) and rendered in 0.8 s. A piece changed for another takes 0.1 s. Timelines renders and analyses the walk itself in about 4 s a
   minute.
 
 ### Recurrence
@@ -357,7 +358,7 @@ has. The dialog guesses so the first time, and then goes by the speed it measure
 On the disk, 42 kB a second make 150 MB an hour, about 10 MB a song and 6 GB for the 542 songs, against 0.15 MB a song for its features. The instruments add 25 kB a second, 90 MB an hour. The 680 songs of the library as it is now, 52 hours, took 1 hour 45 minutes with their instruments and fill 12 GB: 6.9 the four parts, 4.7 the instruments and 0.5 the notes. Reading the levels of a song takes well under a millisecond.
 
 **The notes of the parts** are read afterwards, in the background and at a lower priority than other programs: when a separation ends, when an analysis has changed the beats, and at the start for what is left. On the development PC a song of
-four minutes takes about 2 s of one core. With 19 processes, 41 songs (3 hours 47 minutes) took 42 s, 320 × real time, which makes some 8 minutes for the 542 songs, once, and 190 MB. With the instruments there are more parts to read: the 680 songs took 12 minutes, 250 × real time. Reading a song's chords, tune and bass note from them, and drawing them, takes 0.04 s, and finding who leads some 25 ms more.
+four minutes takes about 2 s of one core. With 19 processes, 41 songs (3 hours 47 minutes) took 42 s, 320 × real time, which makes some 8 minutes for the 542 songs, once, and 190 MB. With the instruments there are more parts to read: the 680 songs took 12 minutes, 250 × real time. Reading a song's chords, tune and bass note from them, and drawing them, takes 0.04 s, and finding who leads some 25 ms more. Who leads is kept with the notes: for songs whose notes were read before it was, it is worked out once in the background, some 45 s of work for the library.
 
 The hits of the drums are read at the same time, a third of a second a song, and so are the starts and the finer notes of the other parts, 0.05 % of the song's length for each part. If something is missing, as in songs whose notes were read before 441Hz knew of it, only that is read, by itself when the program starts: the finer notes took 15 minutes for the 680 songs, as every part has to be decoded and gone through once more, and the starts and hits alone take 5.
 
