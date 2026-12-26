@@ -3,7 +3,10 @@
 Each lane is a plan of its own, played as walks and shadows are (`shadow.py`), but for what a piece is made of
 (`part_audio`): the stored sound of one part of a song, its beats laid on the walk's and its key moved (`lay.py`). The
 lanes add up to the music, `HEADROOM` lower: a record is mastered so that its own parts together just fit, and those of
-four records peak higher. Only the sum is kept from clipping.
+four records peak higher. Only the sum is kept from clipping: its peaks are bent, which hardly ever happens.
+
+Each lane can be made softer, louder or silent while the walk plays (`gains`, which the mixer sets). With one of them louder the
+peaks would be bent more often, so then a limiter lowers them beforehand (`mix.Limiter`).
 
 Every part starts at a cut: the crossfade ends there, so that the new piece's first hit comes in whole.
 """
@@ -11,19 +14,23 @@ Every part starts at a cut: the crossfade ends there, so that the new piece's fi
 from __future__ import annotations
 
 import threading
-from collections.abc import Callable, Iterable
+from collections import deque
+from collections.abc import Callable, Iterable, Mapping
 from functools import partial
 from pathlib import Path
 
 import numpy as np
 
-from .audition import SR, apply_pan, decode_excerpt, soft_clip
+from .audition import KNEE, SR, apply_pan, decode_excerpt, soft_clip
 from .lay import WINDOWS, lay
+from .mix import AHEAD as LIMITER_AHEAD
+from .mix import Limiter
 from .parts import PARTS
 from .parts_walk import PartPiece, PartsPlan
 from .shadow import AHEAD, ShadowStream, crossfade_ends, faded, render_shadow
 
 HEADROOM = 10 ** (-3 / 20)              # 3 dB
+SEEN = 0.1                              # s over which the loudness of each lane is taken
 Sound = Callable[[int, str], Path]      # (track id, part or instrument) -> its file (`PartsStore.sound`)
 
 
@@ -47,18 +54,29 @@ def _files(sound: Sound, ids: Iterable[int]) -> dict[int, Callable[[str], Path]]
     return {int(t): partial(sound, int(t)) for t in ids}
 
 
+def _louder(gains: Mapping[str, float]) -> bool:
+    return any(gain > 1 for gain in gains.values())
+
+
 def render_parts(plan: PartsPlan, sound: Sound, span: tuple[float, float] | None = None, parts: Iterable[str] = PARTS,
-                 workers: int = 4, fade: float = 0.0) -> np.ndarray:
+                 workers: int = 4, fade: float = 0.0, gains: Mapping[str, float] | None = None) -> np.ndarray:
     """The walk, or its seconds `span`, stereo (n, 2) at SR; `parts`: only these lanes; `fade`: a walk that does not end by
-    itself fades out over its last so many seconds."""
-    span = (0.0, plan.length) if span is None else span
-    lanes = [render_shadow(plan.lanes[part], _files(sound, plan.lanes[part].songs()), span, workers=workers, decode=part_audio)
-             for part in parts]
+    itself fades out over its last so many seconds; `gains` of the lanes: 1 where nothing is said."""
+    span, gains = (0.0, plan.length) if span is None else span, gains or {}
+    lanes = [np.float32(gains.get(part, 1.0)) * render_shadow(plan.lanes[part], _files(sound, plan.lanes[part].songs()), span,
+                                                              workers=workers, decode=part_audio) for part in parts]
     out = np.sum(lanes, axis=0) * np.float32(HEADROOM)
     n = min(int(fade * SR), len(out))
     if n and not any(p.fade != (0.0, 0.0) for lane in plan.lanes.values() for p in lane.pieces[-1:]):
         out[len(out) - n:] *= (np.linspace(1, 0, n, dtype=np.float32) ** 2)[:, None]
+    if _louder(gains):
+        out = _limited(Limiter(), np.pad(out, ((0, LIMITER_AHEAD), (0, 0))))
     return soft_clip(out)
+
+
+def _limited(limiter: Limiter, y: np.ndarray) -> np.ndarray:
+    """What the limiter gives back for the next frames, so low that nothing is bent any more."""
+    return KNEE * limiter.push(y / np.float32(KNEE))
 
 
 class PartsStream:
@@ -68,6 +86,9 @@ class PartsStream:
         self.lanes = {part: ShadowStream(part_audio, workers=1) for part in PARTS}
         self.plan: PartsPlan | None = None
         self.level, self.pan = 1.0, 0.0
+        self.gains: Mapping[str, float] = {}    # of the lanes: 1 where nothing is said. Others are put here, never changed in place
+        self._limiter: Limiter | None = None    # from when a lane is louder than the walk has it, to the next seek
+        self._powers: deque[tuple[int, int, dict[str, float]]] = deque(maxlen=200)      # (first frame, end, {lane: mean square})
         self._together = threading.Lock()       # a seek moves the lanes all at once, not half before a block and half after
 
     def set_plan(self, plan: PartsPlan | None, sound: Sound | None = None, ids: Iterable[int] = ()) -> None:
@@ -76,6 +97,7 @@ class PartsStream:
         files = {} if plan is None else _files(sound, {*ids, *plan.songs()})
         with self._together:
             self.plan = plan
+            self._anew()
             for part, lane in self.lanes.items():
                 lane.set_plan(None if plan is None else plan.lanes[part], files)
 
@@ -86,12 +108,35 @@ class PartsStream:
 
     def seek(self, seconds: float) -> None:
         with self._together:
+            self._anew()
             for lane in self.lanes.values():
                 lane.seek(seconds)
 
+    def _anew(self) -> None:
+        """What sounds next does not go on from what sounded: it begins as loud as the lanes are by now."""
+        self._limiter = None
+        self._powers.clear()
+        self._set_levels()
+
+    def _set_levels(self) -> None:
+        gains = self.gains
+        for part, lane in self.lanes.items():
+            lane.level = self.level * gains.get(part, 1.0)
+
     @property
     def position(self) -> float:
-        return self.lanes["rest"].position
+        limiter = self._limiter
+        return self.lanes["rest"].position - (0 if limiter is None else limiter.held) / SR
+
+    def loudness(self, seconds: float) -> dict[str, float]:
+        """{lane: the mean square of what is heard of it}, over the `SEEN` seconds before this moment; nothing if that has not been
+        played, or a while ago."""
+        end = round(seconds * SR)
+        with self._together:
+            near = [(min(b, end) - max(a, end - round(SEEN * SR)), power) for a, b, power in self._powers]
+        near = [(n, power) for n, power in near if n > 0]
+        frames = sum(n for n, _ in near)
+        return {part: sum(n * power[part] for n, power in near) / frames for part in self.lanes} if near else {}
 
     def piece_at(self, seconds: float) -> PartPiece | None:
         """The piece of the rest that sounds, or of another lane while it does not play."""
@@ -108,7 +153,14 @@ class PartsStream:
 
     def render(self, n: int) -> np.ndarray:
         with self._together:
-            for lane in self.lanes.values():
-                lane.level = self.level
-            out = np.sum([lane.mix(n) for lane in self.lanes.values()], axis=0) * np.float32(HEADROOM)
+            self._set_levels()
+            if self._limiter is None and _louder(self.gains):
+                self._limiter = Limiter()
+            more = 0 if self._limiter is None or self._limiter.held else LIMITER_AHEAD
+            at = round(self.lanes["rest"].position * SR)
+            blocks = {part: lane.mix(n + more) for part, lane in self.lanes.items()}
+            self._powers.append((at, at + n + more, {part: float(np.square(y).mean()) for part, y in blocks.items()} if n else {}))
+            out = np.sum(list(blocks.values()), axis=0) * np.float32(HEADROOM)
+            if self._limiter is not None:
+                out = _limited(self._limiter, out)
         return soft_clip(apply_pan(out, float(self.pan)))

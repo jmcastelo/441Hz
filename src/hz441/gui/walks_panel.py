@@ -72,6 +72,7 @@ from ..walk import (ENDING_LEAD, Ending, Walker, WalkOptions, from_recipe, recip
                     song_end_rows, song_rows, to_recipe)
 from .across_panel import _save_playlist
 from .audio_engine import LATENCY, AudioEngine
+from .lane_mixer import LaneMixer
 from .part_lanes import PartLanes
 from .persist import remember
 from .state import AppState
@@ -331,6 +332,7 @@ class _PieceTable(QTableWidget):
 
 
 class WalksPanel(QWidget):
+    mixerAsked = Signal()             # show the lanes of the walk in the mixer
     _exported = Signal(str, str)      # path, error ("" when saved)
     _measured = Signal(object, object)   # (walk key, its recurrence or None), from a worker
 
@@ -340,6 +342,7 @@ class WalksPanel(QWidget):
         self.whole_stream, self.parts_stream = ShadowStream(), PartsStream()    # walks of whole songs, and of parts
         self.whole_stream.pan = 0.0   # (the shadow's default is to the right)
         self.stream = self.whole_stream                     # the one of the walk there is
+        self.mixer = LaneMixer(state, self.parts_stream, self)
         self.engine = AudioEngine(SimpleNamespace(render=lambda n: self.stream.render(n)), self, name="walk-audio")
         self.planner = _Planner(lambda emb: state.project.walk_blocks(emb, state.sel),
                                 lambda emb, tracks: state.project.parts_material(emb, tracks, state.sel),
@@ -398,6 +401,7 @@ class WalksPanel(QWidget):
         self.lanes = PartLanes(self.state.label, self.state.color)            # a walk that mixes parts
         self.lanes.clicked.connect(self._play_from)
         self.lanes.menuRequested.connect(self._lanes_menu)
+        self.mixer.changed.connect(lambda: self.lanes.view.show_silent(lane for lane, gain in self.mixer.gains.items() if not gain))
         self.strips = QStackedWidget()
         self.strips.addWidget(self.strip)
         self.strips.addWidget(self.lanes)
@@ -427,7 +431,8 @@ class WalksPanel(QWidget):
                                     "playlist of its songs")
         self.keep_menu = QMenu(self)
         self.export_action = self.keep_menu.addAction("Export as WAV…", self._ask_export)
-        self.export_action.setToolTip("The walk as planned so far, as a WAV file")
+        self.export_action.setToolTip("The walk as planned so far, as a WAV file. One that mixes parts is written with its lanes as "
+                                      "they are set in the Mixer")
         self.keep_menu.addSeparator()
         self.save_action = self.keep_menu.addAction("Save the recipe…", self._ask_save_recipe)
         self.save_action.setToolTip("The walk's pieces and options as a file, to load it back as it is")
@@ -437,6 +442,11 @@ class WalksPanel(QWidget):
         self.keep_menu.setToolTipsVisible(True)
         self.keep_menu.aboutToShow.connect(self._update_keep)
         self.keep_button.setMenu(self.keep_menu)
+        self.mixer_button = QPushButton("Mixer")            # (seen with a walk that mixes parts)
+        self.mixer_button.setToolTip("Hear a lane of the walk softer, louder, off or alone")
+        self.mixer_button.clicked.connect(self.mixerAsked)
+        self.mixer_button.hide()
+        self.mixer.begun.connect(lambda: self.mixer_button.setVisible(self.mixer.plan is not None))
         self.follow = QCheckBox("Follow the walk")
         self.follow.setToolTip("The Song and Portraits panels and Timelines' one song show the song the walk "
                                "plays, its playhead where the walk is in it (each piece once it has played "
@@ -445,7 +455,7 @@ class WalksPanel(QWidget):
         self.follow.setChecked(QSettings().value("walks/follow", True, type=bool))
         self.follow.toggled.connect(self._on_follow)
         actions = QHBoxLayout()
-        for w in (self.play_button, self.stop_button, self.new_button, self.keep_button):
+        for w in (self.play_button, self.stop_button, self.new_button, self.keep_button, self.mixer_button):
             actions.addWidget(w)
         actions.addSpacing(8)
         actions.addWidget(self.follow)
@@ -736,6 +746,8 @@ class WalksPanel(QWidget):
             return
         self._planning = False
         if walk is None:
+            if self.walk is None:
+                self.mixer.begin(None)
             self._show_status(f"Could not plan the walk: {error}")
             self._update_play()
             return
@@ -744,6 +756,7 @@ class WalksPanel(QWidget):
         self.walk = walk
         if first:                  # a new walk, or one rebuilt (its kept pieces in its plan already)
             self.strip.setColumnHidden(PART_COL, not isinstance(walk, SongWalk))
+            self.mixer.begin(walk.plan if self._mixed() else None)      # (before its sound: that begins as loud as it says)
             if self._mixed():
                 self.stream = self.parts_stream
                 self.stream.set_plan(walk.plan, self.state.project.parts.sound, self._made.emb.track_ids)
@@ -766,6 +779,7 @@ class WalksPanel(QWidget):
         if not walk.plan.pieces:
             self._show_status("Nowhere to go from there (no other songs in the pool?).")
             self.walk = None
+            self.mixer.begin(None)
         elif first and self._play_when_planned:
             self.play()
         self._status_line()
@@ -892,6 +906,7 @@ class WalksPanel(QWidget):
         self.planner.cancel()                       # a walk still being planned is dropped
         self._planning = False
         self._clear()                               # (pauses, and the views stop drawing the walk)
+        self.mixer.begin(None)
         self._made = None
         self._likeness, self._likeness_wanted = (None, ""), None
         self._update_play()
@@ -1371,20 +1386,22 @@ class WalksPanel(QWidget):
         if not path.lower().endswith(".wav"):
             path += ".wav"
         mixed, end = self._mixed(), self._planned()
+        gains = self.mixer.gains
         plan = (copied(self.walk.plan) if mixed                # as it is now
                 else dataclasses.replace(self.walk.plan, pieces=list(self.walk.plan.pieces)))
         paths, sound = dict(self._paths), self.state.project.parts.sound
 
         def job() -> None:
             try:
-                write_wav(path, render_parts(plan, sound, fade=EXPORT_FADE) if mixed else render_alone(plan, paths))
+                write_wav(path, render_parts(plan, sound, fade=EXPORT_FADE, gains=gains) if mixed else render_alone(plan, paths))
             except Exception as exc:  # noqa: BLE001 - shown in the panel
                 self._exported.emit(path, f"{type(exc).__name__}: {exc}")
                 return
             self._exported.emit(path, "")
 
         self._exporting = True
-        self._show_status(f"Exporting {_clock(end)} of the walk to {Path(path).name}…")
+        as_set = ", its lanes as they are set in the Mixer" if any(gain != 1 for gain in gains.values()) else ""
+        self._show_status(f"Exporting {_clock(end)} of the walk to {Path(path).name}{as_set}…")
         self._export_pool.submit(job)
 
     def _on_exported(self, path: str, error: str) -> None:

@@ -55,7 +55,11 @@ gui/
   mixer.py         My mix: which mix is in force, kept between sessions, and what the player plays of it
   mix_choice.py    the list of the ready-made mixes and My own
   mix_writer.py    writes a song as mixed to a WAV file, in the background
-  mixer_panel.py   Mixer panel: a row for each part of the song at hand, and for whoever leads
+  mixer_dock.py    Mixer panel: the page of what plays, a song's or a walk's
+  mixer_panel.py   the page of a song: a row for each of its parts, and for whoever leads
+  lanes_panel.py   the page of a walk that mixes parts: a row for each of its lanes
+  lane_mixer.py    how loud each lane of such a walk is heard, from full with every walk
+  hands.py         what can be done by hand to the sliders of either
   mixer_rows.py    its rows: name, slider, what it stands at, Off and Alone
   fader.py         a mixer's slider, with a bar for how loud the part is right now
   audio_engine.py  the audio thread (QAudioSink) of the streams: board, shadow, walks, the player's mixes

@@ -5,6 +5,8 @@ the song it starts. Clicking plays the walk from there; a right click asks for a
 it changes how much of it is seen. While the walk plays the picture keeps up with it, unless it was moved away from the
 playhead. Below the lanes, what each part is playing.
 
+A lane that is off in the mixer (`lane_mixer`) is faint, and says so.
+
 Where instruments may take the place of a part (M52), its lane is called after its work, *Harmony* or *Tune*, and each piece says
 who plays it.
 """
@@ -28,6 +30,7 @@ GAP = 2                         # between lanes, and between a lane's pieces
 RULER = 18
 TICKS = (1, 2, 5, 10, 15, 30, 60, 120, 300)     # s between the ruler's marks: the first at least `TICK_ROOM` apart
 TICK_ROOM = 50
+SILENT = 0.22                   # of its colour is left to a piece of a lane that is not heard
 FOLLOW = 0.8                    # the playhead past this share of the width brings the next stretch in
 
 
@@ -51,6 +54,7 @@ class LanesView(QAbstractScrollArea):
         self._label, self._color = label, color
         self.plan = None
         self.names = LANES                      # the lanes'
+        self.silent: frozenset[str] = frozenset()       # those that are not heard
         self.time = 0.0
         self.scale = min(max(float(QSettings().value("walks/lanes_scale", SCALE)), SCALES[0]), SCALES[1])
         self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
@@ -71,6 +75,11 @@ class LanesView(QAbstractScrollArea):
     def grown(self) -> None:
         """The plan has more pieces."""
         self._range()
+        self.viewport().update()
+
+    def show_silent(self, lanes) -> None:
+        """These lanes are not heard."""
+        self.silent = frozenset(lanes)
         self.viewport().update()
 
     def set_time(self, t: float) -> None:
@@ -171,6 +180,8 @@ class LanesView(QAbstractScrollArea):
         who = player(p, self.names)
         lines = [f"{self.names[p.lane]}{f' ({who.lower()})' if who else ''}: {self._label(p.track_id)}",
                  f"from {clock(p.start)}, {p.beats} beats, at {clock(p.at)} in the walk"]
+        if p.lane in self.silent:
+            lines.append("not heard: off in the Mixer")
         if p.up:
             lines.append(f"moved {'up' if p.up > 0 else 'down'} {abs(p.up)} semitone{'s' * (abs(p.up) > 1)}")
         faster = (p.source_length / p.length - 1) * 100 if p.length > 0 else 0.0
@@ -218,7 +229,9 @@ class LanesView(QAbstractScrollArea):
         box = QRectF(x, lane.y(), max(1.0, w - GAP), lane.height())
         color = QColor(self._color(p.track_id))
         sounding = p.at <= self.time < p.at + p.length
-        if not sounding:
+        if p.lane in self.silent:
+            color.setAlphaF(SILENT)
+        elif not sounding:
             color.setAlphaF(0.72)
         painter.setPen(Qt.PenStyle.NoPen)
         painter.setBrush(color)

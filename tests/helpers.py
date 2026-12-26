@@ -70,3 +70,29 @@ def click_track(panel, row: int, seconds: float, height: float = 0.5) -> None:
     low, high = box.viewRange()[1]
     at = panel.glw.mapFromScene(box.mapViewToScene(QPointF(seconds, low + height * (high - low))))
     QTest.mouseClick(panel.glw.viewport(), Qt.MouseButton.LeftButton, pos=at)
+
+
+def said(signal) -> list:
+    out = []
+    signal.connect(lambda *args: out.append(args[0] if len(args) == 1 else args))
+    return out
+
+
+def drag(fader, *values, release=True):
+    """The knob, taken with the mouse and moved over these places."""
+    from PySide6.QtCore import QPoint, Qt
+    from PySide6.QtTest import QTest
+
+    y, left = fader.height() // 2, Qt.MouseButton.LeftButton
+    QTest.mousePress(fader, left, pos=QPoint(round(fader.x_of(fader.value())), y))
+    for value in values:
+        QTest.mouseMove(fader, QPoint(round(fader.x_of(value)), y))
+    if release:
+        QTest.mouseRelease(fader, left, pos=QPoint(round(fader.x_of(values[-1])), y))
+
+
+def click(widget):
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+
+    QTest.mouseClick(widget, Qt.MouseButton.LeftButton)

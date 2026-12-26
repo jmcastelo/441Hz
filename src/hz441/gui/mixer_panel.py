@@ -1,4 +1,4 @@
-"""The Mixer panel (M53): a slider for each part of the song at hand, to hear it softer, louder, off or alone.
+"""The mixer of a song (M53): a slider for each part of the song at hand, to hear it softer, louder, off or alone.
 
 It shows the song that Play acts on, as the bar does. The rows are pale while something else than the mix is heard, and moving any
 of them chooses it (`mixer.Mixer`). The bars under the sliders show how loud each part is in what is heard, where the playhead is.
@@ -10,13 +10,13 @@ from __future__ import annotations
 from pathlib import Path
 
 from PySide6.QtCore import QSettings, QSize
-from PySide6.QtWidgets import QFileDialog, QFrame, QHBoxLayout, QLabel, QPushButton, QScrollArea, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QFileDialog, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 
 from ..analysis.parts import label
-from ..mix import RECORDED, Loudness
+from ..mix import LEAD, RECORDED, Loudness
 from .mix_choice import MINE, MixChoice
 from .mixer import Mixer
-from .mixer_rows import MixerRows
+from .mixer_rows import MixerRows, scrolled
 from .player import MIX
 
 NOTHING_SEPARATED = "No song has been separated into its parts yet: Music → Separate into parts…"
@@ -66,23 +66,11 @@ class MixerPanel(QWidget):
         self.top.addStretch(1)
         self.top.addWidget(self.recorded)
         self.top.addWidget(self.save)
-        inside = QWidget()
-        column = QVBoxLayout(inside)
-        column.setContentsMargins(0, 0, 0, 0)
-        column.addLayout(self.top)
-        column.addWidget(self.rows)
-        column.addWidget(self.note)         # (below, so that the rows stay where they are when it changes)
-        column.addWidget(self.saved)
-        column.addStretch(1)
-        scroll = QScrollArea(widgetResizable=True, frameShape=QFrame.Shape.NoFrame)
-        scroll.setWidget(inside)
-        for ground in (inside, scroll.viewport()):
-            ground.setAutoFillBackground(False)         # that of the panel, all over
         layout = QVBoxLayout(self)
-        layout.addWidget(scroll)
+        layout.addWidget(scrolled(self.top, self.rows, self.note, self.saved))      # (the rows stay where they are when a note comes)
 
     def sizeHint(self) -> QSize:  # noqa: N802 - Qt API
-        return QSize(max(360, self.rows.sizeHint().width() + 40), 400)      # (with the margins, and a scroll bar)
+        return self.rows.panel_size()
 
     def showEvent(self, event) -> None:  # noqa: N802 - Qt API
         super().showEvent(event)
@@ -145,7 +133,7 @@ class MixerPanel(QWidget):
             return
         here, at, leading = self.state.current_track == self.track, self.state.position, self.loudness.leading
         self.rows.show_levels(self.loudness.at(at, *self._gains) if here else {})
-        self.rows.show_leader(leading.who(at) if here and leading is not None else None, here)
+        self.rows.show_who({LEAD: leading.who(at)} if here and leading is not None else {}, here)
 
     # --- as a file -----------------------------------------------------------------------------
 

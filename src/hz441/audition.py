@@ -89,7 +89,10 @@ def loudness_db(x: np.ndarray, sr: int = SR) -> float | None:
     return float(10 * np.log10(power[keep].mean()))
 
 
-def soft_clip(x: np.ndarray, knee: float = 0.8) -> np.ndarray:
+KNEE = 0.8                      # of full scale: louder peaks are bent
+
+
+def soft_clip(x: np.ndarray, knee: float = KNEE) -> np.ndarray:
     """Unchanged below `knee`; above it, bent smoothly so the output never exceeds 1."""
     a = np.abs(x)
     over = a > knee

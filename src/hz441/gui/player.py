@@ -65,7 +65,7 @@ class Player(QObject):
         self._listen(self.file)
         state.seekRequested.connect(self.play_at)
         state.excerptsRequested.connect(self.play_excerpts)
-        state.soundStarted.connect(lambda source: source != "player" and self.playing and self.pause())
+        state.soundStarted.connect(lambda source: source != "player" and self.sound.active and self.pause())
         state.libraryChanged.connect(self._on_parts)      # (also when parts are made or removed)
         for signal in (state.focusChanged, state.shownChanged, state.embeddingChanged):
             signal.connect(lambda *_: self.cue_focused())

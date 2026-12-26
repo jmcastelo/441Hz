@@ -52,7 +52,9 @@ from .layout import Docking
 from .library_panel import LibraryPanel
 from .map_panel import MapPanel
 from .meters_panel import METER_KEYS, METER_TITLES, Meters
+from .lanes_panel import LanesPanel
 from .mixer import Mixer
+from .mixer_dock import MixerDock
 from .mixer_panel import MixerPanel
 from .parts_dialog import PartsDialog, remember_speed
 from .player import Player
@@ -144,7 +146,9 @@ class MainWindow(QMainWindow):
         self.side_by_side = SideBySidePanel(self.state, self.portraits.data)
         self.docking.add("side", "Side by side", self.side_by_side)
         self.mixer = Mixer(self.state, self.player, self)
-        self.docking.add("mixer", "Mixer", MixerPanel(self.mixer))
+        self.mixers = MixerDock(MixerPanel(self.mixer), LanesPanel(self.walks.mixer), lambda: self.walks.playing)
+        self.docking.add("mixer", "Mixer", self.mixers)
+        self.walks.mixerAsked.connect(lambda: self._show_mixer(self.mixers.show_lanes))
         self.state.mapAxesRequested.connect(self._show_map_axes)
         for key in Docking.saved_extras():
             if key.startswith("map") and key[3:].isdigit():
@@ -164,7 +168,7 @@ class MainWindow(QMainWindow):
         body_layout.addWidget(line)
         self.transport = transport = Transport(self.state, self.player)
         transport.add_toggle(self.shadow.action)
-        transport.mixChosen.connect(lambda: self.docking.show_beside_views("mixer", fitted=True))
+        transport.mixChosen.connect(lambda: self._show_mixer(self.mixers.show_song))
         body_layout.addWidget(transport)
         self.setCentralWidget(body)
 
@@ -311,6 +315,11 @@ class MainWindow(QMainWindow):
             QTimer.singleShot(0, self, self._read_parts)
 
     # --- library pipeline -------------------------------------------------------------
+
+    def _show_mixer(self, page) -> None:
+        """The Mixer panel, beside the 3D views, with this page of its two."""
+        page()
+        self.docking.show_beside_views("mixer", fitted=True)
 
     def _edit_sources(self, first_run: bool = False) -> None:
         dialog = SourcesDialog(self.project, first_run=first_run, parent=self)

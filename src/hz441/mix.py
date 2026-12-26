@@ -304,6 +304,11 @@ class Limiter:
         self._held = np.zeros((0, 2), np.float32)       # what has come and was not given back yet
         self._gain = np.ones(AHEAD)                     # over the last frames given back, before the average
 
+    @property
+    def held(self) -> int:
+        """Frames that it has taken and not given back."""
+        return len(self._held)
+
     def push(self, y: np.ndarray) -> np.ndarray:
         """Takes the next frames, and gives back all but the last `AHEAD`."""
         y = np.concatenate([self._held, y])

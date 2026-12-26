@@ -13,10 +13,11 @@ from __future__ import annotations
 from collections.abc import Sequence
 from pathlib import Path
 
-from PySide6.QtCore import QObject, QSettings, Signal
+from PySide6.QtCore import QSettings
 
 from ..mix import MIXES, RECORDED, Desk, Sliders, SongMix, players
 from ..parts import PARTS
+from .hands import Hands
 from .mix_choice import MINE
 from .mix_writer import MixWriter
 from .player import MIX, Player
@@ -25,9 +26,7 @@ from .state import AppState
 KEPT_OWN, KEPT_MIX = "mixer/own", "mixer/mix"       # the settings: the sliders of `MINE`, and which mix is in force
 
 
-class Mixer(QObject):
-    changed = Signal()          # the sliders are elsewhere
-
+class Mixer(Hands):
     def __init__(self, state: AppState, player: Player, parent=None):
         super().__init__(parent)
         self.state, self.player = state, player
@@ -54,24 +53,12 @@ class Mixer(QObject):
             pass
         return None
 
-    # --- by hand, in a song with these `rows` ------------------------------------------------
-
-    def move(self, part: str, gain: float, rows: Sequence[str]) -> None:
-        """A slider. It is always heard: a part that was silent is so no more."""
-        self._by_hand(self.sliders.by_hand(rows).heard_again(part, rows).moved(part, gain))
-
-    def turn_off(self, part: str, off: bool, rows: Sequence[str]) -> None:
-        self._by_hand(self.sliders.by_hand(rows).turned_off(part, off))
-
-    def leave_alone(self, part: str, alone: bool, rows: Sequence[str]) -> None:
-        self._by_hand(self.sliders.by_hand(rows).left_alone(part, alone))
+    # --- which mix ---------------------------------------------------------------------------
 
     def _by_hand(self, sliders: Sliders) -> None:
         self.own = sliders
         QSettings().setValue(KEPT_OWN, sliders.text())
         self.choose(MINE)
-
-    # --- which mix ---------------------------------------------------------------------------
 
     def choose(self, mix: str) -> None:
         """One of `MIXES`, or `MINE`. It is heard at once; only `RECORDED` leaves that to the bar, as it sounds like the song."""

@@ -636,6 +636,107 @@ def test_walk_mixing_parts(in_parts, monkeypatch, tmp_path):
     w.close()
 
 
+def test_the_lanes_of_a_walk_in_the_mixer(in_parts, monkeypatch, tmp_path):
+    """While a walk that mixes parts plays, the Mixer has its lanes: moved with the mouse they are heard, seen in the walk's
+    picture and written to a file. Every walk begins with all at full."""
+    from types import SimpleNamespace
+
+    import soundfile as sf
+
+    from helpers import click, drag
+    from hz441.mix import Sliders
+    from hz441.parts import PARTS
+    from hz441.parts_walk import PartsPlan
+    from hz441.shadow import ShadowPlan
+    from hz441.walk import WalkOptions
+
+    project = in_parts
+    app, w, walks, errors = _window(project, monkeypatch)
+    w.resize(1600, 900)
+    ids = ids_by_label(project, project.load_embedding("all"))
+    dock, mixer, stream = w.docking.docks["mixer"], walks.mixer, walks.parts_stream
+    page = w.mixers.lanes
+    pick(walks.controls.parts.mix, "patchwork")
+    walks.controls.pieces.piece.setValue(2.0)
+    walks.controls.pieces.no_repeat.setValue(1)
+    pick(walks.controls.route.length, 60)
+
+    def walk():
+        walks.new_walk(start=(ids["low"], 1.0))
+        _wait_planned(app, walks)
+
+    assert walks.mixer_button.isHidden()
+    walk()
+    assert not errors and not walks.mixer_button.isHidden() and w.mixers.currentWidget() is page      # (it played, for a moment)
+    assert dock.isAutoHide()
+    w.docking.docks["walks"].toggleView(True)
+    w.docking.show_beside_views("walks", below=True)
+    app.processEvents()
+    click(walks.mixer_button)
+    for _ in range(10):
+        app.processEvents()
+    assert not dock.isAutoHide() and page.isVisible() and page.rows.names == ("voice", "rest", "bass", "drums")
+    assert dock.dockAreaWidget().width() >= 300
+    click(page.rows.rows["voice"].off)
+    drag(page.rows.rows["drums"].fader, 60)
+    assert stream.gains["voice"] == 0 and stream.gains["drums"] == pytest.approx(0.216, abs=0.02)
+    assert walks.lanes.view.silent == {"voice"}
+    walks.seek(5.0)
+    stream.prefetch(wait=True)
+    assert np.abs(stream.render(8192)).max() > 0.01 and stream.loudness(5.1)["voice"] == 0 < stream.loudness(5.1)["rest"]
+
+    def export(name):
+        walks.export_to(str(tmp_path / name))
+        told = walks.status.text()
+        walks._export_pool.submit(lambda: None).result(60)
+        app.processEvents()
+        return told, sf.read(tmp_path / name)[0]
+
+    told, as_set = export("set.wav")
+    assert "its lanes as they are set in the Mixer" in told
+    click(page.full)
+    told, whole = export("whole.wav")
+    assert "Mixer" not in told and len(as_set) == len(whole) and 0 < np.std(as_set) < 0.98 * np.std(whole)
+    assert walks.lanes.view.silent == frozenset()
+
+    # A piece in the place of another, and the walk goes on as it is set; a new one begins at full.
+    click(page.rows.rows["bass"].off)
+    walks.remove_part(walks.walk.plan.lanes["bass"].pieces[1])
+    assert mixer.gains["bass"] == 0
+    walk()
+    assert mixer.sliders == Sliders() and set(stream.gains.values()) == {1.0} and mixer.plan is walks.walk.plan
+    assert page.isVisible() and walks.lanes.view.silent == frozenset()
+
+    # A song in the player: its own mixer. The walk again: its lanes. Stopped, or a walk of whole songs: none.
+    w.player.play_at(ids["high"], 1.0)
+    assert w.mixers.currentWidget() is w.mixers.song and w.mixers.song.track == ids["high"]
+    walks.play()
+    assert w.mixers.currentWidget() is page and not w.player.playing
+    w.state.set_focus(ids["low"])                               # while it plays, a song is only looked at
+    assert w.mixers.currentWidget() is page
+    chooser = w.transport.part
+    chooser.setCurrentIndex(chooser.findData("mix"))
+    chooser.activated.emit(chooser.currentIndex())
+    assert w.mixers.currentWidget() is w.mixers.song and w.mixers.song.isVisible()
+    click(walks.mixer_button)
+    assert w.mixers.currentWidget() is page and page.isVisible()
+    walks.stop()
+    assert w.mixers.currentWidget() is w.mixers.song and walks.mixer_button.isHidden() and mixer.plan is None
+    walk()
+    assert w.mixers.currentWidget() is page
+    pick(walks.controls.parts.mix, "off")
+    walk()
+    assert w.mixers.currentWidget() is w.mixers.song and walks.mixer_button.isHidden() and mixer.plan is None
+
+    # Nor one that has nowhere to go.
+    walks.walk = None                                           # (as while a new one is planned)
+    empty = PartsPlan({part: ShadowPlan(ids["low"], WalkOptions(mix="patchwork")) for part in PARTS})
+    walks._on_planned(walks.planner.gen, SimpleNamespace(plan=empty), [], "")
+    assert "Nowhere to go" in walks.status.text() and mixer.plan is None and walks.mixer_button.isHidden()
+    assert not errors, errors
+    w.close()
+
+
 def test_who_plays_in_a_walk(in_parts, monkeypatch):
     """A piano for the harmony, chosen by name: planned, named in the lanes, their menu and the status, heard. An organ, which no
     song has there: the walk ends, and says why."""

@@ -390,6 +390,123 @@ def test_played_live_as_rendered(sounding):
         stream.close()
 
 
+@pytest.mark.parametrize("gains, loud", [
+    (dict(voice=0.0), False), (dict(drums=0.5, bass=0.0), False), (dict(rest=2.0, drums=0.25), False), (dict.fromkeys(PARTS, 2.0), True)])
+def test_lanes_as_they_are_set(sounding, gains, loud):
+    """Written to a file and played, in blocks of any size: each lane softer, louder or silent, and no peak bent."""
+    from hz441.audition import KNEE, SR
+    from hz441.parts_sound import HEADROOM, PartsStream, _files, part_audio, render_parts, render_shadow
+
+    m, sound = sounding
+    w = PartsWalk(m, 0, dataclasses.replace(PATCH, piece=2.0))
+    w.more(15)
+    each = {part: HEADROOM * render_shadow(lane, _files(sound, lane.songs()), (6.0, 10.0), decode=part_audio) for part, lane in w.plan.lanes.items()}
+    true = sum(gains.get(part, 1.0) * x for part, x in each.items())
+    whole = render_parts(w.plan, sound, (6.0, 10.0), gains=gains)
+    assert whole.shape == true.shape and (np.abs(true).max() > KNEE) == loud            # (else this would test nothing)
+    assert np.abs(whole).max() <= KNEE + 1e-5 and (loud or np.abs(whole - true).max() < 1e-5)
+    quiet = np.abs(true).max(axis=1).reshape(-1, SR // 100).max(axis=1) < 0.3           # far from any peak it is as it was
+    far = np.convolve(~quiet, np.ones(41), "same") == 0
+    assert np.abs((whole - true).reshape(-1, SR // 100, 2)[far]).max(initial=0) < 1e-5
+
+    stream, sizes = PartsStream(), np.random.default_rng(1).integers(1, 4000, 60)
+    try:
+        stream.set_plan(w.plan, sound, m.track_ids[:3])
+        stream.gains = gains
+        stream.seek(6.0)
+        stream.prefetch(wait=True)
+        done, live = 0, []
+        for n in sizes:
+            live.append(stream.render(int(n)))
+            done += len(live[-1])
+            assert len(live[-1]) == n and stream.position == pytest.approx(6.0 + done / SR, abs=1e-4)
+        live = np.concatenate(live)[:4 * SR]
+        assert np.abs(live[SR // 50:] - whole[SR // 50:len(live)]).max() < 2e-3
+    finally:
+        stream.close()
+
+
+def test_a_lane_turned_off_while_it_plays(sounding):
+    """Without a click; and begun again elsewhere, or with another walk, it is as loud as it is set from the first sound on."""
+    from hz441.audition import SR
+    from hz441.parts_sound import PartsStream
+
+    m, sound = sounding
+    w = PartsWalk(m, 0, dataclasses.replace(PATCH, piece=2.0))
+    w.more(15)
+    alone = dict(drums=0.0, bass=0.0, rest=0.0)                                         # the voice: a tone
+    stream = PartsStream()
+
+    def loud(x):
+        return np.abs(x).max()
+
+    try:
+        stream.gains = alone
+        stream.set_plan(w.plan, sound, m.track_ids[:3])
+        start = next(p.at for p in w.plan.lanes["voice"].pieces if p.length > 2) + 0.5
+        stream.seek(start)
+        stream.prefetch(wait=True)
+        before = stream.render(SR // 10)
+        steepest = np.abs(np.diff(before[600:, 0])).max()
+        assert loud(before[600:]) > 0.02
+        stream.gains = alone | dict(voice=0.0)
+        going = stream.render(4000)
+        assert np.abs(np.diff(np.concatenate([before[-1:, 0], going[:, 0]]))).max() < 1.1 * steepest and loud(going[-20:]) < 1e-3
+        assert loud(stream.render(4000)) == 0
+        stream.gains = alone
+        stream.render(10)                                                               # on its way back …
+        stream.gains = alone | dict(voice=0.0)
+        stream.seek(start)
+        assert loud(stream.render(2000)) == 0                                           # … and elsewhere already silent
+        stream.gains = {}
+        stream.set_plan(w.plan, sound, m.track_ids[:3])
+        assert all(lane._gain_now == 1.0 for lane in stream.lanes.values())
+        stream.gains = dict(voice=2.0)
+        stream.render(1000)
+        stream.seek(start)
+        assert stream._limiter is None and stream.position == pytest.approx(start, abs=1e-4)
+    finally:
+        stream.close()
+
+
+def test_how_loud_each_lane_is(sounding):
+    """What was heard of it in the tenth of a second before a moment; nothing of what was not played."""
+    from hz441.audition import SR
+    from hz441.parts_sound import PartsStream
+
+    m, sound = sounding
+    w = PartsWalk(m, 0, dataclasses.replace(PATCH, piece=2.0))
+    w.more(15)
+    stream = PartsStream()
+    try:
+        stream.set_plan(w.plan, sound, m.track_ids[:3])
+        stream.seek(6.0)
+        stream.prefetch(wait=True)
+        assert stream.loudness(6.0) == {}
+        stream.render(SR)
+        full = stream.loudness(6.8)
+        rest = w.plan.lanes["rest"].piece_at(6.5)
+        assert full["rest"] == pytest.approx(0.1 ** 2 / 2 * 10 ** (rest.gain_db / 10), rel=0.1)
+        assert stream.loudness(5.9) == {} and stream.loudness(9.0) == {}
+        stream.gains = dict(bass=0.0, rest=0.5)
+        stream.render(SR // 2)
+        stream.render(SR // 2)
+        now = stream.loudness(7.9)
+        assert now["bass"] == 0 and now["rest"] == pytest.approx(full["rest"] / 4, rel=0.1)
+        assert stream.loudness(6.8) == full                                             # as it was
+        between = stream.loudness(7.05)["rest"]                                         # half of it before the slider was moved
+        assert between == pytest.approx(full["rest"] * (1 + 7 / 12) / 2, rel=0.1)       # (on its way to a half all through that block)
+        stream.gains = dict(bass=2.0)
+        stream.seek(6.0)
+        for _ in range(3):
+            stream.render(1000)
+        assert [end for _, end, _ in stream._powers][:-1] == [first for first, *_ in stream._powers][1:]    # also what the limiter holds
+        stream.seek(6.0)
+        assert stream.loudness(6.8) == {}
+    finally:
+        stream.close()
+
+
 def test_recipes():
     """Written and read again it is the same walk; pieces of songs that are gone or not separated are left out."""
     import json

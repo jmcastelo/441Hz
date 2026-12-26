@@ -116,11 +116,13 @@ def stand_ins(monkeypatch):
         def __init__(self, parent=None):
             super().__init__(parent)
             self.what, self.playing, self.settled, self.position, self.volume = None, False, True, 0.0, None
+            self.starting = False               # (set by a test: still loading, and then to play)
 
-        active = property(lambda self: self.playing)
+        active = property(lambda self: self.playing or self.starting)
         resume = property(lambda self: self.position)
 
         def _play(self, on):
+            self.starting = False
             if on != self.playing:
                 self.playing = on
                 self.playingChanged.emit(on)

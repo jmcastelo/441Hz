@@ -9,6 +9,7 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
+from helpers import click, drag, said
 from hz441 import mix as M
 from hz441.mix import HIGHEST, LEAD, MIXES, RECORDED, SR, Leading, Sliders, SongMix
 from hz441.parts.store import PartsStore
@@ -27,32 +28,6 @@ def app():
     QSettings().clear()
     yield app
     QSettings().clear()
-
-
-def said(signal) -> list:
-    out = []
-    signal.connect(lambda *args: out.append(args[0] if len(args) == 1 else args))
-    return out
-
-
-def drag(fader, *values, release=True):
-    """The knob, taken with the mouse and moved over these places."""
-    from PySide6.QtCore import QPoint, Qt
-    from PySide6.QtTest import QTest
-
-    y, left = fader.height() // 2, Qt.MouseButton.LeftButton
-    QTest.mousePress(fader, left, pos=QPoint(round(fader.x_of(fader.value())), y))
-    for value in values:
-        QTest.mouseMove(fader, QPoint(round(fader.x_of(value)), y))
-    if release:
-        QTest.mouseRelease(fader, left, pos=QPoint(round(fader.x_of(values[-1])), y))
-
-
-def click(widget):
-    from PySide6.QtCore import Qt
-    from PySide6.QtTest import QTest
-
-    QTest.mouseClick(widget, Qt.MouseButton.LeftButton)
 
 
 class TestASlider:
@@ -281,7 +256,7 @@ class TestTheRowOfWhoeverLeads:
         rows.show_rows(SONG)
         app.processEvents()
         assert not rows.rows[LEAD].fader.isVisible() and not rows.line.isVisible() and rows.rows["voice"].fader.y() < at[1]
-        rows.show_leader("voice", True)                             # (nothing to say it in)
+        rows.show_who({LEAD: "voice"})                              # (nothing to say it in)
         rows.show_rows(self.LED)
         app.processEvents()
         assert [rows.rows[name].fader.y() for name in self.LED] == at and rows.line.isVisible()
@@ -298,12 +273,12 @@ class TestTheRowOfWhoeverLeads:
         assert row.text.text() == "Whoever leads" and look() == (" ", nobody, nobody)
         where = row.fader.geometry()
         for who in ("piano", "acoustic guitar", "drums"):
-            rows.show_leader(who, True)
+            rows.show_who({LEAD: who})
             app.processEvents()
             assert look() == (f"{who} now", COLOURS[who].name(), COLOURS[who].name()) and row.fader.geometry() == where
-        rows.show_leader(None, True)
+        rows.show_who({})
         assert look() == ("nobody now", nobody, nobody)
-        rows.show_leader(None, False)                               # the playhead is elsewhere
+        rows.show_who({}, playing=False)                            # the playhead is elsewhere
         app.processEvents()
         assert look() == (" ", nobody, nobody) and row.fader.geometry() == where
 
@@ -971,7 +946,7 @@ def test_in_the_window(app, project, monkeypatch, tmp_path):
         choose("mix")
         for _ in range(10):
             app.processEvents()
-        panel = dock.widget()
+        panel = dock.widget().song
         assert not dock.isAutoHide() and panel.isVisible() and chooser.currentText() == "My mix"
         room = w.docking.docks["view1"].dockAreaWidget().width() + dock.dockAreaWidget().width()
         assert dock.dockAreaWidget().width() == pytest.approx(min(panel.sizeHint().width(), room // 2), abs=8)

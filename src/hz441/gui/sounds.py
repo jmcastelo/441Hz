@@ -102,9 +102,12 @@ class FileSound(QObject):
         QObject.disconnect(self.audio, None, None, None)
 
     def play(self) -> None:
+        self._starting = not self.playing and not self.settled
         self.media.play()
 
     def pause(self) -> None:
+        """While it is still loading, it will wait once it has."""
+        self._starting = False
         self.media.pause()
 
     def seek(self, seconds: float) -> None:

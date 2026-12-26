@@ -65,6 +65,22 @@ class TestAFile:
         wait(app, lambda: sound.settled and sound.position > 2.6)
         assert sound.playing and sound.position < 4 and "plays" in said and 4.0 in said
 
+    def test_paused_while_it_loads_it_does_not_begin(self, app, sound, files):
+        said = told(sound)
+        sound.load(files[0], 2.5, play=True)
+        sound.pause()
+        assert not sound.active
+        wait(app, lambda: sound.settled)
+        for _ in range(20):
+            app.processEvents()
+            time.sleep(0.005)
+        assert "plays" not in said and abs(sound.position - 2.5) < 0.05
+        sound.load(files[1], 1.0, play=False)
+        sound.play()                                            # and the other way round
+        assert sound.active
+        wait(app, lambda: sound.settled and sound.position > 1.05)
+        assert sound.playing
+
     def test_the_end_is_told_and_from_there_it_starts_again(self, app, sound, files):
         said = told(sound)
         sound.load(files[1], 2.7, play=True)
@@ -427,6 +443,11 @@ class TestThePlayer:
         player.play_at(1, 0.0)
         player.state.soundStarted.emit("walks")
         assert not player.playing
+        player.set_part("")
+        player.play_at(2, 0.0)
+        player.file.playing, player.file.starting = False, True     # still loading: it must not begin over the other
+        player.state.soundStarted.emit("walks")
+        assert not player.file.active
         player.others.append(SimpleNamespace(playing=True, pause=lambda: player.others.clear()))
         player.toggle()                                         # Space pauses the other, and does not start this one
         assert not player.others and not player.playing

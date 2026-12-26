@@ -506,6 +506,7 @@ class ShadowStream:
             self._audio.clear()
             self._pending.clear()
             self._entered.clear()
+            self._gain_now = self.level
             self._gen += 1
 
     def revise(self, plan: ShadowPlan) -> None:
@@ -526,6 +527,7 @@ class ShadowStream:
             self._leaving = []
             self._clock = int(round(max(0.0, seconds) * SR))
             self._entered.clear()        # whatever sounds from here on starts part-way: fade it in
+            self._gain_now = self.level
 
     @property
     def position(self) -> float:
