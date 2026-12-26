@@ -186,6 +186,9 @@ class WalkOptions:
     mix_keys: int = 2            # mixing: the most semitones a piece is moved
     mix_stretch: float = 0.12    # mixing: the most a piece's beat may differ from the walk's (a share)
     mix_beat: float = 0.0        # mixing: the walk's beat (s); 0 = the starting song's (not `beat`, which is that of `tempo`)
+    mix_harmony: str = "rest"    # patchwork: the parts and instruments that may carry the harmony, joined by commas,
+    mix_tune: str = "voice"      # those that may carry the tune,
+    mix_drums: str = "drums"     # and those that may take the place of the drums (`parts_walk.SOURCES`)
 
 
 PRESETS: dict[str, WalkOptions] = {

@@ -495,7 +495,7 @@ def in_parts(project, tmp_path, monkeypatch):
     from test_parts import Shares
 
     from hz441.audio import load_audio
-    from hz441.parts import SAMPLE_RATE
+    from hz441.parts import PARTS, SAMPLE_RATE
     from hz441.parts.scnet import separate_blocks
     from hz441.parts_walk import Material
 
@@ -512,7 +512,8 @@ def in_parts(project, tmp_path, monkeypatch):
         chances[np.arange(n), at // 4 % 4] = 0.76
         return Material(np.asarray(emb.offsets), np.asarray(emb.track_ids), np.asarray(emb.times, float),
                         np.asarray(emb.durations, float), ~np.asarray(emb.silent), chances, at % 4, np.full(n, 4), np.ones(n),
-                        np.full((n, 4), -10.0, np.float32), np.full(n, -60.0, np.float32), rng.normal(size=(n, 2)),
+                        {part: np.full(n, -10.0, np.float32) for part in PARTS}, {"voice": np.full(n, -60.0, np.float32)},
+                        rng.normal(size=(n, 2)),
                         np.full(songs, -20.0), np.zeros(songs), np.ones(songs, bool))
     monkeypatch.setattr(project, "parts_material", material)
     return project

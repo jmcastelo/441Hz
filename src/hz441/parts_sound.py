@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import threading
 from collections.abc import Callable, Iterable
+from functools import partial
 from pathlib import Path
 
 import numpy as np
@@ -23,26 +24,27 @@ from .parts_walk import PartPiece, PartsPlan
 from .shadow import AHEAD, ShadowStream, crossfade_ends, faded, render_shadow
 
 HEADROOM = 10 ** (-3 / 20)              # 3 dB
-Sound = Callable[[int, str], Path]      # (track id, part) -> its file (`PartsStore.sound`)
+Sound = Callable[[int, str], Path]      # (track id, part or instrument) -> its file (`PartsStore.sound`)
 
 
-def part_audio(p: PartPiece, path: str, crossfade: float) -> tuple[int, np.ndarray]:
+def part_audio(p: PartPiece, sound: Callable[[str], Path], crossfade: float) -> tuple[int, np.ndarray]:
     """A piece's sound as `shadow.piece_audio` gives it: the sample of the walk where it starts, and float32 stereo at SR,
-    its crossfades at its ends."""
+    its crossfades at its ends. `sound(source)`: the file of a part, or of an instrument, of its song."""
     lead, tail = crossfade_ends(crossfade)
-    more = 2 * WINDOWS[p.lane] / SR                             # what the windows at its ends reach for
+    more = 2 * WINDOWS[p.source] / SR                           # what the windows at its ends reach for
     first = max(0.0, p.marks[0] - lead - more)
-    x = decode_excerpt(path, first, p.marks[-1] + tail + more - first).astype(np.float32) / 32768
+    x = decode_excerpt(str(sound(p.source)), first, p.marks[-1] + tail + more - first).astype(np.float32) / 32768
     marks = np.asarray(p.marks)
     beats = lead + np.linspace(0.0, p.length, len(marks))
     n = int(round((lead + p.length + tail) * SR))
-    y = lay(x, marks - first, beats, p.bend, p.lane)[:n]        # (the song may end sooner)
+    y = lay(x, marks - first, beats, p.bend, p.source)[:n]        # (the song may end sooner)
     y = np.pad(y, ((0, n - len(y)), (0, 0))) * np.float32(10 ** (p.gain_db / 20))
     return int(round((p.at - lead) * SR)), faded(y, p, crossfade, lead)
 
 
-def _files(plan: PartsPlan, sound: Sound, part: str, ids: Iterable[int] | None = None) -> dict[int, str]:
-    return {int(t): str(sound(int(t), part)) for t in (plan.lanes[part].songs() if ids is None else ids)}
+def _files(sound: Sound, ids: Iterable[int]) -> dict[int, Callable[[str], Path]]:
+    """What the streams take for the files of these songs: each piece has its own of its song's."""
+    return {int(t): partial(sound, int(t)) for t in ids}
 
 
 def render_parts(plan: PartsPlan, sound: Sound, span: tuple[float, float] | None = None, parts: Iterable[str] = PARTS,
@@ -50,7 +52,7 @@ def render_parts(plan: PartsPlan, sound: Sound, span: tuple[float, float] | None
     """The walk, or its seconds `span`, stereo (n, 2) at SR; `parts`: only these lanes; `fade`: a walk that does not end by
     itself fades out over its last so many seconds."""
     span = (0.0, plan.length) if span is None else span
-    lanes = [render_shadow(plan.lanes[part], _files(plan, sound, part), span, workers=workers, decode=part_audio)
+    lanes = [render_shadow(plan.lanes[part], _files(sound, plan.lanes[part].songs()), span, workers=workers, decode=part_audio)
              for part in parts]
     out = np.sum(lanes, axis=0) * np.float32(HEADROOM)
     n = min(int(fade * SR), len(out))
@@ -71,11 +73,11 @@ class PartsStream:
     def set_plan(self, plan: PartsPlan | None, sound: Sound | None = None, ids: Iterable[int] = ()) -> None:
         """`ids`: the songs the walk may come to (it grows while it plays)."""
         ids = list(ids)
-        files = {} if plan is None else {part: _files(plan, sound, part, {*ids, *plan.songs()}) for part in PARTS}
+        files = {} if plan is None else _files(sound, {*ids, *plan.songs()})
         with self._together:
             self.plan = plan
             for part, lane in self.lanes.items():
-                lane.set_plan(None if plan is None else plan.lanes[part], files.get(part))
+                lane.set_plan(None if plan is None else plan.lanes[part], files)
 
     def revise(self, part: str) -> None:
         """A lane of the plan has other pieces (`PartsPlan.change`)."""

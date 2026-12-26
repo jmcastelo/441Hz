@@ -61,7 +61,8 @@ PRESET_TIPS = {
 }
 # What presets leave as it is: which walk it is, its sound and its steering.
 NOT_OF_PRESETS = ("seed", "other_songs", "tempo", "beat", "momentum", "anchor", "palette", "palette_size", "bar", "quiet",
-                  "singers", "plan_ahead", "weights", "mix", "mix_keys", "mix_stretch", "mix_beat")
+                  "singers", "plan_ahead", "weights", "mix", "mix_keys", "mix_stretch", "mix_beat", "mix_harmony", "mix_tune",
+                  "mix_drums")
 PIECE_TIP = ("How long pieces last: each ends between half and twice this (about 15 % above it, typically), at the beat where "
              "its jump joins best (sooner at a song's end, before silence or before its key changes)")
 MIX_PIECE_TIP = ("How long a part stays with a song, in whole bars. Patchwork of parts: the bass and the voice this long, the "
@@ -123,6 +124,11 @@ def chosen(box: QComboBox) -> Field:
 
 def ticked(box: QCheckBox) -> Field:
     return Field(box.isChecked, box.setChecked)
+
+
+def unasked(name: str) -> Field:
+    """An option without a control: always its default, whatever a saved walk had."""
+    return Field(lambda: getattr(WalkOptions(), name), lambda _v: None)
 
 
 class Row:
@@ -334,7 +340,8 @@ class PartsGroup(Group):
                             "the others follow it. Set to: all of them, the starting song too, play at the tempo you give")
         self.bpm = number(40, 240, "The walk's tempo, in beats per minute", suffix=" BPM", value=120)
         self.fields = {"mix": chosen(self.mix), "mix_keys": as_is(self.keys), "mix_stretch": share(self.stretch),
-                       "mix_beat": Field(lambda: 60.0 / self.bpm.value() if self.sets_tempo() else 0.0, self._show_beat)}
+                       "mix_beat": Field(lambda: 60.0 / self.bpm.value() if self.sets_tempo() else 0.0, self._show_beat),
+                       **{name: unasked(name) for name in ("mix_harmony", "mix_tune", "mix_drums")}}
         self.add("Mix parts:", self.mix)
         self.rows = [self.add("Tempo:", row_of(self.tempo, self.bpm)), self.add("Stretch by:", self.stretch),
                      self.add("Change key by:", self.keys)]

@@ -68,7 +68,7 @@ def stretches(plan) -> dict[int, tuple]:
     pieces = plan.pieces
     for k in range(-(-n_beats(plan) // STRETCH)):
         a, b = _bounds(plan, k)
-        out[k] = (b, *((p.lane, p.track_id, p.start, p.at, p.length, p.bend, p.gain_db, p.fade) for p in pieces
+        out[k] = (b, *((p.lane, p.source, p.track_id, p.start, p.at, p.length, p.bend, p.gain_db, p.fade) for p in pieces
                        if p.at < b + MARGIN and p.at + p.length > a - MARGIN))
     return out
 

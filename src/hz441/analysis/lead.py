@@ -24,7 +24,7 @@ then followed as the tune; the drums have none. No Qt.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
 import numpy as np
@@ -186,15 +186,20 @@ def solos(names: Sequence[str], levels: np.ndarray) -> dict[str, np.ndarray]:
 
 
 def who_leads(store: PartsStore, track_id: int, cfg: FeatureConfig, times: np.ndarray, durations: np.ndarray) -> Lead | None:
-    """Who leads at each beat of a song; None if its instruments, or their notes, are not there, or those who lead hardly play."""
+    """Who leads at each beat of a song; None if its instruments, or their notes, are not there, or those who lead hardly play. (Who
+    it is alone is kept beside the notes: `part_notes.part_leader`.)"""
     if not store.exists(track_id):
         return None
     instruments = store.instruments(track_id)
     names = ("voice", *(name for name in instruments if name != LEFT))
     found = part_notes(store, track_id, cfg, len(times), (*names, "bass")) if instruments else None
-    if found is None:
-        return None
-    everybody, levels = song_levels(store, track_id, times, durations)
+    return None if found is None else lead_of(names, found, *song_levels(store, track_id, times, durations))
+
+
+def lead_of(names: tuple[str, ...], found: Mapping[str, Mapping[str, np.ndarray]], everybody: Sequence[str], levels: np.ndarray
+            ) -> Lead | None:
+    """Who leads, from the notes that were `found` of those who can, their `names`, and of the bass, last ({name: {"notes", "pitch"}}),
+    and how loud `everybody` is (`parts.song_levels`)."""
     mine = levels[[everybody.index(name) for name in found]]
     lines = np.stack([tune(v["notes"], v["pitch"], leap=LEAP_BEAT, reader=reader(name)) for name, v in found.items()])
     lines = np.where(mine > PLAYS, lines, np.nan)

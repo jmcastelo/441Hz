@@ -12,7 +12,8 @@ from helpers import ids_by_label, pick
 
 # Options unlike the defaults, for the groups that need nothing else.
 OPTIONS = {
-    "PartsGroup": dict(mix="handover", mix_keys=1, mix_stretch=0.25, mix_beat=0.5),
+    "PartsGroup": dict(mix="handover", mix_keys=1, mix_stretch=0.25, mix_beat=0.5, mix_harmony="rest", mix_tune="voice",
+                       mix_drums="drums"),
     "PiecesGroup": dict(piece=2.5, regularity=0.4, look_back=7, look_ahead=5, variety=9, seed=33, no_repeat=2, plan_ahead=3),
     "JudgeGroup": dict(weights=(("harmony", 1.0), ("timbre", 0.5))),
     "SoundGroup": dict(tempo="stretch", beat=0.5, crossfade=0.12, crossfade_beats=0.0),
@@ -162,6 +163,15 @@ def test_tempo_of_mixed_parts(app):
     assert parts.options()["mix_beat"] == 0.0 and not parts.bpm.isVisibleTo(parts)
     parts.show_options(WalkOptions(mix_beat=0.5))
     assert parts.tempo.currentData() == "set" and parts.bpm.text() == "120 BPM"
+
+
+def test_no_control_no_effect(app):
+    """Who plays has no control yet: a walk loaded with others does not leave them behind, unseen."""
+    from hz441.gui.walk_controls import PartsGroup
+
+    parts = PartsGroup()
+    parts.show_options(WalkOptions(mix="patchwork", mix_harmony="piano", mix_tune="trumpet", mix_drums="percussion"))
+    assert WalkOptions(**parts.options()) == WalkOptions(mix="patchwork")
 
 
 def test_beat_of_stretched_walks_is_not_that_of_mixed_parts(controls):

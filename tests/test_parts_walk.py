@@ -28,13 +28,13 @@ def material(seed=0, **changes):
                             for k in key])
     chances = np.full((n, 25), 0.2 / 24, np.float32)
     chances[np.arange(n), chord] = 0.8
-    level = np.full((n, 4), -10.0, np.float32)
+    level = {part: np.full(n, -10.0, np.float32) for part in PARTS}
     song = np.repeat(np.arange(SONGS), BEATS)
-    level[song % 5 == 1, PARTS.index("voice")] = FLOOR
-    level[song % 5 == 2, PARTS.index("drums")] = FLOOR
+    level["voice"][song % 5 == 1] = FLOOR
+    level["drums"][song % 5 == 2] = FLOOR
     given = dict(offsets=offsets, track_ids=np.arange(100, 100 + SONGS), times=times, durations=beat, audible=np.ones(n, bool),
                  chances=chances, place=np.arange(n) % BAR, group=np.full(n, BAR), sure=np.ones(n), level=level,
-                 edge=np.where(np.arange(n) % 8 == 0, FLOOR, -15.0).astype(np.float32), groove=rng.normal(0, 0.3, (n, 3)),
+                 edge={"voice": np.where(np.arange(n) % 8 == 0, FLOOR, -15.0).astype(np.float32)}, groove=rng.normal(0, 0.3, (n, 3)),
                  loud=rng.uniform(-25, -15, SONGS), tuning=rng.uniform(-0.3, 0.3, SONGS), ready=np.ones(SONGS, bool))
     return Material(**(given | changes))
 
@@ -127,7 +127,7 @@ def test_patchwork_agrees(songs):
             assert not (p.lane == "drums" and songs.song[p.row] % 5 == 2)
             assert not (p.lane == "voice" and songs.song[p.row] % 5 == 1)
     voices = [p for p in w.plan.lanes["voice"].pieces if p.at > 0]
-    assert np.mean([songs.edge[p.row] == FLOOR for p in voices]) > 0.8
+    assert np.mean([songs.edge["voice"][p.row] == FLOOR for p in voices]) > 0.8
     # Each part as loud as it is in the starting song.
     for p in w.plan.lanes["bass"].pieces[1:]:
         want = songs.loud[songs.song[0]] - songs.loud[songs.song[p.row]]
@@ -204,13 +204,14 @@ def test_material_of_a_project(project, tmp_path, monkeypatch):
     levels = np.full((5, steps), 0.01, np.float32)
     levels[3, :steps // 2] = 0                                  # the voice comes in half-way
     np.save(folder / "levels.npy", levels)
+    (folder / "info.json").write_text("{}")
     m = project.parts_material(emb, project.tracks())
     assert m.ready.tolist() == [int(t) == tid for t in emb.track_ids]
     assert (m.chord[rows] == chord).mean() > 0.9 and not m.chances[:rows.start].any()
     assert (m.notes["bass"][rows].argmax(1) == chord % 12).all() and not any(v[:rows.start].any() for v in m.notes.values())
-    voice = m.level[rows, PARTS.index("voice")]
+    voice = m.level["voice"][rows]
     assert voice[0] == FLOOR and voice[-2] == pytest.approx(0, abs=0.1) and m.loud[1] == pytest.approx(-20, abs=0.01)
-    assert np.isfinite(m.tuning).all() and m.edge[rows][0] == FLOOR and len(m.groove) == emb.n_segments
+    assert np.isfinite(m.tuning).all() and m.edge["voice"][rows][0] == FLOOR and len(m.groove) == emb.n_segments
     assert m.ends[rows.stop - 1] == pytest.approx(emb.times[rows.stop - 1] + emb.durations[rows.stop - 1])
 
 
@@ -333,7 +334,7 @@ def test_recipes():
 
     space = Space()
     tracks = {int(t): SimpleNamespace(path=f"/music/{t}.flac", label=f"song {t}") for t in m.track_ids}
-    everything = SimpleNamespace(exists=lambda t: True)
+    everything = SimpleNamespace(has=lambda t, source: source in PARTS)
     w = PartsWalk(m, 0, dataclasses.replace(PATCH, seed=4), seconds=40)
     w.more(100)
     data = json.loads(json.dumps(to_recipe(w.plan, w.options, tracks, "all")))
@@ -341,12 +342,13 @@ def test_recipes():
     assert not missing and recipe_options(data) == w.options and plan.beat == w.plan.beat and plan.track_id == 100
     for a, b in zip(plan.pieces, w.plan.pieces, strict=True):
         a, b = dataclasses.asdict(a), dataclasses.asdict(b)
-        assert a.keys() == b.keys() and all(np.allclose(a[k], b[k], equal_nan=True) if k != "lane" else a[k] == b[k] for k in a)
+        assert a.keys() == b.keys() and all(np.allclose(a[k], b[k], equal_nan=True) if k not in ("lane", "source") else a[k] == b[k]
+                                              for k in a)
     assert {part: lane.crossfade for part, lane in plan.lanes.items()} == {k: v.crossfade for k, v in w.plan.lanes.items()}
     gone = w.plan.lanes["voice"].pieces[1].track_id
     plan, missing = from_recipe(data, space, {t: v for t, v in tracks.items() if t != gone}, everything)
     assert missing == [f"song {gone}"] and gone not in plan.songs() and len(plan.pieces) < len(w.plan.pieces)
-    assert from_recipe(data, space, tracks, SimpleNamespace(exists=lambda t: t != gone))[1] == missing
+    assert from_recipe(data, space, tracks, SimpleNamespace(has=lambda t, source: t != gone))[1] == missing
     with pytest.raises(ValueError):
         from_recipe({**data, "options": {}}, space, tracks, everything)
 

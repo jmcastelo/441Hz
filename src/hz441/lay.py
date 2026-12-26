@@ -30,7 +30,11 @@ from numba import njit
 
 SR = 44100
 OVERLAP = 4                    # windows over each sample
-WINDOWS = {"drums": 1024, "bass": 4096, "rest": 4096, "voice": 2048}     # samples: short for hits, long for low notes
+WINDOWS = {"drums": 1024, "bass": 4096, "rest": 4096, "voice": 2048,       # samples: short for hits, long for low notes
+           # The instruments: the shorter one where the notes stay about as true as the voice's with it (New ideas §13.19.6).
+           "piano": 4096, "synthesiser": 4096, "electric guitar": 4096, "acoustic guitar": 4096,
+           **dict.fromkeys(("trumpet", "low brass", "saxophone", "woodwinds", "violins", "cellos", "organ", "plucked strings",
+                            "percussion"), 2048)}
 CHUNK = 256                    # windows transformed at once
 
 

@@ -8,7 +8,8 @@ from hz441.config import FeatureConfig
 from hz441.features.beats import LEAD
 from hz441.features.fine_notes import FAINT, STEPS, FineNotes, fine_notes, heard, packed, steps, unpacked
 from hz441.features.hits import PLACES, note_starts
-from hz441.features.part_notes import FINE, GROUPS, HITS, KEPT, STARTS, part_fine_notes, part_notes, part_starts, read_part, read_song, unread
+from hz441.features.part_notes import (FINE, GROUPS, HITS, KEPT, LEADER, NOBODY, STARTS, leaders, part_fine_notes, part_leader, part_notes,
+                                       part_starts, read_part, read_song, unread)
 from hz441.features.pitch import MIDI_LOW, pitch_groups
 from hz441.features.store import FeatureStore
 from hz441.parts import SAMPLE_RATE
@@ -196,6 +197,48 @@ def test_what_was_read_in_another_way_is_read_again(separated, tmp_path):
     now = parts.notes(tid, CFG.key)
     assert set(now) == set(whole) and all(np.array_equal(now[name], whole[name]) for name in ours)
     assert all(np.allclose(now[name], old[name], rtol=2e-3) for name in set(whole) - ours)
+
+
+def test_who_leads_is_kept(separated, tmp_path):
+    """As `who_leads` finds it, where it plays; worked out again only when the notes it is found from are read again."""
+    from hz441.analysis.lead import who_leads
+
+    tid, features, parts = separated
+    song = features.load(tid)
+    beats, key = song.n_segments, CFG.key
+    assert read_song(tid, "", str(tmp_path), CFG).ok
+    kept, lead = part_leader(parts, tid, CFG, beats), who_leads(parts, tid, CFG, song.times, song.durations)
+    assert leaders(parts, tid) == lead.names == ("voice", "piano", "bass", "drums") and kept.dtype == np.uint8
+    assert np.array_equal(kept != NOBODY, lead.sounding) and np.array_equal(kept[lead.sounding], lead.who[lead.sounding])
+    assert lead.sounding.any() and part_leader(parts, tid, CFG, beats - 1) is None
+
+    whole = parts.notes(tid, key)
+    def again(without, leader):
+        parts.save_notes(tid, key, {n: v for n, v in whole.items() if n not in without} | leader)
+        needed = unread(parts, features, [tid]), unread(parts, features, [tid], GROUPS)
+        assert read_song(tid, "", str(tmp_path), CFG).ok and unread(parts, features, [tid]) == []
+        return needed, part_leader(parts, tid, CFG, beats)
+    marked = {LEADER: np.full(beats, 7, np.uint8)}
+    needed, found = again([LEADER], {})                                     # a song read before M52
+    assert needed == ([tid], []) and np.array_equal(found, kept)
+    assert (again(["bass_" + STARTS], marked)[1] == 7).all()
+    assert np.array_equal(again(["voice_pitch"], marked)[1], kept)
+
+
+def test_who_leads_is_not_asked_of_four_parts(separated, tmp_path, project):
+    tid, features, parts = separated
+    x = np.zeros((2, SAMPLE_RATE * 40), np.float32)
+    parts.save(tid, [np.stack([x] * 4)], x, {})
+    assert read_song(tid, "", str(tmp_path), CFG).ok and LEADER not in parts.notes(tid, CFG.key)
+    assert unread(parts, features, [tid]) == [] and part_leader(parts, tid, CFG, features.load(tid).n_segments) is None
+
+
+def test_who_hardly_play_do_not_lead(separated, tmp_path):
+    tid, features, parts = separated
+    x = np.zeros((2, SAMPLE_RATE * 40), np.float32)
+    parts.save(tid, [np.stack([x] * 6)], x, {}, ["piano", "left"])
+    assert read_song(tid, "", str(tmp_path), CFG).ok
+    assert (part_leader(parts, tid, CFG, features.load(tid).n_segments) == NOBODY).all()
 
 
 def test_asked_for_by_name(separated, tmp_path):

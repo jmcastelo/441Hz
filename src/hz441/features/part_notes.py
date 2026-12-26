@@ -4,7 +4,8 @@ The bass, the rest and the voice (`PITCHED`; drums have no notes worth the name)
 estimate as the mix (`features.pitch`), in the mix's tuning, and are averaged over the song's own beats: for every
 part, the `notes` and the `pitch` (energy per semitone, dB) of each beat, 84 semitones from C1, as the mix has them. So do
 the song's instruments, if they were separated too (M48), for the tune of one that leads (`analysis.lead`). The drums have their
-hits instead (`features.hits`).
+hits instead (`features.hits`). Of a song with instruments it is kept too who leads in each beat (`analysis.lead`), which takes longer to
+work out than to read.
 
 For the pictures of the band every one of these parts has besides the **starts** of its notes, at 12 places a beat
 (`hits.note_starts`), in steps of `START` dB, and its **finer notes**, at every quarter of a beat (`features.fine_notes`).
@@ -17,7 +18,7 @@ one core. No Qt.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from pathlib import Path
 
 import numpy as np
@@ -42,6 +43,8 @@ FINE = ("fine", "line")
 READING = 2                             # of the starts and the hits, which have it in their names: another one reads them again
 STARTS, HITS = f"starts{READING}", f"drums_hits{READING}"
 KEPT = (*GROUPS, STARTS, *FINE)         # of every part whose notes are read
+LEADER = "song_leader1"                 # with the way it is found in its name, as the starts
+NOBODY = 255                            # leads
 START = 0.1                             # dB
 
 
@@ -51,8 +54,9 @@ def pitched(store: PartsStore, track_id: int) -> tuple[str, ...]:
 
 
 def _names(store: PartsStore, track_id: int, kinds: Iterable[str]) -> set[str]:
-    """What is kept of a song that has been read: the hits, and of every part these `kinds`."""
-    return {HITS, *(f"{part}_{kind}" for part in pitched(store, track_id) for kind in kinds)}
+    """What is kept of a song that has been read: the hits, and of every part these `kinds`; and who leads, if they are all."""
+    parts, kinds = pitched(store, track_id), tuple(kinds)
+    return {HITS, *(f"{part}_{kind}" for part in parts for kind in kinds), *([LEADER] if kinds == KEPT and len(parts) > len(PITCHED) else [])}
 
 
 def _note_frames(signal: np.ndarray, cfg: FeatureConfig, times: np.ndarray, durations: np.ndarray, tuning: float | None
@@ -119,17 +123,38 @@ def read_song(track_id: int, _path: str, data_dir: str, cfg: FeatureConfig) -> E
         if HITS not in found:
             signal = load_audio(store.sound(track_id, "drums"), cfg.sample_rate)
             found[HITS] = beat_hits(signal, cfg.sample_rate, song.times, song.durations)
-        for part in pitched(store, track_id):
+        parts = pitched(store, track_id)
+        for part in parts:
             missing = [kind for kind in KEPT if f"{part}_{kind}" not in found]
             if not missing:
                 continue
+            if set(missing) & set(GROUPS):
+                found.pop(LEADER, None)                         # (it was found from other notes)
             signal = load_audio(store.sound(track_id, part), cfg.sample_rate)
             read = read_part(part, signal, cfg, song.times, song.durations, song.frame_song.get("tuning"), missing)
             found |= {f"{part}_{kind}": v for kind, v in read.items()}
+        if len(parts) > len(PITCHED) and LEADER not in found:
+            found[LEADER] = _leader(store, track_id, parts, found, song.times, song.durations)
         store.save_notes(track_id, cfg.key, found)
         return ExtractOutcome(track_id, True, n_segments=song.n_segments)
     except Exception as exc:
         return ExtractOutcome(track_id, False, error=f"{type(exc).__name__}: {exc}")
+
+
+def _leader(store: PartsStore, track_id: int, parts: Sequence[str], found: Mapping[str, np.ndarray], times: np.ndarray,
+            durations: np.ndarray) -> np.ndarray:
+    """(beats,) who leads, as `part_leader` numbers them, `NOBODY` where who does rests or if they hardly play."""
+    from ..analysis.lead import lead_of             # (it reads notes itself)
+    from ..analysis.parts import song_levels
+
+    names = leaders(store, track_id)[:-2]
+    lead = lead_of(names, {p: {g: found[f"{p}_{g}"] for g in GROUPS} for p in (*names, "bass")}, *song_levels(store, track_id, times, durations))
+    return np.full(len(times), NOBODY, np.uint8) if lead is None else np.where(lead.sounding, lead.who, NOBODY).astype(np.uint8)
+
+
+def leaders(store: PartsStore, track_id: int) -> tuple[str, ...]:
+    """Those who can lead in a song with instruments: the voice, these, and in a solo the bass and the drums."""
+    return "voice", *pitched(store, track_id)[len(PITCHED):], "bass", "drums"
 
 
 def _kept(store: PartsStore, track_id: int, cfg: FeatureConfig, beats: int, names: Iterable[str]) -> dict[str, np.ndarray] | None:
@@ -153,6 +178,12 @@ def part_classes(store: PartsStore, track_id: int, cfg: FeatureConfig, beats: in
     parts = tuple(parts)
     found = _kept(store, track_id, cfg, beats, [f"{p}_notes" for p in parts])
     return None if found is None else {p: classes(found[f"{p}_notes"]) for p in parts}
+
+
+def part_leader(store: PartsStore, track_id: int, cfg: FeatureConfig, beats: int) -> np.ndarray | None:
+    """(beats,) which of its `leaders` leads and plays in each beat; `NOBODY` where none does."""
+    found = _kept(store, track_id, cfg, beats, [LEADER])
+    return None if found is None else found[LEADER]
 
 
 def part_starts(store: PartsStore, track_id: int, cfg: FeatureConfig, beats: int, parts: Iterable[str]

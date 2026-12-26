@@ -184,8 +184,9 @@ def test_compared_with_what_the_rest_plays_meanwhile(songs):
     w = PartsWalk(songs, 0, PATCH)
     root = int(songs.notes["bass"][0].argmax())
     w.playing = np.array([1 << (root + 1) % 12] * 8 + [1 << root] * 4 + [0] * 4)
-    assert [float(w._on_the_rest("bass", t, 4)(np.array([0]), 0)[0]) for t in (0, 4, 8, 12)] == [-1, -1, 1, 0]
-    assert float(w._on_the_rest("bass", 0, 4)(np.array([0]), 1)[0]) == 1 and w._on_the_rest("drums", 0, 4) is None
+    assert [float(w._on_the_rest(t, 4)("bass", np.array([0]), 0)[0]) for t in (0, 4, 8, 12)] == [-1, -1, 1, 0]
+    assert float(w._on_the_rest(0, 4)("bass", np.array([0]), 1)[0]) == 1
+    assert not w._on_the_rest(0, 4)("drums", np.array([0, 9]), 0).any()          # (a part without notes)
 
 
 def test_a_handover_goes_by_the_chords(songs):
@@ -229,5 +230,5 @@ def test_the_others_are_moved_too(songs):
                           (("bass", 16, 24, 2), ("voice", 32, 32, 0), ("drums", 32, 32, 0)))
     fit_of = w._under_the_others([bass, voice, drums], 32, 32)
     for up, want in ((2, 8), (1, -8), (3, -8), (7, 32), (6, -32), (0, 0)):         # C moved to D, beside it, to G …
-        assert fit_of(np.array([0, BEATS]), up) == pytest.approx([want / 40] * 2)
+        assert fit_of("rest", np.array([0, BEATS]), up) == pytest.approx([want / 40] * 2)
     assert w._under_the_others([drums], 32, 32) is None and w._under_the_others([bass], 40, 8) is None

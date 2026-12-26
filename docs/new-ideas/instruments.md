@@ -1036,7 +1036,7 @@ Four steps give most of the gain. Kept whole they would take four times the room
 
 ## 13.19 Spike: walks that hear who plays
 
-Two wishes for the walks met here (2026-12-26): (c) of [13.15](#1315-ideas-what-the-parts-could-be-used-for), jumps that cut nobody off, and (d), instruments in the [walks that mix parts](../how-it-works/mixed-walks.md). Both were measured on the 680 songs of the development library. They are planned as [M52](../gui-plan/m52.md). On the way the walks that mix parts were found to need more: notes that fit (13.19.3), a tempo that is not imposed (13.19.4) and sounds that go together (13.19.5).
+Two wishes for the walks met here (2026-12-26): (c) of [13.15](#1315-ideas-what-the-parts-could-be-used-for), jumps that cut nobody off, and (d), instruments in the [walks that mix parts](../how-it-works/mixed-walks.md). Both were measured on the 680 songs of the development library. They are planned as [M52](../gui-plan/m52.md). On the way the walks that mix parts were found to need more: notes that fit (13.19.3), a tempo that is not imposed (13.19.4) and sounds that go together (13.19.5). Section 13.19.6 is about the sound of the instruments themselves.
 
 ### 13.19.1 Jumps that cut nobody off
 
@@ -1123,6 +1123,31 @@ In 543 songs some instrument leads for such a stretch, more than the 391 with a 
 
 No lane was ever left without a piece. Instruments agree a little less, since there are fewer of them to choose from. With *Whoever leads* three pieces in four are still sung.
 
+**A trumpet is no piano.** In a quarter of the places where a piece could start, two or more instruments of the song play enough to carry the harmony. On chords they all tie, as the chords are the song's. But a wind plays one note at a time and a piano whole chords. The stored notes tell how much of the harmony each really plays: with $`c_b`$ the three pitch classes of the song's chord at beat $`b`$ and $`Y_b`$ those that the instrument plays there, let
+
+```math
+H = \frac{1}{3n} \sum_{b=1}^{n} \lvert c_b \cap Y_b \rvert
+```
+
+over the $`n`$ beats of the piece. A beat without a chord counts 0. Medians over the places where each could carry the harmony:
+
+| | $`H`$ | | $`H`$ | | $`H`$ |
+|---|---|---|---|---|---|
+| Acoustic guitar | 0.52 | Organ | 0.47 | Low brass | 0.34 |
+| The whole rest | 0.49 | Synthesiser | 0.47 | Woodwinds | 0.34 |
+| Piano | 0.47 | Plucked strings | 0.40 | Violins | 0.34 |
+| Electric guitar | 0.47 | Cellos | 0.39 | Saxophone, trumpet | 0.28, 0.27 |
+
+So in the program ([M52](../gui-plan/m52.md), step 3) a piece for the harmony loses $`0.1\,(1 - H)`$ of its worth, once anything but the rest may carry it. Over walks of a minute from 36 starts, with any guitar or keyboard for the harmony:
+
+| Cost | $`H`$ of the walks' harmony | Agreement of the harmony | bass | tune |
+|---|---|---|---|---|
+| 0 | 0.54 | 0.72 | 0.65 | 0.56 |
+| **0.1** | **0.65** | **0.76** | **0.66** | **0.57** |
+| 0.2 | 0.72 | 0.79 | 0.66 | 0.57 |
+
+The harmony becomes fuller and the agreement loses nothing. More would do no harm to the chords either, but the choice would lean ever more on the few songs with the fullest playing.
+
 **Four lanes are enough.** While somebody sings, a wind or a bowed string sounds beside the voice in 18 % of the beats, and two guitars or keyboards sound together in 14 % of all beats. A second tune would be the exception in the records too.
 
 ### 13.19.3 The notes as well as the chords
@@ -1190,6 +1215,32 @@ Two passages at random are of one family in 30 % of the cases. The shares may be
 Staying near the sound of the **starting song**, as *Anchor* does, works less well: with 0.6 the pieces of the starting song's family go from 42 % to 50 %. Few songs fit at once in chords, beat and bars, and choosing the walk's **Songs** does it surely.
 
 By ear, a walk with $`w = 0.3`$ for all **holds together better** than one from the same start with whatever sound comes. So it is on at first, and can be turned off.
+
+### 13.19.6 A window for each instrument
+
+When a piece is [laid on the walk's beat](../how-it-works/mixed-walks.md#laying-a-part-on-the-beat), its sound is taken apart in short windows and put together again. A long window smears the attacks, a short one blurs the notes. The drums, the voice, the bass and the rest have theirs already (1 024, 2 048, 4 096 and 4 096 samples), and the instruments need one each.
+
+So 14 passages of 16 beats of every instrument, each from another song, were stretched or squeezed by 6 or 10 % and moved by one or two semitones, with each of the three windows. The **attacks** are the rises of the level, and their likeness is the correlation of the rises before and after. The **notes** are the spectrum with three bins a semitone, and their likeness is the mean cosine between the spectra before and after, the loud moments counting more. Medians, attacks and notes:
+
+| | 1 024 | 2 048 | 4 096 |
+|---|---|---|---|
+| Trumpet | 0.92 · 0.995 | **0.91 · 0.995** | 0.90 · 0.995 |
+| Low brass | 0.87 · 0.979 | **0.82 · 0.995** | 0.77 · 0.997 |
+| Saxophone | 0.92 · 0.995 | **0.91 · 0.997** | 0.87 · 0.997 |
+| Woodwinds | 0.92 · 0.993 | **0.91 · 0.997** | 0.90 · 0.998 |
+| Violins | 0.92 · 0.988 | **0.90 · 0.995** | 0.86 · 0.997 |
+| Cellos | 0.83 · 0.976 | **0.79 · 0.993** | 0.76 · 0.997 |
+| Organ | 0.85 · 0.977 | **0.80 · 0.994** | 0.71 · 0.998 |
+| Plucked strings | 0.92 · 0.972 | **0.85 · 0.989** | 0.80 · 0.996 |
+| Percussion | 0.96 · 0.977 | **0.94 · 0.983** | 0.87 · 0.996 |
+| Electric guitar | 0.83 · 0.957 | 0.68 · 0.982 | **0.63 · 0.991** |
+| Synthesiser | 0.83 · 0.911 | 0.77 · 0.980 | **0.61 · 0.994** |
+| Piano | 0.90 · 0.930 | 0.84 · 0.979 | **0.77 · 0.994** |
+| Acoustic guitar | 0.86 · 0.865 | 0.79 · 0.943 | **0.66 · 0.986** |
+| *For comparison:* the voice | 0.90 · 0.981 | **0.86 · 0.987** | 0.80 · 0.990 |
+| the rest | 0.80 · 0.910 | 0.71 · 0.965 | **0.56 · 0.986** |
+
+With 2 048 samples nine of the instruments keep their notes about as well as the voice does, and more of their attacks than with a longer window. The piano, the synthesiser and the guitars play low notes and several at a time, as the rest does, and get its window. Nobody has compared them by ear.
 
 ---
 
