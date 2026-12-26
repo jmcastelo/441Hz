@@ -1288,9 +1288,15 @@ So the song is the better start as long as most of it still plays. When little i
 
 *When to change over.* 56 songs with the first eight mixes that change something and eight drawn at random gave 893 mixes. For each the best of nine rules was found, and how much worse each rule is. The winner takes the mean of the sliders, but $`g_0 = 0`$ when the parts that are off hold **more than half** of the power. It has 0.7 points more than the best, and 4.8 at worst in 95 % of the mixes. Always taking the mean costs 2.4 points, a change-over at a third 1.2, and always adding up the parts 23.
 
+*With the instruments.* The rest is stored twice, as itself and as its instruments. Should a mix that turns down the piano correct the song with the piano only, or go from the song to the rest and from there to its instruments? In 768 mixes of 64 songs with three instruments or more, the first is better (21.9 % of the pieces against 24.1 %), as it brings fewer errors in. So the file of the rest is not needed where the instruments are.
+
+*Gradually.* With the instruments the best place for the change-over is a little later, at 70 or 80 % of the power, while with the four parts it is at 50 to 60. Going over from the song to the parts gradually, between 50 and 70 %, is within 0.2 points of the best for both, and leaves no sudden step while a slider is moved.
+
 ### 13.20.2 What it takes
 
 - **Reading the files is cheap.** A song has six sound files if its instruments were separated, ten at most. To open them all, find a place and read the first half second takes 6 ms, and each second of music 4 ms.
+- **But the end of an Ogg file is a trap.** Whoever jumps into the last page of one with `libsndfile` lands up to 1 024 samples (23 ms) off, as the library counts back from an end that has been cut. It happens in the last 6 s of a song, in 22 % of the jumps into its last half second and in 1 to 5 % of those before. A part taken away 23 ms out of step is not taken away at all. Jumping to the page before and reading on from there is always right (280 files).
+  `ffmpeg`, which reads the parts for the walks, does not have the flaw.
 - **The song's own file** is read by `ffmpeg`, in stretches. A stretch takes some 40 ms, whether of one second or of four. Stretches of 4 s join without a seam: in 60 MP3, 60 FLAC and 7 WAV files the first 50 ms after a join differ from the same place read in one go by no more than any other moment does (100 dB below the music, 63 at worst).
 - **The song and its parts are in step**, to the sample, in all three formats.
 - **A song with one channel** would come 3 dB too soft beside its parts, as `ffmpeg` lowers it when it makes two of it. The library has none, so a test must have one.

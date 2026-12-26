@@ -27,7 +27,7 @@ from pathlib import Path
 
 import numpy as np
 
-from .audio import DecodeError, ffmpeg_input
+from .audio import DecodeError, ffmpeg_input, go_to
 
 SR = 44100
 EXCERPT_SECONDS = 120.0       # decoded after the cue
@@ -58,7 +58,7 @@ def decode_excerpt(path: str | Path, start: float, seconds: float) -> np.ndarray
     import soundfile as sf
 
     with sf.SoundFile(str(path)) as f:
-        f.seek(int(start * f.samplerate))
+        go_to(f, int(start * f.samplerate))
         data = f.read(int(seconds * f.samplerate), dtype="float32", always_2d=True)
         sr = f.samplerate
     data = np.repeat(data, 2, axis=1) if data.shape[1] == 1 else data[:, :2]

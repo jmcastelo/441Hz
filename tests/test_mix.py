@@ -1,0 +1,381 @@
+"""The mix of a song (M53): the sliders, what is taken from the song and what from its parts, the limiter, the sound (no GUI)."""
+
+import time
+
+import numpy as np
+import pytest
+import soundfile as sf
+
+from hz441 import mix as M
+from hz441.audio import load_audio
+from hz441.mix import AHEAD, GRID, LONG, SR, Desk, Limiter, Sliders, SongMix, players, rows, write_mix
+from hz441.parts.store import PartsStore
+
+PLAYERS = ("drums", "bass", "voice", "piano", "trumpet", "left")
+PITCH = dict(drums=4000.0, bass=80.0, voice=700.0, piano=1500.0, trumpet=2500.0, left=300.0)
+SECONDS = 9.3                   # three stretches, the last not a whole one
+FRAMES = round(SECONDS * SR)
+
+
+def db(x):
+    return 10 * np.log10(np.mean(np.asarray(x, np.float64) ** 2) + 1e-20)
+
+
+@pytest.fixture(scope="module")
+def sounds():
+    """{player: (frames, 2)}: tones far apart, so that who plays can be told, each going up and down in its own time."""
+    t = np.arange(FRAMES) / SR
+    out = {}
+    for i, (name, f) in enumerate(PITCH.items()):
+        y = 0.1 * np.sin(2 * np.pi * f * t) * (1 + 0.5 * np.sin(2 * np.pi * (0.3 + 0.1 * i) * t))
+        out[name] = np.stack([y, 0.6 * y], axis=1).astype(np.float32)
+    return out
+
+
+@pytest.fixture(scope="module")
+def store(tmp_path_factory, sounds):
+    """Song 1 with its instruments, 2 with the four parts only, 3 has one channel: their parts are kept without loss, so that what
+    is wrong is the mix's doing. 4 is as 1, its parts coded as they always are."""
+    root = tmp_path_factory.mktemp("mix")
+    store = PartsStore(root)
+    rest = sum(sounds[p] for p in PLAYERS[3:])
+    four = [sounds["drums"], sounds["bass"], rest, sounds["voice"]]
+    song = sum(sounds.values())
+    sf.write(root / "song.wav", song, SR, subtype="FLOAT")
+    one = song.mean(axis=1)
+    sf.write(root / "one.wav", one, SR, subtype="FLOAT")
+    sf.write(root / "one.mp3", one, SR)
+    sf.write(root / "hot.wav", 3 * song, SR, subtype="FLOAT")                   # over full scale, as many an MP3
+    sf.write(root / "six.wav", np.repeat(song, 3, axis=1) * [1, 1, 1, 0.1, 0.5, 0.5], SR, subtype="FLOAT")
+    sf.write(root / "fast.wav", song, 48000, subtype="FLOAT")                   # other samples a second: shorter, and higher
+    for track_id in (1, 4):
+        store.save(track_id, [np.stack([x.T for x in (*four, *(sounds[p] for p in PLAYERS[3:]))])], song.T, {}, ["piano", "trumpet", "left"])
+    store.save(2, [np.stack([x.T for x in four])], song.T, {})
+    store.save(3, [np.stack([np.stack([x.mean(axis=1)] * 2) for x in four])], np.stack([one, one]), {})
+    for track_id, names in ((1, (*PLAYERS, "rest")), (2, ("drums", "bass", "voice", "rest")), (3, ("drums", "bass", "voice", "rest"))):
+        for name in names:
+            x = rest if name == "rest" else sounds[name]
+            x = np.repeat(x.mean(axis=1, keepdims=True), 2, axis=1) if track_id == 3 else x
+            sf.write(store.sound(track_id, name), x, SR, format="FLAC", subtype="PCM_24")
+    return store, root
+
+
+@pytest.fixture
+def mixed(store):
+    """mixed(track_id, sliders, file) → (its source, its desk)."""
+    opened = []
+
+    def of(track_id=1, sliders=None, file="song.wav"):
+        desk = Desk(sliders)
+        opened.append(SongMix.of(store[0], track_id, store[1] / file, desk).open())
+        return opened[-1], desk
+
+    yield of
+    for source in opened:
+        source.close()
+
+
+def tone(x, name):
+    """How loud a player is in this sound: 1 as in the song."""
+    t = np.arange(len(x)) / SR
+    return abs(np.mean(x[:, 0] * np.exp(-2j * np.pi * PITCH[name] * t)))
+
+
+class TestTheSliders:
+    @pytest.mark.parametrize("set_, heard", [
+        (lambda s: s, dict(voice=1, piano=1, trumpet=1, bass=1)),
+        (lambda s: s.moved("voice", 0.5).moved("piano", 9), dict(voice=0.5, piano=2, trumpet=1)),
+        (lambda s: s.moved("rest", 0.5).moved("piano", 2), dict(voice=1, piano=1, trumpet=0.5)),     # the rest moves them all
+        (lambda s: s.turned_off("voice"), dict(voice=0, piano=1)),
+        (lambda s: s.turned_off("rest"), dict(voice=1, piano=0, trumpet=0)),
+        (lambda s: s.left_alone("voice"), dict(voice=1, piano=0, bass=0)),
+        (lambda s: s.left_alone("voice").left_alone("bass"), dict(voice=1, piano=0, bass=1)),
+        (lambda s: s.left_alone("rest"), dict(voice=0, piano=1, trumpet=1)),
+        (lambda s: s.left_alone("rest").turned_off("piano"), dict(voice=0, piano=0, trumpet=1)),
+        (lambda s: s.turned_off("rest").left_alone("piano"), dict(voice=0, piano=1, trumpet=0)),
+        (lambda s: s.turned_off("voice").left_alone("voice"), dict(voice=1, piano=0)),               # the last one holds
+        (lambda s: s.left_alone("voice").turned_off("voice"), dict(voice=0, piano=1)),
+        (lambda s: s.left_alone("voice").left_alone("voice", False), dict(voice=1, piano=1)),
+        (lambda s: s.turned_off("voice").turned_off("voice", False), dict(voice=1, piano=1)),
+        (lambda s: s.moved("voice", 0.5).left_alone("voice"), dict(voice=0.5, piano=0)),
+    ])
+    def test_what_is_heard(self, set_, heard):
+        s = set_(Sliders())
+        assert {name: s.gain(name) for name in heard} == heard
+
+    def test_what_a_song_does_not_have_does_nothing_there(self):
+        s = Sliders().moved("piano", 0.5).turned_off("trumpet").left_alone("organ")
+        assert s.gain("voice") == 0
+        assert s.among(["voice", "rest"]) == Sliders()
+        assert s.among(["voice", "piano"]) == Sliders({"piano": 0.5})
+
+    def test_whose_sound_adds_up_to_the_song(self):
+        assert players(()) == ("drums", "bass", "voice", "rest")
+        assert players(("left",)) == ("drums", "bass", "voice", "rest")         # nothing was found: the rest is what is left
+        assert players(("piano", "left")) == ("drums", "bass", "voice", "piano", "left")
+
+    def test_only_what_plays_has_a_slider(self):
+        names = ("drums", "bass", "voice", "piano", "left")
+        levels = np.ones((6, 2000))
+        levels[2] = 1e-6                                                        # an instrumental: a trace of a voice
+        levels[1, 40:] = 1e-6                                                   # a bass of four seconds
+        assert rows(names, levels) == ("rest", "piano", "left", "bass", "drums")
+        levels[1, 10:] = 1e-6                                                   # … of one: less than a hundredth of the song
+        assert rows(names, levels) == ("rest", "piano", "left", "drums")
+        assert rows(("drums", "bass", "voice", "rest"), np.ones((5, 100))) == ("voice", "rest", "bass", "drums")
+        assert rows(names, np.zeros((6, 100))) == ()
+
+
+class TestHowMuchOfTheSong:
+    POWER = np.array([4.0, 3.0, 2.0, 1.0])
+
+    def of(self, *gains):
+        return M.of_the_song(np.array(gains, float), self.POWER)
+
+    def test_all_alike_is_the_song_itself(self):
+        assert self.of(1, 1, 1, 1) == 1 and self.of(0.3, 0.3, 0.3, 0.3) == 0.3 and self.of(0, 0, 0, 0) == 0
+
+    def test_the_mean_by_power(self):
+        assert self.of(1, 1, 1, 0.5) == pytest.approx(0.95)
+        assert self.of(1, 1, 0, 1) == pytest.approx(0.8)
+        assert self.of(0, 1, 1, 1) == pytest.approx(0.6)                        # four tenths of it are off: still the mean
+
+    def test_from_the_parts_alone_when_little_is_left(self):
+        assert self.of(0, 0, 1, 1) == 0 and self.of(0, 0, 0, 1) == 0
+
+    def test_gradually(self):
+        assert self.of(0, 1, 0, 1) == pytest.approx(0.4 * 0.5)                  # six tenths: half of the way
+
+    def test_a_silent_moment(self):
+        assert M.of_the_song(np.array([1.0, 0.0]), np.zeros(2)) == 0
+
+
+class TestTheLimiter:
+    def run(self, y, sizes=(10**9,)):
+        limiter, out, at, i = Limiter(), [], 0, 0
+        y = np.concatenate([y, np.zeros((AHEAD, 2), np.float32)])
+        while at < len(y):
+            n = sizes[i % len(sizes)]
+            out.append(limiter.push(y[at:at + n]))
+            at, i = at + n, i + 1
+        return np.concatenate(out)
+
+    @pytest.fixture
+    def loud(self):
+        """Noise under full scale with two peaks over it, the second soon after the first, and one frame long."""
+        y = np.random.default_rng(1).uniform(-0.5, 0.5, (SR, 2)).astype(np.float32)
+        y[10000:10400, 1] *= 5
+        y[12000, 0] = -1.9
+        return y
+
+    def test_what_fits_passes_as_it_is(self):
+        y = np.random.default_rng(1).uniform(-1, 1, (5000, 2)).astype(np.float32)
+        y[7] = 1.0
+        out = self.run(y, (300, 7, 1000))
+        assert np.array_equal(out, y)
+
+    def test_nothing_goes_over(self, loud):
+        out = self.run(loud)
+        assert len(out) == len(loud) and 0.95 < np.abs(out).max() <= 1.0
+        both = np.abs(loud).min(axis=1) > 0.01
+        gain = out[both] / loud[both]
+        assert np.allclose(gain[:, 0], gain[:, 1], atol=1e-4)      # lowered whole: nothing is cut off the one that is over
+
+    def test_it_yields_beforehand_and_gradually_and_not_for_long(self, loud):
+        with np.errstate(divide="ignore", invalid="ignore"):
+            gain = (self.run(loud) / loud)[:, 0]
+        assert np.array_equal(gain[:10000 - AHEAD], np.ones(10000 - AHEAD))
+        assert gain[9990] < 0.99 and np.abs(np.diff(gain)).max() < 1.05 / AHEAD
+        assert gain[12000] < 0.55 and gain[-2000:].min() == 1.0
+
+    def test_the_same_in_pieces_of_any_size(self, loud):
+        whole = self.run(loud)
+        for sizes in ((512,), (1, 3000, 50), (AHEAD, AHEAD + 1)):
+            assert np.allclose(self.run(loud, sizes), whole, atol=1e-6)
+
+
+class TestTheSound:
+    @pytest.mark.parametrize("track_id, file", [
+        (1, "song.wav"), (2, "song.wav"), (3, "one.wav"), (3, "one.mp3"), (1, "hot.wav"), (1, "six.wav"), (1, "fast.wav")])
+    def test_with_all_at_full_it_is_the_file(self, mixed, store, track_id, file):
+        """Sample by sample, from one stretch to the next, and in blocks of any size."""
+        source, _ = mixed(track_id, file=file)
+        song = np.clip(load_audio(store[1] / file, SR, stereo=True).T, -1, 1)
+        out = np.concatenate([source.render(n, wait=True) for n in [1000, 7, LONG, 2048, 3 * LONG]])
+        assert source.frames == FRAMES == round(source.length * SR)
+        n = min(len(song), source.frames)
+        assert np.array_equal(out[:n], song[:n]) and not out[source.frames:].any()
+
+    @pytest.mark.parametrize("track_id", [1, 2])
+    @pytest.mark.parametrize("sliders", [
+        Sliders().moved("voice", 0.5), Sliders().turned_off("voice"), Sliders().moved("drums", 2.0).turned_off("bass"),
+        Sliders().moved("rest", 0.25), Sliders().turned_off("rest"), Sliders().left_alone("voice")])
+    def test_a_mix_is_what_its_parts_add_up_to(self, mixed, sounds, track_id, sliders):
+        source, _ = mixed(track_id, sliders)
+        out = source.render(source.frames, wait=True)
+        true = sum(sliders.gain(name) * sounds[name] for name in PLAYERS)
+        assert np.abs(out - true).max() < 1e-4
+
+    def test_one_instrument(self, mixed, sounds):
+        source, _ = mixed(1, Sliders().turned_off("piano").moved("trumpet", 0.5))
+        out = source.render(source.frames, wait=True)
+        for name, gain in dict(piano=0, trumpet=0.5, left=1, voice=1).items():
+            assert tone(out, name) / tone(sounds[name], name) == pytest.approx(gain, abs=0.02)
+
+    def test_what_changes_little_hardly_differs_from_the_song(self, mixed, sounds, store):
+        """The errors of the stored parts come in only as far as the sliders are moved: adding up the parts brings them all. And
+        to the end of the song, where jumping into an Ogg file is a trap (`audio.go_to`)."""
+        source, _ = mixed(4, Sliders().moved("voice", 0.8))
+        out = source.render(source.frames, wait=True)
+        true = sum(sounds.values()) - 0.2 * sounds["voice"]
+        added = sum((0.8 if name == "voice" else 1) * sf.read(store[0].sound(4, name), dtype="float32")[0] for name in PLAYERS)
+        for second in range(9):
+            here = slice(second * SR, (second + 1) * SR)
+            assert db((out - true)[here]) < db((added - true)[here]) - 15
+
+    def test_a_song_with_one_channel_is_as_loud_as_its_parts(self, mixed, sounds):
+        """Else what is taken away would not be what is there."""
+        for file in ("one.wav", "one.mp3"):
+            source, _ = mixed(3, Sliders().turned_off("voice"), file)
+            out = source.render(source.frames, wait=True)
+            assert tone(out, "voice") < 0.02 * tone(sounds["voice"], "voice")
+
+    def test_in_blocks_of_any_size_the_same(self, mixed):
+        sliders = Sliders().turned_off("voice").moved("drums", 1.7)
+        whole = mixed(1, sliders)[0].render(6 * SR, wait=True)
+        source, _ = mixed(1, sliders)
+        blocks = np.concatenate([source.render(n, wait=True) for n in np.random.default_rng(2).integers(1, 5000, 200)])[:6 * SR]
+        assert np.allclose(blocks, whole[:len(blocks)], atol=1e-6)
+
+    def test_from_any_moment(self, mixed):
+        source, _ = mixed(1, Sliders().turned_off("voice"))
+        whole = source.render(source.frames, wait=True)
+        for seconds in (4.0, 3.999, 0.0, 7.5):
+            source.seek(seconds)
+            assert source.position == pytest.approx(seconds, abs=1e-4)
+            at = round(seconds * SR)
+            assert np.allclose(source.render(3000, wait=True), whole[at:at + 3000], atol=1e-3)
+
+    def test_what_has_no_row_in_the_song_does_nothing(self, mixed, store):
+        """`alone` is left from another song, which had an organ."""
+        source, _ = mixed(1, Sliders().left_alone("organ"))
+        assert np.array_equal(source.render(5000, wait=True), sf.read(store[1] / "song.wav", frames=5000, dtype="float32")[0])
+
+
+class TestMovingASlider:
+    def test_is_heard_at_once_and_without_a_click(self, mixed, sounds):
+        source, desk = mixed()
+        source.seek(1.0)
+        before = source.render(2 * SR, wait=True)
+        desk.sliders = Sliders().turned_off("drums")
+        after = source.render(2 * SR, wait=True)
+        out = np.concatenate([before, after])
+        song = sum(sounds.values())[SR:5 * SR]
+        assert np.array_equal(before, song[:2 * SR])
+        done = 2 * SR + 2 * GRID                                    # begins with the next step, and is whole at its end
+        assert np.abs(out[done:] - (song - sounds["drums"][SR:5 * SR])[done:]).max() < 1e-4
+        envelope = np.abs((song - out)[2 * SR:done, 0]).reshape(-1, GRID // 7).max(axis=1)      # of the drums, going away
+        assert envelope[0] < 0.02 < envelope[-1] and np.diff(envelope).max() < 0.03
+
+    def test_somewhere_else_it_begins_as_the_sliders_are(self, mixed, sounds):
+        """Also a moment away, where the old sliders were on their way."""
+        source, desk = mixed()
+        source.render(100, wait=True)
+        desk.sliders = Sliders().turned_off("drums")
+        source.seek(0.0)
+        out = source.render(500, wait=True)
+        assert np.abs(out - (sum(sounds.values()) - sounds["drums"])[:500]).max() < 1e-4
+
+    def test_it_waits_for_the_next_step(self, mixed):
+        """Moved in the middle of a step of `GRID` frames, which goes on as it began."""
+        source, desk = mixed()
+        source.render(GRID // 2, wait=True)
+        desk.sliders = Sliders().moved("bass", 0.0)
+        source.render(GRID // 4, wait=True)
+        assert source._from[0] == source._to[0] == 1.0
+        source.render(GRID, wait=True)
+        assert source._from[0] == 1.0 > source._to[0]
+
+
+class TestWhatCannotBeRead:
+    def test_not_ready_it_waits_in_silence(self, mixed, monkeypatch):
+        slow = []
+        read = M._directly
+        monkeypatch.setattr(M, "_directly", lambda path, k: (slow and time.sleep(slow[0]), read(path, k))[1])
+        slow.append(0.2)
+        source, _ = mixed()
+        assert not source.render(1000).any() and source.position == 0
+        slow.clear()
+        assert source.render(1000, wait=True).any() and source.position == 1000 / SR
+
+    def test_without_the_song_its_parts_add_up(self, mixed, store, sounds):
+        source, _ = mixed(1, Sliders().moved("voice", 0.5), file="gone.wav")
+        out = source.render(source.frames, wait=True)
+        true = sum(sounds.values()) - 0.5 * sounds["voice"]
+        assert np.abs(out - true).max() < 1e-4
+
+    def test_a_part_that_is_gone_stays_as_recorded(self, mixed, sounds, monkeypatch):
+        read = M._directly
+        monkeypatch.setattr(M, "_directly", lambda path, k: None if "voice" in path else read(path, k))
+        source, _ = mixed(1, Sliders().turned_off("voice").moved("bass", 0.5))
+        out = source.render(source.frames, wait=True)
+        assert tone(out, "bass") / tone(sounds["bass"], "bass") == pytest.approx(0.5, abs=0.02)
+        assert tone(out, "voice") > 0.5 * tone(sounds["voice"], "voice")
+
+    def test_only_what_is_near_is_kept(self, mixed):
+        source, _ = mixed()
+        source.render(source.frames, wait=True)
+        assert set(source.files._asked) <= {1, 2}
+        source.seek(0.0)
+        assert set(source.files._asked) == {0, 1}
+
+
+class TestASongToBeMixed:
+    def test_the_same_until_it_is_separated_again(self, store):
+        parts, root = store
+        one, two = (SongMix.of(parts, 2, root / "song.wav", Desk()) for _ in range(2))
+        assert one == two and one != SongMix.of(parts, 1, root / "song.wav", Desk())
+        (parts.path(2) / "info.json").touch()
+        assert SongMix.of(parts, 2, root / "song.wav", Desk()) != one
+
+    def test_written_as_it_is_heard(self, store, tmp_path):
+        parts, root = store
+        desk = Desk(Sliders().turned_off("voice"))
+        mix, told = SongMix.of(parts, 1, root / "song.wav", desk), []
+
+        def go_on(share):
+            told.append(share)
+            desk.sliders = Sliders()                    # what is moved while it is written does not count
+            return True
+
+        assert write_mix(tmp_path / "mix.wav", mix, go_on)
+        out, rate = sf.read(tmp_path / "mix.wav", dtype="float32")
+        source = SongMix.of(parts, 1, root / "song.wav", Desk(Sliders().turned_off("voice"))).open()
+        heard = source.render(source.frames, wait=True)
+        source.close()
+        assert rate == SR and out.shape == heard.shape and np.abs(out - heard).max() < 1e-4
+        assert told[0] == 0 and told == sorted(told) and len(told) == 10
+
+    def test_stopped_it_leaves_nothing(self, store, tmp_path):
+        mix = SongMix.of(store[0], 1, store[1] / "song.wav", Desk())
+        assert not write_mix(tmp_path / "mix.wav", mix, lambda share: share < 0.5)
+        assert not list(tmp_path.iterdir())
+
+    def test_the_player_can_play_it(self, store):
+        """By the audio thread, at the pace of the music (`gui.sounds`)."""
+        from PySide6.QtWidgets import QApplication
+
+        from hz441.gui.sounds import StreamSound
+
+        app = QApplication.instance() or QApplication([])
+        sound, ended = StreamSound(), []
+        sound.ended.connect(lambda: ended.append(True))
+        sound.load(SongMix.of(store[0], 1, store[1] / "song.wav", Desk(Sliders().turned_off("voice"))), SECONDS - 0.5, True)
+        try:
+            until = time.monotonic() + 8
+            while not ended and time.monotonic() < until:
+                app.processEvents()
+                time.sleep(0.005)
+            assert ended and sound.position == pytest.approx(SECONDS)
+        finally:
+            sound.shutdown()

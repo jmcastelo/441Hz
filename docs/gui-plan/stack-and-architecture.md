@@ -38,6 +38,7 @@ analysis/          self-similarity and novelty, passage search, DTW alignment, s
                    of separated songs: who leads (lead.py), the river, what comes back of each part,
                    the band wheel, two sides that take turns (turns.py), the painted score (score.py)
 audition.py        decks, excerpts, loudness matching and the mixer of the Audition panel
+mix.py             a separated song as its sliders say: from the song and its parts, live or to a file
 playlist.py        M3U8 playlists of songs or passages
 project.py         Project: catalog, feature cache and spaces per selection, in one entry point
 ```

@@ -456,3 +456,56 @@ def test_frames_prefetched_for_a_walks_next_pieces(monkeypatch):
     assert len(asked) == 2
     cache.follow("meters", False)
     cache.shutdown()
+
+
+@pytest.mark.parametrize("seconds", [0.5, 3.0, 9.0])
+def test_going_to_a_place_in_an_ogg_file(tmp_path, seconds):
+    """Into its last page libsndfile jumps up to 1024 frames off."""
+    import soundfile as sf
+
+    from hz441.audio import go_to
+
+    n = int(seconds * 44100) + 36
+    x = 0.1 * np.sin(2 * np.pi * 80 * np.arange(n) / 44100) + np.random.default_rng(1).normal(0, 0.001, n)
+    sf.write(tmp_path / "x.ogg", x, 44100, format="OGG", subtype="VORBIS")
+    whole = sf.read(tmp_path / "x.ogg", dtype="float32")[0]
+    wrong = 0
+    for at in [0, *np.random.default_rng(2).integers(1, n, 12), n - 10, n, n + 10]:
+        with sf.SoundFile(tmp_path / "x.ogg") as file:
+            go_to(file, int(at))
+            assert np.array_equal(file.read(3000, dtype="float32"), whole[at:at + 3000])
+            go_to(file, 0)                          # and back
+            assert np.array_equal(file.read(100, dtype="float32"), whole[:100])
+            file.seek(min(int(at), n))
+            wrong += not np.array_equal(file.read(3000, dtype="float32"), whole[at:at + 3000])
+    assert wrong                                    # (if not, libsndfile was mended, and `go_to` can go)
+
+
+def test_without_ffmpeg_the_same_sound(tmp_path, monkeypatch):
+    import shutil
+
+    import soundfile as sf
+
+    from hz441.audio import load_audio
+    from hz441.audition import decode_excerpt
+
+    x = 0.1 * np.sin(2 * np.pi * np.outer(np.arange(3 * 44100) / 44100, [220, 330])).astype(np.float32)
+    sf.write(tmp_path / "x.wav", x, 44100, subtype="FLOAT")
+    monkeypatch.setattr(shutil, "which", lambda _name: None)
+    assert np.array_equal(load_audio(tmp_path / "x.wav", 44100, 1.0, 0.5, stereo=True), x[44100:66150].T)
+    assert np.allclose(load_audio(tmp_path / "x.wav", 44100), x.mean(axis=1), atol=1e-7)
+    assert np.abs(decode_excerpt(tmp_path / "x.wav", 1.0, 0.5) / 32767 - x[44100:66150]).max() < 1e-4
+
+
+def test_as_many_channels_as_there_are(tmp_path):
+    """One channel gives two that are as loud, and more than two are made two."""
+    import soundfile as sf
+
+    from hz441.audio import load_audio
+
+    x = 0.1 * np.sin(2 * np.pi * 220 * np.arange(44100) / 44100).astype(np.float32)
+    for channels in (1, 2, 6):
+        sf.write(tmp_path / f"{channels}.wav", np.stack([x] * channels, axis=1), 44100, subtype="FLOAT")
+        y = load_audio(tmp_path / f"{channels}.wav", 44100, stereo=True)
+        assert y.shape == (2, 44100) and y.dtype == np.float32 and y.flags["C_CONTIGUOUS"] and y.flags.writeable
+        assert channels > 2 or np.array_equal(y, [x, x])

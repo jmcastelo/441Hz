@@ -13,6 +13,7 @@ from pathlib import Path
 import numpy as np
 
 LEAD_IN = 0.25          # s
+LAST_PAGE = 256 * 1024  # frames: the most that a page of an Ogg Vorbis file holds, and a little more
 
 
 class DecodeError(RuntimeError):
@@ -43,33 +44,44 @@ def ffmpeg_input(path: str | Path, offset: float = 0.0, duration: float | None =
 
 def _load_ffmpeg(path: Path, sample_rate: int, offset: float = 0.0, duration: float | None = None,
                  stereo: bool = False) -> np.ndarray:
-    if stereo and _channels(path) == 1:     # ffmpeg would make two channels of one 3 dB quieter
-        return np.stack([_load_ffmpeg(path, sample_rate, offset, duration)] * 2)
-    cmd = [
-        "ffmpeg", "-nostdin", "-v", "error",
-        *ffmpeg_input(path, offset, duration),
-        "-map", "0:a:0",          # first audio stream only (ignore cover art)
-        "-ac", "2" if stereo else "1", "-ar", str(sample_rate),
-        "-f", "f32le", "-",
-    ]
-    proc = subprocess.run(cmd, capture_output=True)
+    read = ["ffmpeg", "-nostdin", "-v", "error", *ffmpeg_input(path, offset, duration),
+            "-map", "0:a:0",      # first audio stream only (ignore cover art)
+            "-ar", str(sample_rate)]
+    if stereo:                  # as many channels as there are, told by the header: ffmpeg would make two of one 3 dB quieter
+        out = _run([*read, "-c:a", "pcm_f32be", "-f", "au", "-"], path)
+        header = np.frombuffer(out[:24], dtype=">u4")       # ".snd", where the sound begins, its size, coding, rate, channels
+        if len(header) == 6 and header[5] <= 2:
+            signal = np.frombuffer(out, dtype=">f4", offset=int(header[1])).astype(np.float32).reshape(-1, header[5]).T
+            _some(signal, path)
+            return np.repeat(signal, 2, axis=0) if len(signal) == 1 else np.ascontiguousarray(signal)
+    signal = np.frombuffer(_run([*read, "-ac", "2" if stereo else "1", "-f", "f32le", "-"], path), dtype=np.float32)
+    return _some(signal, path).reshape(-1, 2).T.copy() if stereo else _some(signal, path).copy()
+
+
+def _run(command: list[str], path: Path) -> bytes:
+    proc = subprocess.run(command, capture_output=True)
     if proc.returncode != 0:
         msg = proc.stderr.decode(errors="replace").strip().splitlines()
         raise DecodeError(msg[-1] if msg else f"ffmpeg failed on {path}")
-    signal = np.frombuffer(proc.stdout, dtype=np.float32)
+    return proc.stdout
+
+
+def _some(signal: np.ndarray, path: Path) -> np.ndarray:
     if signal.size == 0:
         raise DecodeError(f"no audio decoded from {path}")
-    return signal.reshape(-1, 2).T.copy() if stereo else signal.copy()
+    return signal
 
 
-def _channels(path: Path) -> int | None:
-    """Of the first audio stream; None if ffprobe cannot tell."""
-    cmd = ["ffprobe", "-v", "error", "-select_streams", "a:0", "-show_entries", "stream=channels",
-           "-of", "default=noprint_wrappers=1:nokey=1", str(path)]
-    try:
-        return int(subprocess.run(cmd, capture_output=True, text=True).stdout.split()[0])
-    except (OSError, ValueError, IndexError):
-        return None
+def go_to(file, frame: int) -> None:
+    """Have an open `soundfile.SoundFile` read from `frame` on. In an Ogg file libsndfile counts a page's frames back from its end,
+    which in the last page is not where the sound would end but where it was cut: up to 1024 frames off. So it goes to the page
+    before, and reads on from there."""
+    frame = min(frame, len(file))
+    start = min(frame, max(0, len(file) - LAST_PAGE)) if file.format == "OGG" else frame
+    if start != file.tell():
+        file.seek(start)
+    if frame > start:
+        file.read(frame - start, dtype="float32")
 
 
 def _load_soundfile(path: Path, sample_rate: int, offset: float = 0.0, duration: float | None = None,
@@ -78,10 +90,10 @@ def _load_soundfile(path: Path, sample_rate: int, offset: float = 0.0, duration:
     import soundfile as sf
 
     try:
-        rate = sf.info(str(path)).samplerate
-        start = int(round(offset * rate))
-        stop = start + int(round(duration * rate)) if duration else None
-        data, sr = sf.read(str(path), dtype="float32", always_2d=True, start=start, stop=stop)
+        with sf.SoundFile(str(path)) as file:
+            sr = file.samplerate
+            go_to(file, int(round(offset * sr)))
+            data = file.read(int(round(duration * sr)) if duration else -1, dtype="float32", always_2d=True)
     except Exception as exc:  # libsndfile raises various types
         raise DecodeError(str(exc)) from exc
     if stereo:
