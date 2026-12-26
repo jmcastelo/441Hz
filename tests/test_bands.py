@@ -193,7 +193,7 @@ def test_as_loud_as_the_part_it_stands_for(songs):
     for lane, db in (("rest", 2.0), ("voice", -5.0)):
         for p in chosen(w, lane):
             want = songs.loud[0] - songs.loud[songs.song[p.row]] + db
-            assert p.gain_db == pytest.approx(np.clip(want, -10, 10), abs=0.01)
+            assert p.gain_db == pytest.approx(min(want, 10), abs=0.01)                      # (raised by 10 dB at most)
 
 
 @pytest.mark.parametrize("harmony", ["rest", "saxophone"])

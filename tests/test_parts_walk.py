@@ -164,7 +164,48 @@ def test_patchwork_agrees(songs):
     # Each part as loud as it is in the starting song.
     for p in w.plan.lanes["bass"].pieces[1:]:
         want = songs.loud[songs.song[0]] - songs.loud[songs.song[p.row]]
-        assert p.gain_db == pytest.approx(np.clip(want, -10, 10), abs=0.01)
+        assert p.gain_db == pytest.approx(min(want, 10), abs=0.01)
+
+
+def apart_in_loudness():
+    """Songs of which the first is in the middle, half of the others 25 dB louder and half 25 dB softer."""
+    loud = np.where(np.arange(SONGS) % 2, 5.0, -45.0)
+    loud[0] = -20.0
+    return loud
+
+
+@pytest.mark.parametrize("options, most", [(PATCH, 10.0), (HAND, 14.0)])
+def test_loud_music_is_lowered_as_far_as_it_takes_and_soft_music_raised_a_little(options, most):
+    """To raise it brings up what the separation left of the others; to lower it does no harm."""
+    m = material(loud=apart_in_loudness())
+    w = PartsWalk(m, 0, options)
+    w.more(90)
+    gains = {lane: {round(p.gain_db, 3) for p in plan.pieces if p.track_id != 100} for lane, plan in w.plan.lanes.items()}
+    assert gains == dict.fromkeys(PARTS, {-25.0, most})
+    assert {p.gain_db for p in w.plan.pieces if p.track_id == 100} == {0.0}
+
+
+@pytest.mark.parametrize("own, heard", [(-28.0, -20.0), (-19.0, -19.0), (-4.0, -4.0), (FLOOR, -10.0)])
+def test_a_part_the_starting_song_hardly_has_does_not_silence_the_others(own, heard):
+    """As loud as there, but no more than 10 dB under what is usual (−10 dB here); where it does not play, the usual."""
+    m = material(loud=np.full(SONGS, -20.0))
+    m.level["drums"][:BEATS] = own
+    w = PartsWalk(m, 0, PATCH)
+    w.more(60)
+    later = [p for p in w.plan.lanes["drums"].pieces if p.at > 0]
+    assert len(later) > 3 and [m.part_db(p.row, p.beats, "drums") + p.gain_db for p in later] == pytest.approx([heard - 20.0] * len(later))
+    assert w.plan.lanes["drums"].pieces[0].gain_db == 0.0                            # the starting song itself, as recorded
+
+
+def test_what_is_usual_for_a_part_counts_only_where_it_is_heard():
+    """Most songs have no drums here, and in some beats nothing is heard at all: neither makes drums usually faint."""
+    m = material(audible=np.arange(SONGS * BEATS) % BEATS >= 8)
+    m.level["drums"][10 * BEATS:] = FLOOR
+    m.level["bass"][~m.audible] = -29.0
+    m.level["bass"][:BEATS] = -29.0
+    assert m.usual_db == pytest.approx(dict.fromkeys(PARTS, -10.0))
+    m.level["voice"][:] = FLOOR
+    assert material(level=m.level).usual_db["voice"] == 0.0                     # nobody sings: nothing to be brought to
 
 
 def test_handover_one_song_after_another(songs):

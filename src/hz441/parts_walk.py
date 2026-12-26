@@ -46,6 +46,11 @@ with the one it comes in over. Songs are heard whole there, not only the part th
 
 **Tuning.** Records are not all tuned alike: a piece is also moved by the difference, a fraction of a semitone.
 
+**Levels.** In a patchwork a piece is made as loud as the part it stands for was in the starting song (`_as_loud_as`). It is raised by
+no more than `RAISED`, since what the separation left of the others would come up with it, and lowered as far as it takes: with a
+limit there too, a loud record stuck out beside a soft starting song. A part that the starting song hardly has must not
+silence the others, so none is brought lower than `FAINT` under what is usual for it. In a handover a whole song has one gain.
+
 A walk grows while it plays (`PartsWalk.more`) and is the same however it is grown; the same seed gives the same walk.
 How it was tried: New ideas §13.10 and §13.19. No Qt.
 """
@@ -98,8 +103,9 @@ GROOVE_COST = 0.6           # patchwork: what a typical difference in groove cos
 EDGE_COST = 0.006           # what each dB of the voice where it is cut costs it, above `EDGE_QUIET`
 EDGE_QUIET = -40.0
 TEMPERATURE = 0.03          # variety: picks this much worse than the best are some three times rarer
-GAIN_LIMIT = 10.0           # dB a part is made louder or quieter to match the start's
-SONG_GAIN_LIMIT = 14.0      # the same for a whole song (handover)
+RAISED = 10.0               # dB a part is made louder at the most, to match the start's; it is made quieter as far as it takes
+SONG_RAISED = 14.0          # the same for a whole song (handover)
+FAINT = 10.0                # patchwork: dB under what is usual for a part that the others are brought down to, however soft the start's
 LEADS = 0.5                 # patchwork: the share of a piece's beats in which an instrument must lead its song to carry the tune
 SOUND = ("spectrum", "timbre", "register", "dynamics", "percussion", "modulation")      # the blocks that tell whether sounds are alike
 PAIRS = 20_000              # random pairs of passages of four bars: how unlike two may sound
@@ -339,6 +345,12 @@ class Material:
         d = self._apart(s, n, [x[rows].mean(0) for x, _ in self.sound])
         return np.searchsorted(self._usually_apart, d) / len(self._usually_apart)
 
+    @cached_property
+    def usual_db(self) -> dict[str, float]:
+        """How loud (dB beside its song) each part is where it plays, in the median."""
+        found = {part: self.level[part][self.audible & (self.level[part] > PLAYS)] for part in PARTS}
+        return {part: float(np.median(v)) if len(v) else 0.0 for part, v in found.items()}
+
     def part_db(self, row: int, n: int, source: str) -> float:
         """How loud (dB) a part or an instrument is while it plays in the n beats from `row`; NaN if it does not."""
         i = self.song[row]
@@ -544,17 +556,18 @@ class PartsWalk:
         self._late: deque[PartPiece] = deque(maxlen=8 * len(PARTS))     # the last pieces of all lanes
         self.ended = False
         self._closing = False                                   # patchwork: the rest has nowhere to go; the others end with it
-        self.reference = {}                                     # dB each part is brought to
-        for part in PARTS:
-            db = m.part_db(row, some, part)
-            if np.isnan(db):                                    # it does not play there: as loud as it is in most songs
-                level = m.level[part][m.audible & (m.level[part] > PLAYS)]
-                db = float(np.median(level) + m.loud[song]) if len(level) else float(m.loud[song])
-            self.reference[part] = db
+        self.reference = {part: self._as_loud_as(part, row, some) for part in PARTS}        # dB each part is brought to
         tid = int(m.track_ids[song])
         self.plan = PartsPlan({part: ShadowPlan(tid, options, crossfade=FADES[part]) for part in PARTS}, beat,
                               grid=[0.0] if self.follows else None)
         self._incoming: dict[str, tuple[int, int, int, float]] = {}     # handover: lane -> its (row, up, beat it enters, agreement)
+
+    def _as_loud_as(self, part: str, row: int, beats: int) -> float:
+        """The level (dB) of a part in the starting song, whose first `beats` from `row` are heard; but no fainter than `FAINT` under what
+        is usual, and the usual where it does not play."""
+        m = self.material
+        own, usual = m.part_db(row, beats, part), m.usual_db[part] + float(m.loud[m.song[row]])
+        return usual if np.isnan(own) else max(own, usual - FAINT)
 
     def _start_row(self, row: int) -> int:
         """The first beat of the first sure bar from `row` on (or before it, near the song's end; before a
@@ -669,10 +682,10 @@ class PartsWalk:
         if song == start and source in ("", part):              # its own balance
             gain = 0.0
         elif self.options.mix == "handover":                    # one gain for the whole song: its own balance
-            gain = float(np.clip(m.loud[start] - m.loud[song], -SONG_GAIN_LIMIT, SONG_GAIN_LIMIT))
+            gain = min(float(m.loud[start] - m.loud[song]), SONG_RAISED)
         else:
             db = m.part_db(row, beats, source or part)
-            gain = 0.0 if np.isnan(db) else float(np.clip(self.reference[part] - db, -GAIN_LIMIT, GAIN_LIMIT))
+            gain = 0.0 if np.isnan(db) else min(self.reference[part] - db, RAISED)
         marks = (*m.times[row:row + beats].tolist(), float(m.ends[row + beats - 1]))
         return PartPiece(self.plan.when(at), laid[-1] if laid else beats * self.plan.beat, int(m.track_ids[song]), marks[0], gain,
                          1 - agreement, 1 - agreement, source_length=marks[-1] - marks[0], fade=fade, lane=part, on=int(at), row=int(row), beats=int(beats),

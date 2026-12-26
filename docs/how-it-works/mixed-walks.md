@@ -270,9 +270,21 @@ The attacks fall within 4 ms of their place in 95 % of the pieces, and a second 
 
 A record is mastered so that its own parts together just fit. Parts from four records need bringing together:
 
-- In a **patchwork** each piece is brought to the level that its lane had in the starting song: a trumpet to that of the voice, a piano alone to that of the whole rest, by at most **±10 dB**. Only the beats in which it plays are measured: raising a silent part would raise the faint remains of the other instruments left in it.
-- In a **handover** the whole song gets one gain, by at most ±14 dB, which keeps the balance its makers gave it.
+- In a **patchwork** each piece is brought to the level that its lane had in the starting song: a trumpet to that of the voice, a piano alone to that of the whole rest. Only the beats in which it plays are measured.
+- In a **handover** the whole song gets one gain, which keeps the balance its makers gave it.
+- A piece is raised by at most **10 dB**, and a whole song by 14, because the faint remains of the other instruments left in a part come up with it. It is lowered as far as it takes.
+- No lane is brought to less than **10 dB** under what is usual for its part, the median over the library: −9 dB beside the song for the drums, −10 for the bass, −5 for the rest and the voice. Where the starting song does not play a part, it is the usual level.
 - The sum is played **3 dB** lower. Four parts of four records added up to as much as twice the full scale; what still goes over is bent softly instead of cut.
+
+To lower freely and to keep a least level belong together. Before, a piece was lowered by 10 dB at most, and a loud record could stick out beside a soft starting song. But one starting song in five has next to no drums where the walk begins, or no bass. If the later drummers were all brought down to that, nobody would hear them. Over 200 walks of a minute for each
+row, a piece counted as sticking out if it is more than 6 dB away from the median of its lane:
+
+| | Walks with a piece that sticks out, before | now |
+|---|---|---|
+| *Four parts* | 36 % | 12 % |
+| *Any instrument* | 44 % | 20 % |
+
+The balance between the lanes hardly changes, and is that of real songs: how loud the drums, the bass and the voice are beside the rest falls within the middle 90 % of the songs' beats in 88 to 94 % of the walks' beats. In the handover one song in 35 was more than 14 dB louder than the start.
 
 At a change the two pieces of a lane cross for 30 ms in the drums, 60 in the bass and 80 in the harmony and the tune, and the crossing ends where the new piece starts, so that its first hit comes in whole. A walk with a set *Length* ends on a bar, all lanes together, fading over its last two bars.
 
@@ -318,7 +330,7 @@ A context space has no model, so it cannot place the sound of a mixed walk, and 
 
 - **The agreement is modest.** In a patchwork it is about 0.65 for the bass and 0.55 for the tune, and one note in six still lies beside one of the harmony's. In the songs themselves it is one in five, but there somebody meant it. Part of the disagreement is the [chord reader's own doubt](chords.md#from-chances-to-chords).
 - **Chords and notes are not phrases.** A tune may agree with every chord and still end where the harmony does not.
-- **Loud pieces may stay loud.** The gain stops at 10 dB. When the starting song has soft drums, a soft bass or a soft voice, that is often not enough: a quarter of the pieces of the drums and of the tune, and a third of those of the bass, are more than 10 dB louder than what they replace. A piano alone may stay too soft for the same reason.
+- **Soft pieces may stay soft.** A piece is raised by 10 dB at most. For a piano alone, in the place of a whole rest, that is not enough in a quarter of the pieces.
 - **The sound is that of whole songs.** *Alike sounds* finds a trumpet from a record of the same kind, but not one whose own sound suits the piano it joins.
 - **What the separation got wrong is heard**, more than in the whole song, where the parts hide each other's faults. An instrument is [less clean](instruments.md#how-good-they-are) than a voice or a bass, so it shows them more when it is on its own.
 - **Only bars of four beats** are mixed.
