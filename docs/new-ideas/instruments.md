@@ -14,6 +14,7 @@
 > Three of those pictures, with the solos of the bass and the drums, are spiked (13.17) and built as [M49](../gui-plan/m49.md). They can be compared for several songs since [M50](../gui-plan/m50.md).
 > Three more are spiked (13.18) and built as [M51](../gui-plan/m51.md): a rhythm wheel with a ring for each part, parts that answer each other, and a painted score.
 > Walks that let singers finish, and instruments in the walks that mix parts, are spiked (13.19) and built as [M52](../gui-plan/m52.md).
+> A mixer in the player is spiked (13.20) and planned as [M53](../gui-plan/m53.md).
 
 ## 13.1 The Idea
 
@@ -764,14 +765,14 @@ The tagger would be worth another look for something other than names: its inner
 
 ## 13.15 Ideas: what the parts could be used for
 
-**Status.** Of (b), the ring that plays a solo is **built** ([M49](../gui-plan/m49.md)); a button in the player that goes to the next one is not. (j) is **built** as [question and answer](../how-it-works/parts.md#question-and-answer), with the statistic *Turns* ([M51](../gui-plan/m51.md)). (c), for singers, is **built** as [*Singers finish*](../how-it-works/walks.md#singers-finish), and (d) as [*Who plays*](../how-it-works/mixed-walks.md#who-plays) ([M52](../gui-plan/m52.md), after the spike in [13.19](#1319-spike-walks-that-hear-who-plays)). The others are open.
+**Status.** Of (b), the ring that plays a solo is **built** ([M49](../gui-plan/m49.md)); a button in the player that goes to the next one is not. (j) is **built** as [question and answer](../how-it-works/parts.md#question-and-answer), with the statistic *Turns* ([M51](../gui-plan/m51.md)). (c), for singers, is **built** as [*Singers finish*](../how-it-works/walks.md#singers-finish), and (d) as [*Who plays*](../how-it-works/mixed-walks.md#who-plays) ([M52](../gui-plan/m52.md), after the spike in [13.19](#1319-spike-walks-that-hear-who-plays)). (a) is **spiked** in [13.20](#1320-spike-a-mixer-in-the-player) and planned as [M53](../gui-plan/m53.md). The others are open.
 
 Once a song is apart into its parts and instruments, they can serve more than *Tune*, *Who plays*, the chords and the walks that mix them. These ideas were gathered during [M48](../gui-plan/m48.md) (2026-12-25), and the user wants all of them looked into.
 Only the last, (k), has been measured, and briefly.
 
 **Listening**
 
-- **(a) A mixer in the player.** A slider for each part: the voice down to sing over the band, the piano forward, the drums off. The player can now play one part *in place of* the song. As the parts add up to the song exactly, all of them at full level are the song itself. Walks that mix parts already play several at once,
+- **(a) A mixer in the player.** A slider for each part: the voice down to sing over the band, the piano forward, the drums off. The player can now play one part *in place of* the song. As the parts add up to the song, all of them at full level should be the song itself (not quite, as they are stored: [13.20.1](#13201-the-parts-do-not-quite-add-up-to-the-song)). Walks that mix parts already play several at once,
   so much of what it needs is there.
 - **(b) Go to the solos.** M48 finds who carries the tune at every beat. The stretches of one leader could be a ring of the portrait, as the phrases are, and a track of Timelines; a click plays that stretch, and only that.
 
@@ -1241,6 +1242,70 @@ So 14 passages of 16 beats of every instrument, each from another song, were str
 | the rest | 0.80 · 0.910 | 0.71 · 0.965 | **0.56 · 0.986** |
 
 With 2 048 samples nine of the instruments keep their notes about as well as the voice does, and more of their attacks than with a longer window. The piano, the synthesiser and the guitars play low notes and several at a time, as the rest does, and get its window. Nobody has compared them by ear.
+
+## 13.20 Spike: a mixer in the player
+
+2026-12-26. The idea is (a) of [13.15](#1315-ideas-what-the-parts-could-be-used-for): a slider for each part, to turn the voice down and sing over the band, or to bring the piano forward. It is planned as [M53](../gui-plan/m53.md). Everything was measured on the 680 songs of the development PC, all of them separated.
+
+### 13.20.1 The parts do not quite add up to the song
+
+When a song is separated, its four parts add up to it exactly. But they are then stored in Ogg Vorbis, which, as MP3 does, leaves out what the ear should not miss. Each part is coded by itself, with its own errors, and the errors add up too. In 20 s of 120 songs, the sum of the four stored parts is 19 dB above what it lacks (5–95 %: 15–25), and that is not the same at every height:
+
+| | Under 200 Hz | 200 Hz – 2 kHz | 2–8 kHz | 8–16 kHz |
+|---|---|---|---|---|
+| The sum above its error | 25 dB | 21 dB | 11 dB | 6 dB |
+
+A part alone hides this, as each was coded to sound right by itself. But a mixer that added up the parts, with every slider at full, would play a slightly rough copy of a song whose file is at hand. The instruments add up to the rest no better (19 dB).
+
+There is a better way. **Start from the song itself, and add or take away only what the sliders change.** Let $`x`$ be the song as its file has it, $`\hat{s}_p`$ the stored part $`p`$, and $`g_p`$ what its slider says: 1 at full, 0 off. For any number $`g_0`$ the mix can be written as
+
+```math
+y = g_0\, x + \sum_p (g_p - g_0)\, \hat{s}_p .
+```
+
+If the parts were perfect, $`g_0`$ would not matter. As they are not, each brings its error $`e_p`$ in proportion to how far its slider is from $`g_0`$: the error of the mix is $`\sum_p (g_p - g_0)\, e_p`$. With $`g_0 = 0`$ the parts are simply added up. With $`g_0 = 1`$ and all the sliders at full nothing is added, and the mix **is** the song. A choice in between is the mean of the sliders, each counting by the power $`P_p`$ of its part:
+
+```math
+g_0 = \frac{\sum_p g_p P_p}{\sum_p P_p} .
+```
+
+To compare them, the stored parts stood for the true ones and were coded once more. The mix of the first is what should be heard, that of the second what would be. Both were cut into short moments (46 ms) and thirds of an octave. The table says in how many of these pieces the error is less than 13 dB below the music, which is where it has a chance of being heard. (The mark is for comparing, and not a threshold of hearing.) Medians over 12 s of 70 songs with a singer:
+
+| | Parts added up | From the song, $`g_0 = 1`$ | $`g_0`$ the mean of the sliders |
+|---|---|---|---|
+| All at full | 37 % | **0** | **0** |
+| Voice 6 dB down | 38 % | 4 % | **2 %** |
+| Voice 6 dB up | 38 % | 2 % | **1 %** |
+| Voice off | 41 % | 19 % | **17 %** |
+| Drums off | 40 % | 19 % | **18 %** |
+| Bass off | 40 % | 4 % | **3 %** |
+| The rest off | 41 % | 38 % | **32 %** |
+| Bass and drums only | **46 %** | 66 % | 58 % |
+| Voice alone | **54 %** | 78 % | 71 % |
+| Bass alone | **52 %** | 78 % | 67 % |
+
+So the song is the better start as long as most of it still plays. When little is left, it is the parts: taking nearly everything away from the song leaves all the errors behind.
+
+*When to change over.* 56 songs with the first eight mixes that change something and eight drawn at random gave 893 mixes. For each the best of nine rules was found, and how much worse each rule is. The winner takes the mean of the sliders, but $`g_0 = 0`$ when the parts that are off hold **more than half** of the power. It has 0.7 points more than the best, and 4.8 at worst in 95 % of the mixes. Always taking the mean costs 2.4 points, a change-over at a third 1.2, and always adding up the parts 23.
+
+### 13.20.2 What it takes
+
+- **Reading the files is cheap.** A song has six sound files if its instruments were separated, ten at most. To open them all, find a place and read the first half second takes 6 ms, and each second of music 4 ms.
+- **The song's own file** is read by `ffmpeg`, in stretches. A stretch takes some 40 ms, whether of one second or of four. Stretches of 4 s join without a seam: in 60 MP3, 60 FLAC and 7 WAV files the first 50 ms after a join differ from the same place read in one go by no more than any other moment does (100 dB below the music, 63 at worst).
+- **The song and its parts are in step**, to the sample, in all three formats.
+- **A song with one channel** would come 3 dB too soft beside its parts, as `ffmpeg` lowers it when it makes two of it. The library has none, so a test must have one.
+- **The limiter of the walks will not do.** It bends whatever is above 0.8 of full scale, and records are mastered up to 1. It would change a song with all its sliders at full.
+
+### 13.20.3 A slider for whoever leads
+
+The voice is not always what one wants to turn down. In a jazz record it is the soloist, who is now the trumpet and then the piano. Since [M48](../gui-plan/m48.md) the program knows [who leads](../how-it-works/instruments.md#who-leads) at every beat, so one slider could follow the lead from one player to the next. That makes sense only if the lead does not flicker. In the 679 songs where somebody leads:
+
+- The lead changes **0.8 times a minute**, and in 95 % of the songs less than twice.
+- A turn lasts 43 s in the median song, and in 95 % of them at least 16 s.
+- One song in five has one leader throughout, 44 % have two, and 3 % more than four.
+- Who leads has 42 % of the power while leading (median), so turning them off is no small change, and mostly one that leaves enough of the song to start from it.
+
+So the slider can follow, with a short fade at each change.
 
 ---
 
