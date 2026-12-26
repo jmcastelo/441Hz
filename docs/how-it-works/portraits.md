@@ -11,7 +11,8 @@ consistent pictures that the eye compares well.
 
 The code is in `analysis/portrait.py` (the portrait's numbers) and `gui/portrait_view.py` (drawing).
 All this is the portrait of the *sound*. A song separated into its instruments has a second one, [of who leads](#the-portrait-of-who-leads) in it.
-A [rhythm wheel](#rhythm-wheels) draws what the portrait leaves out, the rhythm inside the beat; a
+A [rhythm wheel](#rhythm-wheels) draws what the portrait leaves out, the rhythm inside the beat, and a
+[band wheel](#the-band-wheel) who in the band plays it; a
 [tapestry](#tapestries) weaves the song's beats in rows, coloured by any of their measures, so that
 repeats and periods show; a [key path](#key-paths) draws where the harmony goes. All of them, and those of
 [a song against itself](inside-one-song.md), can stand [side by side](#songs-side-by-side) for several songs.
@@ -442,6 +443,50 @@ song), which *Unsteadiness* and *Drift* tell better in numbers.
 **Cost** (one core of the development PC): a song's wheel 4 ms, 1 of them for its group and 1 for its bars (542 songs 2.1 s); drawing it at
 800 pixels about 20 ms; 107 signatures at 110 pixels 0.05 s.
 
+## The band wheel
+
+`analysis/band_wheel.py`, `gui/band_wheel_view.py`; in the Portraits panel (**Wheel of: The band**), in the herbarium and [side by side](#songs-side-by-side).
+
+The rhythm wheel hears the whole band as one drummer. It shows how hard each moment of the bar is hit, but not by whom, and in many songs the interest lies in how the players share the bar out. In *The Girl From Ipanema* the bass plays on 1 and 3, and the guitar's chords fall between the beats. In *Lonely Boy* the drums play on the beats and the bass between them: it starts a note half a beat after 2, 3 and 4 in 93 to 100 % of its bars. The **band wheel** gives each part a ring of its own, so that such things can be read off: what lights up in the same direction is played together.
+
+It needs a song that is separated into its parts, and at best into its [instruments](instruments.md).
+
+**Places.** The wheel is folded as the [rhythm wheel](#rhythm-wheels) is: once round is a group of $`L`$ beats, 4 in 625 of the 680 songs of the development library, 3 in 46, 7 in five, 5 in three and 14 in one, with the bar's first beat at twelve o'clock. *3-3-1*, a tune in seven whose drums hit hardest on 1, 4 and 7, would be a blur on four beats. Each beat has **12** places, which fit sixteenths, triplets and swing alike. Place $`k`$ of the $`12L`$ lies between the angles
+
+```math
+\frac{2\pi\,(k - \tfrac12)}{12 L} \quad \text{and} \quad \frac{2\pi\,(k + \tfrac12)}{12 L},
+```
+
+so that a beat is in the middle of its first place. A place is 7.5° wide in a bar of four, 10° in one of three and 4.3° in one of seven.
+
+**Rings.** They lie in the order of the [river](parts.md#the-river-of-the-band), which is the same in every song: the drums inside, then the bass, those who accompany, and at the rim those who lead and the voice. The drums have three, 0.62 as wide as the others: the kick, the snare and the cymbals, or rather the three bands of frequency in which [their hits](parts.md#the-hits-of-the-drums) are kept. A part that plays in less than **8 %** of the beats has no ring, and what is left has none, since it mostly echoes the others. A song has one to ten rings, seven or fewer in 82 % of the library.
+
+**Strength.** Let $`s_{b,k}`$ be how much a part rises at a place of beat $`b`$, in dB, [where it starts a note](parts.md#the-starts-of-the-notes) or where the drums hit. It is measured beside the part's own strong starts, $`q`$: of the strongest place of each beat in which it plays, the 75th percentile. The strength is
+
+```math
+v_{b,k} = \mathrm{clip}\!\left(\frac{s_{b,k}}{\max(q,\ 2 \text{ dB})},\ 0,\ 1\right) .
+```
+
+The floor of 2 dB is there for drones. Beside its own strongest rise, a bass that holds one note through the song would light the whole ring, as nothing in it stands out. The notes of a bass begin with some 2.2 dB in the median of 64 songs, and the drone of *Love Respect Truth* has 0.3.
+
+**The average bar.** $`m_k`$ is the mean of $`v`$ at place $`k`$ over the bars in which the part plays, counting only the beats [on the pulse](#rhythm-wheels). It is drawn as bright as it stands out of the ring's quiet places. With $`m_{20}`$ the 20th percentile of the ring's places,
+
+```math
+g_k = \mathrm{clip}\!\left(\frac{m_k - m_{20}}{\max\bigl(\max_j m_j - m_{20},\ 0.2\bigr)},\ 0,\ 1\right)^{1.3} .
+```
+
+Without that, whatever starts all the time and nowhere more would shine all round. In nine old recordings of the piano alone the crackle of the record passes for drums, and gave bright discs that said nothing. Its strongest place stands out by 0.07 at most; those of the instruments do by 0.10 to 0.60 in their median songs.
+
+**Every bar** draws the bars themselves within each ring, the first one inside, as many together as fit (a bar takes 2.2 pixels at least). A place is empty where the part does not play, so one sees it come in, leave, and change its pattern.
+
+**While the song plays**, the notes of the bar that sounds are white marks in their places, larger the harder they start, from a strength of 0.35 on. One sees at once where a player leaves the habit. The mouse says in how many of the bars a note starts at a place, or at one of the two beside it, as nobody plays quite on time.
+
+**What it shows of the library.** In the 471 songs of four beats with drums, the strongest place of the snare is a beat in 93 % and that of the cymbals in 92 %. The bass is freer: of 526 songs, its strongest place is a beat in only 48 %. In the average bar of the snare, 2 and 4 are both stronger than 1 and 3 in 43 % of the songs, the backbeat of rock and blues, and the other way round in 15 %, some of which will have [their first beat](#rhythm-wheels) wrongly placed. Swing shows as well. In *Rainy Day Woman #12 & 35* the light between the beats does not fall half-way but at two thirds, at 60° in place of 45°, which is what makes it shuffle.
+
+*What may be compared.* The angle means the same in all songs with the same group. The brightness does not, as it is measured within each ring. A dim ring is a part that starts its notes softly or never at the same place, and strings and pads, which [swell instead of starting](parts.md#the-starts-of-the-notes), are nearly always dim.
+
+**Cost** (one core of the development PC): a song takes 8 ms, its drawing included, once its rhythm wheel is known. *Every bar* takes 50 to 70 ms to draw, once for each size.
+
 ## Tapestries
 
 A portrait shows the song round one turn and a rhythm wheel folds it on its bars, but the sounds a
@@ -597,12 +642,12 @@ of its portrait, and the *Rhythm* orders sort by steadiness, drum level, points 
 the wheel as chosen from the grooves), or by the tapestry's recurring rows. **Pictures: Tapestries**
 draws each song's tapestry in the layout chosen, of the first measure chosen, on the space's scale;
 **Pictures: Key paths** its key path, and the *Harmony* orders sort by its focus, spread and wandering
-(always over 8 beats). With *Portrait of: Who leads*, the portraits are those [of who leads](#the-portrait-of-who-leads), small, without names and octaves; a song without one keeps an empty place. Thumbnails are drawn a few at a time (24 a tick, those on screen
+(always over 8 beats). With *Portrait of: Who leads*, the portraits are those [of who leads](#the-portrait-of-who-leads), small, without names and octaves, and with *Wheel of: The band* the grooves are the average bars of the [band wheel](#the-band-wheel); a song without one keeps an empty place. Thumbnails are drawn a few at a time (24 a tick, those on screen
 first) into a cache, so a large library fills in while the window stays responsive.
 
 **Cost** (QPainter, one core of the development PC): a portrait's numbers 2–4 ms; drawing it at 900
 pixels 5–21 ms; a herbarium of the 535 songs at 110 pixels 2.3 s in all, of 25 songs 0.1 s. Of who leads, the first 80 songs are
-there after 1.3 s and all 680 after 12 s, as the notes of each must be read from the disk. On the
+there after 1.3 s and all 680 after 12 s, as the notes of each must be read from the disk; all the band wheels after 6 s. On the
 reference processor, 161 tapestries or key paths at 120 pixels 1.2 s.
 
 ## Songs side by side
@@ -611,15 +656,15 @@ reference processor, 161 tapestries or key paths at 120 pixels 1.2 s.
 
 A picture shows how a song is made. But much of what is worth knowing about it shows only beside another: that this take has a piano solo and that one has none, or that one band returns to the theme and the other never does. Two things can be compared by standing them beside each other, by laying one over the other, or by drawing what sets them apart (Gleicher et al. 2011). *[Compare two songs](across-songs.md#compare-two-songs)* does the last, as it draws how alike each moment of one song is to each moment of another. Circles and squares laid over each other cannot be read, so for the pictures of a whole song the first way is left: a table with a song in each column and a picture in each row. Where the herbarium has one picture of every song, this has every picture of a few songs, up to **24**, and large enough to be read, at least **200** pixels a side.
 
-All pictures of a song are drawn by the same classes wherever they stand (`gui/pictures.py`, `gui/matrix_pictures.py`, `gui/river_view.py`), so a picture made for one panel can join the others.
+All pictures of a song are drawn by the same classes wherever they stand (`gui/pictures.py`, `gui/matrix_pictures.py`, `gui/river_view.py`, `gui/talk_view.py`, `gui/score_view.py`), so a picture made for one panel can join the others.
 
 **What may be compared.** The eye takes equal colours and equal places for equal things. In a picture of one song it hardly matters on which scale it is drawn, but beside another it does. The scales are of three kinds:
 
-- **One for every song.** Hue is the key, and an instrument has [one colour](instruments.md#a-colour-for-each) everywhere. The portrait of the sound, the rhythm wheel and the tapestry are drawn on the scales of the whole space (the tapestry with its scale on *Space*, which is where it starts here), and the portrait of who leads goes from E1 to E6 in every song.
-- **Beside the song itself.** How loud somebody leads, and how wide the [river](parts.md#the-river-of-the-band) is, are measured against the loudness of their own song. So they tell a loud moment from a soft one, not a loud song from a soft one.
+- **One for every song.** Hue is the key, and an instrument has [one colour](instruments.md#a-colour-for-each) everywhere. The portrait of the sound, the rhythm wheel and the tapestry are drawn on the scales of the whole space (the tapestry with its scale on *Space*, which is where it starts here), and the portrait of who leads goes from E1 to E6 in every song. In the [band wheel](#the-band-wheel) a direction is the same place of the bar, as long as the bars have the same number of beats, and in the [painted score](parts.md#the-painted-score) a height is the same note, from C1 to C7.
+- **Beside the song itself.** How loud somebody leads, how wide the [river](parts.md#the-river-of-the-band) and the two sides of [question and answer](parts.md#question-and-answer) are, and how strong the notes of the painted score look, are measured against the loudness of their own song. So they tell a loud moment from a soft one, not a loud song from a soft one. The brightness of the band wheel is measured within each of its rings.
 - **Of no meaning elsewhere.** Part A is the part with which a song begins, and its blue says nothing about the blue in another song.
 
-As nobody could remember which is which for nine pictures, each says it itself: what is the same in every song, and what is each song's own, for the options it has at the moment (`Key` in `gui/picture_keys.py`).
+As nobody could remember which is which for twelve pictures, each says it itself: what is the same in every song, and what is each song's own, for the options it has at the moment (`Key` in `gui/picture_keys.py`).
 
 **The self-similarity on one scale.** Alone, the [matrix](inside-one-song.md#self-similarity) of the Song panel stretches its colours from the 5th to the 99.5th percentile of its own values, so that every song shows all the contrast it has. Beside others, that would make a song that never changes look as varied as an opera. So here the colours go from a likeness of **−0.5** to one of **0.95** in every song. These fit nearly all. At 270 points a side, over the 680 songs of the development library:
 
@@ -644,7 +689,7 @@ so even a song of 5 000 beats takes a third of a millisecond. In the recurrence 
 
 **One at a time.** The pictures are filled one after another, those in sight first, and between two of them the window answers. While the panel is hidden nothing is worked out. What was worked out for the Portraits panel serves here too, and the other way round.
 
-**Cost** (one core of the development PC): all nine pictures of a song take less than 0.14 s for half of the songs and less than 0.3 s for nine in ten. 24 songs in nine pictures stand there after 2.4 s, and the window waits 0.13 s at most. Moving the playhead in five pictures of the song that plays takes 1 ms. The image of the largest grid tried, 24 songs in five pictures, takes 3 to 5 s to save. Nothing is stored.
+**Cost** (one core of the development PC): all twelve pictures of a song take less than 0.19 s for half of the songs and less than 0.32 s for nine in ten. The slowest are the rhythm wheel, the portrait of the sound, what comes back and the painted score, some 30 ms each. While they are filled, the window waits 0.13 s at most. Moving the playhead in five pictures of the song that plays takes 1 ms. The image of the largest grid tried, 24 songs in five pictures, takes 3 to 5 s to save. Nothing is stored.
 
 ---
 

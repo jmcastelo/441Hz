@@ -9,13 +9,13 @@ and how the selection differs from the whole library. Such questions came up aga
 the walks learnt to hold their key ([Walks](walks.md#holding-the-key)), each answered by a table in
 a scratch script. Some answers are worth having at hand (Bob Dylan holds his home key on 73 % of his
 clear beats, Queen on 48 %), and so is sorting a selection by any of them. The **Statistics** panel
-gives every song of a space 38 numbers and its home key, and shows them as a table, distributions,
+gives every song of a space 39 numbers and its home key, and shows them as a table, distributions,
 groups, the home keys on the circle of fifths, the sections pooled and a profile of what sets the
 selection apart; the Map can place songs by them.
 
 `analysis/song_stats.py` computes the statistics from what a space already stores per beat, and
 reads four (the bass amount, the tune's pitch and the two smoothnesses) from the [song summaries](songs-as-points.md#summaries),
-and nine from the songs' separated parts, where there are any, so no song is analysed again and nothing new is stored; `gui/stats_panel.py` shows them (the
+and ten from the songs' separated parts, where there are any, so no song is analysed again and nothing new is stored; `gui/stats_panel.py` shows them (the
 [Statistics panel](../user-guide/statistics.md)), and the Map reads them as a perspective item and
 as axes ([below](#in-the-map)). Silent beats are left out throughout. Let song $`s`$ have the audible
 beats $`t = 1, \dots, n_s`$ with durations $`\tau_t`$ and $`M_s = \sum_t \tau_t / 60`$ its length in
@@ -238,6 +238,9 @@ From the per-beat [measures](analysis.md#measures) of the space and its sound st
   harp or a sitar, guitars; *piano*, *organ* and *synthesiser* keyboards; *violins* and *cellos* strings. On 20 songs whose instruments are known this is right in 90 % of the half seconds, for the families that were found.
   One that was not found has 0 %, unless more than 15 % of the song's sound was given to no instrument: it may be in there, and has no value. This concerns 133 of 680 songs, most of all orchestras, whose strings the network hardly knows.
   Bob Dylan's harmonica counts as a wind, and is heard in about half of his songs; the pianist Hiromi has 98 % keyboards and none of the other three.
+- **Turns**: the share of the song in which [two sides of the band answer each other](parts.md#question-and-answer), one growing loud where the other falls silent, for the songs separated into parts. The program finds the sides itself, whatever is chosen in Timelines, and where there is nobody to answer, as in a piano solo, the
+  value is 0 %. In the library on the development PC it is 0 / 6 / 28 % (10th / median / 90th percentile). Below **10 %** it means nothing, as chance alone brings one song in twenty that far; 255 of the 680 songs have more. Highest are *St. Louis Blues* and *Lost Your Head Blues* (88 % each), and, among the artists with eight songs or more, Simone Kermes's
+  arias (32 %), between whose verses the orchestra plays, and Duke Ellington's orchestra (21 %). It says what no other statistic does: its highest rank correlation is 0.25, with *Winds*.
 - **Duration**: $`M_s`$, without the silence.
 
 A song needs at least **16** audible beats for any statistic (64 for the recurrence statistics, and
@@ -264,7 +267,7 @@ songs).
 | Statistics | Artist $`\eta^2`$ | Use |
 |---|---|---|
 | loudness, brightness, bass amount, jitter, sounds used, harmonic change, tune comes back, bass comes back | 0.51–0.75 | characterise artists |
-| repeats, repetition, onsets, duration, loudness and brightness smoothness, dynamic range, clear beats, stays, repeat length | 0.31–0.47 | both |
+| repeats, repetition, onsets, duration, loudness and brightness smoothness, dynamic range, turns, clear beats, stays, repeat length | 0.31–0.47 | both |
 | state changes, unsteadiness, hold, sections, parts a minute, drift | 0.18–0.26 | vary from song to song |
 | home share, places used, key changes, major lean, tempo, section length | 0.09–0.17 | vary from song to song |
 
@@ -272,7 +275,7 @@ songs).
 from M28's second spike on the same songs, at feature version 7, the exponents from the audio.
 *Drift* was measured with the first and last segments still in its line, and all three tempo statistics
 with one tempo a song. *Jitter* came with M37: 0.55 over its 463 songs, on which *Unsteadiness*, measured
-again, has 0.45. The three statistics of sections were measured again with M40's forms, on 542 songs: 0.21, 0.23 and, the length, 0.09. *Tune comes back* and *Bass comes back* came with M49: 0.54 on 560 songs of the 680 that the library has now, and 0.53 on 452. *Tune pitch* came with M42: 0.51 on the
+again, has 0.45. The three statistics of sections were measured again with M40's forms, on 542 songs: 0.21, 0.23 and, the length, 0.09. *Tune comes back* and *Bass comes back* came with M49: 0.54 on 560 songs of the 680 that the library has now, and 0.53 on 452. *Turns* came with M51: 0.33 on 564. *Tune pitch* came with M42: 0.51 on the
 161 songs of the reference library, where a song's two halves agree on it at ρ 0.69 and the other measures explain little of
 it, $`R^2`$ 0.28.)
 
@@ -344,7 +347,7 @@ different, often skewed, distributions, and a percentile reads the same for all 
 
 ## Few columns, or all
 
-Nobody reads 38 columns at once, so the table opens with ten of them and the home key (*Overview*). How much do ten say
+Nobody reads 39 columns at once, so the table opens with ten of them and the home key (*Overview*). How much do ten say
 of the rest? Turn each statistic into the songs' ranks, standardised, with correlations $`C`$ between them, and
 foretell every statistic from a chosen set $`S`$ by the best linear combination; the share of all their variance that
 is foretold, over the $`n`$ statistics, is
@@ -353,16 +356,16 @@ is foretold, over the $`n`$ statistics, is
 \frac{1}{n} \sum_{j=1}^{n} C_{jS}\, C_{SS}^{-1}\, C_{Sj}
 ```
 
-which is 1 when the set tells everything. Over the 680 songs of the development PC, and 34 of the statistics (the four read
-from the song summaries were left out), the best ten, each picked in turn for what it adds, tell 58 %; the ten of *Overview*,
-picked because they are easy to read, 50 %. So nothing much is lost by choosing the readable ones, and no ten tell it all: the
+which is 1 when the set tells everything. Over the 680 songs of the development PC, and 35 of the statistics (the four read
+from the song summaries were left out), the best ten, each picked in turn for what it adds, tell 57 %; the ten of *Overview*,
+picked because they are easy to read, 49 %. So nothing much is lost by choosing the readable ones, and no ten tell it all: the
 statistics are largely independent. Only four pairs have a rank correlation above 0.65: *Repeats* with *Repetition* and
 *Places used* with *Home share* (0.75 each), *Drums* with *Brightness* (0.68) and *Key changes* with *Home share* (0.66). That is
 why the other presets show the statistics of one subject together, instead of fewer of all.
 
 ## In the Map
 
-The 38 statistics are also a [perspective](songs-as-points.md#perspective) item of the Map, *Song
+The 39 statistics are also a [perspective](songs-as-points.md#perspective) item of the Map, *Song
 statistics (current space)*: each standardised as the other items, a missing value replaced by the
 median so that a song without a clear key sits at the middle of the key statistics
 ([Missing values](songs-as-points.md#missing-values-standardising-and-capping)). On the scratch
@@ -380,7 +383,7 @@ background job** (`AppState.song_stats_soon`) that the panel and the Map both wa
 saying so, the Map leaving its *Song statistics* item out meanwhile and drawing it when they
 arrive. A job that fails or is cancelled is asked for again the next time either needs it. On the
 reference library the panel's job takes 5.3 s. Songs separated into their instruments take 31 ms more each, to find who leads
-and what comes back; once a separation has ended and the notes are read, the statistics are computed again by themselves.
+and what comes back, and *Turns* takes 1 ms more; once a separation has ended and the notes are read, the statistics are computed again by themselves.
 
 ---
 

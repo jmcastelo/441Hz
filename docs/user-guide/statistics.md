@@ -2,7 +2,7 @@
 
 # Statistics
 
-The **Statistics** panel puts a selection of songs in numbers: each song's home key and 38
+The **Statistics** panel puts a selection of songs in numbers: each song's home key and 39
 statistics of its key, sections, recurrence, tempo, sound and harmony, in a table you can sort, with views of
 how they spread, how artists or albums differ, which keys the songs are in, how their sections
 behave and what sets the selection apart from the rest. Open it with *View → Panels → Statistics*;
@@ -42,7 +42,7 @@ is not shown.
 
 ### The columns
 
-There are 38 statistics and the home key, too many to read at once. **Columns**, above the table, shows
+There are 39 statistics and the home key, too many to read at once. **Columns**, above the table, shows
 those about one thing:
 
 | preset | what it shows |
@@ -52,7 +52,7 @@ those about one thing:
 | **Form and repeats** | sections, their length, what repeats, and how much of the tune and of the bass comes back |
 | **Rhythm** | tempo, how steady it is, onsets, and how much of the song the drums play in |
 | **Sound** | loudness and brightness, how smoothly they move, how much bass, how many sounds |
-| **Who plays** | the share of the song in which the voice, the drums, the bass and each family of instruments play |
+| **Who plays** | the share of the song in which the voice, the drums, the bass and each family of instruments play, and in which two sides of the band take turns; how high the tune lies |
 | **All** | everything |
 
 **Choose…** opens a form with every column to tick, by groups (a group's own box ticks them all, or none).
@@ -83,7 +83,10 @@ What each column says, by group:
 - *Parts*: **Voice**, **Drums** and **Bass**, the share of the song in which each plays (the voice may be a
   trumpet or a violin that leads like one); and **Winds**, **Guitars**, **Keyboards** and **Strings**, for songs
   separated into their instruments, where "–" means that the family was not found, but that much of the sound
-  has no name, as in an orchestra. These, and the two that come back, are only for songs
+  has no name, as in an orchestra. **Turns** is the share of the song in which two sides of the band answer
+  each other, such as a singer and a trumpet: sort by it to find such songs, and look at them with the
+  [question and answer](timelines.md#timelines) of Timelines. Under 10 % it is mere chance. All these,
+  and the two that come back, are only for songs
   [separated into parts](parts.md): while there are none they are not shown, and grey in the form.
 - *Song*: its duration.
 

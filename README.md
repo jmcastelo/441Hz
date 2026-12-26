@@ -30,7 +30,7 @@ every beat in a sound space shared by the whole library, and lets you:
   distance matrix, placed by its main directions or by a layout that keeps each song beside its
   nearest (UMAP, densMAP, PaCMAP, t-SNE), grouped by artist, album, genre or decade; or one point per **section** of a
   song, so the choruses of different songs can be found side by side;
-- read a selection **in numbers**: each song's home key and 38 statistics of its key, sections,
+- read a selection **in numbers**: each song's home key and 39 statistics of its key, sections,
   loops and stays, tempo, tune and sound (down to how smoothly its loudness moves), sorted in a table, as distributions, by artist or album, on the circle of
   fifths, pooled over sections, or as a profile of what sets the selection apart;
 - see a song as a **portrait**, seven of its measures round a circle (key as colour, brightness as
@@ -43,9 +43,10 @@ every beat in a sound space shared by the whole library, and lets you:
 - separate songs into **drums, bass, voice and the rest** (optional, with a small trained network, on a graphics card or the processor), to see who plays, how loudly and when, and to hear
   each part alone in place of the song, from the same moment; and follow the tune in the voice and the bass note in the bass. With a graphics card, a larger network opens the rest into the **instruments** of each song,
   a saxophone, a piano, an electric guitar, to hear and see one by one, and the tune goes to whoever leads;
-- see **the band** in those songs, each instrument in a colour of its own: a **portrait of who leads**, whose ring plays a solo when it is clicked; a **river** in which each is a stream as wide as it is loud; and
-  **what comes back** of each, where the bass goes round its riff and the soloist never does;
-- put songs **side by side** in up to nine pictures at once, two takes of a tune or three bands on the same standard, each picture saying what may be compared in it, and save it all as one image;
+- see **the band** in those songs, each instrument in a colour of its own: a **portrait of who leads**, whose ring plays a solo when it is clicked; a **river** in which each is a stream as wide as it is loud;
+  **what comes back** of each, where the bass goes round its riff and the soloist never does; a **band wheel**, the bar as a circle with a ring for each player, that shows who comes in on the beat and who between;
+  **question and answer**, two sides of the band that are bright where they take turns; and a **painted score** with everybody's notes, those of who leads bright;
+- put songs **side by side** in up to twelve pictures at once, two takes of a tune or three bands on the same standard, each picture saying what may be compared in it, and save it all as one image;
 - read the **chords** of any song under the music (optional, heard by one or two small trained networks), sevenths and diminished ones too, each with how sure it is, and find where else the same ones are played, in any key;
 - compare songs **by ear** on up to six audition decks, each with its own cue and loop;
 - play a song with a **shadow voice**: stretches of other songs close to it in a space, switching

@@ -134,14 +134,14 @@ The songs that have been [separated into parts](parts.md) have a folder each in 
 - `drums.ogg`, `bass.ogg`, `rest.ogg` and `voice.ogg`: the sound, in Vorbis at about 340 kbit/s for the four together, 42 kB for each second of music. Compressed so, they give the
   same levels, tune and bass note as uncompressed;
 - `levels.npy`: the mean square of the four parts and of the mix in every 0.1 s, 5 rows of 4-byte numbers, about 50 kB for a 4-minute song;
-- `notes-<config>.npz`: the note estimates and the energy per semitone of the bass, the rest and the voice over each beat, in half precision, about 1.3 kB for each second of music; and [the hits of the drums](parts.md#the-hits-of-the-drums), 0.1 kB more;
+- `notes-<config>.npz`: the note estimates and the energy per semitone of the bass, the rest and the voice over each beat, in half precision, about 1.3 kB for each second of music; and [the hits of the drums](parts.md#the-hits-of-the-drums), 0.1 kB more. For the other parts also [where they start their notes](parts.md#the-starts-of-the-notes) and [their notes at quarters of a beat](parts.md#the-notes-at-quarters-of-a-beat), with the line of each: some 0.1 kB a second for each part;
 - `info.json`: the engine that separated it, the SHA-256 of the network's file and the song's length.
 
 A song separated into its [instruments](instruments.md) has besides:
 
 - a sound for each, such as `saxophone.ogg`, and `left.ogg` for what is left of the rest: 25 kB for each second of music on average;
 - `instruments.npy`: their mean squares, as in `levels.npy`;
-- in the same file of notes, those of each instrument, so that it takes 2.1 kB a second instead of 1.4;
+- in the same file of notes, those of each instrument, so that it takes 2.4 kB a second;
 - in `info.json`, the instruments, which of the network's outputs make each of them, and the SHA-256 of the second network.
 
 They are kept apart from the features, with a version of their own (the `v1`), because the two change for different reasons: a new analysis must not throw away hours of separating, and need
@@ -354,14 +354,14 @@ By far the heaviest step, and the only optional one. Measured on the development
 On the processor, one thread separates a little less than a second of music a second, so on another computer the time is about the length of the music divided by the threads put to work, 60 % of what it
 has. The dialog guesses so the first time, and then goes by the speed it measured. On the card, encoding the four parts takes as long as separating them, so each piece is encoded while the next one is separated.
 
-On the disk, 42 kB a second make 150 MB an hour, about 10 MB a song and 6 GB for the 542 songs, against 0.15 MB a song for its features. The instruments add 25 kB a second, 90 MB an hour. The 680 songs of the library as it is now, 52 hours, took 1 hour 45 minutes with their instruments and fill 12 GB: 6.9 the four parts, 4.7 the instruments and 0.4 the notes. Reading the levels of a song takes well under a millisecond.
+On the disk, 42 kB a second make 150 MB an hour, about 10 MB a song and 6 GB for the 542 songs, against 0.15 MB a song for its features. The instruments add 25 kB a second, 90 MB an hour. The 680 songs of the library as it is now, 52 hours, took 1 hour 45 minutes with their instruments and fill 12 GB: 6.9 the four parts, 4.7 the instruments and 0.5 the notes. Reading the levels of a song takes well under a millisecond.
 
 **The notes of the parts** are read afterwards, in the background and at a lower priority than other programs: when a separation ends, when an analysis has changed the beats, and at the start for what is left. On the development PC a song of
 four minutes takes about 2 s of one core. With 19 processes, 41 songs (3 hours 47 minutes) took 42 s, 320 × real time, which makes some 8 minutes for the 542 songs, once, and 190 MB. With the instruments there are more parts to read: the 680 songs took 12 minutes, 250 × real time. Reading a song's chords, tune and bass note from them, and drawing them, takes 0.04 s, and finding who leads some 25 ms more.
 
-The hits of the drums are read at the same time, a third of a second a song. If only they are missing, as in songs whose notes were read before 441Hz knew of them, only they are read, by themselves when the program starts.
+The hits of the drums are read at the same time, a third of a second a song, and so are the starts and the finer notes of the other parts, 0.05 % of the song's length for each part. If something is missing, as in songs whose notes were read before 441Hz knew of it, only that is read, by itself when the program starts: the finer notes took 15 minutes for the 680 songs, as every part has to be decoded and gone through once more, and the starts and hits alone take 5.
 
-**The pictures of the parts** store nothing. Of a song, [the portrait of who leads](portraits.md#the-portrait-of-who-leads) takes 20 ms, [the river](parts.md#the-river-of-the-band) 10 ms, and [what comes back](inside-one-song.md#what-comes-back-of-each-part) 12 ms for half of the songs and 0.6 s for the longest, of 32 minutes. All nine pictures that can stand [side by side](portraits.md#songs-side-by-side) take less than 0.14 s together for half of the songs, and less than 0.3 s for nine in ten.
+**The pictures of the parts** store nothing. Of a song, [the portrait of who leads](portraits.md#the-portrait-of-who-leads) takes 20 ms, [the band wheel](portraits.md#the-band-wheel) 8, [the river](parts.md#the-river-of-the-band) 10, [question and answer](parts.md#question-and-answer) 3, [the painted score](parts.md#the-painted-score) 30, and [what comes back](inside-one-song.md#what-comes-back-of-each-part) 12 ms for half of the songs and 0.6 s for the longest, of 32 minutes. All twelve pictures that can stand [side by side](portraits.md#songs-side-by-side) take less than 0.19 s together for half of the songs, and less than 0.32 s for nine in ten.
 
 ### Hearing chords
 

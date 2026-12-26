@@ -9,23 +9,26 @@ In the layouts *Everything* (Ctrl+6) and *Walks* (Ctrl+9) it is a tab behind [Po
 ## Songs and pictures
 
 1. **Check the songs** in the Songs panel. They stand in the order in which you check them, at most 24 of them; the panel says so if there are more, as in *24 of 60 checked songs*. To look over a whole album or artist, take the [herbarium](portraits.md#herbarium).
-2. **Tick the pictures** in the form that **Pictures…** opens. At first there are three, *Who leads*, *Rhythm wheel* and *Tapestry*. All nine pictures of a whole song can be chosen:
+2. **Tick the pictures** in the form that **Pictures…** opens. At first there are three, *Who leads*, *Rhythm wheel* and *Tapestry*. All twelve pictures of a whole song can be chosen:
 
 | Picture | What it shows |
 |---|---|
 | **The sound** | the [portrait](portraits.md#portrait): how high, loud and bright, and in which key |
 | **Who leads** | the [portrait of who leads](portraits.md#who-leads): the tune, in the colour of whoever sings or plays it |
 | **Rhythm wheel** | [where the drums hit](portraits.md#rhythm-wheel), a ring for each group of beats |
+| **Band wheel** | the [rhythm of the band](portraits.md#the-band): a ring for each part, bright where in the bar it starts its notes |
 | **Tapestry** | the [beats woven in rows](portraits.md#tapestry), coloured by how they sound |
 | **Key path** | the harmony as a [line in the circle of fifths](portraits.md#key-path) |
 | **Self-similarity** | which moments [sound alike](components-and-song.md#song) |
 | **Recurrence** | where the song [comes back](components-and-song.md#song) |
 | **What comes back** | where the tune, or an instrument, [plays the same again](components-and-song.md#what-comes-back) |
 | **River** | the band as [one stream](timelines.md#timelines), each as wide as they are loud |
+| **Question and answer** | [two sides of the band](timelines.md#timelines), above and below a line, bright where they take turns |
+| **Painted score** | the [notes](timelines.md#timelines) of the bass, the voice and the instruments, with those of who leads bright |
 
-*Who leads* needs songs separated into their [instruments](parts.md#the-instruments), and so does *What comes back* of the tune. The *River* needs the four parts. What a song lacks is said in its place.
+*Who leads* needs songs separated into their [instruments](parts.md#the-instruments), and so does *What comes back* of the tune. The *River*, the *Band wheel*, *Question and answer* and the *Painted score* need the four parts, and show more with the instruments. What a song lacks is said in its place.
 
-The names stay in sight while you scroll. Under a song's title are its artist, its length and its album, which tell two takes of a tune apart, and the dot has the song's colour in the 3D view. In the last four pictures time goes from left to right, and in the three squares also downwards. Every song fills its picture, long or short, so compare lengths by the names.
+The names stay in sight while you scroll. Under a song's title are its artist, its length and its album, which tell two takes of a tune apart, and the dot has the song's colour in the 3D view. In the last six pictures time goes from left to right, and in the three squares also downwards. Every song fills its picture, long or short, so compare lengths by the names.
 
 - **Songs**: *Across* gives each song a column and each picture a row. *Down* is the other way round, better for two songs in many pictures.
 - **Size**: *Fit* makes the pictures as large as the panel lets you see them all, but never under 200 pixels: from there on you scroll. Or set a size of your own, up to 900.
@@ -34,13 +37,14 @@ The names stay in sight while you scroll. Under a song's title are its artist, i
 
 ## The options of a picture
 
-**Click the name of a picture** to open its options. They are those of the [Portraits](portraits.md) panel, but this panel keeps its own, so you can look at a song in one way there and compare in another here. Only the chords of *The sound* are the same everywhere, as they also serve the Song panel. **Group** and **Turn** belong to the rhythm wheel and the tapestry together.
+**Click the name of a picture** to open its options. They are those of the [Portraits](portraits.md) panel, but this panel keeps its own, so you can look at a song in one way there and compare in another here. Only the chords of *The sound* are the same everywhere, as they also serve the Song panel. **Group** and **Turn** belong to the two wheels and the tapestry together. *Question and answer* has no options here: it follows the **Sides…** you choose for a song in [Timelines](timelines.md#timelines).
 
-They start as comparing needs them, with the tapestry on the scale of the *Space*. Three pictures have options that Portraits does not:
+They start as comparing needs them, with the tapestry on the scale of the *Space*. Four pictures have options that Portraits does not:
 
 - **Recurrence**: with **Colour** on *Parts* the points have the colours of the song's form (A, B, C…), in place of *Plain*.
 - **What comes back**: **Of** says whose passages are compared. *The tune*, the choice at first, is what the singer or the instrument that leads plays, whoever it is, so songs with other instruments compare too. *Every part* shows them all, each in its colour. Or choose one, as the *Piano* in all the songs.
 - **River**: **Width** is *Loudness*, so that the river narrows where the band plays softly, or *Shares*, where it always fills the height.
+- **Painted score**: **Notes of** says whose are drawn, those of *Every part*, only those of *Who leads*, or those of one part, as the *Bass* in all the songs.
 
 ## What can be compared
 
@@ -51,12 +55,15 @@ Two pictures with the same colours do not always say the same. Under the options
 | **The sound** | hue (the key), height, thickness (how loud) and lightness (how bright) | the colours of the rim: part A of one song has nothing to do with part A of another |
 | **Who leads** | who leads, in what order and for how long, and how high | thickness: how loud they are beside their own song |
 | **Rhythm wheel** | how hard the drums hit, and where | the beats of one turn, unless you choose a **Group** |
+| **Band wheel** | at which places of the bar each part comes in, in songs with as many beats once round | how bright one ring is beside another: each is measured by itself |
 | **Tapestry** | the colours, with **Scale** on *Space* | the length of a row, unless **Layout** is *Sequential* |
 | **Key path** | which keys the song visits, and how clear they are | the colours of the line |
 | **Self-similarity** | how many kinds of passage there are, how long, and how unlike | |
 | **Recurrence** | *where* the song comes back | *how much*: in every song the nearest 5 % of the pairs of beats are lit |
 | **What comes back** | how much of it is lit, and where | |
 | **River** | who fills the sound, who comes in and who leaves | the height, with *Loudness*: the fullest moment of each song fills it |
+| **Question and answer** | who answers whom, and how much of it is bright | the height, as in the river |
+| **Painted score** | how high everybody plays, from C1 to C7 in every song, and on how many notes | how bright the notes are: how loud beside their own song |
 
 ## Listening
 

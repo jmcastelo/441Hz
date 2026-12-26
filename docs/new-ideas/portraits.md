@@ -4,7 +4,7 @@
 
 > **Status: the portrait and the herbarium (14.3.1–2) built as [M29](../gui-plan/m29.md)** (2026-12-17;
 spiked). **The rhythm wheel and the groove signature (14.3.9–10) built as
-[M30](../gui-plan/m30.md)** (2026-12-17; spiked). **The state tapestry and the key path (14.3.4–5)
+[M30](../gui-plan/m30.md)** (2026-12-17; spiked), and with a ring for each part of the band as [M51](../gui-plan/m51.md). **The state tapestry and the key path (14.3.4–5)
 built as [M31](../gui-plan/m31.md)** (2026-12-18; spiked), the tapestry for any measure, by parts or
 in sequence. Several songs in several of these pictures at once are built as [M50](../gui-plan/m50.md). The
 other pictures are ideas, not spiked.

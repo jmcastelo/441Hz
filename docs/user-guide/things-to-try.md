@@ -185,6 +185,15 @@
 - Put the **Key path** of *So What* beside that of *Giant Steps*. The one makes two clouds, as it has two chords, a semitone apart, whose keys are far from each other on the circle. The other ties a knot in the middle: it runs so fast through three keys, evenly spread round the circle, that in eight beats they cancel out.
 - In Side by side, set **What comes back** to **Of: Piano** for a few jazz records, and then to *Bass*. Who has a figure to go back to, and who makes it up as they go?
 - Choose the **River** for all the songs of an album, with **Songs: Down**. Look for the one that begins with a trickle, the one that never narrows, and the one that stops and comes back: *Strawberry Fields Forever* has its false ending as an island after the end.
+- Choose **Wheel of: The band** in the **Rhythm wheel** of *Lonely Boy*: the drums shine on the beats, and the bass between them, half a beat after 2, 3 and 4. Play it and watch the white marks fall in the same places bar after bar. Then set **Rings** to *Every bar*: the gaps in the ring of the bass are where it stops, at 1:25 and 2:23, and leaves the guitar alone.
+- Look at the same wheel of *The Girl From Ipanema*: the bass on 1 and 3, the guitar mostly between the beats. Tap the bass with one hand and try the guitar with the other. What the wheel shows as two quiet rings is hard to do.
+- Find a song that swings or shuffles, such as *Rainy Day Woman #12 & 35*, and put its **Band wheel** beside that of a rock song in **Side by side**. In rock the lights between the beats stand half-way. In the shuffle they stand at two thirds, just before the next beat.
+- A song with seven beats a bar, such as *3-3-1* by Blue Triangle: the drums hit hardest on 1, 4 and 7. Now set **Group** to *4 beats*, and all of it blurs.
+- In [Statistics](statistics.md), sort by **Turns** and focus the songs at the top one by one, with the preset *Question and answer* in Timelines. In *St. Louis Blues* Bessie Smith sings a line and a cornet answers it (a *trumpet* to the program), again and again to the end. **Click** a yellow wave to hear an answer alone.
+- With the same preset, choose the **Sides…** yourself. In *The Girl From Ipanema* put the **Voice** above and the **Saxophone** below: the song hands over once, at two and a half minutes, and that is no conversation. Then *Auto*, and see who does take turns.
+- In Timelines, choose the preset **Painted score** for *The Girl From Ipanema* and follow the green line, the voice. Until 1:20 it lies about an octave lower than later: João Gilberto sings first, and then Astrud Gilberto. Then the saxophone and the piano take the bright line over.
+- Zoom in on a solo of *Giant Steps* in the painted score, and play it: can your eye keep up? Then tick **Bass** alone, and see it walk up and down without ever stopping.
+- Check a few songs and open Side by side with the **Painted score**, **Notes of** *Bass*. In *Lonely Boy* three notes are nearly all it plays, and in *Once in a Lifetime* two notes make up most of it, from beginning to end. In *So What* and *Giant Steps* it takes a dozen or more.
 
 ---
 

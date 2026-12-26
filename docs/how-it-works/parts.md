@@ -139,12 +139,48 @@ e_k(b) = \frac{1}{2} + \frac{1}{\max(W(b),\, H)} \left( \sum_{p \le k} w_p(b) - 
 
 The instruments, with what is left, take the place of the rest. A walk has a river too, of the four parts, which in a walk that mixes parts come from different songs. In Timelines several songs have none, for want of room; [side by side](portraits.md#songs-side-by-side) each has its own. Drawing it takes about 10 ms, and moving the playhead over it 1 ms.
 
+## Question and answer
+
+`analysis/turns.py`, `gui/talk.py`; the *Question and answer* track of Timelines, the picture of that name [side by side](portraits.md#songs-side-by-side), and the statistic [*Turns*](song-statistics.md#sound-harmony-tune-and-parts).
+
+In a blues the singer sings a line and an instrument answers it. In much jazz the whole band plays a phrase and one player replies. The ear follows such a conversation at once, but in the river it is lost among everybody else who plays. This picture puts two **sides** of the band face to face, one above a line and the other below it, each as wide as it is loud. They are bright where they take turns, that is, where one grows loud as the other falls silent.
+
+**How much they take turns.** The level of side $`A`$ is that of its parts together, their powers added, and no lower than the −30 dB under which nobody plays:
+
+```math
+a(b) = \max\!\left(-30,\ 10 \log_{10} \sum_{p \in A} 10^{\,\ell_{pb}/10}\right) \text{ dB},
+```
+
+smoothed with a Gaussian of **0.7** beats, or every breath would count as an answer. Let $`c(b)`$ be the same of the other side. In a window of **48** beats round each beat (twelve bars of four, a whole round of a blues) the two are compared:
+
+```math
+s(b) = \begin{cases} -\,\mathrm{corr}_{48}(a, c) & \text{if the standard deviation of both is above 4 dB there} \\ 0 & \text{otherwise.} \end{cases}
+```
+
+It is 1 where one goes up exactly as the other goes down, 0 where they have nothing to do with each other, and negative where they come and go together. Two sides **take turns** where $`s(b) > 0.6`$.
+
+**Who is on each side** is not known beforehand, so it is searched for. Over a song of $`B`$ beats two sides talk by
+
+```math
+S = \frac{1}{B} \sum_{b=1}^{B} \max\bigl(2\,s(b) - 1,\ 0\bigr) .
+```
+
+Every pair of parts is tried, among those that are louder than −20 dB in more than 5 % of the beats. The drums are left out, as they play nearly all the time. The pair with the largest $`S`$ is kept. Then the part that raises $`S`$ most joins its side, and another after it, as long as $`S`$ grows by 2 % and 0.002 at least. The voice goes above the line, and in a song without one the side that lies higher in the river. If no pair ever takes turns, the two loudest parts are shown. All of it takes a millisecond a song.
+
+It finds the famous conversations by itself: Bessie Smith and the cornet that answers her in *St. Louis Blues* and *Lost Your Head Blues*, who take turns in 88 % of the song, and Dylan's voice and harmonica in *Pledging My Time* (75 %). In *So What* it sets the bass against the piano and the saxophones, bright at the theme and at its return. The sides are only a proposal, and one's own can be chosen in their place.
+
+**When it is clear.** Two parts that have nothing to do with each other also alternate now and then. Chance was measured by moving one side against the other by some random time: then 5 % of the songs take turns in more than a **tenth** of their length. So from a tenth on the turns are called clear, as they are in 255 of the 680 songs of the development library. With less, the picture says *No clear turns*.
+
+**How it is drawn.** The widths are those of the [river](#the-river-of-the-band). Both sides have one scale, the 99.7th percentile of the wider one, so that the louder side is also the wider. The colours go from 0.28 of their strength to all of it as $`s(b)`$, averaged over 4 beats, goes from 0.25 to 0.6, or they would flicker.
+
+*Where it fails.* Only loudness is compared. A singer and the band that plays between the verses count as a conversation, and so does one instrument that the networks have divided between two names. And two melodies that go on at the same time, each answering the other, as in a fugue, do not count, because neither falls silent.
+
 ## What is read from them
 
-- The [Timelines](../user-guide/timelines.md) show *who plays* as four rows (and one more for each instrument), the level of each part as a curve, on one scale and beside every other measure, and all of them as the [river](#the-river-of-the-band).
+- The [Timelines](../user-guide/timelines.md) show *who plays* as four rows (and one more for each instrument), the level of each part as a curve, on one scale and beside every other measure, all of them as the [river](#the-river-of-the-band), two sides of them as [question and answer](#question-and-answer), and their notes as the [painted score](#the-painted-score).
 - The [Song panel](inside-one-song.md#what-comes-back-of-each-part) shows where each part plays the same again.
-- The [song statistics](song-statistics.md#sound-harmony-tune-and-parts) *Voice*, *Drums* and *Bass* are the shares above, with those of four [families of instruments](instruments.md#which-instruments-a-song-has) if these were separated too; *Bass comes back* tells how much of its line the bass repeats. They can all be axes of the [Map](songs-as-points.md#axes-layout).
-- The [portrait](portraits.md#parts-and-repeats) has a lane for each part outside its rim.
+- The [song statistics](song-statistics.md#sound-harmony-tune-and-parts) *Voice*, *Drums* and *Bass* are the shares above, with those of four [families of instruments](instruments.md#which-instruments-a-song-has) if these were separated too; *Bass comes back* tells how much of its line the bass repeats, and *Turns* in how much of the song [two sides answer each other](#question-and-answer). They can all be axes of the [Map](songs-as-points.md#axes-layout).
+- The [portrait](portraits.md#parts-and-repeats) has a lane for each part outside its rim, and the [band wheel](portraits.md#the-band-wheel) a ring for each, with the places of the bar where it starts its notes.
 - The player can play one part in place of the song. It changes the file under the playhead, about 10 ms of silence, which is why the parts have exactly the length of the song.
 - The Timelines' *Tune* and *Bass note* come from the voice and the bass, as the next section explains, and their *Chords* from all but the drums, if [no network has heard them](chords.md).
 - [Walks that mix parts](mixed-walks.md) play the parts of different songs together, and choose them by their chords, their levels and their groove.
@@ -205,7 +241,85 @@ Each beat is divided into **12** places, the first on the beat itself, and each 
 Of the ways that were tried, this one tells best what drummers repeat. Two passages of 8 beats from the same part of a song's form are more alike than two from different parts in 64.5 cases of 100, against 61 for the [groove](analysis.md#the-percussive-part-and-the-groove) stored of the mix, and places a whole number of bars apart more than others in 64.5, against 61 again
 ([New ideas §13.17.2](../new-ideas/instruments.md#13172-how-to-keep-the-drums-hits)). The numbers are low because a drummer often plays the same in the verse and in the chorus.
 
-The hits are read with the notes, a third of a second a song, and are what the Song panel compares to show [what comes back](inside-one-song.md#what-comes-back-of-each-part) of the drums.
+The hits are read with the notes, a third of a second a song. They are what the Song panel compares to show [what comes back](inside-one-song.md#what-comes-back-of-each-part) of the drums, and the three inner rings of the [band wheel](portraits.md#the-band-wheel).
+
+## The starts of the notes
+
+`features/hits.py`, `features/part_notes.py`.
+
+How a band plays *together* lies in the moments at which each one comes in: the bass on the first beat, the guitar between the beats. The note estimate does not tell them. It says which notes sound, not when one is struck again, and it is kept by beats. But a note that starts is a sudden rise of loudness, as a hit of the drums is, so it is heard in the same way: at each frame the mean of the three rises,
+
+```math
+r(t) = \tfrac13 \sum_{k=1}^{3} r_k(t) .
+```
+
+Only its **peaks** count, those that nothing within **35 ms** on either side exceeds, or a note would also light the place beside its own. Each of the 12 places of a beat keeps the strongest of them, so each part has 12 numbers a beat.
+
+It was tried on 20 songs whose notes are known (BabySlakh, Manilow et al. 2019), separated by the program as any other song, and on 19 jazz solos of the library that the Weimar Jazz Database has written down (Pfleiderer et al. 2017). The AUC is the chance that a place where a note starts has a stronger rise than one where none does (50 % is guessing). The other number is the correlation of the average bar, which is what the [band wheel](portraits.md#the-band-wheel) draws, with the true one:
+
+| Part | AUC | Average bar |
+|---|---|---|
+| Bass | 97 % | 0.92 |
+| Piano | 94 % | 0.92 |
+| Acoustic guitar | 91 % | 0.87 |
+| Electric guitar | 91 % | 0.84 |
+| Trumpet | 94 % | 0.75 |
+| Real solos of saxophone and trumpet | 84 % | 0.75 |
+| Synthesiser | 65 % | 0.38 |
+| Voice (a sampled choir) | 68 % | 0.29 |
+| Woodwinds | 64 % | 0.02 |
+| Violins | 59 % | 0.01 |
+
+It reads well what is struck, plucked or blown hard, and hardly what **swells**: strings, soft woodwinds and pads. How well it reads a real singer is not known, for want of songs whose sung notes are written down. Seven other ways were tried, among them one that forgives a vibrato (Böck & Widmer 2013). None does better, and following the notes themselves does worst.
+
+As with the hits, the time by which a rise comes early is allowed for. It matters, as a place lasts only 42 ms at 120 beats a minute: before a beat's own head start of 8 ms was counted too, 46 % of the hits of the snare near a beat fell on its very place, and now 58 % do (57 songs).
+
+## The notes at quarters of a beat
+
+`features/fine_notes.py`.
+
+For chords and tunes one reading a beat is enough. To draw what a soloist plays it is not, as two or three notes a beat are common in jazz. So the notes of each part are kept a second time, averaged over each quarter of a beat. Of 22 solos that the Weimar Jazz Database has written down, this much is found:
+
+| Steps a beat | Written notes that appear | Time with the right note |
+|---|---|---|
+| 1 | 37 % | 48 % |
+| 2 | 51 % | 59 % |
+| 3 | 58 % | 64 % |
+| **4** | **63 %** | **67 %** |
+| 6 | 67 % | 69 % |
+
+Four steps give most of what can be gained. To save room, the strength of a note is kept as its share $`h`$ of the level of its part, in one byte, $`127 \sqrt{h}`$, and what is under 2 % is left out. A song grows by some 100 kB.
+
+With them goes the **line** of each part, the one note it plays if it plays one at a time, followed step by step as [the tune and the bass note](#the-tune-and-the-bass-note) are. The networks sometimes leave a bass note without its lowest partial, and then the line finds a note that no bass has. So a note below **E1**, the lowest string of a double bass, whose octave is more than 15 dB louder is taken an octave up. Of 1 864 notes of BabySlakh's basses that moves none.
+
+## The painted score
+
+`analysis/score.py`, `gui/score.py`; the *Painted score* track of Timelines and the picture of that name [side by side](portraits.md#songs-side-by-side).
+
+A score says who plays which note, and when, but one must have learnt to read it. The roll of a player piano says the same to anybody: time runs to the right, high notes lie high, and a long note is a long bar. Coloured by instrument, such rolls have long made music visible to listeners who read none (Malinowski 1990). The painted score is one drawn from the separated parts, with the notes of [who leads](instruments.md#who-leads) bright and thick, and the others behind them.
+
+**Whose notes.** Those of the bass, the voice and the instruments, or of the rest while its instruments are not known. The drums have none, and what is left is nobody's.
+
+**Without overtones.** A string that sounds also sounds at twice, three times, four times its frequency, and the note estimate hears some of these as notes. Drawn, they would be a second tune that nobody plays.
+
+- A part that plays **one note at a time** is drawn by its line, which leaves them out. For the bass of BabySlakh 91 % of the notes of the line are right, and 29 % of all the notes read; for the trumpet, 94 % and 38 %.
+- A part that plays **chords** (the keyboards, the guitars and other plucked strings, and a rest that is not divided) keeps the notes with at least 5 % of its level and 15 % of the strongest note of the moment. Of those, one is dropped if there is a stronger one 12, 19, 24, 28, 31, 34 or 36 semitones below it, where its second to eighth partials lie. With the electric guitar, whose false notes are mostly overtones, that raises the notes that are right from 40 to 51 %. The piano (70 %) and the acoustic guitar (59 %) gain next to nothing.
+
+**How strong a note looks** says how loud it is: with $`h`$ its share of its part's level (1 on a line) and $`\ell`$ the part's level at that beat,
+
+```math
+v = \min\bigl(\sqrt{h},\ 1\bigr)\ \mathrm{clip}\!\left(\frac{\ell + 30}{27},\ 0,\ 1\right) ,
+```
+
+from 0 where the part does not play to 1 where it is at most 3 dB softer than the song on the whole. What is under 0.06 is left out.
+
+**Two finenesses.** From 12 pixels a beat on, the quarters are drawn, and below that the beats, or a whole song would be dust. By beats a line has the note on which it is longest. The median song has 970 notes by beats and 2 000 by quarters. A note goes on as long as it is there, but it is cut where its part begins or ceases to lead, so that only the share of the lead is bright.
+
+**How high.** In Timelines the notes drawn fill the height, two octaves at least. Side by side, every song goes from **C1** to **C7**, so that their heights can be compared. That leaves out more than 5 % of what is played in 34 of the 680 songs, always above.
+
+*Where it fails.* The notes are guessed from the sound. Of those of chords, three to five in ten are wrong, and more than a third of the notes of a jazz solo are missing. Read it as a picture of who is where, and how they move, not as something to play from. And a note struck again and again on the same pitch is drawn as one long note, as only the pitch is followed from step to step. In a song that is separated into the four parts only, or in which [nobody is known to lead](instruments.md#who-leads), the voice stands for who leads.
+
+A score takes some 30 ms to make, most of it to find who leads, and 4 ms to draw.
 
 ## The chords
 

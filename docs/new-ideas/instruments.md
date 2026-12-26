@@ -12,7 +12,7 @@
 > More instruments, with a newer network, are spiked (13.13) and built as [M48](../gui-plan/m48.md), with the tune of whichever leads.
 > What else the parts could be used for is gathered in 13.15, and the pictures that could be drawn from them, eight of them sketched, in 13.16.
 > Three of those pictures, with the solos of the bass and the drums, are spiked (13.17) and built as [M49](../gui-plan/m49.md). They can be compared for several songs since [M50](../gui-plan/m50.md).
-> Three more are spiked (13.18) and planned as [M51](../gui-plan/m51.md): a rhythm wheel with a ring for each part, parts that answer each other, and a painted score.
+> Three more are spiked (13.18) and built as [M51](../gui-plan/m51.md): a rhythm wheel with a ring for each part, parts that answer each other, and a painted score.
 
 ## 13.1 The Idea
 
@@ -763,7 +763,7 @@ The tagger would be worth another look for something other than names: its inner
 
 ## 13.15 Ideas: what the parts could be used for
 
-**Status.** Of (b), the ring that plays a solo is **built** ([M49](../gui-plan/m49.md)); a button in the player that goes to the next one is not. The others are open.
+**Status.** Of (b), the ring that plays a solo is **built** ([M49](../gui-plan/m49.md)); a button in the player that goes to the next one is not. (j) is **built** as [question and answer](../how-it-works/parts.md#question-and-answer), with the statistic *Turns* ([M51](../gui-plan/m51.md)). The others are open.
 
 Once a song is apart into its parts and instruments, they can serve more than *Tune*, *Who plays*, the chords and the walks that mix them. These ideas were gathered during [M48](../gui-plan/m48.md) (2026-12-25), and the user wants all of them looked into.
 Only the last, (k), has been measured, and briefly.
@@ -823,7 +823,7 @@ It is worth doing only if the parts say something that the mix does not. So 240 
 
 ## 13.16 Ideas: pictures from the parts
 
-**Status.** 3, 8 and 1 are **built** as [M49](../gui-plan/m49.md): the [portrait of who leads](../how-it-works/portraits.md#the-portrait-of-who-leads), [what comes back](../how-it-works/inside-one-song.md#what-comes-back-of-each-part) and the [river](../how-it-works/parts.md#the-river-of-the-band). The three can stand [side by side](../how-it-works/portraits.md#songs-side-by-side) for several songs ([M50](../gui-plan/m50.md)), as every picture made from now on will. 4, 6 and 2 are spiked ([13.18](#1318-spike-starts-of-notes-turns-and-finer-notes)) and planned as [M51](../gui-plan/m51.md); 5 and 7 are left out.
+**Status.** 3, 8 and 1 are **built** as [M49](../gui-plan/m49.md): the [portrait of who leads](../how-it-works/portraits.md#the-portrait-of-who-leads), [what comes back](../how-it-works/inside-one-song.md#what-comes-back-of-each-part) and the [river](../how-it-works/parts.md#the-river-of-the-band). The three can stand [side by side](../how-it-works/portraits.md#songs-side-by-side) for several songs ([M50](../gui-plan/m50.md)), as every picture made from now on will. 4, 6 and 2 are spiked ([13.18](#1318-spike-starts-of-notes-turns-and-finer-notes)) and **built** as [M51](../gui-plan/m51.md): the [band wheel](../how-it-works/portraits.md#the-band-wheel), [question and answer](../how-it-works/parts.md#question-and-answer) and the [painted score](../how-it-works/parts.md#the-painted-score). 5 and 7 are left out.
 
 The pictures of 441Hz ([14](portraits.md)) show the sound of a whole song: how loud, how high, how bright, in which key. None shows *who* makes it. With the parts apart, a picture can give each player a colour or a place of its own, and the band itself can be seen: who comes in, who leads, who keeps repeating and who never does.
 
@@ -961,7 +961,7 @@ Pairs found together in 20 songs or more are at least 11.9 apart (OKLab, × 100)
 
 ## 13.18 Spike: starts of notes, turns and finer notes
 
-The next three pictures of [13.16](#1316-ideas-pictures-from-the-parts), the band wheel, the question and answer and the painted score, each needed something that was not known: when a part starts its notes, which parts answer each other, and which of the notes read are only overtones. The three were tried (2026-12-25) on songs whose notes are known, and then the pictures were drawn on songs of the library. They are planned as [M51](../gui-plan/m51.md).
+The next three pictures of [13.16](#1316-ideas-pictures-from-the-parts), the band wheel, the question and answer and the painted score, each needed something that was not known: when a part starts its notes, which parts answer each other, and which of the notes read are only overtones. The three were tried (2026-12-25) on songs whose notes are known, and then the pictures were drawn on songs of the library. They are built as [M51](../gui-plan/m51.md).
 
 ### 13.18.1 When a part starts its notes
 

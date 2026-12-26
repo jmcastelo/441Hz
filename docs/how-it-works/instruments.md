@@ -198,7 +198,7 @@ In the library somebody is known to lead in 679 of the 680 songs; in 16 of them 
 
 `gui/part_colours.py`.
 
-Every picture that shows who plays gives an instrument the same colour: the rows and curves of Timelines, the [river](parts.md#the-river-of-the-band), the [portrait of who leads](portraits.md#the-portrait-of-who-leads) and [what comes back](inside-one-song.md#what-comes-back-of-each-part). So an instrument that has been learnt in one is known in the others.
+Every picture that shows who plays gives an instrument the same colour: the rows and curves of Timelines, the [river](parts.md#the-river-of-the-band), [question and answer](parts.md#question-and-answer), the [painted score](parts.md#the-painted-score), the [portrait of who leads](portraits.md#the-portrait-of-who-leads), the [band wheel](portraits.md#the-band-wheel) and [what comes back](inside-one-song.md#what-comes-back-of-each-part). So an instrument that has been learnt in one is known in the others.
 
 The voice, the bass, the drums and the rest have the colours of the [portrait's lanes](portraits.md#parts-and-repeats), and what is left is grey, as nobody knows what it is. The other thirteen had to meet two wishes that pull apart. Instruments of one family should have near colours, so that all winds look like winds; and instruments that play together should have colours that nobody confuses. So they were
 searched for by a program: each within the hues of its family, in OKLCH (Ottosson 2020), so that those found together in many songs differ most, both to normal eyes and to colour-blind ones as simulated by Machado et al. (2009). The winds are spread wider than a family should be, since they take their solos one after another.
@@ -207,12 +207,13 @@ Any two that share 20 songs or more are at least 11.9 apart (distances in OKLab,
 
 ## What is read from them
 
-- **[Timelines](../user-guide/timelines.md)**: *Who plays* has a row for each instrument of the song shown, under *The rest*, and the [river](parts.md#the-river-of-the-band) a stream. The *Tune* follows who leads, and the mouse names them. Drawn per frame, the instruments that lead are analysed again from their stored sound, as the voice is.
+- **[Timelines](../user-guide/timelines.md)**: *Who plays* has a row for each instrument of the song shown, under *The rest*, and the [river](parts.md#the-river-of-the-band) a stream. [Question and answer](parts.md#question-and-answer) tells which of them take turns, and the [painted score](parts.md#the-painted-score) draws their notes, with those of who leads bright. The *Tune* follows who leads, and the mouse names them. Drawn per frame, the instruments that lead are analysed again from their stored sound, as the voice is.
 - **[The portrait of who leads](portraits.md#the-portrait-of-who-leads)** draws the tune of the whole song round a circle, and its ring plays a solo when it is clicked.
+- **[The band wheel](portraits.md#the-band-wheel)** has a ring for each, bright at the places of the bar where its notes start.
 - **[What comes back](inside-one-song.md#what-comes-back-of-each-part)** shows where each of them plays the same again.
-- **[Songs side by side](portraits.md#songs-side-by-side)** compares who leads, what comes back and the rivers of several songs.
+- **[Songs side by side](portraits.md#songs-side-by-side)** compares who leads, what comes back, the band wheels, the rivers, the two sides and the scores of several songs.
 - **[The player](../user-guide/window.md#the-player)** can play one instrument, or what is left, in place of the song.
-- **[Song statistics](song-statistics.md#sound-harmony-tune-and-parts)**: *Winds*, *Guitars*, *Keyboards* and *Strings*, the share of the song in which each family plays, and *Tune comes back*; and from there the [Map](songs-as-points.md#axes-layout).
+- **[Song statistics](song-statistics.md#sound-harmony-tune-and-parts)**: *Winds*, *Guitars*, *Keyboards* and *Strings*, the share of the song in which each family plays, *Tune comes back*, and *Turns*, which finds the two sides among the instruments; and from there the [Map](songs-as-points.md#axes-layout).
 - **[Walks that mix parts](mixed-walks.md)** play the four parts, as before. Where nobody sings, the tune shown is that of the instrument that leads in the song whose rest is heard.
 
 With several songs in Timelines, in the lanes round a portrait and in a walk, the four parts stay: there the rows must be the same for all, and thirteen would be too thin to read.

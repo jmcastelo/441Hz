@@ -76,7 +76,8 @@ and the groove, [the modulation spectrum](how-it-works/analysis.md#the-modulatio
   tutorial on onset detection in music signals. *IEEE Transactions on Speech and Audio
   Processing*, 13(5). Covers spectral flux, the onset strength behind rhythmic activity.
 - **Böck, S., & Widmer, G. (2013).** Maximum filter vibrato suppression for onset detection.
-  *Proc. DAFx*. The log-mel spectral flux variant that librosa's `onset_strength` implements.
+  *Proc. DAFx*. The log-mel spectral flux variant that librosa's `onset_strength` implements; tried also for
+  [where a part starts its notes](how-it-works/parts.md#the-starts-of-the-notes).
 - **EBU R 128** (loudness normalisation) and **ITU-R BS.1770** (the loudness measure and its
   gating), <https://tech.ebu.ch/publications/r128>. The audition decks' loudness matching uses
   their 0.4 s blocks and gating, without the K-weighting filter
@@ -579,8 +580,8 @@ How it works: [Portraits](how-it-works/portraits.md)
   University Press. Metre felt as a cycle that comes round again, drawn as a circle: why a rhythm
   wheel folds a song on a group of beats.
 - **Toussaint, G. T. (2013).** *The Geometry of Musical Rhythm: What Makes a "Good" Rhythm Good?*
-  CRC Press. Rhythms as necklaces on a circle, whose shape is the rhythm: the wheel's angle and the
-  groove signature.
+  CRC Press. Rhythms as necklaces on a circle, whose shape is the rhythm: the wheel's angle, the
+  groove signature, and the rings of the [band wheel](how-it-works/portraits.md#the-band-wheel).
 - **Smith, N. J., & van der Walt, S. (2015).** A better default colormap for Matplotlib. *SciPy
   2015*. The design of viridis and its siblings, inferno among them: colour maps whose lightness
   rises evenly, so that equal steps of a value look equal, also in grey; the wheel's strengths and
@@ -594,7 +595,10 @@ How it works: [Portraits](how-it-works/portraits.md)
   pitch classes, the key path's circle.
 - **Byron, L., & Wattenberg, M. (2008).** Stacked graphs – geometry & aesthetics. *IEEE Transactions on Visualization and
   Computer Graphics*, 14(6). <https://doi.org/10.1109/TVCG.2008.166>. The streamgraph, first made for a person's listening history: the
-  [river](how-it-works/parts.md#the-river-of-the-band) of a band.
+  [river](how-it-works/parts.md#the-river-of-the-band) of a band, and the two sides of [question and answer](how-it-works/parts.md#question-and-answer).
+- **Malinowski, S. (1990).** *Music Animation Machine: First Demonstration Reel, Viewer's Guide*. <http://www.musanim.com/pdf/ViewersGuideMAM1990.pdf>.
+  Scores for those who read none: bars of colour that go by as they sound, a colour for each instrument. The
+  [painted score](how-it-works/parts.md#the-painted-score).
 - **Machado, G. M., Oliveira, M. M., & Fernandes, L. A. F. (2009).** A physiologically-based model for simulation of color vision
   deficiency. *IEEE Transactions on Visualization and Computer Graphics*, 15(6). <https://doi.org/10.1109/TVCG.2009.113>. What
   colour-blind eyes see: used to choose [a colour for each instrument](how-it-works/instruments.md#a-colour-for-each).
@@ -616,11 +620,11 @@ How it works: [A song in four parts](how-it-works/parts.md), `parts/`, `features
 - **Solovyev, R., Stempkovskiy, A., & Habruseva, T. (2023).** Benchmarks and leaderboards for sound demixing tasks. <https://arxiv.org/abs/2305.07489>. Its repository, <https://github.com/ZFTurbo/Music-Source-Separation-Training>, has the code and the weights of MVSep Mega 53 (MIT licence).
 - **Vaswani et al. (2017)**, below: the transformer.
 - **Su, J., Lu, Y., Pan, S., Murtadha, A., Wen, B., & Liu, Y. (2021).** RoFormer: enhanced transformer with rotary position embedding. <https://arxiv.org/abs/2104.09864>. Places as angles, so that only distances count.
-- **Manilow, E., Wichern, G., Seetharaman, P., & Le Roux, J. (2019).** Cutting music source separation some Slakh: a dataset to study the impact of training data quality and quantity. *Proc. WASPAA*. BabySlakh, 20 songs whose every instrument is known, is a part of it.
+- **Manilow, E., Wichern, G., Seetharaman, P., & Le Roux, J. (2019).** Cutting music source separation some Slakh: a dataset to study the impact of training data quality and quantity. *Proc. WASPAA*. BabySlakh, 20 songs whose every instrument is known, is a part of it: the starts of the notes, the lines and the chords of the painted score were judged on it too.
 - **Cella, C. E., Ghisi, D., Lostanlen, V., Lévy, F., Fineberg, J., & Maresz, Y. (2020).** OrchideaSOL: a dataset of extended instrumental techniques for computer-aided orchestration. *Proc. ICMC*. <https://arxiv.org/abs/2007.00763>. TinySOL, the real single notes of the trios, is a part of it.
 - **McFadden (1974)** (§4); **Viterbi (1967)** (§9): the weights of the clues, and the path of the leaders.
 - **Eremenko et al. (2018)**, below: who plays each section of the jazz recordings.
-- **Pfleiderer, M., Frieler, K., Abeßer, J., Zaddach, W.-G., & Burkhart, B. (Eds.) (2017).** *Inside the Jazzomat: New Perspectives for Jazz Research*. Schott Campus. The Weimar Jazz Database, <https://jazzomat.hfm-weimar.de>: solos written down note by note.
+- **Pfleiderer, M., Frieler, K., Abeßer, J., Zaddach, W.-G., & Burkhart, B. (Eds.) (2017).** *Inside the Jazzomat: New Perspectives for Jazz Research*. Schott Campus. The Weimar Jazz Database, <https://jazzomat.hfm-weimar.de>: solos written down note by note, by which also the notes at quarters of a beat were chosen.
 
 **The tune, the bass note and the chords read from the parts**:
 

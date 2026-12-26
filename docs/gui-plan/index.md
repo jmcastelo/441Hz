@@ -69,7 +69,7 @@ view of whole songs.
   - [M48 – The instruments of the rest (done)](m48.md)
   - [M49 – Three pictures of the band (done)](m49.md)
   - [M50 – Songs side by side (done)](m50.md)
-  - [M51 – Three more pictures of the band](m51.md)
+  - [M51 – Three more pictures of the band (done)](m51.md)
 - [Remembered controls (done)](remembered-controls.md)
 - [Open, decided and scale notes](open.md)
   - [Open](open.md#open)

@@ -35,7 +35,8 @@ embedding/         measures and spaces (measures.py), PCA model, embeddings, sta
                    sticky HMM decoding (_sticky.py), display axes (axes.py)
 analysis/          self-similarity and novelty, passage search, DTW alignment, state statistics,
                    timelines, meters, song summaries (profiles.py) and the song map (songmap.py);
-                   of separated songs: who leads (lead.py), the river, what comes back of each part
+                   of separated songs: who leads (lead.py), the river, what comes back of each part,
+                   the band wheel, two sides that take turns (turns.py), the painted score (score.py)
 audition.py        decks, excerpts, loudness matching and the mixer of the Audition panel
 playlist.py        M3U8 playlists of songs or passages
 project.py         Project: catalog, feature cache and spaces per selection, in one entry point
@@ -79,9 +80,14 @@ gui/
   picture_grid.py  square cells in rows and columns, whose names stay in sight; it knows nothing of songs
   side_names.py, side_options.py, side_image.py   the names of songs and pictures; the panel's controls; the grid as one drawing
   picture_keys.py  what the colours of a picture stand for, and what may be compared from song to song
-  matrix_view.py, matrix_pictures.py, river_view.py   a song against itself, and the river, as pictures like those of Portraits
+  matrix_view.py, matrix_pictures.py   a song against itself, as pictures like those of Portraits
+  band_wheel_view.py   the band wheel, large and small; legend_rows.py paints the legends made of coloured rows
   image_file.py    a drawing in a file, as PNG or SVG
-  river.py         the band as streams, in any size, and in Timelines
+  song_shape.py    what the pictures along a song's time share: a shape drawn at any scale, as a track of Timelines, …
+  shape_view.py    … or as a small picture
+  river.py, talk.py, score.py   such shapes: the band as streams, question and answer, the painted score; as pictures
+                   beside others in river_view.py, talk_view.py, score_view.py
+  sides_form.py    who is on each side of question and answer
   part_ticks.py    a song's parts and instruments as boxes to tick, each in its colour
   timelines_panel.py   measures, components and states against time, one song or several
   spectrogram3d.py a vector measure over time as a pygfx surface (3D surface panel)

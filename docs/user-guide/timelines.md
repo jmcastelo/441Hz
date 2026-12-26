@@ -25,7 +25,7 @@ Tracks are stacked under each other:
 - for songs [separated into parts](parts.md): **who plays**, a row for the voice, the rest, the bass and the drums, each in its own colour and brighter where it is louder, and
   each part's level as a curve, in dB beside the song's own loudness and all on one scale (under the dashed line, at −30 dB, it does not play). With one song shown that was separated into its [instruments](parts.md#the-instruments), *who plays* has a row for each of them too, under the rest, and hovering names it.
   If a song has only its four parts, the *voice* may also be an instrument that leads like one, such as a trumpet;
-- the **river** of the band and its **shares** (below), for the same songs;
+- the **river** of the band and its **shares**, **question and answer**, and the **painted score** (all below), for the same songs;
 - the **chords** (below), for songs whose chords have been heard, or that are separated;
 - the **sound states** strip, and the **form**: the song's parts that come back as lettered bands, as
   in the [Song panel](components-and-song.md#song) (hover names the part and which time it plays;
@@ -48,6 +48,24 @@ How it works explains [both](../how-it-works/parts.md#the-tune-and-the-bass-note
 - Zoom in to see who enters on which beat.
 
 The preset *River* puts in both, with the form. A walk has a river too, of the four parts. With *One track, several songs* there is none here, but [Side by side](side-by-side.md) shows a river for each. The colours are the same in every picture of the program: a saxophone is red here, in *who plays*, in its [portrait](portraits.md#who-leads) and in [what comes back](components-and-song.md#what-comes-back).
+
+**Question and answer** shows two sides of the band that take turns, as a singer and the trumpet that replies. One side stands on a line and the other hangs from it, each part as wide as it is loud. Where one side grows loud as the other falls silent the colours are **bright**; where they play on together, or have nothing to do with each other, they are dim.
+
+- **The program proposes the sides**: the parts that take turns most, without the drums, which play nearly all the time. The line under the tracks says how much: *sides proposed by the program: they take turns in 88 % of the song*. If two sides hardly do, *No clear turns* stands in the corner.
+- **Sides… ▾**, beside the presets, opens a form with a row for each part: **Above** the line, **Below** it, or **Out**. The picture follows at once, and the form says how much of the song the two sides take turns in. The choice is kept for that song until you close the program; **Auto** goes back to the proposal.
+- Hover to read who it is, how loud, and whether they are taking turns there.
+
+Only loudness is compared. So a band that plays between the lines of a verse counts as an answer, and two melodies that go on at the same time do not. To find the songs with the most of it, sort [Statistics](statistics.md#the-columns) by **Turns**. The preset *Question and answer* puts the river and the form under it, to see who else plays.
+
+**The painted score** draws the notes of the bass, the voice and the instruments, each in its colour, as on the roll of a player piano. Time goes to the right, high notes are high, with a line at each C, and a long note is a long bar. Whoever [leads](portraits.md#who-leads) is **bright and thick**, and the others are dim behind, the dimmer the softer they play. The drums have no notes, so they are not in it.
+
+- With the whole song in sight there is one step a beat. **Zoom in**, to some 80 beats or fewer, and there are four, enough for most of a solo.
+- The row of **ticks** above the tracks chooses whose notes are drawn: **All**, or some of the parts, each with how much of the song it has a note in. **Who leads** alone leaves the tune, passing from one to another. The choice stays for the next song.
+- Hover a note to read it: *Saxophone, E♭4, −4 dB, leads*.
+
+Do not play from it. The notes are guessed from the sound: a bass line or a tune is mostly right, but among the notes of chords three to five in ten are wrong, and the fastest notes of a solo are missing. A note struck again and again looks like one long note. The preset *Painted score* puts the chords and the form under it.
+
+Both are for one song, and not for a walk. [Side by side](side-by-side.md) shows them for several. How they are made is in How it works: [question and answer](../how-it-works/parts.md#question-and-answer) and [the painted score](../how-it-works/parts.md#the-painted-score).
 
 **Chords** (per beat) are read from what the program has of a song. *Music › Hear the chords…* lets one or two networks listen to it, separated or not, and gives the better reading ([Chords](chords.md)). Without that, a [separated](parts.md) song has its chords read from
 the notes of its parts. The line under the tracks says which it was. They are drawn as a band whose
@@ -83,7 +101,7 @@ see [How it works](../how-it-works/inside-one-song.md#along-the-song))
 and one per space; drag tracks in the list to reorder them; **Remove** or Delete takes one
 away. **Preset** puts in a ready arrangement (*Song*: spectrogram, states, form, novelty; *Dynamics*;
 *Variation*; *Pitch*: pitch energy, notes, tune, bass note, bass, register; *Chords*: chords, bass note, tune, form; *Harmony*; *Timbre*; *Modulation*:
-the spectrum, depth and rate; *Parts*; *River*; *Components*); **Save…** keeps the current one under a name.
+the spectrum, depth and rate; *Parts*; *River*; *Question and answer*; *Painted score*; *Components*); **Save…** keeps the current one under a name.
 Tracks added from *Current space* follow the toolbar's space (the list names the space in use).
 The tracks and every setting of the panel are kept between sessions.
 

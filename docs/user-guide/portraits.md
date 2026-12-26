@@ -4,7 +4,7 @@
 
 The **Portraits** panel draws a song as a picture: seven of its measures at once, each in its own
 visual channel, so a song can be read as a whole and compared with others at a glance; its
-rhythm, as a **rhythm wheel**; its beats woven in rows, as a **tapestry**; or its harmony, as a
+rhythm, as a **rhythm wheel**, of the whole sound or of [each player in the band](#the-band); its beats woven in rows, as a **tapestry**; or its harmony, as a
 **key path**. A song separated into its instruments can also be drawn as the portrait of [who leads](#who-leads) in it. Open it with
 *Everything* (Ctrl+6) or *Walks* (Ctrl+9), where it sits beside the 3D view, or with *View → Panels
 → Portraits*. How the picture is made is in [How it works: Portraits](../how-it-works/portraits.md). To see several songs in several pictures at once, open
@@ -142,6 +142,23 @@ a beat** (1: on the beats; 2: eighths; 3: a shuffle or triplets) and the drum le
 Wheels work in every space, context spaces included. How they are made is in [How it works:
 Rhythm wheels](../how-it-works/portraits.md#rhythm-wheels).
 
+This is the wheel of *the mix*. **Wheel of** changes it for that of [the band](#the-band).
+
+### The band
+
+**Wheel of: The band** asks the same of each player: at which places of the bar do you come in? It needs a song [separated into parts](parts.md), and tells most with its [instruments](parts.md#the-instruments).
+
+- Each part has a **ring** in its own colour. The drums are inside, in three thin rings (the kick, the snare and the cymbals), then the bass, then those who accompany, and at the rim those who lead and the voice. The legend names them, with how much of the song each plays in.
+- The **angle** is the place in the bar, as in the wheel of the mix: the first beat at the top, and round clockwise. Between two beats there are twelve places, so half-way, thirds and quarters of a beat all have their own.
+- A place is **bright** where the part often starts a note, beside the other places of its ring. So what is bright in the same direction is played together, and what is bright between the beats is off the beat. In *Lonely Boy* the bass comes in between the beats, against the drums; in *The Girl From Ipanema* it plays on 1 and 3.
+- **Rings**: *Average bar* shows the habits of each. *Every bar* draws within each ring all the bars of the song, from its start (inside) to its end, and leaves empty where the part does not play, so you see it come in, leave, or change its pattern.
+- **While the song plays**, a hand turns and **white marks** show the notes of the very bar that sounds. Where the marks leave the bright places, somebody does something else than usual.
+- Hover a place to read whose it is and how often: *Bass, half a beat after beat 3: a note starts here, or just beside, in 100 % of the bars in which it plays*.
+- **Click** a place to play once round from there: of the bar that sounds, or of the first one with a note there (with *Every bar*, of the bar you click). **Double-click** to play on.
+- **Group** and **Turn** are those of the wheel of the mix.
+
+Strings, soft winds and pads swell instead of starting, so their rings stay nearly dark, and what a singer does is less sure than what a bass does. A ring is bright beside itself only: it does not say who is the louder. How it is made is in [How it works: The band wheel](../how-it-works/portraits.md#the-band-wheel).
+
 ## Tapestry
 
 **View: Tapestry** weaves the focused song's beats in rows, one small cell a beat, coloured by a
@@ -221,7 +238,7 @@ meanwhile.
 - **Pictures**: *Portraits*, of the sound or, with **Portrait of**, of [who leads](#who-leads), which tells at a glance the songs of one singer from those that hand the tune round (a song not separated into its instruments keeps an empty place); or *Grooves*: each song's **groove signature**, its rhythm wheel
   averaged into one curve round the group (with a band for how much it varies). A straight beat is a
   four-pointed star, eighths an eight-pointed one, a shuffle has three points a beat, a song without
-  drums a small circle. **Group** and **Turn** apply to the signatures too. *Tapestries* draws each
+  drums a small circle. With **Wheel of: The band** the grooves are the [wheels of the band](#the-band), a ring for each part (songs not separated keep an empty place). **Group** and **Turn** apply to both. *Tapestries* draws each
   song's tapestry in the **Layout** and **Row** chosen, of the first measure ticked, on the space's
   scale (so songs compare). *Key paths* draws each song's key path, with the **Colour** and **Path**
   chosen.
