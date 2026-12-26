@@ -24,15 +24,13 @@ from PySide6.QtGui import QAction
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QDoubleSpinBox, QFileDialog, QHBoxLayout, QLabel, QMenu,
                                QPushButton, QSizePolicy, QSlider, QSpinBox, QToolButton, QVBoxLayout, QWidget)
 
-from ..audition import SR
 from ..shadow import (PRESETS, ShadowMatcher, ShadowOptions, ShadowStream, balance_gains, render, render_alone,
                       write_wav)
-from .audition_panel import BUFFER_FRAMES, AudioEngine
+from .audio_engine import LATENCY, AudioEngine
 from .flow_layout import FlowLayout, pair
 from .space_pool import SpacePool
 from .state import AppState
 
-LATENCY = BUFFER_FRAMES / SR   # s the stream renders ahead of what is heard
 RESYNC = 0.15                  # s of drift from the main player before the voice is moved
 PREFETCH_MS = 250
 REPLAN_MS = 300                # options settle this long before a new plan

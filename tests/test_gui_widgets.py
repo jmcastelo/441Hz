@@ -227,20 +227,20 @@ def test_the_tests_are_not_heard():
 
     from PySide6.QtWidgets import QApplication
 
-    from hz441.gui import audition_panel
-    from hz441.gui.player import SILENT, Player
+    from hz441.gui import audio_engine
+    from hz441.gui.player import Player
     from hz441.gui.state import AppState
 
     app = QApplication.instance() or QApplication([])
-    assert SILENT and app
+    assert audio_engine.SILENT and app
     set_to = []
-    worker = audition_panel._Worker(None)
+    worker = audio_engine._Worker(None)
     worker.sink = SimpleNamespace(setVolume=set_to.append)
     worker.set_volume(0.7)
     assert set_to == [0.0] and worker.volume == 0.7
     player = Player(AppState(SimpleNamespace(tracks=dict)))
     player.set_volume(0.7)
-    assert player.audio.isMuted()
+    assert player.file.audio.isMuted()
     player.shutdown()
 
 

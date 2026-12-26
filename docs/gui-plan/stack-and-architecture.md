@@ -49,7 +49,9 @@ gui/
   app.py           MainWindow: panels, player bar, menus, toolbar and status bar
   layout.py        QtAds docking: built-in and saved layouts, extra views and maps, session restore
   state.py         AppState (QObject): the single source of truth, broadcast via signals
-  player.py        Player: QMediaPlayer wrapper emitting smooth position updates (~30 Hz)
+  player.py        Player: what plays, from where, and smooth position updates (~30 Hz)
+  sounds.py        the two ways it sounds, one in place of the other: a file (QMediaPlayer), a stream of ours
+  audio_engine.py  the audio thread (QAudioSink) of the streams: board, shadow, walks, the player's mixes
   transport.py     play/pause, seek slider, time, volume, current song (fixed bar, not a panel)
   jobs.py          JobRunner: one background job at a time, progress, cooperative cancel
   job_bar.py       status-bar progress, ETA and Cancel
@@ -92,7 +94,7 @@ gui/
   timelines_panel.py   measures, components and states against time, one song or several
   spectrogram3d.py a vector measure over time as a pygfx surface (3D surface panel)
   meters_panel.py  the measures at the playing instant (levels, spectrum, harmony, space)
-  audition_panel.py    decks and the audio engine (QAudioSink in its own thread)
+  audition_panel.py    the decks and their panel
   across_panel.py  across songs: similar passages (A/B), compare two songs (DTW), similar songs
   stats_panel.py   Statistics: the songs chosen, the views beside their table
   stats_table.py, stats_columns.py   the table; which of its columns are shown (presets, and those ticked by hand)

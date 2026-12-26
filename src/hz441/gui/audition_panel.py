@@ -2,8 +2,8 @@
 
 Decks are filled from anywhere (Songs: right-click; 3D view: Shift+click; Across songs and States:
 "Send to decks"; or "Add playing moment" here). Modes, loudness matching and the mixer itself are
-in `audition.py`; this module runs the mixer in its own audio thread (`QAudioSink` pulling blocks,
-so busy redraws in the window cannot starve the sound) and shows the decks.
+in `audition.py`; this module runs the mixer in its own audio thread (`audio_engine.py`, so busy redraws
+in the window cannot starve the sound) and shows the decks.
 
 While the board plays, the sounding deck is published as the program's current song and position,
 so the 3D views, Timelines and Meters follow it; every deck's moment is published too
@@ -16,20 +16,17 @@ from __future__ import annotations
 from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
-from PySide6.QtCore import QIODevice, QObject, QThread, Qt, QTimer, Signal, Slot
+from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QKeySequence, QPainter, QPalette, QShortcut
-from PySide6.QtMultimedia import QAudioFormat, QAudioSink, QMediaDevices, QtAudio
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QDoubleSpinBox, QFrame, QHBoxLayout, QLabel, QPushButton,
                                QScrollArea, QSlider, QSpinBox, QStyle, QToolButton, QVBoxLayout, QWidget)
 
-from ..audition import MAX_DECKS, SR, Deck, DeckSpec, Mixer, beat_loop, decode_excerpt
+from ..audition import MAX_DECKS, Deck, DeckSpec, Mixer, beat_loop, decode_excerpt
+from .audio_engine import BUFFER_FRAMES, AudioEngine
 from .flow_layout import wrap_row
 from .persist import remember
-from .player import SILENT
 from .state import AppState
 
-FRAME_BYTES = 8                    # stereo float32
-BUFFER_FRAMES = int(0.08 * SR)     # what the device holds: also the delay of a switch
 MODE_LABELS = {"switch": "Switch", "sequence": "Sequence", "mix": "Mix"}
 MODE_TIPS = {
     "switch": "One deck sounds at a time. Keys 1–6 (while playing) or the numbered buttons switch "
@@ -43,111 +40,6 @@ MODE_TIPS = {
 def _fmt(seconds: float) -> str:
     m, s = divmod(max(0.0, seconds), 60)
     return f"{int(m)}:{s:04.1f}"
-
-
-# --- the audio thread -------------------------------------------------------------------------
-
-
-class _Device(QIODevice):
-    """What the audio sink reads: blocks rendered by the mixer on demand."""
-
-    def __init__(self, mixer: Mixer):
-        super().__init__()
-        self.mixer = mixer
-
-    def readData(self, maxlen: int) -> bytes:  # noqa: N802 - Qt API
-        n = maxlen // FRAME_BYTES
-        return self.mixer.render(n).tobytes() if n > 0 else b""
-
-    def writeData(self, _data) -> int:  # noqa: N802
-        return -1
-
-    def bytesAvailable(self) -> int:  # noqa: N802
-        return (1 << 20) + super().bytesAvailable()
-
-    def isSequential(self) -> bool:  # noqa: N802
-        return True
-
-
-class _Worker(QObject):
-    """Lives in the audio thread: owns the sink and the device."""
-
-    def __init__(self, mixer: Mixer):
-        super().__init__()
-        self.mixer = mixer
-        self.sink: QAudioSink | None = None
-        self.device: _Device | None = None
-        self.volume = 0.8
-
-    @Slot()
-    def play(self) -> None:
-        if self.sink is None:
-            fmt = QAudioFormat()
-            fmt.setSampleRate(SR)
-            fmt.setChannelCount(2)
-            fmt.setSampleFormat(QAudioFormat.SampleFormat.Float)
-            self.sink = QAudioSink(QMediaDevices.defaultAudioOutput(), fmt)
-            self.sink.setBufferSize(BUFFER_FRAMES * FRAME_BYTES)
-            self.set_volume(self.volume)
-            self.device = _Device(self.mixer)
-            self.device.open(QIODevice.OpenModeFlag.ReadOnly)
-            self.sink.start(self.device)
-        elif self.sink.state() == QtAudio.State.SuspendedState:
-            self.sink.resume()
-
-    @Slot()
-    def pause(self) -> None:
-        if self.sink is not None:
-            self.sink.suspend()
-
-    @Slot(float)
-    def set_volume(self, volume: float) -> None:
-        self.volume = volume
-        if self.sink is not None:
-            self.sink.setVolume(0.0 if SILENT else volume)
-
-    @Slot()
-    def stop(self) -> None:
-        """Stop and delete the sink here, in its own thread."""
-        if self.sink is not None:
-            self.sink.stop()
-            self.device.close()
-            self.sink = self.device = None
-
-
-class AudioEngine(QObject):
-    _play = Signal()
-    _pause = Signal()
-    _volume = Signal(float)
-    _stop = Signal()
-
-    def __init__(self, mixer: Mixer, parent=None, name: str = "audition-audio"):
-        """`mixer`: anything with `render(n) -> (n, 2) float32` (also the shadow's stream)."""
-        super().__init__(parent)
-        self.thread = QThread()
-        self.thread.setObjectName(name)
-        self.worker = _Worker(mixer)
-        self.worker.moveToThread(self.thread)
-        self._play.connect(self.worker.play)
-        self._pause.connect(self.worker.pause)
-        self._volume.connect(self.worker.set_volume)
-        self._stop.connect(self.worker.stop, Qt.ConnectionType.BlockingQueuedConnection)
-        self.thread.start()
-
-    def play(self) -> None:
-        self._play.emit()
-
-    def pause(self) -> None:
-        self._pause.emit()
-
-    def set_volume(self, volume: float) -> None:
-        self._volume.emit(float(volume))
-
-    def shutdown(self) -> None:
-        if self.thread.isRunning():
-            self._stop.emit()          # blocks until the sink is stopped and deleted
-            self.thread.quit()
-            self.thread.wait(3000)
 
 
 # --- deck rows --------------------------------------------------------------------------------
@@ -522,7 +414,7 @@ class AuditionPanel(QWidget):
         if not self.mixer.decks or self.playing:
             return
         if self.player.playing:
-            self.player.media.pause()
+            self.player.pause()
         self.playing = True
         self.state.soundStarted.emit("board")
         self.engine.play()

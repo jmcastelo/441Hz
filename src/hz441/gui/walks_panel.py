@@ -59,7 +59,7 @@ from ..analysis.keys import CLEAR, place_name
 from ..analysis.recurrence import rows_rqa
 from ..analysis.singers import interrupts
 from ..analysis.song_stats import song_likeness
-from ..audition import MAX_DECKS, SR, DeckSpec, typical_moment
+from ..audition import MAX_DECKS, DeckSpec, typical_moment
 from ..parts_sound import PartsStream, render_parts
 from ..parts_walk import LANES, Material, PartsPlan, PartsWalk, Recorded, Unfit, copied, songs_lacking
 from ..parts_walk import from_recipe as parts_from_recipe
@@ -71,13 +71,12 @@ from ..walk import (ENDING_LEAD, Ending, Walker, WalkOptions, from_recipe, recip
                     recipe_options, remove, rows_near,
                     song_end_rows, song_rows, to_recipe)
 from .across_panel import _save_playlist
-from .audition_panel import BUFFER_FRAMES, AudioEngine
+from .audio_engine import LATENCY, AudioEngine
 from .part_lanes import PartLanes
 from .persist import remember
 from .state import AppState
 from .walk_controls import CUSTOM, MIXES, NOT_SEPARATED, WalkControls, preset_of
 
-LATENCY = BUFFER_FRAMES / SR
 FOLLOW_AFTER = 1.0      # s a piece sounds before the one-song views follow it (Follow the walk)
 PREFETCH = 4           # pieces (the current one and the next) analysed ahead for the Meters
 PLAN_AHEAD = 20.0      # s: plan more when less than this is planned ahead of the walk

@@ -1701,14 +1701,14 @@ def test_one_part_in_place_of_the_song(project, monkeypatch, tmp_path):
         chooser.activated.emit(chooser.currentIndex())
 
     def file():
-        return player.media.source().toLocalFile()
+        return player.file.media.source().toLocalFile()
 
     try:
         _wait(app, lambda: not w.jobs.busy)
         tid, other = (ids_by_label(project, w.state.embedding)[name] for name in ("mixed", "high"))
         song = project.tracks()[tid].path
         w.state.set_focus(tid)
-        _wait(app, lambda: player._pending_seek is None)
+        _wait(app, lambda: player.sound.settled)
         assert chooser.isHidden() and file() == song
         x = load_audio(song, SAMPLE_RATE, stereo=True)
         project.parts.save(tid, separate_blocks(Shares(), x), x, {})
@@ -1718,12 +1718,12 @@ def test_one_part_in_place_of_the_song(project, monkeypatch, tmp_path):
         player.seek(3.0)                                    # paused: it waits at the same moment
         choose("voice")
         assert file() == str(project.parts.sound(tid, "voice"))
-        _wait(app, lambda: player._pending_seek is None)
-        assert not player.playing and w.state.position == 3.0 and abs(player.media.position() - 3000) < 50
+        _wait(app, lambda: player.sound.settled)
+        assert not player.playing and w.state.position == 3.0 and abs(player.file.media.position() - 3000) < 50
         choose("bass")                                      # twice at once: the moment is not lost
         choose("drums")
-        _wait(app, lambda: player._pending_seek is None)
-        assert file() == str(project.parts.sound(tid, "drums")) and abs(player.media.position() - 3000) < 50
+        _wait(app, lambda: player.sound.settled)
+        assert file() == str(project.parts.sound(tid, "drums")) and abs(player.file.media.position() - 3000) < 50
 
         w.state.request_seek(other, 1.0)                    # not separated: whole, and the bar says so
         assert file() == project.tracks()[other].path and player.part == "drums"
@@ -1733,7 +1733,7 @@ def test_one_part_in_place_of_the_song(project, monkeypatch, tmp_path):
         assert chooser.isEnabled() and chooser.currentData() == "drums"
 
         def sounding():
-            return player._pending_seek is None and player.playing
+            return player.sound.settled and player.playing
 
         _wait(app, sounding)
         before = w.state.position
@@ -1741,7 +1741,7 @@ def test_one_part_in_place_of_the_song(project, monkeypatch, tmp_path):
         choose("")
         assert file() == song
         _wait(app, sounding)
-        assert before - 0.1 <= player.media.position() / 1000 <= before + 1.5
+        assert before - 0.1 <= player.file.media.position() / 1000 <= before + 1.5
 
         # Its instruments, under the rest; a song without the one chosen is heard whole, and the choice waits.
         save_with_instruments(project.parts, tid, x)
@@ -1764,13 +1764,13 @@ def test_one_part_in_place_of_the_song(project, monkeypatch, tmp_path):
         assert file() == song and player.part == "" and chooser.isHidden()
         _wait(app, sounding)
 
-        # What plays follows the volume, also after another file or a seek; let go before Qt deletes it (`Player._let_go`).
+        # What plays follows the volume, also after another file or a seek; let go before Qt deletes it (`FileSound._let_go`).
         def follows():
-            return player.audio.receivers(SIGNAL("volumeChanged(float)")) > 0
+            return player.file.audio.receivers(SIGNAL("volumeChanged(float)")) > 0
 
         _wait(app, follows)
         player.seek(1.0)
-        _wait(app, lambda: abs(player.media.position() - 1000) < 800)
+        _wait(app, lambda: abs(player.file.media.position() - 1000) < 800)
         assert follows()
         player.shutdown()
         assert not follows() and not player.playing
