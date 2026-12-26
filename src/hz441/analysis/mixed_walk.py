@@ -4,8 +4,14 @@ Where an ordinary walk plays one song at a time, here four sound together (`part
 So a track is read in one of two ways:
 
 - **From the lanes**, what belongs to a part: each piece's values come from its own song, where the piece lies in it, moved
-  in key as it is played. The *Tune* from the voice's lane, the *Bass note* from the bass's, the levels of the parts from
-  each its own. The levels are those heard, in dB beside the starting song's loudness: a piece's in its song, L, and what
+  in key as it is played; and in it from the part or the instrument that plays there (`PartPiece.source`), whatever the lane is
+  called.
+  The *Tune* is that of the voice's lane, a singer's or an instrument's line, and where that rests the line of whoever leads
+  in the song that carries the harmony, if it is heard there: any instrument in the rest, but in the place of the rest only itself.
+  The *Bass note* is that of the bass's lane, and the curves of the parts are the levels of the four lanes.
+  *Who plays*, the *River* and the *Shares* tell the instruments apart: a row, or a stream, for each part and each instrument
+  that plays in the walk, wherever it does; the same one in two lanes at once, of two songs, sounds as loud as both together.
+  The levels are those heard, in dB beside the starting song's loudness: a piece's in its song, L, and what
   its song's loudness and its gain add, L + (ℓ_song + g) − ℓ_start. The *Chords* are read from the notes of the three
   pitched lanes together (`harmony.chords`), as a song's are from its own parts: so they are the chords that sound, and
   less sure where the lanes disagree.
@@ -30,12 +36,15 @@ from ..embedding.model import DEFAULT_SILENCE_DB
 from ..features.extract import _STD_SCALES, _segment_mean, _segment_std, groove_segments
 from ..features.frames import MARGIN, FrameFeatures, frame_features
 from ..parts import PARTS
+from ..parts_walk import LANES
 from .harmony import chords
 from .parts import FLOOR, PLAYS, song_power
 from .parts import LABELS as PART_LABELS
+from .parts import label as part_label
+from .river import ORDER
 from .timeline import (BAND_TRACKS, LINES, RECURRENCE_TRACKS, Series, SongContext, band_series, chord_values, is_part, song_novelty,
                        song_series, song_speed)
-from .walk_timeline import GROOVE_BEATS, WALK_TRACKS, walk_label, walk_series
+from .walk_timeline import GROOVE_BEATS, walk_label, walk_series
 
 STRETCH = 32            # beats analysed at a time
 NOT_A_SONG = "this space cannot place a sound that is not in the library"
@@ -56,6 +65,25 @@ class Heard:
     beats: dict[str, np.ndarray]
     frame: int                      # the first one, on the walk's own grid of frames
     frames: dict[str, np.ndarray]
+
+
+def players(plan) -> list[str]:
+    """The parts and the instruments that play in a walk, from the foot up; the four parts always, as they begin it."""
+    there = {*PARTS, *(p.source for p in plan.pieces)}
+    return [name for name in ORDER if name in there]
+
+
+def lane_labels(plan) -> dict[str, str]:
+    """The names of the lanes beside a picture: those of the parts, or *Harmony* and *Tune* where instruments may play."""
+    return {lane: PART_LABELS[lane] if name == LANES[lane] else name for lane, name in plan.names.items()}
+
+
+def mixed_label(key: str, plan, emb=None) -> str:
+    """The name of a track of this walk: the level of a lane that others may play in is not that of a part."""
+    lane = key.partition(":")[2]
+    if key.startswith("part:") and plan.names[lane] != LANES[lane]:
+        return f"{plan.names[lane]} level"
+    return walk_label(key, emb)
 
 
 def n_beats(plan) -> int:
@@ -198,11 +226,27 @@ def _moved(notes: np.ndarray, up: int) -> np.ndarray:
     return out
 
 
-def _levels(plan, part: str, emb, song: Callable[[int], SongContext], loud: Callable[[int], float]) -> np.ndarray:
-    """(beats,) dB of what a lane plays, beside the starting song's loudness."""
-    j, own = PARTS.index(part), loud(plan.track_id)
-    v = _lane(plan, part, emb, lambda p: song(p.track_id).part_levels()[j] + loud(p.track_id) + p.gain_db - own, missing=FLOOR)
-    return np.maximum(v, FLOOR)
+def _levels(plan, part: str, emb, song: Callable[[int], SongContext], loud: Callable[[int], float], only: str = "") -> np.ndarray:
+    """(beats,) dB of what a lane plays, beside the starting song's loudness; or of one part or instrument in it, `only`."""
+    own = loud(plan.track_id)
+
+    def level(p) -> np.ndarray:
+        found, n = song(p.track_id).levels(), len(song(p.track_id).beat_times)
+        if only and p.source != only:
+            return np.full(n, FLOOR)
+        return found.get(p.source, np.full(n, np.nan)) + loud(p.track_id) + p.gain_db - own
+    return np.maximum(_lane(plan, part, emb, level, missing=FLOOR), FLOOR)
+
+
+def _band(plan, emb, song, loud) -> dict[str, np.ndarray]:
+    """{part or instrument: (beats,) dB of it, in whichever lanes it plays}: two at once are as loud as both together."""
+    out = {}
+    for name in players(plan):
+        lanes = [part for part in PARTS if part == name or any(p.source == name for p in plan.lanes[part].pieces)]
+        found = np.stack([_levels(plan, part, emb, song, loud, name) for part in lanes])
+        power = np.where(found <= FLOOR, 0, 10 ** (found / 10)).sum(axis=0)     # (not known: neither)
+        out[name] = np.maximum(10 * np.log10(np.maximum(power, 1e-12)), FLOOR).astype(np.float32)
+    return out
 
 
 def _lane_series(key: str, plan, context, emb, cache: dict, label: str) -> Series:
@@ -229,42 +273,55 @@ def _lane_series(key: str, plan, context, emb, cache: dict, label: str) -> Serie
     if is_part(key):
         if key not in BAND_TRACKS:
             return Series("curve", times, _levels(plan, key.partition(":")[2], emb, song, loud), duration, label, unit="dB")
-        return band_series(key, times, {p: _levels(plan, p, emb, song, loud) for p in PARTS}, duration, label)
+        band = _band(plan, emb, song, loud)
+        if key != "parts":
+            return band_series(key, times, band, duration, label)
+        return Series("image", times, np.stack([*band.values()], axis=1), duration, label, rows=[part_label(name) for name in band],
+                      unit="dB")
     if key in LINES:
         part = LINES[key][0]
 
-        def line(p, instruments=False):
-            leaders = song(p.track_id).leaders() if key == "tune" else None
-            if leaders is not None:
-                return leaders.line(instruments) + p.up
-            if instruments:
-                return np.full(len(song(p.track_id).beat_times), np.nan)
+        def line(p):
+            """That of who plays in the lane, wherever it does."""
+            leaders, n = song(p.track_id).leaders() if key == "tune" else None, len(song(p.track_id).beat_times)
+            if leaders is not None and p.source in leaders.names:
+                return leaders.lines[leaders.names.index(p.source)] + p.up
+            if p.source != part:
+                return np.full(n, np.nan)
             values = kept(key, p.track_id, lambda: song_series(key, song(p.track_id)).values)
             return np.where(song(p.track_id).part_levels()[PARTS.index(part)] > PLAYS, values + p.up, np.nan)
 
+        def under(p):
+            """That of the instrument that leads in the song that carries the harmony, where it is heard."""
+            leaders, n = song(p.track_id).leaders(), len(song(p.track_id).beat_times)
+            if leaders is None:
+                return np.full(n, np.nan)
+            heard = p.source == "rest" or np.array(leaders.names)[leaders.who] == p.source
+            return np.where(heard, leaders.line(instruments=True), np.nan) + p.up
+
         own = _lane(plan, part, emb, line)
-        if key == "tune":                   # where nobody sings, the instrument that leads in the song whose rest is heard
-            own = np.where(np.isfinite(own), own, _lane(plan, "rest", emb, lambda p: line(p, instruments=True)))
+        if key == "tune":
+            own = np.where(np.isfinite(own), own, _lane(plan, "rest", emb, under))
         return Series("curve", times, own, duration, label)
     if key == "chords":
         notes, known = {}, False
         for part in ("bass", "rest", "voice"):
-            def played(p, part=part):
-                own = song(p.track_id).part_notes()
+            def played(p):
+                own = song(p.track_id).notes_of(p.source)
                 if own is None:
                     return np.zeros((len(song(p.track_id).beat_times), 84), np.float32)
-                return _moved(own[part]["notes"], p.up) * 10 ** (p.gain_db / 20)
+                return _moved(own["notes"], p.up) * 10 ** (p.gain_db / 20)
             notes[part] = _lane(plan, part, emb, played, (84,), 0.0)
             known = known or bool(notes[part].any())
         return Series("chords", times, chord_values(chords(notes) if known else None, len(times)), duration, label)
     if key == "walk:songs":
         ids = np.stack([_lane(plan, part, emb, lambda p: np.full(len(emb.track_times(p.track_id)), p.track_id), missing=-1)
                         for part in PARTS], axis=1)
-        return Series("lanes", times, ids.astype(np.int64), duration, label, rows=[PART_LABELS[p] for p in PARTS])
+        return Series("lanes", times, ids.astype(np.int64), duration, label, rows=[lane_labels(plan)[p] for p in PARTS])
     if key == "walk:gain":
         order = list(PART_LABELS)[::-1]
         gains = [_lane(plan, part, emb, lambda p: np.full(len(emb.track_times(p.track_id)), p.gain_db)) for part in order]
-        return Series("image", times, np.stack(gains, axis=1), duration, label, rows=[PART_LABELS[p] for p in order], unit="dB")
+        return Series("image", times, np.stack(gains, axis=1), duration, label, rows=[lane_labels(plan)[p] for p in order], unit="dB")
     if key == "walk:junction":                                  # 1 − how far each piece's chords agree with the others'
         pieces = [p for p in plan.pieces if p.at < duration]
         return Series("stems", np.array([p.at for p in pieces]), np.array([p.distance for p in pieces], np.float32), duration, label)
@@ -292,7 +349,7 @@ def mixed_series(key: str, plan, context: Callable[[int], SongContext], emb, hea
                  per_frame: bool = False, cache: dict | None = None) -> Series:
     """One track of a walk that mixes parts. `context(track_id)`: each song's `SongContext`; `heard`: the analyses of the
     walk's own sound that are ready, by stretch."""
-    label = walk_label(key, emb) if key in WALK_TRACKS or emb is not None else key
+    label = mixed_label(key, plan, emb)
     if not from_sound(key):
         return _lane_series(key, plan, context, emb, {} if cache is None else cache, label)
     ctx = context(plan.track_id)

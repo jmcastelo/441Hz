@@ -67,6 +67,7 @@ from numba import njit
 from .analysis.harmony import N_CHORDS, Chords
 from .analysis.note_fit import fits, moved, played
 from .analysis.parts import FLOOR, PLAYS, STEP, over_beats, relative_db, song_power
+from .analysis.parts import label as source_label
 from .analysis.same_chords import _weights
 from .features.part_notes import PITCHED, leaders, part_classes, part_leader, pitched
 from .blocks import Blocks
@@ -183,6 +184,11 @@ class PartsPlan:
     @property
     def track_id(self) -> int:
         return self.lanes["rest"].track_id
+
+    @property
+    def names(self) -> dict[str, str]:
+        """What its lanes are called."""
+        return lane_names(self.lanes["rest"].options)
 
     @property
     def pieces(self) -> list[PartPiece]:
@@ -1133,6 +1139,21 @@ def songs_lacking(m: Material, pool: Iterable[int] | None = None) -> str:
     apart, bars = int((among & ~m.ready).sum()), int((among & m.ready & ~m.songs()).sum())
     return " and ".join(t for t in (f"{apart} are not separated into parts" if apart else "",
                                     f"{bars} have no clear bars of four beats" if bars else "") if t) or "all there are"
+
+
+LANES = {"drums": "Drums", "bass": "Bass", "rest": "Rest", "voice": "Voice"}         # what they are called …
+WORK = {"rest": ("mix_harmony", "Harmony"), "voice": ("mix_tune", "Tune")}      # … and where instruments may play: whose choice, the name
+
+
+def lane_names(options: WalkOptions | None) -> dict[str, str]:
+    """What the lanes of a walk with these options are called: after their part, or after their work if others may play there."""
+    return LANES | {lane: work for lane, (option, work) in WORK.items()
+                    if options is not None and options.mix == "patchwork" and getattr(options, option) != OWN_PARTS[option]}
+
+
+def player(piece: PartPiece, names: Mapping[str, str]) -> str:
+    """The part or instrument that plays a piece, for people; nothing if its lane is named (`lane_names`) after it."""
+    return "" if piece.source == piece.lane and names[piece.lane] == LANES[piece.lane] else source_label(piece.source)
 
 
 def describe(plan: PartsPlan, label: Callable[[int], str]) -> str:

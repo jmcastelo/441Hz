@@ -53,7 +53,7 @@ from ..embedding.measures import DYNAMICS, MEASURES, MODULATION, PERCUSSIVE, PIT
 from ..features.extract import modulation_rows
 from ..embedding.model import Embedding, EmbeddingModel
 from ..features.frames import FrameFeatures
-from ..features.part_notes import part_notes
+from ..features.part_notes import PITCHED, part_notes
 from ..features.pitch import note_labels, notes_level
 from ..features.store import FeatureStore
 from ..parts import PARTS
@@ -174,6 +174,15 @@ class SongContext:
             self._cache["part notes"] = None if self.parts is None else part_notes(
                 self.parts, self.track_id, self.store.cfg, len(self.beat_times))
         return self._cache["part notes"]
+
+    def notes_of(self, name: str) -> dict[str, np.ndarray] | None:
+        """The notes of the bass, the rest or the voice, or of one of the song's instruments; None if they are not known."""
+        if name in PITCHED or self.parts is None:
+            return (self.part_notes() or {}).get(name)
+        if ("notes of", name) not in self._cache:
+            found = part_notes(self.parts, self.track_id, self.store.cfg, len(self.beat_times), (name,))
+            self._cache["notes of", name] = None if found is None else found[name]
+        return self._cache["notes of", name]
 
     def lead(self, part: str) -> dict[str, np.ndarray] | None:
         """The notes of a part that carries the song's tune or its bass; None if the song has not been separated, or the

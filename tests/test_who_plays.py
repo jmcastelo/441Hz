@@ -320,6 +320,14 @@ def test_who_plays_a_piece(lanes):
     assert lanes.words.text().count(">from 1:05<") == 4
 
 
+def test_percussion_in_the_place_of_the_drums(lanes):
+    """It is named, though the lane is called after the drums whoever plays there."""
+    walk = plan(**BANDS["any"])
+    walk.lanes["drums"].pieces[0].source = "percussion"
+    lanes.set_plan(walk)
+    assert "percussion, from 1:05" in lanes.words.text() and lanes.view.describe(walk.lanes["drums"].pieces[0]).startswith("Drums (percussion): ")
+
+
 @pytest.mark.parametrize("height, words", [(300, "Somebody – A song\nPiano, from 1:05"), (110, "Piano: Somebody – A song")])
 def test_who_plays_on_its_block(lanes, monkeypatch, height, words):
     """In its second line, or before the song where there is one line only."""

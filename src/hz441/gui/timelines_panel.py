@@ -14,8 +14,9 @@ Two modes:
   made of its pieces' stretches, and tracks only a walk has (its songs, parts, junctions, groove
   change, palette, tempo, gain; `analysis/walk_timeline.py`). The playhead follows the walk; a click
   plays the walk from there. Per frame, each piece is analysed on its own (an excerpt of its song).
-  In a walk that mixes parts, each part's tracks come from its own lane, and all else from the sound of
-  the walk itself, analysed in the background (`analysis/mixed_walk.py`, `gui/heard.py`).
+  In a walk that mixes parts, the tracks of the parts come from its lanes, that is from the parts and
+  instruments that play in them, and all else from the sound of the walk itself, analysed in the
+  background (`analysis/mixed_walk.py`, `gui/heard.py`).
 
 The *Form* track shows the song's labelled parts (`analysis.structure`), in
 fixed colours per letter (as a song walk's Parts track): hovering names the part (one song), and
@@ -39,6 +40,7 @@ from __future__ import annotations
 
 import dataclasses
 import threading
+from collections.abc import Iterable
 
 import numpy as np
 import pyqtgraph as pg
@@ -50,7 +52,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDoubleS
 
 from ..analysis.align import Alignment, align
 from ..analysis.meters import format_value
-from ..analysis.mixed_walk import from_sound, mixed_series
+from ..analysis.mixed_walk import from_sound, lane_labels, mixed_label, mixed_series, players
 from ..analysis.similarity import time_grid
 from ..analysis.lead import Lead
 from ..analysis.parts import LABELS as PART_LABELS
@@ -64,6 +66,7 @@ from ..analysis.walk_timeline import (WALK_PRESET, WALK_TRACKS, piece_at, song_t
 from ..embedding.measures import MEASURES, SCALARS
 from ..features.pitch import N_NOTES, note_name
 from ..parts import PARTS
+from ..parts_walk import player
 from ..analysis.structure import track_structure
 from ..audition import DeckSpec
 from . import chord_band
@@ -71,7 +74,7 @@ from .colorbar import image_bar, set_levels
 from .form_strip import describe_part, draw_form, form_rgba, part_at, part_bounds
 from .flow_layout import FlowLayout, pair
 from .part_colours import COLOURS, named, of_levels
-from .part_lanes import NAMES, moved
+from .part_lanes import moved
 from .part_ticks import PartTicks
 from .plot_names import label_rows
 from .river import RiverShape, key_text, seen
@@ -419,14 +422,19 @@ class TimelinesPanel(QWidget):
     def _set_tracks(self, keys: list[str]) -> None:
         self.list.clear()
         for key in keys:
-            item = QListWidgetItem(walk_label(key, self.state.embedding))
+            item = QListWidgetItem(self._name(key))
             item.setData(Qt.ItemDataRole.UserRole, key)
             self.list.addItem(item)
 
     def _relabel(self) -> None:
         for i in range(self.list.count()):
             item = self.list.item(i)
-            item.setText(walk_label(item.data(Qt.ItemDataRole.UserRole), self.state.embedding))
+            item.setText(self._name(item.data(Qt.ItemDataRole.UserRole)))
+
+    def _name(self, key: str) -> str:
+        """What a track is called, in the list and beside it."""
+        mix = self.state.walk_parts if self.mode.currentData() == "walk" else None
+        return walk_label(key, self.state.embedding) if mix is None else mixed_label(key, mix, self.state.embedding)
 
     def _tracks_changed(self) -> None:
         QSettings().setValue(self._tracks_setting(self.mode.currentData()), self.keys())
@@ -611,6 +619,10 @@ class TimelinesPanel(QWidget):
         self.cursor_text.setText("")
         self._picked_part = None
 
+    def _make_room(self, names: Iterable[str]) -> None:
+        """Beside all the tracks, for these names of rows: one that is wider than its axis would not be drawn."""
+        self._axis_width = max([self._axis_width, *(AXIS_MARGIN + self.fontMetrics().horizontalAdvance(name) for name in names)])
+
     def _new_plot(self, row: int, label: str | None) -> pg.PlotItem:
         if label is not None:     # track name in a column of its own (None: the title says it)
             name = self.glw.addLabel(label, row=row, col=0, justify="right", color="#aaaab4", size="9pt")
@@ -679,8 +691,7 @@ class TimelinesPanel(QWidget):
         self.duration = ctx.duration
         self.images: list[Series] = []
         if "parts" in self.keys() and ctx.instrument_levels()[0]:       # their names are longer than numbers
-            rows = song_series("parts", ctx).rows
-            self._axis_width = AXIS_MARGIN + max(map(self.fontMetrics().horizontalAdvance, rows))
+            self._make_room(song_series("parts", ctx).rows)
         if "tune" in self.keys() and (leaders := ctx.leaders()) is not None:
             self._leaders = ctx.beat_times, leaders
         for i, key in enumerate(self.keys()):
@@ -696,16 +707,18 @@ class TimelinesPanel(QWidget):
             self._draw_series(p, s, key, i)
             if s.kind == "talk":
                 self._show_sides(ctx, s)
-            stretch = STRETCH[s.kind]
-            if key == "parts":
-                stretch = max(stretch, round(ROW_STRETCH * len(s.rows)))
-            self.glw.ci.layout.setRowStretchFactor(i, stretch)
+            self.glw.ci.layout.setRowStretchFactor(i, self._stretch(key, s))
         if self.plots:
             self.plots[-1].setLabel("bottom", "time (s)")
         res = "per frame" if per_frame and not waiting else "per beat"
         self.info.setText(f"{_fmt_time(ctx.duration)} · {res}" + self._chords_from() + self._turns_text() +
                           (" · analysing the audio for per-frame values…" if waiting else "") +
                           (f" · per-frame analysis failed ({error})" if error else ""))
+
+    @staticmethod
+    def _stretch(key: str, s: Series) -> int:
+        """The height of a track beside the others'."""
+        return max(STRETCH[s.kind], round(ROW_STRETCH * len(s.rows))) if key == "parts" else STRETCH[s.kind]
 
     def _show_sides(self, ctx: SongContext, s: Series) -> None:
         """The form of question and answer, with the parts of the song that play."""
@@ -758,6 +771,7 @@ class TimelinesPanel(QWidget):
     def _draw_walk(self) -> None:
         pieces = self.state.walk_pieces
         self._walk_shown = len(pieces)
+        self._relabel()
         if not pieces:
             self.title.setText("No walk: start one in the Walks panel")
             self.info.setText("")
@@ -782,8 +796,12 @@ class TimelinesPanel(QWidget):
             self.state.frames.excerpts("timelines-walk", [])
         listen = mix is not None and any(from_sound(k) for k in self.keys())
         heard, stretches = self.state.heard.get(mix if listen else None, self.state.walk_time)
+        if mix is not None:
+            self._make_room([*(lane_labels(mix).values() if {"walk:songs", "walk:gain"} & {*self.keys()} else ()),
+                             *(map(part_label, players(mix)) if "parts" in self.keys() else ())])
         for i, key in enumerate(self.keys()):
-            p = self._new_plot(i, walk_label(key, emb))
+            label = self._name(key)
+            p = self._new_plot(i, label)
             if key in ONE_SONG:
                 self._draw_note(p, ONLY_SONGS, self.duration)
                 continue
@@ -792,10 +810,10 @@ class TimelinesPanel(QWidget):
                           else mixed_series(key, mix, self._walk_context, emb, heard, per_frame, self._walk_cache))
                 s = smooth(series, self.smoothing.value())
             except Exception as exc:  # noqa: BLE001 - e.g. a space that is not fitted in this selection
-                p.addItem(pg.TextItem(f"{walk_label(key, emb)}: {exc}", color="#d9822b"))
+                p.addItem(pg.TextItem(f"{label}: {exc}", color="#d9822b"))
                 continue
             self._draw_series(p, s, key, i)
-            self.glw.ci.layout.setRowStretchFactor(i, STRETCH[s.kind])
+            self.glw.ci.layout.setRowStretchFactor(i, self._stretch(key, s))
         if self.plots:
             self.plots[-1].setLabel("bottom", "time in the walk (s)")
         if mix is not None:
@@ -1246,22 +1264,33 @@ class TimelinesPanel(QWidget):
             self._hide_cursor()
         return super().eventFilter(obj, event)
 
-    def _describe_mix(self, x: float, y: float, key: str) -> str:
-        """A moment of a walk that mixes parts: the part the track under the mouse is of (else the rest), and what it plays."""
-        rows = [*PARTS][::-1] if key == "walk:songs" else [*PART_LABELS][::-1] if key in ("parts", "walk:gain") else []
-        kind, _, name = key.partition(":")
-        river = self._shapes.get(key)
+    def _under_the_mouse(self, x: float, y: float, key: str) -> tuple[str, list]:
+        """In a walk that mixes parts, what the place in this track is of, and the pieces that play it then: in *Who plays* and the
+        rivers a part or an instrument, in whichever lanes it plays; elsewhere a lane, that of the harmony if no other."""
+        mix, river = self.state.walk_parts, self._shapes.get(key)
+        who = players(mix)[int(np.clip(y, 0, len(players(mix)) - 1))] if key == "parts" else ""
         if river is not None and (stream := river.drawn.at(x, y, river.pixel())) >= 0:
-            kind, name = "part", river.drawn.streams[stream]
-        part = rows[int(np.clip(y, 0, len(rows) - 1))] if rows else name if kind == "part" else LINES[key][0] if key in LINES else "rest"
+            who = river.drawn.streams[stream]
+        if who:
+            return part_label(who), [p for p in mix.sounding(x).values() if p.source == who]
+        rows = [*PARTS][::-1] if key == "walk:songs" else [*PART_LABELS][::-1] if key == "walk:gain" else []
+        kind, _, name = key.partition(":")
+        lane = rows[int(np.clip(y, 0, len(rows) - 1))] if rows else name if kind == "part" else LINES[key][0] if key in LINES else "rest"
+        found, instrument = mix.lanes[lane].piece_at(x), ""
+        if found is not None and (instrument := player(found, mix.names)):
+            instrument = f" ({instrument.lower()})"
+        return mix.names[lane] + instrument, [] if found is None else [found]
+
+    def _describe_mix(self, x: float, y: float, key: str) -> str:
+        """A moment of a walk that mixes parts: who plays under the mouse, and of which song."""
         if not 0 <= x < self.state.walk_parts.length:
             return ""
-        p = self.state.walk_parts.lanes[part].piece_at(x)
-        if p is None:
-            return f"▸ {_fmt_precise(x)} · {NAMES[part]}: –" + self._chord_text(-1, x)
-        at = float(np.interp(x - p.at, np.linspace(0, p.length, len(p.marks)), p.marks))
-        return (f"▸ {_fmt_precise(x)} · {NAMES[part]}: {self.state.label(p.track_id)} at {_fmt_precise(at)}"
-                + (f", {moved(p.up)}" if p.up else "") + self._chord_text(-1, x))
+        who, pieces = self._under_the_mouse(x, y, key)
+
+        def said(p) -> str:
+            at = float(np.interp(x - p.at, p.laid or np.linspace(0, p.length, len(p.marks)), p.marks))
+            return f"{self.state.label(p.track_id)} at {_fmt_precise(at)}" + (f", {moved(p.up)}" if p.up else "")
+        return f"▸ {_fmt_precise(x)} · {who}: " + (" and ".join(map(said, pieces)) or "–") + self._chord_text(-1, x)
 
     def _describe_x(self, x: float, y: float, key: str = "") -> str:
         if self.mode.currentData() == "walk" and self.state.walk_parts is not None:

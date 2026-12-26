@@ -18,12 +18,9 @@ from PySide6.QtCore import QEvent, QPoint, QRectF, QSettings, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QFontMetricsF, QPainter, QPalette, QPen
 from PySide6.QtWidgets import QAbstractScrollArea, QLabel, QSizePolicy, QToolTip, QVBoxLayout, QWidget
 
-from ..analysis.parts import label as part_label
 from ..parts import PARTS
-from ..parts_walk import OWN_PARTS
+from ..parts_walk import LANES, player
 
-NAMES = {"drums": "Drums", "bass": "Bass", "rest": "Rest", "voice": "Voice"}
-WORK = {"rest": ("mix_harmony", "Harmony"), "voice": ("mix_tune", "Tune")}      # lane → whose choice, and its name then
 SCALES = (2.0, 60.0)            # pixels a second
 SCALE = 12.0
 LANE = (20, 46)                 # pixels: a lane's least and greatest height
@@ -44,12 +41,6 @@ def moved(up: int) -> str:
     return f"{'+' if up > 0 else '−'}{abs(up)}" if up else ""
 
 
-def lane_names(options) -> dict[str, str]:
-    """What the lanes of a walk with these options are called."""
-    return NAMES | {lane: work for lane, (option, work) in WORK.items()
-                    if options is not None and options.mix == "patchwork" and getattr(options, option) != OWN_PARTS[option]}
-
-
 class LanesView(QAbstractScrollArea):
     clicked = Signal(float)                 # walk time (s)
     menuRequested = Signal(object, QPoint)  # the piece, where on the screen
@@ -59,7 +50,7 @@ class LanesView(QAbstractScrollArea):
         super().__init__(parent)
         self._label, self._color = label, color
         self.plan = None
-        self.names = NAMES                      # the lanes'
+        self.names = LANES                      # the lanes'
         self.time = 0.0
         self.scale = min(max(float(QSettings().value("walks/lanes_scale", SCALE)), SCALES[0]), SCALES[1])
         self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
@@ -73,7 +64,7 @@ class LanesView(QAbstractScrollArea):
 
     def set_plan(self, plan) -> None:
         self.plan, self.time = plan, 0.0
-        self.names = lane_names(plan.lanes["rest"].options if plan is not None else None)
+        self.names = LANES if plan is None else plan.names
         self.horizontalScrollBar().setValue(0)
         self.grown()
 
@@ -91,10 +82,6 @@ class LanesView(QAbstractScrollArea):
         if seen and not bar.isSliderDown() and not self.gutter <= x <= self.gutter + FOLLOW * room:
             bar.setValue(int(t * self.scale - 0.15 * room))
         self.viewport().update()
-
-    def player(self, p) -> str:
-        """The part or instrument that plays a piece; nothing if its lane is named after it."""
-        return "" if p.source == p.lane and self.names[p.lane] == NAMES[p.lane] else part_label(p.source)
 
     # --- geometry ---------------------------------------------------------------------------
 
@@ -181,7 +168,7 @@ class LanesView(QAbstractScrollArea):
 
     def describe(self, p) -> str:
         """A piece in full, for its tooltip."""
-        who = self.player(p)
+        who = player(p, self.names)
         lines = [f"{self.names[p.lane]}{f' ({who.lower()})' if who else ''}: {self._label(p.track_id)}",
                  f"from {clock(p.start)}, {p.beats} beats, at {clock(p.at)} in the walk"]
         if p.up:
@@ -246,7 +233,7 @@ class LanesView(QAbstractScrollArea):
         text = QRectF(left, box.y(), box.right() - left - 2, box.height())
         if text.width() < 14:
             return
-        who, name = self.player(p), " ".join(t for t in (moved(p.up), self._label(p.track_id)) if t)
+        who, name = player(p, self.names), " ".join(t for t in (moved(p.up), self._label(p.track_id)) if t)
         if box.height() >= 2 * metrics.height() + 2:
             lines = [name, f"{who}, from {clock(p.start)}" if who else f"from {clock(p.start)}"]
         else:
@@ -303,7 +290,7 @@ class PartLanes(QWidget):
         gray = "color:gray; padding-right:8px"
         if p is None:
             return f"<tr><td style='{gray}'>{self.names[part]}</td><td style='{gray}'>–</td></tr>"
-        who = self.view.player(p)
+        who = player(p, self.names)
         return (f"<tr><td style='{gray}'>{self.names[part]}</td>"
                 f"<td style='{gray}'>{f'{who.lower()}, ' if who else ''}from {clock(p.start)}</td>"
                 f"<td style='{gray}'>{moved(p.up)}</td>"

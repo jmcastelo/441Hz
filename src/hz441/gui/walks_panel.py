@@ -61,7 +61,7 @@ from ..analysis.singers import interrupts
 from ..analysis.song_stats import song_likeness
 from ..audition import MAX_DECKS, SR, DeckSpec, typical_moment
 from ..parts_sound import PartsStream, render_parts
-from ..parts_walk import Material, PartsPlan, PartsWalk, Recorded, Unfit, copied, songs_lacking
+from ..parts_walk import LANES, Material, PartsPlan, PartsWalk, Recorded, Unfit, copied, songs_lacking
 from ..parts_walk import from_recipe as parts_from_recipe
 from ..parts_walk import to_recipe as parts_to_recipe
 from ..shadow import ShadowStream, render_alone, write_wav
@@ -72,7 +72,7 @@ from ..walk import (ENDING_LEAD, Ending, Walker, WalkOptions, from_recipe, recip
                     song_end_rows, song_rows, to_recipe)
 from .across_panel import _save_playlist
 from .audition_panel import BUFFER_FRAMES, AudioEngine
-from .part_lanes import NAMES, PartLanes
+from .part_lanes import PartLanes
 from .persist import remember
 from .state import AppState
 from .walk_controls import CUSTOM, MIXES, NOT_SEPARATED, WalkControls, preset_of
@@ -1268,7 +1268,7 @@ class WalksPanel(QWidget):
             text += f", of {n} that can be mixed"
             if n < FEW_SONGS:
                 text += f" ({songs_lacking(walk.material, self._made.pool)})"
-            if patchwork and self.lanes.names != NAMES:
+            if patchwork and self.lanes.names != LANES:
                 text += f"; {walk.able['rest']} others can carry the harmony, {walk.able['voice']} the tune"
         return text
 
