@@ -16,7 +16,7 @@ OPTIONS = {
     "PiecesGroup": dict(piece=2.5, regularity=0.4, look_back=7, look_ahead=5, variety=9, seed=33, no_repeat=2, plan_ahead=3),
     "JudgeGroup": dict(weights=(("harmony", 1.0), ("timbre", 0.5))),
     "SoundGroup": dict(tempo="stretch", beat=0.5, crossfade=0.12, crossfade_beats=0.0),
-    "SteeringGroup": dict(momentum=0.1, key=0.25, bar=0.5, quiet=0.75, palette=0.9, palette_size=12, anchor=0.6),
+    "SteeringGroup": dict(momentum=0.1, key=0.25, bar=0.5, singers=0.65, quiet=0.75, palette=0.9, palette_size=12, anchor=0.6),
 }
 
 
@@ -108,7 +108,7 @@ def test_group_shows_its_options(app, name):
 @pytest.mark.parametrize("name, controls", [
     ("PartsGroup", "keys stretch tempo bpm"), ("PiecesGroup", "piece regularity look_back look_ahead variety seed no_repeat plan_ahead"),
     ("RouteGroup", "start_from length journey end"), ("JudgeGroup", "score"), ("SoundGroup", "tempo bpm crossfade unit"),
-    ("SteeringGroup", "momentum key bar quiet palette_box palette_size anchor anchor_to"), ("FormGroup", "which")])
+    ("SteeringGroup", "momentum key bar singers quiet palette_box palette_size anchor anchor_to"), ("FormGroup", "which")])
 def test_group_tells_of_edits(app, name, controls):
     """Each control by hand: one edit, one `changed`."""
     from hz441.gui import walk_controls as W
@@ -325,6 +325,10 @@ def test_steering_in_a_space_without_keys(app):
     steering.fill([(0, "One")], keys=True, played=6)
     assert steering.key.isEnabled() and "no pitch classes" not in steering.key.toolTip()
     assert steering.palette_size.specialValueText() == "auto (6)"
+    steering.know_singers(False)
+    assert not steering.singers.isEnabled() and "separated into parts: Music menu" in steering.singers.toolTip()
+    steering.know_singers(True)
+    assert steering.singers.isEnabled() and "Music menu" not in steering.singers.toolTip()
     steering.refresh(mixing=False, free=True)
     assert not steering.anchor_to.isEnabled() and not steering.anchor_state.isVisibleTo(steering)
     steering.anchor.setValue(30)
@@ -340,6 +344,18 @@ def test_every_walk_option_has_a_control(controls):
     """In one group, and only one: an option added to `WalkOptions` needs a field in its group."""
     of = [name for group in controls.groups.values() for name in group.options()]
     assert sorted(of) == sorted(f.name for f in dataclasses.fields(WalkOptions))
+
+
+def test_singers_finish_once_a_song_is_separated(controls, monkeypatch):
+    """One of the space's; asked again when songs are separated or their parts removed."""
+    c, there = controls, set()
+    monkeypatch.setattr(c.state.project.parts, "ids", lambda: there)
+    first = int(c.songs.chooser.embedding().track_ids[0])
+    assert not c.steering.singers.isEnabled()
+    for ids, can in (({first}, True), ({10 ** 6}, False)):
+        there = ids
+        c.state.partsChanged.emit()
+        assert c.steering.singers.isEnabled() is can
 
 
 def test_nothing_is_edited_at_the_start(app, project):

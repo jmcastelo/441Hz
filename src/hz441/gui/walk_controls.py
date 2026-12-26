@@ -61,7 +61,7 @@ PRESET_TIPS = {
 }
 # What presets leave as it is: which walk it is, its sound and its steering.
 NOT_OF_PRESETS = ("seed", "other_songs", "tempo", "beat", "momentum", "anchor", "palette", "palette_size", "bar", "quiet",
-                  "plan_ahead", "weights", "mix", "mix_keys", "mix_stretch", "mix_beat")
+                  "singers", "plan_ahead", "weights", "mix", "mix_keys", "mix_stretch", "mix_beat")
 PIECE_TIP = ("How long pieces last: each ends between half and twice this (about 15 % above it, typically), at the beat where "
              "its jump joins best (sooner at a song's end, before silence or before its key changes)")
 MIX_PIECE_TIP = ("How long a part stays with a song, in whole bars. Patchwork of parts: the bass and the voice this long, the "
@@ -90,6 +90,11 @@ NO_KEYS = " (this space has no pitch classes: open it again to read them from th
 BAR_TIP = ("Keep the bar: a jump lands on the beat that was due (after beat 2, beat 3), so the count goes on across "
            "songs. Between songs whose bars differ in length, it waits for the bar to end and lands on a first beat. "
            "Passages whose bar is not clear join anything. off: jumps land on any beat")
+SINGERS_TIP = ("Let singers finish: jumps leave a song, and enter the next, where nobody is singing or where the singer takes a "
+               "breath, not in the middle of a word. The joins become a little rougher. Pieces of a beat, as in "
+               "Collage, have no room for a phrase: there it helps in part. Songs that are not separated into parts can be used, but "
+               "nothing is known of their singers. off: jumps come where they join best")
+NO_SINGERS = " (it needs songs separated into parts: Music menu)"
 ANCHORS = {"start": "the starting song", "focus": "the focused song", "state": "a sound state",
            "waypoints": "the waypoints"}
 
@@ -673,7 +678,7 @@ class SoundGroup(Group):
 
 class SteeringGroup(Group):
     heading = "Steering"
-    tip = "Momentum, key, bar, quiet landings, palette and anchor: what weighs each jump"
+    tip = "Momentum, key, bar, singers, quiet landings, palette and anchor: what weighs each jump"
 
     def __init__(self):
         super().__init__()
@@ -681,6 +686,7 @@ class SteeringGroup(Group):
                                 "rather than circles")
         self.key = percent(KEY_TIP, step=25)
         self.bar = percent(BAR_TIP, step=25)
+        self.singers = percent(SINGERS_TIP, step=25)
         self.quiet = percent("Avoid landing where the music is far quieter than at the start (more than the 12 dB the walk's gain "
                              "can make up); off: quiet passages come as they are", step=25)
         self.palette_box = percent("Keep the walk to a song's few sounds: once it has played the palette's size in sound states, "
@@ -693,10 +699,12 @@ class SteeringGroup(Group):
                                 "state, or the waypoints (Ctrl+Shift+click in a 3D view)")
         self.anchor_state = PickerCombo()
         self.anchor_state.setToolTip("The sound state the anchor pulls towards (type to search its name)")
-        self.fields = {"momentum": share(self.momentum), "key": share(self.key), "bar": share(self.bar), "quiet": share(self.quiet),
+        self.fields = {"momentum": share(self.momentum), "key": share(self.key), "bar": share(self.bar), "singers": share(self.singers),
+                       "quiet": share(self.quiet),
                        "palette": share(self.palette_box), "palette_size": as_is(self.palette_size), "anchor": share(self.anchor)}
         self.kept = {"anchor_to": self.anchor_to, "anchor_state": self.anchor_state}
-        for label, box in (("Momentum:", self.momentum), ("Key:", self.key), ("Bar:", self.bar), ("Quiet landings:", self.quiet)):
+        for label, box in (("Momentum:", self.momentum), ("Key:", self.key), ("Bar:", self.bar), ("Singers finish:", self.singers),
+                           ("Quiet landings:", self.quiet)):
             self.add(label, box)
         palette, anchor = Group("Palette"), Group("Anchor")
         for group in (palette, anchor):
@@ -706,8 +714,8 @@ class SteeringGroup(Group):
         anchor.add("Strength:", self.anchor)
         anchor.add("To:", self.anchor_to)
         self.anchor_state_row = anchor.add("State:", self.anchor_state)
-        self.tell(self.momentum, self.key, self.bar, self.quiet, self.palette_box, self.palette_size, self.anchor, self.anchor_to,
-                  self.anchor_state)
+        self.tell(self.momentum, self.key, self.bar, self.singers, self.quiet, self.palette_box, self.palette_size, self.anchor,
+                  self.anchor_to, self.anchor_state)
 
     def fill(self, states, keys: bool, played: int | None) -> None:
         """The space's sound states (number, name), whether its keys are known, and how many states its songs play."""
@@ -715,6 +723,11 @@ class SteeringGroup(Group):
         self.key.setEnabled(keys)
         self.key.setToolTip(KEY_TIP if keys else KEY_TIP + NO_KEYS)
         self.palette_size.setSpecialValueText("auto" if played is None else f"auto ({played})")
+
+    def know_singers(self, known: bool) -> None:
+        """Whether any of the space's songs has been separated into parts."""
+        self.singers.setEnabled(known)
+        self.singers.setToolTip(SINGERS_TIP if known else SINGERS_TIP + NO_SINGERS)
 
     def refresh(self, mixing: bool, free: bool) -> None:
         self.setEnabled(not mixing)
@@ -774,6 +787,7 @@ class WalkControls(QWidget):
         self.songs.chooser.changed.connect(self._on_space)
         self.route.clear.clicked.connect(self.state.clear_waypoints)
         self.state.waypointsChanged.connect(self._on_waypoints)
+        self.state.partsChanged.connect(self._ask_for_singers)
 
     # --- the options ---
 
@@ -857,7 +871,12 @@ class WalkControls(QWidget):
         self.route.fill(states, songs)
         self.steering.fill(states, emb is None or getattr(emb, "pitch_classes", None) is not None,
                            song_states(emb) if emb is not None else None)
+        self._ask_for_singers()
         self.judge.another_space()
+
+    def _ask_for_singers(self) -> None:
+        emb = self.songs.chooser.embedding()
+        self.steering.know_singers(emb is not None and not self.state.project.parts.ids().isdisjoint(map(int, emb.track_ids)))
 
     # --- the settings ---
 

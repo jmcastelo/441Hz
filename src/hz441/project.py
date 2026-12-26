@@ -41,6 +41,7 @@ from .analysis.form import form_measures
 from .analysis.profiles import Profiles, ProfileStore
 from .analysis.bars import space_bars
 from .analysis.same_chords import ChordBook
+from .analysis.singers import Singers, read_singers
 from .analysis.structure import label_songs
 from .features.batch import extract_library
 from .features.part_notes import read_notes, unread
@@ -650,6 +651,11 @@ class Project:
             self._blocks[1].read_chords = lambda: chord_coordinates(
                 emb, {t: c.chances for t, (_, c) in self.chords.songs(emb.track_ids).items()})
         return dataclasses.replace(self._blocks[1], space=self.walk_space(emb, sel))
+
+    def singers(self, emb: Embedding) -> Singers | None:
+        """The voice at the edges of a space's beats, for walks that let singers finish (`analysis.singers`). Read anew each time,
+        from the walks' thread."""
+        return read_singers(self.parts, emb)
 
     @property
     def chords(self) -> ChordBook:

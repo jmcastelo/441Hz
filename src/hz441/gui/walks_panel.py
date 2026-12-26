@@ -56,6 +56,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QFileDialog, QFrame
 from ..analysis.bars import broken
 from ..analysis.keys import CLEAR, place_name
 from ..analysis.recurrence import rows_rqa
+from ..analysis.singers import interrupts
 from ..analysis.song_stats import song_likeness
 from ..audition import MAX_DECKS, SR, DeckSpec, typical_moment
 from ..parts_sound import PartsStream, render_parts
@@ -121,10 +122,11 @@ class _Planner(QObject):
     found = Signal(int, object, object, object)  # generation, walk, a piece of it, another for its place (None: nothing fits)
     preparing = Signal(int)                      # generation: the map of joins is being built (journeys, anchor)
 
-    def __init__(self, blocks, material, parent=None):
+    def __init__(self, blocks, material, voice, parent=None):
         super().__init__(parent)
         self._blocks = blocks                    # emb -> the blocks its walks judge jumps on (`Project.walk_blocks`)
         self._read_material = material           # emb, tracks -> what walks that mix parts choose from (`Project.parts_material`)
+        self._read_voice = voice                 # emb -> its singers, for walks that let them finish (`Project.singers`)
         self._material: tuple[object, Material] | None = None       # the space's, and the space it is of
         self._pool = ThreadPoolExecutor(1, thread_name_prefix="walk-plan")
         self._walker: Walker | None = None
@@ -140,7 +142,7 @@ class _Planner(QObject):
         key = (id(emb), None if pool is None else frozenset(pool))
         if self._walker is None or self._key != key or self._walker.emb is not emb:
             self._walker, self._key = None, None
-            self._walker, self._key = Walker(emb, tracks, self._blocks(emb), pool), key
+            self._walker, self._key = Walker(emb, tracks, self._blocks(emb), pool, lambda: self._read_voice(emb)), key
         walker = self._walker
         if walker.needs_map(options, goals, ending) and not walker.has_map(options):
             self.preparing.emit(gen)
@@ -340,7 +342,8 @@ class WalksPanel(QWidget):
         self.stream = self.whole_stream                     # the one of the walk there is
         self.engine = AudioEngine(SimpleNamespace(render=lambda n: self.stream.render(n)), self, name="walk-audio")
         self.planner = _Planner(lambda emb: state.project.walk_blocks(emb, state.sel),
-                                lambda emb, tracks: state.project.parts_material(emb, tracks, state.sel), self)
+                                lambda emb, tracks: state.project.parts_material(emb, tracks, state.sel),
+                                lambda emb: state.project.singers(emb), self)
         self.planner.planned.connect(self._on_planned)
         self.planner.found.connect(self._on_found)
         for changed in (state.partsChanged, state.partNotesRead, state.chordsHeard):
@@ -802,6 +805,20 @@ class WalksPanel(QWidget):
             return text + ", as due"
         return text + f" (beat {int((place[last] + 1) % group[last]) + 1} of {int(group[last])} was due)"
 
+    def _singer_text(self, p, before=None) -> str:
+        """Whether the jump from the piece `before` cuts a singer off, when the walk's singers are known (a walk letting them
+        finish) and both songs are separated."""
+        walker = getattr(self.walk, "walker", None) or self.planner.walker
+        singers = getattr(walker, "_singers", None)
+        if singers is None or before is None or min(before.row, p.row) < 0:
+            return ""
+        left, entered = interrupts(singers, before.row + max(1, before.beats) - 1, p.row)
+        if left:
+            return "Cuts a singer off in the song before" + (", and comes in while somebody sings" if entered else "")
+        if entered:
+            return "Comes in while somebody sings"
+        return "" if None in (left, entered) else "Cuts no singer off"
+
     def _key_text(self, p) -> str:
         """The key a piece starts in, when the walk's key track is known (a walk holding its key)."""
         walker = getattr(self.walk, "walker", None) or self.planner.walker
@@ -832,8 +849,8 @@ class WalksPanel(QWidget):
             beats = f"{p.beats}" + (" ↔" if p.source_length else "")
             part = getattr(p, "part", "")
             texts = [_clock(p.at), part, self.state.label(p.track_id), _clock(p.start), beats, junction, seam]
-            tip = "\n".join(t for t in (self._key_text(p), self._bar_text(
-                p, self.walk.plan.pieces[r - 1] if r > 0 else None)) if t)
+            before = self.walk.plan.pieces[r - 1] if r > 0 else None
+            tip = "\n".join(t for t in (self._key_text(p), self._bar_text(p, before), self._singer_text(p, before)) if t)
             for c, text in enumerate(texts):
                 item = QTableWidgetItem(text)
                 if tip:

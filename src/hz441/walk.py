@@ -77,6 +77,11 @@ bar than the one due after the last beat played costs, times the strength (`bar`
 to one; between songs whose bars differ in length only a first beat after a whole bar is free. Beats whose bar
 is not known join anything. Journeys' routes know no bars either. Needs the space's percussive measures.
 
+**Singers finish** (`analysis.singers`: the voice of the separated songs at the edges of the beats): a jump that cuts a singer off,
+in the song it leaves or in the one it enters, costs, times the strength (`singers`), up to a half for each; and a landing where
+nobody is about to sing a little, so that walks do not flee the singing. Needs songs that have been separated into parts.
+Journeys' routes know no singers.
+
 **Quiet landings**: a landing whose next beats are more than `QUIET_DB` under the start's loudness
 (more than the gain can make up) costs, times the strength (`quiet`), up to one, reached `QUIET_SPAN`
 dB further down.
@@ -116,6 +121,7 @@ import numpy as np
 
 from .analysis import bars as B
 from .analysis import keys as K
+from .analysis import singers as V
 from .blocks import Blocks, Weights, as_weights, present
 from .matching import DECAY, Corpus, junction, pick
 from .shadow import Piece, ShadowPlan, _meta
@@ -174,6 +180,7 @@ class WalkOptions:
     key: float = 0.0             # 0–1: hold the key (pieces end before it breaks; landings away from it cost)
     bar: float = 1.0             # 0–1: keep the bar (landings on another beat of it than the one due cost)
     quiet: float = 1.0           # 0–1: landings far quieter than the start (beyond the gain's reach) cost
+    singers: float = 0.0         # 0–1: let singers finish (jumps that cut one off, in either song, cost)
     weights: Weights = ()        # (block, weight) pairs jumps are judged on; () = Present for the space
     mix: str = "off"             # "patchwork" or "handover": a walk that mixes the parts of songs (`parts_walk`)
     mix_keys: int = 2            # mixing: the most semitones a piece is moved
@@ -309,9 +316,11 @@ class Walker:
     (`blocks.Blocks`, from `Project.walk_blocks`). Jumps are judged on weighted blocks (a walk's
     `WalkOptions.weights`, *Present* by default); momentum, the anchor and the map's regions are in
     the space's coordinates. The search indexes are built on first use and kept for the next walks
-    (those of `KEEP_JUDGES` weightings)."""
+    (those of `KEEP_JUDGES` weightings). `voice`: reads the singers of the space's beats (`Project.singers`),
+    called once, when a walk first asks for them."""
 
-    def __init__(self, emb, tracks: Mapping[int, object], blocks: Blocks, pool: Iterable[int] | None = None):
+    def __init__(self, emb, tracks: Mapping[int, object], blocks: Blocks, pool: Iterable[int] | None = None,
+                 voice: Callable[[], V.Singers | None] | None = None):
         self.emb = emb
         self.blocks = blocks
         self.corpus = Corpus(emb, pool)                  # the space's coordinates: momentum, anchor, rows
@@ -322,6 +331,7 @@ class Walker:
         self.song_states = song_states(emb)
         self._keys: tuple[np.ndarray, np.ndarray, np.ndarray] | None = None
         self._bars: tuple[np.ndarray, np.ndarray, np.ndarray] | None = None
+        self._read_voice, self._singers = voice, None
 
     def weights(self, options: WalkOptions) -> Weights:
         """The blocks jumps are judged on and their weights: the options', or *Present* for the space."""
@@ -362,6 +372,13 @@ class Walker:
         if self._bars is None and self.has_bars:
             self._bars = B.space_bars(self.emb)
         return self._bars
+
+    def singers(self) -> V.Singers | None:
+        """The voice at the edges of the beats (`analysis.singers`), read on first use (0.2 s for 680 songs); None
+        if none of the space's songs is separated."""
+        if self._read_voice is not None:
+            self._singers, self._read_voice = self._read_voice(), None
+        return self._singers
 
     def palette_size(self, options: WalkOptions) -> int:
         """Sound states a walk plays freely before new ones cost: the option, or the space's songs'."""
@@ -932,13 +949,14 @@ class Walk:
     # --- steering -----------------------------------------------------------------------------
 
     def _steer(self, s: int, q: int, c: np.ndarray, sc: np.ndarray) -> np.ndarray:
-        """Scores with momentum, anchor, palette, key, bar and quiet landings added: each a cost from
+        """Scores with momentum, anchor, palette, key, bar, quiet landings and singers added: each a cost from
         0 to 1 times its strength (the anchor's two), in units of the cut's typical candidate score."""
         o = self.options
         keys = self.walker.keys() if o.key > 0 else None
         bars = self.walker.bars() if o.bar > 0 else None
+        singers = self.walker.singers() if o.singers > 0 else None
         if not len(c) or (o.momentum <= 0 and o.anchor <= 0 and o.palette <= 0 and o.quiet <= 0
-                          and keys is None and bars is None):
+                          and keys is None and bars is None and singers is None):
             return sc
         cp, X = self.walker.corpus, self.walker.corpus.X
         ahead = np.minimum(c[:, None] + np.arange(4), cp.end[c][:, None] - 1)
@@ -963,6 +981,8 @@ class Walk:
             cost += o.bar * B.broken(*bars, q, c)
         if o.quiet > 0:
             cost += o.quiet * self._quiet_cost(c)
+        if singers is not None:
+            cost += o.singers * V.cost(singers, q, c, V.unsung(o.piece))
         return sc + float(np.median(sc)) * cost
 
     def _key_cost(self, s: int, c: np.ndarray, keys) -> np.ndarray:

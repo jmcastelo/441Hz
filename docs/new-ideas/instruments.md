@@ -1161,7 +1161,7 @@ When the harmony goes on to another song, the tempo becomes that song's. Medians
 | 6 % | 2.4 % | 2.2 % | 3.0 % | 6.4 % | 0.64 | 0.63 |
 | 3 % | 1.4 % | 1.5 % | 1.9 % | 3.8 % | 0.60 | 0.62 |
 
-So nothing is lost by following, and nobody is bent more than before. The limit now holds for the steps of the tempo as well. Even at 3 % no lane is ever left without a piece. What the ear makes of a tempo that steps by 4 % every 16 s or so is still to be heard.
+So nothing is lost by following, and nobody is bent more than before. The limit now holds for the steps of the tempo as well. Even at 3 % no lane is ever left without a piece. By ear, in walks from the same starts, following sounds **more natural** than the steady tempo, even though it changes a little: it becomes the choice at first, and the steady tempo stays as an option.
 
 ### 13.19.5 Sounds that are alike
 
@@ -1186,6 +1186,8 @@ The songs' genres, as their files give them, were the judge. Gathered into five 
 Two passages at random are of one family in 30 % of the cases. The shares may be off by 3 to 5 points. So the sound can count for next to nothing in the chords, and the number of songs and artists in a walk hardly changes either (18 songs, 10 artists). More than 0.6 adds little.
 
 Staying near the sound of the **starting song**, as *Anchor* does, works less well: with 0.6 the pieces of the starting song's family go from 42 % to 50 %. Few songs fit at once in chords, beat and bars, and choosing the walk's **Songs** does it surely.
+
+By ear, a walk with $`w = 0.3`$ for all **holds together better** than one from the same start with whatever sound comes. So it is on at first, and can be turned off.
 
 ---
 

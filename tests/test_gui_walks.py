@@ -163,6 +163,48 @@ def test_key_and_bar_of_a_piece(project, monkeypatch):
     w.close()
 
 
+def test_who_is_cut_off_by_a_jump(project, monkeypatch):
+    """What is said of a piece once the walker knows the singers: of the song left, of the one entered, or nothing where a song is
+    not separated."""
+    from types import SimpleNamespace
+
+    from hz441.analysis.singers import Singers
+
+    app, w, walks, errors = _window(project, monkeypatch)
+    walks.walk = SimpleNamespace(walker=SimpleNamespace(_singers=None))
+    assert walks._singer_text(_piece(4), _piece(0, 2)) == ""                                # not read: nothing said
+    cut, known = np.full(9, -60.0), np.ones(8, bool)
+    cut[[2, 5]] = -10.0
+    walks.walk.walker._singers = Singers(cut, np.ones(8), known)
+    text = walks._singer_text
+    assert text(_piece(4), _piece(0, 2)) == "Cuts a singer off in the song before"
+    assert text(_piece(5), _piece(0, 2)) == "Cuts a singer off in the song before, and comes in while somebody sings"
+    assert text(_piece(5), _piece(0, 3)) == "Comes in while somebody sings"
+    assert text(_piece(4), _piece(0, 3)) == "Cuts no singer off" and text(_piece(4)) == ""
+    known[4] = False
+    assert text(_piece(4), _piece(0, 3)) == "" and text(_piece(4), _piece(0, 2)) == "Cuts a singer off in the song before"
+    walks.walk = None
+    assert not errors, errors
+    w.close()
+
+
+def test_a_walk_that_lets_singers_finish(project, monkeypatch):
+    """From the control to what is said of its pieces."""
+    from hz441.analysis.singers import Singers
+
+    app, w, walks, errors = _window(project, monkeypatch)
+    n = walks.chooser.embedding().n_segments
+    monkeypatch.setattr(project, "singers", lambda emb: Singers(np.full(n + 1, -60.0), np.ones(n), np.ones(n, bool)))
+    pick(walks.controls.pieces.preset, "Patchwork")
+    walks.controls.steering.singers.setValue(100)
+    walks.new_walk(start=(int(walks.chooser.embedding().track_ids[0]), 2.0))
+    _wait_planned(app, walks)
+    tips = [walks.strip.item(r, 0).toolTip() for r in range(walks.strip.rowCount())]
+    assert len(tips) > 2 and "singer" not in tips[0] and all("Cuts no singer off" in tip for tip in tips[1:])
+    assert not errors, errors
+    w.close()
+
+
 def test_song_walk_in_the_panel(project, monkeypatch, tmp_path):
     """Song walks: the Form group; a form turns the palette on; planned whole, parts in the strip; a part
     re-rolled; the recipe saved and loaded back as a song walk."""
