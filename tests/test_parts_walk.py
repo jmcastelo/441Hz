@@ -76,6 +76,15 @@ def test_every_lane_plays_on(songs, options):
     assert describe(w.plan, str).count("\n") == len(w.plan.pieces)
 
 
+def test_tempo_is_the_starting_songs_unless_set(songs):
+    """And that of the ordinary stretched walks (`beat`) is none of its business."""
+    own = PartsWalk(songs, 0, PATCH).plan.beat
+    first = songs.offsets[0]
+    assert own == pytest.approx(np.median(songs.durations[first:first + 32]), rel=0.02)
+    assert PartsWalk(songs, 0, dataclasses.replace(PATCH, tempo="stretch", beat=0.3)).plan.beat == own
+    assert PartsWalk(songs, 0, dataclasses.replace(PATCH, mix_beat=0.4)).plan.beat == 0.4
+
+
 def test_grown_in_steps_and_seeds(songs):
     for o in (PATCH, HAND):
         def rows(w):

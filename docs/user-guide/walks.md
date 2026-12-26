@@ -256,16 +256,17 @@ chords chosen to agree. **Mix parts** offers:
 - **Patchwork of parts**: each part goes from song to song by itself, and they change at different moments. Up to four songs sound together, and you meet some twenty in a minute.
 - **Handover**: one song at a time; the next one comes in part by part, first its drums, then its bass, the rest and the voice. It stays closer to music as it was played, some six songs in a minute.
 
-Under it, two limits on how far a piece may be bent to fit the others:
+Songs that sound together have to share one beat. Under it are the tempo and two limits on how far a piece may be bent to fit the others:
 
-- **Change key by**: up to 2 semitones at first (3 at most; *not at all* plays everything as recorded). More finds better matches and changes the colour of a voice more. The drums are never moved.
-- **Stretch by**: how much faster or slower than in its song a piece may be played, 12 % at first.
+- **Tempo**: *The starting song's*, at first: that song plays at its own speed and the others follow it. *Set to* gives all of them the tempo you choose, the starting song too.
+- **Stretch by**: how much faster or slower than in its song a piece may be played, 12 % at first. It cannot be nothing, as no two songs have quite the same tempo. The less you allow, the fewer songs fit.
+- **Change key by**: up to 2 semitones at first (3 at most; *not at all* plays everything in its own key). More finds better matches and changes the colour of a voice more. The drums are never moved.
 
 Press **New walk** to hear a change of options. Some of the other options keep their meaning:
 
 - **Length** in *Cuts* is how long the bass and the voice stay with a song, and the drums and the rest stay twice as long (in a handover, it is how long a song stays, or up to twice that). It is remembered apart from that of the other walks, and is 8 s at first. Shorter pieces agree
   better in their chords; longer ones let you recognise the song.
-- **Start**, **Length** in *Walk*, **Songs**, **Variety**, **Seed**, **No repeats** and **Beat** work as in other walks. **Songs** is the way to hold a walk to one kind of music, as only chords and rhythm are compared, and not the sound.
+- **Start**, **Length** in *Walk*, **Songs**, **Variety**, **Seed** and **No repeats** work as in other walks. **Songs** is the way to hold a walk to one kind of music, as only chords and rhythm are compared, and not the sound.
 
 What does not apply is greyed: the journey and the end, the form, the preset, what jumps are judged by and the steering.
 

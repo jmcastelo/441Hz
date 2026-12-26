@@ -13,6 +13,7 @@
 > What else the parts could be used for is gathered in 13.15, and the pictures that could be drawn from them, eight of them sketched, in 13.16.
 > Three of those pictures, with the solos of the bass and the drums, are spiked (13.17) and built as [M49](../gui-plan/m49.md). They can be compared for several songs since [M50](../gui-plan/m50.md).
 > Three more are spiked (13.18) and built as [M51](../gui-plan/m51.md): a rhythm wheel with a ring for each part, parts that answer each other, and a painted score.
+> Walks that let singers finish, and instruments in the walks that mix parts, are spiked (13.19) and planned as [M52](../gui-plan/m52.md).
 
 ## 13.1 The Idea
 
@@ -763,7 +764,7 @@ The tagger would be worth another look for something other than names: its inner
 
 ## 13.15 Ideas: what the parts could be used for
 
-**Status.** Of (b), the ring that plays a solo is **built** ([M49](../gui-plan/m49.md)); a button in the player that goes to the next one is not. (j) is **built** as [question and answer](../how-it-works/parts.md#question-and-answer), with the statistic *Turns* ([M51](../gui-plan/m51.md)). The others are open.
+**Status.** Of (b), the ring that plays a solo is **built** ([M49](../gui-plan/m49.md)); a button in the player that goes to the next one is not. (j) is **built** as [question and answer](../how-it-works/parts.md#question-and-answer), with the statistic *Turns* ([M51](../gui-plan/m51.md)). (c), for singers, and (d) are spiked ([13.19](#1319-spike-walks-that-hear-who-plays)) and planned as [M52](../gui-plan/m52.md). The others are open.
 
 Once a song is apart into its parts and instruments, they can serve more than *Tune*, *Who plays*, the chords and the walks that mix them. These ideas were gathered during [M48](../gui-plan/m48.md) (2026-12-25), and the user wants all of them looked into.
 Only the last, (k), has been measured, and briefly.
@@ -780,7 +781,7 @@ Only the last, (k), has been measured, and briefly.
 
   $`c = \lambda \, [\max(0, \ell(a) - q) + \max(0, \ell(b) - q)]`$
 
-  more, so that walks change songs where the leader breathes. Walks that mix parts do this for the voice already ([M45](../gui-plan/m45.md)). To be found out: how many good jumps are left, as a cost too many makes a walk worse at everything else.
+  more, so that walks change songs where the leader breathes. Walks that mix parts do this for the voice already ([M45](../gui-plan/m45.md)). How many good jumps are left was measured in [13.19.1](#13191-jumps-that-cut-nobody-off): enough if only singers count, too few for every leader.
 - **(d) Walks that mix instruments**: a trumpet over the piano of another song. First in line after M48.
 - **(e) Following an instrument.** A walk from solo to solo, or one that hands the tune from the trumpet to a saxophone: (b) says where they are, and the instruments' names serve to choose.
 
@@ -1032,6 +1033,135 @@ It is only the loudness that is compared. A singer and the band that plays betwe
 Four steps give most of the gain. Kept whole they would take four times the room, some 2 to 3 MB a song. With one byte a note, and nothing where hardly anything sounds, they take 50 to 90 kB.
 
 **Notes that no bass plays.** In a sample of 76 songs, 4 % of the bass's notes lie below E1, the lowest string of a double bass. In half of them the note itself hardly sounds, but the octave above it does, more than 15 dB louder: the ear would hear that one. Taken an octave up, they fall into place, in *Giant Steps* for one, and none of the 1 864 notes of BabySlakh's basses is moved.
+
+## 13.19 Spike: walks that hear who plays
+
+Two wishes for the walks met here (2026-12-26): (c) of [13.15](#1315-ideas-what-the-parts-could-be-used-for), jumps that cut nobody off, and (d), instruments in the [walks that mix parts](../how-it-works/mixed-walks.md). Both were measured on the 680 songs of the development library. They are planned as [M52](../gui-plan/m52.md).
+
+### 13.19.1 Jumps that cut nobody off
+
+A jump leaves a song after one beat and lands on another somewhere else. It cuts a singer off if the voice sounds on both sides of the place where the song is left, or of the place where the next one is entered. So for every beat $`r`$ let
+
+```math
+\ell(r) = \min\bigl( \ell_{-}(r),\ \ell_{+}(r) \bigr) ,
+```
+
+where $`\ell_{-}`$ and $`\ell_{+}`$ are the voice's mean levels in the 0.2 s before the beat starts and in the 0.2 s after, in dB beside the song. Above −25 dB, a cut there is counted as an interruption. The same can be asked of [whoever leads](../how-it-works/instruments.md#who-leads), a singer or an instrument.
+
+**How many places are left.** Only 18 % of all beats interrupt no leader, and half the time the next such beat is more than 4 s away, one time in ten more than 45 s. Guitars and pianos hardly ever pause. If only singers count, 67 % of the beats are free, because in many songs, or for long stretches, nobody sings.
+
+**What it costs at a single cut.** From 120 cuts of each of three presets, the best jump of all was set beside the best one that interrupts nobody:
+
+| | Jumps that interrupt nobody already | Cuts with no such jump | [Seam](../how-it-works/walks.md#the-seam) higher by |
+|---|---|---|---|
+| Whoever leads | 3–8 % | 40–59 % | 5–11 points |
+| **A singer** | **55–60 %** | **9–18 %** | **1–3 points** |
+
+**What it costs over whole walks.** Walks from the same 66 starts (22 for each of *Patchwork*, *Drift* and *DJ*), with a cost for interrupting, half of it for leaving and half for landing. Each half grows from nothing at −30 dB to its whole at −15 dB:
+
+```math
+k(r) = \mathrm{clip}\Bigl( \frac{\ell(r) + 30}{15},\ 0,\ 1 \Bigr), \qquad C = \tfrac12 \bigl[ k(a + 1) + k(c) \bigr]
+```
+
+for a jump from beat $`a`$ to beat $`c`$, in units of the cut's typical score, as the other [steering costs](../how-it-works/walks.md#steering). *Bar* was on, as it is by default.
+
+| | Jumps that cut a singer off | Share of the walk that is sung | Seam |
+|---|---|---|---|
+| Walks as now | 49 % | 41 % | |
+| With this cost | 3 % | **13 %** | +2.1 ± 1.4 |
+| **With the cost below as well** | **4 %** | **39 %** | **+4.5 ± 1.3** |
+
+**The catch.** The surest way never to interrupt a singer is to go where nobody sings, and that is where the walks went: the share of the walk that is sung fell from 41 % to 13 %. So a landing where nobody is about to sing has to cost something too, less than an interruption, and a singer's pause becomes the best place of all:
+
+```math
+C = \tfrac12 \Bigl[ k(a + 1) + \max\bigl( k(c),\ \beta\,(1 - \sigma(c)) \bigr) \Bigr] ,
+```
+
+with $`\sigma(c)`$ the share of the 8 beats from $`c`$ on in which a singer leads. How large $`\beta`$ must be depends on the preset, as short pieces find a stretch without singing more easily. The singing stays as it was (within 5 points) with 0.3 in *Patchwork* and 0.2 in *Drift* and *DJ*:
+
+| | Seam, $`\beta = 0.1`$ | 0.2 | 0.3 | Sung, now | 0.1 | 0.2 | 0.3 |
+|---|---|---|---|---|---|---|---|
+| Patchwork | −6.3 | −3.2 | **+0.9** | 42 % | 12 % | 27 % | **37 %** |
+| Drift | +2.7 | **+5.8** | +9.6 | 39 % | 26 % | **42 %** | 52 % |
+| DJ | +6.3 | **+6.6** | +8.4 | 41 % | 29 % | **38 %** | 46 % |
+
+Each value may be off by 2 to 3 points (the seam) or 4 to 5 (the singing). So the price is next to nothing in *Patchwork* and some 6 points in *Drift* and *DJ*, twice that of [*Bar*](../how-it-works/walks.md#keeping-the-bar). The pieces last hardly longer than before, and *Bar* is kept as well as without.
+
+**Whoever leads is not worth it.** The walks can avoid interrupting the leader too, in 89 % of the jumps instead of 5 %, but the seams are 6.7 ± 1.5 points higher, and some 9 in *Drift* and *DJ* (measured without *Bar*), before anything is done to keep the singing. A guitar that is cut in the middle of a riff is also less of an accident than a word cut in two.
+
+This is all read from the levels of the separated voices. Nobody has listened to it yet.
+
+### 13.19.2 Instruments in the walks that mix parts
+
+A [patchwork of parts](../how-it-works/mixed-walks.md#the-patchwork) has four lanes, and each can play only one thing: the drums, the bass, the rest, the voice. Since [M48](../gui-plan/m48.md) the rest is separated into its instruments. So a trumpet could take the place of the singer, and a piano alone that of the whole rest.
+
+**There are enough of them.** A piece of 16 beats needs a song with bars of four beats, in which the instrument plays loud enough (−20 dB), in 90 % of the beats to carry the harmony, or in 65 % to carry the tune, half of them as the leader:
+
+| | Harmony: songs | Tune: songs | | Harmony: songs | Tune: songs |
+|---|---|---|---|---|---|
+| Voice | – | 391 | Piano | 261 | 172 |
+| Trumpet | 90 | 84 | Organ | 40 | 14 |
+| Low brass | 72 | 35 | Synthesiser | 67 | 34 |
+| Saxophone | 137 | 122 | Electric guitar | 251 | 205 |
+| Woodwinds | 82 | 68 | Acoustic guitar | 96 | 20 |
+| Violins | 56 | 43 | Plucked strings | 38 | 30 |
+| Cellos | 41 | 7 | Percussion | 61 | 24 |
+
+In 543 songs some instrument leads for such a stretch, more than the 391 with a singer who does.
+
+**Their chords agree as well.** A trial planner gave the lanes of the harmony and of the tune to other parts. It made a walk of a minute from each of 48 starts, with pieces of 8 s. In the first row are the walks as they are now:
+
+| Harmony | Tune | Agreement, bass | Agreement, tune |
+|---|---|---|---|
+| The rest | The voice | 0.66 | 0.56 |
+| The rest | Whoever leads | 0.65 | 0.55 |
+| The rest | Instruments only | 0.66 | 0.47 |
+| Electric or acoustic guitar | The voice | 0.67 | 0.53 |
+| Any guitar or keyboard | Whoever leads | 0.66 | 0.56 |
+| Piano | Trumpet, saxophone, woodwinds, low brass | 0.67 | 0.46 |
+| Violins or cellos | The voice | 0.64 | 0.51 |
+
+No lane was ever left without a piece. Instruments agree a little less, since there are fewer of them to choose from. With *Whoever leads* three pieces in four are still sung.
+
+**Four lanes are enough.** While somebody sings, a wind or a bowed string sounds beside the voice in 18 % of the beats, and two guitars or keyboards sound together in 14 % of all beats. A second tune would be the exception in the records too.
+
+### 13.19.3 The notes as well as the chords
+
+A tune can agree with the chord and still sit a semitone beside a note that sounds, which is what is heard as wrong. The notes of every part are stored, so this can be asked directly. At each beat let $`x_i`$ be how strongly the piece plays the pitch class $`i`$, moved to its new key, and $`Y`$ the pitch classes that the harmony's lane plays, both leaving out what is weaker than 0.3 of the strongest. Then
+
+```math
+F = \frac{\sum_b \sum_{i \in Y_b} x_{bi} \;-\; \sum_b \sum_{i \in N_b} x_{bi}}{\sum_b \sum_i x_{bi}} ,
+```
+
+where $`N_b`$ holds the pitch classes a semitone beside one of $`Y_b`$ that are not in $`Y_b`$ themselves. The first sum is what falls **on** a note of the harmony, the second what falls **beside** one.
+
+The measure tells what belongs together. In the songs themselves, 38 % of a voice's notes fall on a note of the rest and 19 % beside one; with the rest of another passage drawn at random, 22 % and 32 %. For the bass it is 51 % and 22 %, against 23 % and 31 %.
+
+The walks of now lie in between. Adding $`0.25\,F`$ to the worth of a piece for the bass or the tune, for the 400 best by the chords:
+
+| | Bass on | beside | Tune on | beside | Agreement, bass | tune |
+|---|---|---|---|---|---|---|
+| Chords only, as now | 47 % | 24 % | 31 % | 25 % | 0.66 | 0.56 |
+| **Notes too, 0.25** | **59 %** | **17 %** | **47 %** | **15 %** | **0.64** | **0.53** |
+| Notes too, 0.5 | 65 % | 13 % | 59 % | 11 % | 0.61 | 0.51 |
+
+So a quarter takes away more than a third of the tune's clashes and hardly touches the chords, and the same holds for every choice of instruments above (the tune beside a note: 11–15 % instead of 20–25 %). At a half the notes begin to win over the chords. It adds some 0.2 s to the planning of a minute. As the pieces are chosen by the measure that judges them here, the ear has the last word.
+
+**Who leads takes 33 ms a song** to work out, 23 s for the library, too long to wait for at each start. It has to be kept.
+
+### 13.19.4 The tempo of the harmony
+
+Songs that sound together must share a beat, so a walk that mixes parts has one steady tempo, and everybody is bent to it. That is felt as a loss: a song that breathes is put on a grid, and one that is set too fast drags all the others along. But the shared beat need not be steady. It can be that of **one** of the songs, the one that carries the harmony. It then plays exactly as it was recorded, not stretched at all, and the others are laid on its beats, which costs nothing new, as every beat is put in its place already.
+
+When the harmony goes on to another song, the tempo becomes that song's. Medians over 48 starts, walks of a minute:
+
+| *Stretch by* | The others stretched by, steady | following | The tempo steps by | From the first song to the last | Agreement of the bass, steady | following |
+|---|---|---|---|---|---|---|
+| 12 % | 3.3 % | 3.4 % | 3.9 % | 7.7 % | 0.63 | 0.65 |
+| 6 % | 2.4 % | 2.2 % | 3.0 % | 6.4 % | 0.64 | 0.63 |
+| 3 % | 1.4 % | 1.5 % | 1.9 % | 3.8 % | 0.60 | 0.62 |
+
+So nothing is lost by following, and nobody is bent more than before. The limit now holds for the steps of the tempo as well. Even at 3 % no lane is ever left without a piece. What the ear makes of a tempo that steps by 4 % every 16 s or so is still to be heard.
 
 ---
 

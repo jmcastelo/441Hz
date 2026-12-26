@@ -178,6 +178,7 @@ class WalkOptions:
     mix: str = "off"             # "patchwork" or "handover": a walk that mixes the parts of songs (`parts_walk`)
     mix_keys: int = 2            # mixing: the most semitones a piece is moved
     mix_stretch: float = 0.12    # mixing: the most a piece's beat may differ from the walk's (a share)
+    mix_beat: float = 0.0        # mixing: the walk's beat (s); 0 = the starting song's (not `beat`, which is that of `tempo`)
 
 
 PRESETS: dict[str, WalkOptions] = {

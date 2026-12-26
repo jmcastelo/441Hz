@@ -61,7 +61,7 @@ PRESET_TIPS = {
 }
 # What presets leave as it is: which walk it is, its sound and its steering.
 NOT_OF_PRESETS = ("seed", "other_songs", "tempo", "beat", "momentum", "anchor", "palette", "palette_size", "bar", "quiet",
-                  "plan_ahead", "weights", "mix", "mix_keys", "mix_stretch")
+                  "plan_ahead", "weights", "mix", "mix_keys", "mix_stretch", "mix_beat")
 PIECE_TIP = ("How long pieces last: each ends between half and twice this (about 15 % above it, typically), at the beat where "
              "its jump joins best (sooner at a song's end, before silence or before its key changes)")
 MIX_PIECE_TIP = ("How long a part stays with a song, in whole bars. Patchwork of parts: the bass and the voice this long, the "
@@ -320,16 +320,34 @@ class PartsGroup(Group):
         self.keys = number(0, 3, "How far a piece may be moved up or down so that its chords agree with what sounds. More finds "
                            "better matches, but changes the colour of a voice. The drums are never moved", suffix=" semitones",
                            zero="not at all")
-        self.stretch = number(1, 50, "How much faster or slower than in its song a piece may be played, to follow the walk's beat",
+        self.stretch = number(1, 50, "How much faster or slower than in its song a piece may be played, to follow the walk's tempo. "
+                                     "Songs that sound together must share one beat, so it cannot be nothing: the less, the fewer "
+                                     "songs fit",
                               suffix=" %")
-        self.fields = {"mix": chosen(self.mix), "mix_keys": as_is(self.keys), "mix_stretch": share(self.stretch)}
+        self.tempo = choice({"start": "The starting song's", "set": "Set to"},
+                            "The songs that sound together share one beat. The starting song's: it plays at its own tempo, and "
+                            "the others follow it. Set to: all of them, the starting song too, play at the tempo you give")
+        self.bpm = number(40, 240, "The walk's tempo, in beats per minute", suffix=" BPM", value=120)
+        self.fields = {"mix": chosen(self.mix), "mix_keys": as_is(self.keys), "mix_stretch": share(self.stretch),
+                       "mix_beat": Field(lambda: 60.0 / self.bpm.value() if self.sets_tempo() else 0.0, self._show_beat)}
         self.add("Mix parts:", self.mix)
-        self.rows = [self.add("Change key by:", self.keys), self.add("Stretch by:", self.stretch)]
-        self.tell(self.keys, self.stretch)
+        self.rows = [self.add("Tempo:", row_of(self.tempo, self.bpm)), self.add("Stretch by:", self.stretch),
+                     self.add("Change key by:", self.keys)]
+        self.tell(self.tempo, self.bpm, self.keys, self.stretch)
+        self.tempo.currentIndexChanged.connect(lambda _i: self.bpm.setVisible(self.sets_tempo()))
+        self.bpm.setVisible(False)
         self.mix.currentIndexChanged.connect(lambda _i: self._quiet or self.mixed.emit())
 
     def mixing(self) -> bool:
         return self.mix.currentData() != "off"
+
+    def sets_tempo(self) -> bool:
+        return self.tempo.currentData() == "set"
+
+    def _show_beat(self, beat: float) -> None:
+        choose(self.tempo, "set" if beat > 0 else "start")
+        if beat > 0:
+            self.bpm.setValue(int(round(60.0 / beat)))
 
     def refresh(self, mixing: bool, free: bool) -> None:
         for row in self.rows:
@@ -650,7 +668,7 @@ class SoundGroup(Group):
     def refresh(self, mixing: bool, free: bool) -> None:
         for w in (self.tempo, self.crossfade_row):
             w.setEnabled(not mixing)
-        self.bpm_row.setVisible(mixing or self.tempo.currentData() == "stretch")
+        self.bpm_row.setVisible(not mixing and self.tempo.currentData() == "stretch")
 
 
 class SteeringGroup(Group):

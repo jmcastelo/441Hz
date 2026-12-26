@@ -271,7 +271,7 @@ class PartsWalk:
 
     Of the options (`WalkOptions`): `mix` the form, `piece` how long a part (patchwork) or a song (handover) stays, rounded
     to bars; in a patchwork the rest and the drums stay twice as long. `mix_keys` the most semitones a piece is moved,
-    `mix_stretch` the most its beat may differ, `beat` the walk's (0: the start's own), `no_repeat` how many of the last pieces'
+    `mix_stretch` the most its beat may differ, `mix_beat` the walk's (0: the start's own), `no_repeat` how many of the last pieces'
     songs are left out, `variety`, `seed`. The others are not used. With `seconds` the walk ends there, at the nearest
     bar, every lane together, faded over its last bars."""
 
@@ -283,7 +283,7 @@ class PartsWalk:
         self.options, self.rng = options, np.random.default_rng(options.seed)
         self.pool = m.songs(pool)
         song = m.song[int(row)]
-        beat = options.beat or float(np.median(m.durations[m.offsets[song]:m.offsets[song + 1]]))
+        beat = options.mix_beat or float(np.median(m.durations[m.offsets[song]:m.offsets[song + 1]]))
         self.unit = max(BAR, int(round(options.piece / beat / BAR)) * BAR)          # a piece's beats
         self.change = min(self.unit, 4 * BAR)                   # handover: the beats a change takes
         self.row = row = self._start_row(int(row))
@@ -291,7 +291,7 @@ class PartsWalk:
         self.run = int(run[0]) if len(run) else int(m.offsets[song + 1] - row)      # the beats it could play on
         some = min(self.run, 8 * BAR)
         own = float(m.ends[row + some - 1] - m.times[row]) / some
-        beat = options.beat if options.beat > 0 else own
+        beat = options.mix_beat if options.mix_beat > 0 else own
         self.limit = None if seconds is None else max(1, int(round(seconds / beat / BAR))) * BAR       # beats
         self.ends = dict.fromkeys(PARTS, 0)                     # the beats each lane is planned for
         self.sounding = np.zeros((0, N_CHORDS), np.float32)     # what the rest plays (patchwork)
