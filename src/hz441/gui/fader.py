@@ -54,6 +54,11 @@ class Fader(QSlider):
         self.pale = pale
         self.update()
 
+    def show_colour(self, colour: QColor) -> None:
+        if colour != self.colour:
+            self.colour = QColor(colour)
+            self.update()
+
     def show_level(self, db: float | None) -> None:
         """How loud it is now, in dB beside the song's loudness; None for nothing."""
         low, high = LOUDNESS

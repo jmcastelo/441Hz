@@ -11,11 +11,15 @@ with all sliders at full it is the song, sample by sample. When what is off hold
 have to be taken away again, and the parts alone (g₀ = 0) are the better start: between `HALF` and `MOST` of the power, one goes
 over into the other (`of_the_song`; New ideas §13.20).
 
+Whoever **leads** has a slider too (`LEAD`), in songs of which it is known: it works on top of the leader's own, and goes from one
+to the next as the lead does (`analysis.lead`, `Leading`).
+
 The parts are here a song's **players**: the drums, the bass, the voice, and the instruments of the rest, or the rest itself in
 a song in which none were separated. Each has a slider in the songs where it is heard at all, and the rest one for all of its
 instruments: the song's **rows**. What is set for a part that has no row in a song does nothing there.
 
-- `Sliders`: what is set, by the names of the parts, for whatever song plays; a `Desk` holds those in force.
+- `Sliders`: what is set, by the names of the parts, for whatever song plays; a `Desk` holds those in force. `MIXES` are the
+  ready-made ones.
 - `SongMix`: a song to be mixed, by a desk. `open()` makes the sound, a `MixSource`: `render(n)` gives the next frames, wherever
   the sliders are by then.
 - `Loudness`: how loud each row is, moment by moment, for the bars under the sliders.
@@ -35,13 +39,17 @@ from pathlib import Path
 import numpy as np
 from scipy.ndimage import minimum_filter1d, uniform_filter1d
 
+from .analysis.lead import turns
 from .analysis.parts import FLOOR, STEP, plays, relative_db, song_power, under_the_rest
 from .audio import DecodeError, go_to, load_audio
 from .audition import SR
+from .features.part_notes import leaders, part_leader
+from .features.store import FeatureStore
 from .parts import PARTS
 from .parts.pair import LEFT
 from .parts.store import PartsStore
 
+LEAD = "lead"            # the row of whoever leads
 HIGHEST = 2.0           # the most a slider can raise: 6 dB
 GRID = SR // 50         # frames (20 ms): a slider's move is heard from the next of these steps on, and is whole at its end
 STRETCH = 4             # s read at a time: whole seconds, where the song's file and the parts are in step to the sample
@@ -64,6 +72,11 @@ class Sliders:
     level: Mapping[str, float] = field(default_factory=dict)    # {part: gain, 0 to `HIGHEST`}; 1 where nothing is said
     off: frozenset[str] = frozenset()
     alone: frozenset[str] = frozenset()                         # if any: only these are heard
+    only_with: str | None = None                                # a row: in songs without it, nothing of all this is done
+
+    def by_hand(self, rows: Iterable[str]) -> Sliders:
+        """These, to go on from by hand in a song with these `rows`: then they are for any song."""
+        return self if self.only_with is None else replace(self if self.only_with in rows else Sliders(), only_with=None)
 
     def moved(self, part: str, gain: float) -> Sliders:
         return replace(self, level={**self.level, part: float(np.clip(gain, 0.0, HIGHEST))})
@@ -77,38 +90,45 @@ class Sliders:
     def among(self, rows: Iterable[str]) -> Sliders:
         """Only what is set for these."""
         rows = frozenset(rows)
+        if self.only_with is not None and self.only_with not in rows:
+            return Sliders()
         return Sliders({name: gain for name, gain in self.level.items() if name in rows}, self.off & rows, self.alone & rows)
 
-    def silent(self, player: str) -> bool:
-        """Whether a player is kept from being heard, wherever its slider is. The rest's *off* and *alone* are for all its
-        instruments; one that is *alone* itself is heard though the rest is off."""
-        own = _own(player)
+    def silent(self, player: str, leads: bool = False) -> bool:
+        """Whether a player is kept from being heard, wherever its slider is, while it `leads` or while it does not. The rest's
+        *off* and *alone* are for all its instruments; one that is *alone* itself, or as the leader, is heard though the rest is
+        off."""
+        its = {player, LEAD} if leads else {player}
+        own = its | _own(player)
         if self.alone:
-            return not self.alone & own or player in self.off or (player not in self.alone and bool(self.off & own))
+            return not self.alone & own or bool(self.off & its) or (not self.alone & its and bool(self.off & own))
         return bool(self.off & own)
 
-    def gain(self, player: str) -> float:
-        """How much of a player is heard. The rest's slider is for all its instruments."""
-        return 0.0 if self.silent(player) else float(np.prod([self.level.get(name, 1.0) for name in _own(player)]))
+    def gain(self, player: str, leads: bool = False) -> float:
+        """How much of a player is heard. The rest's slider is for all its instruments, that of the lead for whoever leads."""
+        own = _own(player) | ({LEAD} if leads else set())
+        return 0.0 if self.silent(player, leads) else float(np.prod([self.level.get(name, 1.0) for name in own]))
+
+    def quiet(self, row: str, rows: Iterable[str]) -> bool:
+        """Whether nothing is heard of what a row stands for, among the `rows` of a song."""
+        here = self.among(rows)
+        return all(here.silent(player, row == LEAD) for player in whose(row, rows))
+
+    def changes(self, rows: Iterable[str]) -> bool:
+        """Whether a song with these `rows` is heard otherwise than as it was recorded."""
+        here = self.among(rows)
+        return any(here.gain(player, leads) != 1.0 for row in rows for player in whose(row, rows) for leads in (False, True))
 
     def heard_again(self, part: str, rows: Iterable[str]) -> Sliders:
         """`part` not silent any more, whatever kept it so, and nothing else changed among the `rows` of the song. *Off* is taken
         from it; beside others that are *alone* it is *alone* too; and if the rest is off, its other instruments are in its place."""
-        rows = set(rows)
-        instruments = rows - set(PARTS)
-        its = instruments if part == "rest" and instruments else {part}
-
-        def quiet(sliders: Sliders) -> bool:
-            here = sliders.among(rows)
-            return all(here.silent(name) for name in its)
-
-        out = self
-        if quiet(out):
+        rows, its, out = set(rows), set(whose(part, rows)), self
+        if out.quiet(part, rows):
             out = replace(out, off=out.off - {part} - (its if its <= out.off else set()))
-        if quiet(out) and out.alone & rows:
+        if out.quiet(part, rows) and out.alone & rows:
             out = replace(out, alone=out.alone | {part})
-        if quiet(out):
-            out = replace(out, off=out.off - {"rest"} | instruments - {part})
+        if out.quiet(part, rows):
+            out = replace(out, off=out.off - {"rest"} | rows - {*PARTS, LEAD} - its)
         return out
 
     def text(self) -> str:
@@ -126,9 +146,33 @@ class Sliders:
             return cls()
 
 
+RECORDED = "As recorded"
+SOFTER = 10 ** (-3 / 20)        # everybody, while the soloist is forward: so the song stays about as loud, and the limiter idle
+MIXES: dict[str, Sliders] = {
+    RECORDED: Sliders(),
+    "Sing along": Sliders(off=frozenset({"voice"})),
+    "Without the drums": Sliders(off=frozenset({"drums"})),
+    "Without the bass": Sliders(off=frozenset({"bass"})),
+    "Take the solos": Sliders(off=frozenset({LEAD})),
+    "Soloist forward": Sliders({**dict.fromkeys(PARTS, SOFTER), LEAD: HIGHEST}, only_with=LEAD),
+    "Bass and drums": Sliders(alone=frozenset({"bass", "drums"})),
+}
+
+
 def _own(player: str) -> set[str]:
     """The rows whose sliders are for a player: its own, and the rest's for an instrument."""
     return {player} if player in PARTS else {player, "rest"}
+
+
+def whose(row: str, rows: Iterable[str]) -> tuple[str, ...]:
+    """The players that a row of a song stands for, all its `rows` being these: the rest for its instruments, if it has some, and
+    the lead for those who carry a tune (and not for the bass and the drums, which lead in a solo of theirs only, unless there is
+    nobody else)."""
+    instruments = tuple(name for name in rows if name not in (*PARTS, LEAD))
+    if row == LEAD:
+        carry = tuple(name for name in ("voice", *instruments) if name in rows and name != LEFT)
+        return carry or tuple(name for name in ("bass", "drums") if name in rows)
+    return instruments if row == "rest" and instruments else (row,)
 
 
 class Desk:
@@ -154,31 +198,86 @@ def player_levels(store: PartsStore, track_id: int) -> tuple[tuple[str, ...], np
     return names, np.stack([*(rows[name] for name in names), levels[-1]])
 
 
-def rows(names: Sequence[str], levels: np.ndarray) -> tuple[str, ...]:
-    """From top to bottom, what has a slider in a song with these players (`player_levels`)."""
+def rows(names: Sequence[str], levels: np.ndarray, leading: Leading | None = None) -> tuple[str, ...]:
+    """From top to bottom, what has a slider in a song with these players (`player_levels`), and where it is known who is
+    `leading`."""
     on = plays(levels)
     heard = {name for name, x in zip(names, on) if x.size and x.mean() >= HEARD}
     own = [name for name in names if name not in PARTS]
-    return tuple(name for name in under_the_rest(own) if name in heard or (name == "rest" and heard & set(own)))
+    found = [name for name in under_the_rest(own) if name in heard or (name == "rest" and heard & set(own))]
+    return (LEAD, *found) if leading is not None and found else tuple(found)
+
+
+class Leading:
+    """Who leads in a song, moment by moment: its singer or one of its instruments, and in a solo the bass or the drums.
+
+    The slider of the lead goes from one to the next. Whoever comes begins on the first beat of the turn, and in most turns with a
+    pick-up in the beat before; more than half of those who go have stopped by then (New ideas §13.20.3). So a leader counts as one
+    from a beat before its turn to the end of it, and the slider is faded over the beat before that and the beat after."""
+
+    def __init__(self, names: Sequence[str], found: Sequence[tuple[int, int, str]], times: np.ndarray, durations: np.ndarray, frames: int):
+        """`names`: the song's players; `found`: (first beat, end beat, who) of the turns; and of the song its beats and length."""
+        edges = np.append(times, times[-1] + durations[-1]).astype(np.float64)
+        self._turns = [(edges[a], edges[b], who) for a, b, who in found]
+        self._share = np.zeros((len(names), frames // GRID + 2), np.float32)
+        steps = np.arange(self._share.shape[1]) * (GRID / SR)
+        for a, b, who in found:
+            up = (edges[a - 2], edges[a - 1]) if a > 1 else (-1.0, 0.0)
+            down = (edges[b], edges[min(b + 1, len(edges) - 1)] + 1e-3)
+            row = self._share[names.index(who)]
+            np.maximum(row, np.interp(steps, [*up, *down], [0.0, 1.0, 1.0, 0.0]), out=row)
+
+    def at(self, step: int) -> np.ndarray:
+        """(players,) how far each counts as the leader at the beginning of a step of `GRID` frames: 0 to 1."""
+        return self._share[:, min(max(step, 0), self._share.shape[1] - 1)]
+
+    def who(self, seconds: float) -> str | None:
+        return next((who for start, end, who in self._turns if start <= seconds < end), None)
+
+
+def leading(store: PartsStore, features: FeatureStore, track_id: int, names: Sequence[str], frames: int) -> Leading | None:
+    """Who leads in a song with these players; None if it is not known, or nobody does."""
+    try:
+        song = features.load(track_id, groups=())
+        kept = part_leader(store, track_id, features.cfg, song.n_segments) if store.instruments(track_id) else None
+    except (OSError, KeyError, ValueError):             # not analysed, or damaged
+        return None
+    if kept is None:
+        return None
+    who = leaders(store, track_id)
+    found = [(a, b, who[i]) for a, b, i in turns(kept) if who[i] in names]
+    return Leading(names, found, song.times, song.durations, frames) if found else None
 
 
 class Loudness:
     """How loud each row of a song is, moment by moment."""
 
-    def __init__(self, names: Sequence[str], levels: np.ndarray):
-        """As from `player_levels`."""
-        self.names, self.rows = tuple(names), rows(names, levels)
+    def __init__(self, names: Sequence[str], levels: np.ndarray, leading: Leading | None = None):
+        """`names` and `levels`: as from `player_levels`."""
+        self.names, self.rows, self.leading = tuple(names), rows(names, levels, leading), leading
         self._power, self._song = np.asarray(levels[:-1], np.float64), song_power(levels)
         self._of = np.array([[name == row or (row == "rest" and name not in PARTS) for name in names] for row in self.rows], float)
 
-    def at(self, seconds: float, gains: Sequence[float]) -> dict[str, float]:
-        """In dB beside the song's own loudness, with these gains of the players. The rest is what its instruments are together."""
+    def at(self, seconds: float, gains: Sequence[float], as_leader: Sequence[float] | None = None) -> dict[str, float]:
+        """In dB beside the song's own loudness, with these gains of the players, and these of whoever leads. The rest is what its
+        instruments are together."""
         if not self._power.shape[1] or not self.rows:
             return dict.fromkeys(self.rows, FLOOR)
         at = float(np.clip(seconds / STEP - 0.5, 0, self._power.shape[1] - 1))          # (each level is that of 0.1 s)
         i = int(at)
         power = self._power[:, i] + (self._power[:, min(i + 1, self._power.shape[1] - 1)] - self._power[:, i]) * (at - i)
-        return dict(zip(self.rows, relative_db(self._of @ (power * np.square(gains)), self._song).tolist()))
+        power = power * np.square(_as_they_lead(gains, as_leader, self.leading, int(seconds * SR / GRID)))
+        out = self._of @ power
+        if self.leading is not None:
+            who = self.leading.who(seconds)
+            out[self.rows.index(LEAD)] = 0.0 if who is None else power[self.names.index(who)]
+        return dict(zip(self.rows, relative_db(out, self._song).tolist()))
+
+
+def _as_they_lead(gains: Sequence[float], as_leader: Sequence[float] | None, leading: Leading | None, step: int) -> np.ndarray:
+    """The gains of the players at a step of `GRID` frames: those they have, and those they have as leaders, by how far they are."""
+    gains = np.asarray(gains, np.float64)
+    return gains if leading is None or as_leader is None else gains + (np.asarray(as_leader) - gains) * leading.at(step)
 
 
 def of_the_song(gains: np.ndarray, power: np.ndarray) -> float:
@@ -296,36 +395,49 @@ class SongMix:
 
     track_id: int
     song: str
-    made: int                                           # when it was separated
+    made: tuple[int, int | None]                        # when it was separated, and when its notes were read
     store: PartsStore = field(compare=False, repr=False)
     desk: Desk = field(compare=False, repr=False)
+    features: FeatureStore | None = field(default=None, compare=False, repr=False)
 
     @classmethod
-    def of(cls, store: PartsStore, track_id: int, song: str, desk: Desk) -> SongMix:
-        """`song`: its own file. It must have been separated."""
+    def of(cls, store: PartsStore, track_id: int, song: str, desk: Desk, features: FeatureStore | None = None) -> SongMix:
+        """`song`: its own file. It must have been separated. `features`: where its beats are, for whoever leads."""
         made = (store.path(track_id) / "info.json").stat().st_mtime_ns
-        return cls(track_id, str(song), made, store, desk)
+        read = None if features is None else store.notes_written(track_id, features.cfg.key)
+        return cls(track_id, str(song), (made, read), store, desk, features)
+
+    def as_it_is(self) -> SongMix:
+        """With the sliders where they are now, whatever is done to them later."""
+        return replace(self, desk=Desk(self.desk.sliders))
+
+    def players(self) -> tuple[tuple[str, ...], np.ndarray, Leading | None]:
+        """As `player_levels`, and who leads, if it is known."""
+        names, levels = player_levels(self.store, self.track_id)
+        frames = levels.shape[1] * round(STEP * SR)
+        return names, levels, None if self.features is None else leading(self.store, self.features, self.track_id, names, frames)
 
     def open(self) -> MixSource:
-        names, levels = player_levels(self.store, self.track_id)
-        return MixSource(self.song, names, [self.store.sound(self.track_id, name) for name in names], levels, self.desk)
+        names, levels, leading = self.players()
+        return MixSource(self.song, names, [self.store.sound(self.track_id, name) for name in names], levels, self.desk, leading)
 
 
 class MixSource:
     """The mix of a song as it plays: what a `gui.sounds.StreamSound` asks of its source. One call at a time."""
 
-    def __init__(self, song: str, names: Sequence[str], sounds: Sequence[Path], levels: np.ndarray, desk: Desk):
+    def __init__(self, song: str, names: Sequence[str], sounds: Sequence[Path], levels: np.ndarray, desk: Desk,
+                 leading: Leading | None = None):
         """`names` and `levels`: as from `player_levels`; `sounds`: the players' files."""
         import soundfile as sf
 
-        self.names, self.rows, self.desk = tuple(names), rows(names, levels), desk
+        self.names, self.rows, self.desk, self.leading = tuple(names), rows(names, levels, leading), desk, leading
         self.frames = sf.info(str(sounds[0])).frames
         self.length = self.frames / SR
         self.files = Stretches(song, sounds, self.frames)
         power = np.asarray(levels[:-1], np.float64)
         self._power = uniform_filter1d(power, round(AROUND / STEP), axis=1, mode="nearest") + 1e-6 * power.mean(axis=1, keepdims=True)
         self._seen: Sliders | None = None               # the sliders that `_gains` are from
-        self._gains = np.ones(len(self.names))          # of the players
+        self._gains = self._as_leader = np.ones(len(self.names))        # of the players, and while they lead
         self.seek(0.0)
 
     def seek(self, seconds: float) -> None:
@@ -384,9 +496,10 @@ class MixSource:
         if self.desk.sliders is not self._seen:
             self._seen = self.desk.sliders
             here = self._seen.among(self.rows)
-            self._gains = np.array([here.gain(name) for name in self.names])
+            self._gains, self._as_leader = (np.array([here.gain(name, leads) for name in self.names]) for leads in (False, True))
+        gains = _as_they_lead(self._gains, self._as_leader, self.leading, step)
         power = self._power[:, min(int(step * GRID / SR / STEP), self._power.shape[1] - 1)]
-        return np.concatenate([[of_the_song(self._gains, power)], self._gains]).astype(np.float32)
+        return np.concatenate([[of_the_song(gains, power)], gains]).astype(np.float32)
 
 
 def _at_hand(weights: np.ndarray, song: np.ndarray | None, sounds: list[np.ndarray | None]) -> np.ndarray:
@@ -401,21 +514,25 @@ def _at_hand(weights: np.ndarray, song: np.ndarray | None, sounds: list[np.ndarr
 
 
 def write_mix(path: str | Path, mix: SongMix, go_on: Callable[[float], bool] = lambda share: True) -> bool:
-    """The whole song as mixed, in a WAV file. `go_on` is told the share that is done, and may stop it: then nothing is left."""
+    """The whole song as mixed, in a WAV file. `go_on` is told the share that is done, and may stop it. The file is there once it is
+    whole, in place of any other of that name, and not before."""
     import soundfile as sf
 
-    source = replace(mix, desk=Desk(mix.desk.sliders)).open()       # as the sliders are now, whatever is done to them meanwhile
+    path = Path(path)
+    partial = path.with_name(path.name + ".part")
+    source = mix.as_it_is().open()
     whole = False
     try:
-        with sf.SoundFile(str(path), "w", SR, 2, "PCM_16") as file:
+        with sf.SoundFile(str(partial), "w", SR, 2, "PCM_16", format="WAV") as file:
             for at in range(0, source.frames, SR):
                 if not go_on(at / source.frames):
                     break
                 file.write(source.render(min(SR, source.frames - at), wait=True))
             else:
                 whole = True
+        if whole:
+            partial.replace(path)
     finally:
         source.close()
-        if not whole:
-            Path(path).unlink(missing_ok=True)
+        partial.unlink(missing_ok=True)
     return whole

@@ -1150,9 +1150,10 @@ def test_a_singer_without_named_instruments_leads(tmp_path):
 
 def test_portrait_of_who_leads():
     """Its stretches, open where nobody leads; the leader's line for its radius, and a spoke a beat in a drum solo."""
-    from hz441.analysis.lead import REST, SOLOISTS, STRETCH, Lead
+    from hz441.analysis.lead import REST, SOLOISTS, STRETCH, Lead, turns
     from hz441.analysis.lead_portrait import RADII, SPOKE, distance, lead_portrait
     from hz441.analysis.portrait import OUTER, angles
+    from hz441.features.part_notes import NOBODY
 
     names, n = ("voice", "saxophone", "percussion", *SOLOISTS), 120
     who, lines, levels = np.zeros(n, int), np.full((5, n), np.nan), np.full((5, n), -10.0)
@@ -1182,6 +1183,11 @@ def test_portrait_of_who_leads():
     lines[0, 20 + REST:] = np.nan
     lines[0, 40:40 + STRETCH - 1] = 64                                  # a few notes between two rests
     assert Lead(names, who, lines, levels).stretches()[0] == (0, 20, 0) and Lead(names, who, lines, levels).stretches()[1][0] == 60
+    lead = Lead(names, who, lines, levels)                              # and from what is kept of it, the same turns
+    kept = np.where(lead.sounding, lead.who, NOBODY).astype(np.uint8)
+    assert turns(kept) == lead.stretches()
+    kept[:6] = NOBODY                                                   # (nobody led before that)
+    assert turns(kept)[0] == (6, 20, 0) and turns(np.full(40, NOBODY, np.uint8)) == turns(kept[:0]) == []
     assert angles(np.zeros(0), np.zeros(0))[2] == 0 and lead_portrait(7, [], [], Lead(names, who[:0], lines[:, :0], levels[:, :0])).stretches == []
 
 

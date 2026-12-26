@@ -52,8 +52,10 @@ gui/
   state.py         AppState (QObject): the single source of truth, broadcast via signals
   player.py        Player: what plays, from where, and smooth position updates (~30 Hz)
   sounds.py        the two ways it sounds, one in place of the other: a file (QMediaPlayer), a stream of ours
-  mixer.py         My mix: the sliders in force, kept between sessions, and the mix they make for the player
-  mixer_panel.py   Mixer panel: a row for each part of the song at hand
+  mixer.py         My mix: which mix is in force, kept between sessions, and what the player plays of it
+  mix_choice.py    the list of the ready-made mixes and My own
+  mix_writer.py    writes a song as mixed to a WAV file, in the background
+  mixer_panel.py   Mixer panel: a row for each part of the song at hand, and for whoever leads
   mixer_rows.py    its rows: name, slider, what it stands at, Off and Alone
   fader.py         a mixer's slider, with a bar for how loud the part is right now
   audio_engine.py  the audio thread (QAudioSink) of the streams: board, shadow, walks, the player's mixes

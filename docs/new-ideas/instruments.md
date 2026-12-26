@@ -1313,6 +1313,17 @@ The voice is not always what one wants to turn down. In a jazz record it is the 
 
 So the slider can follow, with a short fade at each change.
 
+**Where the fade should lie** was measured when it was built, on the 2 387 changes of the lead in 664 songs. A player is taken as playing in a beat if they are within 12 dB of their own usual level while they lead:
+
+| | two beats before | one beat before | at the change | one beat after |
+|---|---|---|---|---|
+| Whoever comes plays in | 46 % | 63 % | 95 % | 94 % |
+| Their level, beside their usual one (median) | −19 dB | −7 dB | 0 dB | 0 dB |
+| Whoever goes plays in | 52 % | 48 % | 44 % | 41 % |
+| Their level, beside their usual one (median) | −10 dB | −14 dB | −17 dB | −23 dB |
+
+The change lies where the new one begins, often after a pick-up in the beat before. The old one stops earlier, or goes on softly behind the new one. A fade across the change would let the first notes of a solo through with *Take the solos*. So whoever comes counts as the leader from one beat before the change, and is faded over the beat before that. Whoever goes is faded back over the beat after it.
+
 ---
 
 ← [12. Songs as dynamical systems](dynamical-systems.md) · [Contents](index.md) · [14. Seeing a song: portraits and other pictures](portraits.md) →

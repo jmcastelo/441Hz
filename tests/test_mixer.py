@@ -1,4 +1,5 @@
-"""The player's mixer (M53, step 3): the slider, the rows, *My mix* and what is kept of it, the panel, and all of it in the window.
+"""The player's mixer (M53): the slider, the rows, whoever leads, the list of mixes, *My mix* and what is kept of it, the panel,
+saving a mix, and all of it in the window.
 The sound itself: `test_mix.py`."""
 
 import os
@@ -8,7 +9,8 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from hz441.mix import HIGHEST, SR, Sliders
+from hz441 import mix as M
+from hz441.mix import HIGHEST, LEAD, MIXES, RECORDED, SR, Leading, Sliders, SongMix
 from hz441.parts.store import PartsStore
 
 
@@ -258,12 +260,163 @@ class TestTheRows:
         assert [name for name in SONG if rows.rows[name].fader.level] == ["piano"]
 
 
+class TestTheRowOfWhoeverLeads:
+    LED = (LEAD, *SONG)
+
+    @pytest.fixture
+    def rows(self, app):
+        from hz441.gui.mixer_rows import MixerRows
+
+        rows = MixerRows()
+        rows.show_rows(self.LED)
+        rows.resize(500, 300)
+        rows.show()
+        app.processEvents()
+        yield rows
+        rows.close()
+
+    def test_above_the_others_and_a_line_between(self, app, rows):
+        at = [rows.rows[name].fader.y() for name in self.LED]
+        assert at == sorted(at) and at[0] < rows.line.y() < at[1] and rows.line.isVisible() and rows.line.width() > 450
+        rows.show_rows(SONG)
+        app.processEvents()
+        assert not rows.rows[LEAD].fader.isVisible() and not rows.line.isVisible() and rows.rows["voice"].fader.y() < at[1]
+        rows.show_leader("voice", True)                             # (nothing to say it in)
+        rows.show_rows(self.LED)
+        app.processEvents()
+        assert [rows.rows[name].fader.y() for name in self.LED] == at and rows.line.isVisible()
+
+    def test_it_says_who_and_wears_their_colour(self, app, rows):
+        from hz441.gui.part_colours import COLOURS
+
+        def look():
+            shown = row.icon.pixmap().toImage()
+            return row.now.text(), row.fader.colour.name(), shown.pixelColor(shown.rect().center()).name()
+
+        row = rows.rows[LEAD]
+        nobody = look()[1]
+        assert row.text.text() == "Whoever leads" and look() == (" ", nobody, nobody)
+        where = row.fader.geometry()
+        for who in ("piano", "acoustic guitar", "drums"):
+            rows.show_leader(who, True)
+            app.processEvents()
+            assert look() == (f"{who} now", COLOURS[who].name(), COLOURS[who].name()) and row.fader.geometry() == where
+        rows.show_leader(None, True)
+        assert look() == ("nobody now", nobody, nobody)
+        rows.show_leader(None, False)                               # the playhead is elsewhere
+        app.processEvents()
+        assert look() == (" ", nobody, nobody) and row.fader.geometry() == where
+
+    def test_its_slider_and_buttons(self, rows):
+        moved, off, alone = said(rows.moved), said(rows.offClicked), said(rows.aloneClicked)
+        drag(rows.rows[LEAD].fader, 110)
+        click(rows.rows[LEAD].off)
+        click(rows.rows[LEAD].alone)
+        assert [name for name, _gain in moved] == [LEAD] and off == [(LEAD, True)] and alone == [(LEAD, True)]
+
+    @pytest.mark.parametrize("sliders, words, pale", [
+        (Sliders().turned_off(LEAD), "off full full full full full full", "lead"),
+        (Sliders().moved(LEAD, 2.0), "+6.0 dB full full full full full full", ""),
+        (Sliders().left_alone(LEAD), "full off off off off off off", "voice rest piano left bass drums"),
+        (Sliders().left_alone("bass").left_alone("drums"), "off off off off off full full", "lead voice rest piano left"),
+        (Sliders().turned_off("voice").turned_off("rest"), "off off off off off full full", "lead voice rest piano left"),
+    ])
+    def test_what_is_set_is_shown(self, rows, sliders, words, pale):
+        rows.show_sliders(sliders, heard=True)
+        assert " ".join(rows.rows[name].value.text() for name in self.LED) == words
+        assert [name for name in self.LED if rows.rows[name].fader.pale] == pale.split()
+
+
+class TestTheListOfMixes:
+    FULL = (LEAD, *SONG)
+
+    @pytest.fixture
+    def choice(self, app):
+        from hz441.gui.mix_choice import MixChoice
+
+        choice = MixChoice()
+        choice.show()
+        yield choice
+        choice.close()
+
+    def grey(self, choice):
+        return [choice.itemText(i) for i in range(choice.count()) if not choice.model().item(i).isEnabled()]
+
+    def tip(self, choice, mix):
+        from PySide6.QtCore import Qt
+
+        return choice.itemData(choice.findText(mix), Qt.ItemDataRole.ToolTipRole)
+
+    def test_all_of_them_and_ones_own_last(self, choice):
+        assert [choice.itemText(i) for i in range(choice.count())] == [*MIXES, "My own"]
+
+    def test_the_one_in_force(self, choice):
+        chosen = said(choice.chosen)
+        choice.show_mix("Sing along", Sliders(), self.FULL)
+        assert choice.currentText() == "Sing along" and not chosen
+
+    def test_what_would_change_nothing_is_grey_and_says_why(self, choice):
+        own = Sliders().turned_off("organ")
+        choice.show_mix(RECORDED, own, self.FULL)
+        assert self.grey(choice) == ["My own"] and "this song does not have" in self.tip(choice, "My own")
+        choice.show_mix(RECORDED, Sliders(), self.FULL)
+        assert self.grey(choice) == ["My own"] and "not set one yet" in self.tip(choice, "My own")
+        choice.show_mix(RECORDED, Sliders().turned_off("voice"), ("rest", "piano", "left", "drums"))
+        assert self.grey(choice) == ["Sing along", "Without the bass", "Take the solos", "Soloist forward", "My own"]
+        assert "nobody sings" in self.tip(choice, "Sing along") and "no bass" in self.tip(choice, "Without the bass")
+        assert "who leads" in self.tip(choice, "Take the solos") and self.tip(choice, "Without the drums") == "Everybody but the drums"
+        choice.show_mix(RECORDED, own, (*self.FULL, "organ"))
+        assert self.grey(choice) == [] and "nothing" not in self.tip(choice, "Sing along")
+
+    def test_chosen_with_the_mouse(self, app, choice):
+        """In the list that opens; a grey one cannot be."""
+        from PySide6.QtCore import Qt
+        from PySide6.QtTest import QTest
+
+        def pick(mix):
+            choice.showPopup()
+            app.processEvents()
+            view = choice.view()
+            at = view.visualRect(choice.model().index(choice.findText(mix), 0)).center()
+            QTest.qWait(QApplication.doubleClickInterval() + 20)            # (Qt ignores a release soon after it opened)
+            QTest.mouseMove(view.viewport(), at)
+            QTest.mouseClick(view.viewport(), Qt.MouseButton.LeftButton, pos=at)
+            choice.hidePopup()
+            app.processEvents()
+
+        from PySide6.QtWidgets import QApplication
+
+        choice.show_mix(RECORDED, Sliders(), self.FULL)
+        chosen = said(choice.chosen)
+        pick("Without the bass")
+        assert chosen == ["Without the bass"]
+        pick("My own")                      # (Qt takes a click on a grey one for the one in force)
+        assert set(chosen) == {"Without the bass"} and choice.currentText() == "Without the bass"
+
+    def test_the_wheel_changes_nothing(self, app, choice):
+        from PySide6.QtCore import QPoint, QPointF, Qt
+        from PySide6.QtGui import QWheelEvent
+
+        choice.show_mix(RECORDED, Sliders(), self.FULL)
+        chosen = said(choice.chosen)
+        at = QPointF(5, 5)
+        event = QWheelEvent(at, choice.mapToGlobal(at), QPoint(), QPoint(0, -120), Qt.MouseButton.NoButton, Qt.KeyboardModifier.NoModifier,
+                            Qt.ScrollPhase.NoScrollPhase, False)
+        app.sendEvent(choice, event)
+        assert choice.currentText() == RECORDED and not chosen and not event.isAccepted()
+
+
+def played():
+    """What everybody plays, but the voice, and that, in song 1: (2, samples) each."""
+    x = np.random.default_rng(1).normal(0, 0.05, (2, 4 * SR)).astype(np.float32)
+    return x, x * (np.arange(4 * SR) >= 2 * SR)
+
+
 @pytest.fixture(scope="module")
 def store(tmp_path_factory):
     """Song 1 has a piano, 2 only the four parts, 3 has not been separated. In 1 the voice begins after two of four seconds."""
     store = PartsStore(tmp_path_factory.mktemp("mixer"))
-    x = np.random.default_rng(1).normal(0, 0.05, (2, 4 * SR)).astype(np.float32)
-    voice = x * (np.arange(4 * SR) >= 2 * SR)
+    x, voice = played()
     store.save(1, [np.stack([x, x, 2 * x, voice, x, x])], 4 * x + voice, {}, ["piano", "left"])
     store.save(2, [np.stack([x, x, x, x])], 4 * x, {})
     return store
@@ -274,7 +427,8 @@ def state(app, store):
     from hz441.gui.state import AppState
 
     tracks = {i: SimpleNamespace(id=i, path=f"{i}.wav") for i in (1, 2, 3)}
-    return AppState(SimpleNamespace(tracks=lambda: tracks, parts=store))
+    features = SimpleNamespace(cfg=SimpleNamespace(key="test"), load=lambda *_, **__: (_ for _ in ()).throw(KeyError()))      # not analysed
+    return AppState(SimpleNamespace(tracks=lambda: tracks, parts=store, store=features, label=lambda i: f"Song {i}"))
 
 
 @pytest.fixture
@@ -299,7 +453,7 @@ class TestMyMix:
         player.play_at(1, 1.0)
         assert player.sound is player.file and player.file.what == "1.wav"
 
-    @pytest.mark.parametrize("do", [lambda m: m.move("voice", 0.5, SONG), lambda m: m.turn_off("voice", True), lambda m: m.leave_alone("voice", True)])
+    @pytest.mark.parametrize("do", [lambda m: m.move("voice", 0.5, SONG), lambda m: m.turn_off("voice", True, SONG), lambda m: m.leave_alone("voice", True, SONG)])
     def test_doing_anything_to_it_chooses_it(self, mixer, player, do):
         player.play_at(1, 1.0)
         changed, before = said(mixer.changed), mixer.sliders
@@ -309,42 +463,116 @@ class TestMyMix:
 
     def test_what_is_done(self, mixer):
         mixer.move("voice", 0.5, SONG)
-        mixer.turn_off("bass", True)
+        mixer.turn_off("bass", True, SONG)
         assert mixer.sliders == Sliders().moved("voice", 0.5).turned_off("bass")
-        mixer.turn_off("bass", False)
-        mixer.leave_alone("piano", True)
-        mixer.leave_alone("drums", True)
-        mixer.leave_alone("piano", False)
+        mixer.turn_off("bass", False, SONG)
+        mixer.leave_alone("piano", True, SONG)
+        mixer.leave_alone("drums", True, SONG)
+        mixer.leave_alone("piano", False, SONG)
         assert mixer.sliders == Sliders().moved("voice", 0.5).left_alone("drums")
 
     def test_a_slider_is_always_heard(self, mixer):
-        mixer.turn_off("voice", True)
+        mixer.turn_off("voice", True, SONG)
         mixer.move("voice", 0.5, SONG)
         assert mixer.sliders == Sliders().moved("voice", 0.5)
-        mixer.leave_alone("voice", True)
+        mixer.leave_alone("voice", True, SONG)
         mixer.move("piano", 0.8, SONG)
         assert mixer.sliders.alone == {"voice", "piano"}
 
     def test_as_recorded_leaves_the_choice_to_the_bar(self, mixer, player):
-        mixer.turn_off("voice", True)
+        mixer.turn_off("voice", True, SONG)
         player.set_part("")
-        mixer.as_recorded()
+        mixer.choose(RECORDED)
         assert mixer.sliders == Sliders() and player.part == ""
-        mixer.turn_off("voice", True)
-        mixer.as_recorded()
+        mixer.turn_off("voice", True, SONG)
+        mixer.choose(RECORDED)
         assert mixer.sliders == Sliders() and player.part == "mix"
 
     def test_kept_between_sessions(self, state, player, mixer):
         from hz441.gui.mixer import Mixer
 
         mixer.move("voice", 0.5, SONG)
-        mixer.turn_off("bass", True)
+        mixer.turn_off("bass", True, SONG)
         assert Mixer(state, player).sliders == mixer.sliders
-        mixer.as_recorded()
+        mixer.choose(RECORDED)
         assert Mixer(state, player).sliders == Sliders()
 
+    def test_a_ready_made_one(self, mixer, player):
+        """It is heard at once; *As recorded* leaves that to the bar."""
+        player.play_at(1, 1.0)
+        changed = said(mixer.changed)
+        mixer.choose("Sing along")
+        assert mixer.mix == "Sing along" and mixer.sliders == MIXES["Sing along"] and player.part == "mix" and len(changed) == 1
+        player.set_part("")
+        mixer.choose(RECORDED)
+        assert mixer.mix == RECORDED and player.part == ""
+
+    def test_moving_a_slider_of_it_makes_it_ones_own(self, mixer):
+        mixer.choose("Sing along")
+        mixer.move("bass", 0.5, SONG)
+        assert mixer.mix == "My own" and mixer.sliders == mixer.own == Sliders({"bass": 0.5}, off=frozenset({"voice"}))
+        mixer.choose("Without the drums")
+        mixer.choose(RECORDED)
+        assert mixer.own == Sliders({"bass": 0.5}, off=frozenset({"voice"}))            # it waits
+        mixer.choose("My own")
+        assert mixer.sliders == mixer.own and MIXES["Sing along"] == Sliders(off=frozenset({"voice"}))
+        mixer.choose(RECORDED)
+        mixer.leave_alone("bass", True, SONG)
+        assert mixer.own == Sliders(alone=frozenset({"bass"}))                          # the last one set by hand
+
+    def test_the_soloist_forward_made_ones_own(self, mixer):
+        """In a song of which it is known who leads, from there on; in another, where it does nothing, from nothing."""
+        for do in (lambda rows: mixer.move("bass", 0.5, rows), lambda rows: mixer.turn_off("bass", True, rows),
+                   lambda rows: mixer.leave_alone("bass", True, rows)):
+            for rows, more in (((LEAD, *SONG), True), (SONG, False)):
+                mixer.choose("Soloist forward")
+                do(rows)
+                assert mixer.own.only_with is None and (mixer.own.level.get(LEAD) == HIGHEST) == more
+                assert (mixer.own.level.get("drums", 1) < 1) == more
+
+    def test_which_mix_is_kept_between_sessions(self, state, player, mixer):
+        from hz441.gui.mixer import Mixer
+
+        def again():
+            other = Mixer(state, player)
+            return other.mix, other.sliders
+
+        assert again() == (RECORDED, Sliders())
+        mixer.move("voice", 0.5, SONG)
+        assert again() == ("My own", mixer.own)
+        mixer.choose("Take the solos")
+        assert again() == ("Take the solos", MIXES["Take the solos"])
+        mixer.choose(RECORDED)
+        assert again() == (RECORDED, Sliders()) and Mixer(state, player).own == mixer.own
+
+    def test_a_mix_that_is_there_no_more(self, app, state, player, mixer):
+        """In the settings of another version: one's own, if there is one."""
+        from PySide6.QtCore import QSettings
+
+        from hz441.gui.mixer import Mixer
+
+        QSettings().setValue("mixer/mix", "Louder")
+        assert Mixer(state, player).mix == RECORDED
+        mixer.move("voice", 0.5, SONG)
+        QSettings().remove("mixer/mix")
+        assert Mixer(state, player).mix == "My own" and Mixer(state, player).sliders == mixer.own
+
+    def test_once_its_notes_are_read_the_song_is_begun_anew(self, mixer, player, state, store):
+        """As it is known then who leads."""
+        player.play_at(1, 1.0)
+        mixer.choose("Sing along")
+        first = player.stream.what
+        state.partNotesRead.emit()
+        assert player.stream.what is first                          # not of this one
+        store.save_notes(1, "test", {"song_leader1": np.zeros(8, np.uint8)})
+        try:
+            state.partNotesRead.emit()
+            assert player.stream.what != first and player.playing and player.stream.position == 1.0
+        finally:
+            store._notes(1, "test").unlink()
+
     def test_songs_that_cannot_be_mixed_play_whole(self, mixer, player, store):
-        mixer.turn_off("voice", True)
+        mixer.turn_off("voice", True, SONG)
         assert [player.heard_part(i) for i in (1, 2, 3, 99)] == ["mix", "mix", "", ""]
         player.play_at(3, 0.0)
         assert player.sound is player.file and player.file.what == "3.wav" and player.part == "mix"
@@ -362,13 +590,21 @@ class TestMyMix:
     def test_how_much_is_heard_of_each(self, mixer):
         names = ("drums", "bass", "voice", "piano", "left")
         mixer.move("rest", 0.5, SONG)
-        mixer.turn_off("voice", True)
-        assert mixer.gains("mix", names, SONG) == [1, 1, 0, 0.5, 0.5]
-        assert mixer.gains("", names, SONG) == [1] * 5
-        assert mixer.gains("rest", names, SONG) == [0, 0, 0, 1, 1]
-        assert mixer.gains("piano", names, SONG) == [0, 0, 0, 1, 0]
-        mixer.leave_alone("organ", True)                            # in another song
-        assert mixer.gains("mix", names, SONG) == [1, 1, 0, 0.5, 0.5]
+        mixer.turn_off("voice", True, SONG)
+
+        def both(*gains):
+            """Whoever leads or not."""
+            return [*gains], [*gains]
+
+        assert mixer.gains("mix", names, SONG) == both(1, 1, 0, 0.5, 0.5)
+        assert mixer.gains("", names, SONG) == both(1, 1, 1, 1, 1)
+        assert mixer.gains("rest", names, SONG) == both(0, 0, 0, 1, 1)
+        assert mixer.gains("piano", names, SONG) == both(0, 0, 0, 1, 0)
+        mixer.leave_alone("organ", True, SONG)                      # in another song
+        assert mixer.gains("mix", names, SONG) == both(1, 1, 0, 0.5, 0.5)
+        mixer.choose("Take the solos")
+        assert mixer.gains("mix", names, (LEAD, *SONG)) == ([1] * 5, [0] * 5) and mixer.gains("mix", names, SONG) == both(1, 1, 1, 1, 1)
+        assert mixer.gains("", names, (LEAD, *SONG)) == both(1, 1, 1, 1, 1)
 
 
 class TestThePanel:
@@ -384,9 +620,10 @@ class TestThePanel:
         panel.close()
 
     def test_the_song_that_play_acts_on(self, app, panel, player, state):
-        assert panel.note.text() == "No song" and panel.rows.isHidden() and panel.recorded.isHidden()
+        those = (panel.choice, panel.recorded, panel.save, panel.rows)
+        assert panel.note.text() == "No song" and all(widget.isHidden() for widget in those)
         state.set_focus(1)
-        assert panel.track == 1 and panel.rows.names == SONG and not panel.rows.isHidden() and not panel.recorded.isHidden()
+        assert panel.track == 1 and panel.rows.names == SONG and not any(widget.isHidden() for widget in those)
         player.play_at(2, 0.0)
         assert panel.track == 2 and panel.rows.names == ("voice", "rest", "bass", "drums")
         state.set_focus(1)
@@ -453,16 +690,14 @@ class TestThePanel:
         assert bars() == []                                         # that is another song
 
     def test_nothing_is_read_while_it_is_hidden(self, app, panel, player, state, monkeypatch):
-        from hz441.gui import mixer_panel
-
         read = []
-        levels = mixer_panel.player_levels
-        monkeypatch.setattr(mixer_panel, "player_levels", lambda store, tid: (read.append(tid), levels(store, tid))[1])
+        players = SongMix.players
+        monkeypatch.setattr(SongMix, "players", lambda mix: (read.append(mix.track_id), players(mix))[1])
         panel.hide()
         state.set_focus(1)
         player.play_at(2, 0.0)
         state.set_position(1.0)
-        panel.mixer.turn_off("bass", True)
+        panel.mixer.turn_off("bass", True, SONG)
         assert not read
         panel.show()
         assert read == [2] and panel.rows.names == ("voice", "rest", "bass", "drums") and panel.rows.rows["bass"].off.isChecked()
@@ -471,11 +706,181 @@ class TestThePanel:
 
     def test_parts_that_are_removed(self, panel, player, state, store, monkeypatch):
         player.play_at(1, 1.0)
-        panel.mixer.turn_off("voice", True)
+        panel.mixer.turn_off("voice", True, SONG)
         monkeypatch.setattr(store, "exists", lambda _tid: False)
         monkeypatch.setattr(store, "ids", set)
         state.partsChanged.emit()
         assert player.part == "" and player.sound is player.file and panel.rows.isHidden() and "No song has been" in panel.note.text()
+
+
+    def test_a_mix_from_the_list(self, panel, player):
+        player.play_at(1, 1.0)
+        assert panel.choice.currentText() == RECORDED and "Choose a mix" in panel.note.text()
+        panel.choice.setCurrentText("Sing along")
+        panel.choice.activated.emit(panel.choice.currentIndex())
+        assert player.part == "mix" and panel.rows.rows["voice"].off.isChecked() and not panel.note.text()
+        drag(panel.rows.rows["bass"].fader, 60)
+        assert panel.choice.currentText() == "My own" and panel.rows.rows["voice"].off.isChecked()
+        click(panel.recorded)
+        assert panel.choice.currentText() == RECORDED and not panel.rows.rows["voice"].off.isChecked() and panel.rows.rows["bass"].fader.value() == 100
+
+    def test_a_mix_that_changes_nothing_in_this_song_says_so(self, panel, player):
+        player.play_at(1, 1.0)
+        panel.mixer.choose("Take the solos")
+        assert panel.note.text() == "Take the solos changes nothing here: it is not known who leads in this song"
+        panel.mixer.choose("Sing along")
+        assert not panel.note.text()
+
+    def test_whoever_leads(self, app, panel, player, state, monkeypatch):
+        """Who it is, where the playhead is; and off, the voice only while it leads."""
+        def bars():
+            return [name for name in panel.rows.names if panel.rows.rows[name].fader.level]
+
+        beats = np.arange(8) * 0.5
+        monkeypatch.setattr(M, "leading", lambda store, features, tid, names, frames: Leading(
+            names, [(0, 4, "piano"), (4, 6, "voice")], beats, np.full(8, 0.5), frames) if tid == 1 else None)
+        now = lambda: panel.rows.rows[LEAD].now.text()  # noqa: E731
+        state.set_focus(1)
+        assert panel.rows.names == (LEAD, *SONG) and now() == " "
+        player.play_at(1, 0.2)
+        assert now() == "piano now" and bars() == [LEAD, "rest", "piano", "left", "bass", "drums"]
+        player.seek(2.5)
+        assert now() == "voice now" and bars() == [LEAD, *SONG]
+        player.seek(3.8)
+        assert now() == "nobody now" and bars() == list(SONG)
+        click(panel.rows.rows[LEAD].off)
+        assert panel.mixer.sliders == Sliders().turned_off(LEAD) and bars() == list(SONG)
+        player.seek(2.5)
+        assert bars() == ["rest", "piano", "left", "bass", "drums"] and now() == "voice now"
+        player.play_at(2, 1.0)
+        assert LEAD not in panel.rows.names
+
+    def test_anything_done_by_hand_is_told_the_rows(self, panel, player):
+        """*Soloist forward* does nothing in this song: so what is done by hand goes on from nothing."""
+        player.play_at(1, 1.0)
+        for button in ("off", "alone"):
+            panel.mixer.choose("Soloist forward")
+            click(getattr(panel.rows.rows["bass"], button))
+            assert not panel.mixer.own.level and "bass" in getattr(panel.mixer.own, button)
+
+
+class TestSavingAMix:
+    """*Save WAV…*: into a file, in the background, and never over a song."""
+
+    @pytest.fixture
+    def panel(self, app, mixer, state, store, tmp_path, monkeypatch):
+        import soundfile as sf
+
+        from hz441.gui.mixer_panel import MixerPanel
+
+        song = tmp_path / "music" / "song.wav"
+        song.parent.mkdir()
+        x, voice = played()
+        sf.write(song, (4 * x + voice).T, SR, subtype="FLOAT")
+        state.project.tracks()[1].path = str(song)
+        panel = MixerPanel(mixer)
+        panel.resize(480, 400)
+        panel.show()
+        state.set_focus(1)
+        yield panel
+        mixer.shutdown()
+        panel.close()
+
+    def wait(self, app, until):
+        end = time.monotonic() + 10
+        while not until():
+            assert time.monotonic() < end, "did not happen"
+            app.processEvents()
+            time.sleep(0.002)
+
+    def ask(self, monkeypatch, answer):
+        """Answers the dialogue; returns the names it suggests."""
+        from hz441.gui import mixer_panel
+
+        asked = []
+        monkeypatch.setattr(mixer_panel.QFileDialog, "getSaveFileName", lambda _parent, _title, name, _kinds: (asked.append(name), (str(answer), ""))[1])
+        return asked
+
+    def test_the_whole_song_as_mixed(self, app, panel, tmp_path, monkeypatch):
+        import soundfile as sf
+        from pathlib import Path
+
+        panel.mixer.choose("Bass and drums")
+        asked = self.ask(monkeypatch, tmp_path / "out" / "mix")
+        (tmp_path / "out").mkdir()
+        click(panel.save)
+        assert asked == [str(Path.home() / "Song 1 (Bass and drums).wav")]
+        assert not panel.save.isEnabled() and "Saving mix" in panel.saved.text()
+        panel.mixer.choose(RECORDED)                                # (what is done meanwhile does not count)
+        self.wait(app, panel.save.isEnabled)
+        path = tmp_path / "out" / "mix.wav"
+        assert panel.saved.text() == f"Saved {path}" and list(path.parent.iterdir()) == [path]
+        out, rate = sf.read(path)
+        assert out.shape == (4 * SR, 2) and rate == SR and np.std(out) == pytest.approx(0.1, rel=0.1)      # the two, alike
+        panel.mixer.move("bass", 0.5, SONG)
+        asked = self.ask(monkeypatch, "")
+        click(panel.save)
+        assert asked == [str(path.parent / "Song 1 (my mix).wav")] and panel.save.isEnabled()              # cancelled
+        self.ask(monkeypatch, path.with_name("again.wav"))
+        click(panel.save)
+        self.wait(app, panel.save.isEnabled)
+        assert "Saved" in panel.saved.text() and sf.info(path.with_name("again.wav")).frames == 4 * SR
+        panel.state.set_focus(2)
+        assert not panel.saved.text()                               # that was of the other song
+
+    def test_as_the_sliders_are_when_it_is_asked_for(self, app, panel, tmp_path):
+        """And not when its turn comes. One at a time."""
+        import threading
+
+        import soundfile as sf
+
+        go, writer = threading.Event(), panel.mixer.writer
+        writer._thread.submit(go.wait, 10)
+        panel.mixer.choose("Bass and drums")
+        writer.write(tmp_path / "a.wav", panel.mixer.recipe(1))
+        writer.write(tmp_path / "b.wav", panel.mixer.recipe(1))
+        assert writer.busy
+        panel.mixer.choose(RECORDED)
+        go.set()
+        self.wait(app, lambda: not writer.busy)
+        assert np.std(sf.read(tmp_path / "a.wav")[0]) == pytest.approx(0.1, rel=0.1) and not (tmp_path / "b.wav").exists()
+
+    def test_never_over_a_song_nor_among_the_parts(self, app, panel, store, tmp_path, monkeypatch):
+        song = tmp_path / "music" / "song.wav"
+        before = song.read_bytes()
+        (tmp_path / "link").symlink_to(tmp_path / "music")
+        for answer in (song, tmp_path / "music" / "song", tmp_path / "link" / "song.wav", tmp_path / "music" / ".." / "music" / "song.wav"):
+            self.ask(monkeypatch, answer)
+            click(panel.save)
+            assert "is a song of your library" in panel.saved.text() and panel.save.isEnabled()
+        self.ask(monkeypatch, store.path(1) / "mix.wav")
+        click(panel.save)
+        assert "separated parts" in panel.saved.text() and not panel.mixer.writer.busy and not (store.path(1) / "mix.wav").exists()
+        assert song.read_bytes() == before
+
+    def test_what_goes_wrong_is_said(self, app, panel, tmp_path, monkeypatch):
+        self.ask(monkeypatch, tmp_path / "nowhere" / "mix.wav")
+        click(panel.save)
+        self.wait(app, panel.save.isEnabled)
+        assert panel.saved.text().startswith("Could not save: ")
+        self.ask(monkeypatch, tmp_path / "mix.wav")
+        monkeypatch.setattr(panel.mixer, "recipe", lambda _tid: None)
+        click(panel.save)
+        assert "cannot be mixed" in panel.saved.text()
+
+    def test_at_quit_it_stops(self, app, panel, tmp_path, monkeypatch):
+        import threading
+
+        render, begun, go = M.MixSource.render, threading.Event(), threading.Event()
+        monkeypatch.setattr(M.MixSource, "render", lambda source, n, wait=False: (begun.set(), go.wait(10), render(source, n, wait))[2])
+        self.ask(monkeypatch, tmp_path / "mix.wav")
+        click(panel.save)
+        assert begun.wait(10)
+        threading.Timer(0.1, go.set).start()
+        panel.mixer.shutdown()
+        assert not list(tmp_path.glob("mix*"))
+        panel.mixer.writer.write(tmp_path / "mix.wav", panel.mixer.recipe(1))       # too late: nothing, and no error
+        assert not list(tmp_path.glob("mix*"))
 
 
 def test_in_an_arrangement_from_before_it_was_there(app):

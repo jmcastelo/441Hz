@@ -31,7 +31,7 @@ import numpy as np
 from scipy.ndimage import uniform_filter1d
 
 from ..config import FeatureConfig
-from ..features.part_notes import part_notes
+from ..features.part_notes import NOBODY, part_notes
 from ..parts import PARTS
 from ..parts.pair import LEFT
 from ..parts.store import PartsStore
@@ -83,8 +83,7 @@ class Lead:
         for a, b in _runs(~self.sounding):
             if b - a >= REST:
                 who[a:b] = -1
-        cuts = np.flatnonzero(np.diff(who, prepend=-2, append=-2))
-        return [(int(a), int(b), int(who[a])) for a, b in zip(cuts[:-1], cuts[1:]) if who[a] >= 0 and b - a >= STRETCH]
+        return _long_enough(who)
 
     def line(self, instruments: bool) -> np.ndarray:
         """(beats,) the line of the instruments that lead, NaN where the voice or one of the `SOLOISTS` does; or of the voice,
@@ -98,6 +97,22 @@ class Lead:
         """Those that lead in some beat from `start` to `end`, in seconds, of the beats at `times`."""
         first = max(0, int(np.searchsorted(times, start, side="right")) - 1)
         return [self.names[i] for i in np.unique(self.who[first:max(first + 1, int(np.searchsorted(times, end)))])]
+
+
+def turns(kept: np.ndarray) -> list[tuple[int, int, int]]:
+    """(first beat, end beat, who) of each stretch that one of them leads, as `Lead.stretches`, from what is kept of a song beside
+    its notes (`part_notes.part_leader`). A short pause goes to who led before it, and one at the beginning to nobody."""
+    who = np.where(kept == NOBODY, -1, kept.astype(np.int64))
+    for a, b in _runs(who < 0):
+        if a and b - a < REST:
+            who[a:b] = who[a - 1]
+    return _long_enough(who)
+
+
+def _long_enough(who: np.ndarray) -> list[tuple[int, int, int]]:
+    """(first beat, end beat, who) of the stretches of `STRETCH` beats or more in which it is the same one: −1 is nobody."""
+    cuts = np.flatnonzero(np.diff(who, prepend=-2, append=-2))
+    return [(int(a), int(b), int(who[a])) for a, b in zip(cuts[:-1], cuts[1:]) if who[a] >= 0 and b - a >= STRETCH]
 
 
 def _around(values: np.ndarray) -> np.ndarray:

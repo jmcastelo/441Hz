@@ -948,6 +948,7 @@ class MainWindow(QMainWindow):
         self.audition.shutdown()
         self.shadow.shutdown()
         self.walks.shutdown()
+        self.mixer.shutdown()
         self.meters.shutdown()
         self.state.frames.shutdown()
         self.state.heard.shutdown()
