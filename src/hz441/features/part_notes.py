@@ -22,6 +22,7 @@ from pathlib import Path
 
 import numpy as np
 
+from ..analysis.note_fit import classes
 from ..audio import load_audio
 from ..config import FeatureConfig
 from ..library import Track
@@ -144,6 +145,14 @@ def part_notes(store: PartsStore, track_id: int, cfg: FeatureConfig, beats: int,
     parts = tuple(parts)
     found = _kept(store, track_id, cfg, beats, [f"{p}_{g}" for p in parts for g in GROUPS])
     return None if found is None else {p: {g: found[f"{p}_{g}"] for g in GROUPS} for p in parts}
+
+
+def part_classes(store: PartsStore, track_id: int, cfg: FeatureConfig, beats: int, parts: Iterable[str] = PITCHED
+                 ) -> dict[str, np.ndarray] | None:
+    """{part: (beats, 12) how strongly it plays each pitch class (`note_fit.classes`)} of these `parts`."""
+    parts = tuple(parts)
+    found = _kept(store, track_id, cfg, beats, [f"{p}_notes" for p in parts])
+    return None if found is None else {p: classes(found[f"{p}_notes"]) for p in parts}
 
 
 def part_starts(store: PartsStore, track_id: int, cfg: FeatureConfig, beats: int, parts: Iterable[str]

@@ -676,7 +676,7 @@ class Project:
         blocks = self.walk_blocks(emb, sel)
         chords = self.chords.songs(emb.track_ids)
         groove = blocks.parts["percussion"] / np.float32(blocks.scale["percussion"])
-        return read_material(emb, tracks, chords, self.parts, space_bars(emb), groove, self.chords.tuning)
+        return read_material(emb, tracks, chords, self.parts, space_bars(emb), groove, self.chords.tuning, self.cfg)
 
     def walk_space(self, emb: Embedding, sel: int = ALL_MUSIC) -> tuple[str, ...]:
         """The blocks a space chooses for walks (`blocks.space_blocks`): its measures', or a context

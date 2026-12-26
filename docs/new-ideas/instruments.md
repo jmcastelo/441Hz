@@ -1147,6 +1147,8 @@ The walks of now lie in between. Adding $`0.25\,F`$ to the worth of a piece for 
 
 So a quarter takes away more than a third of the tune's clashes and hardly touches the chords, and the same holds for every choice of instruments above (the tune beside a note: 11–15 % instead of 20–25 %). At a half the notes begin to win over the chords. It adds some 0.2 s to the planning of a minute. As the pieces are chosen by the measure that judges them here, the ear has the last word.
 
+In the program ([M52](../gui-plan/m52.md), step 2) the notes count for every key a piece could be moved to, and not only after the chords have chosen one. Then the chords of the tune lose nothing at all (0.54 with the notes and without them, over 100 other starts).
+
 **Who leads takes 33 ms a song** to work out, 23 s for the library, too long to wait for at each start. It has to be kept.
 
 ### 13.19.4 The tempo of the harmony

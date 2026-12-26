@@ -207,6 +207,7 @@ def test_material_of_a_project(project, tmp_path, monkeypatch):
     m = project.parts_material(emb, project.tracks())
     assert m.ready.tolist() == [int(t) == tid for t in emb.track_ids]
     assert (m.chord[rows] == chord).mean() > 0.9 and not m.chances[:rows.start].any()
+    assert (m.notes["bass"][rows].argmax(1) == chord % 12).all() and not any(v[:rows.start].any() for v in m.notes.values())
     voice = m.level[rows, PARTS.index("voice")]
     assert voice[0] == FLOOR and voice[-2] == pytest.approx(0, abs=0.1) and m.loud[1] == pytest.approx(-20, abs=0.01)
     assert np.isfinite(m.tuning).all() and m.edge[rows][0] == FLOOR and len(m.groove) == emb.n_segments
