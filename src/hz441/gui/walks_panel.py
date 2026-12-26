@@ -30,7 +30,7 @@ part, and a part can be re-rolled (walked anew wherever it comes back).
 A walk may **mix parts** (`parts_walk.py`, `parts_sound.py`): the drums, bass, rest and voice of different songs together.
 It is planned on the same thread and played by a stream of its own (`self.stream` is whichever plays); the strip becomes four
 lanes (`part_lanes.py`), and what follows the walk follows the song whose rest sounds, or whose instrument carries the harmony
-in its place (*Who plays*). The options it does not use are greyed.
+in its place (*Who plays*). The options it does not use are hidden.
 
 Keeping a walk: the strip's pieces can be re-rolled from one on (another jump into it, planned on
 from there) or removed, and sent to the decks; the walk is exported to WAV, saved as a recipe (JSON,

@@ -673,10 +673,8 @@ class Project:
     def parts_material(self, emb: Embedding, tracks: Mapping[int, object], sel: int = ALL_MUSIC) -> Material:
         """What walks that mix parts choose from (`parts_walk`), for a space's beats: read anew each time (some two
         seconds for 540 songs). Called from the walks' thread, so `tracks` are given."""
-        blocks = self.walk_blocks(emb, sel)
-        chords = self.chords.songs(emb.track_ids)
-        groove = blocks.parts["percussion"] / np.float32(blocks.scale["percussion"])
-        return read_material(emb, tracks, chords, self.parts, space_bars(emb), groove, self.chords.tuning, self.cfg)
+        return read_material(emb, tracks, self.chords.songs(emb.track_ids), self.parts, space_bars(emb), self.walk_blocks(emb, sel),
+                             self.chords.tuning, self.cfg)
 
     def walk_space(self, emb: Embedding, sel: int = ALL_MUSIC) -> tuple[str, ...]:
         """The blocks a space chooses for walks (`blocks.space_blocks`): its measures', or a context

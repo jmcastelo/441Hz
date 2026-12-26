@@ -209,10 +209,11 @@ def test_walks_do_not_flee_the_singing(emb, walker, monkeypatch):
     assert with_it < unsung() - 0.1
 
 
-def test_the_singers_of_a_project(project, emb):
+def test_the_singers_of_a_project(project, emb, tmp_path, monkeypatch):
     """Read from the separated parts."""
     from hz441.parts import SAMPLE_RATE
 
+    monkeypatch.setattr(project, "parts", type(project.parts)(tmp_path))        # (one of its own: the library is the other tests' too)
     tid = int(emb.track_ids[0])
     n = int((emb.times[emb.rows(tid)][-1] + 1) * SAMPLE_RATE)
     sound = np.zeros((4, 2, n), np.float32)

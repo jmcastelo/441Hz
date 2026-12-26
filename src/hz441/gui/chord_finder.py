@@ -243,4 +243,6 @@ class ChordFinder(QObject):
         self._pending.clear()
 
     def shutdown(self) -> None:
+        """At quit: a song still being worked out is told to nobody, as the views may be gone."""
+        self.blockSignals(True)
         self._pool.shutdown(wait=False, cancel_futures=True)

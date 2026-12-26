@@ -221,7 +221,7 @@ def test_song_walk_in_the_panel(project, monkeypatch, tmp_path):
     walks.controls.steering.palette_box.setValue(0)
     pick(walks.controls.form.which, "Flexible")
     assert walks.controls.steering.palette_box.value() == 100 and walks.controls.form.text.text() == "A B x x C x x x"
-    assert walks.controls.form.text_row.isVisibleTo(walks) and walks.controls.form.text.isReadOnly() and not walks.controls.route.length.isEnabled()
+    assert walks.controls.form.text_row.isVisibleTo(walks) and walks.controls.form.text.isReadOnly() and not walks.controls.route.length.isVisibleTo(walks)
     pick(walks.controls.form.which, "custom")
     assert not walks.controls.form.text.isReadOnly()
     walks.controls.form.text.setText("A x8")
@@ -726,7 +726,7 @@ def test_walk_mixing_parts_endless(in_parts, monkeypatch):
     assert walks._mixed() and walks.strips.currentWidget() is walks.lanes and walks.stream is walks.parts_stream
     pick(walks.controls.parts.mix, "patchwork")
     # The tempo and the waypoints of ordinary walks do not come in.
-    assert walks.walk.options.mix == "patchwork" and not walks.controls.sound.tempo.isEnabled()
+    assert walks.walk.options.mix == "patchwork" and not walks.controls.sound.tempo.isVisibleTo(walks)
 
     walks.stop()
     assert walks.walk is None and w.state.walk_pieces == [] and walks.lanes.view.plan is None and not walks.lanes.words.text()

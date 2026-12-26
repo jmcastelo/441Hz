@@ -91,6 +91,33 @@ def test_a_steady_tempo_is_the_starting_songs_unless_set(songs):
     assert w.plan.grid is None and [p.length / p.beats for p in w.plan.pieces] == pytest.approx([0.4] * len(w.plan.pieces))
 
 
+# What each kind of walk that mixes parts goes by; the panel hides the rest.
+USED = {"mix", "piece", "variety", "seed", "no_repeat", "mix_keys", "mix_stretch", "mix_steady", "mix_beat", "mix_alike"}
+WHO = {"mix_harmony", "mix_tune", "mix_drums"}
+
+
+@pytest.mark.parametrize("options, used", [(PATCH, USED | WHO), (HAND, USED)])
+def test_an_option_it_does_not_use_does_not_act(songs, options, used):
+    """Whatever it is: what was chosen for a walk of whole songs, and is hidden now, must not come in."""
+    unlike = dict(mix_harmony="piano", mix_tune="trumpet", mix_drums="percussion", tempo="stretch", weights=(("harmony", 1.0),))
+    others = {f.name: unlike.get(f.name) or (not f.default if isinstance(f.default, bool) else f.default + 1)
+              for f in dataclasses.fields(WalkOptions) if f.name not in used}
+    assert len(others) > 12
+    plans = [PartsWalk(songs, 0, o) for o in (options, dataclasses.replace(options, **others))]
+    for w in plans:
+        w.more(40)
+    plain, same = (repr((w.plan.pieces, w.plan.beat)) for w in plans)
+    assert plain == same
+
+
+def test_a_seed_counts_only_with_variety(songs):
+    def rows(**options):
+        w = PartsWalk(songs, 0, dataclasses.replace(PATCH, **options))
+        w.more(40)
+        return [p.row for p in w.plan.pieces]
+    assert rows(variety=1, seed=1) == rows(variety=1, seed=2) and rows(variety=5, seed=1) != rows(variety=5, seed=2)
+
+
 def test_grown_in_steps_and_seeds(songs):
     for o in (PATCH, HAND):
         def rows(w):

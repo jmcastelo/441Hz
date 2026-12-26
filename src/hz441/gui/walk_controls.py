@@ -5,7 +5,8 @@ Each group is a class of its own (`SongsGroup`, `RouteGroup`, `PartsGroup`, `For
 
 - the walk options its controls stand for (`fields`: option of `walk.WalkOptions` → how to read and to show it);
 - the settings of its lists that are no walk options (`kept`: where a walk starts, how long it lasts …);
-- which of its controls apply (`refresh`): a walk that mixes parts, or a song walk, does not use them all.
+- which of its controls apply (`refresh`): a walk that mixes parts, or a song walk, does not use them all. Those that do not are
+  hidden, a group whole if nothing in it does (`whole_songs`), and do nothing; greyed is only what the songs lack something for.
 
 `WalkControls` puts them together: it gathers the options, keeps them in the settings, and does what concerns more than one
 group: a preset, the parts mixed, a song walk's palette, another space. `changed` fires on every edit, `said` when there is
@@ -78,8 +79,13 @@ PRESET_TIPS = {
 }
 # What presets leave as it is: which walk it is, its sound and its steering.
 NOT_OF_PRESETS = ("seed", "other_songs", "tempo", "beat", "momentum", "anchor", "palette", "palette_size", "bar", "quiet",
-                  "singers", "plan_ahead", "weights", "mix", "mix_keys", "mix_stretch", "mix_steady", "mix_beat", "mix_harmony", "mix_tune",
-                  "mix_drums")
+                  "singers", "plan_ahead", "weights", "mix", "mix_keys", "mix_stretch", "mix_steady", "mix_beat", "mix_alike",
+                  "mix_harmony", "mix_tune", "mix_drums")
+MIXED = "The bar is always kept, and loudness evened out. Options for walks of whole songs are hidden."
+ALIKE_TIP = ("How much it counts that sounds go together: the drums, the bass and the tune come from songs that sound like the one "
+             "that carries the harmony, and that one sounds like the one before it. In a handover, the next song sounds like the one it "
+             "takes over from. What counts is the colour of the sound, its height, loudness and rhythm, of the songs whole. off: "
+             "whatever fits in chords and beat")
 PIECE_TIP = ("How long pieces last: each ends between half and twice this (about 15 % above it, typically), at the beat where "
              "its jump joins best (sooner at a song's end, before silence or before its key changes)")
 MIX_PIECE_TIP = ("How long a part stays with a song, in whole bars. Patchwork of parts: the bass and the voice this long, the "
@@ -173,6 +179,7 @@ class Group(QGroupBox):
 
     changed = Signal()
     heading = tip = ""
+    whole_songs = False     # only walks of whole songs use it
 
     def __init__(self, heading: str = ""):
         super().__init__(heading or self.heading)
@@ -231,7 +238,7 @@ class Group(QGroupBox):
                 restore_combo(box, settings.value(key))
 
     def refresh(self, mixing: bool, free: bool) -> None:
-        """Show and grey its controls: is the walk one that mixes parts, is it free (not a song walk)?"""
+        """Show the controls that apply: is the walk one that mixes parts, is it free (not a song walk)?"""
 
 
 def refill(box: PickerCombo, items, key: str) -> None:
@@ -264,10 +271,11 @@ class SongsGroup(Group):
         self.add("Space:", self.space)
         self.add("Songs:", self.pool)
         self._form.addRow(self.other_songs)
+        self.other_songs_row = Row(self._form, self.other_songs)
         self.tell(self.other_songs)
 
     def refresh(self, mixing: bool, free: bool) -> None:
-        self.other_songs.setEnabled(not mixing)
+        self.other_songs_row.setVisible(not mixing)
 
 
 class RouteGroup(Group):
@@ -303,10 +311,10 @@ class RouteGroup(Group):
                      "end": self.end, "end_song": self.end_song}
         self.add("Start:", self.start_from)
         self.state_row = self.add("State:", self.state_box)
-        self.add("Length:", self.length)
-        self.add("Journey:", self.journey)
-        self.add("Waypoints:", row_of(self.waypoints, self.clear))
-        self.add("End:", self.end)
+        self.length_row = self.add("Length:", self.length)
+        self.journey_row = self.add("Journey:", self.journey)
+        self.waypoints_row = self.add("Waypoints:", row_of(self.waypoints, self.clear))
+        self.end_row = self.add("End:", self.end)
         self.end_song_row = self.add("Song:", self.end_song)
         self.tell(*self.kept.values())
 
@@ -320,13 +328,12 @@ class RouteGroup(Group):
 
     def refresh(self, mixing: bool, free: bool) -> None:
         self.state_row.setVisible(self.start_from.currentData() == "state")
-        self.end_song_row.setVisible(self.end.currentData() == "song_end")
-        self.length.setEnabled(free or mixing)
-        for w in (self.end, self.end_song):
-            w.setEnabled(not mixing)
-        for w in (self.journey, self.waypoints):
-            w.setEnabled(free and not mixing)
-        self.clear.setEnabled(free and not mixing and self.waypoints.text() != "none")
+        self.length_row.setVisible(free or mixing)              # (a song walk's form sets it)
+        self.journey_row.setVisible(free and not mixing)
+        self.waypoints_row.setVisible(not mixing)               # (a song walk may have its anchor there)
+        self.clear.setEnabled(self.waypoints.text() != "none")
+        self.end_row.setVisible(not mixing)
+        self.end_song_row.setVisible(not mixing and self.end.currentData() == "song_end")
 
 
 class PartsGroup(Group):
@@ -342,8 +349,8 @@ class PartsGroup(Group):
         super().__init__()
         self.mix = choice(MIXES, "Mix the parts of different songs: " + "; ".join(
             f"{MIXES[k]}: {MIX_TIPS[k][0].lower() + MIX_TIPS[k][1:]}" for k in ("patchwork", "handover"))
-            + ". For songs separated into parts whose bars have four beats. What jumps are judged on, the form, the journey, "
-            "the end and the steering do not apply", tips=MIX_TIPS)
+            + ". For songs separated into parts whose bars have four beats. The options that only walks of whole songs have are hidden "
+            "meanwhile", tips=MIX_TIPS)
         self.who = choice(WHO, "Who carries the harmony (the chords under the tune) and who the tune: the parts of the songs, or their "
                                "instruments one by one. Each piece takes whichever fits best. An instrument takes the tune only where it "
                                "leads its own song, and is made as loud as what it stands for", tips=WHO_TIPS)
@@ -360,7 +367,10 @@ class PartsGroup(Group):
         self.tempo = choice(TEMPOS, "The songs that sound together share one beat: that of the song that carries the harmony, or a "
                                     "steady one", tips=TEMPO_TIPS)
         self.bpm = number(40, 240, "The walk's tempo, in beats per minute", suffix=" BPM", value=120)
-        self.fields = {"mix": chosen(self.mix), "mix_keys": as_is(self.keys), "mix_stretch": share(self.stretch),
+        self.alike = percent(ALIKE_TIP)
+        self.note = QLabel(MIXED)
+        self.note.setWordWrap(True)
+        self.fields = {"mix": chosen(self.mix), "mix_keys": as_is(self.keys), "mix_stretch": share(self.stretch), "mix_alike": share(self.alike),
                        "mix_steady": Field(lambda: self.tempo.currentData() != "harmony",
                                            lambda steady: choose(self.tempo, "start" if steady else "harmony")),
                        "mix_beat": Field(lambda: 60.0 / self.bpm.value() if self.sets_tempo() else 0.0, self._show_beat),   # (after it)
@@ -372,11 +382,13 @@ class PartsGroup(Group):
         self._form.addRow(self.band)
         self.band_row = Row(self._form, self.band)
         self.rows = [self.add("Tempo:", row_of(self.tempo, self.bpm)), self.add("Stretch by:", self.stretch),
-                     self.add("Change key by:", self.keys)]
+                     self.add("Change key by:", self.keys), self.add("Alike sounds:", self.alike)]
+        self._form.addRow(self.note)
+        self.rows.append(Row(self._form, self.note))
         self.who.currentIndexChanged.connect(self._on_who)      # (before `changed` is sent)
         self.band.changed.connect(self._on_tick)
         self.band.said.connect(self.said)
-        self.tell(self.who, self.band, self.tempo, self.bpm, self.keys, self.stretch)
+        self.tell(self.who, self.band, self.tempo, self.bpm, self.keys, self.stretch, self.alike)
         self.tempo.currentIndexChanged.connect(lambda _i: self.bpm.setVisible(self.sets_tempo()))
         self.bpm.setVisible(False)
         self.mix.currentIndexChanged.connect(lambda _i: self._quiet or self.mixed.emit())
@@ -456,6 +468,7 @@ class FormGroup(Group):
 
     heading = "Form"
     tip = "A song walk: parts that come back, as songs have (or a free walk)"
+    whole_songs = True
     said = Signal(str)
 
     def __init__(self):
@@ -539,7 +552,6 @@ class FormGroup(Group):
         return error
 
     def refresh(self, mixing: bool, free: bool) -> None:
-        self.setEnabled(not mixing)
         self.text_row.setVisible(self.which.currentData() not in ("free", "structure"))
         self.text.setReadOnly(self.which.currentData() != "custom")
 
@@ -579,14 +591,16 @@ class PiecesGroup(Group):
                        "look_ahead": as_is(self.look_ahead), "variety": as_is(self.variety), "seed": as_is(self.seed),
                        "no_repeat": as_is(self.no_repeat), "plan_ahead": chosen(self.plan_ahead)}
         cuts, jumps = Group("Cuts"), Group("Jumps")
-        self.add("Preset:", self.preset)
+        rows = {self.preset: self.add("Preset:", self.preset)}
         for group in (cuts, jumps):
             self.column.addWidget(group)
         for group, label, field in ((cuts, "Length:", self.piece), (cuts, "Regularity:", self.regularity),
                                     (jumps, "Look back:", self.look_back), (jumps, "Look ahead:", self.look_ahead),
                                     (jumps, "Variety:", self.variety), (jumps, "Seed:", self.seed_row),
                                     (jumps, "No repeats:", self.no_repeat), (jumps, "Plan ahead:", self.plan_ahead)):
-            group.add(label, field)
+            rows[field] = group.add(label, field)
+        self.whole_songs_rows = [rows[w] for w in (self.preset, self.regularity, self.look_back, self.look_ahead, self.plan_ahead)]
+        self.drawn_row = rows[self.seed_row]
         self.tell(self.piece, self.regularity, self.look_back, self.look_ahead, self.variety, self.seed, self.no_repeat,
                   self.plan_ahead)
 
@@ -620,10 +634,10 @@ class PiecesGroup(Group):
             pass
 
     def refresh(self, mixing: bool, free: bool) -> None:
-        for w in (self.preset, self.regularity, self.look_back, self.look_ahead, self.plan_ahead):
-            w.setEnabled(not mixing)
+        for row in self.whole_songs_rows:
+            row.setVisible(not mixing)
         self.piece.setToolTip(MIX_PIECE_TIP if mixing else PIECE_TIP)
-        self.seed_row.setEnabled(self.variety.value() > 1)
+        self.drawn_row.setVisible(self.variety.value() > 1)     # (always the best jump: nothing is drawn)
 
 
 class JudgeGroup(Group):
@@ -632,6 +646,7 @@ class JudgeGroup(Group):
     heading = "Judge jumps by"
     tip = ("What a jump must keep: the blocks of measures it is judged on, and how much each counts (only their ratios "
            "matter)")
+    whole_songs = True
 
     def __init__(self, space_blocks: Callable[[], tuple[str, ...]] = lambda: BLOCKS):
         super().__init__()
@@ -707,13 +722,11 @@ class JudgeGroup(Group):
             return score_weights(score, self.space_blocks())
         return read_weights(settings.value("weights"))
 
-    def refresh(self, mixing: bool, free: bool) -> None:
-        self.setEnabled(not mixing)
-
 
 class SoundGroup(Group):
     heading = "Sound"
     tip = "Tempo, beat and crossfade"
+    whole_songs = True
 
     def __init__(self):
         super().__init__()
@@ -763,14 +776,13 @@ class SoundGroup(Group):
             self.changed.emit()
 
     def refresh(self, mixing: bool, free: bool) -> None:
-        for w in (self.tempo, self.crossfade_row):
-            w.setEnabled(not mixing)
-        self.bpm_row.setVisible(not mixing and self.tempo.currentData() == "stretch")
+        self.bpm_row.setVisible(self.tempo.currentData() == "stretch")
 
 
 class SteeringGroup(Group):
     heading = "Steering"
     tip = "Momentum, key, bar, singers, quiet landings, palette and anchor: what weighs each jump"
+    whole_songs = True
 
     def __init__(self):
         super().__init__()
@@ -802,9 +814,9 @@ class SteeringGroup(Group):
         for group in (palette, anchor):
             self.column.addWidget(group)
         palette.add("Strength:", self.palette_box)
-        palette.add("Size:", self.palette_size)
+        self.palette_size_row = palette.add("Size:", self.palette_size)
         anchor.add("Strength:", self.anchor)
-        anchor.add("To:", self.anchor_to)
+        self.anchor_to_row = anchor.add("To:", self.anchor_to)
         self.anchor_state_row = anchor.add("State:", self.anchor_state)
         self.tell(self.momentum, self.key, self.bar, self.singers, self.quiet, self.palette_box, self.palette_size, self.anchor,
                   self.anchor_to, self.anchor_state)
@@ -822,10 +834,9 @@ class SteeringGroup(Group):
         self.singers.setToolTip(SINGERS_TIP if known else SINGERS_TIP + NO_SINGERS)
 
     def refresh(self, mixing: bool, free: bool) -> None:
-        self.setEnabled(not mixing)
-        self.anchor_to.setEnabled(self.anchor.value() > 0)
-        self.anchor_state.setEnabled(self.anchor.value() > 0)
-        self.anchor_state_row.setVisible(self.anchor_to.currentData() == "state")
+        self.palette_size_row.setVisible(self.palette_box.value() > 0)
+        self.anchor_to_row.setVisible(self.anchor.value() > 0)
+        self.anchor_state_row.setVisible(self.anchor.value() > 0 and self.anchor_to.currentData() == "state")
 
 
 # --- all of them ---------------------------------------------------------------------------------
@@ -908,6 +919,7 @@ class WalkControls(QWidget):
         """Every group shows what applies, and the preset the options are."""
         for group in self.groups.values():
             group.refresh(self.parts.mixing(), self.form.free())
+            group.setVisible(not (group.whole_songs and self.parts.mixing()))
         self.pieces.show_preset(preset_of(self.options()))
 
     # --- edits ---

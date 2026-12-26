@@ -12,7 +12,7 @@ import pytest
 from hz441.analysis.parts import FLOOR
 from hz441.parts import PARTS
 from hz441.parts.instruments import INSTRUMENTS
-from hz441.parts_walk import BANDS, LONG, SOURCES, PartPiece, PartsWalk, band_of, chord_tones, describe, doubled
+from hz441.parts_walk import BANDS, LONG, SOUND, SOURCES, PartPiece, PartsWalk, band_of, chord_tones, describe, doubled
 from hz441.walk import WalkOptions
 from test_parts_walk import BEATS, HAND, PATCH, SONGS, check, material
 
@@ -343,6 +343,9 @@ def test_material_of_a_song_with_instruments(project, tmp_path, monkeypatch):
     assert not m.leads["percussion"].any() and set(m.leads) <= set(INSTRUMENTS)
     assert np.array_equal(m.notes["piano"][rows], m.notes["rest"][rows]) and m.notes["piano"][rows].any()
     assert not m.notes["piano"][other].any()
+    blocks = project.walk_blocks(emb)
+    assert len(m.sound) == len(SOUND) and all(x is blocks.parts[b] and scale == blocks.scale[b] for (x, scale), b in zip(m.sound, SOUND))
+    assert not {"harmony", "pitch", "bass", "chords"} & set(SOUND)
 
 
 # --- sound and recipes --------------------------------------------------------------------------------

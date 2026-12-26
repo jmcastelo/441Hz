@@ -187,6 +187,7 @@ class WalkOptions:
     mix_stretch: float = 0.12    # mixing: the most a piece's beat may differ from the walk's (a share)
     mix_steady: bool = False     # mixing: one beat from start to end; else the beats of the song that carries the harmony
     mix_beat: float = 0.0        # steady: that beat (s); 0 = the starting song's (not `beat`, which is that of `tempo`)
+    mix_alike: float = 0.3       # mixing: what sounding unlike the harmony costs a piece, and the harmony unlike the one before; 0: nothing
     mix_harmony: str = "rest"    # patchwork: the parts and instruments that may carry the harmony, joined by commas,
     mix_tune: str = "voice"      # those that may carry the tune,
     mix_drums: str = "drums"     # and those that may take the place of the drums (`parts_walk.SOURCES`)

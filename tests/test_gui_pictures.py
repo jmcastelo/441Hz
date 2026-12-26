@@ -443,3 +443,21 @@ def test_the_leader_changes_with_the_parts(state, pictures, monkeypatch):
     assert asked == [(tid, False)] * 2 and len(told) == 2
     options.portrait.others.setChecked(True)
     assert view.others and len(told) == 2
+
+
+@pytest.mark.parametrize("closed", [False, True])
+def test_chords_that_come_after_the_end_reach_nobody(app, state, monkeypatch, closed):
+    """The window closes while a song's chords are being worked out: its views are gone when they come."""
+    from hz441.gui import chord_finder
+
+    finder, tid, told, found = state.chords, ids_by_label(state.project, state.embedding)["mixed"], [], chord_finder.C.song_distances
+    finder.answered.connect(told.append)
+    monkeypatch.setattr(chord_finder.C, "song_distances", lambda *a: (time.sleep(0.2), found(*a))[1])
+    assert finder.answer(tid) is None
+    if closed:
+        finder.shutdown()
+    end = time.monotonic() + 20
+    while finder._pending and time.monotonic() < end:
+        app.processEvents()
+        time.sleep(0.01)
+    assert not finder._pending and told == ([] if closed else [finder.key(tid)])
