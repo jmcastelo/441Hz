@@ -22,6 +22,8 @@ A *track* is named by a key:
     river, shares      the same as streams, each as wide as it is loud (`analysis.river`): the widths,
                        which the picture stacks as they are, or as each one's share of them all
     part:<name>        the level of one of them (drums, bass, rest, voice), a curve
+    score              the painted score: the notes of its bass, its voice and its instruments, those of who leads told apart
+                       (`analysis.score`); of one song only too
     talk               question and answer: the two sides of its band that take turns, as streams on two sides of a line
                        (`analysis.turns`): those that are proposed, or `SongContext.sides`; of one song only (`ONE_SONG`)
     speed              how fast the song moves through the current space
@@ -62,6 +64,7 @@ from .parts import LABELS as PART_LABELS
 from .parts import PLAYS, over_beats, plays, plays_at, under_the_rest
 from .parts import label as part_label
 from .river import streams
+from .score import Score, song_score
 from .similarity import novelty, pool, self_similarity
 from .tune import BASS, BASS_MIX, LEAP_BEAT, LEAP_FRAME, MIX, VOICE, Reader, reader, tune
 from .turns import Sides, Talk, side_widths, talk, why_nobody
@@ -75,7 +78,7 @@ LINES = {"tune": ("voice", VOICE, MIX), "bass_note": ("bass", BASS, BASS_MIX)}
 
 @dataclass
 class Series:
-    kind: str                       # "curve", "image", "strip", "form", "chords", "river" or "talk" (walks: also "bands", "stems", "lanes")
+    kind: str                       # "curve", "image", "strip", "form", "chords", "river", "talk" or "score" (walks: also "bands", "stems", "lanes")
     times: np.ndarray               # (n,) start time of each value, seconds
     values: np.ndarray              # curve (n,), image (n, d), strip (n,) state numbers (-1 = silent),
                                     # form (n,) each beat's part letter as a number (A = 0)
@@ -88,6 +91,7 @@ class Series:
     marks: np.ndarray | None = None  # walk stems: which are marked (a song walk's returns)
     source: str = ""                # a song's chords: what they were read from
     talk: Talk | None = None        # who is on each side, and how much they take turns
+    score: Score | None = None      # (`values` are then how loud each of its parts, `rows`, is)
     why: str = ""                   # why there are no values, if it is not the usual
 
 
@@ -195,9 +199,9 @@ class SongContext:
         return best_chords(self.track_id, self.heard, self.beat_times, self.emb.durations[self.rows], notes)
 
 
-BEAT_ONLY = ("states", "form", "novelty", "repeats", "stays", "chords")
+BEAT_ONLY = ("states", "form", "novelty", "repeats", "stays", "chords", "score")
 BAND_TRACKS = {"parts": "Who plays", "river": "River", "shares": "Shares", "talk": "Question and answer"}   # pictures of all the parts together
-ONE_SONG = ("talk",)            # tracks that a walk does not have
+ONE_SONG = ("talk", "score")    # tracks that a walk does not have
 RECURRENCE_TRACKS = {"repeats": "Repeats", "stays": "Stays"}
 # Image tracks of pitch over octaves (C1–B7, one row per semitone): key → stored feature group.
 PITCH_IMAGES = {"pitch_energy": "pitch", "notes": "notes"}
@@ -214,8 +218,8 @@ def is_part(key: str) -> bool:
 
 
 def reads_parts(key: str) -> bool:
-    """Whether a track changes when the song is separated: those of the parts, the lines and the chords."""
-    return is_part(key) or key in LINES or key == "chords"
+    """Whether a track changes when the song is separated: those of the parts, the lines, the score and the chords."""
+    return is_part(key) or key in LINES or key in ("chords", "score")
 
 
 def track_label(key: str, emb: Embedding | None = None) -> str:
@@ -229,7 +233,7 @@ def track_label(key: str, emb: Embedding | None = None) -> str:
         space = emb.name if space == "@" and emb is not None else space
         return f"{space} PC{int(k) + 1}"
     return {"spectrogram": "Spectrogram", "pitch_energy": "Pitch energy", "notes": "Notes", "tune": "Tune",
-            "bass_note": "Bass note", "chords": "Chords",
+            "bass_note": "Bass note", "score": "Painted score", "chords": "Chords",
             "states": "Sound states", "form": "Form", "novelty": "Novelty", "speed": "Speed",
             **BAND_TRACKS, **RECURRENCE_TRACKS}.get(key, key)
 
@@ -239,7 +243,7 @@ def track_keys(spaces: list[str], n_components: int = 4) -> list[tuple[str, list
     groups = [
         ("Sound", [("Spectrogram", "spectrogram"), ("Pitch energy", "pitch_energy"), ("Notes", "notes")] +
          [(MEASURES[m].label, f"measure:{m}") for m in ("spectrum", "harmony", "timbre")]),
-        ("Pitch", [("Tune", "tune"), ("Bass note", "bass_note"), ("Chords", "chords")] + [(MEASURES[m].label, f"measure:{m}") for m in PITCH]),
+        ("Pitch", [("Tune", "tune"), ("Bass note", "bass_note"), ("Painted score (separated songs)", "score"), ("Chords", "chords")] + [(MEASURES[m].label, f"measure:{m}") for m in PITCH]),
         ("Dynamics and texture", [(MEASURES[s].label, f"measure:{s}") for s in DYNAMICS]),
         ("Percussion", [(MEASURES[m].label, f"measure:{m}") for m in PERCUSSIVE]),
         ("Modulation", [(MEASURES[m].label, f"measure:{m}") for m in MODULATION]),
@@ -296,6 +300,8 @@ def song_series(key: str, ctx: SongContext, per_frame: bool = False) -> Series:
         if key not in BAND_TRACKS:
             return Series("curve", ctx.beat_times, ctx.part_levels()[PARTS.index(rest)], ctx.duration, label, unit="dB")
         return band_series(key, ctx.beat_times, ctx.levels(instruments=ctx.alone), ctx.duration, label)
+    if key == "score":
+        return _score(ctx, label)
     if key in LINES:
         times, values, per_frame = _line(key, ctx, per_frame)
         return Series("curve", times, values.astype(np.float32), ctx.duration, label, per_frame=per_frame)
@@ -367,6 +373,15 @@ def _talk(ctx: SongContext, label: str) -> Series:
         return Series("talk", ctx.beat_times, np.full((len(ctx.beat_times), 1), np.nan, np.float32), ctx.duration, label,
                       why=why_nobody(level, ctx.sides) if known else "")
     return Series("talk", ctx.beat_times, side_widths(level, found.sides), ctx.duration, label, rows=found.sides.streams, talk=found)
+
+
+def _score(ctx: SongContext, label: str) -> Series:
+    """The painted score; without values if its notes are not known."""
+    found = None if ctx.parts is None else song_score(ctx.parts, ctx.track_id, ctx.store.cfg, ctx.beat_times,
+                                                      ctx.emb.durations[ctx.rows], ctx.leaders())
+    if found is None:
+        return Series("score", ctx.beat_times, np.full((len(ctx.beat_times), 1), np.nan, np.float32), ctx.duration, label)
+    return Series("score", ctx.beat_times, found.level.T.astype(np.float32), ctx.duration, label, rows=list(found.names), score=found)
 
 
 def _line(key: str, ctx: SongContext, per_frame: bool) -> tuple[np.ndarray, np.ndarray, bool]:

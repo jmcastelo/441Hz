@@ -456,7 +456,7 @@ def test_the_track(app, state, ids, separate, timelines):
     assert not timelines.sides.isEnabled() and "take turns" not in timelines.info.text()
     separate("mixed")
     state.partsChanged.emit()
-    talk = timelines._rivers["talk"]
+    talk = timelines._shapes["talk"].shape
     assert talk.streams == ["trumpet", "voice"] and not any("separated" in t for t in _notes(timelines))
     assert "sides proposed by the program: they take turns in " in timelines.info.text() and timelines.sides.isEnabled()
     beside = [timelines.glw.getItem(i, 0).text for i in range(2)]
@@ -468,7 +468,7 @@ def test_the_track(app, state, ids, separate, timelines):
 
 def test_no_clear_turns_in_the_track(state, separate, timelines):
     state.set_focus(separate("mixed", by_turns=False))
-    assert "no clear turns" in timelines.info.text() and not timelines._rivers["talk"].river.talk.clear
+    assert "no clear turns" in timelines.info.text() and not timelines._shapes["talk"].shape.talk.clear
 
 
 def test_the_form_in_timelines(state, separate, timelines):
@@ -478,14 +478,14 @@ def test_the_form_in_timelines(state, separate, timelines):
     form = timelines.sides.form
     assert set(form.rows) == {"voice", "trumpet", "piano", "left", "bass", "drums"} and not form.auto.isEnabled()
     form.rows["piano"]["above"].click()
-    assert timelines._rivers["talk"].streams == ["trumpet", "piano", "voice"] and "chosen by you" in timelines.info.text()
+    assert timelines._shapes["talk"].shape.streams == ["trumpet", "piano", "voice"] and "chosen by you" in timelines.info.text()
     assert form.auto.isEnabled() and form.rows["piano"]["above"].isChecked() and "chosen by you" in form.said.text()
     state.set_focus(two)
-    assert timelines._rivers["talk"].streams == ["trumpet", "voice"] and not form.auto.isEnabled()
+    assert timelines._shapes["talk"].shape.streams == ["trumpet", "voice"] and not form.auto.isEnabled()
     state.set_focus(one)
-    assert timelines._rivers["talk"].streams == ["trumpet", "piano", "voice"]
+    assert timelines._shapes["talk"].shape.streams == ["trumpet", "piano", "voice"]
     form.auto.click()
-    assert timelines._rivers["talk"].streams == ["trumpet", "voice"] and not state.sides
+    assert timelines._shapes["talk"].shape.streams == ["trumpet", "voice"] and not state.sides
 
 
 def test_everybody_out(state, separate, timelines):
@@ -494,9 +494,9 @@ def test_everybody_out(state, separate, timelines):
     form = timelines.sides.form
     for name in ("voice", "trumpet"):
         form.rows[name]["out"].click()
-    assert "talk" not in timelines._rivers and "Nobody is on either side" in _notes(timelines) and timelines.sides.isEnabled()
+    assert "talk" not in timelines._shapes and "Nobody is on either side" in _notes(timelines) and timelines.sides.isEnabled()
     form.rows["bass"]["below"].click()
-    assert timelines._rivers["talk"].streams == ["bass"]
+    assert timelines._shapes["talk"].shape.streams == ["bass"]
 
 
 def test_the_button_only_with_the_track(state, separate, timelines):
@@ -514,9 +514,9 @@ def test_the_button_only_with_the_track(state, separate, timelines):
 def test_smoothed_over_seconds(state, separate, timelines):
     """As the river is; the turns stay."""
     state.set_focus(separate("mixed"))
-    rough = timelines._rivers["talk"].river
+    rough = timelines._shapes["talk"].shape
     timelines.smoothing.setValue(4.0)
-    soft = timelines._rivers["talk"].river
+    soft = timelines._shapes["talk"].shape
     assert np.ptp(soft.width[8:-8, 0]) < 0.7 * np.ptp(rough.width[8:-8, 0]) and np.array_equal(soft.talk.turns, rough.talk.turns)
 
 
@@ -536,7 +536,7 @@ def test_a_walk_has_none(state, separate, timelines):
     assert "River" in offered() and "Question and answer" not in offered()
     timelines._set_tracks(["talk", "river"])
     timelines._draw()
-    assert "of one song only" in _notes(timelines) and list(timelines._rivers) == ["river"]
+    assert "of one song only" in _notes(timelines) and list(timelines._shapes) == ["river"]
 
 
 def test_side_by_side(app, state, separate):
@@ -546,7 +546,7 @@ def test_side_by_side(app, state, separate):
     songs = [separate("mixed"), separate("high")]
     panel = SideBySidePanel(state)
     try:
-        assert list(panel.pictures)[-1] == "talk"
+        assert list(panel.pictures)[-2] == "talk"
         panel.options.pictures.choose(["talk"])
         state.set_shown(songs)
         panel.resize(900, 600)

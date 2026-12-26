@@ -23,9 +23,11 @@ from ..analysis.lead_portrait import LeadPortrait, lead_portrait
 from ..analysis.parts import label, over_beats, song_levels
 from ..analysis.recurrence import MAX_BEATS, MIN_BEATS, song_pairs
 from ..analysis.river import streams
+from ..analysis.score import song_score
 from ..analysis.turns import side_widths, talk, why_nobody
-from ..features.part_notes import GROUPS, STARTS, drum_hits, part_starts, unread
+from ..features.part_notes import FINE, GROUPS, STARTS, drum_hits, part_starts, unread
 from .river import RiverShape
+from .score import ScoreShape
 from .song_squares import Beats, RecurrenceSquare, ReturnsSquare, SimilaritySquare, part_colours
 from .state import AppState
 from .talk import TalkShape
@@ -41,6 +43,7 @@ NOT_SEPARATED = "This song has not been separated into parts yet (Music → Sepa
 PARTS_NOT_READ = "The notes of its parts have not been read yet (it is done in the background, once)"
 NO_TUNE = "Its tune is too short to come back"
 TOO_LITTLE = "Its parts play too little"
+SCORE_RANGE = 24, 96            # MIDI: the painted score of every song has room for the notes from C1 to under C7
 LENGTH = f"Recurrence needs {MIN_BEATS} to {MAX_BEATS} beats that sound"
 EVERY = "every"         # of what comes back: all the parts together (beside the name of one, and `TUNE`)
 KEPT = 64               # squares, the last ones asked for: they are larger than the rest
@@ -122,13 +125,41 @@ class PictureData:
         """The portrait of who leads in the song (some 20 ms; not kept: its parts and notes may change); None if it is not known."""
         if not self.has(tid):
             return None
-        project, emb = self.state.project, self.state.embedding
-        beats = emb.times[emb.rows(tid)], emb.durations[emb.rows(tid)]
+        project, beats = self.state.project, self._times(tid)
         try:
             lead = who_leads(project.parts, tid, project.cfg, *beats)
         except (OSError, ValueError):               # removed meanwhile, or damaged
             return None
         return None if lead is None else lead_portrait(tid, *beats, lead, smooth)
+
+    def _times(self, tid: int) -> tuple[np.ndarray, np.ndarray]:
+        """The times and durations of the song's beats."""
+        emb = self.state.embedding
+        return emb.times[emb.rows(tid)], emb.durations[emb.rows(tid)]
+
+    def score(self, tid: int, of: str = EVERY) -> ScoreShape | None:
+        """The painted score of the song, of every part, of who leads (`TUNE`) or of one part (some 40 ms; not kept, as who leads);
+        None if it is not known, or has no notes."""
+        if not self.has(tid):
+            return None
+        project, beats = self.state.project, self._times(tid)
+        try:
+            found = song_score(project.parts, tid, project.cfg, *beats, who_leads(project.parts, tid, project.cfg, *beats))
+        except (OSError, ValueError):               # removed meanwhile, or damaged
+            return None
+        if found is not None and of != EVERY:
+            found = found.only((of,))
+        if found is None or not len(found.notes[1]):
+            return None
+        return ScoreShape(beats[0], float(beats[0][-1] + beats[1][-1]), found, SCORE_RANGE, named=True)
+
+    def why_no_score(self, tid: int, of: str = EVERY) -> str:
+        parts = self.state.project.parts
+        if not self.has(tid) or not parts.exists(tid):
+            return self.why_no_river(tid)
+        if unread(parts, self.state.project.store, [tid], FINE):
+            return PARTS_NOT_READ
+        return TOO_LITTLE if of == EVERY else NO_LEADER if of == TUNE else f"{label(of)}: no notes in this song"
 
     def why_no_leader(self, tid: int) -> str:
         if not self.has(tid):

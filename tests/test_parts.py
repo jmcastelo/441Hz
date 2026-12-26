@@ -921,12 +921,13 @@ def test_river_drawn():
     import pyqtgraph as pg
     from PySide6.QtWidgets import QApplication
 
-    from hz441.gui.river import River, RiverShape, key_text
+    from hz441.gui.river import RiverShape, key_text
+    from hz441.gui.song_shape import ShapeItem
 
     app = QApplication.instance() or QApplication([])
     names, width = ["drums", "saxophone", "trumpet"], np.zeros((240, 3))
     width[:, 0], width[:120, 1], width[120:, 2] = 0.1, 1.0, 0.9
-    river = River(RiverShape(np.arange(240) / 2, width, names, 120.0, shares=True))
+    river = ShapeItem(RiverShape(np.arange(240) / 2, width, names, 120.0, shares=True))
     view = pg.PlotWidget()
     try:
         view.resize(1100, 160)
@@ -938,10 +939,10 @@ def test_river_drawn():
             view.setXRange(start, end, padding=0)
             app.processEvents()
             view.grab()
-            for name, x, y in river.names:              # each on its own stream
+            for name, x, y in river.laid.names:              # each on its own stream
                 at = view.plotItem.vb.mapSceneToView(pg.Point(x, y))
-                assert river.streams[river.at(at.x(), at.y())] == name
-            return [name for name, _x, _y in river.names]
+                assert river.shape.streams[river.shape.at(at.x(), at.y(), river.pixel())] == name
+            return [name for name, _x, _y in river.laid.names]
 
         assert set(drawn(0, 120)) == {"saxophone", "trumpet"}                       # the drums' stream is lower than their name
         assert drawn(0, 40) == ["saxophone"] * 3 and set(drawn(80, 120)) == {"trumpet"}
@@ -1406,13 +1407,13 @@ def test_parts_in_the_window(project, monkeypatch, tmp_path):
         assert "Piano, −" in tl._describe_x(2.0, 3.5, "parts") and "Piano" not in tl._describe_x(2.0, 3.5, "form")
         tl.preset.setCurrentIndex(tl.preset.findData("River"))
         tl._preset_chosen(0)
-        assert tl.keys() == ["river", "shares", "form"] and tl._rivers["shares"].shares and not tl._rivers["river"].shares
-        assert tl._rivers["river"].streams == ["drums", "bass", "left", "piano", "saxophone", "voice"]
+        assert tl.keys() == ["river", "shares", "form"] and tl._shapes["shares"].shape.shares and not tl._shapes["river"].shape.shares
+        assert tl._shapes["river"].shape.streams == ["drums", "bass", "left", "piano", "saxophone", "voice"]
         beside = [tl.glw.getItem(i, 0).text for i in range(3)]              # the colours are named once
         assert "Saxophone" in beside[0] and beside[1:] == ["Shares", "Form"]
         assert " dB, " in tl._describe_x(2.0, 0.5, "shares") and "% of the band" not in tl._describe_x(2.0, 0.5, "form")
         w.state.set_focus(other)
-        assert not tl._rivers and sum("not separated" in t for t in notes()) == 2
+        assert not tl._shapes and sum("not separated" in t for t in notes()) == 2
         w.state.set_focus(tid)
         tl.preset.setCurrentIndex(tl.preset.findData("Parts"))
         tl._preset_chosen(0)

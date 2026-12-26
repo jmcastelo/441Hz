@@ -7,7 +7,8 @@ only, not with the herbarium's small ones. It tells of an edit: `changed` when e
 - `ViewOptions`: which picture, and whether of one song, large, or of every song, small (the herbarium);
 - `PortraitOptions`, `WeaveOptions`, `FoldOptions`, `WheelOptions`, `BandOptions`, `KeyPathOptions`: how each picture is drawn,
   together in `PictureOptions`;
-- `RecurrenceOptions`, `ReturnsOptions`, `RiverOptions`: how a song against itself is, and the river, with the others in `EveryOption`;
+- `RecurrenceOptions`, `ReturnsOptions`, `RiverOptions`, `ScoreOptions`: how a song against itself is, the river, and the painted
+  score, with the others in `EveryOption`;
 - `ImageOptions`: the chords, the legend, saving an image;
 - the herbarium's songs, their order and size are in `herbarium.HerbariumOptions`.
 
@@ -51,6 +52,7 @@ GROUPS = {0: "Auto", **{n: f"{n} beats" for n in RW.GROUPS}}
 RINGS = {"average": "Average bar", "every": "Every bar"}
 PLOTS = {"plain": "Plain", "parts": "Parts"}
 RETURNS = {TUNE: "The tune", EVERY: "Every part", **{name: label(name) for name in EVERYBODY}}
+NOTES = {EVERY: "Every part", TUNE: "Who leads", **{name: label(name) for name in EVERYBODY if name != "drums"}}
 WIDTHS = {"loudness": "Loudness", "shares": "Shares"}
 PATHS = {"chords": "Chords (8 beats)", "sections": "Sections (32 beats)"}
 
@@ -366,13 +368,29 @@ class RiverOptions(Options):
         return self.measure.currentData() == "shares"
 
 
+class ScoreOptions(Options):
+    pictures = ("score",)
+
+    def __init__(self, under: str = HOME):
+        super().__init__()
+        self.of_box = choice(NOTES, "Whose notes are drawn: all but the drums', which have none; only those of the singer or the "
+                             "instrument that leads at each moment; or one part's", f"{under}/score_of")
+        self.add(self.of_box, "Notes of:")
+        self.tell(self.of_box)
+
+    def of(self) -> str:
+        """`EVERY`, `TUNE` or the name of a part."""
+        return self.of_box.currentData()
+
+
 class EveryOption(PictureOptions):
-    """Also those of a song against itself, and of the river."""
+    """Also those of a song against itself, of the river and of the painted score."""
 
     def __init__(self, under: str = HOME, scale: str = "song"):
         super().__init__(under, scale)
         self.recurrence, self.returns, self.river = RecurrenceOptions(under), ReturnsOptions(under), RiverOptions(under)
-        self.groups = (*self.groups, self.recurrence, self.returns, self.river)
+        self.score = ScoreOptions(under)
+        self.groups = (*self.groups, self.recurrence, self.returns, self.river, self.score)
 
 
 # --- the image -----------------------------------------------------------------------------------

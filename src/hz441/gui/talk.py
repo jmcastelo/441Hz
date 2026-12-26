@@ -2,7 +2,7 @@
 as it is loud, bright where they take turns and dim elsewhere.
 
 `TalkShape` is a river (`river.RiverShape`) whose streams lie on two sides. So it is a track of Timelines as the river is
-(`river.River`), and beside other pictures it is in the river's view (`talk_view`).
+(`song_shape.ShapeItem`), and a small picture beside others (`talk_view`).
 """
 
 from __future__ import annotations

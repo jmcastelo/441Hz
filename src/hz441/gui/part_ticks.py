@@ -42,9 +42,11 @@ def swatch(colour: QColor) -> QIcon:
 class PartTicks(QWidget):
     changed = Signal()          # another choice, by hand
 
-    def __init__(self, tip: str = "", key: str | None = None, parent=None) -> None:
-        """`tip`: what the share beside a name is, with {name} and {share} (in per cent); `key`: the setting of the choice."""
+    def __init__(self, tip: str = "", key: str | None = None, tune: str = "", parent=None) -> None:
+        """`tip`: what the share beside a name is, with {name} and {share} (in per cent); `key`: the setting of the choice; `tune`:
+        another name for the *Tune*."""
         super().__init__(parent)
+        self._tune_name = tune or label(TUNE)
         self._tip, self._key = tip, key
         self._names: list[str] = []             # of the parts of the song shown …
         self._tune = False                      # … and whether it has a tune
@@ -55,7 +57,7 @@ class PartTicks(QWidget):
         row = FlowLayout(self, spacing=10)
         self.all = tick("All", "Tick every part, or none")
         self.all.clicked.connect(self._all_clicked)
-        self.tune = tick(label(TUNE))
+        self.tune = tick(self._tune_name)
         self.tune.clicked.connect(self._tune_clicked)
         row.addWidget(self.tune)
         row.addWidget(self.all)
@@ -77,9 +79,9 @@ class PartTicks(QWidget):
         for name, box in ((TUNE, self.tune), *self.boxes.items()):
             box.setVisible(name in shares)
             share = shares.get(name, float("nan"))
-            known = share == share
-            box.setText(f"{label(name)} {100 * share:.0f} %" if known else label(name))
-            box.setToolTip(self._tip.format(name=label(name), share=f"{100 * share:.0f}") if known else "")
+            known, called = share == share, self._tune_name if name == TUNE else label(name)
+            box.setText(f"{called} {100 * share:.0f} %" if known else called)
+            box.setToolTip(self._tip.format(name=called, share=f"{100 * share:.0f}") if known else "")
         self.all.setVisible(len(self._names) > 1)
         self.note.setText(note)
         self.note.setVisible(bool(note))

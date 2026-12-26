@@ -717,7 +717,7 @@ def test_walk_mixing_parts_in_timelines(in_parts, monkeypatch):
     assert "Drums" in tl._describe_x(5.0, 3.5, "walk:songs") and "Bass" in tl._describe_x(5.0, 0.0, "bass_note")
     tl._set_tracks(["river"])
     tl._draw()
-    lane = tl._rivers["river"].at(5.0, 0.5)
+    lane = tl._shapes["river"].shape.at(5.0, 0.5, 0.1)
     assert lane >= 0 and PARTS[lane].capitalize().replace("Rest", "The rest") in tl._describe_x(5.0, 0.5, "river")
     pick(tl.preset, "Walk of mixed parts")
     tl._preset_chosen(0)

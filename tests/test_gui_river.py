@@ -84,11 +84,11 @@ def picture(state):
 @pytest.fixture
 def view(app):
     """Of the saxophone and the trumpet, in a window of 308 × 260."""
-    from hz441.gui.river_view import RiverView
+    from hz441.gui.shape_view import ShapeView
 
-    view = RiverView()
+    view = ShapeView()
     view.resize(308, 260)
-    view.set_river(_shape(), 7, "Two solos")
+    view.set_shape(_shape(), 7, "Two solos")
     view.show()
     app.processEvents()
     yield view
@@ -234,7 +234,7 @@ def test_the_playhead(app, view, monkeypatch):
         return any(seen.pixelColor(at.x() + dx, at.y()) != bare.pixelColor(at.x() + dx, at.y()) for dx in (-1, 0, 1))
 
     assert lit(90, 0.99) and lit(90, 0.02) and lit(90, 0.5) and not lit(80, 0.5) and not lit(100, 0.5) and not laid
-    view.set_river(None, message="No song")
+    view.set_shape(None, message="No song")
     view.grab()                                             # nothing to be at
 
 
@@ -243,10 +243,10 @@ def test_another_river_or_none(view):
     from hz441.gui.part_colours import COLOURS, GROUND
 
     view.grab()
-    view.set_river(_shape(shares=True), 8, "The same, as shares")
+    view.set_shape(_shape(shares=True), 8, "The same, as shares")
     top = _at(view, 110, 0.985).toPoint()                   # where the trumpet is only in shares
     assert view.grab().toImage().pixelColor(top).name() == COLOURS["trumpet"].name()
-    view.set_river(None, message="Why there is none")
+    view.set_shape(None, message="Why there is none")
     assert view.grab().toImage().pixelColor(top).name() == GROUND.name()
     assert view.drawn is None and view.beat_under(150, 150) is None and view.message == "Why there is none"
 
@@ -313,7 +313,7 @@ def test_rivers_side_by_side(app, state, separate):
     songs = [separate("mixed", "saxophone"), separate("high", "piano")]
     panel = SideBySidePanel(state)
     try:
-        assert list(panel.pictures)[-2:] == ["river", "talk"]
+        assert {"river", "talk"} <= set(panel.pictures)
         panel.options.pictures.choose(["river"])
         state.set_shown(songs)
         panel.resize(900, 600)

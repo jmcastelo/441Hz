@@ -28,7 +28,8 @@ what they were read from.
 The *River* (songs that are separated) draws the parts and instruments as streams, as wide as they are loud, and *Shares*
 the same always as wide (`gui/river.py`); hovering says who it is and how loud. *Question and answer* draws them on two sides of
 a line, bright where they take turns (`gui/talk.py`): the sides that the program proposes, or those chosen in *Sides…*
-(`gui/sides_form.py`). A walk has none.
+(`gui/sides_form.py`). The *Painted score* has the notes of the bass, the voice and the instruments (`gui/score.py`), of those ticked
+in a row above the tracks (`gui/part_ticks.py`). A walk has neither.
 
 Resolution: per beat (stored, instant) or per frame (about 43 values a second, from an analysis of
 the audio made in the background; see `gui/frames.py`). Clicking anywhere plays from that moment.
@@ -36,6 +37,7 @@ the audio made in the background; see `gui/frames.py`). Clicking anywhere plays 
 
 from __future__ import annotations
 
+import dataclasses
 import threading
 
 import numpy as np
@@ -70,9 +72,12 @@ from .form_strip import describe_part, draw_form, form_rgba, part_at, part_bound
 from .flow_layout import FlowLayout, pair
 from .part_colours import COLOURS, named, of_levels
 from .part_lanes import NAMES, moved
+from .part_ticks import PartTicks
 from .plot_names import label_rows
-from .river import River, RiverShape, key_text, seen
+from .river import RiverShape, key_text, seen
+from .score import ScoreShape
 from .sides_form import SidesButton
+from .song_shape import ShapeItem
 from .space_view import SILENT_RGBA
 from .plot_style import frame, limit, numbered
 from .persist import remember
@@ -99,6 +104,7 @@ PRESETS: dict[str, list[str]] = {
     "Parts": ["parts", *(f"part:{p}" for p in PART_LABELS), "form"],
     "River": ["river", "shares", "form"],
     "Question and answer": ["talk", "river", "form"],
+    "Painted score": ["score", "chords", "form"],
     "Components": ["pc:@:0", "pc:@:1", "pc:@:2", "pc:@:3", "states"],
     "Walk": WALK_PRESET,
     "Walk of mixed parts": ["walk:songs", "chords", "tune", "bass_note", "parts", "spectrogram", "states"],
@@ -108,7 +114,7 @@ FRAME_SECONDS = 512 / 22050   # a frame (per-frame walk images: columns no finer
 STEM = "#3dd6d0"
 RETURN = "#f5a623"      # a song walk's returns among the junctions
 AXIS_WIDTH, AXIS_MARGIN = 56, 16        # pixels: of the numbers beside a track; around the names of the instruments
-STRETCH = {"river": 4, "talk": 4, "image": 3, "curve": 2, "chords": 2, "stems": 2, "lanes": 2, "strip": 1, "form": 1, "bands": 1}     # heights
+STRETCH = {"score": 7, "river": 4, "talk": 4, "image": 3, "curve": 2, "chords": 2, "stems": 2, "lanes": 2, "strip": 1, "form": 1, "bands": 1}     # heights
 ROW_STRETCH = 0.7       # the height of a row of *Who plays*, where a curve has 2
 PART_RANGE = (-45.0, 8.0)       # dB beside the song's loudness: the scale of the parts' tracks, one for all
 PART_BAR = "#d8d8e0"            # *Who plays* has a colour a row: its bar shows how they darken on this grey
@@ -116,6 +122,7 @@ NOT_SEPARATED = "not separated into parts yet (Music → Separate into parts…)
 NOT_READ = "the notes of its parts have not been read yet (it is done in the background, once)"
 ONLY_SONGS = "of one song only"
 NOT_HEARD = "no chords yet (Music → Hear the chords…)"
+HARDLY = 0.005          # painted score: a part with a note in less of the song cannot be ticked
 CHORD_STEPS = 24        # several songs: pixels in the height of a chord band, for how sure the chords are
 COLORMAPS = {"spectrogram": "magma", "measure:spectrum": "magma", "pitch_energy": "magma", "notes": "inferno"}
 # What the colours of an image track measure (others: the track's name and unit).
@@ -275,6 +282,8 @@ class TimelinesPanel(QWidget):
         self.display = QComboBox()
         self.display.addItem("Overlay", "overlay")
         self.display.addItem("Rows", "rows")
+        self.notes_of = PartTicks("{name} has a note in {share} % of the song", "timelines/score_parts", "Who leads")
+        self.notes_of.changed.connect(lambda: self._draw())
         surface = QPushButton("3D surface")
         surface.setToolTip("Open the 3D surface panel (choose there what it shows)")
         surface.clicked.connect(self._open_surface)
@@ -348,6 +357,7 @@ class TimelinesPanel(QWidget):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(4, 2, 4, 2)
         layout.addWidget(controls)
+        layout.addWidget(self.notes_of)
         layout.addLayout(head)
         layout.addWidget(splitter, 1)
 
@@ -386,7 +396,7 @@ class TimelinesPanel(QWidget):
         state.heard.failed.connect(lambda msg: self.info.setText(f"Could not analyse the walk: {msg}"))
         state.partsChanged.connect(self._on_parts)
         state.partNotesRead.connect(self._on_parts)
-        state.sidesChanged.connect(lambda tid: tid == self.track and self._talks() and self._draw())
+        state.sidesChanged.connect(lambda tid: tid == self.track and self._has("talk") and self._draw())
         state.chordsHeard.connect(self._on_chords)
         state.walkPlanChanged.connect(self._on_walk_plan)
         state.walkTimeChanged.connect(lambda t: self.mode.currentData() == "walk" and self._move_playhead(t))
@@ -499,9 +509,9 @@ class TimelinesPanel(QWidget):
             w.setVisible(not one)
         self.list_box.setVisible(one)
 
-    def _talks(self) -> bool:
-        """Whether question and answer is among the tracks of the song shown."""
-        return self.mode.currentData() == "song" and "talk" in self.keys()
+    def _has(self, key: str) -> bool:
+        """Whether this is among the tracks of one song."""
+        return self.mode.currentData() == "song" and key in self.keys()
 
     def _fill_sources(self) -> None:
         emb = self.state.embedding
@@ -597,7 +607,7 @@ class TimelinesPanel(QWidget):
         self.glw.clear()
         self.plots, self.playheads, self.cursors = [], [], []
         self._chords, self._leaders, self._axis_width = {}, None, AXIS_WIDTH
-        self._rivers: dict[str, River] = {}
+        self._shapes: dict[str, ShapeItem] = {}
         self.cursor_text.setText("")
         self._picked_part = None
 
@@ -630,8 +640,9 @@ class TimelinesPanel(QWidget):
         self._redraw.stop()
         self._walk_redraw.stop()
         self._clear()
-        self.sides.setVisible(self._talks())
+        self.sides.setVisible(self._has("talk"))
         self.sides.setEnabled(False)            # (until there is somebody)
+        self.notes_of.setVisible(self._has("score"))
         mode = self.mode.currentData()
         songs = [self.track] if mode == "song" else [] if mode == "walk" else self.songs
         per_frame = self.resolution.currentData() == "frame"
@@ -680,6 +691,8 @@ class TimelinesPanel(QWidget):
                 text = pg.TextItem(f"{track_label(key, ctx.emb)}: {exc}", color="#d9822b")
                 p.addItem(text)
                 continue
+            if s.kind == "score":
+                s = self._chosen_notes(s)
             self._draw_series(p, s, key, i)
             if s.kind == "talk":
                 self._show_sides(ctx, s)
@@ -713,7 +726,7 @@ class TimelinesPanel(QWidget):
 
     def _turns_text(self) -> str:
         """" · Sides proposed by the program: they take turns in 34 % of the song", if question and answer is shown."""
-        said = self.sides.form.said.text() if self._talks() and self.sides.isEnabled() else ""
+        said = self.sides.form.said.text() if self._has("talk") and self.sides.isEnabled() else ""
         return f" · {said[0].lower()}{said[1:]}" if said else ""
 
     # --- the walk -----------------------------------------------------------------------
@@ -873,7 +886,7 @@ class TimelinesPanel(QWidget):
         if s.kind == "form":
             draw_form(p, s.times, s.values, s.duration)
             return
-        if (is_part(key) or s.kind == "chords") and not np.isfinite(s.values).any():
+        if (is_part(key) or s.kind in ("chords", "score")) and not np.isfinite(s.values).any():
             self._draw_note(p, s.why or self._why_missing(key), s.duration)
             return
         if s.kind == "chords":
@@ -884,15 +897,24 @@ class TimelinesPanel(QWidget):
             p.getAxis("left").setTicks([[(0.5, "50 %"), (1.0, "sure")]])
             return
         if s.kind in ("river", "talk"):
-            if s.kind == "talk" or not {"river", "shares"} & set(self._rivers):         # (the second river has the same streams)
+            if s.kind == "talk" or not {"river", "shares"} & set(self._shapes):         # (the second river has the same streams)
                 below = len(s.talk.sides.below) if s.kind == "talk" else 0
                 title = track_label(key).replace(" and ", " and<br>")          # (it is wider than its column)
                 self.glw.getItem(row, 0).setText(key_text(title, s.rows, s.values, below))
-            self._rivers[key] = River(TalkShape(s.times, s.values, s.duration, s.talk) if s.kind == "talk" else
+            self._shapes[key] = ShapeItem(TalkShape(s.times, s.values, s.duration, s.talk) if s.kind == "talk" else
                                       RiverShape(s.times, s.values, s.rows, s.duration, shares=key == "shares"))
-            p.addItem(self._rivers[key])
+            p.addItem(self._shapes[key])
             p.setYRange(0, 1, padding=0.02)
             p.getAxis("left").setTicks([[]])
+            return
+        if s.kind == "score":
+            shape = ScoreShape(self.state.embedding.times[self.state.embedding.rows(self.track)], s.duration, s.score)
+            self.glw.getItem(row, 0).setText(key_text(track_label(key), s.rows, s.score.seconds()[None]))
+            self._shapes[key] = ShapeItem(shape)
+            p.addItem(self._shapes[key])
+            p.setYRange(0, 1, padding=0)
+            # (every other C, and those between if there is room)
+            p.getAxis("left").setTicks([[(shape.height(c), note_name(c)) for c in shape.octaves() if c % 24 == odd] for odd in (0, 12)])
             return
         if s.kind == "curve":
             step = "right" if key in LINES and not s.per_frame else None        # a note lasts its beat
@@ -958,14 +980,28 @@ class TimelinesPanel(QWidget):
         self.glw.addItem(bar, row=row, col=2)
         set_levels(bar, *PART_RANGE)
 
+    def _chosen_notes(self, s: Series) -> Series:
+        """A painted score with the notes of those that are ticked; the ticks are those of its parts."""
+        there = {name: v for name, v in s.score.shares.items() if v >= HARDLY} if s.score is not None else {}
+        self.notes_of.show_parts(there)
+        if s.score is None:
+            return s
+        only = s.score.only(self.notes_of.ticked())
+        if len(only.notes[1]):
+            return dataclasses.replace(s, score=only)
+        return dataclasses.replace(s, values=np.full_like(s.values, np.nan),
+                                   why="No part is ticked" if there else "No notes were found in its parts")
+
     def _why_missing(self, key: str) -> str:
         """Why a track of the parts is empty."""
         parts = self.state.project.parts
         mix = self.state.walk_parts
         songs = ([self.track] if self.mode.currentData() == "song" else mix.songs() if mix is not None
                  else {p.track_id for p in self.state.walk_pieces})
-        if key != "chords":
+        if key not in ("chords", "score"):
             return NOT_SEPARATED
+        if key == "score":
+            return NOT_READ if any(parts.exists(t) for t in songs) else NOT_SEPARATED
         return NOT_READ if any(parts.exists(t) for t in songs) else NOT_HEARD
 
     def _chords_from(self) -> str:
@@ -1214,8 +1250,9 @@ class TimelinesPanel(QWidget):
         """A moment of a walk that mixes parts: the part the track under the mouse is of (else the rest), and what it plays."""
         rows = [*PARTS][::-1] if key == "walk:songs" else [*PART_LABELS][::-1] if key in ("parts", "walk:gain") else []
         kind, _, name = key.partition(":")
-        if key in self._rivers and (stream := self._rivers[key].at(x, y)) >= 0:
-            kind, name = "part", self._rivers[key].streams[stream]
+        river = self._shapes.get(key)
+        if river is not None and (stream := river.shape.at(x, y, river.pixel())) >= 0:
+            kind, name = "part", river.shape.streams[stream]
         part = rows[int(np.clip(y, 0, len(rows) - 1))] if rows else name if kind == "part" else LINES[key][0] if key in LINES else "rest"
         if not 0 <= x < self.state.walk_parts.length:
             return ""
@@ -1274,7 +1311,7 @@ class TimelinesPanel(QWidget):
 
     def _river_text(self, x: float, y: float, key: str) -> str:
         """" · Saxophone, −4 dB, 38 % of the band": the stream under the mouse, in a river."""
-        found = self._rivers[key].describe(x, y) if key in self._rivers else ""
+        found = self._shapes[key].describe(x, y) if key in self._shapes else ""
         return f" · {found}" if found else ""
 
     def _leader_text(self, x: float) -> str:

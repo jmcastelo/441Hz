@@ -1,9 +1,9 @@
 """The Side by side panel: the checked songs in several pictures at once, to compare them (M50).
 
 A column for each song and a row for each picture, or the other way round. The songs are those checked in Songs, in that order, at
-most `MOST`. The pictures are those of the Portraits panel (`pictures`), those of a song against itself (`matrix_pictures`) and the
-river and question and answer (`river_view`, `talk_view`), with options of their own: they start as comparing needs them, the tapestry's colours on the scale of the
-space, and what comes back of the tune.
+most `MOST`. The pictures are those of the Portraits panel (`pictures`), those of a song against itself (`matrix_pictures`), the
+river, question and answer, and the painted score (`river_view`, `talk_view`, `score_view`), with options of their own: they start as
+comparing needs them, the tapestry's colours on the scale of the space, and what comes back of the tune.
 
 The options of a picture open from its name (`PictureForm`). Under the name stands what its colours mean in the songs shown, and the
 form says what may be compared from song to song. *Save image…* saves the whole grid with its names (`side_image`).
@@ -32,6 +32,7 @@ from .picture_options import EveryOption
 from .pictures import Picture, pictures_of
 from .portrait_view import DIM, PortraitView
 from .river_view import RiverPicture
+from .score_view import ScorePicture
 from .side_names import PictureName, SongName
 from .side_options import PictureForm, SideOptions
 from .state import AppState
@@ -45,7 +46,7 @@ def every_picture(data: PictureData, options: EveryOption) -> dict[str, Picture]
     """Those that can stand side by side, in this order."""
     return {**pictures_of(data, options), "similarity": SimilarityMatrix(data), "recurrence": RecurrenceMatrix(data, options.recurrence),
             "returns": ReturnsMatrix(data, options.returns), "river": RiverPicture(data, options.river),
-            "talk": TalkPicture(data)}
+            "talk": TalkPicture(data), "score": ScorePicture(data, options.score)}
 
 
 class SideViews(QObject):

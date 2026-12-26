@@ -1,4 +1,4 @@
-"""Question and answer (`talk.TalkShape`) as a picture beside others: in the river's view, with what its legend says. The sides are those
+"""Question and answer (`talk.TalkShape`) as a picture beside others: in the view they share (`shape_view`), with what its legend says. The sides are those
 proposed, or those chosen by hand in Timelines (`AppState.sides`)."""
 
 from __future__ import annotations
@@ -10,7 +10,7 @@ from .picture_data import PictureData
 from .picture_keys import Key
 from .pictures import Picture
 from .river import seen
-from .river_view import RiverView
+from .shape_view import ShapeView
 
 
 class TalkPicture(Picture):
@@ -19,7 +19,7 @@ class TalkPicture(Picture):
     tip = ("Two sides of the band, one above a line and the other below, each part as wide as it is loud: bright where they take turns, "
            "as a singer and a trumpet that answers (songs separated into their parts). The program proposes the sides; they can be "
            "chosen in Timelines")
-    view = RiverView
+    view = ShapeView
 
     def __init__(self, data: PictureData):
         super().__init__(data)
@@ -34,9 +34,9 @@ class TalkPicture(Picture):
     def draw(self, view, tid):
         found = self.data.talk(tid)
         if found is None:
-            view.set_river(None, message=self.data.why_no_talk(tid))
+            view.set_shape(None, message=self.data.why_no_talk(tid))
         else:
-            view.set_river(found, tid, self.data.state.label(tid))
+            view.set_shape(found, tid, self.data.state.label(tid))
 
     def key(self):
         shapes = [view.drawn for view in self.shown if view.drawn is not None]
