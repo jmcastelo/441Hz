@@ -5,6 +5,7 @@
 ## Open
 
 Left for later, from the milestones above:
+- **The library** ([M54](m54.md), **planned**): one large folder listed whole and chosen from with ticks, songs known by their sound, and work that no change on the disk deletes.
 - Placing songs of another selection in a selection's space (M9b): `EmbeddingModel.transform`
   already places any analysed song's segments; giving them states and showing them is not built.
 - Tempo matching (time-stretching) on the Audition decks, for mixing songs of different tempi
