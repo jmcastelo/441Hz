@@ -48,8 +48,8 @@ computers), add them as constraints:
 
 ### Separating songs into parts (optional)
 
-441Hz can [separate songs](user-guide/parts.md) into drums, bass, voice and the rest and, with a graphics card, the rest into its [instruments](user-guide/parts.md#the-instruments). That needs one more library, and nothing asks for it until you use it. There are two ways, and the dialog of *Music →
-Separate into parts…* finds what is there.
+441Hz can [separate songs](user-guide/parts.md) into drums, bass, voice and the rest and, with a graphics card, the rest into its [instruments](user-guide/parts.md#the-instruments). That needs one more library, and nothing asks for it until you use it. There are two ways, and the dialog of **Separate into parts…**, in *Music →
+Library…*, finds what is there.
 
 **On the processor**, ONNX Runtime (some 10 times faster than the music on a recent desktop computer, with 3.5 GB of memory for each song at once):
 
@@ -73,7 +73,7 @@ The instruments need nothing else installed. Their network, MVSep Mega 53, is a 
 
 ### Hearing chords (optional)
 
-441Hz can [hear the chords](user-guide/chords.md) of your songs with one or two small networks, which *Music → Hear the chords…* downloads when you ask for them. The songs need not be separated.
+441Hz can [hear the chords](user-guide/chords.md) of your songs with one or two small networks, which **Hear the chords…**, in *Music → Library…*, downloads when you ask for them. The songs need not be separated.
 
 - **Quick**, with BTC alone: nothing to install.
 - **Better**, with Tsumugi too: PyTorch, installed as above for a graphics card, in 441Hz's own environment or in another one. If you separate songs on a card you have it already. Without a card, PyTorch's ordinary build runs it on the processor, some 20 times slower. The authors of Tsumugi allow its numbers to be used for
@@ -141,8 +141,8 @@ The folder holds:
 | `models/` | the networks, once downloaded: the one that separates (43 MB), the one for the instruments (1.4 GB), the two that hear chords (36 and 68 MB) |
 
 There is one `<config>` for each version of the analysis that has been used; *Music → Remove old
-analyses…* deletes the ones no longer in use. *Music → Remove separated parts…* deletes the parts and their networks, and *Music →
-Remove the chords heard…* the chords and theirs.
+analyses…* deletes the ones no longer in use. [Delete work…](user-guide/library.md#deleting-work), in *Music →
+Library…*, deletes the parts or the chords of the songs you choose, the analysis of songs set aside, and the networks.
 
 Your music files are only read, never modified. Deleting the data folder resets 441Hz
 completely; everything is recomputed on the next *Update library*. Window layout and other

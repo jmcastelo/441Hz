@@ -11,7 +11,6 @@ from __future__ import annotations
 
 import os
 import re
-import shutil
 import zipfile
 from pathlib import Path
 
@@ -78,27 +77,24 @@ class ChordStore:
             return None
         return np.cumsum(changes, axis=1, dtype=np.uint8).T * np.float32(-STEP), first, rate
 
+    def _of(self, track_id: int) -> list[Path]:
+        """What was heard of a song, by every network, of every version."""
+        return [d / self.path(track_id, network).relative_to(self.root) for d in self._versions() for network in NETWORKS]
+
     def delete(self, track_id: int) -> None:
-        for network in NETWORKS:
-            self.path(track_id, network).unlink(missing_ok=True)
+        for f in self._of(track_id):
+            f.unlink(missing_ok=True)
 
     def _versions(self) -> list[Path]:
         if not self.folder.is_dir():
             return []
         return [d for d in self.folder.iterdir() if _VERSION_FOLDER.fullmatch(d.name) and d.is_dir() and not d.is_symlink()]
 
-    def size(self) -> int:
-        """Bytes on the disk, of every version."""
-        return sum(f.stat().st_size for d in self._versions() for f in d.rglob("*") if f.is_file() and not f.is_symlink())
+    def size(self, track_id: int) -> int:
+        """Bytes on the disk."""
+        return sum(f.stat().st_size for f in self._of(track_id) if f.is_file())
 
     def clean(self) -> None:
         """Drop what a run that was stopped half-way left."""
         for f in self.root.glob("[0-9]*/*.part.npz"):
             f.unlink(missing_ok=True)
-
-    def remove_all(self) -> None:
-        """What was heard of every song, of every version; nothing else that may lie in the folder."""
-        for d in self._versions():
-            shutil.rmtree(d)
-        if self.folder.is_dir() and not any(self.folder.iterdir()):
-            self.folder.rmdir()

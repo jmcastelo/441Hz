@@ -629,7 +629,7 @@ class TestThePanel:
         assert "This song has not been separated" in panel.note.text() and panel.rows.isHidden()
         monkeypatch.setattr(store, "ids", set)
         state.libraryChanged.emit()
-        assert "Separate into parts" in panel.note.text() and "No song has been" in panel.note.text()
+        assert "Music → Library…" in panel.note.text() and "No song has been" in panel.note.text()
 
     def test_moving_a_slider_is_heard(self, panel, player):
         """While the song plays whole, with a real mouse: the mix takes its place, from the first move on."""

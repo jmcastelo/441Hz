@@ -1,4 +1,4 @@
-"""Asking for songs to be separated into parts (`parts`): which songs, on what, how long it will take."""
+"""Asking for songs to be separated into parts (`parts`): into which, on what, how long it will take."""
 
 from __future__ import annotations
 
@@ -47,25 +47,23 @@ def remember_speed(runner: Runner, music: float, seconds: float, instruments: bo
 class PartsDialog(QDialog):
     """`track_ids`, `runner` and `instruments` say what was asked for, once accepted. Nothing is run or downloaded here."""
 
-    def __init__(self, project: Project, choices: Sequence[tuple[str, Sequence[int]]], parent=None):
-        """`choices`: sets of songs to choose from, (name, track ids)."""
+    def __init__(self, project: Project, songs: Sequence[int], parent=None):
+        """`songs`: those asked for, whether some of them have been separated or not."""
         super().__init__(parent)
         self.setWindowTitle("Separate into parts")
         self.project = project
         self.runner: Runner | None = None
         self.track_ids: list[int] = []
         self.instruments = False
-        self._choices = choices
+        self._all = len(songs)
         self._separated = project.parts.ids()
-        # What is left to do of each set of songs: for the four parts, and for the instruments too.
-        self._todos = [[project.to_separate(ids, instruments) for _, ids in choices] for instruments in (False, True)]
+        self._todos = [project.to_separate(songs, instruments) for instruments in (False, True)]           # what is left to do
 
         intro = QLabel("Every song is separated into drums, bass, voice and the rest by a small trained network, and the "
                        "four are stored beside the analysis. Your music files are not touched. It runs in the "
                        "background; if you cancel it, it goes on from there next time.")
         intro.setWordWrap(True)
-        self.songs = QComboBox()
-        self.songs.addItems([name for name, _ in choices])
+        self.songs = QLabel()
         self.what = QComboBox()
         self.what.addItems(["Four parts", "Four parts and the instruments"])
         self.what.setToolTip("With a graphics card, a second, larger network separates the four parts better, and the rest\n"
@@ -96,8 +94,6 @@ class PartsDialog(QDialog):
         self.resize(620, 400)
 
         self._wanted = QSettings().value(INSTRUMENTS_KEY, False, bool)      # also while there is no card to do it
-        self._first = True          # the set of songs to begin with is still to be found
-        self.songs.currentIndexChanged.connect(self._update)
         self.what.activated.connect(self._what_chosen)
         self.runs_on.changed.connect(self._runner_changed)
         self.runs_on.look()
@@ -119,18 +115,12 @@ class PartsDialog(QDialog):
         card = self.runs_on.runner is not None and self.runs_on.runner.kind == engines.CARD
         self.what.setEnabled(card)
         self.what.setCurrentIndex(int(card and self._wanted))
-        if self._first and not self.runs_on.looking:
-            self._first = False
-            todo = self._todos[self._with_instruments]
-            self.songs.setCurrentIndex(next((i for i, t in enumerate(todo) if t), 0))
         self._update()
 
     def _update(self, *_) -> None:
         instruments = self._with_instruments
-        for i, ((name, ids), some) in enumerate(zip(self._choices, self._todos[instruments])):
-            left = f"{len(some):,} of {len(ids):,} to separate" if ids else "none"
-            self.songs.setItemText(i, f"{name}: {left}")
-        todo = self._todos[instruments][self.songs.currentIndex()] if self.songs.currentIndex() >= 0 else []
+        todo = self._todos[instruments]
+        self.songs.setText(f"{len(todo):,} of {self._all:,} to separate")
         runner = self.runs_on.runner
         music = self._music(todo)
         again = [t for t in todo if t in self._separated]       # they have the four parts, which take their room already
@@ -170,7 +160,7 @@ class PartsDialog(QDialog):
 
     def _accept(self) -> None:
         self.instruments = self._with_instruments
-        self.track_ids = self._todos[self.instruments][self.songs.currentIndex()]
+        self.track_ids = self._todos[self.instruments]
         self.runner = self.runs_on.runner
         QSettings().setValue(INSTRUMENTS_KEY, self._wanted)
         self.runs_on.remember()

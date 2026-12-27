@@ -390,7 +390,7 @@ def test_store(tmp_path):
     import soundfile as sf
 
     store, x = PartsStore(tmp_path), noise(3 * SAMPLE_RATE + 100)
-    assert store.ids() == set() and not store.exists(1234) and store.size() == 0
+    assert store.ids() == set() and not store.exists(1234) and store.size(1234) == 0
     store.save(1234, separate_blocks(Shares(), x), x, {"engine": "made up"})
     assert store.exists(1234) and store.ids() == {1234} and store.info(1234)["engine"] == "made up"
     assert store.info(1234)["duration"] == pytest.approx(x.shape[1] / SAMPLE_RATE)
@@ -401,7 +401,7 @@ def test_store(tmp_path):
     levels = store.levels(1234)
     assert levels.shape == (5, 31)
     assert np.allclose(np.sqrt(levels[:4] / levels[4]), SHARES[:, 0], atol=1e-4)      # the mix last
-    assert 0 < store.size() < 10**6
+    assert 0 < store.size(1234) < 10**6 and store.size(1235) == 0
 
     # A song that fails half-way keeps what it had, and leaves nothing else.
     def broken():
@@ -418,10 +418,14 @@ def test_store(tmp_path):
     assert not list(store.root.rglob("*.part"))
 
     (store.folder / "notes").mkdir()                    # not ours
-    (store.folder / "v0").mkdir()                       # another version's
+    old = store.folder / "v0" / store.path(1234).relative_to(store.root)            # another version's
+    old.mkdir(parents=True)
+    (old / "bass.ogg").write_bytes(b"12345")
+    size = store.size(1234)
     store.delete(99)
-    store.remove_all()
-    assert [d.name for d in store.folder.iterdir()] == ["notes"]
+    assert old.is_dir() and store.exists(1234)
+    store.delete(1234)
+    assert not old.exists() and store.ids() == set() and size > 5 and (store.folder / "notes").is_dir()
 
 
 def test_parts_follow_their_song(tmp_path):
@@ -1474,7 +1478,7 @@ def test_parts_in_the_window(project, monkeypatch, tmp_path):
         assert "C7: C major" in tl._describe_x(moment, 0.5) and "read from BTC and the parts' notes" in tl.info.text()
         w.state.set_focus(other)
         assert "C7: C major" in tl._describe_x(moment, 0.5) and tl.info.text().endswith("read from BTC")
-        project.heard.remove_all()
+        project.delete_work(list(project.tracks()), ["chords"])
         w.state.chordsHeard.emit()
         assert any("no chords yet" in t for t in notes()) and "read from" not in tl.info.text()
         w.state.set_focus(tid)
@@ -1566,7 +1570,7 @@ def test_lanes_of_a_portrait(project, monkeypatch, tmp_path):
             level = view.lanes[PARTS.index(part), b]
             said = PV.describe_lane(view.portrait, view.lanes, b, part)
             assert ("dB beside" in said) == (level > PV.PLAYS) and part.split()[-1] in said.lower()
-        project.parts.remove_all()
+        project.delete_work(list(project.tracks()), ["parts"])
         state.partsChanged.emit()
         assert view.lanes is None and view.grab().toImage() == plain
     finally:
@@ -1770,7 +1774,7 @@ def test_one_part_in_place_of_the_song(project, monkeypatch, tmp_path):
 
         choose("voice")
         _wait(app, sounding)
-        project.remove_parts()
+        project.delete_work(list(project.tracks()), ["parts"])
         w.state.partsChanged.emit()
         assert file() == song and player.part == "" and chooser.isHidden()
         _wait(app, sounding)
@@ -1842,15 +1846,12 @@ def test_dialog(small, monkeypatch):
     here = {"": ([CPU], ""), "/there/python": ([card, CPU], ""), "/bad": ([CPU], "/bad could not be used: no")}
     monkeypatch.setattr(runners, "look_for_runners", lambda python, what: here[python])
     ids = p.analysed_ids()
-    d = PartsDialog(p, [("Checked songs", []), ("All music", ids)])
+    d = PartsDialog(p, ids)
     assert not d.start.isEnabled() and "Looking" in d.message.text()
     _wait(app, d.start.isEnabled)
-    assert d.songs.currentText() == "All music: 3 of 3 to separate"         # the first with something to do
+    assert d.songs.text() == "3 of 3 to separate"
     assert [d.runs_on.box.itemText(i) for i in range(d.runs_on.box.count())] == ["The processor"]
     assert "of music: about 1 s" in d.estimate.text() and "downloaded once" in d.about.text()
-    d.songs.setCurrentIndex(0)
-    assert not d.start.isEnabled() and "already" in d.estimate.text()
-    d.songs.setCurrentIndex(1)
 
     # A Python with PyTorch: its card is offered first, and remembered.
     monkeypatch.setattr(QFileDialog, "getOpenFileName", lambda *a, **k: ("/there/python", ""))
@@ -1866,20 +1867,20 @@ def test_dialog(small, monkeypatch):
 
     # One that does not work: said, and the rest still offered.
     QSettings().setValue(runners.PYTHON_KEY, "/bad")
-    d2 = PartsDialog(p, [("All music", ids)])
+    d2 = PartsDialog(p, ids)
     _wait(app, d2.start.isEnabled)
     assert "/bad could not be used" in d2.message.text() and d2.runs_on.box.currentText() == "The processor"
 
     # Nothing at all: how to install it.
     here["/bad"] = ([], "")
-    d3 = PartsDialog(p, [("All music", ids)])
+    d3 = PartsDialog(p, ids)
     _wait(app, lambda: "Looking" not in d3.message.text())
     assert "pip install onnxruntime" in d3.message.text() and not d3.start.isEnabled()
 
     # Not enough room.
     here["/bad"] = ([CPU], "")
     monkeypatch.setattr(parts_dialog, "ROOM", 10**18)
-    d4 = PartsDialog(p, [("All music", ids)])
+    d4 = PartsDialog(p, ids)
     _wait(app, lambda: "Looking" not in d4.message.text())
     assert "Not enough room" in d4.estimate.text() and not d4.start.isEnabled()
     assert [span_text(s) for s in (0.2, 89, 100, 5300, 13200)] == ["1 s", "89 s", "2 min", "88 min", "3 h 40 min"]
@@ -1899,8 +1900,8 @@ def test_dialog_with_instruments(small, monkeypatch):
     p.separate(ids[:1], CPU)
     assert p.to_separate(ids) == ids[1:] and p.to_separate(ids, instruments=True) == ids
 
-    def dialog(*choices):
-        d = PartsDialog(p, choices or [("Checked songs", ids[:1]), ("All music", ids)])
+    def dialog(songs=ids):
+        d = PartsDialog(p, songs)
         _wait(app, lambda: not d.runs_on.looking)
         return d
 
@@ -1910,18 +1911,19 @@ def test_dialog_with_instruments(small, monkeypatch):
     found[:] = [card, CPU]
     d = dialog()
     assert d.what.isEnabled() and d.what.currentText() == "Four parts"      # as before, until asked otherwise
-    assert d.songs.currentText() == "All music: 2 of 3 to separate" and "again" not in d.estimate.text()
+    assert d.songs.text() == "2 of 3 to separate" and "again" not in d.estimate.text()
     assert "Many heads." not in d.about.text()
     d.what.setCurrentIndex(1)
     d.what.activated.emit(1)
-    assert d.songs.currentText() == "All music: 3 of 3 to separate" and "(1 of the 3 songs separated again" in d.estimate.text()
+    assert d.songs.text() == "3 of 3 to separate" and "(1 of the 3 songs separated again" in d.estimate.text()
     assert "Many heads. It is downloaded once" in d.about.text() and "6 GB" in d.about.text()
     d.runs_on.box.setCurrentIndex(1)                                        # the processor: not there
-    assert not d.what.isEnabled() and d.songs.currentText() == "All music: 2 of 3 to separate"
+    assert not d.what.isEnabled() and d.songs.text() == "2 of 3 to separate"
     d.runs_on.box.setCurrentIndex(0)
     assert d.what.currentIndex() == 1                                       # the card again: as it was asked
-    d.songs.setCurrentIndex(0)
-    assert "(all separated again" in d.estimate.text()
+    d.start.click()
+    d = dialog(ids[:1])
+    assert "(all separated again" in d.estimate.text() and d.what.currentIndex() == 1
     d.start.click()
     assert d.instruments and d.track_ids == ids[:1] and QSettings().value(INSTRUMENTS_KEY, False, bool)
 
@@ -1934,10 +1936,13 @@ def test_dialog_with_instruments(small, monkeypatch):
     out = p.separate(ids, card, instruments=True)
     assert sorted(out.done) == sorted(ids[:2]) and p.parts.with_instruments() == set(ids[:2])
     assert (p.model_dir / "many.ckpt").exists() and (p.model_dir / "net.ckpt").exists()
-    d = dialog(("Checked songs", ids[:2]))
+    d = dialog(ids[:2])
     assert d.what.currentIndex() == 1 and not d.start.isEnabled() and "already" in d.estimate.text()
-    p.remove_parts()
-    assert not list(p.model_dir.iterdir()) and p.parts.ids() == set()
+    assert p.networks().keys() == {"parts"} and p.networks()["parts"] == sum(f.stat().st_size for f in p.model_dir.iterdir())
+    p.delete_networks("chords")
+    assert p.networks().keys() == {"parts"}
+    p.delete_networks("parts")
+    assert not list(p.model_dir.iterdir()) and p.networks() == {} and p.parts.ids() == set(ids[:2])
 
 
 def test_look_for_runners(monkeypatch):
@@ -1959,11 +1964,11 @@ def test_look_for_runners(monkeypatch):
 
 
 def test_separating_from_the_window(small, monkeypatch):
-    """The menu's command to the stored parts, the failures said, and all of it removed again."""
+    """From the Library window's button to the stored parts, and the failures said."""
     import shiboken6
-    from PySide6.QtWidgets import QMessageBox
 
     from hz441.gui import app as gui
+    from hz441.gui import song_work
     from hz441.gui.dialogs import FailedFilesDialog
 
     app, p = small
@@ -1978,34 +1983,32 @@ def test_separating_from_the_window(small, monkeypatch):
         dialog.start.click()
         return dialog.result()
 
-    monkeypatch.setattr(gui, "_ask", ask)
+    monkeypatch.setattr(song_work, "ask", ask)
     w = gui.MainWindow(p)
     try:
         _wait(app, lambda: not w.jobs.busy)
-        w.parts_action.trigger()
-        assert w.jobs.busy and not w.parts_action.isEnabled()
+        changed = []
+        w.state.partsChanged.connect(lambda: changed.append(1))
+        w.show_library()
+        separate = w.library_window.work.buttons["separate"]
+        assert separate.isVisible()
+        separate.click()
+        assert w.jobs.busy and not separate.isVisible() and shown[0].parent() is w.library_window
         _wait(app, lambda: not w.jobs.busy and len(shown) == 2)
         assert len(p.parts.ids()) == 2 and "2 songs separated into parts, 1 could not be" in w.statusBar().currentMessage()
-        assert shown[1].windowTitle() == "Files that could not be separated (1)"
+        assert shown[1].windowTitle() == "Files that could not be separated (1)" and len(changed) == 1
         assert (p.model_dir / "net.onnx").exists()
 
         # Then, and at every start, the notes of the parts that lack them.
         todo = [[1, 2]]
         monkeypatch.setattr(Project, "parts_unread", lambda self: todo[-1])
         monkeypatch.setattr(Project, "read_parts", lambda self, progress: (todo.append([]), ([1], [(2, "no sound")]))[1])
-        w._separated(CPU, run.Outcome(done=[1, 2]), 1.0)
+        w.work.separated(CPU, run.Outcome(done=[1, 2]), 1.0)
         assert w.jobs.busy
         _wait(app, lambda: not w.jobs.busy)
         assert "parts of 1 song; 1 could not be: no sound" in w.statusBar().currentMessage()
-        w._read_parts()
+        w.work.read_parts()
         assert not w.jobs.busy
-        monkeypatch.setattr(QMessageBox, "question", lambda *a: QMessageBox.StandardButton.No)
-        w.remove_parts_action.trigger()
-        assert not w.jobs.busy and len(p.parts.ids()) == 2
-        monkeypatch.setattr(QMessageBox, "question", lambda *a: QMessageBox.StandardButton.Yes)
-        w.remove_parts_action.trigger()
-        _wait(app, lambda: not w.jobs.busy)
-        assert p.parts.size() == 0 and not (p.model_dir / "net.onnx").exists() and p.analysed_ids()
     finally:
         w.close()
         shiboken6.delete(w)

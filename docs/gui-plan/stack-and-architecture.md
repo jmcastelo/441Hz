@@ -75,6 +75,9 @@ gui/
   dialogs.py       selections, fit a space, failed files
   library_window.py   the Library window: what to list of the collection, and its ticks; it puts together the files below
   collection_view.py  its tree: boxes to tick, circles for the work, what is about to change
+  work_bar.py      the line over the tree: which songs are meant, the buttons for them, and the progress of a job in their place
+  song_work.py     what the buttons do: asks, runs the job and says how it went
+  parts_dialog.py, chords_dialog.py, delete_work.py   what is asked before separating, hearing chords and deleting
   draft_line.py    the line below: what the ticks would do, how long it takes and how much room
   preview.py       playing a song that may not be in the library
   music_folders.py    adding and removing music folders

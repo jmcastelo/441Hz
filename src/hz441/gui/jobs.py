@@ -57,6 +57,11 @@ class JobRunner(QObject):
     def busy(self) -> bool:
         return self._current is not None
 
+    @property
+    def title(self) -> str:
+        """Of the job that runs, "" for none."""
+        return self._current.title if self._current is not None else ""
+
     def submit(self, title: str, fn: JobFn, on_done: Callable[[Any], None] | None = None) -> None:
         self._queue.append(Job(title, fn, on_done))
         if not self.busy:

@@ -417,7 +417,7 @@ def test_store(tmp_path):
     from hz441.chords.store import STEP, ChordStore, halved
 
     store, x = ChordStore(tmp_path), said([C7, F, (AM7, 9, 0.7), NO_CHORD], beats=5)
-    assert store.load(3, "btc") is None and store.size() == 0 and store.ids("btc") == set()
+    assert store.load(3, "btc") is None and store.size(3) == 0 and store.ids("btc") == set()
     store.save(3, "btc", x, -0.05, 10.8)
     got, first, rate = store.load(3, "btc")
     assert (first, rate) == (-0.05, 10.8) and got.dtype == np.float32 and np.abs(got - x).max() <= STEP / 2 + 1e-6
@@ -428,11 +428,13 @@ def test_store(tmp_path):
     assert not list(store.root.rglob("*.part*"))
     store.path(1203, "btc").write_bytes(b"PK damaged")
     assert store.load(1203, "btc") is None
+    assert store.size(3) == sum(store.path(3, n).stat().st_size for n in ("btc", "tsumugi")) > store.size(1203) == 10
+    old = store.folder / "v0" / "0000" / "3-btc.npz"        # another version's
+    old.parent.mkdir(parents=True)
+    old.write_bytes(b"old")
     store.delete(3)
+    assert not old.exists() and store.size(3) == 0
     assert store.ids("btc") == {1203} and store.ids("tsumugi") == set() and store.written(3, "btc") is None
-    (store.folder / "mine.txt").write_text("not ours")
-    store.remove_all()
-    assert store.size() == 0 and [f.name for f in store.folder.iterdir()] == ["mine.txt"]
     assert halved(np.arange(5.0)[:, None] * np.ones(3))[:, 0].tolist() == [0.5, 2.5, 4]
 
 
@@ -595,8 +597,9 @@ def test_project_hears_and_forgets(small):
     assert p.heard.ids("btc") == set(out.done) and p.heard.ids("tsumugi") == {out.done[0]}
     p.forget([out.done[0]])                                     # … and takes them with it when it is forgotten
     assert p.heard.ids("btc") == {out.done[1]} and p.heard.ids("tsumugi") == set()
-    p.remove_heard()
-    assert p.heard.size() == 0 and not list(p.model_dir.iterdir())
+    assert p.networks().keys() == {"chords"}
+    p.delete_networks("chords")
+    assert not list(p.model_dir.iterdir()) and p.heard.ids("btc") == {out.done[1]}
 
 
 def test_dialog(small, monkeypatch):
@@ -610,21 +613,21 @@ def test_dialog(small, monkeypatch):
     monkeypatch.setattr(runners, "look_for_runners", lambda python, what: found[0] if what == "chords" else None)
     ids = p.analysed_ids()
     p.heard.save(ids[0], "btc", np.zeros((3, CLASSES)), 0.0, 10.0)
-    d = ChordsDialog(p, [("Checked songs", []), ("All music", ids)])
+    d = ChordsDialog(p, ids)
     _wait(app, lambda: "PyTorch" in d.message.text())
-    assert not d.start.isEnabled() and d.songs.currentText() == "All music: 3 of 3 to hear"
+    assert not d.start.isEnabled() and d.songs.text() == "3 of 3 to hear" and "new" not in d.windowTitle()
     assert "non-commercial" in d.about.text() and "MIT" in d.about.text() and d.about.text().count("downloaded once") == 2
 
     # Without PyTorch, the quick way.
     d.level.setCurrentIndex(1)
-    assert d.start.isEnabled() and d.songs.currentText() == "All music: 2 of 3 to hear"
+    assert d.start.isEnabled() and d.songs.text() == "2 of 3 to hear"
     assert "Tsumugi" not in d.about.text() and not d.form.isRowVisible(d.runs_on) and "about" in d.estimate.text()
     d.start.click()
     assert d.runner is None and d.track_ids == ids[1:]
 
     # With a card; the level chosen last is offered first.
     found[0] = ([card], "")
-    d = ChordsDialog(p, [("All music", ids)])
+    d = ChordsDialog(p, ids)
     assert d.level.currentData() == "quick"
     d.level.setCurrentIndex(0)
     _wait(app, d.start.isEnabled)
@@ -639,23 +642,26 @@ def test_dialog(small, monkeypatch):
     for t in ids:
         for network in ("btc", "tsumugi"):
             p.heard.save(t, network, np.zeros((3, CLASSES)), 0.0, 10.0)
-    d = ChordsDialog(p, [("All music", ids)])
+    d = ChordsDialog(p, ids)
     _wait(app, lambda: not d.runs_on.looking)
     assert not d.start.isEnabled() and "already" in d.estimate.text()
 
 
 def test_hearing_from_the_window(small, monkeypatch):
-    """The menu's command to the stored chances, the failures said, new songs offered, and all of it removed again."""
+    """From the Library window's button to the stored chances, the failures said, and new songs offered."""
     import shiboken6
-    from PySide6.QtWidgets import QMessageBox
 
     from hz441.gui import app as gui
+    from hz441.gui import song_work
     from hz441.gui.chords_dialog import ChordsDialog
     from hz441.parts.run import Runner
+    from hz441.project import Project
 
     app, p = small
     monkeypatch.setattr("hz441.gui.runners.look_for_runners", lambda python, what: ([Runner("card", "A card")], ""))
-    shown = []
+    shown, heard, asked_for = [], [], []
+    second = Project.hear_tsumugi
+    monkeypatch.setattr(Project, "hear_tsumugi", lambda self, ids, *a: (asked_for.append(len(ids)), second(self, ids, *a))[1])
 
     def ask(dialog):
         shown.append(dialog)
@@ -665,31 +671,34 @@ def test_hearing_from_the_window(small, monkeypatch):
         dialog.start.click()
         return dialog.result()
 
-    monkeypatch.setattr(gui, "_ask", ask)
+    monkeypatch.setattr(song_work, "ask", ask)
     w = gui.MainWindow(p)
+    w.state.chordsHeard.connect(lambda: heard.append(1))
     nothing = {k: 0 for k in ("added", "updated", "removed", "analysed", "failed")} | {"fitted": []}
     try:
         _wait(app, lambda: not w.jobs.busy)
         ids = p.analysed_ids()
         w._library_updated(nothing | {"new": ids})              # nobody has asked for chords yet
         assert not shown
-        w.hear_action.trigger()
-        assert w.jobs.busy and not w.hear_action.isEnabled()
+        w.show_library()
+        hear = w.library_window.work.buttons["hear"]
+        assert hear.isVisible()
+        hear.click()
+        assert w.jobs.busy and not hear.isVisible() and shown[0].parent() is w.library_window
         _wait(app, lambda: not w.jobs.busy and len(shown) == 2)
         assert len(p.heard.ids("btc")) == len(p.heard.ids("tsumugi")) == 2
         assert "Chords heard in 2 songs; 1 could not be" in w.statusBar().currentMessage()
+        assert asked_for == [2] and len(heard) == 1              # (the second network is not asked for the one that could not be)
         assert shown[1].windowTitle() == "Files that could not be heard (1)"
 
         p.heard.delete(min(p.heard.ids("btc")))
         w._library_updated(nothing | {"new": p.unheard(ids, "btc")})
-        assert shown[2].songs.currentText() == "New songs: 2 of 2 to hear" and w.jobs.busy
+        assert shown[2].songs.text() == "2 of 2 to hear" and "new songs" in shown[2].windowTitle() and w.jobs.busy
         _wait(app, lambda: not w.jobs.busy and len(shown) == 4)
-        assert len(p.heard.ids("btc")) == 2
-
-        monkeypatch.setattr(QMessageBox, "question", lambda *a: QMessageBox.StandardButton.Yes)
-        w.remove_heard_action.trigger()
-        _wait(app, lambda: not w.jobs.busy)
-        assert p.heard.size() == 0 and p.analysed_ids() == ids
+        assert len(p.heard.ids("btc")) == 2 and len(heard) == 2
+        hear.click()                                            # now for the one that cannot be heard, alone
+        _wait(app, lambda: not w.jobs.busy and len(shown) == 6)
+        assert "Chords heard in 0 songs; 1 could not be" in w.statusBar().currentMessage() and len(heard) == 2
     finally:
         w.close()
         shiboken6.delete(w)

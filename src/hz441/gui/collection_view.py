@@ -3,13 +3,15 @@ library, its length, and what has been worked out about it."""
 
 from __future__ import annotations
 
-from collections.abc import Iterator, Sequence
+from collections.abc import Callable, Iterator, Sequence
 
-from PySide6.QtCore import QAbstractItemModel, QModelIndex, QPointF, QRectF, QSize, Qt, Signal
+from PySide6.QtCore import (QAbstractItemModel, QItemSelection, QItemSelectionModel, QModelIndex, QPointF, QRectF, QSize, Qt,
+                            Signal)
 from PySide6.QtGui import QColor, QFont, QPainter, QPalette, QPen
 from PySide6.QtWidgets import QAbstractItemView, QHeaderView, QStyle, QStyledItemDelegate, QStyleOptionViewItem
 
-from ..collection import WORK, Count, Draft, Row
+from ..analysis.parts import label
+from ..collection import ANALYSED, CHORDS, PARTS, WORK, Count, Draft, Row
 from .library_panel import TRACK_ID, SongTreeView, _details
 
 NAME, LIBRARY, LENGTH, NEW = "name", "library", "length", "new"
@@ -49,9 +51,10 @@ class CollectionModel(QAbstractItemModel):
 
     looksChanged = Signal()         # any row may look different (`dataChanged` would have to go through all the groups)
 
-    def __init__(self, draft: Draft, parent=None):
+    def __init__(self, draft: Draft, instruments: Callable[[int], tuple[str, ...]] = lambda _: (), parent=None):
+        """`instruments`: the names of those that a song was separated into."""
         super().__init__(parent)
-        self.draft = draft
+        self.draft, self._instruments = draft, instruments
         self.rows: list[Row] = []
         self.columns = COLUMNS
         self.playing = -1
@@ -74,11 +77,14 @@ class CollectionModel(QAbstractItemModel):
             self.playing = song
             self.looksChanged.emit()
 
+    def at(self, row: Row) -> QModelIndex:
+        return self.createIndex(row.at, 0, row)
+
     def groups(self, rows: Sequence[Row] | None = None) -> Iterator[QModelIndex]:
         """Every group, those around others first."""
         for row in self.rows if rows is None else rows:
             if row.rows:
-                yield self.createIndex(row.at, 0, row)
+                yield self.at(row)
                 yield from self.groups(row.rows)
 
     def count(self, row: Row) -> Count:
@@ -184,16 +190,42 @@ class CollectionModel(QAbstractItemModel):
             return "to set aside"
         if not collection.songs[row.song].found:
             return "not found"
+        if c.inside and row.song in collection.failed:
+            return "cannot be analysed"
         return "set aside" if not c.inside and row.song in collection.worked else ""
 
     def _tip(self, row: Row, column: str) -> str:
+        if column in WORK:
+            if tip := self._song_has(row.song, column) if row.song is not None else self._songs_have(row, column):
+                return tip
         if row.song is not None:
             track = self.draft.collection.songs[row.song]
             return _details(track.label, track)
-        if column in WORK and (share := self.count(row).done[column]) is not None:
-            ours = self.count(row).inside - self.count(row).added + self.count(row).aside
-            return f"{round(share * ours):,} of the {ours:,} in the library"
         return row.folder or row.name
+
+    def _song_has(self, song: int, work: str) -> str:
+        c = self.draft.collection
+        if work == ANALYSED and song in c.failed:
+            return f"It could not be analysed: {c.failed[song] or 'nothing says why'}"
+        if song not in c.work[work]:
+            return ""
+        if work == ANALYSED:
+            return "Analysed" + (", with another version of librosa than the songs since" if song in c.older else "")
+        if work == CHORDS:
+            return "Heard by BTC and Tsumugi" if song in c.better else "Heard the quick way, by BTC alone"
+        return "Drums, bass, voice and the rest" + (f", and of the rest: {', '.join(label(i).lower() for i in self._instruments(song))}"
+                                                    if song in c.instruments else "")
+
+    def _songs_have(self, row: Row, work: str) -> str:
+        c, ours = self.draft.collection, set(row.songs) & self.draft.now
+        if not ours:
+            return ""
+        have = len(ours & c.work[work])
+        text = f"{have:,} of the {len(ours):,} in the library"
+        more = {CHORDS: (c.better, "heard by both networks"), PARTS: (c.instruments, "into instruments too")}
+        if work in more and (n := len(ours & more[work][0])):
+            text += f", {'all' if n == have else f'{n:,}'} {more[work][1]}"
+        return text
 
 
 class CollectionDelegate(QStyledItemDelegate):
@@ -203,7 +235,7 @@ class CollectionDelegate(QStyledItemDelegate):
         super().initStyleOption(option, index)
         if index.data(COLUMN) in WORK:
             option.text = ""                            # (the percentage goes beside the circle)
-        elif index.data(STATUS) == "not found":
+        elif index.data(STATUS) in ("not found", "cannot be analysed"):
             option.palette.setBrush(QPalette.ColorRole.Text, option.palette.brush(QPalette.ColorGroup.Disabled, QPalette.ColorRole.Text))
 
     def sizeHint(self, option, index) -> QSize:  # noqa: N802
@@ -305,7 +337,10 @@ class CollectionView(SongTreeView):
                 self.header().resizeSection(i, WIDTHS[column])
 
     def selected_rows(self) -> list[Row]:
-        return [self.model().row(i) for i in self.selectionModel().selectedRows()]
+        """(Qt's own `selectedRows` takes seconds if they are in a thousand groups.)"""
+        model = self.model()
+        return [model.row(model.index(at, 0, run.parent())) for run in self.selectionModel().selection()
+                for at in range(run.top(), run.bottom() + 1)]
 
     def _toggle(self, index: QModelIndex) -> None:
         model = self.model()
@@ -339,13 +374,56 @@ class CollectionView(SongTreeView):
             if self.model().row(index).key in keys:
                 self.setExpanded(index, True)
 
-    def show_row(self, key: str) -> None:
-        """Make the group with this key the current one, in sight."""
-        for index in self.model().groups():
-            if self.model().row(index).key == key:
-                self.setCurrentIndex(index)
-                self.scrollTo(index, QAbstractItemView.ScrollHint.PositionAtTop)
-                return
+    # --- which rows are selected ---
+
+    def selected_keys(self) -> set[tuple[str, int | None]]:
+        return {(row.key, row.song) for row in self.selected_rows()}
+
+    def select_these(self, keys: set[tuple[str, int | None]]) -> None:
+        """Those that are still listed."""
+        if keys:
+            self._select([row for row in self._all_rows(self.model().rows) if (row.key, row.song) in keys])
+
+    def go_to(self, songs: set[int]) -> None:
+        """Select the rows that hold these songs and no others, and show the first."""
+        def holding(rows: Sequence[Row]) -> Iterator[Row]:
+            for row in rows:
+                if inside := songs.intersection(row.songs):
+                    if len(inside) == len(row.songs):
+                        yield row
+                    else:
+                        yield from holding(row.rows)
+
+        found = list(holding(self.model().rows))
+        for row in found:
+            around = row.around
+            while around is not None:
+                self.setExpanded(self.model().at(around), True)
+                around = around.around
+        if found:
+            self._select(found)
+            self.scrollTo(self.model().at(found[0]), QAbstractItemView.ScrollHint.PositionAtCenter)
+
+    def _all_rows(self, rows: Sequence[Row]) -> Iterator[Row]:
+        for row in rows:
+            yield row
+            yield from self._all_rows(row.rows)
+
+    def _select(self, rows: Sequence[Row]) -> None:
+        """`rows` from the top down. The first becomes the current one."""
+        selection, last = QItemSelection(), len(self.model().columns) - 1
+        runs: list[list[Row]] = []
+        for row in rows:                    # in runs of neighbours, as thousands of single rows would take long
+            if runs and runs[-1][-1].around is row.around and runs[-1][-1].at + 1 == row.at:
+                runs[-1].append(row)
+            else:
+                runs.append([row])
+        for run in runs:
+            selection.select(self.model().at(run[0]), self.model().at(run[-1]).siblingAtColumn(last))
+        flag = QItemSelectionModel.SelectionFlag
+        if rows:
+            self.selectionModel().setCurrentIndex(self.model().at(rows[0]), flag.NoUpdate)
+        self.selectionModel().select(selection, flag.ClearAndSelect)
 
 
 __all__ = ["CollectionModel", "CollectionView", "length_text"]

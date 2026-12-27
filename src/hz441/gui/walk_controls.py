@@ -38,7 +38,7 @@ from .who_plays import BandForm, band_in
 
 SETTINGS = "walks"      # the group of the settings
 CUSTOM = "Custom"
-NOT_SEPARATED = "No song is separated into parts yet: Music → Separate into parts…"
+NOT_SEPARATED = "No song is separated into parts yet: Music → Library…"
 
 LENGTHS = {0: "Endless", 60: "1 min", 120: "2 min", 300: "5 min", 600: "10 min", 1800: "30 min"}
 STARTS = {"now": "The playing moment", "focus": "The focused song", "beginning": "The focused song's beginning",

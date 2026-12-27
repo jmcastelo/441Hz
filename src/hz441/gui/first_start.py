@@ -153,9 +153,9 @@ class FirstStart(QDialog):
             self.found.setText("There are no songs in it that 441Hz can read." if len(sources) == 1 else
                                "There are no songs in them that 441Hz can read.")
         else:
-            self.found.setText(f"<b>{len(songs):,} song{'s' * (len(songs) != 1)}</b>, {span_text(music(collection, songs))} of music. "
+            self.found.setText(f"<b>{len(songs):,} song{'s' * (len(songs) != 1)}</b>, {span_text(music(collection.songs, songs))} of music. "
                                "Which of them do you want to explore?")
-            time, size = analysis_text(collection, songs)
+            time, size = analysis_text(collection.songs, songs)
             self.everything.cost.setText(f"The analysis takes {time}, and {size_text(size)} on the disk. You can cancel it at any "
                                          "time, and go on later.")
 

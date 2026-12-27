@@ -185,8 +185,13 @@ class PartsStore:
                 f.close()
             shutil.rmtree(partial, ignore_errors=True)
 
+    def _of(self, track_id: int) -> Iterator[Path]:
+        """Where a song's parts are, of every version."""
+        yield from (d / self.path(track_id).relative_to(self.root) for d in self._versions())
+
     def delete(self, track_id: int) -> None:
-        shutil.rmtree(self.path(track_id), ignore_errors=True)
+        for d in list(self._of(track_id)):
+            shutil.rmtree(d, ignore_errors=True)
 
     def clean(self) -> None:
         """Drop what a run that was stopped half-way left."""
@@ -198,16 +203,9 @@ class PartsStore:
             yield from (d for d in self.folder.iterdir()
                         if _VERSION_FOLDER.fullmatch(d.name) and d.is_dir() and not d.is_symlink())
 
-    def size(self) -> int:
-        """Bytes on the disk, of every version."""
-        return sum(f.stat().st_size for d in self._versions() for f in d.rglob("*") if f.is_file() and not f.is_symlink())
-
-    def remove_all(self) -> None:
-        """Every song's parts, of every version; nothing else that may lie in the folder."""
-        for d in list(self._versions()):
-            shutil.rmtree(d)
-        if self.folder.is_dir() and not any(self.folder.iterdir()):
-            self.folder.rmdir()
+    def size(self, track_id: int) -> int:
+        """Bytes on the disk."""
+        return sum(f.stat().st_size for d in self._of(track_id) for f in d.glob("*") if f.is_file() and not f.is_symlink())
 
 
 def _write(file, sound: np.ndarray) -> None:

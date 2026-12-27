@@ -311,7 +311,15 @@ def test_analysis_versions_and_analysing_again(tmp_path, monkeypatch):
     assert p.extract(workers=1, again=True) == (1, 0) and p.other_versions() == {now: 1}
     assert p.store.path(ids[2]).stat().st_mtime_ns > before and p.analysed_ids() == ids
     os.rename(path + ".away", path)
+    assert p.collection().older == {ids[1]}
     assert p.extract(workers=1, again=True) == (1, 0) and p.other_versions() == {}
+    # Only the songs that are asked for, whatever analysed them.
+    before = [p.store.path(t).stat().st_mtime_ns for t in ids]
+    p.library.record_features(ids[2], p.cfg.key, status="error", error="broken")
+    assert p.library.failures(p.cfg.key) == {ids[2]: "broken"} == p.collection().failed
+    assert p.extract(workers=1, again=[ids[0], ids[2]]) == (2, 0) and p.library.failures(p.cfg.key) == {}
+    assert [p.store.path(t).stat().st_mtime_ns > b for t, b in zip(ids, before)] == [True, False, True]
+    assert p.extract(again=[]) == (0, 0)
     assert "all" in p.spaces_to_fit()
     p.update_spaces(only=["all"])
     assert "all" not in p.stale_spaces()

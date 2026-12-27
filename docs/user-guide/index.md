@@ -17,6 +17,7 @@ This guide walks through the window. [How it works](../how-it-works/index.md) ex
   - [Finding songs](library.md#finding-songs)
   - [Choosing with ticks](library.md#choosing-with-ticks)
   - [Setting songs aside](library.md#setting-songs-aside)
+  - [Work on your songs](library.md#work-on-your-songs)
   - [Hearing a song first](library.md#hearing-a-song-first)
 - [The window and the player](window.md)
   - [The window](window.md#the-window)

@@ -126,12 +126,12 @@ STRETCH = {"score": 7, "river": 4, "talk": 4, "image": 3, "curve": 2, "chords": 
 ROW_STRETCH = 0.7       # the height of a row of *Who plays*, where a curve has 2
 PART_RANGE = (-45.0, 8.0)       # dB beside the song's loudness: the scale of the parts' tracks, one for all
 PART_BAR = "#d8d8e0"            # *Who plays* has a colour a row: its bar shows how they darken on this grey
-NOT_SEPARATED = "not separated into parts yet (Music → Separate into parts…)"
+NOT_SEPARATED = "not separated into parts yet (Music → Library…)"
 NOT_READ = "the notes of its parts have not been read yet (it is done in the background, once)"
 ONLY_SONGS = "of one song only"
 NONE_TICKED = "no notes of those that are ticked"
 NO_MATCH = "no matching moments"
-NOT_HEARD = "no chords yet (Music → Hear the chords…)"
+NOT_HEARD = "no chords yet (Music → Library…)"
 HARDLY = 0.005          # painted score: a part with a note in less of the song cannot be ticked
 CHORD_STEPS = 24        # several songs: pixels in the height of a chord band, for how sure the chords are
 # What the colours of an image track measure (others: the track's name and unit).

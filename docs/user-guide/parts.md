@@ -8,10 +8,9 @@ method and how far to trust it, for the [four parts](../how-it-works/parts.md) a
 
 ## Separating songs
 
-Choose **Music → Separate into parts…**:
+Open **Music → Library…**, select the songs, albums or artists you want, and press **Separate into parts…**. With nothing selected, it is for all that is listed ([more](library.md#work-on-your-songs)). It asks:
 
-- **Songs** says which ones: the current selection, all your music, or the songs checked in the Songs panel, with how many are left to separate. Songs already separated are
-  skipped.
+- **Songs** says how many are left to separate. Those already separated are skipped.
 - **Into** says what to separate them into: *Four parts*, or *Four parts and the instruments*, which only a graphics card can do ([below](#the-instruments)).
 - **Runs on** says what does the work: a graphics card, if there is one that can, or the processor.
 - Below, how much music that is, about how long it will take, and the room it needs. On a card that has not been used yet, the time is known only once it runs.
@@ -21,7 +20,7 @@ Choose **Music → Separate into parts…**:
 The first time, it downloads the network it uses (43 MB, and 1.4 GB more for the instruments; the dialog says from where). Your music files are only read.
 
 As a guide, on the development PC (an RX 9070 XT card, an i5-14600K processor), an hour of music takes about half a minute on the card and six minutes on the processor. Each hour takes about
-150 MB on the disk, some 10 MB a song. With the instruments it takes two minutes on the card and about 240 MB: 52 hours of music took 1 hour and 45 minutes, and 12 GB. Try it first on an album you know: check its songs and choose **Checked songs**.
+150 MB on the disk, some 10 MB a song. With the instruments it takes two minutes on the card and about 240 MB: 52 hours of music took 1 hour and 45 minutes, and 12 GB. Try it first on an album you know.
 
 ## The instruments
 
@@ -68,10 +67,9 @@ A song that has not been separated says so in its Timelines tracks (its tune and
 
 ## Removing the parts
 
-**Music → Remove separated parts…** says how much room they take, asks, and deletes the parts and instruments of every song and the networks' files. Your music and the analysis stay. Separating the songs again takes as
-long as the first time.
+**Delete work…** in the [Library window](library.md#deleting-work) says how much room the parts of the songs you select take, and deletes them if you tick them: the four parts and the instruments. The songs and their analysis stay. The networks' files can be ticked there too. Separating the songs again takes as long as the first time.
 
-Renaming, moving or retagging a music file leaves the parts alone, and so does deleting it: they go only with the song, when you
+Renaming, moving or retagging a music file leaves the parts alone, and so does deleting it: otherwise they go only with the song, when you
 [forget it](selections-and-songs.md#songs-that-are-not-found).
 
 ---

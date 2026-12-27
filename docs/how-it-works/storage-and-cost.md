@@ -268,7 +268,7 @@ A song separated into its [instruments](instruments.md) has besides:
 
 They are kept apart from the features, with a version of their own (the `v1`), because the two change for different reasons: a new analysis must not throw away hours of separating, and need
 not, since the levels are on a grid of time and not of beats. Only the notes follow the beats: their file is named after the analysis it belongs to, and when a song is analysed again they are read again from the stored sound. A folder is written under another name and renamed when it is complete, so a song is separated whole or not at all. Parts
-go only when their song is forgotten. *Music → Remove separated parts…* deletes them all, with the networks' files, which are in `models/`.
+go when their song is forgotten, or when they are ticked in *Delete work…* in the Library window. The networks' files are in `models/`.
 
 ### Chords heard
 
@@ -280,7 +280,7 @@ averaged), kept small in three steps:
 - compressed.
 
 That makes about 1.3 kB for each second of music, a thirtieth of the separated sound: 86 MB for BTC and 120 MB for Tsumugi in the development library (680 songs, 52 hours). Read back, the chord is the same in 99.8 % of the beats. The chords themselves are not stored: they are [worked out](chords.md#from-chances-to-chords) when a song is
-shown, so a better way of joining the networks needs no new listening. Like the parts, they have a version of their own and outlive an analysis, and they go only when the song is forgotten. *Music → Remove the chords heard…* deletes them all, with both networks.
+shown, so a better way of joining the networks needs no new listening. Like the parts, they have a version of their own and outlive an analysis, and they go when the song is forgotten, or by *Delete work…*.
 
 ### Walks and the shadow
 

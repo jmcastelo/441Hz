@@ -133,6 +133,7 @@ def main_states(emb) -> dict[int, int]:
 
 class LibraryPanel(QWidget):
     forgetRequested = Signal(list)          # songs that are not found, to be taken out of the library
+    showInLibrary = Signal(list)        # songs, to be found in the Library window
 
     def __init__(self, state: AppState, parent=None):
         super().__init__(parent)
@@ -407,6 +408,8 @@ class LibraryPanel(QWidget):
                                lambda: self.state.send_to_decks([DeckSpec(tid, self._cue(tid))]))
             else:
                 menu.addAction("Forget this song…", lambda: self.forgetRequested.emit([tid]))
+            menu.addAction("Show in the Library window", lambda: self.showInLibrary.emit([tid]))
+            menu.addSeparator()
         elif index.isValid():
             songs = self._songs_under(index)
             menu.addAction(f"Check only these songs ({len(songs)})",
@@ -419,6 +422,7 @@ class LibraryPanel(QWidget):
                                  lambda: self.state.send_to_decks([DeckSpec(t, self._cue(t)) for t in first],
                                                                   replace=True))
             act.setToolTip(f"Replaces the decks; at most {MAX_DECKS} songs")
+            menu.addAction("Show them in the Library window", lambda: self.showInLibrary.emit(songs))
             menu.addSeparator()
         checked = [t for t in self.state.shown if t in self._items][:MAX_DECKS]
         act = menu.addAction(f"Send the checked songs to the decks ({len(checked)})",

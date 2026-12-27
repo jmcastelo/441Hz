@@ -9,12 +9,12 @@ This is optional. Small trained networks listen to your songs, once, when you as
 
 ## Hearing the chords
 
-Choose **Music → Hear the chords…**:
+Open **Music → Library…**, select the songs, albums or artists you want, and press **Hear the chords…**. With nothing selected, it is for all that is listed ([more](library.md#work-on-your-songs)). It asks:
 
 - **How well** says who listens:
   - *Better: Tsumugi and BTC*, two networks that correct each other. For a graphics card, or for patience;
   - *Quick: BTC*, the smaller one alone. It needs nothing installed, and is quick on any computer. A song heard so can be heard better later: only what is missing is done.
-- **Songs** says which ones: the current selection, all your music, or the songs checked in the Songs panel, with how many are left to hear.
+- **Songs** says how many are left to hear.
 - **Tsumugi runs on** says what does the larger part of the work: a graphics card or the processor. It is not asked for the quick way.
 - Below, how long it will take, the room it needs, and what is downloaded the first time, from where and under which licence.
 - **Hear them** starts it, in the background. The status bar shows how far it is and can cancel it; songs already done are kept, and the next time it goes on with the rest.
@@ -74,7 +74,7 @@ How often the plain chord is right, on songs whose chords have been written down
 
 ## Removing them
 
-**Music → Remove the chords heard…** says how much room they take, asks, and deletes what was heard in every song and both networks. Your music, the analysis and the separated parts stay. What was heard in a single song goes only when you [forget the song](selections-and-songs.md#songs-that-are-not-found).
+**Delete work…** in the [Library window](library.md#deleting-work) says how much room the chords of the songs you select take, and deletes them if you tick them. The songs, their analysis and their separated parts stay. The two networks can be ticked there too. Otherwise what was heard in a song goes only when you [forget it](selections-and-songs.md#songs-that-are-not-found).
 
 ---
 

@@ -1,5 +1,5 @@
-"""Status-bar widget showing the running job: stage, progress, ETA and a Cancel button, together in the
-middle of the status bar (moved right if the library summary or a status message reaches there)."""
+"""The running job: stage, progress, ETA and a Cancel button, together in the middle of what holds them: the status bar
+(moved right if the library summary or a status message reaches there), or the Library window."""
 
 from __future__ import annotations
 
@@ -50,6 +50,9 @@ class JobBar(QWidget):
         runner.started.connect(lambda title: self.stage.setText(title + "…"))
         for signal in (runner.started, runner.progress, runner.busyChanged):   # after the texts change
             signal.connect(lambda *_: self._place())
+        if runner.busy:
+            self._on_busy(True)
+            self.stage.setText(runner.title + "…")
 
     def make_room(self, message: str) -> None:
         """Keep clear of a status message while one shows. Added with a stretch to the status bar, this

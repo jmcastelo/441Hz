@@ -21,7 +21,10 @@ VIEWS = {"folder": "Folder", "artist": "Artist", "album": "Album", "genre": "Gen
 ANALYSED, CHORDS, PARTS = "analysed", "chords", "parts"
 WORK = {ANALYSED: "Analysed", CHORDS: "Chords", PARTS: "Parts"}
 SHOW = {"all": "Everything", "library": "In the library", "outside": "Not in the library", "new": "New", "lost": "Not found",
-        "aside": "Set aside", "no analysis": "Not analysed", "no chords": "Without chords", "no parts": "Without parts"}
+        "aside": "Set aside", "no analysis": "Not analysed", "no chords": "Without chords", "no parts": "Without parts",
+        "selection": "In the current selection", "checked": "Checked in Songs"}
+MARKED = ("selection", "checked")           # of these, the main window says which songs they are (`Collection.marked`)
+HEAR, SEPARATE, AGAIN, DELETE, FORGET = "hear", "separate", "again", "delete", "forget"         # what can be done (`Collection.can`)
 
 
 @dataclass
@@ -35,6 +38,11 @@ class Collection:
     work: dict[str, set[int]] = field(default_factory=lambda: {w: set() for w in WORK})
     worked: set[int] = field(default_factory=set)       # those with any work at all, also from another version
     new: set[int] = field(default_factory=set)          # those that came lately (`Library.new`)
+    better: set[int] = field(default_factory=set)       # those whose chords the second network has heard too
+    instruments: set[int] = field(default_factory=set)  # those separated into instruments too
+    failed: dict[int, str] = field(default_factory=dict)            # those that could not be analysed, and why
+    older: set[int] = field(default_factory=set)        # those that another version of librosa analysed
+    marked: dict[str, set[int]] = field(default_factory=dict)       # the songs of `MARKED`
 
     def __post_init__(self):
         self.sources = [s for s in self.sources if not any(s != o and under(s, o) for o in self.sources)]
@@ -66,12 +74,26 @@ class Collection:
             case "new": return self.new & self.songs.keys()
             case "lost": return {t.id for t in songs if not t.found}
             case "aside": return {t.id for t in songs if not t.chosen and t.id in self.worked}
+            case "selection" | "checked": return self.marked.get(show, set()) & self.songs.keys()
         return {t.id for t in songs if t.chosen} - self.work[{"no analysis": ANALYSED, "no chords": CHORDS, "no parts": PARTS}[show]]
 
     def found(self, text: str, among: Iterable[int]) -> set[int]:
         """Those of these songs that have every word of a search."""
         words = text.casefold().split()
         return {s for s in among if all(w in self.words(s) for w in words)}
+
+
+    def can(self, songs: Iterable[int]) -> dict[str, list[int]]:
+        """What can be done with these songs, and for which of them. Only the library is worked on, and only what is there."""
+        ids = [s for s in songs if s in self.songs]
+        ours = [s for s in ids if self.songs[s].chosen and self.songs[s].found]
+        chords, parts = self.work[CHORDS], self.work[PARTS]
+        return {HEAR: [s for s in ours if s in self.work[ANALYSED] and not (s in chords and s in self.better)],
+                SEPARATE: [s for s in ours if not (s in parts and s in self.instruments)],
+                AGAIN: [s for s in ours if s in self.failed or s in self.older],
+                DELETE: [s for s in ids if s in chords or s in self.better or s in parts
+                         or (s in self.work[ANALYSED] and not self.songs[s].chosen)],
+                FORGET: [s for s in ids if not self.songs[s].found]}
 
 
 # --- the rows of the tree -------------------------------------------------------------------------
@@ -277,5 +299,5 @@ def analysis_seconds(lengths: Sequence[float], workers: int, speed: float) -> fl
     return max(sum(lengths) / max(workers, 1), max(lengths)) / speed if lengths else 0.0
 
 
-__all__ = ["ANALYSED", "CHORDS", "PARTS", "SHOW", "VIEWS", "WORK", "Collection", "Count", "Draft", "Row", "analysis_seconds",
-           "rows", "short_path"]
+__all__ = ["AGAIN", "ANALYSED", "CHORDS", "DELETE", "FORGET", "HEAR", "MARKED", "PARTS", "SEPARATE", "SHOW", "VIEWS", "WORK",
+           "Collection", "Count", "Draft", "Row", "analysis_seconds", "rows", "short_path"]

@@ -35,14 +35,16 @@ and every folder. It can stay open while you do something else.
 | Not found | those whose file is gone ([more](selections-and-songs.md#songs-that-are-not-found)) |
 | Set aside | those you took out of the library, and whose work is kept |
 | Not analysed, Without chords, Without parts | those of the library that lack this |
+| In the current selection | those of the selection that is chosen in the main window, if it is not *All music* |
+| Checked in Songs | those with a tick in the [Songs panel](selections-and-songs.md#songs), if there are any |
 
 What each row says:
 
 | Column | Of a song | Of a group |
 |---|---|---|
-| In the library | whether it is about to be added or set aside, is set aside, or is not found | how many of its songs are in the library, such as *31 of 190*. Green and orange numbers beside it are ticks that wait |
+| In the library | whether it is about to be added or set aside, is set aside, is not found, or cannot be analysed | how many of its songs are in the library, such as *31 of 190*. Green and orange numbers beside it are ticks that wait |
 | Length | how long it lasts | how long all its songs last together |
-| Analysed, Chords, Parts | a full circle if it has been done, an empty one if not | how many of its songs in the library have it. If it is some of them, the circle is filled in part and the percentage is beside it. Point at it for the numbers |
+| Analysed, Chords, Parts | a full circle if it has been done, an empty one if not. Point at it to read which networks heard the chords, which instruments were separated, or why the song cannot be analysed | how many of its songs in the library have it. If it is some of them, the circle is filled in part and the percentage is beside it. Point at it for the numbers |
 | New files | | *join in automatically*, for a folder whose new files join the library by themselves (*View by: Folder* only) |
 
 ## Choosing with ticks
@@ -74,6 +76,48 @@ A song without its tick is **set aside**. It leaves the Songs panel, the 3D view
 
 The spaces are not fitted again for songs that were only set aside. They are the next time something else asks for it, such as new
 songs. If a song comes back after that, they are fitted once more, so that it has its place in them.
+
+## Work on your songs
+
+The analysis is made for every song of the library. Two more kinds of work are done only when you ask, as they take longer: hearing
+the [chords](chords.md) and separating the song into its [parts](parts.md). The buttons over the list start them.
+
+**The buttons are for the rows you select**, with all the songs in them, or **for all that is listed** if you select none. The text at
+their left says how many songs that is. A selected row is not a ticked one: ticks say what is in your library, and the selection only
+says what the buttons are for.
+
+A button is there only if it has something to do, and it skips the songs that do not need it. Point at it to read how many it is for.
+
+| Button | What it does | For |
+|---|---|---|
+| **Hear the chords…** | asks how well, says how long it takes, and [hears them](chords.md#hearing-the-chords) | analysed songs of the library whose chords have not been heard, or only the quick way |
+| **Separate into parts…** | asks into what, says how long it takes, and [separates them](parts.md#separating-songs) | songs of the library that are not separated yet, or not into instruments |
+| **Analyse again…** | says how long it takes, and analyses them again | songs that could not be analysed, or were with another version of librosa, the library that 441Hz measures sound with. For any other song the result would be the same |
+| **Delete work…** | [below](#deleting-work) | songs that have parts or chords, or are set aside with their analysis |
+| **Forget…** | removes them from 441Hz, with all their work | songs that are [not found](selections-and-songs.md#songs-that-are-not-found). A song whose file is there would only be listed again |
+
+One thing is done at a time. While it runs, its progress takes the place of the buttons, here and in the status bar, and **Cancel**
+stops it. What is ready is kept.
+
+So, to separate one album: **View by** *Album*, click its row, and press **Separate into parts…**. To hear the chords of all that lack
+them: **Show** *Without chords*, select nothing, and press **Hear the chords…**.
+
+To get here from a song you are looking at, right-click it in the Songs panel and choose **Show in the Library window**. A group there
+has **Show them in the Library window**.
+
+### Deleting work
+
+Separated parts take the most room on the disk: about 10 MB a song, and 15 MB with the instruments. **Delete work…** lists what the
+songs you selected have, each kind with its size. Nothing is ticked at first.
+
+- **The separated parts**, with the instruments, and **the chords heard**. The songs stay in the library, and both can be made again,
+  which takes as long as the first time.
+- **The analysis of songs set aside**. Songs of the library need theirs. If you tick such a song again, it is analysed again.
+- **The networks** that separate songs or hear chords. They are not of these songs but for all, and are downloaded again when they are
+  needed. You can also delete their files yourself, at any time: they are in the folder `models` of the
+  [data folder](../install.md#where-data-is-kept).
+
+The line below says how much room that would free. It cannot be undone. Your music files are not touched.
 
 ## Hearing a song first
 

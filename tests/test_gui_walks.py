@@ -628,7 +628,7 @@ def test_walk_mixing_parts(in_parts, monkeypatch, tmp_path):
     walks.new_walk(start=(ids["low"], 1.0))
     _wait_planned(app, walks)
     assert "Handover" in walks.status.text(), walks.status.text()
-    project.parts.remove_all()
+    project.delete_work(list(project.tracks()), ["parts"])
     w.state.partsChanged.emit()
     walks.new_walk(start=(ids["low"], 1.0))
     assert "No song is separated" in walks.status.text()

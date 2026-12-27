@@ -506,10 +506,18 @@ class Library:
         return self.db.execute("SELECT COUNT(*) FROM features WHERE config_key = ? AND status = 'ok'",
                                (config_key,)).fetchone()[0]
 
-    def forget_analysis(self, config_key: str) -> None:
-        """Drop every song's record of one configuration."""
+    def forget_analysis(self, config_key: str, track_ids: Iterable[int] | None = None) -> None:
+        """Drop the record of one configuration: every song's, or that of these songs."""
         with self.db:
-            self.db.execute("DELETE FROM features WHERE config_key = ?", (config_key,))
+            if track_ids is None:
+                self.db.execute("DELETE FROM features WHERE config_key = ?", (config_key,))
+            else:
+                self.db.executemany("DELETE FROM features WHERE config_key = ? AND track_id = ?", [(config_key, int(t)) for t in track_ids])
+
+    def failures(self, config_key: str) -> dict[int, str]:
+        """{song that could not be analysed: why}."""
+        return dict(self.db.execute("SELECT track_id, COALESCE(error, '') FROM features WHERE config_key = ? AND status = 'error'",
+                                    (config_key,)).fetchall())
 
     def stats(self, config_key: str) -> dict:
         """How many songs there are, are analysed ("ok"), could not be ("error"), wait for it, and are not found. Those that could

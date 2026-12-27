@@ -1,4 +1,4 @@
-"""Asking for the chords of songs to be heard (`chords`): which songs, how well, on what, how long it will take."""
+"""Asking for the chords of songs to be heard (`chords`): how well, on what, how long it will take."""
 
 from __future__ import annotations
 
@@ -47,16 +47,15 @@ def remember_speed(network: str, runner: Runner | None, music: float, seconds: f
 class ChordsDialog(QDialog):
     """`track_ids` and `runner` (None: BTC alone) say what was asked for, once accepted. Nothing is run or downloaded here."""
 
-    def __init__(self, project: Project, choices: Sequence[tuple[str, Sequence[int]]], parent=None):
-        """`choices`: sets of analysed songs to choose from, (name, track ids)."""
+    def __init__(self, project: Project, songs: Sequence[int], parent=None, new: bool = False):
+        """`songs`: those asked for, all analysed, whether some of them have been heard or not. `new`: they have just come in."""
         super().__init__(parent)
-        self.setWindowTitle("Hear the chords")
+        self.setWindowTitle("Hear the chords of the new songs" if new else "Hear the chords")
         self.project = project
         self.runner: Runner | None = None
         self.track_ids: list[int] = []
-        have = {n: project.heard.ids(n) for n in NETWORKS}
-        self._choices = [(name, [int(t) for t in ids]) for name, ids in choices]
-        self._unheard = {n: {t for _, ids in self._choices for t in ids} - have[n] for n in NETWORKS}
+        self._all = [int(t) for t in songs]
+        self._unheard = {n: set(self._all) - project.heard.ids(n) for n in NETWORKS}
 
         intro = QLabel("Small trained networks listen to every song and say, moment by moment, which chord sounds: major, "
                        "minor, sevenths, diminished. The songs need not be separated into parts. What they hear is stored "
@@ -70,7 +69,7 @@ class ChordsDialog(QDialog):
                               "with both, 86 % in pop and 66 % in jazz; with BTC, 84 % and 58 %.\n"
                               "Songs heard the quick way can be heard better later.")
         self.level.setCurrentIndex(max(self.level.findData(QSettings().value(LEVEL_KEY)), 0))
-        self.songs = QComboBox()
+        self.songs = QLabel()
         self.runs_on = RunnerBox("chords", RUNNER_KEY, MISSING)
         self.message = self.runs_on.message
         self.form = QFormLayout()
@@ -96,10 +95,7 @@ class ChordsDialog(QDialog):
         layout.addWidget(box)
         self.resize(640, 400)
 
-        self._count()
-        self.songs.setCurrentIndex(next((i for i in range(len(choices)) if self._todo(i)), 0))
-        self.level.currentIndexChanged.connect(self._count)
-        self.songs.currentIndexChanged.connect(self._update)
+        self.level.currentIndexChanged.connect(self._update)
         self.runs_on.changed.connect(self._update)
         self.runs_on.look()
 
@@ -107,21 +103,10 @@ class ChordsDialog(QDialog):
     def networks(self) -> tuple[str, ...]:
         return NETWORKS if self.level.currentData() == "better" else ("btc",)
 
-    def _todo(self, i: int) -> list[int]:
-        """The songs of a choice that some network of this level has not heard."""
+    def _todo(self) -> list[int]:
+        """The songs that some network of this level has not heard."""
         lacking = set().union(*(self._unheard[n] for n in self.networks))
-        return [t for t in self._choices[i][1] if t in lacking]
-
-    def _count(self, *_) -> None:
-        """How many songs are left at this level, beside each choice."""
-        i = max(self.songs.currentIndex(), 0)
-        self.songs.blockSignals(True)
-        self.songs.clear()
-        for k, (name, ids) in enumerate(self._choices):
-            self.songs.addItem(f"{name}: " + (f"{len(self._todo(k)):,} of {len(ids):,} to hear" if ids else "none"))
-        self.songs.setCurrentIndex(i)
-        self.songs.blockSignals(False)
-        self._update()
+        return [t for t in self._all if t in lacking]
 
     def _music(self, track_ids: Sequence[int]) -> float:
         tracks = self.project.tracks()
@@ -131,7 +116,8 @@ class ChordsDialog(QDialog):
         better, runner = "tsumugi" in self.networks, self.runs_on.runner
         self.form.setRowVisible(self.runs_on, better)
         self.message.setVisible(better and bool(self.message.text()))
-        todo = self._todo(self.songs.currentIndex())
+        todo = self._todo()
+        self.songs.setText(f"{len(todo):,} of {len(self._all):,} to hear")
         music = {n: self._music([t for t in todo if t in self._unheard[n]]) for n in self.networks}
         size = sum(BYTES_PER_SECOND[n] * m for n, m in music.items())
         free = shutil.disk_usage(self.project.data_dir).free
@@ -158,7 +144,7 @@ class ChordsDialog(QDialog):
         self.start.setEnabled(bool(todo) and ready and fits)
 
     def _accept(self) -> None:
-        self.track_ids = self._todo(self.songs.currentIndex())
+        self.track_ids = self._todo()
         QSettings().setValue(LEVEL_KEY, self.level.currentData())
         if "tsumugi" in self.networks:
             self.runner = self.runs_on.runner

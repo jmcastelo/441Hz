@@ -37,6 +37,10 @@ class FeatureStore:
                 continue
         return out
 
+    def size(self, track_id: int) -> int:
+        """Bytes on the disk."""
+        return self.path(track_id).stat().st_size if self.exists(track_id) else 0
+
     def delete(self, track_id: int) -> None:
         self.path(track_id).unlink(missing_ok=True)
 

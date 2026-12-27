@@ -57,7 +57,7 @@ FOLLOW_RECURRENCE = 2000   # audible beats above which a song followed in a walk
 BOUNDARY = pg.mkPen("#f5a623", width=1, style=Qt.PenStyle.DashLine)
 MARGINS = (2, 2, 14, 2)    # room around the time plots, so the last tick number is not cut
 MATRICES = {"similarity": "Self-similarity", "recurrence": "Recurrence", "returns": "What comes back"}
-NOT_SEPARATED = "not separated into parts yet (Music → Separate into parts…)"
+NOT_SEPARATED = "not separated into parts yet (Music → Library…)"
 NOT_READ = "the notes of its parts have not been read yet (it is done in the background, once)"
 TOO_LITTLE = "its parts play too little"
 SKIPPED = "not worked out while following a walk (a long song); click the song to see it"

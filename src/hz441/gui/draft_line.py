@@ -4,13 +4,14 @@ from __future__ import annotations
 
 import os
 import shutil
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 from PySide6.QtCore import Signal
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QWidget
 
-from ..collection import Collection, Draft, analysis_seconds
+from ..collection import Draft, analysis_seconds
+from ..library import Track
 from ..old_analyses import size_text
 from ..parts.run import ROOM
 from .runners import UNKNOWN_LENGTH, save_speed, saved_speed, span_text
@@ -31,15 +32,15 @@ def remember_analysis(lengths: Sequence[float], seconds: float) -> None:
         save_speed(SPEED_KEY, sum(lengths) / _workers(), seconds)
 
 
-def analysis_text(collection: Collection, songs: Sequence[int]) -> tuple[str, float]:
+def analysis_text(tracks: Mapping[int, Track], songs: Sequence[int]) -> tuple[str, float]:
     """How long the analysis of these songs takes, in words, and how many bytes it needs."""
-    lengths = [t if (t := collection.songs[s].duration or 0) > 0 else UNKNOWN_LENGTH for s in songs]
+    lengths = [t if (t := tracks[s].duration or 0) > 0 else UNKNOWN_LENGTH for s in songs]
     return (f"about {span_text(analysis_seconds(lengths, _workers(), saved_speed(SPEED_KEY) or SPEED))}",
             sum(lengths) * BYTES_PER_SECOND)
 
 
-def music(collection: Collection, songs: Sequence[int]) -> float:
-    return sum(max(collection.songs[s].duration or 0.0, 0.0) for s in songs)
+def music(tracks: Mapping[int, Track], songs: Sequence[int]) -> float:
+    return sum(max(tracks[s].duration or 0.0, 0.0) for s in songs)
 
 
 def _count(n: int) -> str:
@@ -49,7 +50,7 @@ def _count(n: int) -> str:
 def _what(draft: Draft) -> str:
     """The first line: what would change."""
     added, aside = draft.added, draft.aside
-    said = [f"<b>{_count(len(added))} to add</b> ({span_text(music(draft.collection, added))} of music)"] if added else []
+    said = [f"<b>{_count(len(added))} to add</b> ({span_text(music(draft.collection.songs, added))} of music)"] if added else []
     said += [f"<b>{len(aside):,} to set aside</b>" if added else f"<b>{_count(len(aside))} to set aside</b>"] if aside else []
     if said:
         return ", ".join(said) + (". What is set aside keeps all its work." if aside else ".")
@@ -68,7 +69,7 @@ def describe(draft: Draft, free: float) -> tuple[str, bool]:
     if not todo:
         return text + ("<br>They have been analysed before, so they are back at once." if added and any(
             draft.collection.songs[s].found for s in added) else ""), True
-    time, size = analysis_text(draft.collection, todo)
+    time, size = analysis_text(draft.collection.songs, todo)
     which = "" if len(todo) == len(added) else f" of {len(todo):,} of them"
     text += f"<br>Analysis{which}: {time}, and then the spaces are fitted again."
     if size + ROOM > free:

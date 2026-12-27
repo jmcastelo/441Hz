@@ -26,6 +26,16 @@ from .folder_tree import FolderTree
 from .jobs import JobRunner
 
 
+def ask(dialog: QDialog) -> int:
+    """Run a modal dialog and have it deleted once control is back in the event loop (its answers can
+    still be read until then). A dialog given the window as parent otherwise lives on, hidden, as the
+    window's child, and the ones left at exit were destroyed by PySide in no particular order: a crash."""
+    try:
+        return dialog.exec()
+    finally:
+        dialog.deleteLater()
+
+
 def forgetting(project: Project, songs: list[int]) -> str:
     """How to ask whether to forget songs, and what goes with them: "3 songs? Their analysis …" """
     apart = len(project.parts.ids() & set(songs))

@@ -18,7 +18,7 @@ import dataclasses
 import hashlib
 import json
 from collections import Counter
-from collections.abc import Mapping, Sequence
+from collections.abc import Container, Mapping, Sequence
 from pathlib import Path
 
 import numpy as np
@@ -178,7 +178,9 @@ class Project:
         """Everything in the music folders, with its ticks and its work, as it is now."""
         work = {ANALYSED: set(self.library.analysis_times(self.cfg.key)), HEARD: self.heard.ids("btc"), PARTS: self.parts.ids()}
         return Collection({t.id: t for t in self.library.collection()}, self.library.places(), self.sources(),
-                          self.library.choices(), work, self.with_work(), self.library.new())
+                          self.library.choices(), work, self.with_work(), self.library.new(), better=self.heard.ids("tsumugi"),
+                          instruments=self.parts.with_instruments(), failed=self.library.failures(self.cfg.key),
+                          older=set(self._analysed_with_others()))
 
     def wait_for_update(self, track_ids: Sequence[int]) -> bool:
         """Whether some of these songs, which have just joined the library, wait for their analysis, or for a place in the spaces
@@ -226,9 +228,33 @@ class Project:
             self.store.delete(tid)
             self.parts.delete(tid)
             self.heard.delete(tid)
+        self._drop_profiles(track_ids)
+        self._tracks = None
+
+    def _drop_profiles(self, track_ids: Sequence[int]) -> None:
         if len(track_ids) and (self.store.root / "profiles.npz").exists():
             self.profile_store.forget(track_ids)
-        self._tracks = None
+
+    def work_on_disk(self, track_ids: Sequence[int]) -> dict[str, tuple[list[int], int]]:
+        """{kind of work: (those of these songs that have it, its bytes)} of what can be deleted apart. The analysis only of
+        songs that are set aside: those of the library need it."""
+        ours, analysed = self.tracks(), self.library.analysis_times(self.cfg.key)
+        chords, parts = self.heard.ids("btc") | self.heard.ids("tsumugi"), self.parts.ids()
+        have = {PARTS: [t for t in track_ids if t in parts], HEARD: [t for t in track_ids if t in chords],
+                ANALYSED: [t for t in track_ids if t in analysed and t not in ours]}
+        size = {PARTS: self.parts.size, HEARD: self.heard.size, ANALYSED: self.store.size}
+        return {kind: (songs, sum(size[kind](t) for t in songs)) for kind, songs in have.items() if songs}
+
+    def delete_work(self, track_ids: Sequence[int], kinds: Container[str]) -> None:
+        """Delete these kinds of work of these songs, as `work_on_disk` lists them. The songs stay."""
+        for kind, (songs, _size) in self.work_on_disk(track_ids).items():
+            if kind not in kinds:
+                continue
+            for t in songs:
+                {PARTS: self.parts, HEARD: self.heard, ANALYSED: self.store}[kind].delete(t)
+            if kind == ANALYSED:
+                self.library.forget_analysis(self.cfg.key, songs)
+                self._drop_profiles(songs)
 
     # --- selections -------------------------------------------------------------------
 
@@ -240,8 +266,12 @@ class Project:
 
     def selection_ids(self, sel: int = ALL_MUSIC) -> list[int]:
         """Analysed songs of a selection (what its spaces are fitted on), sorted."""
-        members = set(self.library.selection_track_ids(sel, list(self.tracks().values())))
+        members = self.members(sel)
         return [t for t in self.analysed_ids() if t in members]
+
+    def members(self, sel: int = ALL_MUSIC) -> set[int]:
+        """All its songs."""
+        return set(self.library.selection_track_ids(sel, list(self.tracks().values())))
 
     @property
     def profile_store(self) -> ProfileStore:
@@ -292,15 +322,15 @@ class Project:
         return {t.id for t in gone if t.id not in work and t.chosen == self.library.chosen_in(t.path, choices)}
 
     def extract(self, workers: int | None = None, retry_errors: bool = False,
-                progress: Progress | None = None, again: bool = False) -> tuple[int, int]:
+                progress: Progress | None = None, again: bool | Sequence[int] = False) -> tuple[int, int]:
         """Features for every track lacking them, on all cores. Returns (n_ok, n_errors).
 
         `again`: instead, for the songs analysed with other library versions (`other_versions`) whose file
-        is there. Each keeps its old features until the new ones are ready, so a cancelled run leaves the
-        rest as they were and the next one goes on with them."""
+        is there, or for the songs given. Each keeps its old features until the new ones are ready, so a
+        cancelled run leaves the rest as they were and the next one goes on with them."""
         tracks = None
-        if again:
-            other = self._analysed_with_others()
+        if again is not False:
+            other = self._analysed_with_others() if again is True else set(again)
             tracks = [t for t in self.library.tracks() if t.id in other and Path(t.path).exists()]
 
         def on_track(done, total, _track, _outcome):
@@ -350,11 +380,19 @@ class Project:
         return read_notes([tracks[t] for t in self.parts_unread() if t in tracks], self.data_dir, self.cfg, workers,
                           lambda done, total: report(progress, "Reading the notes of the parts", done, total))
 
-    def remove_parts(self) -> None:
-        """Delete every song's parts and the networks' files."""
-        self.parts.remove_all()
-        for file in (*MODELS.values(), MEGA53):
-            (self.model_dir / file.name).unlink(missing_ok=True)
+    def networks(self) -> dict[str, int]:
+        """{kind of work: bytes} of the networks that have been downloaded for it."""
+        size = {kind: sum(f.stat().st_size for f in files if f.is_file()) for kind, files in self._networks().items()}
+        return {kind: n for kind, n in size.items() if n}
+
+    def delete_networks(self, kind: str) -> None:
+        """They are downloaded again when they are needed."""
+        for f in self._networks()[kind]:
+            f.unlink(missing_ok=True)
+
+    def _networks(self) -> dict[str, list[Path]]:
+        return {kind: [self.model_dir / file.name for file in files]
+                for kind, files in ((PARTS, (*MODELS.values(), MEGA53)), (HEARD, (BTC, TSUMUGI)))}
 
     # --- chords -----------------------------------------------------------------------
 
@@ -377,12 +415,6 @@ class Project:
         tracks = self.tracks()
         todo = [(t, tracks[t].path) for t in self.unheard(track_ids, "tsumugi") if t in tracks]
         return hear_tsumugi(todo, self.data_dir, runner, self.model_dir, progress)
-
-    def remove_heard(self) -> None:
-        """Delete what the networks heard of every song, and their files."""
-        self.heard.remove_all()
-        for file in (BTC, TSUMUGI):
-            (self.model_dir / file.name).unlink(missing_ok=True)
 
     def _analysed_with_others(self) -> dict[int, str]:
         """{track id: librosa's version, "" if unknown} of the songs not analysed with the one installed.

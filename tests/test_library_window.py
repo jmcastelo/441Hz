@@ -163,6 +163,7 @@ class Hands:
 @pytest.fixture
 def window(app, listed, monkeypatch):
     from hz441.gui import preview
+    from hz441.gui.jobs import JobRunner
     from hz441.gui.library_window import LibraryWindow
     from hz441.gui.player import Player
     from hz441.gui.state import AppState
@@ -170,18 +171,19 @@ def window(app, listed, monkeypatch):
     errors = []
     monkeypatch.setattr(sys, "excepthook", lambda _kind, exc, _trace: errors.append(repr(exc)))
     state = AppState(listed)
-    player = Player(state)
-    w = LibraryWindow(state, player)
+    player, jobs = Player(state), JobRunner(listed)
+    w = LibraryWindow(state, player, jobs)
     w.resize(1000, 600)
     w.show()
     w.hands = Hands(app, w)
-    w.player, w.sounds = player, preview
+    w.player, w.sounds, w.jobs = player, preview, jobs
     w.hands.see()
     yield w
     w.draft.undo()
     w.close()
     w.shutdown()
     shiboken6.delete(w)
+    jobs.shutdown()
     player.shutdown()
     assert not errors, errors
 
@@ -246,7 +248,7 @@ class TestWhatItShows:
         window.resize(780, 440)
         window.hands.see()
         window.close()
-        again = LibraryWindow(window.state, window.player)
+        again = LibraryWindow(window.state, window.player, window.jobs)
         assert again.bar.view.currentData() == "genre" and (again.width(), again.height()) == (780, 440)
         again.shutdown()
         shiboken6.delete(again)
@@ -576,7 +578,7 @@ class TestTheLine:
         d = self.draft()
         for i, length in ((2, None), (3, 0.0), (4, UNKNOWN_LENGTH)):
             d.collection.songs[i].duration = length
-        assert analysis_text(d.collection, [2]) == analysis_text(d.collection, [3]) == analysis_text(d.collection, [4])
+        assert analysis_text(d.collection.songs, [2]) == analysis_text(d.collection.songs, [3]) == analysis_text(d.collection.songs, [4])
 
     def test_its_buttons(self, app, tmp_path, monkeypatch):
         """Apply only when there is something to do, and room for it; Undo always when a tick waits."""

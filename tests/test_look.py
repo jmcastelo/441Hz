@@ -327,7 +327,7 @@ def test_songs_that_are_not_found_are_not_waited_for(music):
     p.scan()
     assert p.library.stats(p.cfg.key) == {"tracks": 4, "ok": 2, "error": 0, "pending": 0, "lost": 3}
     assert p.library.pending(p.cfg.key, retry_errors=True) == [] == p.library.errors(p.cfg.key)
-    p.remove_parts(), p.remove_heard()
+    p.delete_work([music.a, music.b], ["parts", "chords"])
     assert p.to_separate([music.a, music.b]) == [music.a] == p.unheard([music.a, music.b], "btc")
 
 

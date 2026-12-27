@@ -19,7 +19,7 @@ from .mixer import Mixer
 from .mixer_rows import MixerRows, scrolled
 from .player import MIX
 
-NOTHING_SEPARATED = "No song has been separated into its parts yet: Music → Separate into parts…"
+NOTHING_SEPARATED = "No song has been separated into its parts yet: Music → Library…"
 NOT_SEPARATED = "This song has not been separated into its parts: it is heard whole"
 NO_SONG = "No song"
 FOLDER = "mixer/save_dir"       # the setting: where the last mix was saved

@@ -74,6 +74,7 @@ Two different things are chosen here:
 | ↑ / ↓, ← / → | move the focus; close or open a group |
 | Enter | check or uncheck the focused song or group |
 | right-click a group | check only its songs, add them to the checked ones, or send them to the decks; open or close all groups |
+| right-click a song or a group | **Show in the Library window**, where its [chords can be heard and its parts separated](library.md#work-on-your-songs) |
 | **All** | check every song the search leaves visible (asks first above 300) |
 | **None** | uncheck every song |
 
@@ -99,8 +100,9 @@ panel, compare it, and find similar songs. Only what needs the file itself canno
 Put the file back, under any name and in any of your music folders, press **Music → Update library**, and the song is whole again.
 
 If you do not want it any more, right-click it: **Forget this song…** deletes it from the library with all its work, and **Forget
-every song that is not found…** does so with all of them. Both say first what would be deleted. Apart from removing a music folder,
-which asks as well, nothing else deletes a song's work. A song without any work, such as one that was deleted before it
+every song that is not found…** does so with all of them. Both say first what would be deleted. The [Library
+window](library.md#work-on-your-songs) does the same for the songs you select there. Apart from that, only removing a music folder and
+[Delete work…](library.md#deleting-work) delete a song's work, and both ask as well. A song without any work, such as one that was deleted before it
 was analysed, is forgotten by itself. To take a song out of the library and keep its work, [set it aside](library.md#setting-songs-aside).
 
 ---

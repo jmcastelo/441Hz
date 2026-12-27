@@ -318,7 +318,7 @@ class PassagesTab(QWidget):
             self.chords = result
             n = len(result.track_ids)
             self.caption.setText(f"The chords of {n:,} song{'s' * (n != 1)} are known. Play one, or press Search here." if n else
-                                 "The chords of no song of this space are known: Music → Hear the chords…")
+                                 "The chords of no song of this space are known: Music → Library…")
             self.search()
         else:
             self._show_found(result)
@@ -369,7 +369,7 @@ class PassagesTab(QWidget):
             self.caption.setText(f"<b>{self.state.label(tid)}</b> " + (
                 "is too short to be compared." if known else
                 "waits for the notes of its parts to be read: its chords are not known yet." if project.parts.exists(tid) else
-                "has no chords yet: Music → Hear the chords…"))
+                "has no chords yet: Music → Library…"))
             self.state.set_markers(None)
             return
         k, others, per_song = self.k.value(), not self.same_song.isChecked(), self.per_track.value()

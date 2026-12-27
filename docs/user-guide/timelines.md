@@ -67,7 +67,7 @@ Do not play from it. The notes are guessed from the sound: a bass line or a tune
 
 A walk has neither of these two. For several songs, choose *One track, several songs* (below). How they are made is in How it works: [question and answer](../how-it-works/parts.md#question-and-answer) and [the painted score](../how-it-works/parts.md#the-painted-score).
 
-**Chords** (per beat) are read from what the program has of a song. *Music › Hear the chords…* lets one or two networks listen to it, separated or not, and gives the better reading ([Chords](chords.md)). Without that, a [separated](parts.md) song has its chords read from
+**Chords** (per beat) are read from what the program has of a song. **Hear the chords…** in the [Library window](library.md#work-on-your-songs) lets one or two networks listen to it, separated or not, and gives the better reading ([Chords](chords.md)). Without that, a [separated](parts.md) song has its chords read from
 the notes of its parts. The line under the tracks says which it was. They are drawn as a band whose
 
 - **colour** is the chord's place on the circle of fifths, as in the [portraits](portraits.md#portrait): chords that share notes have near colours. A minor chord has the colour of its relative major, darker: C major and A minor are both red;

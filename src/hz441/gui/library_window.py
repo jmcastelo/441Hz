@@ -4,21 +4,27 @@
   files that will come to it. With a search, or a part of the songs shown, a tick takes the songs that are listed and nothing else.
 - Ticks wait: the line below says what they would do, and *Apply* does it (`collection.Draft`).
 - Double-click a song, or Space: hear it, whether it is in the library or not. Enter: tick.
+- The buttons over the songs (`work_bar`) are for the selected rows, or for all that is listed if there are none.
 """
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+
 from PySide6.QtCore import QModelIndex, QSettings, Qt, QTimer, Signal
 from PySide6.QtWidgets import QComboBox, QHBoxLayout, QLabel, QLineEdit, QMessageBox, QPushButton, QVBoxLayout, QWidget
 
-from ..collection import SHOW, VIEWS, Collection, Draft, Row, rows, short_path
+from ..collection import MARKED, SHOW, VIEWS, Collection, Draft, Row, rows, short_path
+from ..library import ALL_MUSIC
 from .collection_view import CollectionModel, CollectionView
 from .draft_line import DraftLine
+from .jobs import JobRunner
 from .music_folders import MusicFoldersDialog
 from .persist import remember
 from .player import Player
 from .preview import Preview
 from .state import AppState
+from .work_bar import WorkBar
 
 OPEN = 60               # a search opens all the groups if it finds at most this many songs
 WAIT_MS = 200           # after the last letter typed, before looking
@@ -59,23 +65,30 @@ class LibraryBar(QWidget):
         return self.search.text().strip()
 
     def count(self, collection: Collection) -> None:
-        """Say beside each list how many songs are in it."""
-        for i, (key, name) in enumerate(SHOW.items()):
-            self.show_box.setItemText(i, f"{name}  ({len(collection.shown(key)):,})")
+        """Say beside each list how many songs are in it. Those that the main window marks are offered if there are any."""
+        now = self.show_box.currentData()
+        self.show_box.blockSignals(True)
+        self.show_box.clear()
+        for key, name in SHOW.items():
+            if (n := len(collection.shown(key))) or key not in MARKED:
+                self.show_box.addItem(f"{name}  ({n:,})", key)
+        self.show_box.setCurrentIndex(max(self.show_box.findData(now), 0))
+        self.show_box.blockSignals(False)
 
 
 class LibraryWindow(QWidget):
     applied = Signal(bool)          # the library is another one; whether songs of it wait for an analysis or a place in the spaces
     lookAsked = Signal()            # the music folders are others: they are to be looked at
 
-    def __init__(self, state: AppState, player: Player, parent=None):
+    def __init__(self, state: AppState, player: Player, jobs: JobRunner, parent=None):
         super().__init__(parent, Qt.WindowType.Window)
         self.setWindowTitle("Library")
         self.state = state
         self.bar = LibraryBar()
         self.draft = Draft(Collection({}, {}))
-        self.model = CollectionModel(self.draft, self)
+        self.model = CollectionModel(self.draft, state.project.parts.instruments, self)
         self.view = CollectionView(self.model)
+        self.work = WorkBar(jobs)
         self.line = DraftLine(state.project.data_dir)
         self.preview = Preview(state, player, self)
         self.title = QLabel()
@@ -88,15 +101,20 @@ class LibraryWindow(QWidget):
         layout = QVBoxLayout(self)
         layout.addLayout(top)
         layout.addWidget(self.bar)
+        layout.addWidget(self.work)
         layout.addWidget(self.view, 1)
         layout.addWidget(self.line)
 
         self._due = True                # what is listed is not what the catalogue says
         self._listed: tuple | None = None           # the view and what of it is shown
+        self._songs: list[int] = []                 # those that are listed
         self._later = QTimer(self, singleShot=True, interval=0)         # (one job says several times that something changed)
         self._later.timeout.connect(self._if_due)
-        for changed in (state.libraryChanged, state.chordsHeard):
+        for changed in (state.libraryChanged, state.chordsHeard, state.shownChanged, state.selectionChanged):
             changed.connect(self._on_changed)
+        self._selected = QTimer(self, singleShot=True, interval=0)      # (a click takes one selection away and makes another)
+        self._selected.timeout.connect(self._show_work)
+        self.view.selectionModel().selectionChanged.connect(lambda *_: self._selected.start())
         self.bar.changed.connect(self._list)
         self.view.ticked.connect(self.tick)
         self.view.playRequested.connect(self._play)
@@ -108,7 +126,7 @@ class LibraryWindow(QWidget):
 
     # --- what is listed ---
 
-    def _on_changed(self) -> None:
+    def _on_changed(self, *_) -> None:
         self._due = True
         self._later.start()
 
@@ -120,6 +138,8 @@ class LibraryWindow(QWidget):
         """List the collection as it is now. The ticks that wait go on waiting."""
         self._due = False
         collection = self.state.project.collection()
+        collection.marked = {"checked": set(self.state.shown),
+                             "selection": self.state.project.members(self.state.sel) if self.state.sel != ALL_MUSIC else set()}
         self.draft.start(collection)
         self.bar.count(collection)
         where = [short_path(s) for s in collection.sources]
@@ -137,11 +157,12 @@ class LibraryWindow(QWidget):
         by, show, text = self.bar.view.currentData(), self.bar.show_box.currentData(), self.bar.text
         collection = self.draft.collection
         songs = collection.found(text, collection.shown(show))
-        opened, at = self.view.open_keys(), self.view.verticalScrollBar().value()
+        opened, picked, at = self.view.open_keys(), self.view.selected_keys(), self.view.verticalScrollBar().value()
         same = self._listed == (by, show, text)
         self._listed = (by, show, text)
         order = {s: i for i, s in enumerate(collection.songs)}
-        self.model.set_rows(rows(by, collection, sorted(songs, key=order.__getitem__), empty=not self.narrowed), by == "folder")
+        self._songs = sorted(songs, key=order.__getitem__)
+        self.model.set_rows(rows(by, collection, self._songs, empty=not self.narrowed), by == "folder")
         self.view.nothing = ("None of these songs is as you ask for." if collection.songs else
                              "No songs yet. Add the folder that holds your music with the button above: Music folders…")
         self.view.open_these(opened)
@@ -149,13 +170,28 @@ class LibraryWindow(QWidget):
             self.view.setExpanded(self.model.index(0, 0), True)
         if text and len(songs) <= OPEN:
             self.view.expandAll()
+        self.view.select_these(picked)
         self.view.verticalScrollBar().setValue(at if same else 0)
         self.line.show_draft(self.draft)
+        self._show_work()
+
+    def _show_work(self) -> None:
+        """What can be done with the selected songs, or with all that are listed."""
+        picked = self.view.selected_rows()
+        self.work.show_songs(self.draft.collection, list(dict.fromkeys(s for row in picked for s in row.songs)) if picked else self._songs,
+                             bool(picked))
 
     def show_songs(self, show: str) -> None:
         """List one of `SHOW`."""
         self.bar.search.clear()
         self.bar.show_box.setCurrentIndex(self.bar.show_box.findData(show))
+
+    def go_to(self, songs: Sequence[int]) -> None:
+        """Select these, with everything listed."""
+        if self.narrowed:
+            self.show_songs("all")
+            self._list()                    # (a search is not taken back at once)
+        self.view.go_to(set(songs))
 
     # --- ticks ---
 
