@@ -72,7 +72,7 @@ the window for one task at a time, such as [looking into one song](window.md#the
 To see other sides of the same songs, change the **Space** at the top: in *harmony* the beats with the same chords lie together,
 in *timbre* those with the same instruments.
 
-From here, take what attracts you from [Things to try](things-to-try.md).
+From here, take what attracts you from [Things to try](things-to-try.md). Its first half works with the songs you have now.
 
 ## Letting your library grow
 
