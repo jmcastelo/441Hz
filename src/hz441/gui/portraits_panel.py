@@ -34,7 +34,7 @@ from functools import partial
 from PySide6.QtWidgets import QMessageBox, QStackedWidget, QVBoxLayout, QWidget
 
 from .herbarium import HerbariumOptions, SongOrder
-from .image_file import ask
+from .image_file import ask, file_name
 from .picture_data import PictureData
 from .picture_options import ImageOptions, OptionsRow, PictureOptions, ViewOptions
 from .pictures import pictures_of
@@ -159,7 +159,7 @@ class PortraitsPanel(QWidget):
         picture, view = self.pictures[self.choice.picture()], self.views[self.choice.picture()]
         if view.drawn is None:
             return
-        name = "".join(ch if ch.isalnum() or ch in " -_" else "_" for ch in self.state.label(self.track)).strip()
+        name = file_name(self.state.label(self.track))
         name = f"{name} {picture.file}".strip() if name else "portrait"
         path = ask(self, picture.name, name)
         if path is None:

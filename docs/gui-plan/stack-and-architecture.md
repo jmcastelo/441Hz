@@ -96,10 +96,12 @@ gui/
   matrix_view.py, matrix_pictures.py   a song against itself, as pictures like those of Portraits
   band_wheel_view.py   the band wheel, large and small; legend_rows.py paints the legends made of coloured rows
   image_file.py    a drawing in a file, as PNG or SVG
+  chart_image.py   a chart with its title as one drawing, for such a file (Timelines)
   song_shape.py    what the pictures along a song's time share: a shape drawn at any scale, as a track of Timelines, …
   shape_view.py    … or as a small picture
   river.py, talk.py, score.py   such shapes: the band as streams, question and answer, the painted score; as pictures
                    beside others in river_view.py, talk_view.py, score_view.py
+  who_shape.py, image_shape.py, song_rows.py   *Who plays* and the image tracks as such shapes; the pictures of several songs, a row each
   sides_form.py    who is on each side of question and answer
   part_ticks.py    a song's parts and instruments as boxes to tick, each in its colour
   timelines_panel.py   measures, components and states against time, one song or several

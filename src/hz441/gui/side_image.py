@@ -2,16 +2,11 @@
 
 from __future__ import annotations
 
-import math
-
 from PySide6.QtCore import QRectF
 from PySide6.QtGui import QPainter
 
 from .part_colours import GROUND
 from .picture_grid import GAP, PictureGrid
-
-FINE = 2.0                      # pixels of an image for each on the screen …
-LONGEST, MOST = 16_000, 80e6    # … unless it had more than these: on a side, in all
 
 
 def size(grid: PictureGrid) -> tuple[int, int]:
@@ -19,10 +14,6 @@ def size(grid: PictureGrid) -> tuple[int, int]:
     left, top = grid.margins()
     across, down = len(grid.over.widgets), len(grid.beside.widgets)
     return left + across * (grid.cell() + GAP), top + down * (grid.cell() + GAP)
-
-
-def fineness(width: float, height: float) -> float:
-    return min(FINE, LONGEST / max(width, height), math.sqrt(MOST / (width * height)))
 
 
 def paint_grid(p: QPainter, grid: PictureGrid) -> None:

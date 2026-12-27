@@ -6,9 +6,10 @@ Two modes:
   while the Walks panel's *Follow the walk* is on). Tracks are added from a menu, reordered by
   dragging in the list, removed with Delete; arrangements are kept as presets.
 - *One track, several songs*: the checked songs overlaid as curves (in their colours) or stacked as
-  rows of an image; or the pictures of their bands, a row each (`gui/song_rows.py`). Time in seconds, as a percentage of each song, or aligned to a reference song
-  (dynamic time warping in the current space, as in Compare two songs), to compare versions at
-  matching moments.
+  rows of an image; or an image, or a picture of the band, of each in a row of its own (`gui/song_rows.py`). Time in
+  seconds, as a percentage of each song, or aligned to a reference song (dynamic time warping in the current space, as in
+  Compare two songs), to compare versions at matching moments. The track is any that *Add track* has but those of the other
+  spaces, in the same groups.
 
 - *The walk*: the walk playing in the Walks panel (or a song walk) on its own clock: song tracks
   made of its pieces' stretches, and tracks only a walk has (its songs, parts, junctions, groove
@@ -34,20 +35,21 @@ in a row above the tracks (`gui/part_ticks.py`). A walk has neither of these two
 
 Resolution: per beat (stored, instant) or per frame (about 43 values a second, from an analysis of
 the audio made in the background; see `gui/frames.py`). Clicking anywhere plays from that moment.
+*Save image…* writes what is shown, in any of the modes, to a file (`gui/chart_image.py`).
 """
 
 from __future__ import annotations
 
 import dataclasses
 import threading
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 
 import numpy as np
 import pyqtgraph as pg
 from PySide6.QtCore import QEvent, QObject, QSettings, Qt, QTimer, Signal
 from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDoubleSpinBox, QHBoxLayout,
-                               QInputDialog, QLabel, QListWidget, QListWidgetItem, QMenu, QPushButton,
+                               QInputDialog, QLabel, QListWidget, QListWidgetItem, QMenu, QMessageBox, QPushButton,
                                QSizePolicy, QSpinBox, QSplitter, QToolButton, QVBoxLayout, QWidget)
 
 from ..analysis.align import Alignment, align
@@ -63,24 +65,26 @@ from ..analysis.timeline import (LINES, ONE_SONG, RECURRENCE_TRACKS, Series, Son
                                  resample, smooth, song_series, track_keys, track_label)
 from ..analysis.walk_timeline import (WALK_PRESET, WALK_TRACKS, piece_at, song_time, span_of, walk_label,
                                       walk_length, walk_series)
-from ..embedding.measures import MEASURES, SCALARS
 from ..features.pitch import N_NOTES, note_name
 from ..parts import PARTS
 from ..parts_walk import player
 from ..analysis.structure import track_structure
 from ..audition import DeckSpec
-from . import chord_band
+from . import chord_band, image_file
+from .chart_image import ChartImage
 from .colorbar import image_bar, set_levels
 from .form_strip import describe_part, draw_form, form_rgba, part_at, part_bounds
 from .flow_layout import FlowLayout, pair
+from .image_shape import COLORMAPS, ImageShape, scale_of
 from .part_colours import COLOURS, named, of_levels
 from .part_lanes import moved
 from .part_ticks import PartTicks
+from .picker import PickerCombo
 from .plot_names import label_rows
 from .river import key_text, seen
 from .sides_form import SidesButton
-from .song_rows import PICTURES, RowItem, colours_text, has_values, one_span, shape_of, who_is_in
-from .song_shape import ShapeItem
+from .song_rows import PICTURES, RowItem, RowScale, colours_text, has_values, one_span, shape_of, who_is_in
+from .song_shape import ShapeItem, SongShape
 from .space_view import SILENT_RGBA
 from .plot_style import frame, limit, numbered
 from .persist import remember
@@ -91,6 +95,7 @@ BG = "#121216"
 PLAYHEAD = pg.mkPen("#ffffff", width=1.5)
 CURSOR = pg.mkPen("#f5a623", width=1.5, style=Qt.PenStyle.DashLine)   # follows the mouse
 MAX_SONGS = 12          # in "several songs" mode
+COMPONENTS = 4          # of the current space, among the tracks to compare
 MAX_COLUMNS = 4000      # time resolution of images
 GRID = 1200             # common time grid of the "rows" display
 LABEL_WIDTH = 110       # column of track names
@@ -129,7 +134,6 @@ NO_MATCH = "no matching moments"
 NOT_HEARD = "no chords yet (Music → Hear the chords…)"
 HARDLY = 0.005          # painted score: a part with a note in less of the song cannot be ticked
 CHORD_STEPS = 24        # several songs: pixels in the height of a chord band, for how sure the chords are
-COLORMAPS = {"spectrogram": "magma", "measure:spectrum": "magma", "pitch_energy": "magma", "notes": "inferno"}
 # What the colours of an image track measure (others: the track's name and unit).
 BAR_LABELS = {"spectrogram": "level (dB)", "measure:spectrum": "dB vs. the average band",
               "measure:harmony": "pitch-class strength (0–1)", "measure:timbre": "MFCC value",
@@ -276,8 +280,8 @@ class TimelinesPanel(QWidget):
         save = QPushButton("Save…")
         save.setToolTip("Keep the current tracks as a preset")
         save.clicked.connect(self._save_preset)
-        self.source = QComboBox()
-        self.source.setToolTip("What to compare across the songs")
+        self.source = PickerCombo()
+        self.source.setToolTip("What to compare across the songs: any track, in the groups of Add track. Type to search")
         self.time_mode = QComboBox()
         self.time_mode.addItem("Seconds", "seconds")
         self.time_mode.addItem("% of each song", "percent")
@@ -293,6 +297,10 @@ class TimelinesPanel(QWidget):
         surface = QPushButton("3D surface")
         surface.setToolTip("Open the 3D surface panel (choose there what it shows)")
         surface.clicked.connect(self._open_surface)
+        self.save = QPushButton("Save image…")
+        self.save.setToolTip("Save what is shown as a PNG image or an SVG drawing, with its title and without the playhead")
+        self.save.clicked.connect(self._save_image)
+        self.save.setEnabled(False)             # (until something is drawn)
 
         self.song_controls = [pair("Preset:", self.preset), save]
         self.sides = SidesButton()
@@ -302,7 +310,7 @@ class TimelinesPanel(QWidget):
         controls = QWidget()
         flow = FlowLayout(controls)
         for w in [self.mode, self.resolution, pair("Smoothing:", self.smoothing), self.follow, self.window,
-                  *self.song_controls, self.sides, *self.songs_controls, surface]:
+                  *self.song_controls, self.sides, *self.songs_controls, surface, self.save]:
             flow.addWidget(w)
         policy = QSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Preferred)
         policy.setHeightForWidth(True)
@@ -533,14 +541,9 @@ class TimelinesPanel(QWidget):
         current = self.source.currentData()
         self.source.blockSignals(True)
         self.source.clear()
-        for s in SCALARS:
-            self.source.addItem(MEASURES[s].label, f"measure:{s}")
-        for k in range(min(4, emb.coords.shape[1]) if emb is not None else 0):
-            self.source.addItem(f"{emb.name} PC{k + 1}", f"pc:@:{k}")
-        for key in ("states", "form", "speed", "tune", "bass_note", "chords", *PICTURES[::-1]):
-            self.source.addItem(track_label(key), key)
-        for part in PART_LABELS:
-            self.source.addItem(track_label(f"part:{part}"), f"part:{part}")
+        for group, entries in track_keys([], min(COMPONENTS, emb.coords.shape[1]) if emb is not None else 0):
+            for label, key in entries:
+                self.source.add(track_label(key, emb), key, (group,), label)
         i = self.source.findData(current or QSettings().value("timelines/source"))
         self.source.setCurrentIndex(max(i, 0))
         self.source.blockSignals(False)
@@ -626,6 +629,7 @@ class TimelinesPanel(QWidget):
 
     def _clear(self) -> None:
         self.glw.clear()
+        self.save.setEnabled(False)
         self.plots, self.playheads, self.cursors = [], [], []
         self._chords, self._leaders, self._axis_width = {}, None, AXIS_WIDTH
         self._forms: dict[int, Series] = {}                     # of several songs
@@ -684,6 +688,7 @@ class TimelinesPanel(QWidget):
             self._draw_song()
         else:
             self._draw_songs()
+        self.save.setEnabled(bool(self.plots))
         if self.plots:
             numbered(self.plots[-1].getAxis("bottom"))
         self._fit_x()
@@ -974,20 +979,12 @@ class TimelinesPanel(QWidget):
             p.setYRange(0, len(s.rows), padding=0)
             p.getAxis("left").setTicks([[(i + 0.5, name) for i, name in enumerate(s.rows)]])
             return
-        img = pg.ImageItem(values)
-        finite = values[np.isfinite(values)]
-        lo, hi = (np.percentile(finite, [2, 99.5]) if finite.size else (0.0, 1.0))
-        if key == "spectrogram":
-            lo = hi - 70   # 70 dB of range, as the Song panel showed it
-        elif key == "pitch_energy":
-            lo = hi - 60
-        elif key == "notes":
-            lo = 0.0
+        img, scale = pg.ImageItem(values), scale_of(key, [values])
         # The colour bar sits in a column of its own, so every track keeps the same width.
-        bar = image_bar(COLORMAPS.get(key, "viridis"), bar_label(key, s))
+        bar = image_bar(scale.colours, bar_label(key, s))
         self.glw.addItem(bar, row=row, col=2)
         bar.setImageItem(img)
-        set_levels(bar, lo, hi)
+        set_levels(bar, scale.low, scale.high)
         img.setRect(0, 0, s.duration, values.shape[1])
         p.addItem(img)
         p.setYRange(0, values.shape[1], padding=0)
@@ -1109,7 +1106,7 @@ class TimelinesPanel(QWidget):
         p = self._new_plot(0, None if rows else track_label(key, emb))
         p.setLabel("bottom", {"seconds": "time (s)", "percent": "% of each song",
                               "aligned": "time in the reference song (s)"}[mode])
-        if key in PICTURES:
+        if key in PICTURES or series[ref].kind == "image":
             self._draw_pictures(p, series, key)
         elif rows:
             self._draw_rows(p, series, key, x_end)
@@ -1218,15 +1215,15 @@ class TimelinesPanel(QWidget):
         self.glw.ci.layout.setRowStretchFactor(0, 1)
 
     def _draw_pictures(self, p: pg.PlotItem, series: dict[int, Series], key: str) -> None:
-        """A picture of the band for each song, in its row; or why there is none."""
+        """An image or a picture of the band for each song, in its row; or why there is none."""
         self._rows = rows = [t for t in self.songs if t in self._x_of]
         if key == "score":
             self.notes_of.show_parts(dict.fromkeys((name for t in rows for name in self._with_notes(series[t])), np.nan))
             series = {t: self._ticked_notes(series[t], NONE_TICKED) for t in rows}
         there = {t: series[t] for t in rows if has_values(series[t])}
-        span = one_span(there.values()) if key == "score" and there else None
+        make = self._shape_maker(p, key, {rows.index(t): s for t, s in there.items()})
         for row, tid in enumerate(rows):
-            shape = shape_of(key, there[tid], span, named_cs=True).placed(self._x_of[tid][0]) if tid in there else None
+            shape = make(there[tid]).placed(self._x_of[tid][0]) if tid in there else None
             if shape is None:
                 note = pg.TextItem(NO_MATCH if tid in there else series[tid].why or self._why_missing(key, [tid]), color="#808088", anchor=(0, 0.5))
                 note.setPos(0.0, row + 0.5)
@@ -1234,10 +1231,23 @@ class TimelinesPanel(QWidget):
                 continue
             self._shapes[tid] = RowItem(shape, row)
             p.addItem(self._shapes[tid])
-        self.glw.addLabel(colours_text({name for s in there.values() for name in who_is_in(key, s)}), row=0, col=2, justify="left", color="#aaaab4")
         p.invertY(True)
         p.setYRange(0, max(len(rows), 1), padding=0)
         label_rows(p.getAxis("left"), [self.state.label(t) for t in rows], self.font())
+
+    def _shape_maker(self, p: pg.PlotItem, key: str, there: dict[int, Series]) -> Callable[[Series], SongShape]:
+        """What makes the picture of a song, alike for all of them ({its row: the song}); and beside the rows, what the colours mean."""
+        if key in PICTURES:
+            self.glw.addLabel(colours_text({name for s in there.values() for name in who_is_in(key, s)}), row=0, col=2, justify="left", color="#aaaab4")
+            span = one_span(there.values()) if key == "score" and there else None
+            return lambda s: shape_of(key, s, span, named_cs=True)
+        scale = scale_of(key, [s.values for s in there.values()])
+        said = bar_label(key, next(iter(there.values()))) if there else ""
+        bar = image_bar(scale.colours, said)
+        self.glw.addItem(bar, row=0, col=2)
+        set_levels(bar, scale.low, scale.high)
+        p.setAxisItems({"right": RowScale({row: s.rows for row, s in there.items()}, self.font())})
+        return lambda s: ImageShape(s.times, s.duration, s.values, s.rows, scale, "dB" if "dB" in said else "")
 
     # --- time axis, playhead, clicks --------------------------------------------------
 
@@ -1482,6 +1492,23 @@ class TimelinesPanel(QWidget):
             t = float(self._x_of[tid][1](np.array([x]))[0])
             if np.isfinite(t):
                 self.state.request_seek(tid, max(t, 0.0))
+
+    # --- the image in a file ----------------------------------------------------------
+
+    def _image_name(self) -> str:
+        """What its file is called, unless one chooses another name."""
+        if self.mode.currentData() == "songs":
+            return image_file.file_name(f"{track_label(self.source.currentData(), self.state.embedding)} of {len(self.songs)} songs")
+        return image_file.file_name(f"{'walk' if self.mode.currentData() == 'walk' else self.state.label(self.track)} timelines")
+
+    def _save_image(self) -> None:
+        path = image_file.ask(self, "the timelines", self._image_name())
+        if path is None:
+            return
+        try:
+            ChartImage(self.glw, self.title.text(), self.info.text(), [*self.playheads, *self.cursors]).save(path)
+        except OSError as exc:
+            QMessageBox.warning(self, "Save image", str(exc))
 
     # --- 3D surface -------------------------------------------------------------------
 

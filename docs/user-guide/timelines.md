@@ -106,10 +106,9 @@ Tracks added from *Current space* follow the toolbar's space (the list names the
 The tracks and every setting of the panel are kept between sessions.
 
 **One track, several songs** compares the songs checked in the Songs panel (up to 12; the focused
-one, if checked, comes first and is the *reference*). The track is one of the sixteen single measures,
-PC1–4 of the current space, the sound states, the form, speed, the tune, the bass note, the chords, the level of a part, or one of the
-**pictures of the band**: the painted score, question and answer, the shares, the river and who plays (below).
+one, if checked, comes first and is the *reference*).
 
+- **Track** chooses what is compared: any track that *One song* has, but for the components of other spaces. The list has the groups of **Add track**, and opens at the group of the track you see. Click a group to open it, or type a few letters: *mod* leaves the three tracks of modulation.
 - **Display**, for curves: *Overlay* draws one curve per song, in the song colours (the reference thicker, with
   a legend); *Rows* stacks the songs as rows of an image. Everything else is always in rows, and then there is no such choice.
 - **Time**: *Seconds*; *% of each song*, so beginnings and endings line up; or *Aligned to the
@@ -118,6 +117,12 @@ PC1–4 of the current space, the sound states, the form, speed, the tune, the b
   versions of a song. Where a song has no counterpart, its row is left empty.
 - Clicking a row plays that song at the matching moment; in *Overlay*, a click plays the playing
   song if it is among them, else the reference.
+
+The **image tracks**, such as the spectrogram, the notes or harmony, have a row for each song too, on one axis.
+
+- All the songs share **one scale of colours**, shown at the right, so the same colour is the same value in every row. A recording made louder looks brighter than an old, quiet one.
+- What the rows of an image are is named at its right, where there is room: notes, frequencies, bands. Hover to read the song, the time in it, the row and its value: *A♭4, 0.62*.
+- **Per frame** and **Smoothing** (below) work here as for one song. The first time, a few songs per frame take some seconds.
 
 The **pictures of the band** are the tracks described above, one under the other on one axis, for songs [separated into parts](parts.md). So you see at which moment two takes of a tune part ways, or in what order three bands let their soloists play.
 
@@ -169,6 +174,12 @@ States, form, novelty and chords stay per beat. The tune and the bass note of a 
 
 **Smoothing** averages over the given number of seconds (not the states, the form or the chords). **Follow playhead** keeps
 a window of the chosen width (default 30 s) centred on the playhead.
+
+**Save image…** writes what you see, in any of the three modes, as a PNG image or, ending the name in *.svg*, as an SVG drawing.
+
+- It has the title, the names and the colours, but neither the playhead nor the line that follows the mouse.
+- It shows the stretch of time in sight, in the shape that the panel has. For a larger picture make the panel larger first, in [a window of its own](window.md).
+- An image has twice the pixels of the screen, so it stays sharp in a document or in print. A drawing can be enlarged as much as you like, though the images in it, such as a spectrogram, keep their pixels.
 
 **3D surface** opens the *3D surface* panel: the song as a landscape you can turn around, with the
 playhead running across it. **Show** at the top of that panel picks what it is: *Spectrogram*,

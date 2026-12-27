@@ -267,7 +267,7 @@ class SideBySidePanel(QWidget):
         self.views.fill_now()
         width, height = side_image.size(self.grid)
         try:
-            image_file.write(path, width, height, lambda p: side_image.paint_grid(p, self.grid), side_image.fineness(width, height),
+            image_file.write(path, width, height, lambda p: side_image.paint_grid(p, self.grid), image_file.fineness(width, height),
                              "Side by side")
         except OSError as exc:
             QMessageBox.warning(self, "Save image", str(exc))

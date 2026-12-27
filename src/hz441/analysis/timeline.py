@@ -252,7 +252,8 @@ def track_keys(spaces: list[str], n_components: int = 4) -> list[tuple[str, list
     groups = [
         ("Sound", [("Spectrogram", "spectrogram"), ("Pitch energy", "pitch_energy"), ("Notes", "notes")] +
          [(MEASURES[m].label, f"measure:{m}") for m in ("spectrum", "harmony", "timbre")]),
-        ("Pitch", [("Tune", "tune"), ("Bass note", "bass_note"), ("Painted score (separated songs)", "score"), ("Chords", "chords")] + [(MEASURES[m].label, f"measure:{m}") for m in PITCH]),
+        ("Pitch", [("Tune", "tune"), ("Bass note", "bass_note"), ("Painted score (separated songs)", "score"), ("Chords", "chords")] +
+         [(MEASURES[m].label, f"measure:{m}") for m in ("harmonic_change", *PITCH)]),
         ("Dynamics and texture", [(MEASURES[s].label, f"measure:{s}") for s in DYNAMICS]),
         ("Percussion", [(MEASURES[m].label, f"measure:{m}") for m in PERCUSSIVE]),
         ("Modulation", [(MEASURES[m].label, f"measure:{m}") for m in MODULATION]),
@@ -336,7 +337,7 @@ def song_series(key: str, ctx: SongContext, per_frame: bool = False) -> Series:
             return Series("curve", times, values[:, 0], ctx.duration, label, per_frame=per_frame)
         rows = (PITCH_CLASSES if name in ("harmony", "bass") else note_labels() if name == "pitch"
                 else [f"{i}/{values.shape[1]}" for i in range(values.shape[1])] if name == "groove"
-                else modulation_rows() if name == "modulation"
+                else modulation_rows() if name == "modulation" else _band_labels(values.shape[1]) if name == "spectrum"
                 else [f"{name} {i + 1}" for i in range(values.shape[1])])
         return Series("image", times, values, ctx.duration, label, rows=rows, per_frame=per_frame)
     if kind == "pc":

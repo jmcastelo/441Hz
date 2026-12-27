@@ -11,7 +11,7 @@ from hz441.parts import PARTS
 from hz441.parts_walk import BANDS, PartPiece, PartsPlan
 from hz441.shadow import ShadowPlan
 from hz441.walk import WalkOptions
-from helpers import pick
+from helpers import click, pick
 from test_gui_river import app, ids, separate, state  # noqa: F401 - fixtures
 
 BEATS = 24
@@ -171,3 +171,17 @@ def test_the_moment_in_the_song(timelines, songs, play):
     assert said(timelines, 0.5, 1.5, "walk:songs").endswith(" at 0:12.5")
     plan.lanes["rest"].pieces[0] = dataclasses.replace(uneven, laid=())
     assert not said(timelines, 0.5, 1.5, "walk:songs").endswith(" at 0:12.5")
+
+
+def test_a_walk_in_a_file(app, timelines, songs, play, tmp_path, monkeypatch):  # noqa: F811
+    """*Save image…* writes the tracks of the walk too, as a drawing here: its words can be read in the file."""
+    from hz441.gui import image_file
+
+    low, mixed = songs
+    play(["walk:songs", "river"], ("rest", low, "piano", 0, BEATS, 0), ("voice", mixed, "trumpet", 0, BEATS, 0))
+    asked, path = [], tmp_path / "a.svg"
+    monkeypatch.setattr(image_file.QFileDialog, "getSaveFileName", lambda _parent, _what, start, _kinds: (asked.append(start), (str(path), ""))[1])
+    click(timelines.save)
+    text = path.read_text()
+    assert asked[0].endswith("/walk timelines.png") and timelines.title.text() in text
+    assert "Trumpet" in text and "Piano" in text and "River" in text

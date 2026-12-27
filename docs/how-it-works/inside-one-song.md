@@ -873,9 +873,9 @@ the current piece and the next three while the Meters show; the last 32 excerpts
 
 ## Timelines of several songs
 
-`analysis/timeline.py`, `gui/song_rows.py`.
+`analysis/timeline.py`, `gui/song_rows.py`, `gui/image_shape.py`; shown in *Timelines*, *One track, several songs*.
 
-The Timelines panel draws any measure, component, state strip or picture of the band of several songs on
+The Timelines panel draws any measure, component, image, state strip or picture of the band of several songs on
 **one time axis**, so that their courses can be compared. Each song's values are drawn against a
 common axis, in one of three ways:
 
@@ -901,10 +901,28 @@ no value. While an alignment is being computed, the panel says so and draws the 
 ready.
 
 *Rows* resamples every song on a grid of **1200** points along that axis, $`x_g = (g + \tfrac12) X / 1200`$ for an axis of length $`X`$, one image row per song: a curve is interpolated linearly
-between its values, a state strip or an image takes the value in force at each point. The colours
+between its values, a state strip or the chords take the value in force at each point. The colours
 of a curve's rows share one scale, from the 2nd to the 98th percentile of all the values shown.
 
-The **pictures of the band**, that is *Who plays*, the [river](parts.md#the-river-of-the-band) and its shares, [question and answer](parts.md#question-and-answer) and the [painted score](parts.md#the-painted-score), are not resampled. On a grid their edges would be coarse and their names lost, and zooming in would show no more. Each knows its beats and draws itself in pixels for any size, so here only the beats move. Let the beats of a song begin at $`t_1, \dots, t_B`$ and the last one end at $`t_{B+1}`$. The picture is drawn with
+The **images** (the spectrogram, the notes, harmony and the other tracks with many rows) are not resampled, as a grid of 1200 points would be too coarse as soon as one zooms in. Each song's image is made anew for the pixels it has on the screen. That raises two questions: what a pixel shows when many values fall in it, and which colour a value has.
+
+*What a pixel shows.* A song of four minutes analysed per frame has some 10 000 moments of up to 128 rows, for about 1000 pixels by 50 in a stack of twelve songs. Taking one value of each group would drop short notes and thin lines at random, and they would flicker while one zooms. So a pixel shows the **mean** of what it covers. Let $`v_{bi}`$ be the value of row $`i`$ of $`R`$ at the beat or frame $`b`$, and $`B_j`$ the beats that begin within the pixel column $`j`$, or the one that sounds there if none begins. In an image $`m`$ pixels high, with $`m < R`$, the pixel $`(j, k)`$ is
+
+```math
+p_{jk} = \sum_{i=0}^{R-1} w_{ki} \, \frac{1}{\lvert B_j \rvert} \sum_{b \in B_j} v_{bi},
+\qquad
+w_{ki} = m \, \Bigl\lvert \Bigl[\tfrac{i}{R}, \tfrac{i+1}{R}\Bigr] \cap \Bigl[\tfrac{k}{m}, \tfrac{k+1}{m}\Bigr] \Bigr\rvert,
+```
+
+where $`w_{ki}`$ is the share of the pixel's height that row $`i`$ takes, so that the weights of a pixel add up to 1. Where there is room, a beat fills several pixels and a row several more, with sharp edges.
+
+*Which colour a value has.* All the songs have one scale. A scale for each would make every song use all the colours, and hide that one is louder than another. The scale goes from the lowest to the highest of the ends that each song would have alone, its 2nd and 99.5th percentiles. The percentiles of all the values together would be simpler, but then a loud song among eleven quiet ones would be one flat patch of the brightest colour. As for one song, the spectrogram goes **70 dB** down from the bright end and the pitch energy **60 dB**, and the notes start at 0.
+
+The names at the right are those of up to **7** rows for each song, at least **13** pixels apart: the C's among the notes, each band once in the modulation spectrum, any rows evenly spread in the others.
+
+Reading and drawing twelve songs per beat takes some 40 ms, and six per frame 55 ms, once they are analysed (9 s for those six, which last 25 minutes). Moving along them takes 5–20 ms a step.
+
+The **pictures of the band**, that is *Who plays*, the [river](parts.md#the-river-of-the-band) and its shares, [question and answer](parts.md#question-and-answer) and the [painted score](parts.md#the-painted-score), are not resampled either. On a grid their edges would be coarse and their names lost. Each knows its beats and draws itself in pixels for any size, so here only the beats move. Let the beats of a song begin at $`t_1, \dots, t_B`$ and the last one end at $`t_{B+1}`$. The picture is drawn with
 
 ```math
 x_b = x(t_b), \qquad b = 1, \dots, B + 1,

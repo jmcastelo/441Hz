@@ -376,7 +376,7 @@ def test_without_legends(app, panel):
 
 def test_how_fine_an_image():
     """Twice as fine as the screen, but no larger than can be drawn and kept."""
-    from hz441.gui.side_image import FINE, LONGEST, MOST, fineness
+    from hz441.gui.image_file import FINE, LONGEST, MOST, fineness
 
     assert fineness(1000, 800) == FINE
     assert fineness(20_000, 300) == LONGEST / 20_000
