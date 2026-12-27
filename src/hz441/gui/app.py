@@ -62,6 +62,8 @@ from .mixer_panel import MixerPanel
 from .music_folders import looks_alone
 from .new_songs import starts_alone, wanted
 from .news import News
+from .refits import TIP as REFITS_TIP
+from .refits import RefitButton, bring_up_to_date, refits, set_refits, what_follows
 from .player import Player
 from .portraits_panel import PortraitsPanel
 from .scene3d import ROTATIONS, rotation, set_rotation
@@ -86,16 +88,16 @@ def _update_library(project: Project, progress) -> dict:
     before, start = set(project.analysed_ids()), time.monotonic()
     ok, err = project.extract(progress=progress)
     seconds = time.monotonic() - start
-    fitted = project.update_spaces(progress=progress)
+    spaces = bring_up_to_date(project, progress)
     return {"added": scan.added, "listed": scan.listed, "moved": scan.moved, "back": scan.back, "lost": len(scan.lost),
             "retagged": scan.retagged, "waiting": scan.waiting, "away": scan.away, "guessed": scan.guessed, "analysed": ok,
-            "failed": err, "fitted": fitted, "new": [t for t in project.analysed_ids() if t not in before], "seconds": seconds, "look": scan}
+            "failed": err, **spaces, "new": [t for t in project.analysed_ids() if t not in before], "seconds": seconds, "look": scan}
 
 
 # What a look and its work found, in songs.
 FOUND = {"added": "added", "listed": "new in the music folders but not in the library", "moved": "in another place",
          "back": "found again", "lost": "not found", "retagged": "with other tags", "waiting": "still being written",
-         "analysed": "analysed", "failed": "failed"}
+         "analysed": "analysed", "failed": "failed", "placed": "placed in the spaces as they are"}
 
 
 def update_text(r: dict) -> str:
@@ -221,6 +223,9 @@ class MainWindow(QMainWindow):
         self.versions_button.setStyleSheet("color: #d9822b;")
         self.versions_button.clicked.connect(self._ask_analyse_again)
         self.statusBar().addWidget(self.versions_button)
+        self.refit_button = RefitButton()
+        self.refit_button.asked.connect(self._refit_these)
+        self.statusBar().addWidget(self.refit_button)
         self.job_bar = JobBar(self.jobs)
         self.statusBar().addPermanentWidget(self.job_bar, 1)     # its widgets in the middle (job_bar)
         self.statusBar().messageChanged.connect(self.job_bar.make_room)
@@ -258,6 +263,14 @@ class MainWindow(QMainWindow):
         space_menu = self.menuBar().addMenu("&Spaces")
         self.fit_action = space_menu.addAction("&Fit a space…", self._fit_dialog)
         self.refit_action = space_menu.addAction("&Refit all spaces", self._refit_all)
+        self.refit_action.setToolTip("Fit every space of this selection from nothing: its states are found anew, with other colours")
+        self.refits_action = space_menu.addAction("Refit after every &update")
+        self.refits_action.setCheckable(True)
+        self.refits_action.setChecked(refits())
+        self.refits_action.setToolTip(REFITS_TIP)
+        self.refits_action.toggled.connect(self._on_refits)
+        space_menu.setToolTipsVisible(True)
+        space_menu.addSeparator()
         self.layouts_action = space_menu.addAction("Compute &layouts of current space…", self._compute_layouts)
         self.layouts_action.setToolTip("Fit 3D layouts of the current space (UMAP, densMAP, PaCMAP, t-SNE), or fit "
                                        "them again, without refitting the space: its components, states and "
@@ -420,7 +433,7 @@ class MainWindow(QMainWindow):
     def _retry_failed(self) -> None:
         def job(project, progress):
             ok, err = project.extract(retry_errors=True, progress=progress)
-            return {"analysed": ok, "failed": err, "fitted": project.update_spaces(progress=progress)}
+            return {"analysed": ok, "failed": err, **bring_up_to_date(project, progress)}
 
         self.jobs.submit("Retrying failed files", job, self._library_updated)
 
@@ -436,8 +449,8 @@ class MainWindow(QMainWindow):
                           f"librosa {installed().get(WATCHED, '?')}, installed now, did not analyse these songs:\n\n"
                           f"{used}\n\nVersions of librosa can place beats and measure sound a little differently, "
                           "so songs analysed with different ones are not strictly comparable.\n\n"
-                          "Analysing them again takes as long as their first analysis, and their spaces are then "
-                          "fitted again. If you cancel it, it goes on from there next time.", parent=self)
+                          f"Analysing them again takes as long as their first analysis, and then {what_follows()}. "
+                          "If you cancel it, it goes on from there next time.", parent=self)
         again = box.addButton("Analyse again", QMessageBox.ButtonRole.AcceptRole)
         box.addButton(QMessageBox.StandardButton.Close)
         _ask(box)
@@ -483,12 +496,13 @@ class MainWindow(QMainWindow):
         self.sel_box.blockSignals(False)
 
     def _spaces_to_fit(self) -> list[str]:
-        """'Selection/space' for every space that Update library would fit."""
+        """'Selection/space' for every space that Update library would fit, or place songs in."""
         selections = self.project.selections()
         todo = []
         for s in selections:
             prefix = f"{s.name}/" if len(selections) > 1 else ""
-            todo += [prefix + n for n in self.project.spaces_to_fit(s.id)]
+            due = self.project.spaces_to_fit(s.id, refit=refits())
+            todo += [prefix + n for n in (due if refits() else [*due, *self.project.spaces_to_place(s.id)])]
         return todo
 
     def _add_missing_forms(self) -> None:
@@ -547,7 +561,7 @@ class MainWindow(QMainWindow):
         self.jobs.submit(f"Preparing '{name}'", first, first_done)
         if len(self.project.standard_spaces(sel)) > 1:
             self.jobs.submit(f"Fitting the other spaces of '{name}'",
-                             lambda project, progress: project.update_spaces(progress, sel=sel),
+                             lambda project, progress: bring_up_to_date(project, progress, sel),
                              lambda _fitted: self._after_change())
 
     def _empty_selection(self, sel: int) -> None:
@@ -594,10 +608,10 @@ class MainWindow(QMainWindow):
         self._update_selection_spaces(current.id)
 
     def _update_selection_spaces(self, sel: int) -> None:
-        """Refit what a change of songs made out of date (and fit standard spaces now wanted)."""
-        if self.project.spaces_to_fit(sel):
+        """Refit what a change of songs made out of date, or place the new ones (and fit standard spaces now wanted)."""
+        if self.project.spaces_to_fit(sel, refit=refits()) or not refits() and self.project.spaces_to_place(sel):
             self.jobs.submit(f"Updating the spaces of '{self._sel_name(sel)}'",
-                             lambda project, progress: project.update_spaces(progress, sel=sel),
+                             lambda project, progress: bring_up_to_date(project, progress, sel),
                              lambda _fitted: self._after_change())
         else:
             self._refresh_summary()
@@ -679,6 +693,17 @@ class MainWindow(QMainWindow):
                          lambda p, progress: p.update_spaces(progress, force=True, sel=sel),
                          lambda names: self._after_change())
 
+    def _on_refits(self, on: bool) -> None:
+        set_refits(on)
+        self._refresh_summary()
+        if self.library_window is not None:
+            self.library_window.show_draft()            # (it says what happens to new songs)
+
+    def _refit_these(self, selections: list[int]) -> None:
+        """The spaces that songs were placed in, their states going on from those they have."""
+        self.jobs.submit("Refitting the spaces", lambda p, progress: [p.update_spaces(progress, sel=sel) for sel in selections],
+                         lambda _: self._after_change())
+
     def _compute_layouts(self) -> None:
         name, sel = self.spaces.currentText(), self.state.sel
         if not name:
@@ -758,7 +783,7 @@ class MainWindow(QMainWindow):
             text += f" · {s['lost']:,} not found"
         todo = self._spaces_to_fit()
         if todo:
-            text += f" · to fit: {', '.join(todo[:4])}" + (f" and {len(todo) - 4} more" if len(todo) > 4 else "")
+            text += f" · {'to fit' if refits() else 'to fit or to place songs in'}: {', '.join(todo[:4])}" + (f" and {len(todo) - 4} more" if len(todo) > 4 else "")
         if s["pending"] or todo:
             text += " (Ctrl+U to update)"
         self.summary.setText(text)
@@ -769,6 +794,8 @@ class MainWindow(QMainWindow):
         self.versions_button.setText(f"{other:,} analysed with another librosa…")
         self.versions_button.setVisible(other > 0)
         self.versions_button.setEnabled(not self.jobs.busy)
+        self.refit_button.tell(self.project)
+        self.refit_button.setEnabled(not self.jobs.busy)
 
     def _on_busy(self, busy: bool) -> None:
         for action in (self.update_action, self.old_action, self.fit_action, self.refit_action, self.layouts_action,

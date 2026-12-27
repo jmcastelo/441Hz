@@ -59,7 +59,8 @@ group of the current entry opens with it.
 The **status bar** shows the library summary (with "Ctrl+U to update" when something is due),
 running jobs in its middle (stage, progress, time left and Cancel together), and an orange
 **N failed…** button when files could not be analysed: it lists them with their errors. A blue
-one says what is [new in your music folders](library.md#new-songs), or not found: click it to see the songs. Another
+one says what is [new in your music folders](library.md#new-songs), or not found: click it to see the songs. Another blue one,
+**A refit is worth it**, comes when many songs have been [placed in the spaces](spaces.md#new-songs-in-the-spaces) without fitting them again. An orange one
 says when songs were [analysed with another librosa](spaces.md#keeping-the-library-up-to-date). Quitting
 while a job runs asks first. **Help → About** shows where the data is kept. The **player** is the fixed bar at the bottom.
 

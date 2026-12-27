@@ -14,6 +14,7 @@ from ..collection import Draft, analysis_seconds
 from ..library import Track
 from ..old_analyses import size_text
 from ..parts.run import ROOM
+from .refits import what_follows
 from .runners import UNKNOWN_LENGTH, save_speed, saved_speed, span_text
 
 SPEED_KEY = "analysis/speed"        # how many times faster than the music a song is analysed by one worker, as last measured
@@ -77,7 +78,7 @@ def describe(draft: Draft, free: float, more: tuple[str, float] = ("", 0.0)) -> 
         time, room = analysis_text(draft.collection.songs, todo)
         size += room
         which = "" if len(todo) == len(added) else f" of {len(todo):,} of them"
-        text += f"<br>Analysis{which}: {time}, and then the spaces are fitted again."
+        text += f"<br>Analysis{which}: {time}, and then {what_follows(len(todo))}."
     if also:
         text += f" After that, their {also}."
     if size + ROOM > free:

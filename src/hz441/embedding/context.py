@@ -20,7 +20,7 @@ import hashlib
 import numpy as np
 from sklearn.decomposition import PCA
 
-from .model import Embedding
+from .model import Embedding, EmbeddingModel
 
 WINDOW = 8            # segments each side (default)
 WINDOW_RANGE = (2, 32)
@@ -70,9 +70,9 @@ def _component_labels(pca: PCA, n: int = 2) -> list[str]:
 
 
 def fit_context(source: Embedding, window: int = WINDOW, n_components: int = 16, name: str | None = None,
-                seed: int = 0) -> Embedding:
+                seed: int = 0) -> tuple[EmbeddingModel, Embedding]:
     """A context space of `source` (which must have states): aligned with it, without states or
-    layouts of its own yet."""
+    layouts of its own yet. And its model, which places the beats of songs that come later."""
     window = int(np.clip(window, *WINDOW_RANGE))
     shares, valid = state_shares(source, window)
     fit_rows = np.flatnonzero(valid & ~source.silent)
@@ -80,13 +80,25 @@ def fit_context(source: Embedding, window: int = WINDOW, n_components: int = 16,
         raise ValueError("too few audible segments for a context space")
     if len(fit_rows) > PCA_SAMPLE:
         fit_rows = np.sort(np.random.default_rng(seed).choice(fit_rows, PCA_SAMPLE, replace=False))
-    n = int(min(n_components, shares.shape[1], len(fit_rows) - 1))
+    k = shares.shape[1]
+    n = int(min(n_components, k, len(fit_rows) - 1))
     with np.errstate(invalid="ignore", divide="ignore"):    # every window alike: no variance to share
         pca = PCA(n_components=n, random_state=seed).fit(shares[fit_rows])
-    coords = pca.transform(shares).astype(np.float32)
-    coords[~valid] = 0.0          # no audible segment around: the space's centre
+    model = EmbeddingModel(measures=("context",), columns=np.zeros(k, np.int64), mean=np.zeros(k), scale=np.ones(k), weights=np.ones(k),
+                           center=pca.mean_, components=pca.components_,
+                           explained_variance_ratio=np.nan_to_num(pca.explained_variance_ratio_))
+    emb = embed_context(source, model, window, name or context_name(source.name, window))
+    emb.settings["context"] = {"source": source.name, "window": window, "states": source.n_states,
+                               "states_signature": states_signature(source), "components": _component_labels(pca)}
+    return model, emb
 
-    active = ~source.silent
+
+def embed_context(source: Embedding, model: EmbeddingModel, window: int, name: str) -> Embedding:
+    """The beats of `source` placed by a context space's model."""
+    shares, valid = state_shares(source, window)
+    coords = model.transform(shares)
+    coords[~valid] = 0.0          # no audible segment around: the space's centre
+    active, n = ~source.silent, coords.shape[1]
     corr = np.zeros((n, 0 if source.scalars is None else source.scalars.shape[1]), np.float32)
     if source.scalars is not None and active.sum() > 1:
         a = coords[active].astype(np.float64)
@@ -94,23 +106,19 @@ def fit_context(source: Embedding, window: int = WINDOW, n_components: int = 16,
         a, y = a - a.mean(0), y - y.mean(0)
         sd = np.outer(np.sqrt((a ** 2).sum(0)), np.sqrt((y ** 2).sum(0)))
         corr = np.clip((a.T @ y) / np.maximum(sd, 1e-12), -1, 1).astype(np.float32)
-
     return Embedding(
-        name=name or context_name(source.name, window),
+        name=name,
         measures=("context",),
         coords=coords,
         track_ids=source.track_ids.copy(),
         offsets=source.offsets.copy(),
         times=source.times.copy(),
         durations=source.durations.copy(),
-        explained_variance_ratio=np.nan_to_num(pca.explained_variance_ratio_).astype(np.float32),
+        explained_variance_ratio=model.explained_variance_ratio.astype(np.float32),
         silent=source.silent.copy(),
         composition=np.ones((n, 1), np.float32),
         scalar_corr=corr,
-        settings={"silence_db": source.settings.get("silence_db"),
-                  "context": {"source": source.name, "window": window, "states": source.n_states,
-                              "states_signature": states_signature(source),
-                              "components": _component_labels(pca)}},
+        settings={"silence_db": source.settings.get("silence_db")},
         scalars=None if source.scalars is None else source.scalars.copy(),
         tonnetz=None if source.tonnetz is None else source.tonnetz.copy(),
         pitch_classes=None if source.pitch_classes is None else source.pitch_classes.copy(),

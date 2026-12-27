@@ -18,7 +18,8 @@ from ..embedding.context import WINDOW, WINDOW_RANGE, context_name, fit_context,
 from ..embedding.layout_quality import describe as quality_text
 from ..embedding.layouts import LAYOUTS, TSNE_DOF, TSNE_EXAGGERATION, estimate_seconds
 from ..embedding.measures import DYNAMICS, MEASURES, MODULATION, PERCUSSIVE, STANDARD_SPACES, measure_width
-from ..embedding.model import DEFAULT_SILENCE_DB, suggest_n_states
+from ..embedding.model import DEFAULT_SILENCE_DB
+from ..embedding.states import suggest_n_states
 from ..library import ALL_MUSIC, RULE_FIELDS, RULE_OPS, Selection
 from ..old_analyses import Analysis, size_text
 from ..project import Project, space_measures
@@ -483,8 +484,7 @@ class FitDialog(QDialog):
             if saved:
                 emb = project.load_embedding(name, sel)
             elif spec["kind"] == "context":
-                emb = fit_context(project.load_embedding(spec["source"], sel), spec["window"], spec["n_components"],
-                                  name=name)
+                _, emb = fit_context(project.load_embedding(spec["source"], sel), spec["window"], spec["n_components"], name=name)
             else:
                 _, emb = project.preview_space(spec["measures"], n_components=spec["n_components"],
                                                silence_db=spec["silence_db"], sel=sel, name=name,

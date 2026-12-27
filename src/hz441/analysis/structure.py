@@ -339,6 +339,13 @@ def _fingerprint(emb, sl: slice) -> bytes:
     return h.digest()
 
 
+def remember(emb) -> None:
+    """The forms that a saved space holds are known, and need not be found again (`label_songs`)."""
+    for t in emb.track_ids:
+        sl = emb.rows(t)
+        _known[_fingerprint(emb, sl)] = emb.parts[sl].copy(), emb.phrases[sl].copy()
+
+
 def label_songs(emb, progress=None) -> tuple[np.ndarray, np.ndarray]:
     """Every song's parts, (N,) int8, a letter per beat (A = 0), and phrases, (N,) int16, numbered from 0 in each
     song, to store as `Embedding.parts` and `Embedding.phrases`. Found once for all the spaces fitted in a session, since a song's form is the same in each. Several songs at once, each

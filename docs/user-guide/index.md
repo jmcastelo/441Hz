@@ -80,6 +80,8 @@ This guide walks through the window. [How it works](../how-it-works/index.md) ex
   - [Spaces: fitting your own](spaces.md#spaces-fitting-your-own)
     - [Context spaces](spaces.md#context-spaces)
   - [Keeping the library up to date](spaces.md#keeping-the-library-up-to-date)
+    - [New songs in the spaces](spaces.md#new-songs-in-the-spaces)
+    - [Song forms](spaces.md#song-forms)
 - [Songs in four parts](parts.md)
   - [Separating songs](parts.md#separating-songs)
   - [The instruments](parts.md#the-instruments)

@@ -4,8 +4,9 @@ A space is defined by a set of measures (see `measures.py`). Fitting is out-of-c
 to large libraries: a sample of non-silent segments from each track is streamed through a
 StandardScaler and an IncrementalPCA. All segments are then projected and stored as one
 `Embedding`, together with which segments are silent, what each component is made of, sound
-states (k-means, GMM or a sticky HMM), every song's labelled parts and form measures
-(`analysis.structure`, `analysis.form`) and optionally 3D layouts for display (`layouts.py`).
+states (`states.py`), every song's labelled parts and form measures (`analysis.structure`,
+`analysis.form`) and optionally 3D layouts for display (`layouts.py`). Songs that come later can be
+placed in a space as it is (`placing.py`).
 """
 
 from __future__ import annotations
@@ -19,9 +20,7 @@ from dataclasses import dataclass, field, fields
 from pathlib import Path
 
 import numpy as np
-from sklearn.cluster import MiniBatchKMeans
 from sklearn.decomposition import IncrementalPCA
-from sklearn.mixture import GaussianMixture
 from sklearn.preprocessing import StandardScaler
 
 from ..features import pitch
@@ -88,6 +87,8 @@ class Embedding:
     state_centers: np.ndarray | None = None     # (n_states, k)
     state_confidence: np.ndarray | None = None  # (N,) GMM/HMM probability of the assigned state
     state_transitions: np.ndarray | None = None  # (n_states, n_states) learnt by the HMM
+    state_weights: np.ndarray | None = None      # (n_states,) and (n_states, k, k): the rest of the mixture
+    state_covariances: np.ndarray | None = None  # (GMM/HMM), for beats that come later (`states.assign_states`)
     layouts: dict[str, np.ndarray] = field(default_factory=dict)  # name -> (N, 3) 3D layout (embedding.layouts)
     scalars: np.ndarray | None = None           # (N, len(SCALARS)) scalar measure values per segment
     tonnetz: np.ndarray | None = None           # (N, 6) pitch classes on the circles of fifths and thirds
@@ -99,6 +100,8 @@ class Embedding:
                                                 # `analysis.structure.label_songs`)
     phrases: np.ndarray | None = None           # (N,) int16 the number of each beat's phrase in its song (from 0)
     form: np.ndarray | None = None              # (T, 3) each song's form measures (`analysis.form`)
+    placed: np.ndarray | None = None            # (T,) bool: songs that the space was not fitted on, but that were placed
+                                                # in it since (`placing.py`); None if there are none
     _index: dict[int, int] = field(default_factory=dict, repr=False)
 
     def __post_init__(self):
@@ -119,6 +122,9 @@ class Embedding:
     def rows(self, track_id: int) -> slice:
         i = self._index[int(track_id)]
         return slice(int(self.offsets[i]), int(self.offsets[i + 1]))
+
+    def is_placed(self, track_id: int) -> bool:
+        return self.placed is not None and bool(self.placed[self._index[int(track_id)]])
 
     def track(self, track_id: int) -> np.ndarray:
         return self.coords[self.rows(track_id)]
@@ -158,10 +164,11 @@ class Embedding:
 
     # --- persistence ------------------------------------------------------------------
 
-    _OPTIONAL = ("states", "state_centers", "state_confidence", "state_transitions", "scalars", "tonnetz",
-                 "pitch_classes", "percussive", "pulse", "parts", "phrases", "form")
+    _OPTIONAL = ("states", "state_centers", "state_confidence", "state_transitions", "state_weights", "state_covariances",
+                 "scalars", "tonnetz", "pitch_classes", "percussive", "pulse", "parts", "phrases", "form", "placed")
     _OF_ROWS = ("coords", "times", "durations", "silent", "states", "state_confidence", "scalars", "tonnetz", "pitch_classes",
                 "percussive", "pulse", "parts", "phrases")             # one value (or row of them) a segment; the layouts too
+    _OF_SONGS = ("form", "placed")
 
     def on_pulse(self, sl: slice) -> np.ndarray:
         """Which of a song's segments (its rows) are beats on clear onsets, whose length and place in the
@@ -191,9 +198,9 @@ class Embedding:
         lengths = np.diff(self.offsets)
         rows = np.repeat(kept, lengths)
         of_rows = {k: getattr(self, k)[rows] for k in self._OF_ROWS if getattr(self, k) is not None}
+        of_songs = {k: getattr(self, k)[kept] for k in self._OF_SONGS if getattr(self, k) is not None}
         return dataclasses.replace(self, track_ids=self.track_ids[kept], offsets=np.concatenate([[0], np.cumsum(lengths[kept])]),
-                                   layouts={name: y[rows] for name, y in self.layouts.items()},
-                                   form=None if self.form is None else self.form[kept], **of_rows)
+                                   layouts={name: y[rows] for name, y in self.layouts.items()}, **of_rows, **of_songs)
 
     def save(self, path: str | Path) -> None:
         path = Path(path)
@@ -210,10 +217,11 @@ class Embedding:
         tmp.replace(path)
 
     @staticmethod
-    def songs_in(path: str | Path) -> set[int]:
-        """The songs of a saved space, without loading the rest of it."""
+    def songs_in(path: str | Path) -> dict[int, bool]:
+        """The songs of a saved space, and whether each was placed in it after it was fitted; without loading the rest of it."""
         with np.load(path) as d:
-            return set(d["track_ids"].tolist())
+            ids = d["track_ids"].tolist()
+            return dict(zip(ids, d["placed"].tolist() if "placed" in d.files else [False] * len(ids)))
 
     @classmethod
     def load(cls, path: str | Path) -> Embedding:
@@ -366,140 +374,6 @@ def embed_tracks(model: EmbeddingModel, store: FeatureStore, track_ids: Sequence
         percussive=np.vstack(percussive),
         pulse=np.concatenate(pulse),
     )
-
-
-# --- sound states -----------------------------------------------------------------------
-
-def _relabel_by_population(labels: np.ndarray, centers: np.ndarray
-                           ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """State 0 becomes the most common sound. Returns new labels, centres and the old index order."""
-    n = len(centers)
-    order = np.argsort(-np.bincount(labels, minlength=n))
-    remap = np.empty_like(order)
-    remap[order] = np.arange(n)
-    return remap[labels], centers[order], order
-
-
-def _runs(emb: Embedding, active: np.ndarray) -> np.ndarray:
-    """Lengths of the runs of consecutive non-silent segments within tracks (they partition `active`)."""
-    start = np.ones(len(active), dtype=bool)
-    start[1:] = np.diff(active) != 1
-    start |= np.isin(active, emb.offsets[:-1])
-    return np.diff(np.append(np.flatnonzero(start), len(active)))
-
-
-def _sticky_decode(loglik: np.ndarray, p_stay: float) -> tuple[np.ndarray, np.ndarray]:
-    """Most likely state path and its posterior probabilities under a sticky Markov chain.
-
-    Transitions: stay with probability `p_stay`, else move to any other state uniformly. With
-    that structure every step costs O(K) instead of O(K²) (numba-compiled, see _sticky_kernels).
-    """
-    from ._sticky import decode
-
-    k = loglik.shape[1]
-    log_stay = np.log(p_stay)
-    log_move = np.log((1 - p_stay) / max(k - 1, 1))
-    return decode(np.ascontiguousarray(loglik, dtype=np.float64), log_stay, log_move)
-
-
-def _fit_hmm(emb: Embedding, active: np.ndarray, n_states: int, sample: int, seed: int, p_stay: float,
-             progress: Progress | None):
-    """Sticky HMM: GMM emissions + fixed sticky transitions. (labels, confidence, means, transitions)."""
-    x = emb.coords[active]
-    rng = np.random.default_rng(seed)
-    report(progress, "States (hmm): fitting emissions", 0, 0)
-    gmm = GaussianMixture(n_components=n_states, covariance_type="full", reg_covar=1e-4, max_iter=200,
-                          random_state=seed).fit(x[_sample_rows(len(x), sample, rng)])
-    lengths = _runs(emb, active)
-    labels = np.empty(len(x), dtype=np.int64)
-    conf = np.empty(len(x), dtype=np.float32)
-    a = 0
-    for i, n in enumerate(lengths):
-        ll = gmm._estimate_weighted_log_prob(x[a:a + n])  # (n, K) log p(x, state)
-        labels[a:a + n], conf[a:a + n] = _sticky_decode(ll, p_stay)
-        a += n
-        if i % 20 == 0:
-            report(progress, "States (hmm): decoding", a, len(x))
-    # Transition probabilities between different states, counted from the decoded timelines.
-    counts = np.zeros((n_states, n_states))
-    starts = np.concatenate([[0], np.cumsum(lengths)[:-1]])
-    within = np.ones(len(x) - 1, dtype=bool) if len(x) > 1 else np.zeros(0, dtype=bool)
-    within[starts[1:] - 1] = False  # no transitions across runs
-    np.add.at(counts, (labels[:-1][within], labels[1:][within]), 1)
-    np.fill_diagonal(counts, 0)
-    transitions = counts / np.maximum(counts.sum(axis=1, keepdims=True), 1)
-    return labels, conf, gmm.means_, transitions
-
-
-def fit_states(emb: Embedding, n_states: int = 64, method: str = "kmeans", sample: int = 200_000,
-               seed: int = 0, p_stay: float = 0.9, progress: Progress | None = None) -> Embedding:
-    """Cluster the non-silent segments into a shared vocabulary of sound states (in place).
-
-    kmeans: fast, hard assignments. gmm: full-covariance Gaussian mixture fitted on a sample;
-    every segment also gets the probability of its state (`state_confidence`).
-    hmm: "sticky" hidden Markov model: GMM emissions, and each beat stays in the same state with
-    probability `p_stay` (else moves to any other). Decoded with Viterbi per run of non-silent
-    segments, so timelines don't flicker beat to beat; `state_transitions` holds how often each
-    state was followed by each other one.
-    """
-    active = np.flatnonzero(~emb.silent)
-    x = emb.coords[active]
-    n_states = max(1, min(n_states, len(x)))
-    states = np.full(emb.n_segments, -1, dtype=np.int32)
-    confidence = transitions = None
-    report(progress, f"States ({method})", 0, 0)
-    if method == "kmeans":
-        km = MiniBatchKMeans(n_clusters=n_states, random_state=seed, batch_size=4096, n_init=3,
-                             max_no_improvement=20)
-        labels = km.fit_predict(x)
-        centers = km.cluster_centers_
-    elif method == "gmm":
-        rng = np.random.default_rng(seed)
-        fit_rows = x[_sample_rows(len(x), sample, rng)]
-        gmm = GaussianMixture(n_components=n_states, covariance_type="full", reg_covar=1e-4,
-                              max_iter=200, random_state=seed).fit(fit_rows)
-        labels = np.empty(len(x), dtype=np.int64)
-        conf = np.empty(len(x), dtype=np.float32)
-        step = 100_000
-        for start in range(0, len(x), step):
-            p = gmm.predict_proba(x[start:start + step])
-            labels[start:start + step] = p.argmax(axis=1)
-            conf[start:start + step] = p.max(axis=1)
-            report(progress, "States (gmm): assigning", min(start + step, len(x)), len(x))
-        centers = gmm.means_
-        confidence = np.zeros(emb.n_segments, dtype=np.float32)
-        confidence[active] = conf
-    elif method == "hmm":
-        labels, conf, centers, transitions = _fit_hmm(emb, active, n_states, sample, seed, p_stay, progress)
-        confidence = np.zeros(emb.n_segments, dtype=np.float32)
-        confidence[active] = conf
-    else:
-        raise ValueError(f"unknown state model {method!r}; use 'kmeans', 'gmm' or 'hmm'")
-    labels, centers, order = _relabel_by_population(labels, centers)
-    states[active] = labels
-    emb.states, emb.state_centers, emb.state_confidence = states, centers.astype(np.float32), confidence
-    emb.state_transitions = transitions[np.ix_(order, order)].astype(np.float32) if transitions is not None \
-        else None
-    emb.settings.update(state_model=method, n_states=int(n_states))
-    if method == "hmm":
-        emb.settings.update(p_stay=float(p_stay))
-    return emb
-
-
-def suggest_n_states(emb: Embedding, candidates: Sequence[int] = (8, 16, 24, 32, 48, 64, 96, 128),
-                     sample: int = 30_000, seed: int = 0,
-                     progress: Progress | None = None) -> list[tuple[int, float]]:
-    """BIC of a full-covariance GMM for each candidate number of states (lower is better)."""
-    x = emb.coords[~emb.silent]
-    x = x[_sample_rows(len(x), sample, np.random.default_rng(seed))]
-    out = []
-    usable = [c for c in candidates if c < len(x) // 10]
-    for i, n in enumerate(usable):
-        gmm = GaussianMixture(n_components=n, covariance_type="full", reg_covar=1e-4, max_iter=100,
-                              random_state=seed).fit(x)
-        out.append((n, float(gmm.bic(x))))
-        report(progress, "Suggesting states (BIC)", i + 1, len(usable))
-    return out
 
 
 # --- on-disk layout ---------------------------------------------------------------------

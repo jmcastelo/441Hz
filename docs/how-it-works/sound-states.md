@@ -11,11 +11,12 @@ sequence of labels, such as 3 3 3 17 17 3 …, which can be counted, compared an
 Two songs made of the same states sound alike in the sense of the space, even if their beats
 never meet exactly.
 
-The grouping is done in `embedding/model.py` (`fit_states`). It uses all the space's components,
+The grouping is done in `embedding/states.py` (`fit_states`). It uses all the space's components,
 not only the three shown in a 3D view, and it leaves out the silent segments (see
 [Silence](analysis.md#silence)), which get no state (−1). Once fitted, the states are renumbered
 by how many beats they hold, so state 0 is the most common sound of the selection, state 1 the next,
-and so on. The numbers carry no other meaning: state 5 is not "between" states 4 and 6.
+and so on. The numbers carry no other meaning: state 5 is not "between" states 4 and 6. When songs are added later, the
+states [keep their numbers](#songs-that-come-and-go), so the order by frequency then holds only roughly.
 
 **How many states.** 64 states suit a large library. A small selection, though, cannot fill such a
 vocabulary: with 1 500 beats, 64 states would leave many of them with a handful of beats each, and
@@ -242,6 +243,68 @@ that shortens it). Three dimensions do not fold onto a line without jumps: on th
 library a step along the path has a median $`\Delta E`$ of 12–16, the largest 31–66. It takes 1–2 ms for 96
 states.
 
+## Songs that come and go
+
+`embedding/states.py` (`assign_states`, `carry_states`). A vocabulary of sounds is of use only as long as it lasts. If state 12 is
+a distorted guitar today and a piano tomorrow, neither its number nor its colour can be learnt. Yet that is what happens if the
+states are fitted anew whenever songs are added. Two k-means fits on the same beats, with another random start, agree by an adjusted Rand index
+(Hubert & Arabie 1985) of 0.24 in *timbre*, 0.29 in *spectrum* and 0.33 in *all*, where 1 means the same groups and 0 no more than chance. Music has
+few sharp borders between its sounds, so there are many ways of cutting it into 64 that are equally good. It would not help to
+look afterwards for the new state that resembles each old one the most, because the groups themselves are others.
+
+**A song that is placed** in a space gets the states as they are. With k-means that is the nearest centre, and with a mixture the most probable
+Gaussian, by the formulas above. With the hidden Markov model, each run of its beats is decoded with them. The space
+keeps for this the weights $`\pi_k`$ and the covariances $`\boldsymbol\Sigma_k`$ besides the centres.
+
+**When a space is fitted again** after an update, its states go on from those it had. The new fit may have turned the axes, so the old
+centres are of no use as numbers. But most beats were there before, and they are known by their song and their place in it. Let $`z_i`$ be the state that
+beat $`i`$ had, and $`\mathbf{x}'_i`$ its coordinates now. Then each state is put where its beats are now:
+
+```math
+\boldsymbol{\mu}'_k = \frac{1}{n_k} \sum_{i \,:\, z_i = k} \mathbf{x}'_i ,
+```
+
+with $`n_k`$ the number of beats that had state $`k`$. All beats, old and new, then go to their nearest centre. For new songs this may not be
+enough, if they bring sounds that were not there. So the centres go on moving by the two steps of k-means
+[above](#k-means), as long as that serves the new songs. With $`N`$ the set of their beats, and $`D_t`$ their mean squared distance to their
+centres after $`t`$ steps,
+
+```math
+D_t = \frac{1}{|N|} \sum_{i \in N} \lVert \mathbf{x}'_i - \boldsymbol{\mu}'_{z_i} \rVert^2 ,
+```
+
+they stop when $`D_{t+1} > 0.99\, D_t`$, that is when another step would bring the new songs less than 1 % nearer (or after 20 steps). Without new
+songs there is no step at all. A state whose songs have all gone is free, and goes to the beat that is farthest from any other centre.
+
+A mixture goes on in the same way: the weight, the centre and the covariance of each state are those of the beats that had it, and if there are new
+songs, one round of expectation–maximisation follows. A state with too few beats to have a shape of its own (at most twice as many as there
+are dimensions) starts with the shape that the others have on average.
+
+**What it costs and gains.** Songs were left out (a single one, a tenth of the artists, or all the metal), the space was fitted, and then they
+were added and it was fitted again. The distances are the mean squared ones to the centres, as shares of what a fit from nothing gives, over
+the spaces *all*, *timbre* and *spectrum*:
+
+| | Beats that keep their state | Distance, all beats | Distance, new songs |
+|---|---|---|---|
+| **The states where their beats are, no step** | **92–96 %** | 1.00–1.01 | 0.98–1.36 |
+| 1 step | 87–92 % | 1.00–1.01 | 0.98–1.28 |
+| 5 steps | 74–83 % | 0.99–1.00 | 0.97–1.15 |
+| 10 steps | 67–76 % | 0.99 | 0.97–1.06 |
+| 100 steps | 48–58 % | 0.98–0.99 | 0.97–1.03 |
+| Mini-batch k-means from there | 73–81 % | 0.99–1.00 | 0.97–1.11 |
+
+For the beats as a whole, the states carried over are as tight as new ones, and each step gives a little more order for many beats that change
+hands. For new songs it depends. Those of a tenth of the artists are served nearly as well without any step (1.03 in *all*), but
+metal in a space that had none is not (1.36 in *spectrum*). That is why the steps are counted by what they do for the
+new songs. When 30 songs from all over the library were added to the other 650, 95 to 97 % of the beats kept their state in each of the eight spaces.
+
+This is the balance that Chakrabarti, Kumar & Tomkins (2006) call *evolutionary clustering*: groups that suit the data of today, but do not leave
+those of yesterday without a reason. Their method weighs the two with one number. Here the reason has to come from the new songs.
+
+Mixtures keep the state of 83–88 % of the beats, and 78–82 % after the one round, with a likelihood as good as that of a new fit.
+
+Only *Refit all spaces*, or a fit by hand, starts from nothing.
+
 ## Context spaces
 
 A sound state describes one beat. Often, though, what matters is the **passage** a beat belongs
@@ -323,9 +386,12 @@ plain PCA view shows a context space poorly. A [3D layout](spaces.md#3d-layouts)
 sections become places, and a song alternating between two sections jumps back and forth between
 two places.
 
-**Limits and upkeep.** A context space has **no model** that could place new material in it: its
-coordinates exist only for the analysed beats. Per-frame views (the Meters' components, Timelines
-per frame) therefore show its values per beat. Its description records its source, its window and a
+**Limits and upkeep.** A context space can place other beats only if their states in the source are known, and those of the beats
+around them. A single frame of the sound has neither, so
+per-frame views (the Meters' components, Timelines
+per frame) show its values per beat. [New songs](spaces.md#songs-that-come-later) can be placed in it, once they are in the source: by its mean and its
+axes, which are saved like those of any space. With a tenth of the songs left out, those placed find their
+nearest beats as well as after a new fit (by the shares themselves, 0.32 of them against 0.33). Its description records its source, its window and a
 **signature of the source's states**. When the source is refitted, its states change, the signature
 no longer matches, and *Update library* refits the context space after its source. Computing a
 context space takes about a second of one core for a million segments (see

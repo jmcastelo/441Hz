@@ -24,6 +24,7 @@ from .draft_line import analysis_text
 from .jobs import JobRunner
 from .new_songs import wanted
 from .parts_dialog import PartsDialog, remember_speed
+from .refits import bring_up_to_date, what_follows
 from .runners import music_of
 from .state import AppState
 
@@ -188,8 +189,8 @@ class SongWork(QObject):
         """Songs that could not be analysed, or were with another version of librosa."""
         time_, _size = analysis_text(self.project.tracks(), songs)
         one = len(songs) == 1
-        text = (f"Analyse {'this song' if one else f'these {len(songs):,} songs'} again? It takes {time_}, and then the spaces are fitted "
-                f"again. {'It keeps its' if one else 'Each keeps its'} present analysis, if it has one, until the new one is ready.")
+        text = (f"Analyse {'this song' if one else f'these {len(songs):,} songs'} again? It takes {time_}, and then {what_follows(len(songs))}. "
+                f"{'It keeps its' if one else 'Each keeps its'} present analysis, if it has one, until the new one is ready.")
         if QMessageBox.question(over, "Analyse again", text) == QMessageBox.StandardButton.Yes:
             self.analyse(songs)
 
@@ -197,7 +198,7 @@ class SongWork(QObject):
         """These songs, or (True) again all that another version of librosa analysed."""
         def job(project, progress):
             ok, err = project.extract(again=songs, progress=progress)
-            return {"analysed": ok, "failed": err, "fitted": project.update_spaces(progress=progress)}
+            return {"analysed": ok, "failed": err, **bring_up_to_date(project, progress)}
 
         self.jobs.submit(title, job, self.analysed.emit)
 
@@ -234,7 +235,7 @@ class SongWork(QObject):
         def job(project, progress):
             progress("Forgetting songs", 0, 0)
             project.forget(songs)
-            return project.update_spaces(progress=progress)
+            return bring_up_to_date(project, progress)["fitted"]
 
         def done(fitted):
             self.said.emit(f"{_songs(len(songs))} forgotten" + (f"; fitted {', '.join(fitted)}" if fitted else ""))

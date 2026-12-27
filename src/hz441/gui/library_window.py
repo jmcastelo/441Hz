@@ -130,7 +130,7 @@ class LibraryWindow(QWidget):
         self.bar.changed.connect(self._list)
         self.view.ticked.connect(self.tick)
         self.view.playRequested.connect(self._play)
-        self.new.changed.connect(self._show_draft)
+        self.new.changed.connect(self.show_draft)
         self.line.applyAsked.connect(self.apply)
         self.line.undoAsked.connect(self._undo)
         Drops(self).dropped.connect(self.take)
@@ -187,10 +187,10 @@ class LibraryWindow(QWidget):
             self.view.expandAll()
         self.view.select_these(picked)
         self.view.verticalScrollBar().setValue(at if same else 0)
-        self._show_draft()
+        self.show_draft()
         self._show_work()
 
-    def _show_draft(self) -> None:
+    def show_draft(self) -> None:
         """What the ticks would do."""
         self.line.make_room(3 if self.new.kinds else 2)
         self.line.show_draft(self.draft, self.new.cost(self.draft.collection, self.draft.added, self.state.project.model_dir))
@@ -278,7 +278,7 @@ class LibraryWindow(QWidget):
 
     def _draft_changed(self) -> None:
         self.model.refresh()
-        self._show_draft()
+        self.show_draft()
 
     def apply(self) -> None:
         added, project = self.draft.added, self.state.project

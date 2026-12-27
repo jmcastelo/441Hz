@@ -218,6 +218,61 @@ space of two selections: each space measures departures from its own selection's
 music* is the built-in selection of every song. A new selection gets its *all* space first, then
 the other standard spaces (or *all* only, a per-selection setting).
 
+### Songs that come later
+
+`embedding/placing.py`, `due.py`; chosen with [Refit after every update](../user-guide/spaces.md#new-songs-in-the-spaces). When songs join a
+selection, its spaces can be fitted again on all of them. That takes the longer the more songs there are, and it moves everything: the axes
+turn a little, and with them every song. But a space is also a rule, the mean, the weights and the axes above, which turns what was measured
+in a beat into a place. The rule can be applied to beats that it was not fitted on. The new songs are then **placed**, and nothing changes
+for the others.
+
+A placed song gets all that the others have:
+
+- its **coordinates**, by the space's own $`\mu`$, $`\sigma`$, $`W`$, $`m`$ and $`V`$, as in the formula of
+  [Fitting on a sample](#fitting-on-a-sample-incrementally);
+- its **sound states**, by the states as they were fitted ([Songs that come and go](sound-states.md#songs-that-come-and-go));
+- its **places in the 3D layouts**, from its 8 nearest beats among those of the fitted songs, like
+  every beat outside a layout's sample ([below](#placing-the-other-segments));
+- its parts, phrases and form, which are found within the song and do not depend on the space.
+
+In a [context space](sound-states.md#context-spaces), a song is placed after it has been in the source space, since the context is
+made of its states there. The space keeps which of its songs were placed (`Embedding.placed`), so that they never serve as neighbours for others: their
+places are only worked out themselves.
+
+**How well placed songs lie.** The spaces were fitted without some of the 680 songs of the development PC's library, these were placed, and
+the result was compared with the space fitted on all. The numbers are the share of the 10 nearest beats that stay the same, over
+beats of the songs left out. In brackets stands what two fits on the same songs give, which differ only in their
+random sample. A placing cannot be expected to do better than that, and where it seems to, it is by chance.
+
+| Left out | *all* | *timbre* | *spectrum* | *pitch* | *percussion* |
+|---|---|---|---|---|---|
+| 5 % of the artists | 0.87 (0.87) | 0.96 (0.98) | 0.86 (0.83) | 0.93 (0.91) | 0.91 (0.96) |
+| **10 %** | **0.85 (0.88)** | **0.94 (0.98)** | **0.81 (0.84)** | **0.90 (0.91)** | **0.83 (0.96)** |
+| 20 % | 0.83 (0.88) | 0.91 (0.98) | 0.75 (0.83) | 0.82 (0.92) | 0.78 (0.96) |
+| 30 % | 0.67 (0.88) | 0.90 (0.98) | 0.72 (0.84) | 0.78 (0.91) | 0.76 (0.96) |
+| 50 % | 0.58 (0.88) | 0.82 (0.98) | 0.65 (0.84) | 0.76 (0.91) | 0.59 (0.96) |
+| all the classical music (11 % of the songs) | 0.65 (0.88) | 0.91 (0.99) | 0.71 (0.84) | 0.74 (0.88) | 0.70 (0.96) |
+| all the jazz (18 %) | 0.68 (0.88) | 0.92 (0.99) | 0.74 (0.85) | 0.84 (0.91) | 0.78 (0.96) |
+| all the metal (6 %) | 0.90 (0.90) | 0.96 (0.99) | 0.92 (0.90) | 0.93 (0.94) | 0.92 (0.97) |
+
+*Harmony*, *dynamics* and *modulation* lose less than any of these: they keep 0.97 to 0.99 with a tenth left out, and 0.87 to 0.97 with half. Three things follow.
+
+- **Up to about a tenth, a new fit gains little.** By their mean places, 0.93 of the songs nearest to a new one are the same in *all*,
+  against 0.94 after a new fit.
+- **It gets worse from a fifth on**, and in *all* first, because it keeps the smallest part of its measures' variance in its 16 components.
+- **What counts is also how different the songs are.** All the classical music at once is a tenth of the library, and is placed like a third
+  of mixed songs.
+
+So the program says that a new fit is **worth it** when more than a **tenth** of the songs that a space was fitted on have come or gone since
+(`due.WORTH`). It would be better to tell from the new songs themselves whether the space suits them. Two such signs were tried, how
+much of their variance the 16 components lose and how far they lie from the centres of the states. Neither tells good cases from bad
+ones: in *timbre*, metal songs lie nearer to the centres than the average song, although the states of a space without them suit them the least of all. The limit is therefore a plain count, low enough that even a whole kind of music is not placed badly for long.
+
+**In the 3D layouts more is lost.** With a tenth of the songs left out, a placed beat keeps 9 % of its neighbours in a layout, and 15 % after a
+new one (UMAP, PaCMAP and densMAP alike). In a layout made without them, a kind of song that
+was not there has no region of its own, but lies on those it resembles most. Placing from all fitted beats instead of the sample of
+50 000 changed nothing.
+
 ## Reading the components
 
 A component is a direction in a space of up to 257 dimensions: a vector of 257 loadings, one per

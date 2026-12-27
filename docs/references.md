@@ -349,6 +349,10 @@ How it works: [Sound states](how-it-works/sound-states.md), [State statistics](h
   *Proc. ACM–SIAM SODA*. The initialisation scikit-learn uses.
 - **Sculley, D. (2010).** Web-scale k-means clustering. *Proc. WWW*. Mini-batch k-means, used to fit
   states on the whole library.
+- **Hubert, L., & Arabie, P. (1985).** Comparing partitions. *Journal of Classification*, 2, 193–218. The adjusted Rand index: how
+  far two ways of grouping the same beats agree, beyond chance.
+- **Chakrabarti, D., Kumar, R., & Tomkins, A. (2006).** Evolutionary clustering. *Proc. KDD*, 554–560. Groups that follow
+  changing data without leaving the earlier ones needlessly; in the same spirit, the states go on from those a space had when it is fitted again.
 - **Dempster, A. P., Laird, N. M., & Rubin, D. B. (1977).** Maximum likelihood from incomplete data
   via the EM algorithm. *Journal of the Royal Statistical Society B*, 39(1). EM, which fits the
   Gaussian mixture states.

@@ -241,7 +241,7 @@ class TestWhatWaitsForAnUpdate:
 
     def test_a_song_that_the_spaces_lack(self, own, monkeypatch):
         song, *others = own.tracks()
-        monkeypatch.setattr(Embedding, "songs_in", staticmethod(lambda _path: set(others)))
+        monkeypatch.setattr(Embedding, "songs_in", staticmethod(lambda _path: dict.fromkeys(others, False)))
         assert own.wait_for_update([song]) and not own.wait_for_update(others)
 
     def test_when_there_are_no_spaces_yet(self, own, monkeypatch):

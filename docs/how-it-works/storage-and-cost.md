@@ -103,8 +103,8 @@ term. $`v`$ is 35 until the computer has been measured (it was 34 on an i3-10105
 gave. Large means at least $`2w`$ songs, so that every process was busy. On the disk each second of music takes 7 kB, 2.4 of them for the
 features and 4.7 for the eight spaces, which makes 25 MB an hour.
 
-After *Apply*, an analysis and a refit start only if a song that was added has not been analysed yet, or is missing from the spaces. A
-song that was set aside and comes back before the next fit needs neither.
+After *Apply*, an analysis starts only if a song that was added has not been analysed yet, and the spaces are brought up to date only if one is
+missing from them. A song that was set aside and comes back before the next fit needs neither.
 
 **New** songs are those that came to a music folder in the last 30 days, after that folder was listed for the first time (`looked` in the table
 `sources`). Without the second condition everything would be new in a folder just added.
@@ -232,12 +232,12 @@ otherwise unknown; unknown versions count as different once the version of any s
 selection. Each space has three files:
 
 - `.npz`: for every segment, the coordinates, times, durations, silence flags, states (with their
-  centres, confidences and transitions), the scalar measures, the Tonnetz, the pitch-class shares
+  centres, confidences and transitions, and for mixtures their weights and covariances, 136 numbers a state in 16 dimensions), the scalar measures, the Tonnetz, the pitch-class shares
   (twelve 2-byte numbers, about 7 MB for 300 000 beats; walks [hold their key](walks.md#holding-the-key)
   from them), the percussive block, the letter of its song's part (one byte) and the 3D layouts; for every song, its three
-  [form measures](inside-one-song.md#form-measures); plus the space's description of its components;
-- `.model`: the fitted model, which places new material in the space (the per-frame views use it; a
-  context space has none): a NumPy archive with the means and deviations of the standardisation, the
+  [form measures](inside-one-song.md#form-measures), and whether it was [placed](spaces.md#songs-that-come-later) after the fit; plus the space's description of its components;
+- `.model`: the fitted model, which places new material in the space (the per-frame views use it, but not that of a
+  context space, which places only whole songs): a NumPy archive with the means and deviations of the standardisation, the
   block weights, and the centre and axes of the PCA. They are plain arrays, so the file opens with any
   version of scikit-learn, and opening it cannot run code, as opening a pickle can. Models pickled by
   earlier versions (`.model.pkl`) are converted when the program starts;
@@ -245,10 +245,14 @@ selection. Each space has three files:
 
 **When the songs have changed.** The signature is the first 16 hexadecimal digits of the SHA-1 of the
 sorted ids of the songs fitted on. When the selection's analysed songs change, the signature computed
-from them no longer matches, and *Update library* refits the space with its own settings. The
+from them no longer matches, and *Update library* refits the space with its own settings, or
+[places the new songs in it](spaces.md#songs-that-come-later) if *Refit after every update* is off. The
 description also records when the newest of those analyses was made: a song analysed again since (with
 another librosa) makes the space out of date too, although the songs are the same. A
-space whose model is missing or cannot be read is also refitted. Two other
+space whose model is missing or cannot be read is also refitted. For a space that takes songs as it is, it matters which ones it
+lacks: the program compares its songs with those of the selection, and the date of the newest analysis that it holds with the date of each
+song's own. A song set aside that has been analysed again is placed anew too, or the space would hold its old places when it comes
+back. Two other
 cases make a space out of date: a standard space fitted as the standard whose definition has changed
 since (it follows the definition as it is now), and a [context space](sound-states.md#context-spaces)
 whose source's states have changed since (the description keeps a signature of the source's states).
@@ -376,6 +380,10 @@ another machine:
   size. Gaussian-mixture and hidden-Markov states take longer, about 60 s of one core on the same
   beats for 64 states: with full covariances, each step of their fit costs $`O(K d^2)`$ per segment
   for $`K`$ states in $`d`$ dimensions, against $`O(K d)`$ for k-means.
+- **Bringing the spaces up to date** with 30 new songs, in the development library (680 songs, 396 000 beats, the eight standard spaces, an
+  i5-14600K): 71 s to fit all of them again, and 4 s to [place the songs](spaces.md#songs-that-come-later). The first
+  grows with the library, the second hardly. To carry the states over takes 0.2 s for k-means and 5 to 6 s for a mixture, less than to find them
+  anew.
 - **3D layouts** take the longest. Each is fitted on a sample of 50 000 beats, then every other
   beat is placed from its neighbours:
 

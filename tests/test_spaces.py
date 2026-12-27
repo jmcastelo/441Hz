@@ -198,13 +198,14 @@ def test_context_shares():
     assert np.allclose(shares[5] ** 2, [0, 0, 1])                 # does not reach into the next song
     one, _ = state_shares(emb, 0)
     assert np.allclose(one[:6][~emb.silent[:6]] ** 2, np.eye(3)[[0, 0, 1, 2, 2]])
-    ctx = fit_context(emb, window=2, n_components=2)
+    model, ctx = fit_context(emb, window=2, n_components=2)
+    assert np.allclose(model.transform(state_shares(emb, 2)[0])[:6], ctx.coords[:6])
     assert ctx.aligned_with(emb) and ctx.name == "src context ±2" and ctx.measures == ("context",)
     assert ctx.settings["context"]["window"] == 2 and ctx.settings["context"]["states_signature"] == \
         states_signature(emb)
     assert np.array_equal(ctx.silent, emb.silent) and np.allclose(ctx.coords[6:], 0)
     assert ctx.component_label(0).startswith("states ")
-    assert fit_context(emb, window=100).settings["context"]["window"] == 32      # clipped to the range
+    assert fit_context(emb, window=100)[1].settings["context"]["window"] == 32      # clipped to the range
     with pytest.raises(ValueError):
         fit_context(dataclasses.replace(emb, states=None, state_centers=None))
 

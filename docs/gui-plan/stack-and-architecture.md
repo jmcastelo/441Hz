@@ -38,8 +38,10 @@ old_analyses.py    caches left by other versions of the analysis: listed, and de
 audio.py           decoding with ffmpeg (libsndfile as fallback)
 features/          per-beat extraction (extract.py), the parallel batch (batch.py), the per-song
                    feature cache (store.py), per-frame analysis of one song (frames.py)
-embedding/         measures and spaces (measures.py), PCA model, embeddings, states, UMAP (model.py),
-                   sticky HMM decoding (_sticky.py), display axes (axes.py)
+embedding/         measures and spaces (measures.py), PCA model and embeddings (model.py), states: fitted, given to new songs,
+                   carried over (states.py, M54), sticky HMM decoding (_sticky.py), new songs in a space as it is (placing.py, M54),
+                   context spaces (context.py), 3D layouts (layouts.py), display axes (axes.py)
+due.py             what a saved space needs to hold its selection's songs: nothing, some of them placed, or a new fit (M54)
 analysis/          self-similarity and novelty, passage search, DTW alignment, state statistics,
                    timelines, meters, song summaries (profiles.py) and the song map (songmap.py);
                    of separated songs: who leads (lead.py), the river, what comes back of each part,
@@ -85,6 +87,7 @@ gui/
   news.py          the button in the status bar for what a look at the music folders found
   preview.py       playing a song that may not be in the library
   music_folders.py    adding and removing music folders
+  refits.py        whether an update fits the spaces again or places new songs in them, and the button that says when a fit is worth it
   first_start.py   what is asked when there is no library yet
   folder_tree.py   the folders of the collection, to tick (selections)
   frames.py        FrameCache: per-frame analyses of songs in background threads, shared by panels

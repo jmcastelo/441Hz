@@ -286,7 +286,8 @@ The parts are stored with each space as one number per beat, the letter of its p
 A = 0), and read back as the runs of equal letters; the phrases as their number in the song (`Embedding.phrases`). The space's description records how its forms were
 made (`"forms": 3`): a space with older ones gets them again at start-up, in the background, or from Update library
 (`Project.add_forms`), without being refitted. A song takes about 0.05 s of one core; the
-542 songs of the development PC's library take 7 s on six threads, once for all the spaces done in the same session.
+542 songs of the development PC's library take 7 s on six threads, once for all the spaces done in the same session. When a space is fitted
+again after an update, the forms it holds are taken over, so that only those of new songs have to be found.
 
 ### How good is it
 

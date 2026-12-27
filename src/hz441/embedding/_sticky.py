@@ -1,4 +1,4 @@
-"""Numba kernels for the sticky HMM (see model._sticky_decode).
+"""Numba kernels for the sticky HMM (see states._sticky_decode).
 
 Transitions: stay with log-probability `log_stay`, move to any *other* state with `log_move`.
 Because every off-diagonal entry is equal, the best (or total) predecessor of state j is either

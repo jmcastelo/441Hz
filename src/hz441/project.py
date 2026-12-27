@@ -31,6 +31,7 @@ from .collection import ANALYSED, INSTRUMENTS, PARTS, Collection
 from .collection import CHORDS as HEARD
 from .blocks import CHORDS, Blocks, chord_coordinates, read_blocks, space_blocks
 from .config import FeatureConfig, default_data_dir
+from .due import Due, space_due
 from .embedding.context import WINDOW as CONTEXT_WINDOW
 from .embedding.context import fit_context, is_context, states_signature
 from .embedding.layout_quality import measure_layouts
@@ -38,13 +39,16 @@ from .embedding.layouts import fit_layouts, ordered
 from .embedding.measures import (MEASURES, PERCUSSIVE_GROUPS, SCALARS, STANDARD_SPACES, check, measure_values,
                                  percussive_block)
 from .embedding.model import (DEFAULT_SILENCE_DB, MODEL_SUFFIX, Embedding, convert_pickled_model, embed_tracks,
-                              embedding_dir, fit_model, fit_states, load_model, save_model, write_info)
+                              embedding_dir, fit_model, load_model, save_model, write_info)
+from .embedding.placing import context_places, place_songs, song_places
+from .embedding.states import can_assign, carry_states, fit_states
 from .analysis.form import form_measures
 from .analysis.profiles import Profiles, ProfileStore
 from .analysis.bars import space_bars
 from .analysis.same_chords import ChordBook
 from .analysis.singers import Singers, read_singers
 from .analysis.structure import label_songs
+from .analysis.structure import remember as remember_forms
 from .features.batch import extract_library
 from .features.part_notes import read_notes, unread
 from .features.pitch import pitch_classes as pitch_class_shares
@@ -208,7 +212,7 @@ class Project:
         for s in self.selections():
             spaces = self.embeddings(s.id)
             if (ours := new.intersection(self.selection_ids(s.id))) and (spaces or s.builtin):
-                if not spaces or ours - Embedding.songs_in(self.space_dir(s.id) / f"{spaces[0]}.npz"):
+                if not spaces or ours - Embedding.songs_in(self.space_dir(s.id) / f"{spaces[0]}.npz").keys():
                     return True
         return False
 
@@ -459,10 +463,11 @@ class Project:
     def fit(self, name: str, measures: Sequence[str], n_components: int = 16, n_states: int = 64,
             state_model: str = "kmeans", layouts: Sequence[str] = (), tsne_exaggeration: float = 1.0,
             tsne_dof: float = 1.0, silence_db: float = DEFAULT_SILENCE_DB, per_track: int = 300,
-            p_stay: float = 0.9, cap_states: bool = False, sel: int = ALL_MUSIC,
+            p_stay: float = 0.9, cap_states: bool = False, sel: int = ALL_MUSIC, go_on: bool = False,
             progress: Progress | None = None) -> Embedding:
         """Fit a space on the analysed songs of a selection, embed them, find states (and 3D layouts),
-        save.
+        save. With `go_on`, its states go on from those that the saved space of this name has, if it is of the same kind
+        (`carry_states`).
 
         With `cap_states`, small selections get fewer states: at most one per 50 non-silent segments
         (at least 8), so three songs do not get 64 states. `layouts`: 3D layouts to fit ('umap',
@@ -471,11 +476,12 @@ class Project:
         """
         measures = check(measures)
         progress = _prefixed(progress, f"[{name}] ")
+        old = self._to_go_on_from(name, sel, measures) if go_on else None
         model, emb = self.preview_space(measures, n_components=n_components, silence_db=silence_db,
                                         per_track=per_track, sel=sel, name=name, progress=progress)
         layouts = ordered(layouts)
         measured = self._states_and_layouts(emb, n_states, state_model, p_stay, cap_states, layouts,
-                                            tsne_exaggeration, tsne_dof, progress)
+                                            tsne_exaggeration, tsne_dof, old, progress)
         out = self.space_dir(sel)
         emb.save(out / f"{name}.npz")
         save_model(model, out / f"{name}{MODEL_SUFFIX}")
@@ -484,11 +490,8 @@ class Project:
             "selection": int(sel),
             "measures": list(measures),
             "standard": STANDARD_SPACES.get(name) == measures,
-            "tracks": len(emb.track_ids),
-            "tracks_signature": _signature(emb.track_ids),
-            "analysed": self._newest_analysis(emb.track_ids),
-            "segments": emb.n_segments,
-            "silent_segments": int(emb.silent.sum()),
+            **self._holds(emb),
+            "placeable": can_assign(emb),
             "n_components": int(emb.coords.shape[1]),
             "n_states_used": int(emb.n_states),
             "states_signature": states_signature(emb),
@@ -503,16 +506,29 @@ class Project:
         })
         return emb
 
+    def _to_go_on_from(self, name: str, sel: int, measures: Sequence[str]) -> Embedding | None:
+        """The saved space of this name, if it is of the same measures. What it knows of its songs' forms is not worked out again."""
+        info = self.space_info(name, sel)
+        if tuple(info.get("measures") or ()) != tuple(measures) or not (self.space_dir(sel) / f"{name}.npz").exists():
+            return None
+        old = self.load_embedding(name, sel, whole=True)
+        if info.get("forms") == FORMS_VERSION:
+            remember_forms(old)
+        return old
+
     @staticmethod
     def _states_and_layouts(emb: Embedding, n_states: int, state_model: str, p_stay: float, cap_states: bool,
-                            layouts: Sequence[str], tsne_exaggeration: float, tsne_dof: float,
+                            layouts: Sequence[str], tsne_exaggeration: float, tsne_dof: float, old: Embedding | None,
                             progress: Progress | None) -> dict:
-        """States (capped for small selections if asked) and layouts of a new space; their measures."""
+        """States (capped for small selections if asked; going on from those of `old`, if they are as many and of the same model)
+        and layouts of a new space; their measures."""
         used_states = n_states
         if cap_states and n_states > 0:
             audible = int((~emb.silent).sum())
             used_states = int(min(n_states, max(MIN_STATES, audible // SEGMENTS_PER_STATE)))
-        if used_states > 0:
+        if old is not None and old.n_states == used_states > 0 and old.settings.get("state_model") == state_model:
+            carry_states(emb, old, progress=progress)
+        elif used_states > 0:
             fit_states(emb, n_states=used_states, method=state_model, p_stay=p_stay, progress=progress)
         _add_forms(emb, progress)
         fit_layouts(emb, layouts, tsne_exaggeration=tsne_exaggeration, tsne_dof=tsne_dof, progress=progress)
@@ -522,10 +538,10 @@ class Project:
     def fit_context_space(self, name: str, source: str, window: int = CONTEXT_WINDOW, n_components: int = 16,
                           n_states: int = 64, state_model: str = "kmeans", layouts: Sequence[str] = (),
                           tsne_exaggeration: float = 1.0, tsne_dof: float = 1.0, p_stay: float = 0.9,
-                          cap_states: bool = False, sel: int = ALL_MUSIC,
+                          cap_states: bool = False, sel: int = ALL_MUSIC, go_on: bool = False,
                           progress: Progress | None = None) -> Embedding:
         """Fit a context space of a saved space with states (`embedding.context`): its own states (kinds
-        of passage) and layouts, saved like any space but without a model."""
+        of passage) and layouts, saved like any space. `go_on`: as in `fit`."""
         if not name.strip():
             raise ValueError("a context space needs a name")
         if name == source:
@@ -539,13 +555,14 @@ class Project:
             write_info(self.space_dir(sel) / f"{source}.json", src_info)
         progress = _prefixed(progress, f"[{name}] ")
         report(progress, "Context of each segment", 0, 0)
-        emb = fit_context(src, window=window, n_components=n_components, name=name)
+        old = self._to_go_on_from(name, sel, ("context",)) if go_on else None
+        model, emb = fit_context(src, window=window, n_components=n_components, name=name)
         layouts = ordered(layouts)
         measured = self._states_and_layouts(emb, n_states, state_model, p_stay, cap_states, layouts,
-                                            tsne_exaggeration, tsne_dof, progress)
+                                            tsne_exaggeration, tsne_dof, old, progress)
         out = self.space_dir(sel)
         emb.save(out / f"{name}.npz")
-        (out / f"{name}{MODEL_SUFFIX}").unlink(missing_ok=True)      # a sound space of that name, replaced
+        save_model(model, out / f"{name}{MODEL_SUFFIX}")
         context = emb.settings["context"]
         write_info(out / f"{name}.json", {
             "name": name,
@@ -553,11 +570,8 @@ class Project:
             "measures": ["context"],
             "standard": False,
             "context": {k: context[k] for k in ("source", "window", "states", "states_signature")},
-            "tracks": len(emb.track_ids),
-            "tracks_signature": _signature(emb.track_ids),
-            "analysed": self._newest_analysis(emb.track_ids),
-            "segments": emb.n_segments,
-            "silent_segments": int(emb.silent.sum()),
+            **self._holds(emb),
+            "placeable": can_assign(emb),
             "n_components": int(emb.coords.shape[1]),
             "n_states_used": int(emb.n_states),
             "forms": FORMS_VERSION,
@@ -610,16 +624,18 @@ class Project:
         s = self.selection(sel)
         return ["all"] if s is not None and s.standard == "all" else list(STANDARD_SPACES)
 
-    def spaces_to_fit(self, sel: int = ALL_MUSIC, force: bool = False) -> list[str]:
-        """Missing standard spaces and out-of-date spaces of a selection, 'all' first, and context spaces
-        after every sound space (their sources are refitted first). A context space whose source is
-        gone, or has no states, is left as it is."""
+    def spaces_to_fit(self, sel: int = ALL_MUSIC, force: bool = False, refit: bool = True) -> list[str]:
+        """The spaces of a selection to fit: the standard ones that are missing, and those that are out of date (or all, with
+        `force`). Without `refit`, only those that its songs cannot be placed in as they are (`spaces_to_place`).
+
+        'all' comes first, and context spaces after every sound space (their sources are refitted first). A context space whose
+        source is gone, or has no states, is left as it is."""
         if not self.selection_ids(sel):
             return []
         existing = set(self.embeddings(sel))
         infos = {n: self.space_info(n, sel) for n in existing}
         todo = [n for n in self.standard_spaces(sel) if n not in existing]
-        stale = self.embeddings(sel) if force else self.stale_spaces(sel)
+        stale = self.embeddings(sel) if force else self.stale_spaces(sel) if refit else [n for n, due in self.dues(sel).items() if due.fit]
         todo += [n for n in self.embeddings(sel) if n in stale]
         # A context space whose source is due is due too.
         due = set(todo)
@@ -627,10 +643,39 @@ class Project:
         todo = [n for n in dict.fromkeys(todo) if not is_context(infos.get(n, {})) or _source(infos[n]) in existing]
         return sorted(todo, key=lambda n: (is_context(infos.get(n, {})), n != "all"))
 
+    def dues(self, sel: int = ALL_MUSIC) -> dict[str, Due]:
+        """What each saved space needs, if none is to be fitted again without need."""
+        ids, analysed = self.selection_ids(sel), self.library.analysis_times(self.cfg.key)
+        names, out = self.embeddings(sel), {}
+        for name in names:
+            info = self.space_info(name, sel)
+            if (source := _source(info)) is not None and source not in names:
+                out[name] = Due()
+            elif self._only_a_fit_helps(name, sel, info):
+                out[name] = Due(fit=True)
+            else:
+                held = Embedding.songs_in(self.space_dir(sel) / f"{name}.npz")
+                out[name] = space_due(ids, analysed, held, self._fitted_until(name, sel, info))
+        return out
+
+    def _only_a_fit_helps(self, name: str, sel: int, info: dict) -> bool:
+        """Its definition or its source's states have changed, or it was saved without what places other songs in it."""
+        kmeans = info.get("settings", {}).get("state_model", "kmeans") == "kmeans"
+        source = self.space_info(s, sel) if (s := _source(info)) is not None else None
+        return (not (self.space_dir(sel) / f"{name}{MODEL_SUFFIX}").exists() or not info.get("placeable", kmeans)
+                or (source is None and bool(info.get("measures")) and tuple(info["measures"]) != space_measures(name, info))
+                or (bool(source) and info["context"].get("states_signature") != source.get("states_signature")))
+
+    def _fitted_until(self, name: str, sel: int, info: dict) -> float:
+        """The newest analysis that a space holds (before that was recorded: its description's date)."""
+        path = self.space_dir(sel) / f"{name}.json"
+        return info.get("analysed") or (path.stat().st_mtime if path.exists() else 0.0)
+
     def update_spaces(self, progress: Progress | None = None, force: bool = False, sel: int | None = None,
-                      only: Sequence[str] | None = None) -> list[str]:
+                      only: Sequence[str] | None = None, refit: bool = True) -> list[str]:
         """Fit missing standard spaces and refit out-of-date ones with their own saved settings, in one
-        selection or (sel=None) in every selection. `only` limits it to the given space names.
+        selection or (sel=None) in every selection (`spaces_to_fit`). `only` limits it to the given space names. Their states go on
+        from those they had, unless they are refitted by `force`.
 
         Returns "selection/space" labels of the spaces (re)fitted.
         """
@@ -638,27 +683,67 @@ class Project:
         for selection in self.selections() if sel is None else [self.selection(sel)]:
             if selection is None:
                 continue
-            for name in self.spaces_to_fit(selection.id, force):
+            for name in self.spaces_to_fit(selection.id, force, refit):
                 if only is not None and name not in only:
                     continue
-                info = self.space_info(name, selection.id)
-                if is_context(info):
-                    settings = {k: v for k, v in info.get("settings", {}).items() if k in CONTEXT_SETTINGS}
-                    self.fit_context_space(name, sel=selection.id,
-                                           progress=_prefixed(progress, f"{selection.name}: "), **settings)
-                    done.append(f"{selection.name}/{name}")
-                    continue
-                measures = space_measures(name, info)
-                settings = {k: v for k, v in info.get("settings", {}).items() if k in FIT_SETTINGS}
-                if not info:              # a new standard space: states scaled to the selection's size
-                    settings["cap_states"] = True
-                self.fit(name, measures, sel=selection.id, progress=_prefixed(progress, f"{selection.name}: "),
-                         **settings)
+                self._refit(name, selection, not force, progress)
                 done.append(f"{selection.name}/{name}")
             for name in self.spaces_without_forms(selection.id):
                 if only is None or name in only:
                     self.add_forms(name, selection.id, _prefixed(progress, f"{selection.name}: "))
         return done
+
+    def _refit(self, name: str, selection: Selection, go_on: bool, progress: Progress | None) -> None:
+        """Fit a space with its saved settings, or a standard one for the first time."""
+        info = self.space_info(name, selection.id)
+        context = is_context(info)
+        settings = {k: v for k, v in info.get("settings", {}).items() if k in (CONTEXT_SETTINGS if context else FIT_SETTINGS)}
+        settings.update(sel=selection.id, go_on=go_on, progress=_prefixed(progress, f"{selection.name}: "))
+        if context:
+            self.fit_context_space(name, **settings)
+            return
+        if not info:              # a new standard space: states scaled to the selection's size
+            settings["cap_states"] = True
+        self.fit(name, space_measures(name, info), **settings)
+
+    def spaces_to_place(self, sel: int = ALL_MUSIC) -> list[str]:
+        """The spaces of a selection that lack some of its songs, and can take them as they are; context spaces after their
+        sources."""
+        fit = self.spaces_to_fit(sel, refit=False)
+        todo = [n for n, due in self.dues(sel).items() if n not in fit and due.place]
+        return sorted(todo, key=lambda n: is_context(self.space_info(n, sel)))
+
+    def place_songs(self, progress: Progress | None = None, sel: int | None = None) -> list[int]:
+        """Place the songs that the spaces lack in them, without fitting them again, in one selection or in all. Returns the songs."""
+        done: set[int] = set()
+        for s in self.selections() if sel is None else [self.selection(sel)]:
+            for name in self.spaces_to_place(s.id) if s is not None else []:
+                songs = self.dues(s.id)[name].place
+                self._place(name, s.id, songs, _prefixed(progress, f"{s.name}: [{name}] "))
+                done.update(songs)
+        return sorted(done)
+
+    def _place(self, name: str, sel: int, songs: Sequence[int], progress: Progress | None) -> None:
+        info, out = self.space_info(name, sel), self.space_dir(sel)
+        space, model = self.load_embedding(name, sel, whole=True), load_model(out / f"{name}{MODEL_SUFFIX}")
+        if (source := _source(info)) is not None:
+            new = context_places(space, model, self.load_embedding(source, sel, whole=True), songs)
+        else:
+            new = song_places(space, model, self.store, songs, progress)
+        emb = place_songs(space, new, progress)
+        emb.save(out / f"{name}.npz")
+        write_info(out / f"{name}.json", {**info, "placed": int(emb.placed.sum()), **self._holds(emb)})
+
+    def _holds(self, emb: Embedding) -> dict:
+        """What a space's description says of its songs."""
+        return {"tracks": len(emb.track_ids), "tracks_signature": _signature(emb.track_ids),
+                "analysed": self._newest_analysis(emb.track_ids), "segments": emb.n_segments, "silent_segments": int(emb.silent.sum())}
+
+    def worth_refitting(self) -> dict[int, list[str]]:
+        """The spaces of each selection that hold so many songs they were not fitted on, or have lost so many of those they were,
+        that a new fit is worth it."""
+        found = {s.id: [n for n, due in self.dues(s.id).items() if due.worth_fitting] for s in self.selections()}
+        return {sel: names for sel, names in found.items() if names}
 
     def spaces_without_forms(self, sel: int = ALL_MUSIC) -> list[str]:
         """Spaces of a selection fitted before song forms (or with forms made another way)."""
@@ -701,22 +786,17 @@ class Project:
         return json.loads(path.read_text()) if path.exists() else {}
 
     def stale_spaces(self, sel: int = ALL_MUSIC) -> list[str]:
-        """Spaces fitted on a different set of songs than the selection's analysed songs now, or before one
-        of them was analysed again, standard spaces whose definition has changed since they were fitted
+        """Spaces fitted on a different set of songs than the selection's analysed songs now (also if the others have been placed
+        since), or before one of them was analysed again, standard spaces whose definition has changed since they were fitted
         (`space_measures`), sound spaces without their model, and context spaces whose source's states have
         changed since (its source refitted)."""
         ids = self.selection_ids(sel)
         sig, newest = _signature(ids), self._newest_analysis(ids)
         d = self.space_dir(sel)
-
-        def fitted_on(n: str) -> float:
-            """The newest analysis a space was fitted on (before that was recorded: its description's date)."""
-            path = d / f"{n}.json"
-            return infos[n].get("analysed") or (path.stat().st_mtime if path.exists() else 0.0)
-
         names = self.embeddings(sel)
         infos = {n: self.space_info(n, sel) for n in names}
-        stale = [n for n in names if infos[n].get("tracks_signature") != sig or newest > fitted_on(n)
+        stale = [n for n in names if infos[n].get("tracks_signature") != sig or infos[n].get("placed")
+                 or newest > self._fitted_until(n, sel, infos[n])
                  or (not is_context(infos[n]) and not (d / f"{n}{MODEL_SUFFIX}").exists())
                  or (not is_context(infos[n]) and infos[n].get("measures")
                      and tuple(infos[n]["measures"]) != space_measures(n, infos[n]))]
@@ -734,7 +814,7 @@ class Project:
             (d / f"{name}{suffix}").unlink(missing_ok=True)
 
     def load_embedding(self, name: str = "all", sel: int = ALL_MUSIC, whole: bool = False) -> Embedding:
-        """A saved space, without the songs that have left the library since it was fitted, unless it is asked for `whole`. Values
+        """A saved space, without the songs that have left the selection since it was fitted, unless it is asked for `whole`. Values
         it was fitted without (scalar measures added since, as harmonic change
         in M20, the Tonnetz, the percussive block, the pitch classes) are read from the feature cache and saved with the
         space, once."""
@@ -763,7 +843,7 @@ class Project:
             if emb.pitch_classes is None:
                 emb.pitch_classes = np.vstack(classes)
             emb.save(self.space_dir(sel) / f"{name}.npz")   # once: the next load reads them from the space
-        return emb if whole else emb.only(self.tracks())
+        return emb if whole else emb.only(self.members(sel))
 
     def walk_blocks(self, emb: Embedding, sel: int = ALL_MUSIC) -> Blocks:
         """The blocks walks judge jumps on (`blocks.py`) for a space's beats, read from the feature
@@ -813,12 +893,11 @@ class Project:
         return space_blocks(measures)
 
     def load_model(self, name: str = "all", sel: int = ALL_MUSIC):
-        """A space's fitted model; None for a context space, which has none (nothing places a new
-        song's frames in it)."""
-        path = self.space_dir(sel) / f"{name}{MODEL_SUFFIX}"
-        if not path.exists() and is_context(self.space_info(name, sel)):
+        """A space's fitted model, to place the frames of a song in it; None for a context space, whose model wants the states
+        around a beat."""
+        if is_context(self.space_info(name, sel)):
             return None
-        return load_model(path)
+        return load_model(self.space_dir(sel) / f"{name}{MODEL_SUFFIX}")
 
     def status(self) -> dict:
         s = self.library.stats(self.cfg.key)
