@@ -31,7 +31,7 @@ from rendercanvas.qt import loop as _canvas_loop  # noqa: E402
 
 from .. import NAME, SLUG, SUBTITLE
 from ..analysis.state_colors import PALETTES
-from ..collection import FORGET
+from ..collection import FORGET, INSTRUMENTS
 from ..config import FeatureConfig
 
 _canvas_loop._use_call_later_via_thread = False
@@ -46,6 +46,7 @@ from .components_panel import ComponentsPanel
 from .dialogs import FailedFilesDialog, FitDialog, LayoutsDialog, OldAnalysesDialog, SelectionDialog
 from .dialogs import ask as _ask
 from .draft_line import remember_analysis
+from .drops import Drops
 from .first_start import CHOOSE, EVERYTHING, LOOKING, FirstStart
 from .job_bar import JobBar
 from .jobs import JobRunner
@@ -58,6 +59,9 @@ from .lanes_panel import LanesPanel
 from .mixer import Mixer
 from .mixer_dock import MixerDock
 from .mixer_panel import MixerPanel
+from .music_folders import looks_alone
+from .new_songs import starts_alone, wanted
+from .news import News
 from .player import Player
 from .portraits_panel import PortraitsPanel
 from .scene3d import ROTATIONS, rotation, set_rotation
@@ -85,7 +89,7 @@ def _update_library(project: Project, progress) -> dict:
     fitted = project.update_spaces(progress=progress)
     return {"added": scan.added, "listed": scan.listed, "moved": scan.moved, "back": scan.back, "lost": len(scan.lost),
             "retagged": scan.retagged, "waiting": scan.waiting, "away": scan.away, "guessed": scan.guessed, "analysed": ok,
-            "failed": err, "fitted": fitted, "new": [t for t in project.analysed_ids() if t not in before], "seconds": seconds}
+            "failed": err, "fitted": fitted, "new": [t for t in project.analysed_ids() if t not in before], "seconds": seconds, "look": scan}
 
 
 # What a look and its work found, in songs.
@@ -120,6 +124,7 @@ class MainWindow(QMainWindow):
         self.work.analysed.connect(self._library_updated)
         self.library_window: LibraryWindow | None = None        # made when it is first asked for
         self._quitting = False
+        Drops(self).dropped.connect(self._take)
 
         # Docking area (QtAds): 3D views and panels, with the player as a fixed bar underneath.
         body = QWidget()
@@ -207,6 +212,9 @@ class MainWindow(QMainWindow):
         self.failed_button.setStyleSheet("color: #d9822b;")
         self.failed_button.clicked.connect(self._show_failed)
         self.statusBar().addWidget(self.summary)
+        self.news = News()                         # what a look at the music folders found
+        self.news.asked.connect(self._show_news)
+        self.statusBar().addWidget(self.news)
         self.statusBar().addWidget(self.failed_button)
         self.versions_button = QPushButton()       # songs analysed with another librosa
         self.versions_button.setFlat(True)
@@ -319,6 +327,7 @@ class MainWindow(QMainWindow):
         if not project.tracks():
             QTimer.singleShot(0, self, self._first_start)
         else:
+            QTimer.singleShot(0, self, self._look_when_opened)
             QTimer.singleShot(0, self, self._add_missing_forms)
             QTimer.singleShot(0, self, self.work.read_parts)
 
@@ -345,6 +354,7 @@ class MainWindow(QMainWindow):
             self.library_window = LibraryWindow(self.state, self.player, self.jobs, self)
             self.library_window.applied.connect(self._library_chosen)
             self.library_window.lookAsked.connect(self._look_at_folders)
+            self.library_window.said.connect(lambda what: self.statusBar().showMessage(what, 10000))
             self.library_window.work.asked.connect(lambda kind, songs: self.work.do(kind, songs, self.library_window))
             self.library_window.preview.unplayable.connect(lambda why: self.statusBar().showMessage(why, 10000))
         self.library_window.show()
@@ -353,16 +363,46 @@ class MainWindow(QMainWindow):
         if songs:
             self.library_window.go_to(songs)
 
+    def _show_news(self, songs: list[int]) -> None:
+        self.show_library()
+        self.library_window.show_news(songs)
+
+    def _take(self, paths: list[str]) -> None:
+        """Folders, files or playlists were dropped on the window."""
+        self.show_library()
+        self.library_window.take(paths)
+
     def _library_chosen(self, waiting: bool) -> None:
         """Ticks were applied; `waiting`: songs of the library wait to be analysed, or for their place in the spaces."""
         self._after_change()
-        if waiting and not self._quitting:
+        if self._quitting:
+            return
+        if waiting:
             self.update_library()
+        else:
+            self.work.give()                # (they have been analysed before, but may lack their chords or parts)
 
     def _look_at_folders(self) -> None:
         """List what is in the music folders, without working anything out."""
+        def looked(_):
+            self._after_change()
+            self.library_window.looked()
+
         self._after_change()                # (songs may have gone with a folder)
-        self.jobs.submit(LOOKING, lambda project, progress: project.scan(progress), lambda _: self._after_change())
+        self.jobs.submit(LOOKING, lambda project, progress: project.scan(progress), looked)
+
+    def _look_when_opened(self) -> None:
+        """Say what is new in the music folders, or not found, and, if its user wants it so, start on what waits."""
+        if looks_alone() and self.project.sources():
+            self.jobs.submit(LOOKING, lambda project, progress: project.scan(progress), self._looked_when_opened)
+
+    def _looked_when_opened(self, look) -> None:
+        if look.changed:
+            self._after_change()
+        self.news.tell(look, self.project.library.collection())
+        if starts_alone() and (self.project.library.pending(self.project.cfg.key)
+                               or any(self.project.joined(kind) for kind in wanted(self.project) - {INSTRUMENTS})):
+            self.update_library()
 
     def update_library(self) -> None:
         self.jobs.submit("Updating library", _update_library, self._library_updated)
@@ -372,9 +412,10 @@ class MainWindow(QMainWindow):
         self._after_change()
         tracks = self.project.tracks()
         remember_analysis([tracks[t].duration or 0 for t in r.get("new", ()) if t in tracks], r.get("seconds", 0))
+        if "look" in r:
+            self.news.tell(r["look"], self.project.library.collection())
         self.work.read_parts()              # of songs analysed again
-        if r.get("new") and self.project.heard.ids("btc"):      # the others have their chords
-            self.work.hear(r["new"], self, new=True)
+        self.work.give()
 
     def _retry_failed(self) -> None:
         def job(project, progress):
@@ -848,7 +889,7 @@ class MainWindow(QMainWindow):
             self._quitting = False
             event.ignore()
             return
-        if self.jobs.busy:
+        if self.jobs.busy and self.jobs.title != LOOKING:       # (a look has nothing to lose)
             answer = QMessageBox.question(self, "Quit", "A job is running. Cancel it and quit?\n"
                                           "Finished work is kept; the rest continues next time.")
             if answer != QMessageBox.StandardButton.Yes:

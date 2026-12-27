@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import os
 import shutil
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
+from pathlib import Path
 
 from PySide6.QtCore import QSettings
 from PySide6.QtWidgets import QComboBox, QDialog, QDialogButtonBox, QFormLayout, QLabel, QVBoxLayout
@@ -17,7 +18,7 @@ from ..parts import engines
 from ..parts.models import is_present
 from ..parts.run import ROOM, Runner
 from ..project import Project
-from .runners import UNKNOWN_LENGTH, RunnerBox, runner_key, save_speed, saved_speed, span_text
+from .runners import RunnerBox, last_runner, music_of, runner_key, save_speed, saved_speed, span_text
 
 LEVEL_KEY = "chords/level"          # "better" or "quick", as chosen last
 RUNNER_KEY = "chords/runner"        # what Tsumugi ran on
@@ -42,6 +43,25 @@ def expected_speed(network: str, runner: Runner | None, songs: int) -> float | N
 
 def remember_speed(network: str, runner: Runner | None, music: float, seconds: float) -> None:
     save_speed(f"{SPEED_KEY}/btc" if network == "btc" else runner_key(SPEED_KEY, runner), music, seconds)
+
+
+def cost(music: Mapping[str, float], runner: Runner | None, songs: int) -> tuple[float | None, float]:
+    """How many seconds the networks take, each for so much music (None: not known), and the bytes that needs."""
+    size = sum(BYTES_PER_SECOND[n] * m for n, m in music.items())
+    if "tsumugi" in music and runner is None:
+        return None, size
+    speeds = {n: expected_speed(n, runner, songs) for n in music}
+    return (sum(m / speeds[n] for n, m in music.items()) if all(speeds.values()) else None), size
+
+
+def last_choice(model_dir: Path) -> tuple[tuple[str, ...], Runner | None] | None:
+    """Which networks were chosen the last time, and what Tsumugi ran on; None if it has to be asked: nothing has been chosen yet, or
+    something has to be downloaded."""
+    level, runner = QSettings().value(LEVEL_KEY), last_runner(RUNNER_KEY)
+    if level is None or (level == "better" and runner is None):
+        return None
+    networks = NETWORKS if level == "better" else ("btc",)
+    return (networks, runner if level == "better" else None) if all(is_present(FILES[n], model_dir) for n in networks) else None
 
 
 class ChordsDialog(QDialog):
@@ -109,8 +129,7 @@ class ChordsDialog(QDialog):
         return [t for t in self._all if t in lacking]
 
     def _music(self, track_ids: Sequence[int]) -> float:
-        tracks = self.project.tracks()
-        return sum((tracks[t].duration or UNKNOWN_LENGTH) for t in track_ids if t in tracks)
+        return music_of(self.project.tracks(), track_ids)
 
     def _update(self, *_) -> None:
         better, runner = "tsumugi" in self.networks, self.runs_on.runner
@@ -119,16 +138,15 @@ class ChordsDialog(QDialog):
         todo = self._todo()
         self.songs.setText(f"{len(todo):,} of {len(self._all):,} to hear")
         music = {n: self._music([t for t in todo if t in self._unheard[n]]) for n in self.networks}
-        size = sum(BYTES_PER_SECOND[n] * m for n, m in music.items())
+        seconds, size = cost(music, runner, len(todo))
         free = shutil.disk_usage(self.project.data_dir).free
         fits, ready = size + ROOM < free, runner is not None or not better
         if not todo:
             self.estimate.setText("The chords of these songs have been heard already.")
         else:
             text = f"{span_text(self._music(todo))} of music"
-            speeds = [expected_speed(n, runner, len(todo)) for n in self.networks] if ready else []
-            if speeds and all(speeds):
-                text += f": about {span_text(sum(m / s for m, s in zip(music.values(), speeds)))}."
+            if seconds is not None:
+                text += f": about {span_text(seconds)}."
             elif ready:
                 text += ". How long Tsumugi takes on this card is not known yet: the status bar will tell after the first songs."
             else:

@@ -4,6 +4,8 @@
   files that will come to it. With a search, or a part of the songs shown, a tick takes the songs that are listed and nothing else.
 - Ticks wait: the line below says what they would do, and *Apply* does it (`collection.Draft`).
 - Double-click a song, or Space: hear it, whether it is in the library or not. Enter: tick.
+- Folders, files and playlists dropped on the window are listed, and ticked (`dropped`).
+- What songs get when they join the library, besides their analysis, has ticks of its own (`new_songs`).
 - The buttons over the songs (`work_bar`) are for the selected rows, or for all that is listed if there are none.
 """
 
@@ -15,11 +17,16 @@ from PySide6.QtCore import QModelIndex, QSettings, Qt, QTimer, Signal
 from PySide6.QtWidgets import QComboBox, QHBoxLayout, QLabel, QLineEdit, QMessageBox, QPushButton, QVBoxLayout, QWidget
 
 from ..collection import MARKED, SHOW, VIEWS, Collection, Draft, Row, rows, short_path
+from ..dropped import Dropped, Finder, find_songs, sort_out
 from ..library import ALL_MUSIC
+from ..music_files import iter_audio_files
 from .collection_view import CollectionModel, CollectionView
+from .dialogs import FailedFilesDialog, ask
 from .draft_line import DraftLine
+from .drops import Drops, ask_where
 from .jobs import JobRunner
 from .music_folders import MusicFoldersDialog
+from .new_songs import NewSongs
 from .persist import remember
 from .player import Player
 from .preview import Preview
@@ -79,6 +86,7 @@ class LibraryBar(QWidget):
 class LibraryWindow(QWidget):
     applied = Signal(bool)          # the library is another one; whether songs of it wait for an analysis or a place in the spaces
     lookAsked = Signal()            # the music folders are others: they are to be looked at
+    said = Signal(str)              # for the status bar
 
     def __init__(self, state: AppState, player: Player, jobs: JobRunner, parent=None):
         super().__init__(parent, Qt.WindowType.Window)
@@ -89,6 +97,7 @@ class LibraryWindow(QWidget):
         self.model = CollectionModel(self.draft, state.project.parts.instruments, self)
         self.view = CollectionView(self.model)
         self.work = WorkBar(jobs)
+        self.new = NewSongs()
         self.line = DraftLine(state.project.data_dir)
         self.preview = Preview(state, player, self)
         self.title = QLabel()
@@ -103,11 +112,14 @@ class LibraryWindow(QWidget):
         layout.addWidget(self.bar)
         layout.addWidget(self.work)
         layout.addWidget(self.view, 1)
+        layout.addWidget(self.new)
         layout.addWidget(self.line)
 
         self._due = True                # what is listed is not what the catalogue says
         self._listed: tuple | None = None           # the view and what of it is shown
         self._songs: list[int] = []                 # those that are listed
+        self.marks: dict[str, set[int]] = {}        # what "news" and "dropped" are (`collection.MARKED`)
+        self._dropped: Dropped | None = None        # waits until the music folders have been looked at
         self._later = QTimer(self, singleShot=True, interval=0)         # (one job says several times that something changed)
         self._later.timeout.connect(self._if_due)
         for changed in (state.libraryChanged, state.chordsHeard, state.shownChanged, state.selectionChanged):
@@ -118,8 +130,10 @@ class LibraryWindow(QWidget):
         self.bar.changed.connect(self._list)
         self.view.ticked.connect(self.tick)
         self.view.playRequested.connect(self._play)
+        self.new.changed.connect(self._show_draft)
         self.line.applyAsked.connect(self.apply)
         self.line.undoAsked.connect(self._undo)
+        Drops(self).dropped.connect(self.take)
         self.preview.changed.connect(lambda: self.model.set_playing(self.preview.song))
         if not self.restoreGeometry(QSettings().value("library/geometry") or b""):
             self.resize(1000, 680)
@@ -138,10 +152,11 @@ class LibraryWindow(QWidget):
         """List the collection as it is now. The ticks that wait go on waiting."""
         self._due = False
         collection = self.state.project.collection()
-        collection.marked = {"checked": set(self.state.shown),
+        collection.marked = {**self.marks, "checked": set(self.state.shown),
                              "selection": self.state.project.members(self.state.sel) if self.state.sel != ALL_MUSIC else set()}
         self.draft.start(collection)
         self.bar.count(collection)
+        self.new.read(self.state.project)
         where = [short_path(s) for s in collection.sources]
         self.title.setText(f"<b>{len(collection.songs):,} songs, {len(self.draft.now):,} in the library</b>&nbsp;&nbsp; "
                            + ("" if not where else f"in {where[0]}" if len(where) == 1 else f"in {len(where)} music folders"))
@@ -168,12 +183,17 @@ class LibraryWindow(QWidget):
         self.view.open_these(opened)
         if len(self.model.rows) == 1:
             self.view.setExpanded(self.model.index(0, 0), True)
-        if text and len(songs) <= OPEN:
+        if (text or show in ("news", "dropped")) and len(songs) <= OPEN:
             self.view.expandAll()
         self.view.select_these(picked)
         self.view.verticalScrollBar().setValue(at if same else 0)
-        self.line.show_draft(self.draft)
+        self._show_draft()
         self._show_work()
+
+    def _show_draft(self) -> None:
+        """What the ticks would do."""
+        self.line.make_room(3 if self.new.kinds else 2)
+        self.line.show_draft(self.draft, self.new.cost(self.draft.collection, self.draft.added, self.state.project.model_dir))
 
     def _show_work(self) -> None:
         """What can be done with the selected songs, or with all that are listed."""
@@ -192,6 +212,52 @@ class LibraryWindow(QWidget):
             self.show_songs("all")
             self._list()                    # (a search is not taken back at once)
         self.view.go_to(set(songs))
+
+    def show_news(self, songs: Sequence[int]) -> None:
+        """List what a look at the music folders found."""
+        self._mark("news", set(songs))
+
+    def _mark(self, which: str, songs: set[int]) -> None:
+        """These songs are one of the lists to show, and it is shown."""
+        self.marks[which] = songs
+        self.read()
+        self.show_songs(which if songs else "all")
+
+    # --- what is dropped ---
+
+    def take(self, paths: Sequence[str]) -> None:
+        """Folders, files or playlists: their songs are listed, and ticked. What is in no music folder has to be added first."""
+        project = self.state.project
+        drop, sources = sort_out(paths), project.sources()
+        add = ask_where(drop, sources, self)
+        if add is None:
+            return
+        for path in add:
+            project.add_source(path, chosen=False)
+        finder = Finder(project.collection())
+        self._dropped = drop
+        if add or any(finder.at(str(p)) is None for p in iter_audio_files(drop.paths)):
+            if self.work.jobs.busy:
+                self.said.emit("What you dropped is listed as soon as the work in the background has ended")
+            self.lookAsked.emit()           # (`looked` follows)
+        else:
+            self.looked()
+
+    def looked(self) -> None:
+        """The music folders have been looked at: what was dropped is in the collection now."""
+        drop, self._dropped = self._dropped, None
+        if drop is None:
+            return
+        self.read()
+        collection = self.draft.collection
+        songs, missing = find_songs(drop, collection)
+        for folder in drop.folders:
+            self.draft.choose_folder(folder, True)
+        if songs - self.draft.wanted:
+            self.draft.choose(songs, True)
+        self._mark("dropped", songs.union(*(collection.songs_in(folder) for folder in drop.folders)))
+        if missing or drop.unusable:
+            ask(FailedFilesDialog([*drop.unusable, *missing], self, "found"))
 
     # --- ticks ---
 
@@ -212,7 +278,7 @@ class LibraryWindow(QWidget):
 
     def _draft_changed(self) -> None:
         self.model.refresh()
-        self.line.show_draft(self.draft)
+        self._show_draft()
 
     def apply(self) -> None:
         added, project = self.draft.added, self.state.project
@@ -233,6 +299,7 @@ class LibraryWindow(QWidget):
             dialog.exec()
         finally:
             dialog.deleteLater()
+        self.new.read(self.state.project)
         if dialog.changed:
             self.state.project.refresh()
             self.lookAsked.emit()
@@ -256,6 +323,8 @@ class LibraryWindow(QWidget):
             else:
                 self._undo()
         self.preview.pause()
+        self.marks.clear()
+        self._due = True
         QSettings().setValue("library/geometry", self.saveGeometry())
         super().closeEvent(event)
 

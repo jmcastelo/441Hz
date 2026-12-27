@@ -8,13 +8,14 @@ from collections.abc import Sequence
 from PySide6.QtCore import Signal
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 
-from ..collection import AGAIN, DELETE, FORGET, HEAR, SEPARATE, Collection
+from ..collection import AGAIN, ANALYSE, DELETE, FORGET, HEAR, SEPARATE, Collection
 from .draft_line import music
 from .job_bar import JobBar
 from .jobs import JobRunner
 from .runners import span_text
 
-BUTTONS = {HEAR: ("Hear the chords…", "{songs} whose chords have not been heard, or only the quick way"),
+BUTTONS = {ANALYSE: ("Analyse", "{songs} of your library not analysed yet"),
+           HEAR: ("Hear the chords…", "{songs} whose chords have not been heard, or only the quick way"),
            SEPARATE: ("Separate into parts…", "{songs} not yet separated into drums, bass, voice and the rest, or not into instruments"),
            AGAIN: ("Analyse again…", "{songs} that could not be analysed, or were with another version of librosa"),
            DELETE: ("Delete work…", "Separated parts, or chords, of {songs}: to free room on the disk. The songs stay"),

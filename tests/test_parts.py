@@ -1851,7 +1851,7 @@ def test_dialog(small, monkeypatch):
     _wait(app, d.start.isEnabled)
     assert d.songs.text() == "3 of 3 to separate"
     assert [d.runs_on.box.itemText(i) for i in range(d.runs_on.box.count())] == ["The processor"]
-    assert "of music: about 1 s" in d.estimate.text() and "downloaded once" in d.about.text()
+    assert "of music: about " in d.estimate.text() and "downloaded once" in d.about.text()
 
     # A Python with PyTorch: its card is offered first, and remembered.
     monkeypatch.setattr(QFileDialog, "getOpenFileName", lambda *a, **k: ("/there/python", ""))

@@ -471,6 +471,7 @@ def test_job_bar_in_the_middle(project, monkeypatch):
     """The running job's stage, progress, time left and Cancel sit together in the middle of the status
     bar (not spread along it), and move aside for a long status message."""
     import sys
+    import time
     import traceback
 
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -488,6 +489,11 @@ def test_job_bar_in_the_middle(project, monkeypatch):
     w.resize(1600, 900)
     w.show()
     jb = w.job_bar
+    app.processEvents()
+    deadline = time.monotonic() + 20
+    while w.jobs.busy and time.monotonic() < deadline:          # the look at the music folders, as the window opens
+        app.processEvents()
+        time.sleep(0.01)
     w.jobs.busyChanged.emit(True)
     w.jobs.progress.emit("Analysing songs", 10, 300)
     for _ in range(5):

@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from PySide6.QtCore import Qt, Signal
-from PySide6.QtWidgets import (QDialog, QDialogButtonBox, QFileDialog, QHBoxLayout, QLabel, QListWidget, QMessageBox, QPushButton,
+from PySide6.QtCore import QSettings, Qt, Signal
+from PySide6.QtWidgets import (QCheckBox, QDialog, QDialogButtonBox, QFileDialog, QHBoxLayout, QLabel, QListWidget, QMessageBox, QPushButton,
                                QVBoxLayout, QWidget)
 
 from ..collection import short_path
@@ -14,11 +14,17 @@ from ..project import Project
 from .dialogs import forgetting
 
 PATH = Qt.ItemDataRole.UserRole
+LOOK_KEY = "library/look"           # whether 441Hz looks at them when it opens
 
 
 def usual_folder() -> Path | None:
     """Where music usually is, if there is such a folder."""
     return music if (music := Path.home() / "Music").is_dir() else None
+
+
+def looks_alone() -> bool:
+    """Whether 441Hz looks for new songs when it opens."""
+    return QSettings().value(LOOK_KEY, True, bool)
 
 
 def ask_for_folder(project: Project, parent: QWidget) -> str:
@@ -101,11 +107,17 @@ class MusicFoldersDialog(QDialog):
         intro.setWordWrap(True)
         self.folders = MusicFolders(project)
         self.folders.changed.connect(self._on_changed)
+        self.look = QCheckBox("Look for new songs in them when 441Hz opens")
+        self.look.setToolTip("In the background. What it finds is said at the bottom of the window. Without this tick, 441Hz looks\n"
+                             "when you choose Music → Update library")
+        self.look.setChecked(looks_alone())
+        self.look.toggled.connect(lambda on: QSettings().setValue(LOOK_KEY, on))
         box = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
         box.rejected.connect(self.reject)
         layout = QVBoxLayout(self)
         layout.addWidget(intro)
         layout.addWidget(self.folders, 1)
+        layout.addWidget(self.look)
         layout.addWidget(box)
         self.resize(560, 300)
 
@@ -113,4 +125,4 @@ class MusicFoldersDialog(QDialog):
         self.changed = True
 
 
-__all__ = ["MusicFolders", "MusicFoldersDialog", "add_folder", "ask_for_folder", "remove_folder", "usual_folder"]
+__all__ = ["MusicFolders", "MusicFoldersDialog", "add_folder", "ask_for_folder", "looks_alone", "remove_folder", "usual_folder"]

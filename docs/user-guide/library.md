@@ -19,6 +19,9 @@ and every folder. It can stay open while you do something else.
   chosen stays as it is, and the window shows the larger folder with the others inside it.
 - **Removing a folder** makes 441Hz forget its songs and all their work. It asks first, and says how many songs that is. Your files
   are not touched. To take songs out of the library and keep their work, untick them instead.
+- **Look for new songs in them when 441Hz opens** is [explained below](#new-songs).
+
+You can also drop a folder on the window, [as below](#dropping-folders-files-and-playlists).
 
 ## Finding songs
 
@@ -37,6 +40,8 @@ and every folder. It can stay open while you do something else.
 | Not analysed, Without chords, Without parts | those of the library that lack this |
 | In the current selection | those of the selection that is chosen in the main window, if it is not *All music* |
 | Checked in Songs | those with a tick in the [Songs panel](selections-and-songs.md#songs), if there are any |
+| New or lost at the last look | what 441Hz [found](#new-songs) when it last looked at your music folders, if it found anything |
+| Dropped here | what you last [dropped on the window](#dropping-folders-files-and-playlists) |
 
 What each row says:
 
@@ -66,6 +71,8 @@ how much room it needs on the disk:
 
 **Undo ticks** puts them back as they are in your library. If you close the window while ticks wait, it asks what to do with them.
 
+If the songs also get their chords or their parts ([below](#what-songs-get-when-they-join)), it says how long that takes too.
+
 After *Apply* the analysis runs in the background, with its progress in the status bar. The time is a guess the first time, and
 then goes by how fast your computer was.
 
@@ -77,10 +84,65 @@ A song without its tick is **set aside**. It leaves the Songs panel, the 3D view
 The spaces are not fitted again for songs that were only set aside. They are the next time something else asks for it, such as new
 songs. If a song comes back after that, they are fitted once more, so that it has its place in them.
 
+## New songs
+
+When 441Hz opens, it looks at your music folders, in the background. If there is something to tell, a blue text appears in the status
+bar, such as **12 new songs, 3 not found**. Point at it to read whether the new songs joined your library. **Click** it to see them all
+in the Library window.
+
+- **A new song in a folder with a tick** has joined your library and waits to be analysed: press Ctrl+U (**Music → Update library**).
+  You can also have that [start by itself](#what-songs-get-when-they-join).
+- **A new song anywhere else** is only listed. Tick it if you want it.
+- **A song that is not found** has lost its file, or the file was changed so that it sounds different
+  ([more](selections-and-songs.md#songs-that-are-not-found)). If a whole music folder is missing, as when a disk is not plugged in,
+  the text says that the folder is not there, and does not count its songs.
+
+The look takes well under a second. Only the first one, or one that finds many new files, takes some seconds. If you do not want it,
+take away the tick **Look for new songs in them when 441Hz opens** in **Music folders…**. *Update library* still looks whenever you use it,
+and tells you in the same way what it found.
+
+### What songs get when they join
+
+Every song that joins the library is analysed. The line over the bottom one says what else it gets:
+
+> Songs that join your library also get their ☑ chords ☑ parts ☑ and instruments
+
+- What is ticked is done after the analysis, **as you did it the last time**: the chords the quick way or the better one, the parts on
+  the card or on the processor. If you have never done it, or a network has to be downloaded, the [chords](chords.md#hearing-the-chords)
+  or [parts](parts.md#separating-songs) window opens first and asks.
+- **At first, what most of your library has is ticked.** So in a library without parts new songs get none.
+- **and instruments** is there only with *parts*, and only if you separate on a graphics card.
+- It does not matter how a song joins: with a tick of yours, from a ticked folder or by being dropped.
+- If you cancel it, the songs that are left get theirs after the next update.
+- If there is no room on the disk, it does not start, and the status bar says so.
+
+It is only for songs that join from now on. For those you have, there are [the buttons](#work-on-your-songs).
+
+**Start by itself when 441Hz opens**, at the right, is for new files. With this tick, those in a ticked folder are analysed as soon as
+441Hz has found them, and then get what is ticked here. Without it, they wait for *Update library*. It is off at first.
+
+## Dropping folders, files and playlists
+
+Drag them from your file manager and drop them on the Library window or on the main window. Their songs are listed (**Show: Dropped here**)
+and ticked. As with any tick, nothing happens until you press **Apply**.
+
+- **A folder** is ticked as if you had clicked its box. So its new files will join in too.
+- **Files** are ticked one by one.
+- **A playlist** (M3U, M3U8, PLS or XSPF, as most players save them) stands for the songs in it. That includes the playlists that
+  441Hz [saves](saving-and-shortcuts.md#saving-images-and-playlists).
+
+If what you drop is not in your music folders, 441Hz asks whether to add its folder. **Add only the files** lists those files and nothing
+else that lies beside them. In both cases only what you dropped is ticked.
+
+A playlist may come from another computer, or from before you moved your files. A song that is not where the playlist says is looked for in
+your collection: first by the end of its path (*Doolittle/03 Wave of Mutilation.mp3*), and then by its title and length. What is still
+not found is listed at the end.
+
 ## Work on your songs
 
-The analysis is made for every song of the library. Two more kinds of work are done only when you ask, as they take longer: hearing
-the [chords](chords.md) and separating the song into its [parts](parts.md). The buttons over the list start them.
+The analysis is made for every song of the library. Two more kinds of work take longer, and are done only if you want them: hearing
+the [chords](chords.md) and separating the song into its [parts](parts.md). The buttons over the list start them, for songs you have
+already.
 
 **The buttons are for the rows you select**, with all the songs in them, or **for all that is listed** if you select none. The text at
 their left says how many songs that is. A selected row is not a ticked one: ticks say what is in your library, and the selection only
@@ -90,6 +152,7 @@ A button is there only if it has something to do, and it skips the songs that do
 
 | Button | What it does | For |
 |---|---|---|
+| **Analyse** | analyses them, and fits the spaces again | songs of the library that are not analysed yet, for instance because you cancelled it |
 | **Hear the chords…** | asks how well, says how long it takes, and [hears them](chords.md#hearing-the-chords) | analysed songs of the library whose chords have not been heard, or only the quick way |
 | **Separate into parts…** | asks into what, says how long it takes, and [separates them](parts.md#separating-songs) | songs of the library that are not separated yet, or not into instruments |
 | **Analyse again…** | says how long it takes, and analyses them again | songs that could not be analysed, or were with another version of librosa, the library that 441Hz measures sound with. For any other song the result would be the same |

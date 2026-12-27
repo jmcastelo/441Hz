@@ -7,10 +7,12 @@ import os
 import queue
 import sys
 import threading
+from collections.abc import Mapping, Sequence
 
 from PySide6.QtCore import QSettings, QTimer, Signal
 from PySide6.QtWidgets import QComboBox, QFileDialog, QHBoxLayout, QLabel, QPushButton, QWidget
 
+from ..library import Track
 from ..parts import engines
 from ..parts.run import Runner, SeparationError, probe
 
@@ -36,6 +38,17 @@ def saved_speed(key: str) -> float | None:
         return speed if (speed := float(QSettings().value(key) or 0)) > 0 else None
     except (TypeError, ValueError):
         return None
+
+
+def music_of(tracks: Mapping[int, Track], songs: Sequence[int]) -> float:
+    """Seconds of music, with a guess for songs whose length is not known."""
+    return sum(tracks[s].duration if (tracks[s].duration or 0) > 0 else UNKNOWN_LENGTH for s in songs if s in tracks)
+
+
+def last_runner(last_key: str) -> Runner | None:
+    """What a network ran on the last time (`RunnerBox.remember`), without looking whether it is still there."""
+    kind, label, python = (str(QSettings().value(last_key + part) or "") for part in ("", "-label", "-python"))
+    return Runner(kind, label, python) if kind and label and python else None
 
 
 def save_speed(key: str, music: float, seconds: float) -> None:
@@ -144,4 +157,5 @@ class RunnerBox(QWidget):
     def remember(self) -> None:
         """Offer this one first the next time."""
         if self.runner is not None:
-            QSettings().setValue(self._last_key, self.runner.kind)
+            for part, value in (("", self.runner.kind), ("-label", self.runner.label), ("-python", self.runner.python)):
+                QSettings().setValue(self._last_key + part, value)

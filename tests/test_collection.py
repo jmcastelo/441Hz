@@ -315,6 +315,8 @@ class TestMusicFolders:
         """All its songs are in the library, and new ones join them, as it was."""
         c = Collection(tmp_path, chosen=True)
         with c.library.db as db:
+            for trigger in ("joins_new", "joins_later", "leaves"):
+                db.execute(f"DROP TRIGGER {trigger}")
             db.execute("DROP TABLE choices"), db.execute("ALTER TABLE tracks DROP COLUMN chosen")
         c.library.close()
         c.library = Library(tmp_path / "data")

@@ -101,6 +101,20 @@ CREATE TABLE IF NOT EXISTS selection_tracks (   -- members of 'manual' selection
 INDEXES = """
 CREATE INDEX IF NOT EXISTS songs_by_sound ON tracks (sound);
 CREATE INDEX IF NOT EXISTS files_by_song ON files (song);
+CREATE TABLE IF NOT EXISTS joined (              -- songs that have joined the library, and may be given more than their analysis …
+    song     INTEGER NOT NULL REFERENCES tracks(id) ON DELETE CASCADE,
+    work     TEXT NOT NULL,          -- … of this kind, 'chords' or 'parts': a row goes once it has been seen to
+    PRIMARY KEY (song, work)
+);
+CREATE TRIGGER IF NOT EXISTS joins_new AFTER INSERT ON tracks WHEN NEW.chosen BEGIN
+    INSERT OR IGNORE INTO joined (song, work) VALUES (NEW.id, 'chords'), (NEW.id, 'parts');
+END;
+CREATE TRIGGER IF NOT EXISTS joins_later AFTER UPDATE OF chosen ON tracks WHEN NEW.chosen AND NOT OLD.chosen BEGIN
+    INSERT OR IGNORE INTO joined (song, work) VALUES (NEW.id, 'chords'), (NEW.id, 'parts');
+END;
+CREATE TRIGGER IF NOT EXISTS leaves AFTER UPDATE OF chosen ON tracks WHEN OLD.chosen AND NOT NEW.chosen BEGIN
+    DELETE FROM joined WHERE song = NEW.id;
+END;
 """
 TAGS = ("title", "artist", "album", "genre", "year", "tracknumber", "duration", "guessed")
 BEFORE_SOUNDS = "library-before-sounds.sqlite"      # the catalogue as it was before songs were known by their sound
@@ -373,6 +387,15 @@ class Library:
             if self.chosen_in(folder) != chosen:
                 self.db.execute("INSERT INTO choices (folder, chosen) VALUES (?, ?)", (folder, bool(chosen)))
             self.db.executemany("UPDATE tracks SET chosen = ? WHERE id = ?", [(bool(chosen), t) for t in songs])
+
+    def joined(self, work: str) -> list[int]:
+        """The songs that have joined the library and still wait to be seen to for this kind of work."""
+        return [r[0] for r in self.db.execute("SELECT song FROM joined WHERE work = ? ORDER BY song", (work,))]
+
+    def seen_to(self, work: str, track_ids: Iterable[int]) -> None:
+        """These songs wait no longer: they have it, it could not be done, or it is not wanted."""
+        with self.db:
+            self.db.executemany("DELETE FROM joined WHERE song = ? AND work = ?", [(int(t), work) for t in track_ids])
 
     def choices(self) -> dict[str, bool]:
         """{folder: its tick} of the folders whose tick is not that of the folder around them."""

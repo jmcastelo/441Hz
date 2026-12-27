@@ -213,6 +213,7 @@
 - Check a few songs and open Side by side with the **Painted score**, **Notes of** *Bass*. In *Lonely Boy* three notes are nearly all it plays, and in *Once in a Lifetime* two notes make up most of it, from beginning to end. In *So What* and *Giant Steps* it takes a dozen or more.
 - Give 441Hz the folder that holds all your music, open **Music → Library…** and view it by **Decade**. Open a decade you know little, double-click some songs to hear them, and tick two or three albums. After *Apply*, look in the 3D view where they landed: colour by **Track**, or open the Map.
 - In the same window, **View by** *Artist*, select one you like and press **Hear the chords…**, the quick way, which takes seconds. Then choose the preset *Chords* in Timelines, play a song of theirs and follow the band of chords.
+- Do you have playlists from another player, or from an old computer? Drop one on the window. Its songs are found in your collection, although the files may have moved since, and ticked. After *Apply*, **check** them in Songs and look in the Map: does the playlist keep to one corner, or does it travel?
 
 ---
 

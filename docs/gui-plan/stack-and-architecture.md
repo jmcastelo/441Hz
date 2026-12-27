@@ -29,6 +29,7 @@ library.py         catalog (SQLite): music folders, songs, their files and tags,
                    selections
 look.py            a look at the music folders: what is new, moved, retagged or gone (M54)
 collection.py      all the songs in the music folders as a tree, and ticks that wait to be applied (M54)
+dropped.py         folders, files and playlists dropped on a window: which songs of the collection they mean (M54)
 song_tree.py       songs grouped by artist, album, genre or decade: for the Songs panel and the Library window
 fingerprint.py     what a song is known by: a hash of its coded sound
 music_files.py     finding audio files, reading their tags, guessing them from the path
@@ -45,7 +46,7 @@ analysis/          self-similarity and novelty, passage search, DTW alignment, s
                    the band wheel, two sides that take turns (turns.py), the painted score (score.py)
 audition.py        decks, excerpts, loudness matching and the mixer of the Audition panel
 mix.py             a separated song as its sliders say: from the song and its parts, live or to a file
-playlist.py        M3U8 playlists of songs or passages
+playlist.py        playlists: written as M3U8, of songs or passages, and read as M3U, PLS or XSPF
 project.py         Project: catalog, feature cache and spaces per selection, in one entry point
 ```
 
@@ -79,6 +80,9 @@ gui/
   song_work.py     what the buttons do: asks, runs the job and says how it went
   parts_dialog.py, chords_dialog.py, delete_work.py   what is asked before separating, hearing chords and deleting
   draft_line.py    the line below: what the ticks would do, how long it takes and how much room
+  new_songs.py     the line above it: what songs get when they join the library, besides their analysis
+  drops.py         taking what is dropped on a window, and asking about what is in no music folder
+  news.py          the button in the status bar for what a look at the music folders found
   preview.py       playing a song that may not be in the library
   music_folders.py    adding and removing music folders
   first_start.py   what is asked when there is no library yet

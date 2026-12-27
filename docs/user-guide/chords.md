@@ -27,7 +27,7 @@ As a guide, on the development PC (an RX 9070 XT card, an i5-14600K processor wi
 | Better, on the card | 14 minutes | 200 MB |
 | Better, on the processor | about 5 hours | 200 MB |
 
-When new music comes in with **Update library**, the same window opens for it, if other songs have had their chords heard.
+Songs that join your library later can get their chords without your asking: tick **chords** under [What songs get when they join](library.md#what-songs-get-when-they-join). It is ticked from the start if most of your library has them.
 
 ## What it needs
 

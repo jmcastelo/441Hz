@@ -350,7 +350,7 @@ def old(music):
     db.executescript(OLD.replace("TABLE tracks", "TABLE new"))
     db.execute("INSERT INTO new SELECT t.id, t.path, f.size, f.mtime, title, artist, album, added, genre, year, tracknumber, "
                "duration, guessed FROM tracks t JOIN files f ON f.song = t.id")
-    db.executescript("DROP TABLE files; DROP TABLE tracks; ALTER TABLE new RENAME TO tracks;")
+    db.executescript("DROP TABLE joined; DROP TABLE files; DROP TABLE tracks; ALTER TABLE new RENAME TO tracks;")
     db.close()
 
     def reopen():
@@ -366,6 +366,9 @@ def test_an_old_catalogue_is_converted(old):
     assert sorted(old.tracks) == [old.a, old.b, old.c] and all(s.found and s.sound is None for s in old.tracks.values())
     assert p.analysed_ids() == [old.a, old.b, old.c] and p.library.selection_track_ids(old.hand) == [old.b]
     assert p.library.db.execute("PRAGMA foreign_key_check").fetchall() == []
+    assert p.library.joined("chords") == p.library.joined("parts") == []        # they are not new
+    p.scan()
+    assert p.library.joined("chords") == p.library.joined("parts") == []
     p.library.forget([old.b])                                   # what belongs to a song still goes with it
     assert p.analysed_ids() == [old.a, old.c] and p.library.selection_track_ids(old.hand) == []
 

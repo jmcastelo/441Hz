@@ -103,9 +103,9 @@ class TestTheTree:
 class TestWhatIsListed:
     def test_the_lists(self):
         c = collection(chosen=(1, 2, 5), lost=[2], worked={1, 3}, new={3, 4, 99},
-                       work={"analysed": {1, 3}, "chords": {1}, "parts": set()}, marked={"checked": {1, 4, 99}})
+                       work={"analysed": {1, 3}, "chords": {1}, "parts": set()}, marked={"checked": {1, 4, 99}, "dropped": {5}})
         assert {show: "".join(map(str, sorted(c.shown(show)))) for show in SHOW} == {
-            "all": "12345", "library": "125", "outside": "34", "new": "34", "lost": "2", "aside": "3", "no analysis": "25",
+            "all": "12345", "library": "125", "outside": "34", "new": "34", "news": "", "dropped": "5", "lost": "2", "aside": "3", "no analysis": "25",
             "no chords": "25", "no parts": "125", "selection": "", "checked": "14"}
 
     @staticmethod
@@ -116,17 +116,18 @@ class TestWhatIsListed:
 
     def test_what_can_be_done(self):
         """With the library, and with what is there."""
-        assert self.can() == {"hear": "321", "separate": "5321", "again": "", "delete": "4", "forget": ""}
-        assert self.can(lost=[3, 4]) == {"hear": "21", "separate": "521", "again": "", "delete": "4", "forget": "43"}
+        assert self.can() == {"analyse": "5", "hear": "321", "separate": "5321", "again": "", "delete": "4", "forget": ""}
+        assert self.can(lost=[3, 4]) == {"analyse": "5", "hear": "21", "separate": "521", "again": "", "delete": "4", "forget": "43"}
 
     def test_what_has_been_done_can_be_done_better_or_deleted(self):
         have = self.can(work={"analysed": {1, 2, 3}, "chords": {1, 2, 4}, "parts": {2, 3, 4}}, better={1}, instruments={3})
-        assert have == {"hear": "32", "separate": "521", "again": "", "delete": "4321", "forget": ""}
+        assert have == {"analyse": "5", "hear": "32", "separate": "521", "again": "", "delete": "4321", "forget": ""}
         assert self.can(better={5}, work={"analysed": set(), "chords": set(), "parts": set()})["delete"] == "5"
 
     def test_what_is_worth_analysing_again(self):
         """What failed, and what another version did; not what would come out the same."""
-        assert self.can(failed={5: "damaged", 4: "damaged"}, older={1}, lost=[1])["again"] == "5"
+        failed = self.can(failed={5: "damaged", 4: "damaged"}, older={1}, lost=[1])
+        assert failed["again"] == "5" and failed["analyse"] == ""
         assert self.can(older={1, 4})["again"] == "1"
 
     def test_a_search_wants_every_word_somewhere(self):

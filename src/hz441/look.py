@@ -49,6 +49,7 @@ class ScanResult:
     unchanged: int = 0
     guessed: int = 0            # given tags guessed from their path
     waiting: int = 0            # files that were still being written: left for the next look
+    new: list[int] = field(default_factory=list)        # those of `added` and `listed` that nobody knew before
     lost: list[int] = field(default_factory=list)       # songs that were there before, and are not found now
     away: list[str] = field(default_factory=list)       # music folders that had songs and have none now
 
@@ -112,6 +113,8 @@ class Look:
         r = self.result
         for song, (chosen, place) in now.items():
             was_chosen, was = before.get(song, (False, ""))
+            if song not in before:
+                r.new.append(song)
             if not chosen:
                 r.listed += song not in before
             elif not was_chosen:
@@ -122,6 +125,7 @@ class Look:
                 r.moved += bool(was)
                 r.back += not was
         r.lost.sort()
+        r.new.sort()
 
     def _of_the_library(self, paths: list[str], known: dict) -> set[str]:
         """Those of these files, new or changed, whose fingerprint is needed: of the library's songs, and of those that were in it;

@@ -61,17 +61,25 @@ def _what(draft: Draft) -> str:
                                        "will no longer join your library." if on == {False} else "will be treated as you ticked them.")
 
 
-def describe(draft: Draft, free: float) -> tuple[str, bool]:
-    """What the ticks would do, and whether they can: there may be no room for the analysis. `free`: bytes on the disk."""
+def describe(draft: Draft, free: float, more: tuple[str, float] = ("", 0.0)) -> tuple[str, bool]:
+    """What the ticks would do, and whether they can: there may be no room for it. `free`: bytes on the disk; `more`: what the added
+    songs get besides their analysis, and its bytes (`NewSongs.cost`)."""
     if not draft.waiting:
         return NOTHING, False
     text, added, todo = _what(draft), draft.added, draft.to_analyse
+    also, size = more
     if not todo:
-        return text + ("<br>They have been analysed before, so they are back at once." if added and any(
-            draft.collection.songs[s].found for s in added) else ""), True
-    time, size = analysis_text(draft.collection.songs, todo)
-    which = "" if len(todo) == len(added) else f" of {len(todo):,} of them"
-    text += f"<br>Analysis{which}: {time}, and then the spaces are fitted again."
+        text += "<br>They have been analysed before, so they are back at once." if added and any(
+            draft.collection.songs[s].found for s in added) else ""
+        if not also:
+            return text, True
+    else:
+        time, room = analysis_text(draft.collection.songs, todo)
+        size += room
+        which = "" if len(todo) == len(added) else f" of {len(todo):,} of them"
+        text += f"<br>Analysis{which}: {time}, and then the spaces are fitted again."
+    if also:
+        text += f" After that, their {also}."
     if size + ROOM > free:
         return f"{text} <b>Not enough room:</b> it takes {size_text(size)} on the disk, which has {size_text(free)} free.", False
     return f"{text} About {size_text(size)} on the disk, which has {size_text(free)} free.", True
@@ -96,10 +104,14 @@ class DraftLine(QWidget):
         row.addWidget(self.text, 1)
         row.addWidget(self.undo)
         row.addWidget(self.apply)
-        self.text.setMinimumHeight(2 * self.fontMetrics().lineSpacing() + 2)        # (so that the tree does not jump)
+        self.make_room(2)
 
-    def show_draft(self, draft: Draft) -> None:
-        text, can = describe(draft, shutil.disk_usage(self.data_dir).free)
+    def make_room(self, lines: int) -> None:
+        """For so many lines at least, so that the tree does not jump when there is something to say."""
+        self.text.setMinimumHeight(lines * self.fontMetrics().lineSpacing() + 2)
+
+    def show_draft(self, draft: Draft, more: tuple[str, float] = ("", 0.0)) -> None:
+        text, can = describe(draft, shutil.disk_usage(self.data_dir).free, more)
         self.text.setText(text)
         self.apply.setEnabled(can)
         self.undo.setEnabled(draft.waiting)

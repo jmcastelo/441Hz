@@ -57,7 +57,11 @@ refits it right after its source; if the source is deleted it stays as it is.
 **Music → Update library** (Ctrl+U) looks at the music folders again and analyses what is new in your [library](library.md). Then, in
 every selection, it fits missing standard spaces and refits those that no longer match the selection's songs (songs added, set aside,
 forgotten or analysed again). A new file joins the library if its folder [is ticked](library.md#choosing-with-ticks). Otherwise it is
-only listed: **Show: New** in **Music → Library…** finds it, and there you also add and remove music folders. The status bar lists what
+only listed: **Show: New** in **Music → Library…** finds it, and there you also add and remove music folders. At the end, the new songs
+get their chords and their parts, if you [want that](library.md#what-songs-get-when-they-join).
+
+441Hz also looks at the music folders when it opens, and [says what it found](library.md#new-songs), but by itself it analyses nothing,
+unless you ask for it. The status bar lists what
 is due ("to fit: Pixies/all, …"). **Music → Retry failed files** tries the files that could not be decoded again.
 
 441Hz knows a song by its sound, not by the name or the place of its file. So what you do with your files never costs a song its work

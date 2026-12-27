@@ -678,7 +678,7 @@ def test_hearing_from_the_window(small, monkeypatch):
     try:
         _wait(app, lambda: not w.jobs.busy)
         ids = p.analysed_ids()
-        w._library_updated(nothing | {"new": ids})              # nobody has asked for chords yet
+        w._library_updated(nothing)                             # they have joined, but nobody has asked for chords yet
         assert not shown
         w.show_library()
         hear = w.library_window.work.buttons["hear"]
@@ -691,13 +691,16 @@ def test_hearing_from_the_window(small, monkeypatch):
         assert asked_for == [2] and len(heard) == 1              # (the second network is not asked for the one that could not be)
         assert shown[1].windowTitle() == "Files that could not be heard (1)"
 
-        p.heard.delete(min(p.heard.ids("btc")))
-        w._library_updated(nothing | {"new": p.unheard(ids, "btc")})
-        assert shown[2].songs.text() == "2 of 2 to hear" and "new songs" in shown[2].windowTitle() and w.jobs.busy
-        _wait(app, lambda: not w.jobs.busy and len(shown) == 4)
-        assert len(p.heard.ids("btc")) == 2 and len(heard) == 2
+        p.heard.delete(min(p.heard.ids("btc")))                 # now most have them, and so will these two, which join again
+        lack = p.unheard(ids, "btc")
+        p.choose(lack, False), p.choose(lack)
+        w._library_updated(nothing)
+        assert w.jobs.title == song_work.HEARING                # (without asking: as the last time)
+        _wait(app, lambda: not w.jobs.busy and len(shown) == 3)
+        assert shown[2].windowTitle() == "Files that could not be heard (1)"
+        assert len(p.heard.ids("btc")) == 2 and len(heard) == 2 and p.library.joined("chords") == []
         hear.click()                                            # now for the one that cannot be heard, alone
-        _wait(app, lambda: not w.jobs.busy and len(shown) == 6)
+        _wait(app, lambda: not w.jobs.busy and len(shown) == 5)
         assert "Chords heard in 0 songs; 1 could not be" in w.statusBar().currentMessage() and len(heard) == 2
     finally:
         w.close()

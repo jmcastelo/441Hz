@@ -112,7 +112,35 @@ song that was set aside and comes back before the next fit needs neither.
 The window was tried with 20 000 made-up songs. It opens in 0.19 s. Changing the view takes from 0.01 s (folders) to 0.16 s (decades),
 a search up to 0.15 s, and a tick, also one for everything, 0.02 s.
 
-**A look at the music folders** (`look.py`) compares what is on the disk with the catalog:
+**What new songs get** (`gui/new_songs.py`, `gui/song_work.py`; ticked in the [Library window](../user-guide/library.md#what-songs-get-when-they-join)).
+The analysis of new songs is part of every update. Their chords and parts need a tick, as they take longer and more room. To know which
+songs are new in this sense, comparing dates or asking what a song lacks would not do: a song whose parts were deleted on purpose
+would get them back. So the catalog has a list of those that have joined the library and not been seen to yet (table `joined`), with
+a line for the chords and one for the parts. The database itself adds the lines whenever a tick goes on, by whatever way, and takes
+them out when it goes off. After an update,
+
+- the analysed songs on the list get what is ticked, and leave it once they have it;
+- if the work is cancelled, those that are left stay on the list, and their turn comes after the next update;
+- a song leaves it too if its kind of work is not ticked, if the user declines the question, or if the work failed for it.
+  Otherwise every update would try again.
+
+At first a kind is ticked if at least half of the library's analysed songs have it, leaving out those on the list.
+
+**Songs that are dropped on the window** (`dropped.py`, `playlist.py`; shown in the [Library
+window](../user-guide/library.md#dropping-folders-files-and-playlists)). A playlist names files by their paths, which may be of another computer or of
+another time. An entry is taken for a song of the collection by the first of these that holds:
+
+1. The song has a file at that very path.
+2. It has a file of the same name, and of all files with that name its path agrees with the entry's in the most steps, counted from
+   the end: the file, then the folder of the album, then that of the artist.
+3. It has the same artist and title.
+
+For 2 and 3 the lengths must agree within 3 s, if the playlist gives one, and there must be only one such song. If two are equally
+good, the entry counts as not found: a wrong song in the library would be harder to notice than a missing one. Capitals make no
+difference, and neither do the kinds of dash. All 94 entries of eight playlists on the development PC were found.
+
+**A look at the music folders** (`look.py`) is taken when the program opens, and with every update. It compares what is on the disk with
+the catalog:
 
 1. **Listing** every audio file, with its size and modification time. A file with the same two numbers as in the catalog counts as
    unchanged, and is not opened. This costs one `stat` per file: 0.01 s for the 680 songs.

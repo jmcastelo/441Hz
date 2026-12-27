@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import os
+
 import shiboken6
 from PySide6.QtCore import Signal
 from PySide6.QtGui import QPalette
@@ -11,6 +13,7 @@ from ..collection import short_path
 from ..old_analyses import size_text
 from ..project import Project
 from .draft_line import analysis_text, music
+from .drops import Drops
 from .jobs import JobRunner
 from .music_folders import add_folder, ask_for_folder, remove_folder, usual_folder
 from .runners import span_text
@@ -134,6 +137,7 @@ class FirstStart(QDialog):
 
         self.rows.removeAsked.connect(self._remove)
         jobs.progress.connect(self._on_progress)
+        Drops(self).dropped.connect(self._drop)
         self._show()
         if project.sources():               # it was closed before it was answered
             self._look()
@@ -163,6 +167,11 @@ class FirstStart(QDialog):
 
     def _add(self, folder: str) -> None:
         if folder:
+            self._look()
+
+    def _drop(self, paths: list[str]) -> None:
+        """Folders can be dropped here too."""
+        if not self.looking and any([add_folder(self.project, p, self) for p in paths if os.path.isdir(p)]):
             self._look()
 
     def _remove(self, folder: str) -> None:

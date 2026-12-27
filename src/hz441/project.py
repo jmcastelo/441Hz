@@ -27,7 +27,7 @@ from . import old_analyses
 from .chords.models import BTC, TSUMUGI
 from .chords.run import hear_btc, hear_tsumugi
 from .chords.store import ChordStore
-from .collection import ANALYSED, PARTS, Collection
+from .collection import ANALYSED, INSTRUMENTS, PARTS, Collection
 from .collection import CHORDS as HEARD
 from .blocks import CHORDS, Blocks, chord_coordinates, read_blocks, space_blocks
 from .config import FeatureConfig, default_data_dir
@@ -182,6 +182,23 @@ class Project:
                           instruments=self.parts.with_instruments(), failed=self.library.failures(self.cfg.key),
                           older=set(self._analysed_with_others()))
 
+    def joined(self, work: str) -> list[int]:
+        """The analysed songs that have joined the library and wait to be seen to for `work` (`Library.joined`), if they are there."""
+        analysed = set(self.analysed_ids())
+        return [t for t in self._there(self.library.joined(work)) if t in analysed]
+
+    def usual_work(self) -> set[str]:
+        """The kinds of work, and "instruments", that at least half of the library's songs have. Those that have just joined and
+        wait for it do not count."""
+        def usual(have: set[int], waiting: set[int]) -> bool:
+            ours = set(self.analysed_ids()) - waiting
+            return bool(ours) and 2 * len(ours & have) >= len(ours)
+
+        parts = set(self.library.joined(PARTS))
+        return {kind for kind, have, waiting in ((HEARD, self.heard.ids("btc"), set(self.library.joined(HEARD))),
+                                                 (PARTS, self.parts.ids(), parts), (INSTRUMENTS, self.parts.with_instruments(), parts))
+                if usual(have, waiting)}
+
     def wait_for_update(self, track_ids: Sequence[int]) -> bool:
         """Whether some of these songs, which have just joined the library, wait for their analysis, or for a place in the spaces
         of a selection. (Songs that were only set aside have both.)"""
@@ -309,6 +326,7 @@ class Project:
         idle = self._idle(result.away)
         self.library.forget(idle)
         result.lost = [t for t in result.lost if t not in idle]
+        result.new = [t for t in result.new if t not in idle]
         self._tracks = None
         return result
 

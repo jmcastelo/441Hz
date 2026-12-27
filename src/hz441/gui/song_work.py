@@ -5,22 +5,26 @@ The Library window and the Songs panel ask for it. Each asks its user once more,
 
 from __future__ import annotations
 
+import shutil
 import time
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 
 from PySide6.QtCore import QObject, Signal
 from PySide6.QtWidgets import QMessageBox, QWidget
 
-from ..collection import AGAIN, ANALYSED, CHORDS, DELETE, FORGET, HEAR, PARTS, SEPARATE
+from ..collection import AGAIN, ANALYSE, ANALYSED, CHORDS, DELETE, FORGET, HEAR, INSTRUMENTS, PARTS, SEPARATE
 from ..old_analyses import size_text
-from ..parts.run import Outcome, Runner
+from ..parts.run import ROOM, Outcome, Runner
+from . import chords_dialog, parts_dialog
 from .chords_dialog import ChordsDialog
 from .chords_dialog import remember_speed as remember_hearing_speed
 from .delete_work import DeleteWorkDialog
 from .dialogs import FailedFilesDialog, ask, forgetting
 from .draft_line import analysis_text
 from .jobs import JobRunner
+from .new_songs import wanted
 from .parts_dialog import PartsDialog, remember_speed
+from .runners import music_of
 from .state import AppState
 
 SEPARATING = "Separating into parts"      # the jobs' titles
@@ -41,7 +45,8 @@ class SongWork(QObject):
         super().__init__(window)
         self.state, self.jobs, self.window = state, jobs, window
         self.project = state.project
-        self._kinds = {HEAR: self.hear, SEPARATE: self.separate, AGAIN: self.analyse_again, DELETE: self.delete, FORGET: self.forget}
+        self._kinds = {ANALYSE: lambda songs, _over: self.analyse(songs, "Analysing songs"), HEAR: self.hear, SEPARATE: self.separate,
+                       AGAIN: self.analyse_again, DELETE: self.delete, FORGET: self.forget}
 
     def do(self, kind: str, songs: Sequence[int], over: QWidget | None = None) -> None:
         """One of the things that can be done with songs (`collection.Collection.can`). `over`: the window that asks."""
@@ -50,14 +55,66 @@ class SongWork(QObject):
         elif songs:
             self._kinds[kind](list(songs), over or self.window)
 
+    # --- songs that have joined the library ---
+
+    def give(self) -> None:
+        """The songs that joined the library and have been analysed get what is ticked for them (`new_songs`), as was chosen the last
+        time; it is asked only if nothing has been chosen yet. What is cancelled goes on after the next update."""
+        kinds = wanted(self.project)
+        for kind, give in ((CHORDS, self._give_chords), (PARTS, lambda songs: self._give_parts(songs, INSTRUMENTS in kinds))):
+            songs = self.project.joined(kind)
+            todo = give(songs) if songs and kind in kinds else []
+            self.project.library.seen_to(kind, set(songs) - set(todo))
+
+    def _give_chords(self, songs: list[int]) -> list[int]:
+        """The songs that go on waiting for it."""
+        choice = chords_dialog.last_choice(self.project.model_dir)
+        if choice is None:
+            todo = self.project.unheard(songs, "btc")
+            return todo if todo and self.hear(todo, self.window, new=True) else []
+        networks, runner = choice
+        lack = {n: self.project.unheard(songs, n) for n in networks}
+        todo = [t for t in songs if any(t in ids for ids in lack.values())]
+        size = chords_dialog.cost({n: self._length(ids) for n, ids in lack.items()}, runner, len(todo))[1]
+        if todo and self._fits(size, "to hear their chords", todo):
+            self._hear(todo, runner)
+        return todo
+
+    def _give_parts(self, songs: list[int], instruments: bool) -> list[int]:
+        todo = self.project.to_separate(songs, instruments)
+        runner = parts_dialog.last_choice(self.project.model_dir, instruments)
+        if not todo:
+            return []
+        if runner is None:
+            return todo if self.separate(todo, self.window, new=instruments) else []
+        again = self.project.parts.ids().intersection(todo)
+        size = parts_dialog.cost(self._length(todo), self._length(again), runner, len(todo), instruments)[1]
+        if self._fits(size, "for their parts", todo):
+            self._separate(todo, runner, instruments)
+        return todo
+
+    def _length(self, songs: Iterable[int]) -> float:
+        return music_of(self.project.tracks(), list(songs))
+
+    def _fits(self, size: float, what: str, songs: Sequence[int]) -> bool:
+        free = shutil.disk_usage(self.project.data_dir).free
+        if size + ROOM < free:
+            return True
+        self.said.emit(f"No room {what}: {_songs(len(songs))} would take {size_text(size)} on the disk, which has {size_text(free)} free")
+        return False
+
     # --- chords ---
 
-    def hear(self, songs: Sequence[int], over: QWidget, new: bool = False) -> None:
+    def hear(self, songs: Sequence[int], over: QWidget, new: bool = False) -> bool:
+        """Whether it was accepted."""
         dialog = ChordsDialog(self.project, songs, over, new)
         if not ask(dialog):
-            return
-        ids, runner = dialog.track_ids, dialog.runner
+            return False
+        self._hear(dialog.track_ids, dialog.runner)
+        return True
 
+    def _hear(self, ids: Sequence[int], runner: Runner | None) -> None:
+        """`runner`: of Tsumugi; None for BTC alone."""
         def job(project, progress):
             """[(network, what it did, seconds)]: Tsumugi goes over the songs that BTC could hear."""
             start = time.monotonic()
@@ -76,6 +133,7 @@ class SongWork(QObject):
             remember_hearing_speed(network, runner, self._music(outcome.done), seconds)
             done |= set(outcome.done)
             failed |= dict(outcome.failed)
+        self.project.library.seen_to(CHORDS, done | failed.keys())
         if done:
             self.state.chordsHeard.emit()
         self.said.emit(f"Chords heard in {_songs(len(done - set(failed)))}" + (f"; {len(failed):,} could not be" if failed else ""))
@@ -83,12 +141,15 @@ class SongWork(QObject):
 
     # --- parts ---
 
-    def separate(self, songs: Sequence[int], over: QWidget) -> None:
-        dialog = PartsDialog(self.project, songs, over)
+    def separate(self, songs: Sequence[int], over: QWidget, new: bool | None = None) -> bool:
+        """Whether it was accepted. `new`: they have just joined, and this says whether their instruments are wanted."""
+        dialog = PartsDialog(self.project, songs, over, new)
         if not ask(dialog):
-            return
-        ids, runner, instruments = dialog.track_ids, dialog.runner, dialog.instruments
+            return False
+        self._separate(dialog.track_ids, dialog.runner, dialog.instruments)
+        return True
 
+    def _separate(self, ids: Sequence[int], runner: Runner, instruments: bool) -> None:
         def job(project, progress):
             start = time.monotonic()
             outcome = project.separate(ids, runner, progress, instruments)
@@ -98,6 +159,7 @@ class SongWork(QObject):
 
     def separated(self, runner: Runner, outcome: Outcome, seconds: float, instruments: bool = False) -> None:
         remember_speed(runner, self._music(outcome.done), seconds, instruments)
+        self.project.library.seen_to(PARTS, [*outcome.done, *(t for t, _ in outcome.failed)])
         if outcome.done:
             self.state.partsChanged.emit()
         bad = len(outcome.failed)
@@ -131,13 +193,13 @@ class SongWork(QObject):
         if QMessageBox.question(over, "Analyse again", text) == QMessageBox.StandardButton.Yes:
             self.analyse(songs)
 
-    def analyse(self, songs: bool | Sequence[int]) -> None:
-        """Again, these songs, or (True) all that another version of librosa analysed."""
+    def analyse(self, songs: bool | Sequence[int], title: str = "Analysing songs again") -> None:
+        """These songs, or (True) again all that another version of librosa analysed."""
         def job(project, progress):
             ok, err = project.extract(again=songs, progress=progress)
             return {"analysed": ok, "failed": err, "fitted": project.update_spaces(progress=progress)}
 
-        self.jobs.submit("Analysing songs again", job, self.analysed.emit)
+        self.jobs.submit(title, job, self.analysed.emit)
 
     # --- what is deleted ---
 

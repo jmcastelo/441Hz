@@ -10,7 +10,7 @@ import soundfile as sf
 from hz441 import Project
 from hz441.embedding import STANDARD_SPACES
 
-from helpers import SR, tone_song
+from helpers import SR, tone_song, wait
 
 
 def test_rescan_is_incremental(project):
@@ -254,6 +254,7 @@ def test_selection_without_songs_can_be_deleted(project, tmp_path, monkeypatch):
     gone = project.library.add_selection("Gone", "folders", {"folders": [str(tmp_path / "deleted")]})
     w = MainWindow(project)
     app.processEvents()
+    wait(app, lambda: not w.jobs.busy)              # (it looks at the music folders)
     assert w.sel_box.findData(gone) >= 0 and not project.selection_ids(gone)
 
     def click(box):
