@@ -1054,7 +1054,7 @@ class SpaceView(QWidget):
         self.tracks.clear()
         self._track_objs.clear()
         emb = self.emb
-        if emb is None or self._xyz is None:
+        if emb is None or self._xyz is None or len(self._xyz) != emb.n_segments:     # (a new space that is still to be drawn)
             return
         mode = self._mode()
         style = self.lines.currentData()

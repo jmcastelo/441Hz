@@ -64,18 +64,60 @@ changed, the fingerprints of three songs of each file type are made again. If th
 made again. This is done only for files that have not been written to since, as only of these is it known that they still hold their
 song.
 
+**The collection and the library.** Every song in the music folders is in the catalog: that is the **collection**. The **library** is
+what was chosen from it, and only its songs are analysed, listed and played. Listing a song takes reading its tags, a fraction of a
+millisecond, while analysing it takes seconds and separating it more, so the one can be done with all the music there is and the other with what is
+wanted. Each song has a tick that says whether it is in the library (`chosen`). A song whose tick is taken away is **set aside**: it
+leaves the lists, the selections, the spaces and the walks, and keeps all its work for when the tick comes back.
+
+Folders have ticks too, and they say one thing only: **what a new file gets**. The innermost folder with a tick of its own counts, and
+where there is none, a new file is only listed. Ticking a folder also gives its tick to every song that is in it now and to the folders
+inside it.
+
+So the disk never changes what was chosen:
+
+- A song keeps its tick wherever its file is moved, be the new folder ticked or not.
+- A file that takes the place of a song of the library, such as a FLAC under the name of an MP3, joins the library, as that song was in
+  it. (It has another sound, so it is a new song.)
+- A song that is not in the library only because its folder is not ticked joins it when its file is moved to a folder that is, or a
+  copy of it is put there. One that was set aside within a ticked folder does not.
+
+For the time being a music folder gets its tick when it is added, so all the songs in it are in the library.
+
 **A look at the music folders** (`look.py`) compares what is on the disk with the catalog:
 
 1. **Listing** every audio file, with its size and modification time. A file with the same two numbers as in the catalog counts as
    unchanged, and is not opened. This costs one `stat` per file: 0.01 s for the 680 songs.
 2. **Files that are gone** are marked as such. A song that has lost all its files is *not found*, and keeps everything.
-3. **New and changed files** get their fingerprint. If the catalog knows it, the file is another place of that song, or the same place
-   with new tags. If not, it is a new song.
-4. If one of these was written to within the last two seconds, the look waits 0.2 s before it takes them in. A file that has changed
+3. **New and changed files** of the library get their fingerprint. If the catalog knows it, the file is another place of that song, or
+   the same place with new tags. If not, it is a new song.
+4. **Those of the rest of the collection** are listed with their tags. A fingerprint takes reading a file to its end: for
+   10 000 files of 30 MB, on a disk that reads 150 MB a second, about half an hour. So they get theirs when they are chosen, or in
+   the next step.
+5. **Songs that are not found** may lie in files that were only listed: a song was moved to a folder without a tick, or it was deleted
+   and there is a copy. Those that have the size and the date of its file are asked for their fingerprint first, as a file that is
+   moved keeps both. If the song is still missing, those as long as it (to 0.05 s) that have its title or its file name are asked,
+   each only once. One that is called otherwise is recognised when it is chosen.
+6. If a new or changed file was written to within the last two seconds, the look waits 0.2 s before it takes them in. A file that has changed
    since it was listed is still being copied, and is left for the next look.
 
-A song with several files keeps the one it has while that is there, and wears its tags. Nothing in a look deletes work. Only a song
-that has none (it was deleted before it was analysed) leaves the catalog by itself.
+A song with several files keeps the one it has while that is there, and wears its tags. If two songs turn out to have one sound, they
+become one, with both files, unless both have work. Nothing in a look deletes work. A song that is not found leaves the catalog by
+itself only if nothing was worked out about it, its tick is its folder's, and its music folder is there: if that is missing as a whole,
+it is most likely a disk that is not plugged in.
+
+With a made-up collection of 20 000 small files, the first look took 2.8 s, and each later one 0.4 s. With one of 12 000, and 240 of
+them in the library:
+
+| What happened | Time | Fingerprints made |
+|---|---|---|
+| an artist of the library, 40 songs, was renamed | 0.46 s | 40 |
+| another was deleted | 0.30 s | none |
+| an artist that was only listed was renamed | 0.31 s | none |
+
+Asking by length alone would have been simpler. But in a trial with 20 000 files that were nearly all as long as each other, renaming
+one artist then took 83 s, as all of them were read. And with an unplugged disk, almost any file is as long as some song that is
+missing.
 
 Before December 2026 the catalog knew songs by their files. Such a catalog is converted when the program first opens it, in some
 milliseconds, and a copy is kept beside it as `library-before-sounds.sqlite`. The first look then makes the fingerprints (9 s for the
@@ -148,8 +190,8 @@ selection. Each space has three files:
 **When the songs have changed.** The signature is the first 16 hexadecimal digits of the SHA-1 of the
 sorted ids of the songs fitted on. When the selection's analysed songs change, the signature computed
 from them no longer matches, and *Update library* refits the space with its own settings. The
-description also records when the newest of those analyses was made: a song analysed again since (its
-file changed, or another librosa) makes the space out of date too, although the songs are the same. A
+description also records when the newest of those analyses was made: a song analysed again since (with
+another librosa) makes the space out of date too, although the songs are the same. A
 space whose model is missing or cannot be read is also refitted. Two other
 cases make a space out of date: a standard space fitted as the standard whose definition has changed
 since (it follows the definition as it is now), and a [context space](sound-states.md#context-spaces)
@@ -158,6 +200,11 @@ A space saved before song forms gets them at start-up, in the background, or fro
 (the description records the way its forms were made: `"forms": 3`), without being refitted.
 Values added to spaces since (scalar measures, the Tonnetz, the percussive block, the pitch-class
 shares) are read from the analysis when a space without them is first opened, and saved with it.
+
+**Songs set aside, or forgotten,** are left out of a space as soon as it is loaded (`Embedding.only`), before it is fitted without them:
+their beats and their values go, and the places, states and layouts of the others stay. That takes some hundredths of a second for the
+680 songs. The space on the disk still has them, so they are back at once if their tick comes back before the next fit. The space is
+out of date meanwhile, as its songs are others.
 
 ### Song summaries
 

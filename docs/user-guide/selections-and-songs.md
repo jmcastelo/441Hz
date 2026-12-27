@@ -10,7 +10,8 @@ selection. *All music* holds every analysed song and cannot be deleted.
 
 **Selections → New selection…** makes one:
 
-- **Music folders**: tick some of your music folders;
+- **Folders**: tick any folders of your music. A tick takes a folder with everything in it; open it to tick only some of the folders
+  inside, such as an artist's or an album's. The number beside each says how many songs of your library are in it;
 - **Rules on the tags** (artist, album, title, genre, year, file path): e.g. *artist contains
   pixies*, *year is between 1985 and 1995*, *genre is jazz*; songs must match all rules or any of
   them. Text comparisons ignore case;

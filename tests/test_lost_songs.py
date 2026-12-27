@@ -3,15 +3,13 @@ How they come to be lost and found: `test_look.py`."""
 
 import shutil
 import sys
-import time
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 import shiboken6
 
-from helpers import ids_by_label, said, songs_in
-from hz441 import Project
+from helpers import ids_by_label, said, songs_in, wait
 
 
 @pytest.fixture
@@ -25,38 +23,6 @@ def app():
     QSettings().clear()
     yield app
     QSettings().clear()
-
-
-def wait(app, until, seconds=20.0):
-    end = time.monotonic() + seconds
-    while not until():
-        assert time.monotonic() < end, "did not happen"
-        app.processEvents()
-        time.sleep(0.002)
-
-
-@pytest.fixture
-def own(project, tmp_path):
-    """The test library, copied with its music, so that files can be taken away. (`own.lose` does.)"""
-    old = project.data_dir.parent
-    for name in ("music", "data"):
-        shutil.copytree(old / name, tmp_path / name)
-    p = Project(tmp_path / "data")
-    with p.library.db as db:
-        for table in ("tracks", "files", "sources"):
-            db.execute(f"UPDATE {table} SET path = replace(path, ?, ?)", (str(old.resolve()), str(tmp_path.resolve())))
-
-    def lose(*names):
-        """Songs by name. Returns their numbers."""
-        lost = [t for t, track in p.tracks().items() if Path(track.path).stem in names]
-        for t in lost:
-            Path(p.tracks()[t].path).unlink()
-        assert p.scan().lost == lost and len(lost) == len(names)
-        return lost
-
-    p.lose = lose
-    yield p
-    p.close()
 
 
 # --- the player -------------------------------------------------------------------------------

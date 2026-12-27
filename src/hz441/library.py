@@ -1,4 +1,4 @@
-"""Music catalog: which files exist, their tags, their feature-extraction status, and the
+"""Music catalog: which files exist, their tags, which songs are in the library, their feature-extraction status, and the
 user's selections (named sets of songs that spaces are fitted on).
 
 Stored in SQLite so it scales to large collections and can be updated incrementally:
@@ -8,7 +8,11 @@ A song is not its file. It is known by the fingerprint of its sound, and has the
 change, only where it lies changes (`look.py`): a song leaves the catalogue when its user forgets it, and never because of what
 happens on the disk.
 
-Selections: *All music* (built in, id 1), or defined by music folders, by rules on the tags
+The **collection** is every song in the music folders. The **library** is what was chosen from it: each song has a tick
+(`chosen`), and only those with one are analysed, listed and played. A song whose tick was taken away is set aside with all its
+work. Folders have ticks too (`choices`), which say what a new file in them gets; the innermost one counts.
+
+Selections: *All music* (built in, id 1), or defined by folders, by rules on the tags
 (artist contains …, year between …), or by hand (an explicit list of songs). Folder and rule
 selections follow the catalog as files come and go.
 
@@ -21,7 +25,7 @@ from __future__ import annotations
 import json
 import sqlite3
 import time
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -37,6 +41,7 @@ CREATE TABLE IF NOT EXISTS tracks (
     found    INTEGER NOT NULL,       -- 0: none of its files is there
     sound    TEXT,                   -- its fingerprint ("": its file has no sound that can be read; NULL: not made yet) …
     sound_by TEXT,                   -- … and the version of ffmpeg that made it
+    chosen   INTEGER NOT NULL DEFAULT 1,             -- 1: in the library; 0: only in the collection, or set aside
     title    TEXT,
     artist   TEXT,
     album    TEXT,
@@ -73,6 +78,10 @@ CREATE TABLE IF NOT EXISTS sources (
     path     TEXT PRIMARY KEY,           -- a music folder (or single file) the user added
     added    REAL NOT NULL
 );
+CREATE TABLE IF NOT EXISTS choices (
+    folder   TEXT PRIMARY KEY,           -- one whose tick is not that of the folder around it (without any, there is no tick)
+    chosen   INTEGER NOT NULL            -- whether a new file in it joins the library
+);
 CREATE TABLE IF NOT EXISTS selections (
     id         INTEGER PRIMARY KEY,
     name       TEXT NOT NULL UNIQUE,
@@ -95,7 +104,7 @@ CREATE INDEX IF NOT EXISTS files_by_song ON files (song);
 TAGS = ("title", "artist", "album", "genre", "year", "tracknumber", "duration", "guessed")
 BEFORE_SOUNDS = "library-before-sounds.sqlite"      # the catalogue as it was before songs were known by their sound
 ALL_MUSIC = 1          # id of the built-in selection of every song
-TRACK_FIELDS = "id, path, title, artist, album, genre, year, tracknumber, duration, guessed, found, sound"
+TRACK_FIELDS = "id, path, title, artist, album, genre, year, tracknumber, duration, guessed, found, sound, chosen"
 
 
 @dataclass
@@ -112,9 +121,10 @@ class Track:
     guessed: str | None = None       # tags guessed from the file's folders and name, e.g. "artist,album"
     found: bool = True               # one of its files is there (at the last look)
     sound: str | None = None         # its fingerprint
+    chosen: bool = True              # in the library
 
     def __post_init__(self):
-        self.found = bool(self.found)
+        self.found, self.chosen = bool(self.found), bool(self.chosen)
 
     @property
     def guessed_fields(self) -> list[str]:
@@ -183,7 +193,7 @@ class Selection:
 
     def describe(self) -> str:
         if self.kind == "all":
-            return "every song in the music folders"
+            return "every song in the library"
         if self.kind == "folders":
             return "songs in " + ", ".join(Path(f).name or f for f in self.definition.get("folders", []))
         if self.kind == "rules":
@@ -206,8 +216,11 @@ class Library:
         # WAL: the GUI keeps reading while a background job writes (each thread has its own connection).
         self.db.execute("PRAGMA journal_mode = WAL")
         self.db.execute("PRAGMA foreign_keys = ON")
+        all_chosen = not self.db.execute("SELECT 1 FROM sqlite_master WHERE name = 'choices'").fetchone()
         self.db.executescript(SCHEMA)
         self._convert()
+        if all_chosen:
+            self._choose_all()
         self.db.executescript(INDEXES)
         self._migrate()
 
@@ -244,6 +257,13 @@ class Library:
         finally:
             self.db.execute("PRAGMA foreign_keys = ON")
 
+    def _choose_all(self) -> None:
+        """A catalogue from before there was a choice: all its songs are in the library, and so will be new ones."""
+        with self.db:
+            if "chosen" not in {r["name"] for r in self.db.execute("PRAGMA table_info(tracks)")}:
+                self.db.execute("ALTER TABLE tracks ADD COLUMN chosen INTEGER NOT NULL DEFAULT 1")
+            self.db.execute("INSERT OR IGNORE INTO choices (folder, chosen) SELECT path, 1 FROM sources")
+
     def _migrate(self) -> None:
         with self.db:
             if "versions" not in {r["name"] for r in self.db.execute("PRAGMA table_info(features)")}:
@@ -262,18 +282,21 @@ class Library:
 
     # --- songs and their files ------------------------------------------------------
 
-    def scan(self, roots: Iterable[str | Path], complete: bool = False, progress: Progress | None = None) -> ScanResult:
+    def scan(self, roots: Iterable[str | Path], complete: bool = False, progress: Progress | None = None,
+             has_work: Callable[[int], bool] | None = None) -> ScanResult:
         """Look at these folders and take in what is new or has changed (`look.py`). `complete`: they are all the music folders,
-        so songs that are not there are not found."""
-        return Look(self, [Path(r).expanduser().resolve() for r in roots], complete, progress).run()
+        so songs that are not there are not found. `has_work`: whether anything has been worked out about a song (default: it
+        has been analysed)."""
+        return Look(self, [Path(r).expanduser().resolve() for r in roots], complete, progress, has_work or self.was_analysed).run()
 
-    def scan_sources(self, progress: Progress | None = None) -> ScanResult:
+    def scan_sources(self, progress: Progress | None = None, has_work: Callable[[int], bool] | None = None) -> ScanResult:
         """Look at every music folder."""
-        return self.scan(self.sources(), complete=True, progress=progress)
+        return self.scan(self.sources(), complete=True, progress=progress, has_work=has_work)
 
-    def add_song(self, path: str, tags: dict) -> int:
+    def add_song(self, path: str, tags: dict, chosen: bool = True) -> int:
         """A new song, played from this file. (Its row in `files` is left to the caller.)"""
-        song = self.db.execute("INSERT INTO tracks (path, found, added) VALUES (?, 1, ?)", (path, time.time())).lastrowid
+        song = self.db.execute("INSERT INTO tracks (path, found, added, chosen) VALUES (?, 1, ?, ?)",
+                               (path, time.time(), chosen)).lastrowid
         self.set_tags(song, tags)
         return song
 
@@ -298,22 +321,81 @@ class Library:
         rows = self.db.execute("SELECT path, song FROM files UNION SELECT path, id FROM tracks WHERE NOT found")
         return {r[1] for r in rows if any(under(r[0], f) for f in folders)}
 
+    # --- the ticks: what of the collection is in the library ----------------------------
+
+    def choose(self, track_ids: Iterable[int], chosen: bool = True) -> None:
+        """Put songs in the library, or set them aside with all their work."""
+        with self.db:
+            self.db.executemany("UPDATE tracks SET chosen = ? WHERE id = ?", [(bool(chosen), int(t)) for t in track_ids])
+
+    def choose_folder(self, folder: str | Path, chosen: bool = True) -> None:
+        """The same with all the songs of a folder, now and from now on: a new file in it gets the same tick, whatever was chosen
+        for the folders inside it before."""
+        folder = str(folder)
+        inside = [(f,) for f in self.choices() if under(f, folder)]
+        songs = self._songs_under([folder])
+        with self.db:
+            self.db.executemany("DELETE FROM choices WHERE folder = ?", inside)
+            if self.chosen_in(folder) != chosen:
+                self.db.execute("INSERT INTO choices (folder, chosen) VALUES (?, ?)", (folder, bool(chosen)))
+            self.db.executemany("UPDATE tracks SET chosen = ? WHERE id = ?", [(bool(chosen), t) for t in songs])
+
+    def choices(self) -> dict[str, bool]:
+        """{folder: its tick} of the folders whose tick is not that of the folder around them."""
+        return {r[0]: bool(r[1]) for r in self.db.execute("SELECT folder, chosen FROM choices ORDER BY folder")}
+
+    def chosen_in(self, path: str | Path, choices: dict[str, bool] | None = None) -> bool:
+        """The tick of a folder, or of a new file: that of the innermost folder around it that has one, and none without."""
+        choices = self.choices() if choices is None else choices
+        path = Path(path)
+        return next((choices[f] for f in map(str, (path, *path.parents)) if f in choices), False)
+
+    def collection(self) -> list[Track]:
+        """Every song of the collection, in the library or not."""
+        return self._read("FROM tracks t ORDER BY artist, album, title, path")
+
+    def folders(self) -> dict[str, tuple[int, int]]:
+        """{folder: (songs in it and in the folders inside it, those of them in the library)}, from the music folders down.
+        A song that is not found counts where it was last."""
+        songs: dict[str, set[int]] = {s: set() for s in self.sources()}
+        chosen = {r[0] for r in self.db.execute("SELECT id FROM tracks WHERE chosen")}
+        sources = set(songs)
+        for path, song in self.db.execute("SELECT path, song FROM files").fetchall():
+            around = [str(p) for p in Path(path).parents]
+            top = max((i for i, f in enumerate(around) if f in sources), default=-1)
+            for folder in around[:top + 1]:
+                songs.setdefault(folder, set()).add(song)
+            if path in sources:                             # a music "folder" that is a single file
+                songs[path].add(song)
+        return {f: (len(s), len(s & chosen)) for f, s in sorted(songs.items())}
+
     # --- music folders --------------------------------------------------------------
 
     def sources(self) -> list[str]:
         return [r[0] for r in self.db.execute("SELECT path FROM sources ORDER BY path")]
 
-    def add_source(self, path: str | Path) -> str:
+    def add_source(self, path: str | Path, chosen: bool = True) -> str:
+        """Add a music folder: all of it to the library, or (not `chosen`) only to the collection, to choose from. What was chosen
+        before inside it, when it was a music folder of its own, stays as it is."""
         path = str(Path(path).expanduser().resolve())
-        with self.db:
-            self.db.execute("INSERT OR IGNORE INTO sources (path, added) VALUES (?, ?)", (path, time.time()))
+        sources = self.sources()
+        if path not in sources:
+            with self.db:
+                self.db.execute("INSERT INTO sources (path, added) VALUES (?, ?)", (path, time.time()))
+                if chosen and not self.chosen_in(path):
+                    self.db.execute("INSERT OR REPLACE INTO choices (folder, chosen) VALUES (?, 1)", (path,))
+            if chosen and any(under(path, s) for s in sources):         # it was in the collection
+                self.choose_folder(path)
         return path
 
     def remove_source(self, path: str | Path) -> list[int]:
-        """Forget a music folder and the tracks only it contained. Returns the removed track ids."""
+        """Forget a music folder, its ticks, and the songs only it contained. Returns the removed track ids."""
         removed = self.only_in(path)
         with self.db:
             self.db.execute("DELETE FROM sources WHERE path = ?", (str(path),))
+            left = self.sources()
+            self.db.executemany("DELETE FROM choices WHERE folder = ?",
+                                [(f,) for f in self.choices() if not any(under(f, s) for s in left)])
         self.forget(removed)
         return removed
 
@@ -324,45 +406,29 @@ class Library:
 
     # --- queries --------------------------------------------------------------------
 
-    def tracks(self, ids: Iterable[int] | None = None) -> list[Track]:
-        cols = TRACK_FIELDS
-        if ids is None:
-            rows = self.db.execute(f"SELECT {cols} FROM tracks ORDER BY artist, album, title, path")
-        else:
-            ids = list(ids)
-            marks = ",".join("?" * len(ids))
-            rows = self.db.execute(f"SELECT {cols} FROM tracks WHERE id IN ({marks})", ids)
+    # Of the songs in the library, unless said otherwise: those set aside are as if they were not there.
+
+    def _read(self, which: str, values: tuple = ()) -> list[Track]:
+        rows = self.db.execute(f"SELECT {', '.join(f't.{c}' for c in TRACK_FIELDS.split(', '))} {which}", values)
         return [Track(**dict(r)) for r in rows]
+
+    def tracks(self) -> list[Track]:
+        """The songs in the library."""
+        return self._read("FROM tracks t WHERE chosen ORDER BY artist, album, title, path")
 
     def search(self, text: str) -> list[Track]:
-        like = f"%{text}%"
-        rows = self.db.execute(
-            f"SELECT {TRACK_FIELDS} FROM tracks "
-            "WHERE title LIKE ? OR artist LIKE ? OR album LIKE ? OR genre LIKE ? OR path LIKE ? "
-            "ORDER BY artist, album, title, path",
-            (like, like, like, like, like),
-        )
-        return [Track(**dict(r)) for r in rows]
+        return self._read("FROM tracks t WHERE chosen AND (title LIKE ? OR artist LIKE ? OR album LIKE ? OR genre LIKE ? OR "
+                          "path LIKE ?) ORDER BY artist, album, title, path", (f"%{text}%",) * 5)
 
     def pending(self, config_key: str, retry_errors: bool = False) -> list[Track]:
-        """Tracks without features for this configuration, whose file is there."""
-        cond = "t.found AND (f.track_id IS NULL" + (")" if not retry_errors else " OR f.status = 'error')")
-        rows = self.db.execute(
-            "SELECT " + ", ".join(f"t.{c}" for c in TRACK_FIELDS.split(", ")) + " FROM tracks t "
-            "LEFT JOIN features f ON f.track_id = t.id AND f.config_key = ? "
-            f"WHERE {cond} ORDER BY t.id",
-            (config_key,),
-        )
-        return [Track(**dict(r)) for r in rows]
+        """Songs without features for this configuration, whose file is there."""
+        return self._read("FROM tracks t LEFT JOIN features f ON f.track_id = t.id AND f.config_key = ? "
+                          "WHERE t.chosen AND t.found AND (f.track_id IS NULL" + " OR f.status = 'error'" * retry_errors
+                          + ") ORDER BY t.id", (config_key,))
 
     def analysed(self, config_key: str) -> list[Track]:
-        rows = self.db.execute(
-            "SELECT " + ", ".join(f"t.{c}" for c in TRACK_FIELDS.split(", ")) + " FROM tracks t "
-            "JOIN features f ON f.track_id = t.id "
-            "WHERE f.config_key = ? AND f.status = 'ok' ORDER BY t.id",
-            (config_key,),
-        )
-        return [Track(**dict(r)) for r in rows]
+        return self._read("FROM tracks t JOIN features f ON f.track_id = t.id "
+                          "WHERE t.chosen AND f.config_key = ? AND f.status = 'ok' ORDER BY t.id", (config_key,))
 
     def record_features(self, track_id: int, config_key: str, *, status: str, error: str | None = None,
                         duration: float | None = None, tempo: float | None = None,
@@ -378,16 +444,24 @@ class Library:
             )
 
     def was_analysed(self, track_id: int) -> bool:
-        """With any configuration."""
+        """With any configuration, whether it is in the library or not."""
         return self.db.execute("SELECT 1 FROM features WHERE track_id = ? AND status = 'ok'", (track_id,)).fetchone() is not None
 
+    def ever_analysed(self) -> set[int]:
+        """The songs for which `was_analysed` is true."""
+        return {r[0] for r in self.db.execute("SELECT DISTINCT track_id FROM features WHERE status = 'ok'")}
+
+    def lost(self) -> list[Track]:
+        """The songs of the collection that are not found."""
+        return self._read("FROM tracks t WHERE NOT found ORDER BY id")
+
     def analysis_times(self, config_key: str) -> dict[int, float]:
-        """{track id: when it was analysed} of the analysed songs."""
+        """{track id: when it was analysed} of the analysed songs, also those set aside."""
         return dict(self.db.execute("SELECT track_id, updated FROM features WHERE config_key = ? AND status = 'ok'",
                                     (config_key,)).fetchall())
 
     def analysis_versions(self, config_key: str, package: str) -> dict[int, str]:
-        """{track id: the version of `package` that analysed it ("" if unknown)} of the analysed songs."""
+        """{track id: the version of `package` that analysed it ("" if unknown)} of the analysed songs, also those set aside."""
         rows = self.db.execute("SELECT track_id, versions FROM features WHERE config_key = ? AND status = 'ok'",
                                (config_key,))
         return {r["track_id"]: json.loads(r["versions"] or "{}").get(package, "") for r in rows}
@@ -406,12 +480,12 @@ class Library:
             self.db.execute("DELETE FROM features WHERE config_key = ?", (config_key,))
 
     def stats(self, config_key: str) -> dict:
-        """How many songs there are, are analysed ("ok"), could not be ("error"), wait for it, and are not found. The last two of
-        these are of songs whose file is there."""
-        total, lost = self.db.execute("SELECT COUNT(*), COUNT(*) - COALESCE(SUM(found), 0) FROM tracks").fetchone()
+        """How many songs there are, are analysed ("ok"), could not be ("error"), wait for it, and are not found. Those that could
+        not be, and those that wait, are songs whose file is there."""
+        total, lost = self.db.execute("SELECT COUNT(*), COUNT(*) - COALESCE(SUM(found), 0) FROM tracks WHERE chosen").fetchone()
         counts = {(r[0], r[1]): r[2] for r in self.db.execute(
-            "SELECT f.status, t.found, COUNT(*) FROM features f JOIN tracks t ON t.id = f.track_id WHERE f.config_key = ? "
-            "GROUP BY f.status, t.found", (config_key,))}
+            "SELECT f.status, t.found, COUNT(*) FROM features f JOIN tracks t ON t.id = f.track_id "
+            "WHERE t.chosen AND f.config_key = ? GROUP BY f.status, t.found", (config_key,))}
         there = {status: counts.get((status, 1), 0) for status in ("ok", "error")}
         return {"tracks": total, "ok": there["ok"] + counts.get(("ok", 0), 0), "error": there["error"],
                 "pending": total - lost - there["ok"] - there["error"], "lost": lost}
@@ -466,13 +540,14 @@ class Library:
                                 [(selection_id, int(t)) for t in track_ids])
 
     def selection_track_ids(self, sel: Selection | int, tracks: list[Track] | None = None) -> list[int]:
-        """Ids of the catalogued songs in a selection (analysed or not), sorted."""
+        """Ids of the library's songs in a selection (analysed or not), sorted. A selection made by hand keeps its songs that are
+        set aside, and has them again when they are back."""
         sel = self.selection(sel) if isinstance(sel, int) else sel
         if sel is None:
             return []
         if sel.kind == "manual":
             return sorted(r[0] for r in self.db.execute(
-                "SELECT track_id FROM selection_tracks WHERE selection_id=?", (sel.id,)))
+                "SELECT track_id FROM selection_tracks JOIN tracks ON id = track_id WHERE chosen AND selection_id=?", (sel.id,)))
         tracks = self.tracks() if tracks is None else tracks
         if sel.kind == "all":
             return sorted(t.id for t in tracks)
@@ -484,6 +559,6 @@ class Library:
     def errors(self, config_key: str) -> list[tuple[str, str]]:
         rows = self.db.execute(
             "SELECT t.path, f.error FROM features f JOIN tracks t ON t.id = f.track_id "
-            "WHERE f.config_key = ? AND f.status = 'error' AND t.found", (config_key,)
+            "WHERE f.config_key = ? AND f.status = 'error' AND t.found AND t.chosen", (config_key,)
         )
         return [(r[0], r[1]) for r in rows]

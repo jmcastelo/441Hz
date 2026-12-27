@@ -54,7 +54,7 @@ bass, register and spread), **dynamics**, **percussion** (the groove and the dru
 **modulation** (how the sound flickers) use one aspect each, so "sounds similar" can mean "same chords" or "same instruments". You choose the
 space in the toolbar; every panel works in it. You can fit your own spaces.
 
-**Selection.** A named set of your songs: a few music folders, songs matching rules (artist,
+**Selection.** A named set of your songs: some folders of your music, songs matching rules (artist,
 year, genre…), or songs picked by hand. *All music* is always there. Each selection has its own
 spaces and states, fitted on its songs only, so "the main contrast" or "a typical sound" means
 typical *of that selection*. You choose the selection in the toolbar, next to the space.

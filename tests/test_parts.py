@@ -439,7 +439,10 @@ def test_parts_follow_their_song(tmp_path):
     x = noise(1000)
     for t in (a, b, c):
         p.parts.save(t, [SHARES * x], x, {})
-    assert p.to_separate([a, b, c, 77]) == [77]
+    sf.write(music / "d.wav", noise(4900).T, 8000)
+    p.scan()
+    [d] = p.tracks().keys() - {a, b, c}
+    assert p.to_separate([a, b, c, d, 77]) == [d]                # (77 is no song)
     sf.write(music / "b.wav", noise(5000).T, 8000)
     (music / "c.wav").unlink()
     p.scan()

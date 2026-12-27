@@ -25,7 +25,8 @@ The library code has no Qt and is tested on its own:
 
 ```
 config.py          FeatureConfig (extraction parameters, cache key), data directory
-library.py         catalog (SQLite): music folders, songs, their files and tags, analysis status, selections
+library.py         catalog (SQLite): music folders, songs, their files and tags, which are in the library, analysis status,
+                   selections
 look.py            a look at the music folders: what is new, moved, retagged or gone (M54)
 fingerprint.py     what a song is known by: a hash of its coded sound
 music_files.py     finding audio files, reading their tags, guessing them from the path
@@ -70,6 +71,7 @@ gui/
   jobs.py          JobRunner: one background job at a time, progress, cooperative cancel
   job_bar.py       status-bar progress, ETA and Cancel
   dialogs.py       music folders, selections, fit a space, failed files
+  folder_tree.py   the folders of the collection, to tick (selections)
   frames.py        FrameCache: per-frame analyses of songs in background threads, shared by panels
   state_info.py    StateInfo: per-state shares, profiles, transitions, descriptions (cached in AppState)
   library_panel.py Songs: the selection's songs, a list or grouped in a tree; checkboxes = shown songs, click = focus

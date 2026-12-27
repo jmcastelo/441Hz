@@ -95,13 +95,15 @@ def _update_library(project: Project, progress) -> dict:
     before = set(project.analysed_ids())
     ok, err = project.extract(progress=progress)
     fitted = project.update_spaces(progress=progress)
-    return {"added": scan.added, "moved": scan.moved, "back": scan.back, "lost": len(scan.lost), "retagged": scan.retagged,
-            "waiting": scan.waiting, "away": scan.away, "guessed": scan.guessed, "analysed": ok, "failed": err, "fitted": fitted,
-            "new": [t for t in project.analysed_ids() if t not in before]}
+    return {"added": scan.added, "listed": scan.listed, "moved": scan.moved, "back": scan.back, "lost": len(scan.lost),
+            "retagged": scan.retagged, "waiting": scan.waiting, "away": scan.away, "guessed": scan.guessed, "analysed": ok,
+            "failed": err, "fitted": fitted, "new": [t for t in project.analysed_ids() if t not in before]}
 
 
-FOUND = {"added": "added", "moved": "in another place", "back": "found again", "lost": "not found", "retagged": "with other tags",
-         "waiting": "still being written", "analysed": "analysed", "failed": "failed"}     # songs, as a look and its work leave them
+# What a look and its work found, in songs.
+FOUND = {"added": "added", "listed": "new in the music folders but not in the library", "moved": "in another place",
+         "back": "found again", "lost": "not found", "retagged": "with other tags", "waiting": "still being written",
+         "analysed": "analysed", "failed": "failed"}
 
 
 def update_text(r: dict) -> str:
@@ -840,8 +842,7 @@ class MainWindow(QMainWindow):
         self.project.refresh()
         if self.project.selection(self.state.sel) is None:      # deleted meanwhile
             self.state.set_selection(ALL_MUSIC)
-        self.state.invalidate()
-        self.state.libraryChanged.emit()
+        self.state.library_changed()
         self._list_selections()
         self._list_spaces(select)
         self._refresh_summary()

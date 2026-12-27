@@ -147,6 +147,8 @@ def _robust(v: np.ndarray) -> tuple[float, float]:
 def display_scales(sources: list[AxisSource], columns: list[np.ndarray], silent: np.ndarray
                    ) -> list[tuple[float, float]]:
     """(centre, spread) of each axis: shown position = (value − centre) / spread."""
+    if not len(silent):                                 # a space whose songs are all set aside
+        return [(0.0, 1.0)] * len(columns)
     audible = ~silent if (~silent).any() else np.ones_like(silent)
     one_space_pcs = all(s.kind == "pc" for s in sources) and len({s.space for s in sources}) == 1
     if one_space_pcs:

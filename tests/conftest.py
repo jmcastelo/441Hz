@@ -12,6 +12,7 @@ import os
 import shutil
 import sys
 import tempfile
+from pathlib import Path
 
 import pytest
 
@@ -154,3 +155,27 @@ def stand_ins(monkeypatch):
 
     monkeypatch.setattr(player, "FileSound", type("FileSound", (Sound,), {}))
     monkeypatch.setattr(player, "StreamSound", type("StreamSound", (Sound,), {}))
+
+
+@pytest.fixture
+def own(project, tmp_path):
+    """The test library, copied with its music, so that a test can change it. (`own.lose` takes files away.)"""
+    old = project.data_dir.parent
+    for name in ("music", "data"):
+        shutil.copytree(old / name, tmp_path / name)
+    p = Project(tmp_path / "data")
+    with p.library.db as db:
+        for table, column in (("tracks", "path"), ("files", "path"), ("sources", "path"), ("choices", "folder")):
+            db.execute(f"UPDATE {table} SET {column} = replace({column}, ?, ?)", (str(old.resolve()), str(tmp_path.resolve())))
+
+    def lose(*names):
+        """Songs by name. Returns their numbers."""
+        lost = [t for t, track in p.tracks().items() if Path(track.path).stem in names]
+        for t in lost:
+            Path(p.tracks()[t].path).unlink()
+        assert p.scan().lost == lost and len(lost) == len(names)
+        return lost
+
+    p.lose = lose
+    yield p
+    p.close()

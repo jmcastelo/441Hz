@@ -1,5 +1,7 @@
 """Helpers shared by the test files: synthetic songs, the test library's files, markers."""
 
+import time
+
 import numpy as np
 import pytest
 import soundfile as sf
@@ -105,3 +107,11 @@ def click(widget):
     from PySide6.QtTest import QTest
 
     QTest.mouseClick(widget, Qt.MouseButton.LeftButton)
+
+
+def wait(app, until, seconds=20.0):
+    end = time.monotonic() + seconds
+    while not until():
+        assert time.monotonic() < end, "did not happen"
+        app.processEvents()
+        time.sleep(0.002)

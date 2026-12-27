@@ -10,10 +10,11 @@ states (k-means, GMM or a sticky HMM), every song's labelled parts and form meas
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import pickle
 import warnings
-from collections.abc import Iterator, Sequence
+from collections.abc import Container, Iterator, Sequence
 from dataclasses import dataclass, field, fields
 from pathlib import Path
 
@@ -159,6 +160,8 @@ class Embedding:
 
     _OPTIONAL = ("states", "state_centers", "state_confidence", "state_transitions", "scalars", "tonnetz",
                  "pitch_classes", "percussive", "pulse", "parts", "phrases", "form")
+    _OF_ROWS = ("coords", "times", "durations", "silent", "states", "state_confidence", "scalars", "tonnetz", "pitch_classes",
+                "percussive", "pulse", "parts", "phrases")             # one value (or row of them) a segment; the layouts too
 
     def on_pulse(self, sl: slice) -> np.ndarray:
         """Which of a song's segments (its rows) are beats on clear onsets, whose length and place in the
@@ -178,6 +181,19 @@ class Embedding:
         """Same tracks with the same segments in the same order, so rows correspond one to one."""
         return (self.n_segments == other.n_segments and np.array_equal(self.track_ids, other.track_ids)
                 and np.array_equal(self.offsets, other.offsets))
+
+    def only(self, track_ids: Container[int]) -> Embedding:
+        """The same space with only those of these songs that are in it (itself, if they all are). The places, the states and the
+        layouts stay as they were fitted."""
+        kept = np.array([int(t) in track_ids for t in self.track_ids], bool)
+        if kept.all():
+            return self
+        lengths = np.diff(self.offsets)
+        rows = np.repeat(kept, lengths)
+        of_rows = {k: getattr(self, k)[rows] for k in self._OF_ROWS if getattr(self, k) is not None}
+        return dataclasses.replace(self, track_ids=self.track_ids[kept], offsets=np.concatenate([[0], np.cumsum(lengths[kept])]),
+                                   layouts={name: y[rows] for name, y in self.layouts.items()},
+                                   form=None if self.form is None else self.form[kept], **of_rows)
 
     def save(self, path: str | Path) -> None:
         path = Path(path)

@@ -10,7 +10,7 @@ from PySide6.QtCore import Qt
 from shiboken6 import isValid
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QDoubleSpinBox, QFileDialog,
                                QFormLayout, QGridLayout, QGroupBox, QHBoxLayout, QLabel, QLineEdit, QListWidget,
-                               QListWidgetItem, QMessageBox, QPushButton, QSpinBox, QStackedWidget,
+                               QMessageBox, QPushButton, QSpinBox, QStackedWidget,
                                QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
 from .. import NAME
@@ -23,6 +23,7 @@ from ..embedding.model import DEFAULT_SILENCE_DB, suggest_n_states
 from ..library import ALL_MUSIC, RULE_FIELDS, RULE_OPS, Selection
 from ..old_analyses import Analysis, size_text
 from ..project import Project, space_measures
+from .folder_tree import FolderTree
 from .jobs import JobRunner
 
 
@@ -86,7 +87,7 @@ class SourcesDialog(QDialog):
     def _remove(self) -> None:
         for item in self.list.selectedItems():
             path = item.text()
-            songs = self.project.library.only_in(path)
+            songs = self.project.at_stake(self.project.library.only_in(path))
             work = f" and its {forgetting(self.project, songs)}" if songs else ""
             answer = QMessageBox.question(self, "Remove folder", f"Forget {path}{work}\nThe files on disk are not touched."
                                           if songs else f"Forget {path}?", QMessageBox.StandardButton.Yes
@@ -635,7 +636,7 @@ class FitDialog(QDialog):
 class SelectionDialog(QDialog):
     """Create or edit a selection: by music folders, by rules on the tags, or by hand."""
 
-    KINDS = [("folders", "Music folders"), ("rules", "Rules on the tags"), ("manual", "By hand")]
+    KINDS = [("folders", "Folders"), ("rules", "Rules on the tags"), ("manual", "By hand")]
 
     def __init__(self, project: Project, selection: Selection | None = None, shown: list[int] = (),
                  kind: str | None = None, parent=None):
@@ -661,14 +662,9 @@ class SelectionDialog(QDialog):
         self.count.setStyleSheet("color: gray;")
 
         # Folders
-        self.folders = QListWidget()
-        chosen = set(selection.definition.get("folders", [])) if selection and selection.kind == "folders" else set()
-        for f in project.sources():
-            item = QListWidgetItem(f)
-            item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
-            item.setCheckState(Qt.CheckState.Checked if f in chosen else Qt.CheckState.Unchecked)
-            self.folders.addItem(item)
-        self.folders.itemChanged.connect(lambda _i: self._count())
+        self.folders = FolderTree(project.library.folders(),
+                                  selection.definition.get("folders", []) if selection and selection.kind == "folders" else ())
+        self.folders.changed.connect(self._count)
 
         # Rules
         rules_box = QWidget()
@@ -791,8 +787,7 @@ class SelectionDialog(QDialog):
     def definition(self) -> dict:
         kind = self.kind.currentData()
         if kind == "folders":
-            return {"folders": [self.folders.item(i).text() for i in range(self.folders.count())
-                                if self.folders.item(i).checkState() == Qt.CheckState.Checked]}
+            return {"folders": self.folders.ticked()}
         if kind == "rules":
             rules = []
             for _row, field, op, value, value2 in self.rule_rows:

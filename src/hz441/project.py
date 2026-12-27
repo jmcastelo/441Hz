@@ -54,6 +54,7 @@ from .parts.run import Outcome, Runner, separate_songs
 from .parts.store import PartsStore
 from .parts_walk import Material, read_material
 from .library import ALL_MUSIC, Library, ScanResult, Selection, Track
+from .music_files import under
 from .old_analyses import Analysis
 from .progress import Progress, report
 from .versions import WATCHED, installed
@@ -147,8 +148,10 @@ class Project:
     def sources(self) -> list[str]:
         return self.library.sources()
 
-    def add_source(self, path: str | Path) -> str:
-        return self.library.add_source(path)
+    def add_source(self, path: str | Path, chosen: bool = True) -> str:
+        """Add a music folder: all of it to the library, or only to the collection, to choose from."""
+        self._tracks = None
+        return self.library.add_source(path, chosen)
 
     def remove_source(self, path: str | Path) -> int:
         """Forget a folder, its tracks and all their work. Returns tracks removed."""
@@ -158,19 +161,39 @@ class Project:
 
     # --- songs ------------------------------------------------------------------------
 
+    def choose(self, track_ids: Sequence[int], chosen: bool = True) -> None:
+        """Put songs of the collection in the library, or set them aside: they leave the lists, the spaces and the walks, and keep
+        their work for when they come back."""
+        self.library.choose(track_ids, chosen)
+        self._tracks = None
+
+    def choose_folder(self, folder: str | Path, chosen: bool = True) -> None:
+        """The same with a folder, also for the files that will come to it."""
+        self.library.choose_folder(folder, chosen)
+        self._tracks = None
+
     def _there(self, track_ids: Sequence[int]) -> list[int]:
-        """Those of these songs whose file is there, or that are not known at all."""
+        """Those of these songs that are in the library and whose file is there."""
         tracks = self.tracks()
-        return [int(t) for t in track_ids if int(t) not in tracks or tracks[int(t)].found]
+        return [int(t) for t in track_ids if int(t) in tracks and tracks[int(t)].found]
 
     def lost(self) -> list[int]:
-        """The songs that are not found: none of their files is there."""
+        """The songs of the library that are not found: none of their files is there."""
         return [t.id for t in self.tracks().values() if not t.found]
 
     def has_work(self, track_id: int) -> bool:
         """Whether anything has been worked out about a song: an analysis, also of another version, its parts or its chords."""
         return (self.library.was_analysed(track_id) or self.parts.exists(track_id)
                 or any(self.heard.written(track_id, network) is not None for network in ("btc", "tsumugi")))
+
+    def with_work(self) -> set[int]:
+        """The songs for which `has_work` is true, those set aside too."""
+        return self.library.ever_analysed() | self.parts.ids() | self.heard.ids("btc") | self.heard.ids("tsumugi")
+
+    def at_stake(self, track_ids: Sequence[int]) -> list[int]:
+        """Those of these songs that something would be lost with: the ones in the library, and the ones that have work."""
+        ours = self.with_work() | self.tracks().keys()
+        return [t for t in track_ids if t in ours]
 
     def forget(self, track_ids: Sequence[int]) -> None:
         """Take songs out of the library, with all their work: only when the user asks for it."""
@@ -230,14 +253,22 @@ class Project:
     # --- pipeline ---------------------------------------------------------------------
 
     def scan(self, progress: Progress | None = None) -> ScanResult:
-        """Look at all music folders. Songs that are not found stay, with their work; those without any have nothing to lose,
-        and go."""
-        result = self.library.scan_sources(progress=progress)
-        idle = {t for t in result.lost if not self.has_work(t)}
+        """Look at all music folders. Songs that are not found stay, with their work; those that have nothing to lose go."""
+        result = self.library.scan_sources(progress=progress, has_work=self.has_work)
+        idle = self._idle(result.away)
         self.library.forget(idle)
         result.lost = [t for t in result.lost if t not in idle]
         self._tracks = None
         return result
+
+    def _idle(self, away: Sequence[str]) -> set[int]:
+        """The songs that are not found and have nothing to lose: no work, and no tick of their own, only their folder's. Not
+        those of a music folder that is away as a whole, for it is most likely to come back."""
+        gone = [t for t in self.library.lost() if not any(under(t.path, folder) for folder in away)]
+        if not gone:
+            return set()
+        work, choices = self.with_work(), self.library.choices()
+        return {t.id for t in gone if t.id not in work and t.chosen == self.library.chosen_in(t.path, choices)}
 
     def extract(self, workers: int | None = None, retry_errors: bool = False,
                 progress: Progress | None = None, again: bool = False) -> tuple[int, int]:
@@ -428,7 +459,7 @@ class Project:
             raise ValueError("a context space needs a name")
         if name == source:
             raise ValueError("a context space cannot replace its source")
-        src = self.load_embedding(source, sel)
+        src = self.load_embedding(source, sel, whole=True)
         if src.states is None:
             raise ValueError(f"space '{source}' has no states")
         src_info = self.space_info(source, sel)
@@ -478,7 +509,7 @@ class Project:
         settings = info.get("settings", {})
         exaggeration = settings.get("tsne_exaggeration", 1.0) if tsne_exaggeration is None else tsne_exaggeration
         dof = settings.get("tsne_dof", 1.0) if tsne_dof is None else tsne_dof
-        emb = self.load_embedding(name, sel)
+        emb = self.load_embedding(name, sel, whole=True)
         progress = _prefixed(progress, f"[{name}] ")
         names = fit_layouts(emb, names, tsne_exaggeration=exaggeration, tsne_dof=dof, progress=progress)
         report(progress, "Measuring the layouts", 0, 0)
@@ -566,7 +597,7 @@ class Project:
     def add_forms(self, name: str, sel: int = ALL_MUSIC, progress: Progress | None = None) -> Embedding:
         """Every song's labelled parts and form measures in a saved space, leaving the rest of it as it
         is (a space fitted before them; `update_spaces` does it)."""
-        emb = self.load_embedding(name, sel)
+        emb = self.load_embedding(name, sel, whole=True)
         _add_forms(emb, _prefixed(progress, f"[{name}] "))
         out = self.space_dir(sel)
         emb.save(out / f"{name}.npz")
@@ -631,8 +662,9 @@ class Project:
         for suffix in (".npz", MODEL_SUFFIX, ".model.pkl", ".json"):
             (d / f"{name}{suffix}").unlink(missing_ok=True)
 
-    def load_embedding(self, name: str = "all", sel: int = ALL_MUSIC) -> Embedding:
-        """A saved space. Values it was fitted without (scalar measures added since, as harmonic change
+    def load_embedding(self, name: str = "all", sel: int = ALL_MUSIC, whole: bool = False) -> Embedding:
+        """A saved space, without the songs that have left the library since it was fitted, unless it is asked for `whole`. Values
+        it was fitted without (scalar measures added since, as harmonic change
         in M20, the Tonnetz, the percussive block, the pitch classes) are read from the feature cache and saved with the
         space, once."""
         emb = Embedding.load(self.space_dir(sel) / f"{name}.npz")
@@ -660,7 +692,7 @@ class Project:
             if emb.pitch_classes is None:
                 emb.pitch_classes = np.vstack(classes)
             emb.save(self.space_dir(sel) / f"{name}.npz")   # once: the next load reads them from the space
-        return emb
+        return emb if whole else emb.only(self.tracks())
 
     def walk_blocks(self, emb: Embedding, sel: int = ALL_MUSIC) -> Blocks:
         """The blocks walks judge jumps on (`blocks.py`) for a space's beats, read from the feature

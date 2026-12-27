@@ -219,6 +219,16 @@ class AppState(QObject):
         self._models.clear()
         self._state_info: dict = {}
 
+    def library_changed(self) -> None:
+        """Other songs may be in the library, or the same with other tags, analyses or spaces. The checked ones that have left it
+        go first, so that no panel asks for them."""
+        self.invalidate()
+        shown, tracks = self.shown, self.project.tracks()
+        self.shown = [t for t in shown if t in tracks]
+        self.libraryChanged.emit()
+        if self.shown != shown:
+            self.shownChanged.emit(list(self.shown))
+
     def set_state_colors(self, name: str) -> None:
         """The palette of the sound states everywhere (`analysis.state_colors`): "sound" or "distinct"."""
         if name in PALETTES and name != self.state_colors:
