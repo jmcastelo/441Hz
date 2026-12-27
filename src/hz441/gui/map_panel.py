@@ -910,7 +910,7 @@ class MapPanel(QWidget):
                 a.setToolTip("" if has_states else "The current space has no sound states")
             elif item == "songstats":
                 a.setEnabled(self.state.embedding is not None)
-                a.setToolTip("The Statistics panel's 36 numbers per song (key, sections, recurrence, tempo, sound, "
+                a.setToolTip(f"The Statistics panel's {len(SONG_STAT_KEYS)} numbers per song (key, sections, recurrence, tempo, sound, "
                              "harmony, tune, parts, duration) in the current space, each standardised; a song without some of them, "
                              "for want of a clear key or of its parts, sits at their middle")
             elif item == "form":

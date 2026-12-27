@@ -7,9 +7,12 @@
 
 — *A slightly sharp music explorer.*
 
-Explore how the songs of your music library sound. 441Hz analyses every song, places
+Explore how the songs of your music library sound. 441Hz analyses every song you choose, places
 every beat in a sound space shared by the whole library, and lets you:
 
+- point it at **one large folder** with all your music and choose from it what to explore, by folder, artist, album, genre or decade, a few
+  songs or thousands. More songs join in seconds. Songs are known by their sound, so they may be renamed, moved or given
+  better tags without losing any work;
 - watch songs as **trajectories in 3D** while they play, among a cloud of the whole library, on
   the space's main components, on axes you choose (any measure, time, the circle of fifths), or
   on a **3D layout** (UMAP, densMAP, PaCMAP or t-SNE) that sorts the beats into clearer groups,
@@ -57,7 +60,7 @@ every beat in a sound space shared by the whole library, and lets you:
   that come back, a few sounds, a steady groove, an intro and an ending), each walk read as a song
   (how much it loops and stays, against the library's songs), kept as a WAV, a recipe or a playlist. With separated songs, a walk can let singers finish before it jumps, or **mix parts**: the drums, the bass, the harmony and the tune of different songs together,
   a trumpet over another song's piano if you like, sharing one song's beat, with chords, notes and sounds that go together;
-- do all of this within **selections**: some folders, songs matching tags, or songs picked by hand.
+- do all of this within **selections** of your library: some folders, songs matching tags, or songs picked by hand.
 
 A PySide6 desktop program, successor of the C++/Qt5 *PitchExplorer*: librosa for analysis,
 scikit-learn for spaces and states, umap-learn, PaCMAP and openTSNE for layouts, pygfx for 3D
@@ -82,7 +85,7 @@ cores but one. It takes about 0.7 s of one core per minute of music (on a 2020 d
 ## Documentation
 
 - [Installing](docs/install.md): requirements, data location, troubleshooting
-- [User guide](docs/user-guide/index.md): the window, every panel, fitting spaces, shortcuts
+- [User guide](docs/user-guide/index.md): first start, choosing your library, every panel, fitting spaces, shortcuts
 - [How it works](docs/how-it-works/index.md): features, spaces, states, similarity and alignment, in detail
 - [Development notes](docs/gui-plan/index.md): architecture, milestones done and planned
 - [New ideas](docs/new-ideas/index.md): proposals for further work, with what was built, measured or

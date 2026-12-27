@@ -108,9 +108,9 @@ class TestWhatItSays:
 
         set_refits(on)
         assert (what_follows(1), what_follows(3), what_follows()) == (one, more, more)
-        songs = {i: Track(i, f"/m/{i}.flac", None, None, str(i), None, 200.0, 44100, chosen=False) for i in (1, 2)}
+        songs = {i: Track(i, f"/m/{i}.flac", None, None, str(i), None, 200.0, 44100, chosen=False) for i in (1, 2, 3)}
         for tick, words in (([1], one), ([1, 2], more)):
-            draft = Draft(Collection(songs, ["/m"], {}, {}))
+            draft = Draft(Collection(songs, ["/m"], {}, {}, work={"analysed": {3}, "chords": set(), "parts": set()}))
             draft.choose(tick, True)
             assert f"and then {words}." in describe(draft, 1e12)[0]
 

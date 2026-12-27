@@ -69,7 +69,8 @@ how much room it needs on the disk:
 > **38 songs to add** (2 h 56 min of music), **8 to set aside**. What is set aside keeps all its work.
 > Analysis of 30 of them: about 25 s, and then they are placed in the spaces. About 56 MB on the disk, which has 30.5 GB free.
 
-If you have ticked [Refit after every update](spaces.md#new-songs-in-the-spaces), it says instead that the spaces are fitted again.
+If you have ticked [Refit after every update](spaces.md#new-songs-in-the-spaces), it says instead that the spaces are fitted again, and with
+your very first songs, that they are fitted.
 
 **Undo ticks** puts them back as they are in your library. If you close the window while ticks wait, it asks what to do with them.
 
@@ -154,7 +155,7 @@ A button is there only if it has something to do, and it skips the songs that do
 
 | Button | What it does | For |
 |---|---|---|
-| **Analyse** | analyses them, and fits the spaces again | songs of the library that are not analysed yet, for instance because you cancelled it |
+| **Analyse** | analyses them, and gives them their [places in the spaces](spaces.md#new-songs-in-the-spaces) | songs of the library that are not analysed yet, for instance because you cancelled it |
 | **Hear the chords…** | asks how well, says how long it takes, and [hears them](chords.md#hearing-the-chords) | analysed songs of the library whose chords have not been heard, or only the quick way |
 | **Separate into parts…** | asks into what, says how long it takes, and [separates them](parts.md#separating-songs) | songs of the library that are not separated yet, or not into instruments |
 | **Analyse again…** | says how long it takes, and analyses them again | songs that could not be analysed, or were with another version of librosa, the library that 441Hz measures sound with. For any other song the result would be the same |

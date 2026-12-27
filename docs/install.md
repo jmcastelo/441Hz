@@ -9,7 +9,7 @@
 - **A GPU with Vulkan, Metal or Direct3D 12**, for the 3D view (it uses wgpu through pygfx). Any
   graphics card from the last ten years will do, including integrated ones. Without a Vulkan
   driver, wgpu falls back to OpenGL, which also works.
-- Disk space for the analysis: roughly 0.4 MB per song (see [Where data is kept](#where-data-is-kept)).
+- Disk space for the analysis: roughly 2 MB per song (see [Where data is kept](#where-data-is-kept)).
 
 It has been developed and tested on Linux (KDE Plasma, Wayland). Nothing in it is Linux-specific,
 but other systems are untested.
@@ -116,8 +116,8 @@ tells whether it is safe to upgrade. After upgrading, run the tests and write th
 .venv/bin/441hz
 ```
 
-(or `.venv/bin/python -m hz441`). On the first start you are asked for your music
-folders; then continue with the [user guide](user-guide/getting-started.md#first-start).
+(or `.venv/bin/python -m hz441`). On the first start it asks where your music is
+and which of it you want to explore. Continue with the [user guide](user-guide/getting-started.md#first-start).
 
 ## Where data is kept
 
@@ -134,8 +134,8 @@ The folder holds:
 |---|---|
 | `library.sqlite` | the catalog: music folders, songs, their files and tags, analysis status |
 | `library-before-sounds.sqlite` | only if you used 441Hz before December 2026: the catalog as it was before songs were known by their sound. You can delete it once your songs are all there |
-| `features/<config>/` | one file of features per song (about 0.15 MB for a 4-minute song), in sub-folders of a thousand; `profiles.npz`, the song summaries of the Map |
-| `embeddings/<config>/s<id>/` | the fitted spaces of each selection: coordinates of every segment, states, model (about 0.05 MB per song and space) |
+| `features/<config>/` | one file of features per song (about 0.6 MB for a 4-minute song), in sub-folders of a thousand; `profiles.npz`, the song summaries of the Map |
+| `embeddings/<config>/s<id>/` | the fitted spaces of each selection: coordinates of every segment, states, model (about 1.1 MB for a 4-minute song in the eight standard spaces) |
 | `parts/v1/` | only for songs separated into parts: their sound and levels (about 10 MB for a 4-minute song, 15 MB with its instruments) |
 | `chords/v1/` | only for songs whose chords have been heard: what the networks heard (about 0.3 MB for a 4-minute song) |
 | `models/` | the networks, once downloaded: the one that separates (43 MB), the one for the instruments (1.4 GB), the two that hear chords (36 and 68 MB) |

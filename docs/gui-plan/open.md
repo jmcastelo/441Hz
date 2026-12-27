@@ -5,9 +5,10 @@
 ## Open
 
 Left for later, from the milestones above:
-- **The library** ([M54](m54.md), **planned**): one large folder listed whole and chosen from with ticks, songs known by their sound, and work that no change on the disk deletes.
-- Placing songs of another selection in a selection's space (M9b): `EmbeddingModel.transform`
-  already places any analysed song's segments; giving them states and showing them is not built.
+- **The library** ([M54](m54.md), **built**), further: *a taste of the collection*, one song from each album for a first map of everything one owns (put off); taking parts and chords to another computer, where the same songs are known by their sound; and finding the same recording in another file.
+- Placing songs of another selection in a selection's space (M9b): `place_songs`
+  (`embedding/placing.py`, [M54](m54.md)) gives any analysed song its coordinates and states in a space; showing songs that are not of the selection is
+  not built.
 - Tempo matching (time-stretching) on the Audition decks, for mixing songs of different tempi
   (the walks' `stretch` could serve).
 - Walks: compatibility from other spaces (a jump judged in one space, checked for key, tempo or

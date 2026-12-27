@@ -525,13 +525,19 @@ class TestTheLine:
         assert self.text(self.draft()) == ("Tick what you want in your library. Nothing happens until you press Apply.", False)
 
     def test_songs_to_add(self):
-        d = self.draft()
+        d = self.draft(analysed=(1,))
         d.choose([2, 3, 4, 5, 6], True)
         text, can = self.text(d)
         assert "<b>5 songs to add</b> (25 min of music)." in text and can
         assert "Analysis: about 38 s, and then they are placed in the spaces. About 10 MB on the disk, which has 1000.0 GB free." in text
         text, can = self.text(d, free=1e8)
         assert "Not enough room" in text and "10 MB" in text and not can
+
+    def test_the_very_first_songs(self):
+        """There are no spaces yet to place them in."""
+        d = self.draft()
+        d.choose([2, 3], True)
+        assert "Analysis: about 30 s, and then the spaces are fitted. About" in self.text(d)[0]
 
     def test_songs_analysed_before(self):
         d = self.draft(analysed=(2, 3))

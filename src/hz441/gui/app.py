@@ -240,7 +240,7 @@ class MainWindow(QMainWindow):
         music_menu.addAction("&Library…", lambda: self.show_library(), QKeySequence("Ctrl+L"))
         self.update_action = music_menu.addAction("&Update library", self.update_library)
         self.update_action.setShortcut(QKeySequence("Ctrl+U"))
-        self.update_action.setToolTip("Scan folders, analyse new files, fit missing and out-of-date spaces")
+        self.update_action.setToolTip("Look at the music folders, analyse what is new in your library and give it its place in the spaces")
         self.retry_action = music_menu.addAction("&Retry failed files", self._retry_failed)
         self.old_action = music_menu.addAction("Remove &old analyses…", self._remove_old_analyses)
         self.old_action.setToolTip("See what other versions of the analysis left in the data folder, and delete it")

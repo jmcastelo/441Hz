@@ -1,6 +1,6 @@
 # User guide
 
-441Hz listens to your whole music library and places every moment of every song in a
+441Hz listens to the music you choose from your collection and places every moment of every song in a
 shared "sound space", where moments that sound alike are close together. You then look at songs
 as paths through that space, play them, and find what sounds alike, within a song or anywhere in
 the library.
@@ -11,6 +11,9 @@ This guide walks through the window. [How it works](../how-it-works/index.md) ex
 
 - [Getting started](getting-started.md)
   - [First start](getting-started.md#first-start)
+  - [A first look](getting-started.md#a-first-look)
+  - [Letting your library grow](getting-started.md#letting-your-library-grow)
+  - [Two extras](getting-started.md#two-extras)
   - [Ideas you will meet](getting-started.md#ideas-you-will-meet)
 - [The library](library.md)
   - [Music folders](library.md#music-folders)

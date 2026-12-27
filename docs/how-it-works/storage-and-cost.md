@@ -7,7 +7,7 @@ couple of seconds of processor time and fitting a space seconds to minutes (see 
 while reading either back is a matter of loading a file. The program therefore stores every result it can reuse, and the main difficulty of storage becomes knowing
 **when a stored result is no longer valid**: when a file has changed, when the analysis has changed,
 or when the songs a space was fitted on are no longer the selection's. Each store below answers that
-question in its own way, always by comparing a small **fingerprint** kept with the result against
+question in its own way, always by comparing a small **signature** kept with the result against
 the current state, never by trusting that nothing has changed. The second part of the page gives
 the cost of each step, as measured.
 
@@ -513,7 +513,7 @@ By far the heaviest step, and the only optional one. Measured on the development
 On the processor, one thread separates a little less than a second of music a second, so on another computer the time is about the length of the music divided by the threads put to work, 60 % of what it
 has. The dialog guesses so the first time, and then goes by the speed it measured. On the card, encoding the four parts takes as long as separating them, so each piece is encoded while the next one is separated.
 
-On the disk, 42 kB a second make 150 MB an hour, about 10 MB a song and 6 GB for the 542 songs, against 0.15 MB a song for its features. The instruments add 25 kB a second, 90 MB an hour. The 680 songs of the library as it is now, 52 hours, took 1 hour 45 minutes with their instruments and fill 12 GB: 6.9 the four parts, 4.7 the instruments and 0.5 the notes. Reading the levels of a song takes well under a millisecond.
+On the disk, 42 kB a second make 150 MB an hour, about 10 MB a song and 6 GB for the 542 songs, against 0.6 MB a song for its features. The instruments add 25 kB a second, 90 MB an hour. The 680 songs of the library as it is now, 52 hours, took 1 hour 45 minutes with their instruments and fill 12 GB: 6.9 the four parts, 4.7 the instruments and 0.5 the notes. Reading the levels of a song takes well under a millisecond.
 
 **The notes of the parts** are read afterwards, in the background and at a lower priority than other programs: when a separation ends, when an analysis has changed the beats, and at the start for what is left. On the development PC a song of
 four minutes takes about 2 s of one core. With 19 processes, 41 songs (3 hours 47 minutes) took 42 s, 320 × real time, which makes some 8 minutes for the 542 songs, once, and 190 MB. With the instruments there are more parts to read: the 680 songs took 12 minutes, 250 × real time. Reading a song's chords, tune and bass note from them, and drawing them, takes 0.04 s, and finding who leads some 25 ms more. Who leads is kept with the notes: for songs whose notes were read before it was, it is worked out once in the background, some 45 s of work for the library.

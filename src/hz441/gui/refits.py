@@ -24,8 +24,10 @@ def set_refits(on: bool) -> None:
     QSettings().setValue(REFIT_KEY, on)
 
 
-def what_follows(songs: int = 2) -> str:
-    """What happens after so many songs are analysed, in words."""
+def what_follows(songs: int = 2, first: bool = False) -> str:
+    """What happens after so many songs are analysed, in words. `first`: no song was analysed before, so there are no spaces yet."""
+    if first:
+        return "the spaces are fitted"
     return "the spaces are fitted again" if refits() else f"{'it is' if songs == 1 else 'they are'} placed in the spaces"
 
 

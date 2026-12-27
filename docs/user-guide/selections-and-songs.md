@@ -4,9 +4,14 @@
 
 ## Selections
 
-The **Selection** chooser in the toolbar switches between sets of songs. Everything follows: the
-song list, the 3D views, states, similar passages and similar songs all work within the current
-selection. *All music* holds every analysed song of your [library](library.md) and cannot be deleted.
+A selection is a group of songs that you want to look at by themselves: an artist, a genre, the songs of one summer. The **Selection**
+chooser in the toolbar switches between them. Everything follows: the song list, the 3D views, states, similar passages and similar songs
+all work within the current selection. *All music* holds every analysed song of your [library](library.md) and cannot be deleted.
+
+A selection is made of songs of your library, so it takes two choices to get there. The ticks of the [Library window](library.md) say which songs
+441Hz analyses at all, and a selection says which of those you look at now. A song can be in as many selections as you like. If you set it
+aside in the Library window it leaves all of them, and it is back in them when you tick it again. To see in that window what the current selection holds, choose
+**Show: In the current selection**.
 
 **Selections → New selection…** makes one:
 
@@ -19,11 +24,11 @@ selection. *All music* holds every analysed song of your [library](library.md) a
   checked songs…** does the same in one step.
 
 A live count shows how many songs match and how many of them are analysed. Names must be unique;
-the kind (folders, rules, by hand) is fixed once the selection exists. Folder and rule selections follow your music: songs
-added to a folder, or newly matching a rule, join at the next update.
+the kind (folders, rules, by hand) is fixed once the selection exists. Folder and rule selections follow your library: songs
+that join it in one of the folders, or that newly match a rule, are in the selection too after the next update.
 
 When a selection is created, its **all** space is fitted first and the window switches to it as
-soon as it is ready (usually seconds); the other six standard spaces follow in the background.
+soon as it is ready (usually seconds); the other seven standard spaces follow in the background.
 For very large selections, *Fit automatically: only the 'all' space* saves time; you can fit more
 later with **Spaces → Fit a space…**. Small selections get fewer sound states (about one per 50
 non-silent beats, at least 8), so a handful of songs is not split into 64 states.
@@ -42,7 +47,7 @@ offers to **edit** or **delete** it instead.
 
 ## Songs
 
-The songs of the current selection (those its space was fitted on), searchable by artist, title,
+The songs of the current selection (those that have their place in the current space), searchable by artist, title,
 album, year or file path. Hover a song to see them.
 
 **Group** arranges them in a tree, to browse without knowing what to search for: by **Artist**

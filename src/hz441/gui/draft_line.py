@@ -10,7 +10,7 @@ from pathlib import Path
 from PySide6.QtCore import Signal
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QWidget
 
-from ..collection import Draft, analysis_seconds
+from ..collection import ANALYSED, Draft, analysis_seconds
 from ..library import Track
 from ..old_analyses import size_text
 from ..parts.run import ROOM
@@ -78,7 +78,7 @@ def describe(draft: Draft, free: float, more: tuple[str, float] = ("", 0.0)) -> 
         time, room = analysis_text(draft.collection.songs, todo)
         size += room
         which = "" if len(todo) == len(added) else f" of {len(todo):,} of them"
-        text += f"<br>Analysis{which}: {time}, and then {what_follows(len(todo))}."
+        text += f"<br>Analysis{which}: {time}, and then {what_follows(len(todo), not draft.collection.work[ANALYSED])}."
     if also:
         text += f" After that, their {also}."
     if size + ROOM > free:
