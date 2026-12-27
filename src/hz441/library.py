@@ -25,7 +25,7 @@ from __future__ import annotations
 import json
 import sqlite3
 import time
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -76,7 +76,8 @@ CREATE TABLE IF NOT EXISTS features (
 );
 CREATE TABLE IF NOT EXISTS sources (
     path     TEXT PRIMARY KEY,           -- a music folder (or single file) the user added
-    added    REAL NOT NULL
+    added    REAL NOT NULL,
+    looked   REAL                        -- when all of it had been listed for the first time: what comes later is new
 );
 CREATE TABLE IF NOT EXISTS choices (
     folder   TEXT PRIMARY KEY,           -- one whose tick is not that of the folder around it (without any, there is no tick)
@@ -104,6 +105,7 @@ CREATE INDEX IF NOT EXISTS files_by_song ON files (song);
 TAGS = ("title", "artist", "album", "genre", "year", "tracknumber", "duration", "guessed")
 BEFORE_SOUNDS = "library-before-sounds.sqlite"      # the catalogue as it was before songs were known by their sound
 ALL_MUSIC = 1          # id of the built-in selection of every song
+NEW_DAYS = 30          # how long a file that came to a music folder counts as new
 TRACK_FIELDS = "id, path, title, artist, album, genre, year, tracknumber, duration, guessed, found, sound, chosen"
 
 
@@ -134,6 +136,13 @@ class Track:
     def label(self) -> str:
         title = self.title or Path(self.path).stem
         return f"{self.artist} – {title}" if self.artist else title
+
+
+def tick_of(path: str | Path, choices: Mapping[str, bool]) -> bool:
+    """The tick of a folder, or of a new file: that of the innermost folder around it that has one (`Library.choices`), and none
+    without."""
+    path = Path(path)
+    return next((choices[f] for f in map(str, (path, *path.parents)) if f in choices), False)
 
 
 # --- selection rules -----------------------------------------------------------------
@@ -273,6 +282,9 @@ class Library:
                 rows = self.db.execute("SELECT rowid, updated FROM features WHERE status = 'ok'").fetchall()
                 known = [(json.dumps(v), r["rowid"]) for r in rows if (v := installed_before(r["updated"]))]
                 self.db.executemany("UPDATE features SET versions = ? WHERE rowid = ?", known)
+            if "looked" not in {r["name"] for r in self.db.execute("PRAGMA table_info(sources)")}:
+                self.db.execute("ALTER TABLE sources ADD COLUMN looked REAL")
+                self.db.execute("UPDATE sources SET looked = ? WHERE EXISTS (SELECT 1 FROM tracks)", (time.time(),))
             self.db.execute(
                 "INSERT OR IGNORE INTO selections (id, name, kind, definition, standard, created) "
                 "VALUES (?, 'All music', 'all', '{}', 'five', ?)", (ALL_MUSIC, time.time()))
@@ -291,7 +303,10 @@ class Library:
 
     def scan_sources(self, progress: Progress | None = None, has_work: Callable[[int], bool] | None = None) -> ScanResult:
         """Look at every music folder."""
-        return self.scan(self.sources(), complete=True, progress=progress, has_work=has_work)
+        result = self.scan(self.sources(), complete=True, progress=progress, has_work=has_work)
+        with self.db:
+            self.db.execute("UPDATE sources SET looked = ? WHERE looked IS NULL", (time.time(),))
+        return result
 
     def add_song(self, path: str, tags: dict, chosen: bool = True) -> int:
         """A new song, played from this file. (Its row in `files` is left to the caller.)"""
@@ -316,10 +331,29 @@ class Library:
         with self.db:
             self.db.executemany("DELETE FROM tracks WHERE id = ?", [(int(t),) for t in track_ids])
 
+    def _places(self) -> Iterable[tuple[str, int]]:
+        """(file, song) of every file, and of the last one of the songs that are not found."""
+        return self.db.execute("SELECT path, song FROM files UNION SELECT path, id FROM tracks WHERE NOT found ORDER BY path")
+
+    def places(self) -> dict[int, list[str]]:
+        """{song: the files it lies in, or, if it is not found, where it was last}."""
+        out: dict[int, list[str]] = {}
+        for path, song in self._places():
+            out.setdefault(song, []).append(path)
+        return out
+
     def _songs_under(self, folders: Sequence[str]) -> set[int]:
         """The songs with a file in these folders, or that had their last one there."""
-        rows = self.db.execute("SELECT path, song FROM files UNION SELECT path, id FROM tracks WHERE NOT found")
-        return {r[1] for r in rows if any(under(r[0], f) for f in folders)}
+        return {song for path, song in self._places() if any(under(path, f) for f in folders)}
+
+    def new(self) -> set[int]:
+        """The songs that came to a music folder in the last `NEW_DAYS` days, and not when it was listed for the first time. (One that
+        came to a folder known for long is new, although a larger folder around that was added since.)"""
+        looked = {r[0]: r[1] for r in self.db.execute("SELECT path, looked FROM sources")}
+        since = time.time() - NEW_DAYS * 86400
+        came = self.db.execute("SELECT id, path, added FROM tracks WHERE added > ?", (since,)).fetchall()
+        return {r["id"] for r in came
+                if any(at is not None and r["added"] > at for folder, at in looked.items() if under(r["path"], folder))}
 
     # --- the ticks: what of the collection is in the library ----------------------------
 
@@ -345,10 +379,8 @@ class Library:
         return {r[0]: bool(r[1]) for r in self.db.execute("SELECT folder, chosen FROM choices ORDER BY folder")}
 
     def chosen_in(self, path: str | Path, choices: dict[str, bool] | None = None) -> bool:
-        """The tick of a folder, or of a new file: that of the innermost folder around it that has one, and none without."""
-        choices = self.choices() if choices is None else choices
-        path = Path(path)
-        return next((choices[f] for f in map(str, (path, *path.parents)) if f in choices), False)
+        """`tick_of` a folder, or of a new file."""
+        return tick_of(path, self.choices() if choices is None else choices)
 
     def collection(self) -> list[Track]:
         """Every song of the collection, in the library or not."""

@@ -30,9 +30,9 @@ from ..analysis.similarity import time_grid
 from ..analysis.states import similar_songs, state_histograms
 from ..playlist import Entry, write_m3u
 from ..audition import MAX_DECKS, DeckSpec, typical_moment
+from ..song_tree import song_tree
 from .colorbar import attach, image_bar, set_levels
 from .flow_layout import wrap_row
-from .library_panel import song_tree
 from .picker import PickerCombo
 from .plot_style import frame, limit
 from .persist import remember

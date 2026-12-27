@@ -184,7 +184,7 @@ class TestTheDialogs:
         """Not the songs that were only listed."""
         from PySide6.QtWidgets import QMessageBox
 
-        from hz441.gui.dialogs import SourcesDialog
+        from hz441.gui.music_folders import MusicFoldersDialog
 
         ids = sorted(own.tracks())
         own.library.choose_folder(own.sources()[0], False)
@@ -194,8 +194,8 @@ class TestTheDialogs:
         asked = SimpleNamespace(texts=[])
         monkeypatch.setattr(QMessageBox, "question",
                             lambda _p, _t, text, *_: (asked.texts.append(text), QMessageBox.StandardButton.No)[1])
-        dialog = SourcesDialog(own)
-        dialog.list.setCurrentRow(0)
-        dialog.remove.click()
+        dialog = MusicFoldersDialog(own)
+        dialog.folders.list.setCurrentRow(0)
+        dialog.folders.remove.click()
         assert "and its 3 songs?" in asked.texts[0]
         shiboken6.delete(dialog)

@@ -35,7 +35,7 @@ def test_time_axis(project):
 
 
 def test_song_tree_groups():
-    from hz441.gui.library_panel import song_tree
+    from hz441.song_tree import song_tree
     from hz441.library import Track
 
     tracks = {1: Track(1, "/m/a", "Debaser", "Pixies", "Doolittle", "Rock; Alternative", 1989, 1),

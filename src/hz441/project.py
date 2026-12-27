@@ -27,6 +27,8 @@ from . import old_analyses
 from .chords.models import BTC, TSUMUGI
 from .chords.run import hear_btc, hear_tsumugi
 from .chords.store import ChordStore
+from .collection import ANALYSED, PARTS, Collection
+from .collection import CHORDS as HEARD
 from .blocks import CHORDS, Blocks, chord_coordinates, read_blocks, space_blocks
 from .config import FeatureConfig, default_data_dir
 from .embedding.context import WINDOW as CONTEXT_WINDOW
@@ -171,6 +173,25 @@ class Project:
         """The same with a folder, also for the files that will come to it."""
         self.library.choose_folder(folder, chosen)
         self._tracks = None
+
+    def collection(self) -> Collection:
+        """Everything in the music folders, with its ticks and its work, as it is now."""
+        work = {ANALYSED: set(self.library.analysis_times(self.cfg.key)), HEARD: self.heard.ids("btc"), PARTS: self.parts.ids()}
+        return Collection({t.id: t for t in self.library.collection()}, self.library.places(), self.sources(),
+                          self.library.choices(), work, self.with_work(), self.library.new())
+
+    def wait_for_update(self, track_ids: Sequence[int]) -> bool:
+        """Whether some of these songs, which have just joined the library, wait for their analysis, or for a place in the spaces
+        of a selection. (Songs that were only set aside have both.)"""
+        new = set(track_ids)
+        if any(t.id in new for t in self.library.pending(self.cfg.key)):
+            return True
+        for s in self.selections():
+            spaces = self.embeddings(s.id)
+            if (ours := new.intersection(self.selection_ids(s.id))) and (spaces or s.builtin):
+                if not spaces or ours - Embedding.songs_in(self.space_dir(s.id) / f"{spaces[0]}.npz"):
+                    return True
+        return False
 
     def _there(self, track_ids: Sequence[int]) -> list[int]:
         """Those of these songs that are in the library and whose file is there."""

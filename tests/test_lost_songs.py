@@ -284,11 +284,11 @@ class TestForgetting:
         assert "separated" not in forgetting(own, ids[1:3])
 
     def test_removing_a_music_folder_asks_too(self, app, own, asked):
-        from hz441.gui.dialogs import SourcesDialog
+        from hz441.gui.music_folders import MusicFoldersDialog
 
-        dialog = SourcesDialog(own)
-        dialog.list.setCurrentRow(0)
-        dialog.remove.click()
+        dialog = MusicFoldersDialog(own)
+        dialog.folders.list.setCurrentRow(0)
+        dialog.folders.remove.click()
         folder = own.sources()[0]
         assert asked.texts[0].startswith(f"Forget {folder} and its 5 songs?") and "not touched" in asked.texts[0]
         assert own.sources() == [folder] and len(own.tracks()) == 5

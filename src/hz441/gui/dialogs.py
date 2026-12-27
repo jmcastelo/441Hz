@@ -4,12 +4,11 @@ from __future__ import annotations
 
 import os
 from datetime import datetime
-from pathlib import Path
 
 from PySide6.QtCore import Qt
 from shiboken6 import isValid
-from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QDoubleSpinBox, QFileDialog,
-                               QFormLayout, QGridLayout, QGroupBox, QHBoxLayout, QLabel, QLineEdit, QListWidget,
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QDoubleSpinBox,
+                               QFormLayout, QGridLayout, QGroupBox, QHBoxLayout, QLabel, QLineEdit,
                                QMessageBox, QPushButton, QSpinBox, QStackedWidget,
                                QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
@@ -25,77 +24,6 @@ from ..old_analyses import Analysis, size_text
 from ..project import Project, space_measures
 from .folder_tree import FolderTree
 from .jobs import JobRunner
-
-
-class SourcesDialog(QDialog):
-    """Add and remove music folders. Changes apply at once; scanning happens afterwards."""
-
-    def __init__(self, project: Project, first_run: bool = False, parent=None):
-        super().__init__(parent)
-        self.setWindowTitle("Music folders")
-        self.project = project
-        self.changed = False
-
-        intro = QLabel(
-            f"<b>Welcome to {NAME}.</b><br>Add the folders that hold your music. They are "
-            "scanned for audio files, every song is analysed (using all CPU cores), and the shared "
-            "sound spaces are fitted. This runs in the background; you can cancel at any time and "
-            "continue later." if first_run else
-            "Folders scanned for audio files. Removing a folder forgets its songs and what was worked out about them (the "
-            "files on disk are not touched).")
-        intro.setWordWrap(True)
-
-        self.list = QListWidget()
-        self.list.addItems(project.sources())
-        add = QPushButton("Add folder…")
-        add.clicked.connect(self._add)
-        self.remove = QPushButton("Remove")
-        self.remove.clicked.connect(self._remove)
-        self.remove.setEnabled(False)
-        self.list.itemSelectionChanged.connect(lambda: self.remove.setEnabled(bool(self.list.selectedItems())))
-
-        buttons_col = QVBoxLayout()
-        buttons_col.addWidget(add)
-        buttons_col.addWidget(self.remove)
-        buttons_col.addStretch(1)
-        row = QHBoxLayout()
-        row.addWidget(self.list, 1)
-        row.addLayout(buttons_col)
-
-        box = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
-        box.button(QDialogButtonBox.StandardButton.Ok).setText("Update library")
-        box.accepted.connect(self.accept)
-        box.rejected.connect(self.reject)
-
-        layout = QVBoxLayout(self)
-        layout.addWidget(intro)
-        layout.addLayout(row, 1)
-        layout.addWidget(box)
-        self.resize(560, 340)
-        if first_run:
-            add.setDefault(True)
-
-    def _add(self) -> None:
-        start = str(Path.home() / "Music") if (Path.home() / "Music").is_dir() else str(Path.home())
-        folder = QFileDialog.getExistingDirectory(self, "Add music folder", start)
-        if folder:
-            path = self.project.add_source(folder)
-            if not self.list.findItems(path, Qt.MatchFlag.MatchExactly):
-                self.list.addItem(path)
-                self.changed = True
-
-    def _remove(self) -> None:
-        for item in self.list.selectedItems():
-            path = item.text()
-            songs = self.project.at_stake(self.project.library.only_in(path))
-            work = f" and its {forgetting(self.project, songs)}" if songs else ""
-            answer = QMessageBox.question(self, "Remove folder", f"Forget {path}{work}\nThe files on disk are not touched."
-                                          if songs else f"Forget {path}?", QMessageBox.StandardButton.Yes
-                                          | QMessageBox.StandardButton.No, QMessageBox.StandardButton.No)
-            if answer == QMessageBox.StandardButton.Yes:
-                self.project.remove_source(path)
-                self.list.takeItem(self.list.row(item))
-                self.changed = True
 
 
 def forgetting(project: Project, songs: list[int]) -> str:

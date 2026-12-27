@@ -209,6 +209,12 @@ class Embedding:
                  **extra)
         tmp.replace(path)
 
+    @staticmethod
+    def songs_in(path: str | Path) -> set[int]:
+        """The songs of a saved space, without loading the rest of it."""
+        with np.load(path) as d:
+            return set(d["track_ids"].tolist())
+
     @classmethod
     def load(cls, path: str | Path) -> Embedding:
         with np.load(path) as d:

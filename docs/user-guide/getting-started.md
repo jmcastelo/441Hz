@@ -4,16 +4,19 @@
 
 ## First start
 
-1. Start the program (see [Installing](../install.md)). It asks for your **music folders**: add one
-   or more and press **Update library**. Sub-folders are included.
-2. 441Hz then works in the background, with progress, an estimated time and a *Cancel*
+1. Start the program (see [Installing](../install.md)). It asks **where your music is**. Take the folder it suggests, or
+   **Choose a folder…**. One folder is enough, with all the folders inside it.
+2. In a few seconds it lists the songs in it, with their tags (title, artist, album, genre, year, track number, duration), and
+   asks which of them you want to explore:
+   - **Everything**: all your songs are analysed, and so is every new one that you put in the folder later. It says how long
+     this takes, and how much room it needs on the disk;
+   - **Let me choose**: opens the [Library window](library.md), where you tick folders, artists, albums or single songs and press
+     **Apply**. An album takes some seconds.
+
+   Either way you can change your mind later: **Music → Library…** (Ctrl+L) is always there. If you close the question without an
+   answer, it is asked again at the next start.
+3. 441Hz then works in the background, with progress, an estimated time and a *Cancel*
    button in the status bar:
-   - **Scanning**: finds the audio files and reads their tags (title, artist, album, genre,
-     year, track number, duration). A tag a file lacks, or one that only stands in for it ("Track
-     05", "Unknown artist"), is taken from its folders and name when they follow a common pattern,
-     such as `Artist/Artist - 1979 - Album/CD 2/05 - Title.mp3`, `Artist/Album/05 Title.flac` or
-     `Artist - Title.mp3`. These are kept in the library only, never written into your files, and
-     the song's tooltip in **Songs** says which were guessed. Real tags always win;
    - **Extracting features**: listens to every song, using all processor cores but one (the very
      first songs one at a time, while the analysis code is compiled). It takes about 0.7 s of one
      core per minute of music, measured on a 2020 desktop processor (an Intel Core i3-10105; a newer
@@ -24,8 +27,13 @@
    - **Fitting**: builds the eight standard sound spaces, and labels every song's parts in each:
      about 5 s of one core a space, plus a few seconds for the parts, found once for all eight, so
      about a minute for 160 songs, a few minutes for 2 000.
-3. When it finishes, the 3D view shows a cloud of points: every point is a moment of some song.
+4. When it finishes, the 3D view shows a cloud of points: every point is a moment of some song.
    Tick a song in the **Songs** panel to see its path, double-click its name to play it.
+
+A tag that a file lacks, or one that only stands in for it ("Track 05", "Unknown artist"), is taken from its folders and name when
+they follow a common pattern, such as `Artist/Artist - 1979 - Album/CD 2/05 - Title.mp3`, `Artist/Album/05 Title.flac` or
+`Artist - Title.mp3`. These are never written into your files, and the song's tooltip in **Songs** says which were guessed. Real tags
+always win.
 
 Everything is kept, so later starts are immediate. Cancelling is safe: finished work is kept and
 the next *Update library* continues from there.
@@ -80,4 +88,4 @@ states and similarity searches, and drawn in grey.
 
 ---
 
-[Contents](index.md) · [The window and the player](window.md) →
+[Contents](index.md) · [The library](library.md) →

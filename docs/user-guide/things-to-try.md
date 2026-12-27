@@ -211,6 +211,7 @@
 - In Timelines, choose the preset **Painted score** for *The Girl From Ipanema* and follow the green line, the voice. Until 1:20 it lies about an octave lower than later: João Gilberto sings first, and then Astrud Gilberto. Then the saxophone and the piano take the bright line over.
 - Zoom in on a solo of *Giant Steps* in the painted score, and play it: can your eye keep up? Then tick **Bass** alone, and see it walk up and down without ever stopping.
 - Check a few songs and open Side by side with the **Painted score**, **Notes of** *Bass*. In *Lonely Boy* three notes are nearly all it plays, and in *Once in a Lifetime* two notes make up most of it, from beginning to end. In *So What* and *Giant Steps* it takes a dozen or more.
+- Give 441Hz the folder that holds all your music, open **Music → Library…** and view it by **Decade**. Open a decade you know little, double-click some songs to hear them, and tick two or three albums. After *Apply*, look in the 3D view where they landed: colour by **Track**, or open the Map.
 
 ---
 

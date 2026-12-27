@@ -44,12 +44,14 @@ from .audition_panel import AuditionPanel
 from .chords_dialog import ChordsDialog
 from .chords_dialog import remember_speed as remember_hearing_speed
 from .components_panel import ComponentsPanel
-from .dialogs import (FailedFilesDialog, FitDialog, LayoutsDialog, OldAnalysesDialog, SelectionDialog,
-                      SourcesDialog, forgetting)
+from .dialogs import FailedFilesDialog, FitDialog, LayoutsDialog, OldAnalysesDialog, SelectionDialog, forgetting
+from .draft_line import remember_analysis
+from .first_start import CHOOSE, EVERYTHING, LOOKING, FirstStart
 from .job_bar import JobBar
 from .jobs import JobRunner
 from .layout import Docking
 from .library_panel import LibraryPanel
+from .library_window import LibraryWindow
 from .map_panel import MapPanel
 from .meters_panel import METER_KEYS, METER_TITLES, Meters
 from .lanes_panel import LanesPanel
@@ -92,12 +94,13 @@ def _ask(dialog) -> int:
 def _update_library(project: Project, progress) -> dict:
     """Scan all folders, analyse new files, (re)fit the spaces that need it, in every selection."""
     scan = project.scan(progress=progress)
-    before = set(project.analysed_ids())
+    before, start = set(project.analysed_ids()), time.monotonic()
     ok, err = project.extract(progress=progress)
+    seconds = time.monotonic() - start
     fitted = project.update_spaces(progress=progress)
     return {"added": scan.added, "listed": scan.listed, "moved": scan.moved, "back": scan.back, "lost": len(scan.lost),
             "retagged": scan.retagged, "waiting": scan.waiting, "away": scan.away, "guessed": scan.guessed, "analysed": ok,
-            "failed": err, "fitted": fitted, "new": [t for t in project.analysed_ids() if t not in before]}
+            "failed": err, "fitted": fitted, "new": [t for t in project.analysed_ids() if t not in before], "seconds": seconds}
 
 
 # What a look and its work found, in songs.
@@ -126,6 +129,8 @@ class MainWindow(QMainWindow):
         self.player = Player(self.state, self)
         self.player.unplayable.connect(lambda why: self.statusBar().showMessage(why, 10000))
         self.jobs = JobRunner(project, self)
+        self.library_window: LibraryWindow | None = None        # made when it is first asked for
+        self._quitting = False
 
         # Docking area (QtAds): 3D views and panels, with the player as a fixed bar underneath.
         body = QWidget()
@@ -224,7 +229,7 @@ class MainWindow(QMainWindow):
 
         # --- menus ---
         music_menu = self.menuBar().addMenu("&Music")
-        music_menu.addAction("Music &folders…", self._edit_sources)
+        music_menu.addAction("&Library…", self.show_library, QKeySequence("Ctrl+L"))
         self.update_action = music_menu.addAction("&Update library", self.update_library)
         self.update_action.setShortcut(QKeySequence("Ctrl+U"))
         self.update_action.setToolTip("Scan folders, analyse new files, fit missing and out-of-date spaces")
@@ -328,8 +333,8 @@ class MainWindow(QMainWindow):
         self._list_selections()
         self._list_spaces()
         self._refresh_summary()
-        if not project.sources():
-            QTimer.singleShot(0, self, lambda: self._edit_sources(first_run=True))
+        if not project.tracks():
+            QTimer.singleShot(0, self, self._first_start)
         else:
             QTimer.singleShot(0, self, self._add_missing_forms)
             QTimer.singleShot(0, self, self._read_parts)
@@ -341,14 +346,36 @@ class MainWindow(QMainWindow):
         page()
         self.docking.show_beside_views("mixer", fitted=True)
 
-    def _edit_sources(self, first_run: bool = False) -> None:
-        dialog = SourcesDialog(self.project, first_run=first_run, parent=self)
-        accepted = _ask(dialog)
-        if dialog.changed:
-            self.project.refresh()
-            self._refresh_summary()
-        if accepted and self.project.sources():
+    def _first_start(self) -> None:
+        """There is no library yet: ask where the music is, and which of it is wanted."""
+        dialog = FirstStart(self.project, self.jobs, self)
+        _ask(dialog)
+        self._after_change()
+        if dialog.answer == EVERYTHING:
             self.update_library()
+        elif dialog.answer == CHOOSE:
+            self.show_library()
+
+    def show_library(self) -> None:
+        if self.library_window is None:
+            self.library_window = LibraryWindow(self.state, self.player, self)
+            self.library_window.applied.connect(self._library_chosen)
+            self.library_window.lookAsked.connect(self._look_at_folders)
+            self.library_window.preview.unplayable.connect(lambda why: self.statusBar().showMessage(why, 10000))
+        self.library_window.show()
+        self.library_window.raise_()
+        self.library_window.activateWindow()
+
+    def _library_chosen(self, waiting: bool) -> None:
+        """Ticks were applied; `waiting`: songs of the library wait to be analysed, or for their place in the spaces."""
+        self._after_change()
+        if waiting and not self._quitting:
+            self.update_library()
+
+    def _look_at_folders(self) -> None:
+        """List what is in the music folders, without working anything out."""
+        self._after_change()                # (songs may have gone with a folder)
+        self.jobs.submit(LOOKING, lambda project, progress: project.scan(progress), lambda _: self._after_change())
 
     def update_library(self) -> None:
         self.jobs.submit("Updating library", _update_library, self._library_updated)
@@ -356,6 +383,8 @@ class MainWindow(QMainWindow):
     def _library_updated(self, r: dict) -> None:
         self.statusBar().showMessage(update_text(r), 10000)
         self._after_change()
+        tracks = self.project.tracks()
+        remember_analysis([tracks[t].duration or 0 for t in r.get("new", ()) if t in tracks], r.get("seconds", 0))
         self._read_parts()                  # of songs analysed again
         if r.get("new") and self.project.heard.ids("btc"):      # the others have their chords
             self._hear_chords([("New songs", r["new"])])
@@ -820,7 +849,8 @@ class MainWindow(QMainWindow):
                                     Qt.ItemDataRole.ToolTipRole)
         self.spaces.blockSignals(False)
         if not names:
-            self.info.setText("  no spaces yet: Music → Update library")
+            self.info.setText("  no spaces yet: Music → Library…" if not self.project.tracks() else
+                              "  no spaces yet: Music → Update library")
             return
         wanted = select or self.state.embedding_name or QSettings().value("space", "all")
         self.spaces.setCurrentText(wanted if wanted in names else names[0])
@@ -983,13 +1013,21 @@ class MainWindow(QMainWindow):
         self.docking.restore()
 
     def closeEvent(self, event) -> None:
+        self._quitting = True
+        if self.library_window is not None and not self.library_window.close():        # (it asks about ticks that wait)
+            self._quitting = False
+            event.ignore()
+            return
         if self.jobs.busy:
             answer = QMessageBox.question(self, "Quit", "A job is running. Cancel it and quit?\n"
                                           "Finished work is kept; the rest continues next time.")
             if answer != QMessageBox.StandardButton.Yes:
+                self._quitting = False
                 event.ignore()
                 return
         self.jobs.shutdown()
+        if self.library_window is not None:
+            self.library_window.shutdown()
         self.audition.shutdown()
         self.shadow.shutdown()
         self.walks.shutdown()

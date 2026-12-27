@@ -1,0 +1,230 @@
+"""The Library window (Music → Library…): every song in the music folders, and ticks that say which of them are in the library.
+
+- A click on a box ticks a song, or everything in a group; in a selected row, all the selected rows. A folder's tick is also for the
+  files that will come to it. With a search, or a part of the songs shown, a tick takes the songs that are listed and nothing else.
+- Ticks wait: the line below says what they would do, and *Apply* does it (`collection.Draft`).
+- Double-click a song, or Space: hear it, whether it is in the library or not. Enter: tick.
+"""
+
+from __future__ import annotations
+
+from PySide6.QtCore import QModelIndex, QSettings, Qt, QTimer, Signal
+from PySide6.QtWidgets import QComboBox, QHBoxLayout, QLabel, QLineEdit, QMessageBox, QPushButton, QVBoxLayout, QWidget
+
+from ..collection import SHOW, VIEWS, Collection, Draft, Row, rows, short_path
+from .collection_view import CollectionModel, CollectionView
+from .draft_line import DraftLine
+from .music_folders import MusicFoldersDialog
+from .persist import remember
+from .player import Player
+from .preview import Preview
+from .state import AppState
+
+OPEN = 60               # a search opens all the groups if it finds at most this many songs
+WAIT_MS = 200           # after the last letter typed, before looking
+
+
+class LibraryBar(QWidget):
+    """How the songs are listed, and which of them."""
+
+    changed = Signal()
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.view, self.show_box = QComboBox(), QComboBox()
+        for key, name in VIEWS.items():
+            self.view.addItem(name, key)
+        for key, name in SHOW.items():
+            self.show_box.addItem(name, key)
+        self.view.setToolTip("How the songs are grouped")
+        self.show_box.setToolTip("Which songs are listed. New: those that came to your music folders in the last 30 days.\n"
+                                 "Set aside: those that are not in the library and have been analysed, or more.")
+        self.search = QLineEdit(placeholderText="Search title, artist, album, file…")
+        self.search.setClearButtonEnabled(True)
+        remember(self.view, "library/view")
+        row = QHBoxLayout(self)
+        row.setContentsMargins(0, 0, 0, 0)
+        for text, widget, stretch in (("View by", self.view, 0), ("", self.search, 1), ("Show", self.show_box, 0)):
+            if text:
+                row.addWidget(QLabel(text))
+            row.addWidget(widget, stretch)
+        self._typed = QTimer(self, singleShot=True, interval=WAIT_MS)
+        self._typed.timeout.connect(self.changed)
+        self.search.textChanged.connect(lambda: self._typed.start())
+        self.view.currentIndexChanged.connect(lambda: self.changed.emit())
+        self.show_box.currentIndexChanged.connect(lambda: self.changed.emit())
+
+    @property
+    def text(self) -> str:
+        return self.search.text().strip()
+
+    def count(self, collection: Collection) -> None:
+        """Say beside each list how many songs are in it."""
+        for i, (key, name) in enumerate(SHOW.items()):
+            self.show_box.setItemText(i, f"{name}  ({len(collection.shown(key)):,})")
+
+
+class LibraryWindow(QWidget):
+    applied = Signal(bool)          # the library is another one; whether songs of it wait for an analysis or a place in the spaces
+    lookAsked = Signal()            # the music folders are others: they are to be looked at
+
+    def __init__(self, state: AppState, player: Player, parent=None):
+        super().__init__(parent, Qt.WindowType.Window)
+        self.setWindowTitle("Library")
+        self.state = state
+        self.bar = LibraryBar()
+        self.draft = Draft(Collection({}, {}))
+        self.model = CollectionModel(self.draft, self)
+        self.view = CollectionView(self.model)
+        self.line = DraftLine(state.project.data_dir)
+        self.preview = Preview(state, player, self)
+        self.title = QLabel()
+        folders = QPushButton("Music folders…")
+        folders.setToolTip("Add or remove the folders that hold your music")
+        folders.clicked.connect(self.choose_folders)
+        top = QHBoxLayout()
+        top.addWidget(self.title, 1)
+        top.addWidget(folders)
+        layout = QVBoxLayout(self)
+        layout.addLayout(top)
+        layout.addWidget(self.bar)
+        layout.addWidget(self.view, 1)
+        layout.addWidget(self.line)
+
+        self._due = True                # what is listed is not what the catalogue says
+        self._listed: tuple | None = None           # the view and what of it is shown
+        self._later = QTimer(self, singleShot=True, interval=0)         # (one job says several times that something changed)
+        self._later.timeout.connect(self._if_due)
+        for changed in (state.libraryChanged, state.chordsHeard):
+            changed.connect(self._on_changed)
+        self.bar.changed.connect(self._list)
+        self.view.ticked.connect(self.tick)
+        self.view.playRequested.connect(self._play)
+        self.line.applyAsked.connect(self.apply)
+        self.line.undoAsked.connect(self._undo)
+        self.preview.changed.connect(lambda: self.model.set_playing(self.preview.song))
+        if not self.restoreGeometry(QSettings().value("library/geometry") or b""):
+            self.resize(1000, 680)
+
+    # --- what is listed ---
+
+    def _on_changed(self) -> None:
+        self._due = True
+        self._later.start()
+
+    def _if_due(self) -> None:
+        if self._due and self.isVisible():
+            self.read()
+
+    def read(self) -> None:
+        """List the collection as it is now. The ticks that wait go on waiting."""
+        self._due = False
+        collection = self.state.project.collection()
+        self.draft.start(collection)
+        self.bar.count(collection)
+        where = [short_path(s) for s in collection.sources]
+        self.title.setText(f"<b>{len(collection.songs):,} songs, {len(self.draft.now):,} in the library</b>&nbsp;&nbsp; "
+                           + ("" if not where else f"in {where[0]}" if len(where) == 1 else f"in {len(where)} music folders"))
+        self.title.setToolTip("\n".join(where))
+        self._list()
+
+    @property
+    def narrowed(self) -> bool:
+        """Whether only a part of the songs is listed."""
+        return bool(self.bar.text) or self.bar.show_box.currentData() != "all"
+
+    def _list(self) -> None:
+        by, show, text = self.bar.view.currentData(), self.bar.show_box.currentData(), self.bar.text
+        collection = self.draft.collection
+        songs = collection.found(text, collection.shown(show))
+        opened, at = self.view.open_keys(), self.view.verticalScrollBar().value()
+        same = self._listed == (by, show, text)
+        self._listed = (by, show, text)
+        order = {s: i for i, s in enumerate(collection.songs)}
+        self.model.set_rows(rows(by, collection, sorted(songs, key=order.__getitem__), empty=not self.narrowed), by == "folder")
+        self.view.nothing = ("None of these songs is as you ask for." if collection.songs else
+                             "No songs yet. Add the folder that holds your music with the button above: Music folders…")
+        self.view.open_these(opened)
+        if len(self.model.rows) == 1:
+            self.view.setExpanded(self.model.index(0, 0), True)
+        if text and len(songs) <= OPEN:
+            self.view.expandAll()
+        self.view.verticalScrollBar().setValue(at if same else 0)
+        self.line.show_draft(self.draft)
+
+    def show_songs(self, show: str) -> None:
+        """List one of `SHOW`."""
+        self.bar.search.clear()
+        self.bar.show_box.setCurrentIndex(self.bar.show_box.findData(show))
+
+    # --- ticks ---
+
+    def tick(self, ticked: list[Row], on: bool) -> None:
+        songs = set()
+        for row in ticked:
+            if row.folder and not self.narrowed:
+                self.draft.choose_folder(row.folder, on)
+            else:
+                songs.update(row.songs)
+        if songs:
+            self.draft.choose(songs, on)
+        self._draft_changed()
+
+    def _undo(self) -> None:
+        self.draft.undo()
+        self._draft_changed()
+
+    def _draft_changed(self) -> None:
+        self.model.refresh()
+        self.line.show_draft(self.draft)
+
+    def apply(self) -> None:
+        added, project = self.draft.added, self.state.project
+        self.draft.apply(project)
+        self.applied.emit(project.wait_for_update(added))
+        self.read()
+
+    # --- the rest ---
+
+    def _play(self, index: QModelIndex) -> None:
+        row = self.model.row(index)
+        if row.song is not None:
+            self.preview.toggle(self.draft.collection.songs[row.song])
+
+    def choose_folders(self) -> None:
+        dialog = MusicFoldersDialog(self.state.project, self)
+        try:
+            dialog.exec()
+        finally:
+            dialog.deleteLater()
+        if dialog.changed:
+            self.state.project.refresh()
+            self.lookAsked.emit()
+
+    def showEvent(self, event) -> None:  # noqa: N802 - Qt API
+        super().showEvent(event)
+        if self._due:
+            self.read()
+
+    def closeEvent(self, event) -> None:  # noqa: N802
+        """Ticks that still wait are not lost without a word."""
+        if self.draft.waiting:
+            answer = QMessageBox.question(self, "Library", f"Apply your ticks?<br><br>{self.line.text.text()}",
+                                          QMessageBox.StandardButton.Apply | QMessageBox.StandardButton.Discard
+                                          | QMessageBox.StandardButton.Cancel, QMessageBox.StandardButton.Apply)
+            if answer == QMessageBox.StandardButton.Cancel:
+                event.ignore()
+                return
+            if answer == QMessageBox.StandardButton.Apply:
+                self.apply()
+            else:
+                self._undo()
+        self.preview.pause()
+        QSettings().setValue("library/geometry", self.saveGeometry())
+        super().closeEvent(event)
+
+    def shutdown(self) -> None:
+        self.preview.shutdown()
+
+
+__all__ = ["LibraryWindow"]

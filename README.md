@@ -74,7 +74,7 @@ python -m venv .venv
 .venv/bin/441hz
 ```
 
-Add your music folders when asked; analysis runs in the background, shared among all processor
+It asks where your music is, lists it, and lets you take all of it or choose. The analysis runs in the background, shared among all processor
 cores but one. It takes about 0.7 s of one core per minute of music (on a 2020 desktop processor; see
 [Cost](docs/how-it-works/storage-and-cost.md#cost)): divide by your number of physical cores, so
 10 000 songs take about 2½ hours on 4 cores, about an hour on 8.

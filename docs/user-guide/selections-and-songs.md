@@ -6,7 +6,7 @@
 
 The **Selection** chooser in the toolbar switches between sets of songs. Everything follows: the
 song list, the 3D views, states, similar passages and similar songs all work within the current
-selection. *All music* holds every analysed song and cannot be deleted.
+selection. *All music* holds every analysed song of your [library](library.md) and cannot be deleted.
 
 **Selections → New selection…** makes one:
 
@@ -100,8 +100,8 @@ Put the file back, under any name and in any of your music folders, press **Musi
 
 If you do not want it any more, right-click it: **Forget this song…** deletes it from the library with all its work, and **Forget
 every song that is not found…** does so with all of them. Both say first what would be deleted. Apart from removing a music folder,
-which asks as well, this is the only way a song leaves the library. A song without any work, such as one that was deleted before it
-was analysed, is forgotten by itself.
+which asks as well, nothing else deletes a song's work. A song without any work, such as one that was deleted before it
+was analysed, is forgotten by itself. To take a song out of the library and keep its work, [set it aside](library.md#setting-songs-aside).
 
 ---
 

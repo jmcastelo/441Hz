@@ -28,6 +28,8 @@ config.py          FeatureConfig (extraction parameters, cache key), data direct
 library.py         catalog (SQLite): music folders, songs, their files and tags, which are in the library, analysis status,
                    selections
 look.py            a look at the music folders: what is new, moved, retagged or gone (M54)
+collection.py      all the songs in the music folders as a tree, and ticks that wait to be applied (M54)
+song_tree.py       songs grouped by artist, album, genre or decade: for the Songs panel and the Library window
 fingerprint.py     what a song is known by: a hash of its coded sound
 music_files.py     finding audio files, reading their tags, guessing them from the path
 versions.py        the libraries that analyse the songs, recorded with each analysis
@@ -70,7 +72,13 @@ gui/
   transport.py     play/pause, seek slider, time, volume, current song (fixed bar, not a panel)
   jobs.py          JobRunner: one background job at a time, progress, cooperative cancel
   job_bar.py       status-bar progress, ETA and Cancel
-  dialogs.py       music folders, selections, fit a space, failed files
+  dialogs.py       selections, fit a space, failed files
+  library_window.py   the Library window: what to list of the collection, and its ticks; it puts together the files below
+  collection_view.py  its tree: boxes to tick, circles for the work, what is about to change
+  draft_line.py    the line below: what the ticks would do, how long it takes and how much room
+  preview.py       playing a song that may not be in the library
+  music_folders.py    adding and removing music folders
+  first_start.py   what is asked when there is no library yet
   folder_tree.py   the folders of the collection, to tick (selections)
   frames.py        FrameCache: per-frame analyses of songs in background threads, shared by panels
   state_info.py    StateInfo: per-state shares, profiles, transitions, descriptions (cached in AppState)

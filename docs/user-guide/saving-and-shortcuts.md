@@ -35,6 +35,7 @@
 | Ctrl+drag | in the Map: pick songs inside a rectangle |
 | Ctrl+1 … Ctrl+9 | layouts |
 | Ctrl+N | new 3D view |
+| Ctrl+L | the Library window. In it, Space plays the song you are on, and Enter ticks the row |
 | Ctrl+U | update library |
 | Ctrl+Shift+S | save 3D view as image |
 | Ctrl+Q | quit |

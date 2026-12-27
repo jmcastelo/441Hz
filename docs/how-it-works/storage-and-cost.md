@@ -82,7 +82,35 @@ So the disk never changes what was chosen:
 - A song that is not in the library only because its folder is not ticked joins it when its file is moved to a folder that is, or a
   copy of it is put there. One that was set aside within a ticked folder does not.
 
-For the time being a music folder gets its tick when it is added, so all the songs in it are in the library.
+A music folder that is added has no tick, so its songs are listed and nothing more. The first start asks whether all are wanted, and
+ticks the folder if so.
+
+**Choosing from the collection** (`collection.py`; shown in the [Library window](../user-guide/library.md)). One click can mean
+thousands of songs and hours of work, so the window has to say what would come of a tick before anything happens. The ticks are
+therefore kept as a list of steps, such as "this folder on" and "these songs off". The steps are followed on a copy of the catalog in memory, by
+the same rules as the catalog's, and from that copy comes everything the window says. *Apply* has the catalog take the same steps. If
+the catalog changes meanwhile, for instance because an analysis has ended, they are followed again on a new copy.
+
+The analysis of the songs to add is expected to take
+
+```math
+T = \frac{1}{v}\,\max\left(\frac{1}{w}\sum_i t_i,\ \max_i t_i\right)
+```
+
+where $`t_i`$ is the length of song $`i`$, $`w`$ the number of processes, one less than the computer's threads, and $`v`$ how many times faster than
+the music one process is. Each song is analysed by one process, so the whole cannot end before its longest song: that is the second
+term. $`v`$ is 35 until the computer has been measured (it was 34 on an i3-10105 and 41 on an i5-14600K), and then what the last large analysis
+gave. Large means at least $`2w`$ songs, so that every process was busy. On the disk each second of music takes 7 kB, 2.4 of them for the
+features and 4.7 for the eight spaces, which makes 25 MB an hour.
+
+After *Apply*, an analysis and a refit start only if a song that was added has not been analysed yet, or is missing from the spaces. A
+song that was set aside and comes back before the next fit needs neither.
+
+**New** songs are those that came to a music folder in the last 30 days, after that folder was listed for the first time (`looked` in the table
+`sources`). Without the second condition everything would be new in a folder just added.
+
+The window was tried with 20 000 made-up songs. It opens in 0.19 s. Changing the view takes from 0.01 s (folders) to 0.16 s (decades),
+a search up to 0.15 s, and a tick, also one for everything, 0.02 s.
 
 **A look at the music folders** (`look.py`) compares what is on the disk with the catalog:
 

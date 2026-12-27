@@ -82,4 +82,4 @@ separated is heard whole, and the list is greyed. The Audition board, the shadow
 
 ---
 
-← [Getting started](getting-started.md) · [Contents](index.md) · [The 3D view](3d-view.md) →
+← [The library](library.md) · [Contents](index.md) · [The 3D view](3d-view.md) →
