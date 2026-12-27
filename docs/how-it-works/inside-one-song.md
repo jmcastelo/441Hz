@@ -873,9 +873,9 @@ the current piece and the next three while the Meters show; the last 32 excerpts
 
 ## Timelines of several songs
 
-`analysis/timeline.py`.
+`analysis/timeline.py`, `gui/song_rows.py`.
 
-The Timelines panel draws any measure, component, state strip or novelty curve of several songs on
+The Timelines panel draws any measure, component, state strip or picture of the band of several songs on
 **one time axis**, so that their courses can be compared. Each song's values are drawn against a
 common axis, in one of three ways:
 
@@ -903,6 +903,21 @@ ready.
 *Rows* resamples every song on a grid of **1200** points along that axis, $`x_g = (g + \tfrac12) X / 1200`$ for an axis of length $`X`$, one image row per song: a curve is interpolated linearly
 between its values, a state strip or an image takes the value in force at each point. The colours
 of a curve's rows share one scale, from the 2nd to the 98th percentile of all the values shown.
+
+The **pictures of the band**, that is *Who plays*, the [river](parts.md#the-river-of-the-band) and its shares, [question and answer](parts.md#question-and-answer) and the [painted score](parts.md#the-painted-score), are not resampled. On a grid their edges would be coarse and their names lost, and zooming in would show no more. Each knows its beats and draws itself in pixels for any size, so here only the beats move. Let the beats of a song begin at $`t_1, \dots, t_B`$ and the last one end at $`t_{B+1}`$. The picture is drawn with
+
+```math
+x_b = x(t_b), \qquad b = 1, \dots, B + 1,
+```
+
+in their place, where $`x`$ is the way from the song's time to the common axis: one of the three above. The notes of a score begin and end between beats, and move in proportion. Then:
+
+- **Only the beats that have a place are drawn.** An aligned song may begin after the reference, or end before it, and a note that is cut there is drawn up to the cut. What was measured on the whole song stays so: the width that fills the height of a river, and whether two sides take clear turns.
+- **Beats may have no length.** The alignment moves in whole beats, so where a song lingers and the reference does not, several of its beats fall on one moment. In 59 pairs of songs that have nothing to do with each other this happened to 11 % of the beats in the median pair, and to all of them in the worst. The softness of a river's edges is counted in beats of the median length, or of the mean if the median is none.
+- **Each song has its own parts and instruments** in its row, as they are shown for one song, but without *The rest* where its instruments are there. One set of lanes for all would be thin and mostly empty. The colours and the order, from the drums at the foot to the voice, are the same in all, and a list beside the rows names those that are there.
+- **One range of notes** for all the scores, from the lowest note of any to the highest, so that heights compare. In a low row only every second or third C is named, at least **12** pixels apart.
+
+What a picture is made from is kept while the same songs and track are shown, so another axis or more smoothing does not read it again. Drawing twelve songs takes 15–20 ms, and moving the playhead over them less than 5 ms.
 
 Four tracks are computed from the coordinates rather than read from the features. **Speed** is the
 distance between consecutive coordinates divided by the time between them,

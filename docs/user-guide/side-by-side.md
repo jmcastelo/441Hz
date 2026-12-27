@@ -2,7 +2,7 @@
 
 # Side by side
 
-To compare two songs in the other panels, you look at the first, choose the second and try to remember. The **Side by side** panel shows them together: a column for each song that is checked in [Songs](selections-and-songs.md#songs), and a row for each picture you tick. So you see what two takes of a tune share, or how three bands play the same standard. (To find which moments of two songs match, and jump between them, there is [Compare two songs](across-songs.md#compare-two-songs).)
+To compare two songs in the other panels, you look at the first, choose the second and try to remember. The **Side by side** panel shows them together: a column for each song that is checked in [Songs](selections-and-songs.md#songs), and a row for each picture you tick. So you see what two takes of a tune share, or how three bands play the same standard. (To find which moments of two songs match, and jump between them, there is [Compare two songs](across-songs.md#compare-two-songs). To see the river or the painted score of several songs large and on one axis of time, choose *One track, several songs* in [Timelines](timelines.md).)
 
 In the layouts *Everything* (Ctrl+6) and *Walks* (Ctrl+9) it is a tab behind [Portraits](portraits.md). In the others it waits on the right edge, and *View → Panels → Side by side* opens it anywhere.
 

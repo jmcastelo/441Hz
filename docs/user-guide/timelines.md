@@ -47,7 +47,7 @@ How it works explains [both](../how-it-works/parts.md#the-tune-and-the-bass-note
 - The names stand in the streams where there is room, and the others are named beside the track. Hover to read who it is, how loud, and how much of the band: *Saxophone, −4 dB, 51 % of the band*.
 - Zoom in to see who enters on which beat.
 
-The preset *River* puts in both, with the form. A walk has a river too, of the four parts, and one that [mixes parts](walks.md#walks-that-mix-parts) of every instrument you hear in it. With *One track, several songs* there is none here, but [Side by side](side-by-side.md) shows a river for each. The colours are the same in every picture of the program: a saxophone is red here, in *who plays*, in its [portrait](portraits.md#who-leads) and in [what comes back](components-and-song.md#what-comes-back).
+The preset *River* puts in both, with the form. A walk has a river too, of the four parts, and one that [mixes parts](walks.md#walks-that-mix-parts) of every instrument you hear in it. To compare the rivers of several songs, choose *One track, several songs* (below). The colours are the same in every picture of the program: a saxophone is red here, in *who plays*, in its [portrait](portraits.md#who-leads) and in [what comes back](components-and-song.md#what-comes-back).
 
 **Question and answer** shows two sides of the band that take turns, as a singer and the trumpet that replies. One side stands on a line and the other hangs from it, each part as wide as it is loud. Where one side grows loud as the other falls silent the colours are **bright**; where they play on together, or have nothing to do with each other, they are dim.
 
@@ -65,7 +65,7 @@ Only loudness is compared. So a band that plays between the lines of a verse cou
 
 Do not play from it. The notes are guessed from the sound: a bass line or a tune is mostly right, but among the notes of chords three to five in ten are wrong, and the fastest notes of a solo are missing. A note struck again and again looks like one long note. The preset *Painted score* puts the chords and the form under it.
 
-Both are for one song, and not for a walk. [Side by side](side-by-side.md) shows them for several. How they are made is in How it works: [question and answer](../how-it-works/parts.md#question-and-answer) and [the painted score](../how-it-works/parts.md#the-painted-score).
+A walk has neither of these two. For several songs, choose *One track, several songs* (below). How they are made is in How it works: [question and answer](../how-it-works/parts.md#question-and-answer) and [the painted score](../how-it-works/parts.md#the-painted-score).
 
 **Chords** (per beat) are read from what the program has of a song. *Music › Hear the chords…* lets one or two networks listen to it, separated or not, and gives the better reading ([Chords](chords.md)). Without that, a [separated](parts.md) song has its chords read from
 the notes of its parts. The line under the tracks says which it was. They are drawn as a band whose
@@ -107,16 +107,28 @@ The tracks and every setting of the panel are kept between sessions.
 
 **One track, several songs** compares the songs checked in the Songs panel (up to 12; the focused
 one, if checked, comes first and is the *reference*). The track is one of the sixteen single measures,
-PC1–4 of the current space, the sound states, the form, speed, the tune, the bass note, the chords or the level of a part:
+PC1–4 of the current space, the sound states, the form, speed, the tune, the bass note, the chords, the level of a part, or one of the
+**pictures of the band**: the painted score, question and answer, the shares, the river and who plays (below).
 
-- **Display**: *Overlay* draws one curve per song, in the song colours (the reference thicker, with
-  a legend); *Rows* stacks the songs as rows of an image (states, forms and chords are always shown as rows).
+- **Display**, for curves: *Overlay* draws one curve per song, in the song colours (the reference thicker, with
+  a legend); *Rows* stacks the songs as rows of an image. Everything else is always in rows, and then there is no such choice.
 - **Time**: *Seconds*; *% of each song*, so beginnings and endings line up; or *Aligned to the
   reference*: every song's time is mapped onto the reference song's by the same alignment as
   [Compare two songs](across-songs.md#compare-two-songs), so matching moments line up, e.g. the choruses of two
   versions of a song. Where a song has no counterpart, its row is left empty.
 - Clicking a row plays that song at the matching moment; in *Overlay*, a click plays the playing
   song if it is among them, else the reference.
+
+The **pictures of the band** are the tracks described above, one under the other on one axis, for songs [separated into parts](parts.md). So you see at which moment two takes of a tune part ways, or in what order three bands let their soloists play.
+
+- Every song has its own instruments in its row. Their colours are the same in all the rows, and are named on the right. Hover to read the song, the time in it, who is there and how loud.
+- *Aligned to the reference* suits two recordings of the same tune best: their notes lie one above the other, and where they do not, the players do something else. A stretch that one take plays longer is squeezed, and one that it plays shorter is drawn out.
+- In the *painted score* all songs have the same range of notes, so a note is as high in one row as in the next. The **ticks** choose whose notes are drawn, in all of them at once.
+- *Question and answer* has for each song the sides that the program proposes, or those that you chose for it in *One song, several tracks*.
+- In the *river* the loudest moment of each song fills its row, so the rows do not say which song is the louder.
+- A song that is not separated, or whose notes have not been read, says so in its row.
+
+With two to five songs the rows are high enough for names and notes; with twelve the *Shares* still read well. [Side by side](side-by-side.md) shows the same pictures in small frames, every song as wide as the others, beside its portrait and its wheels.
 
 **The walk** shows the walk (or song walk) of the [Walks](walks.md#walks) panel on its own clock, as it is
 planned (an endless walk's timeline grows as it plays). It has its own track list, kept apart from

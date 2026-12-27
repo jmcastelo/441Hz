@@ -1,12 +1,14 @@
 """What the pictures of a band along a song's time have in common, the river (`river`), question and answer (`talk`) and the painted
 score (`score`): a `SongShape` knows its beats, lays itself out in pixels for any size and stretch of the song, paints that, and says
-what is under the mouse. It is drawn as a track of Timelines by `ShapeItem`, and small, beside other pictures, by
-`shape_view.ShapeView`.
+what is under the mouse. It is drawn as a track of Timelines by `ShapeItem`, as a row for each of several songs by `song_rows`, and
+small, beside other pictures, by `shape_view.ShapeView`.
 """
 
 from __future__ import annotations
 
-from typing import Any
+import copy
+from collections.abc import Callable
+from typing import Any, Self
 
 import numpy as np
 import pyqtgraph as pg
@@ -18,9 +20,29 @@ class SongShape:
     """Something over the seconds of a song (or of a walk), 1 high."""
 
     def __init__(self, times: np.ndarray, duration: float):
-        self.edges = np.append(np.asarray(times, np.float64), float(duration))
-        self.middles = (self.edges[:-1] + self.edges[1:]) / 2
-        self.beat = float(np.median(np.diff(self.edges)))
+        self._lay_beats(np.append(np.asarray(times, np.float64), float(duration)))
+
+    def _lay_beats(self, edges: np.ndarray) -> None:
+        self.edges = edges
+        self.middles = (edges[:-1] + edges[1:]) / 2
+        self.beat = float(np.median(np.diff(edges))) or float(np.diff(edges).mean())    # (aligned, many may have no length)
+
+    def placed(self, to_x: Callable[[np.ndarray], np.ndarray]) -> Self | None:
+        """The same over another axis, on which the moments of the song are at `to_x`, in the same order, or nowhere (NaN) before and
+        after some stretch of it. None if nothing of it is there."""
+        at = np.asarray(to_x(self.edges), np.float64)
+        there = np.flatnonzero(np.isfinite(at))
+        if len(there) < 2 or at[there[0]] >= at[there[-1]]:
+            return None
+        first, last = there[0], there[-1]
+        before, now, new = self.edges[first:last + 1], at[first:last + 1], copy.copy(self)
+        new._lay_beats(now)
+        new._keep(slice(first, last), lambda seconds: np.interp(seconds, before, now))
+        return new
+
+    def _keep(self, beats: slice, moved: Callable[[np.ndarray], np.ndarray]) -> None:
+        """Of what is drawn, only these beats, with its moments `moved` to where they are now."""
+        raise NotImplementedError
 
     def beat_at(self, seconds: float) -> int:
         return int(np.clip(np.searchsorted(self.edges, seconds, side="right") - 1, 0, len(self.middles) - 1))
@@ -49,7 +71,8 @@ class ShapeItem(pg.GraphicsObject):
         self._made_for: tuple | None = None     # … and for what place
 
     def boundingRect(self) -> QRectF:  # noqa: N802 - Qt API
-        return QRectF(0.0, 0.0, max(float(self.drawn.edges[-1]), 1e-6), 1.0)
+        start, end = self.drawn.edges[[0, -1]].tolist()
+        return QRectF(start, 0.0, max(end - start, 1e-6), 1.0)
 
     def pixel(self) -> float:
         """How many seconds one lasts."""

@@ -81,6 +81,10 @@ class RiverShape(SongShape):
         self.font.setBold(True)
         self._soft: tuple[float, np.ndarray] = (-1.0, width)    # (beats, the widths softened so)
 
+    def _keep(self, beats, moved):
+        self.width = self.width[beats]          # (`full` stays that of the whole song)
+        self._soft = -1.0, self.width
+
     def widths(self, at: np.ndarray, pixel: float) -> np.ndarray:
         """(moments, streams) how wide each is at moments (seconds), with its soft edges."""
         beats = max(BEATS, PIXELS * pixel / self.beat)
@@ -100,7 +104,7 @@ class RiverShape(SongShape):
     def describe(self, x: float, y: float, pixel: float) -> str:
         """"Saxophone, −4 dB, 38 % of the band": the stream at a moment and height, as loud as it is on that beat; "" beside
         the river."""
-        i = self.at(x, y, pixel) if 0 <= x < self.edges[-1] else -1
+        i = self.at(x, y, pixel) if self.edges[0] <= x < self.edges[-1] else -1
         if i < 0:
             return ""
         b, name = self.beat_at(x), label(self.streams[i])

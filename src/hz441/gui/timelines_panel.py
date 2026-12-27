@@ -6,7 +6,7 @@ Two modes:
   while the Walks panel's *Follow the walk* is on). Tracks are added from a menu, reordered by
   dragging in the list, removed with Delete; arrangements are kept as presets.
 - *One track, several songs*: the checked songs overlaid as curves (in their colours) or stacked as
-  rows of an image. Time in seconds, as a percentage of each song, or aligned to a reference song
+  rows of an image; or the pictures of their bands, a row each (`gui/song_rows.py`). Time in seconds, as a percentage of each song, or aligned to a reference song
   (dynamic time warping in the current space, as in Compare two songs), to compare versions at
   matching moments.
 
@@ -30,7 +30,7 @@ The *River* (songs that are separated) draws the parts and instruments as stream
 the same always as wide (`gui/river.py`); hovering says who it is and how loud. *Question and answer* draws them on two sides of
 a line, bright where they take turns (`gui/talk.py`): the sides that the program proposes, or those chosen in *Sides…*
 (`gui/sides_form.py`). The *Painted score* has the notes of the bass, the voice and the instruments (`gui/score.py`), of those ticked
-in a row above the tracks (`gui/part_ticks.py`). A walk has neither.
+in a row above the tracks (`gui/part_ticks.py`). A walk has neither of these two.
 
 Resolution: per beat (stored, instant) or per frame (about 43 values a second, from an analysis of
 the audio made in the background; see `gui/frames.py`). Clicking anywhere plays from that moment.
@@ -77,15 +77,15 @@ from .part_colours import COLOURS, named, of_levels
 from .part_lanes import moved
 from .part_ticks import PartTicks
 from .plot_names import label_rows
-from .river import RiverShape, key_text, seen
-from .score import ScoreShape
+from .river import key_text, seen
 from .sides_form import SidesButton
+from .song_rows import PICTURES, RowItem, colours_text, has_values, one_span, shape_of, who_is_in
 from .song_shape import ShapeItem
 from .space_view import SILENT_RGBA
 from .plot_style import frame, limit, numbered
 from .persist import remember
 from .state import AppState
-from .talk import NOTHING_CLEAR, TalkShape
+from .talk import NOTHING_CLEAR
 
 BG = "#121216"
 PLAYHEAD = pg.mkPen("#ffffff", width=1.5)
@@ -124,6 +124,8 @@ PART_BAR = "#d8d8e0"            # *Who plays* has a colour a row: its bar shows 
 NOT_SEPARATED = "not separated into parts yet (Music → Separate into parts…)"
 NOT_READ = "the notes of its parts have not been read yet (it is done in the background, once)"
 ONLY_SONGS = "of one song only"
+NONE_TICKED = "no notes of those that are ticked"
+NO_MATCH = "no matching moments"
 NOT_HEARD = "no chords yet (Music → Hear the chords…)"
 HARDLY = 0.005          # painted score: a part with a note in less of the song cannot be ticked
 CHORD_STEPS = 24        # several songs: pixels in the height of a chord band, for how sure the chords are
@@ -248,6 +250,7 @@ class TimelinesPanel(QWidget):
         self._walk_redraw.timeout.connect(lambda: self.mode.currentData() == "walk" and self._draw())
         self._walk_cache: dict = {}           # the walk's songs' series (key, track, per frame) and coordinates
         self._walk_shown = 0                  # pieces drawn
+        self._pictures: dict[tuple[str, int], Series] = {}      # several songs: what the pictures drawn last were made from
         settings = QSettings()
 
         # --- controls ---
@@ -294,8 +297,8 @@ class TimelinesPanel(QWidget):
         self.song_controls = [pair("Preset:", self.preset), save]
         self.sides = SidesButton()
         self.sides.changed.connect(lambda sides: self.state.set_sides(self.track, sides))
-        self.songs_controls = [pair("Track:", self.source), pair("Time:", self.time_mode),
-                               pair("Display:", self.display)]
+        self.how_shown = pair("Display:", self.display)          # (only curves can be laid one over another)
+        self.songs_controls = [pair("Track:", self.source), pair("Time:", self.time_mode), self.how_shown]
         controls = QWidget()
         flow = FlowLayout(controls)
         for w in [self.mode, self.resolution, pair("Smoothing:", self.smoothing), self.follow, self.window,
@@ -399,7 +402,7 @@ class TimelinesPanel(QWidget):
         state.heard.failed.connect(lambda msg: self.info.setText(f"Could not analyse the walk: {msg}"))
         state.partsChanged.connect(self._on_parts)
         state.partNotesRead.connect(self._on_parts)
-        state.sidesChanged.connect(lambda tid: tid == self.track and self._has("talk") and self._draw())
+        state.sidesChanged.connect(self._sides_chosen)
         state.chordsHeard.connect(self._on_chords)
         state.walkPlanChanged.connect(self._on_walk_plan)
         state.walkTimeChanged.connect(lambda t: self.mode.currentData() == "walk" and self._move_playhead(t))
@@ -521,6 +524,10 @@ class TimelinesPanel(QWidget):
         """Whether this is among the tracks of one song."""
         return self.mode.currentData() == "song" and key in self.keys()
 
+    def _compares(self, key: str) -> bool:
+        """Whether this is the track of several songs."""
+        return self.mode.currentData() == "songs" and self.source.currentData() == key
+
     def _fill_sources(self) -> None:
         emb = self.state.embedding
         current = self.source.currentData()
@@ -530,9 +537,7 @@ class TimelinesPanel(QWidget):
             self.source.addItem(MEASURES[s].label, f"measure:{s}")
         for k in range(min(4, emb.coords.shape[1]) if emb is not None else 0):
             self.source.addItem(f"{emb.name} PC{k + 1}", f"pc:@:{k}")
-        self.source.addItem("Sound states", "states")
-        self.source.addItem("Speed", "speed")
-        for key in ("tune", "bass_note", "chords"):
+        for key in ("states", "form", "speed", "tune", "bass_note", "chords", *PICTURES[::-1]):
             self.source.addItem(track_label(key), key)
         for part in PART_LABELS:
             self.source.addItem(track_label(f"part:{part}"), f"part:{part}")
@@ -545,6 +550,7 @@ class TimelinesPanel(QWidget):
     def _on_embedding(self, _emb) -> None:
         self._alignments.clear()
         self._walk_cache.clear()
+        self._pictures.clear()
         self._relabel()
         self._fill_sources()
         self._choose(force=True)
@@ -552,7 +558,14 @@ class TimelinesPanel(QWidget):
     def _on_parts(self) -> None:
         """Songs were separated into parts, or no longer are, or the notes of their parts have been read."""
         self._walk_cache.clear()
+        self._pictures.clear()
         if any(reads_parts(k) for k in [*self.keys(), str(self.source.currentData())]):
+            self._draw()
+
+    def _sides_chosen(self, tid: int) -> None:
+        """Other sides of a song for question and answer."""
+        self._pictures.pop(("talk", tid), None)
+        if (tid == self.track and self._has("talk")) or (tid in self.songs and self._compares("talk")):
             self._draw()
 
     def _on_chords(self) -> None:
@@ -591,14 +604,14 @@ class TimelinesPanel(QWidget):
             self.songs = songs
             self._draw()
 
-    def _context(self, tid: int, per_frame: bool) -> SongContext:
+    def _context(self, tid: int, per_frame: bool, alone: bool = False) -> SongContext:
         emb = self.state.embedding
         frames = None
         if per_frame:
             frames = self.state.frames.get(tid, float(np.median(emb.durations[emb.rows(tid)])))
         return SongContext(tid, emb, self.state.get_embedding, self.state.get_model, self.state.project.store,
                            frames, self.state.project.parts, self.state.project.heard,
-                           alone=self.mode.currentData() == "song", sides=self.state.sides.get(tid))
+                           alone=alone or self.mode.currentData() == "song", sides=self.state.sides.get(tid))
 
     def _frames_ready(self, tid: int) -> None:
         if self.resolution.currentData() != "frame":
@@ -615,7 +628,8 @@ class TimelinesPanel(QWidget):
         self.glw.clear()
         self.plots, self.playheads, self.cursors = [], [], []
         self._chords, self._leaders, self._axis_width = {}, None, AXIS_WIDTH
-        self._shapes: dict[str, ShapeItem] = {}
+        self._forms: dict[int, Series] = {}                     # of several songs
+        self._shapes: dict[str | int, ShapeItem] = {}           # by track, or of several songs by song
         self.cursor_text.setText("")
         self._picked_part = None
 
@@ -654,7 +668,7 @@ class TimelinesPanel(QWidget):
         self._clear()
         self.sides.setVisible(self._has("talk"))
         self.sides.setEnabled(False)            # (until there is somebody)
-        self.notes_of.setVisible(self._has("score"))
+        self.notes_of.setVisible(self._has("score") or self._compares("score"))
         mode = self.mode.currentData()
         songs = [self.track] if mode == "song" else [] if mode == "walk" else self.songs
         per_frame = self.resolution.currentData() == "frame"
@@ -919,14 +933,13 @@ class TimelinesPanel(QWidget):
                 below = len(s.talk.sides.below) if s.kind == "talk" else 0
                 title = track_label(key).replace(" and ", " and<br>")          # (it is wider than its column)
                 self.glw.getItem(row, 0).setText(key_text(title, s.rows, s.values, below))
-            self._shapes[key] = ShapeItem(TalkShape(s.times, s.values, s.duration, s.talk) if s.kind == "talk" else
-                                      RiverShape(s.times, s.values, s.rows, s.duration, shares=key == "shares"))
+            self._shapes[key] = ShapeItem(shape_of(key, s))
             p.addItem(self._shapes[key])
             p.setYRange(0, 1, padding=0.02)
             p.getAxis("left").setTicks([[]])
             return
         if s.kind == "score":
-            shape = ScoreShape(self.state.embedding.times[self.state.embedding.rows(self.track)], s.duration, s.score)
+            shape = shape_of(key, s)
             self.glw.getItem(row, 0).setText(key_text(track_label(key), s.rows, s.score.seconds()[None]))
             self._shapes[key] = ShapeItem(shape)
             p.addItem(self._shapes[key])
@@ -998,24 +1011,33 @@ class TimelinesPanel(QWidget):
         self.glw.addItem(bar, row=row, col=2)
         set_levels(bar, *PART_RANGE)
 
+    @staticmethod
+    def _with_notes(s: Series) -> dict[str, float]:
+        """Who can be ticked in a painted score, and in how much of the song each has a note."""
+        return {name: v for name, v in s.score.shares.items() if v >= HARDLY} if s.score is not None else {}
+
     def _chosen_notes(self, s: Series) -> Series:
         """A painted score with the notes of those that are ticked; the ticks are those of its parts."""
-        there = {name: v for name, v in s.score.shares.items() if v >= HARDLY} if s.score is not None else {}
-        self.notes_of.show_parts(there)
+        self.notes_of.show_parts(self._with_notes(s))
+        return self._ticked_notes(s, "No part is ticked")
+
+    def _ticked_notes(self, s: Series, none: str) -> Series:
+        """A painted score with the notes of those that are ticked; without values, and `none` for a reason, if it has no such note."""
         if s.score is None:
             return s
         only = s.score.only(self.notes_of.ticked())
         if len(only.notes[1]):
             return dataclasses.replace(s, score=only)
         return dataclasses.replace(s, values=np.full_like(s.values, np.nan),
-                                   why="No part is ticked" if there else "No notes were found in its parts")
+                                   why=none if self._with_notes(s) else "No notes were found in its parts")
 
-    def _why_missing(self, key: str) -> str:
-        """Why a track of the parts is empty."""
+    def _why_missing(self, key: str, songs: Iterable[int] | None = None) -> str:
+        """Why a track of the parts is empty, of these songs (None: of what is shown)."""
         parts = self.state.project.parts
         mix = self.state.walk_parts
-        songs = ([self.track] if self.mode.currentData() == "song" else mix.songs() if mix is not None
-                 else {p.track_id for p in self.state.walk_pieces})
+        if songs is None:
+            songs = ([self.track] if self.mode.currentData() == "song" else mix.songs() if mix is not None
+                     else {p.track_id for p in self.state.walk_pieces})
         if key not in ("chords", "score"):
             return NOT_SEPARATED
         if key == "score":
@@ -1062,9 +1084,12 @@ class TimelinesPanel(QWidget):
                            + (f" · reference: {self.state.label(ref)}" if mode == "aligned" else ""))
         series, waiting, aligning = {}, 0, 0
         for tid in self.songs:
-            ctx = self._context(tid, per_frame)
+            ctx = self._context(tid, per_frame, alone=key in PICTURES)
             waiting += per_frame and ctx.frames is None and self.state.frames.error(tid) is None
-            series[tid] = smooth(song_series(key, ctx, per_frame), self.smoothing.value())
+            series[tid] = self._pictures.get((key, tid)) or song_series(key, ctx, per_frame)
+        self._pictures = {(key, tid): s for tid, s in series.items()} if key in PICTURES else {}
+        series = {tid: smooth(s, self.smoothing.value()) for tid, s in series.items()}
+        self.how_shown.setVisible(series[ref].kind == "curve")
         ref_duration = series[ref].duration
         for tid, s in series.items():
             maps = self._time_maps(mode, ref, tid, s.duration)
@@ -1084,7 +1109,9 @@ class TimelinesPanel(QWidget):
         p = self._new_plot(0, None if rows else track_label(key, emb))
         p.setLabel("bottom", {"seconds": "time (s)", "percent": "% of each song",
                               "aligned": "time in the reference song (s)"}[mode])
-        if rows:
+        if key in PICTURES:
+            self._draw_pictures(p, series, key)
+        elif rows:
             self._draw_rows(p, series, key, x_end)
         else:
             legend = p.addLegend(offset=(-10, 5))
@@ -1166,6 +1193,7 @@ class TimelinesPanel(QWidget):
             rgba = np.zeros((len(rows), GRID, 4), np.float32)
             for i, tid in enumerate(rows):
                 rgba[i] = form_rgba(resample(series[tid], grid, self._x_of[tid][1](grid)))
+            self._forms = {tid: series[tid] for tid in rows}
         elif first.kind == "chords":
             self._chords = {tid: series[tid] for tid in rows}
             rgba = chord_band.rows_rgba(np.stack([resample(series[tid], grid, self._x_of[tid][1](grid))
@@ -1188,6 +1216,28 @@ class TimelinesPanel(QWidget):
         p.setYRange(0, len(rows), padding=0)
         label_rows(p.getAxis("left"), [self.state.label(t) for t in rows], self.font())
         self.glw.ci.layout.setRowStretchFactor(0, 1)
+
+    def _draw_pictures(self, p: pg.PlotItem, series: dict[int, Series], key: str) -> None:
+        """A picture of the band for each song, in its row; or why there is none."""
+        self._rows = rows = [t for t in self.songs if t in self._x_of]
+        if key == "score":
+            self.notes_of.show_parts(dict.fromkeys((name for t in rows for name in self._with_notes(series[t])), np.nan))
+            series = {t: self._ticked_notes(series[t], NONE_TICKED) for t in rows}
+        there = {t: series[t] for t in rows if has_values(series[t])}
+        span = one_span(there.values()) if key == "score" and there else None
+        for row, tid in enumerate(rows):
+            shape = shape_of(key, there[tid], span, named_cs=True).placed(self._x_of[tid][0]) if tid in there else None
+            if shape is None:
+                note = pg.TextItem(NO_MATCH if tid in there else series[tid].why or self._why_missing(key, [tid]), color="#808088", anchor=(0, 0.5))
+                note.setPos(0.0, row + 0.5)
+                p.addItem(note, ignoreBounds=True)
+                continue
+            self._shapes[tid] = RowItem(shape, row)
+            p.addItem(self._shapes[tid])
+        self.glw.addLabel(colours_text({name for s in there.values() for name in who_is_in(key, s)}), row=0, col=2, justify="left", color="#aaaab4")
+        p.invertY(True)
+        p.setYRange(0, max(len(rows), 1), padding=0)
+        label_rows(p.getAxis("left"), [self.state.label(t) for t in rows], self.font())
 
     # --- time axis, playhead, clicks --------------------------------------------------
 
@@ -1322,12 +1372,21 @@ class TimelinesPanel(QWidget):
             tid = self._rows[int(np.floor(y))]
             if tid in self._x_of:
                 t = float(self._x_of[tid][1](np.array([x]))[0])
-                text += (f" · {self.state.label(tid)} at {_fmt_precise(t)}" + self._chord_text(tid, t)
+                text += (f" · {self.state.label(tid)} at {_fmt_precise(t)}" + self._row_text(tid, x, y, t) + self._chord_text(tid, t)
                          if np.isfinite(t) else f" · {self.state.label(tid)}: no matching moment")
         elif self._rows and 0 <= int(np.floor(y)) < len(self._rows):
             tid = self._rows[int(np.floor(y))]
-            text += f" · {self.state.label(tid)}" + self._chord_text(tid, x)
+            text += f" · {self.state.label(tid)}" + self._row_text(tid, x, y, x) + self._chord_text(tid, x)
         return text
+
+    def _row_text(self, tid: int, x: float, y: float, t: float) -> str:
+        """" · Saxophone, −4 dB": who is under the mouse in the picture of one of several songs; or " · part B" of its form. `t`: the
+        moment of the song that is at x."""
+        found = self._shapes[tid].said(x, y) if tid in self._shapes else ""
+        form = self._forms.get(tid)
+        if form is not None and 0 <= t < form.duration:
+            found = f"part {chr(ord('A') + form.values[int(np.searchsorted(form.times, t, side='right')) - 1])}"
+        return f" · {found}" if found else ""
 
     def _who_text(self, x: float, y: float) -> str:
         """" · Saxophone, −4 dB": the part or the instrument under the mouse in *Who plays*, of one song."""

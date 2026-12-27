@@ -7,6 +7,7 @@ With the whole song in sight a note begins and ends with a beat; zoomed in, once
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import NamedTuple
 
 import numpy as np
@@ -27,6 +28,7 @@ SHADES = 8                      # between them
 THICK, THICKER = 0.7, 1.4       # the height of a note, in semitones, and of one that leads
 GAP = 1.0                       # pixels between a note and the next, but no more than a quarter of it
 ROUND = 4.0                     # pixels: from this thickness on a note has round corners
+NAME_ROOM = 12.0                # pixels: from the name of a C to the next
 OCTAVES = QColor(255, 255, 255, 26)
 NAMES = QColor("#8a8a94")
 
@@ -48,6 +50,10 @@ class ScoreShape(SongShape):
         self.low, self.high = span or score.span()
         self.font = QFont(QApplication.font())
         self.font.setPointSizeF(7.5)
+
+    def _keep(self, beats, moved):
+        notes = {k: replace(n, start=moved(n.start), end=moved(n.end)) for k, n in self.score.notes.items()}
+        self.score = replace(self.score, level=self.score.level[:, beats], notes={k: n.of(n.end > n.start) for k, n in notes.items()})
 
     def height(self, pitch: float) -> float:
         """Where a note begins, from 0 at the foot to 1."""
@@ -110,5 +116,6 @@ class ScoreShape(SongShape):
         if self.named:
             p.setFont(self.font)
             p.setPen(NAMES)
-            for name, y in laid.octaves:
+            apart = abs(laid.octaves[1][1] - laid.octaves[0][1]) if len(laid.octaves) > 1 else NAME_ROOM
+            for name, y in laid.octaves[::max(1, int(np.ceil(NAME_ROOM / max(apart, 1e-6))))]:       # (as many as there is room for)
                 p.drawText(QPointF(laid.left + 2, y - 2), name)

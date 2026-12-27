@@ -22,10 +22,7 @@ Left for later, from the milestones above:
 - **Pictures from the parts** ([New ideas §13.16](../new-ideas/instruments.md#1316-ideas-pictures-from-the-parts)), eight sketched on real songs. The portrait by who leads, the river of the band and what comes back of each part are **built** ([M49](m49.md)), and so are a rhythm wheel with a ring for each part, two sides of the band that answer each other, and a painted score ([M51](m51.md)). The line-up flowers and the return map of a melody are left out. Further: in the painted score, a note struck again and again is one long note, and the stored starts of the notes could cut it; and question and answer for a walk, whose parts come from several songs.
 - Whatever needs the songs analysed again (voice and instruments, attack skew, swing, …): in order,
   [below](#ideas-that-need-a-new-analysis).
-- Timelines, *one track, several songs*: offer the image tracks too (spectrogram, harmony,
-  timbre, spectral shape, pitch energy, notes, pitch, bass), not only curves and states; e.g. a
-  small image per song, stacked, on the same time axis (seconds, % or aligned). Today
-  `_draw_rows` stacks one value per song and time, so images need their own layout.
+- Timelines, *one track, several songs*: offer the image tracks too (spectrogram, harmony, timbre, spectral shape, pitch energy, notes, pitch, bass). **Built** for the pictures of the band, *Who plays*, the river, its shares, question and answer and the painted score (2026-12-27): a row for each song on one axis of time, in seconds, % or aligned (`gui/song_rows.py`). The images could have rows in the same way, as `gui/who_shape.py` is one already.
 - 3D view, per-frame paths (looked into, not built): the per-frame analysis projected through a
   space's model is cheap (about 1 s of analysis, shared with Timelines; projection in milliseconds;
   PC and measure axes only, UMAP keeps no model) and consistent (a beat's frames average to the

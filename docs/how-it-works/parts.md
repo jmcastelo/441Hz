@@ -137,7 +137,7 @@ e_k(b) = \frac{1}{2} + \frac{1}{\max(W(b),\, H)} \left( \sum_{p \le k} w_p(b) - 
 
 **Every song has its own height.** In both views the fullest moment of a song fills the height, so two rivers side by side do not say which song is the louder. One height for all was looked into. With 1 the width of a part that is as loud as the song on the whole, the fullest moment is between 1.9 and 3.3 wide in eight songs of ten, and 2.5 in the median one. The extremes are Jelly Roll Morton's *King Porter Stomp*, for piano alone (1.3), and Holst's *Mercury*, soft but for a few moments (7.5). As every width is measured beside the song's own loudness, one height for all would show only how far a song swells beyond its own average, and would be read as how loud it is.
 
-The instruments, with what is left, take the place of the rest. A walk has a river too, of the four parts. In a walk that [mixes parts](mixed-walks.md#its-timeline) these come from different songs, and every instrument that is heard has a stream. In Timelines several songs have none, for want of room; [side by side](portraits.md#songs-side-by-side) each has its own. Drawing it takes about 10 ms, and moving the playhead over it 1 ms.
+The instruments, with what is left, take the place of the rest. A walk has a river too, of the four parts. In a walk that [mixes parts](mixed-walks.md#its-timeline) these come from different songs, and every instrument that is heard has a stream. Several songs have theirs one under the other in [Timelines](inside-one-song.md#timelines-of-several-songs), or [side by side](portraits.md#songs-side-by-side). Drawing it takes about 10 ms, and moving the playhead over it 1 ms.
 
 ## Question and answer
 

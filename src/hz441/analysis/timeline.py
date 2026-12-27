@@ -23,9 +23,9 @@ A *track* is named by a key:
                        which the picture stacks as they are, or as each one's share of them all
     part:<name>        the level of one of them (drums, bass, rest, voice), a curve
     score              the painted score: the notes of its bass, its voice and its instruments, those of who leads told apart
-                       (`analysis.score`); of one song only too
+                       (`analysis.score`); a walk has none
     talk               question and answer: the two sides of its band that take turns, as streams on two sides of a line
-                       (`analysis.turns`): those that are proposed, or `SongContext.sides`; of one song only (`ONE_SONG`)
+                       (`analysis.turns`): those that are proposed, or `SongContext.sides`; a walk has none (`ONE_SONG`)
     speed              how fast the song moves through the current space
 
 Values come per beat (the stored features and spaces: instant) or per frame (about 43 a second,

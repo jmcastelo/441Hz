@@ -7,6 +7,8 @@ as it is loud, bright where they take turns and dim elsewhere.
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 import numpy as np
 from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import QColor, QLinearGradient, QPainter, QPen
@@ -26,9 +28,13 @@ class TalkShape(RiverShape):
 
     def __init__(self, times: np.ndarray, width: np.ndarray, duration: float, talk: Talk):
         super().__init__(times, width, talk.sides.streams, duration)
-        self.talk, self.below = talk, len(talk.sides.below)
+        self.talk, self.below, self.clear = talk, len(talk.sides.below), talk.clear
         self.full = full_side(width, self.below)
         self.bright = brightness(talk.turns)
+
+    def _keep(self, beats, moved):
+        super()._keep(beats, moved)
+        self.bright, self.talk = self.bright[beats], replace(self.talk, turns=self.talk.turns[beats])
 
     def banks(self, at: np.ndarray, pixel: float) -> np.ndarray:
         return facing(self.widths(at, pixel), self.below, self.full)
@@ -54,6 +60,6 @@ class TalkShape(RiverShape):
         p.setPen(QPen(LINE, 1.0))
         p.drawLine(QPointF(x[0], laid.line), QPointF(x[-1], laid.line))
         self.paint_names(p, laid)
-        if not self.talk.clear:
+        if not self.clear:
             p.setPen(SAID)
             p.drawText(QRectF(x[0] + 8, laid.top + 4, 400, 30), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop, NOTHING_CLEAR)
