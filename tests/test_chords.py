@@ -591,7 +591,9 @@ def test_project_hears_and_forgets(small):
     assert p.unheard(ids, "btc") == [out.failed[0][0]] and p.unheard(ids, "tsumugi") == ids
     p.heard.save(out.done[0], "tsumugi", np.zeros((3, CLASSES)), 0.0, 12.5)
     Path(p.tracks()[out.done[0]].path).unlink()
-    p.scan()                                                    # a song that is gone takes its chords with it
+    p.scan()                                                    # a song that is not found keeps its chords …
+    assert p.heard.ids("btc") == set(out.done) and p.heard.ids("tsumugi") == {out.done[0]}
+    p.forget([out.done[0]])                                     # … and takes them with it when it is forgotten
     assert p.heard.ids("btc") == {out.done[1]} and p.heard.ids("tsumugi") == set()
     p.remove_heard()
     assert p.heard.size() == 0 and not list(p.model_dir.iterdir())

@@ -54,11 +54,25 @@ refits it right after its source; if the source is deleted it stays as it is.
 
 ## Keeping the library up to date
 
-**Music → Update library** (Ctrl+U) scans the music folders again, analyses new and changed
-files, forgets removed ones, and, in every selection, fits missing standard spaces and refits the
-spaces that no longer match the selection's songs (songs added, removed or analysed again). The status bar lists what is due ("to fit:
-Pixies/all, …"). **Music → Music folders…** adds or removes folders. **Music → Retry failed
-files** tries the files that could not be decoded again.
+**Music → Update library** (Ctrl+U) looks at the music folders again, analyses the new songs and, in every selection, fits missing
+standard spaces and refits the spaces that no longer match the selection's songs (songs added, forgotten or analysed again). The status
+bar lists what is due ("to fit: Pixies/all, …"). **Music → Music folders…** adds or removes folders. **Music → Retry failed files**
+tries the files that could not be decoded again.
+
+441Hz knows a song by its sound, not by the name or the place of its file. So what you do with your files never costs a song its work
+(the analysis, the chords, the separated parts):
+
+| What you do with a file | What *Update library* makes of it |
+|---|---|
+| rename it, or move it within your music folders | the same song, in its new place |
+| edit its tags | the same song, with the new tags |
+| put a copy of it in another music folder | the same song still: if one file goes, the other is played |
+| delete it, or unplug the disk it is on | the song is **not found**. It stays, with all its work |
+| put it back, there or in another music folder | the song is found again, and complete |
+| replace it by another recording, or one coded in another way (an MP3 by a FLAC) | a new song. The old one is not found |
+
+The status bar says what was found: *2 in another place, 1 not found*. What can be done with songs that are not found is under
+[Songs that are not found](selections-and-songs.md#songs-that-are-not-found).
 
 After an upgrade of librosa, the library that analyses the sound, an orange **N analysed with another
 librosa…** button appears in the status bar. Songs analysed with different versions are not strictly

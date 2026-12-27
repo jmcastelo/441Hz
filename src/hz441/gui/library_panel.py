@@ -18,7 +18,7 @@ from collections.abc import Callable, Sequence
 
 import numpy as np
 from PySide6.QtCore import QModelIndex, QSettings, QSortFilterProxyModel, Qt, Signal
-from PySide6.QtGui import QIcon, QPixmap, QStandardItem, QStandardItemModel
+from PySide6.QtGui import QIcon, QPalette, QPixmap, QStandardItem, QStandardItemModel
 from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QHBoxLayout, QLabel, QLineEdit, QMenu, QMessageBox,
                                QPushButton, QStyle, QStyleOptionViewItem, QTreeView, QVBoxLayout, QWidget)
 
@@ -36,14 +36,18 @@ GROUPINGS = {"list": "Nothing", "artist": "Artist", "artist_album": "Artist › 
 
 def _details(label: str, track) -> str:
     """A song's tooltip, which the search also filters on: artist – title, album (year), file path,
-    and which of these were guessed from the path."""
+    which of these were guessed from the path, and whether the file is there."""
     if track is None:
         return label
     album = (track.album or "") + (f" ({track.year})" if track.year else "")
     guessed = track.guessed_fields
     note = ("From the file's folders and name (no tag): " + ", ".join(
         {"tracknumber": "track number"}.get(f, f) for f in guessed)) if guessed else ""
-    return "\n".join(x for x in (label, album.strip(), track.path, note) if x)
+    lost = "" if track.found else ("Not found: its file is not there. What was worked out about it is kept, and it is as "
+                                   "before once the file is back.")
+    return "\n".join(x for x in (label, album.strip(), track.path, note, lost) if x)
+
+
 MANY = 300    # checking more songs than this at once asks first (the 3D view slows down)
 
 
@@ -205,6 +209,8 @@ def main_states(emb) -> dict[int, int]:
 
 
 class LibraryPanel(QWidget):
+    forgetRequested = Signal(list)          # songs that are not found, to be taken out of the library
+
     def __init__(self, state: AppState, parent=None):
         super().__init__(parent)
         self.state = state
@@ -325,6 +331,8 @@ class LibraryPanel(QWidget):
             item.setCheckable(True)
             item.setCheckState(Qt.CheckState.Unchecked)
             item.setToolTip(_details(label, t))
+            if t is not None and not t.found:           # dimmed
+                item.setForeground(self.palette().brush(QPalette.ColorGroup.Disabled, QPalette.ColorRole.Text))
             self._items.setdefault(tid, []).append(item)
             return item
 
@@ -469,9 +477,13 @@ class LibraryPanel(QWidget):
         menu = QMenu(self)
         if index.isValid() and self._tid(index) >= 0:
             tid = self._tid(index)
-            playing = tid == self.state.current_track
-            menu.addAction("Send to a deck" + (" (where it plays)" if playing else ""),
-                           lambda: self.state.send_to_decks([DeckSpec(tid, self._cue(tid))]))
+            track = self.state.project.tracks().get(tid)
+            if track is None or track.found:
+                playing = tid == self.state.current_track
+                menu.addAction("Send to a deck" + (" (where it plays)" if playing else ""),
+                               lambda: self.state.send_to_decks([DeckSpec(tid, self._cue(tid))]))
+            else:
+                menu.addAction("Forget this song…", lambda: self.forgetRequested.emit([tid]))
         elif index.isValid():
             songs = self._songs_under(index)
             menu.addAction(f"Check only these songs ({len(songs)})",
@@ -495,6 +507,9 @@ class LibraryPanel(QWidget):
             menu.addSeparator()
             menu.addAction("Open all groups", self.view.expandAll)
             menu.addAction("Close all groups", self.view.collapseAll)
+        if lost := self.state.project.lost():
+            menu.addSeparator()
+            menu.addAction(f"Forget every song that is not found ({len(lost)})…", lambda: self.forgetRequested.emit(lost))
         menu.setToolTipsVisible(True)
         menu.exec(self.view.viewport().mapToGlobal(pos))
 

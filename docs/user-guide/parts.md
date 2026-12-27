@@ -71,7 +71,8 @@ A song that has not been separated says so in its Timelines tracks (its tune and
 **Music → Remove separated parts…** says how much room they take, asks, and deletes the parts and instruments of every song and the networks' files. Your music and the analysis stay. Separating the songs again takes as
 long as the first time.
 
-When a music file changes or goes, **Update library** deletes its parts with its analysis: separate it again to have them back.
+Renaming, moving or retagging a music file leaves the parts alone, and so does deleting it: they go only with the song, when you
+[forget it](selections-and-songs.md#songs-that-are-not-found).
 
 ---
 

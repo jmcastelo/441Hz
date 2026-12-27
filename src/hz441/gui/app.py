@@ -45,7 +45,7 @@ from .chords_dialog import ChordsDialog
 from .chords_dialog import remember_speed as remember_hearing_speed
 from .components_panel import ComponentsPanel
 from .dialogs import (FailedFilesDialog, FitDialog, LayoutsDialog, OldAnalysesDialog, SelectionDialog,
-                      SourcesDialog)
+                      SourcesDialog, forgetting)
 from .job_bar import JobBar
 from .jobs import JobRunner
 from .layout import Docking
@@ -95,9 +95,24 @@ def _update_library(project: Project, progress) -> dict:
     before = set(project.analysed_ids())
     ok, err = project.extract(progress=progress)
     fitted = project.update_spaces(progress=progress)
-    return {"added": scan.added, "updated": scan.updated, "removed": scan.removed, "guessed": scan.guessed,
-            "analysed": ok, "failed": err, "fitted": fitted,
+    return {"added": scan.added, "moved": scan.moved, "back": scan.back, "lost": len(scan.lost), "retagged": scan.retagged,
+            "waiting": scan.waiting, "away": scan.away, "guessed": scan.guessed, "analysed": ok, "failed": err, "fitted": fitted,
             "new": [t for t in project.analysed_ids() if t not in before]}
+
+
+FOUND = {"added": "added", "moved": "in another place", "back": "found again", "lost": "not found", "retagged": "with other tags",
+         "waiting": "still being written", "analysed": "analysed", "failed": "failed"}     # songs, as a look and its work leave them
+
+
+def update_text(r: dict) -> str:
+    """What an update of the library did."""
+    parts = [f"the folder {folder} is not there, so its songs wait for it" for folder in r.get("away", [])]
+    parts += [f"{r[key]:,} {text}" for key, text in FOUND.items() if r.get(key)]
+    if r.get("guessed"):
+        parts.append(f"{r['guessed']} tagged from file names")
+    if r["fitted"]:
+        parts.append("fitted " + ", ".join(r["fitted"]))
+    return "Library updated: " + (", ".join(parts) or "nothing changed")
 
 
 class MainWindow(QMainWindow):
@@ -107,6 +122,7 @@ class MainWindow(QMainWindow):
         self.project = project
         self.state = AppState(project)
         self.player = Player(self.state, self)
+        self.player.unplayable.connect(lambda why: self.statusBar().showMessage(why, 10000))
         self.jobs = JobRunner(project, self)
 
         # Docking area (QtAds): 3D views and panels, with the player as a fixed bar underneath.
@@ -119,7 +135,9 @@ class MainWindow(QMainWindow):
         self.active_view: SpaceView | None = None
         for key in dict.fromkeys(["view1", *Docking.saved_views()]):
             self._new_view(key, beside=False)
-        self.docking.add("library", "Songs", LibraryPanel(self.state))
+        songs = LibraryPanel(self.state)
+        songs.forgetRequested.connect(self._forget)
+        self.docking.add("library", "Songs", songs)
         self.docking.add("across", "Across songs", AcrossPanel(self.state))
         self.docking.add("components", "Components", ComponentsPanel(self.state))
         self.docking.add("song", "Song", SongPanel(self.state))
@@ -334,22 +352,38 @@ class MainWindow(QMainWindow):
         self.jobs.submit("Updating library", _update_library, self._library_updated)
 
     def _library_updated(self, r: dict) -> None:
-        parts = [f"{r[k]} {k}" for k in ("added", "updated", "removed", "analysed", "failed") if r[k]]
-        if r.get("guessed"):
-            parts.append(f"{r['guessed']} tagged from file names")
-        if r["fitted"]:
-            parts.append("fitted " + ", ".join(r["fitted"]))
-        self.statusBar().showMessage("Library updated: " + (", ".join(parts) or "nothing changed"), 10000)
+        self.statusBar().showMessage(update_text(r), 10000)
         self._after_change()
         self._read_parts()                  # of songs analysed again
         if r.get("new") and self.project.heard.ids("btc"):      # the others have their chords
             self._hear_chords([("New songs", r["new"])])
 
+    def _forget(self, songs: list[int]) -> None:
+        """Songs that are not found leave the library, if the user means it."""
+        if self.jobs.busy:
+            self.statusBar().showMessage("Songs can be forgotten once the work in the background is done", 8000)
+            return
+        if QMessageBox.question(self, "Forget songs", f"Forget {forgetting(self.project, songs)}",
+                                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                                QMessageBox.StandardButton.No) != QMessageBox.StandardButton.Yes:
+            return
+
+        def job(project, progress):
+            progress("Forgetting songs", 0, 0)
+            project.forget(songs)
+            return project.update_spaces(progress=progress)
+
+        def done(fitted):
+            self.statusBar().showMessage(f"{len(songs):,} song{'s' * (len(songs) != 1)} forgotten"
+                                         + (f"; fitted {', '.join(fitted)}" if fitted else ""), 10000)
+            self._after_change()
+
+        self.jobs.submit("Forgetting songs", job, done)
+
     def _retry_failed(self) -> None:
         def job(project, progress):
             ok, err = project.extract(retry_errors=True, progress=progress)
-            return {"added": 0, "updated": 0, "removed": 0, "analysed": ok, "failed": err,
-                    "fitted": project.update_spaces(progress=progress)}
+            return {"analysed": ok, "failed": err, "fitted": project.update_spaces(progress=progress)}
 
         self.jobs.submit("Retrying failed files", job, self._library_updated)
 
@@ -376,8 +410,7 @@ class MainWindow(QMainWindow):
     def _analyse_again(self) -> None:
         def job(project, progress):
             ok, err = project.extract(again=True, progress=progress)
-            return {"added": 0, "updated": 0, "removed": 0, "analysed": ok, "failed": err,
-                    "fitted": project.update_spaces(progress=progress)}
+            return {"analysed": ok, "failed": err, "fitted": project.update_spaces(progress=progress)}
 
         self.jobs.submit("Analysing songs again", job, self._library_updated)
 
@@ -818,6 +851,8 @@ class MainWindow(QMainWindow):
         text = f"{s['tracks']:,} tracks · {s['ok']:,} analysed"
         if s["pending"]:
             text += f" · {s['pending']:,} to analyse"
+        if s["lost"]:
+            text += f" · {s['lost']:,} not found"
         todo = self._spaces_to_fit()
         if todo:
             text += f" · to fit: {', '.join(todo[:4])}" + (f" and {len(todo) - 4} more" if len(todo) > 4 else "")

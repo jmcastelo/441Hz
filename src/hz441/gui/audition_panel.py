@@ -325,6 +325,9 @@ class AuditionPanel(QWidget):
         if track is None:
             deck.error = "the song is no longer in the catalog"
             return
+        if self.state.missing(deck.track_id):
+            deck.error = "its file is not there"
+            return
         start, length = deck.region()
         self._pool.submit(self._decode, deck.id, track.path, start, length)
 

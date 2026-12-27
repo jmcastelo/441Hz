@@ -61,6 +61,15 @@ def leaky_energy(notes):
     return 20 * np.log10(np.maximum(notes + leak, 1e-2))
 
 
+def songs_in(folder, *ids):
+    """Stand-ins for songs, {id: track}, whose files, "1.wav" and so on, are there (empty) in this folder, made the current one."""
+    from types import SimpleNamespace
+
+    for i in ids:
+        (folder / f"{i}.wav").touch()
+    return {i: SimpleNamespace(id=i, path=f"{i}.wav", label=f"Song {i}", found=True) for i in ids}
+
+
 def click_track(panel, row: int, seconds: float, height: float = 0.5) -> None:
     """A real click of the left button on a track of Timelines, at a moment and a height (0–1 of what the track shows)."""
     from PySide6.QtCore import QPointF, Qt

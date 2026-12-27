@@ -20,6 +20,7 @@ from __future__ import annotations
 import threading
 from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 
 import numpy as np
 from PySide6.QtCore import QObject, Signal
@@ -40,6 +41,10 @@ def beat_seconds(emb, track_id: int) -> float:
     return float(np.median(emb.durations[emb.rows(track_id)]))
 
 
+def _why(path: str, exc: Exception) -> str:
+    return f"{type(exc).__name__}: {exc}" if Path(path).exists() else "its file is not there"
+
+
 class FrameCache(QObject):
     ready = Signal(int)          # track id whose analysis is now available
     failed = Signal(int, str)    # track id, error message
@@ -50,7 +55,7 @@ class FrameCache(QObject):
         self._done: OrderedDict[int, FrameFeatures] = OrderedDict()
         self._pending: set[int] = set()
         self._wanted: dict[str, set[int]] = {}   # panel -> songs it shows (never dropped)
-        self._failed: dict[int, str] = {}          # track id -> error (not retried this session)
+        self._failed: dict[int, str] = {}          # track id -> error (not tried again until `retry`)
         self._parts: OrderedDict[tuple, FrameFeatures] = OrderedDict()   # (track, start, end) -> excerpt
         self._parts_pending: set[tuple] = set()
         self._parts_failed: set[tuple] = set()
@@ -189,6 +194,12 @@ class FrameCache(QObject):
         if not self._closed:
             self.ready.emit(track_id)
 
+    def retry(self) -> None:
+        """The library has changed: what could not be analysed is tried again when asked for."""
+        with self._lock:
+            self._failed.clear()
+            self._parts_failed.clear()
+
     def forget(self) -> None:
         """The parts of some songs have changed: what is not being analysed now is analysed again when asked for."""
         with self._lock:
@@ -204,7 +215,7 @@ class FrameCache(QObject):
                 self._parts_pending.discard(key)
                 self._parts_failed.add(key)
             if not self._closed:
-                self.failed.emit(key[0], f"{type(exc).__name__}: {exc}")
+                self.failed.emit(key[0], _why(path, exc))
             return
         with self._lock:
             self._parts_pending.discard(key)
@@ -227,9 +238,9 @@ class FrameCache(QObject):
         except Exception as exc:  # noqa: BLE001 - reported to the panels
             with self._lock:
                 self._pending.discard(track_id)
-                self._failed[track_id] = f"{type(exc).__name__}: {exc}"
+                self._failed[track_id] = _why(path, exc)
             if not self._closed:
-                self.failed.emit(track_id, f"{type(exc).__name__}: {exc}")
+                self.failed.emit(track_id, _why(path, exc))
             return
         with self._lock:
             self._pending.discard(track_id)

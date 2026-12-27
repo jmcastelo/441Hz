@@ -25,7 +25,10 @@ The library code has no Qt and is tested on its own:
 
 ```
 config.py          FeatureConfig (extraction parameters, cache key), data directory
-library.py         catalog (SQLite): music folders, files, tags, analysis status, selections
+library.py         catalog (SQLite): music folders, songs, their files and tags, analysis status, selections
+look.py            a look at the music folders: what is new, moved, retagged or gone (M54)
+fingerprint.py     what a song is known by: a hash of its coded sound
+music_files.py     finding audio files, reading their tags, guessing them from the path
 versions.py        the libraries that analyse the songs, recorded with each analysis
 old_analyses.py    caches left by other versions of the analysis: listed, and deleted on request
 audio.py           decoding with ffmpeg (libsndfile as fallback)

@@ -552,6 +552,9 @@ class WalksPanel(QWidget):
             self._show_status(begin)
             return
         row, name = begin
+        if gone := self._gone(int(emb.segment_owner(np.array([row]))[0])):
+            self._show_status(gone)
+            return
         if self.controls.parts.mixing():
             self._new_mixed_walk(emb, row, name)
             return
@@ -570,7 +573,7 @@ class WalksPanel(QWidget):
         self._play_when_planned = True
         tracks = self.state.project.tracks()
         self._paths = {t: tr.path for t, tr in tracks.items()}
-        self._made = _Made(emb, self.chooser.pool_ids(), self.chooser.pool.currentData(), self.controls.options(), goals, anchor,
+        self._made = _Made(emb, self.chooser.playable_ids(), self.chooser.pool.currentData(), self.controls.options(), goals, anchor,
                            ending)
         self._space_name = emb.name
         self.planner.start(emb, tracks, self._made.pool, row, self._made.options, self._chunk(), goals, anchor,
@@ -585,7 +588,7 @@ class WalksPanel(QWidget):
         self._clear()
         self._planning = True
         self._play_when_planned = True
-        self._made = _Made(emb, self.chooser.pool_ids(), self.chooser.pool.currentData(), self.controls.options())
+        self._made = _Made(emb, self.chooser.playable_ids(), self.chooser.pool.currentData(), self.controls.options())
         self._space_name = emb.name
         self.planner.mix(emb, self.state.project.tracks(), self._made.pool, row, self._made.options, self._chunk(),
                          self._limit() or None)
@@ -599,6 +602,9 @@ class WalksPanel(QWidget):
         end, ending, where = self.controls.route.end.currentData(), None, ""
         if end != "anywhere":
             tid = self._end_song(emb, row, chosen=end == "song_end")
+            if gone := self._gone(tid):
+                self._show_status(gone)
+                return
             ending = song_end_rows(emb, tid)
             where = f", ending with the end of {self.state.label(tid)}"
         anchor = self._anchor_rows(emb)
@@ -610,13 +616,18 @@ class WalksPanel(QWidget):
         self._play_when_planned = True
         tracks = self.state.project.tracks()
         self._paths = {t: tr.path for t, tr in tracks.items()}
-        self._made = _Made(emb, self.chooser.pool_ids(), self.chooser.pool.currentData(), self.controls.options(), anchor=anchor,
+        self._made = _Made(emb, self.chooser.playable_ids(), self.chooser.pool.currentData(), self.controls.options(), anchor=anchor,
                            form=form)
         self._space_name = emb.name
         self.planner.song(emb, tracks, self._made.pool, row, self._made.options, form, lead_in, ending, anchor)
         what = "its own form" if form == "structure" else form.text
         self._show_status(f"Planning a song walk ({what}) from {name}{where} in {emb.name}…")
         self._update_play()
+
+    def _gone(self, tid: int) -> str:
+        """Why a walk can neither start nor end in this song, "" if it can. (Those it passes through are of the pool, which has
+        only songs that are found.)"""
+        return self.state.missing(tid)
 
     def _end_song(self, emb, row: int, chosen: bool = True) -> int:
         """The song whose end a walk from `row` ends with: the one chosen beside End (if `chosen`), else
@@ -651,10 +662,14 @@ class WalksPanel(QWidget):
                 return "No focused song in this space to go to: click one in Songs."
             if tid == int(emb.segment_owner(np.array([row]))[0]) and not goals:
                 return "The walk would start in the song it goes to: focus another song."
+            if gone := self._gone(tid):
+                return gone
             goals.append(song_rows(emb, tid))
             where += f" to {self.state.label(tid)}"
         elif end == "song_end":
             tid = self._end_song(emb, row)
+            if gone := self._gone(tid):
+                return gone
             length = self.controls.route.length.currentData()
             ending = Ending(song_end_rows(emb, tid), after=max(0.0, length - ENDING_LEAD) if length else 0.0)
             where += f", ending with the end of {self.state.label(tid)}"
@@ -1470,7 +1485,7 @@ class WalksPanel(QWidget):
         if emb is None:
             self._show_status("No space loaded.")
             return
-        tracks = self.state.project.tracks()
+        tracks = {t: track for t, track in self.state.project.tracks().items() if track.found}
         mixed = None
         if options.mix != "off":
             song, (mixed, missing) = None, parts_from_recipe(data, emb, tracks, self.state.project.parts)
@@ -1491,7 +1506,7 @@ class WalksPanel(QWidget):
         self.controls.load(options, song.form if song is not None else None)
         self._clear()
         self._paths = {t: tr.path for t, tr in tracks.items()}
-        self._made = _Made(emb, self.chooser.pool_ids(), self.chooser.pool.currentData(), options,
+        self._made = _Made(emb, self.chooser.playable_ids(), self.chooser.pool.currentData(), options,
                            form=song.form if song is not None else None)
         self._space_name = emb.name
         if song is not None:                           # as it was: its parts can be re-rolled

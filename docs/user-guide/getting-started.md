@@ -19,8 +19,8 @@
      core per minute of music, measured on a 2020 desktop processor (an Intel Core i3-10105; a newer
      core is faster), shared among the cores: divide by the number of physical cores (the extra
      threads of hyperthreading add little). A 10,000-song library, some 650 hours of music, is
-     about 8 hours of one core: about 2½ hours on 4 cores, about an hour on 8. Only new or changed
-     files are analysed afterwards;
+     about 8 hours of one core: about 2½ hours on 4 cores, about an hour on 8. Only new
+     songs are analysed afterwards;
    - **Fitting**: builds the eight standard sound spaces, and labels every song's parts in each:
      about 5 s of one core a space, plus a few seconds for the parts, found once for all eight, so
      about a minute for 160 songs, a few minutes for 2 000.

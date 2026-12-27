@@ -34,7 +34,7 @@ import numpy as np
 
 from .shadow import ShadowPlan
 from .walk import (HISTORY, Ending, WalkOptions, WalkPiece, Walker, fold, piece_data, pieces_from_data,
-                   recipe_options, song_end_rows, to_recipe)
+                   recipe_options, song_data, song_end_rows, to_recipe)
 
 DEFAULT_BEATS = 32            # a part's length unless the form sets one
 BEAT_LIMITS = (4, 128)        # a typed part's length
@@ -596,15 +596,10 @@ def to_song_recipe(song: SongWalk, emb, tracks: Mapping[int, object], space: str
     data = to_recipe(song.plan, song.options, tracks, space, pool)
 
     def songs(pieces):
-        out = []
-        for p in pieces:
-            t = tracks.get(p.track_id)
-            out.append({"track_id": p.track_id, "path": getattr(t, "path", ""),
-                        "label": getattr(t, "label", f"#{p.track_id}"), **piece_data(p)})
-        return out
+        return [{**song_data(p.track_id, tracks), **piece_data(p)} for p in pieces]
     end = song.ending_track(emb)
     data["song"] = {"form": song.form.text, "order": song.order, "row": song.row, "lead_in": song.lead_in,
-                    "ending": {"track_id": end, "path": getattr(tracks.get(end), "path", "")} if end >= 0 else None,
+                    "ending": song_data(end, tracks) if end >= 0 else None,
                     "bodies": {k: songs(v) for k, v in song.bodies.items()}}
     return data
 

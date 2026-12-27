@@ -132,7 +132,8 @@ The folder holds:
 
 | Path | What |
 |---|---|
-| `library.sqlite` | the catalog: music folders, files, tags, analysis status |
+| `library.sqlite` | the catalog: music folders, songs, their files and tags, analysis status |
+| `library-before-sounds.sqlite` | only if you used 441Hz before December 2026: the catalog as it was before songs were known by their sound. You can delete it once your songs are all there |
 | `features/<config>/` | one file of features per song (about 0.15 MB for a 4-minute song), in sub-folders of a thousand; `profiles.npz`, the song summaries of the Map |
 | `embeddings/<config>/s<id>/` | the fitted spaces of each selection: coordinates of every segment, states, model (about 0.05 MB per song and space) |
 | `parts/v1/` | only for songs separated into parts: their sound and levels (about 10 MB for a 4-minute song, 15 MB with its instruments) |

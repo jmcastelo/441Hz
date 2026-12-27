@@ -26,6 +26,7 @@ This guide walks through the window. [How it works](../how-it-works/index.md) ex
 - [Selections and the Songs panel](selections-and-songs.md)
   - [Selections](selections-and-songs.md#selections)
   - [Songs](selections-and-songs.md#songs)
+  - [Songs that are not found](selections-and-songs.md#songs-that-are-not-found)
 - [Components and Song](components-and-song.md)
   - [Components](components-and-song.md#components)
   - [Song](components-and-song.md#song)

@@ -425,13 +425,13 @@ def test_store(tmp_path):
 
 
 def test_parts_follow_their_song(tmp_path):
-    """A file that changes or goes takes its parts with it (a new song may be given its number)."""
+    """Whatever happens to its file, a song keeps its parts until it is forgotten."""
     import soundfile as sf
 
     music = tmp_path / "music"
     music.mkdir()
     for name in ("a", "b", "c"):
-        sf.write(music / f"{name}.wav", noise(4000).T, 8000)
+        sf.write(music / f"{name}.wav", noise(4000 + 100 * ord(name)).T, 8000)
     p = Project(tmp_path / "data")
     p.add_source(music)
     p.scan()
@@ -443,7 +443,9 @@ def test_parts_follow_their_song(tmp_path):
     sf.write(music / "b.wav", noise(5000).T, 8000)
     (music / "c.wav").unlink()
     p.scan()
-    assert p.parts.ids() == {a}
+    assert p.parts.ids() == {a, b, c} and p.lost() == [b, c]
+    p.forget([c])
+    assert p.parts.ids() == {a, b}
     p.remove_source(music)
     assert p.parts.ids() == set()
     p.close()

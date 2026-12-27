@@ -55,6 +55,14 @@ class SpacePool(QObject):
             return list(self.state.shown)
         return self._groups.get(key)
 
+    def playable_ids(self) -> list[int] | None:
+        """Those of `pool_ids` whose files are there, for what is to be heard."""
+        ids, lost = self.pool_ids(), set(self.state.project.lost())
+        emb = self.embedding()
+        if not lost or (ids is None and emb is None):
+            return ids
+        return [int(t) for t in (emb.track_ids if ids is None else ids) if int(t) not in lost]
+
     # --- filling -----------------------------------------------------------------------------
 
     def refill(self, emit: bool = True) -> None:

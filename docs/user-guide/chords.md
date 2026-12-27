@@ -74,7 +74,7 @@ How often the plain chord is right, on songs whose chords have been written down
 
 ## Removing them
 
-**Music → Remove the chords heard…** says how much room they take, asks, and deletes what was heard in every song and both networks. Your music, the analysis and the separated parts stay. When a music file changes or goes, **Update library** deletes what was heard in it.
+**Music → Remove the chords heard…** says how much room they take, asks, and deletes what was heard in every song and both networks. Your music, the analysis and the separated parts stay. What was heard in a single song goes only when you [forget the song](selections-and-songs.md#songs-that-are-not-found).
 
 ---
 

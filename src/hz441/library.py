@@ -4,39 +4,57 @@ user's selections (named sets of songs that spaces are fitted on).
 Stored in SQLite so it scales to large collections and can be updated incrementally:
 re-scanning only touches new or modified files.
 
+A song is not its file. It is known by the fingerprint of its sound, and has the files it lies in, one mostly. When they
+change, only where it lies changes (`look.py`): a song leaves the catalogue when its user forgets it, and never because of what
+happens on the disk.
+
 Selections: *All music* (built in, id 1), or defined by music folders, by rules on the tags
 (artist contains …, year between …), or by hand (an explicit list of songs). Folder and rule
 selections follow the catalog as files come and go.
 
-Tags missing from a file are guessed from its folders and name (see `path_tags`), kept in the
+Tags missing from a file are guessed from its folders and name (see `music_files.path_tags`), kept in the
 catalog only (never written to the file) and listed in the track's `guessed`.
 """
 
 from __future__ import annotations
 
 import json
-import os
-import re
 import sqlite3
 import time
-from collections.abc import Iterable, Iterator
-from dataclasses import dataclass, field
+from collections.abc import Iterable, Sequence
+from dataclasses import dataclass
 from pathlib import Path
 
-from .config import AUDIO_EXTENSIONS
-from .progress import Progress, report
+from .look import Look, ScanResult
+from .music_files import under
+from .progress import Progress
 from .versions import installed_before
 
-SCHEMA = """
+SONGS = """
 CREATE TABLE IF NOT EXISTS tracks (
-    id       INTEGER PRIMARY KEY,
-    path     TEXT NOT NULL UNIQUE,
-    size     INTEGER NOT NULL,
-    mtime    REAL NOT NULL,
+    id       INTEGER PRIMARY KEY AUTOINCREMENT,     -- never given twice: what is worked out about a song is kept under it
+    path     TEXT NOT NULL,          -- the file it is played from; where it was last, if it is not found
+    found    INTEGER NOT NULL,       -- 0: none of its files is there
+    sound    TEXT,                   -- its fingerprint ("": its file has no sound that can be read; NULL: not made yet) …
+    sound_by TEXT,                   -- … and the version of ffmpeg that made it
     title    TEXT,
     artist   TEXT,
     album    TEXT,
+    genre    TEXT,
+    year     INTEGER,
+    tracknumber INTEGER,
+    duration REAL,
+    guessed  TEXT,                   -- tags guessed from the path ("artist,album"), "" for none, NULL: not tried
     added    REAL NOT NULL
+);
+"""
+SCHEMA = SONGS + """
+CREATE TABLE IF NOT EXISTS files (               -- where the songs lie: a file belongs to one song, and a song can have several
+    path     TEXT PRIMARY KEY,
+    size     INTEGER NOT NULL,
+    mtime    REAL NOT NULL,
+    song     INTEGER NOT NULL REFERENCES tracks(id) ON DELETE CASCADE,
+    here     INTEGER NOT NULL        -- 0: it was not there at the last look (kept of songs that are not found)
 );
 CREATE TABLE IF NOT EXISTS features (
     track_id     INTEGER NOT NULL REFERENCES tracks(id) ON DELETE CASCADE,
@@ -70,11 +88,14 @@ CREATE TABLE IF NOT EXISTS selection_tracks (   -- members of 'manual' selection
 );
 """
 
-# Columns added after the first release (added to existing catalogs on open).
-TRACK_COLUMNS = {"genre": "TEXT", "year": "INTEGER", "tracknumber": "INTEGER", "duration": "REAL",
-                 "guessed": "TEXT"}   # tags guessed from the path ("artist,album"), "" for none, NULL: not tried
+INDEXES = """
+CREATE INDEX IF NOT EXISTS songs_by_sound ON tracks (sound);
+CREATE INDEX IF NOT EXISTS files_by_song ON files (song);
+"""
+TAGS = ("title", "artist", "album", "genre", "year", "tracknumber", "duration", "guessed")
+BEFORE_SOUNDS = "library-before-sounds.sqlite"      # the catalogue as it was before songs were known by their sound
 ALL_MUSIC = 1          # id of the built-in selection of every song
-TRACK_FIELDS = "id, path, title, artist, album, genre, year, tracknumber, duration, guessed"
+TRACK_FIELDS = "id, path, title, artist, album, genre, year, tracknumber, duration, guessed, found, sound"
 
 
 @dataclass
@@ -89,6 +110,11 @@ class Track:
     tracknumber: int | None = None
     duration: float | None = None
     guessed: str | None = None       # tags guessed from the file's folders and name, e.g. "artist,album"
+    found: bool = True               # one of its files is there (at the last look)
+    sound: str | None = None         # its fingerprint
+
+    def __post_init__(self):
+        self.found = bool(self.found)
 
     @property
     def guessed_fields(self) -> list[str]:
@@ -98,190 +124,6 @@ class Track:
     def label(self) -> str:
         title = self.title or Path(self.path).stem
         return f"{self.artist} – {title}" if self.artist else title
-
-
-@dataclass
-class ScanResult:
-    added: int = 0
-    updated: int = 0
-    unchanged: int = 0
-    removed: int = 0
-    guessed: int = 0                                     # tracks given tags guessed from their path
-    removed_ids: list[int] = field(default_factory=list)  # tracks dropped (their features are stale)
-    changed_ids: list[int] = field(default_factory=list)  # tracks whose audio changed
-
-    @property
-    def changed(self) -> bool:
-        return bool(self.added or self.updated or self.removed)
-
-
-def iter_audio_files(roots: Iterable[str | Path]) -> Iterator[Path]:
-    """The audio files under `roots`, in name order: the disk's own order differs from one computer to
-    another, and new songs are numbered in the order they are found."""
-    for root in roots:
-        root = Path(root).expanduser()
-        if root.is_file():
-            if root.suffix.lower() in AUDIO_EXTENSIONS:
-                yield root.resolve()
-            continue
-        for dirpath, dirnames, filenames in os.walk(root):
-            dirnames.sort()                 # in place: os.walk then follows this order
-            for name in sorted(filenames):
-                if Path(name).suffix.lower() in AUDIO_EXTENSIONS:
-                    yield (Path(dirpath) / name).resolve()
-
-
-def _under(path: str, root: str) -> bool:
-    return path == root or path.startswith(root.rstrip("/") + "/")
-
-
-def _root_of(path: Path, roots: list[Path]) -> Path | None:
-    """The music folder `path` was found in (the deepest one, if nested)."""
-    best = None
-    for r in roots:
-        base = r.parent if r.suffix and not r.is_dir() else r
-        if (path == base or base in path.parents) and (best is None or len(base.parts) > len(best.parts)):
-            best = base
-    return best
-
-
-def _leading_int(text: str | None) -> int | None:
-    m = re.match(r"\s*(\d+)", text or "")
-    return int(m.group(1)) if m else None
-
-
-def read_tags(path: Path) -> dict:
-    """title, artist, album, genre, year, tracknumber (None when missing) and duration (s)."""
-    tags = dict.fromkeys(("title", "artist", "album", "genre", "year", "tracknumber", "duration"))
-    try:
-        import mutagen
-
-        meta = mutagen.File(str(path), easy=True)
-    except Exception:
-        return tags
-    if meta is None:
-        return tags
-    info = getattr(meta, "info", None)
-    if info is not None and getattr(info, "length", None):
-        tags["duration"] = float(info.length)
-    if meta.tags is None:
-        return tags
-
-    def first(key: str) -> str | None:
-        try:
-            values = meta.tags.get(key)
-        except Exception:  # some formats raise for keys they do not support
-            return None
-        return str(values[0]).strip() or None if values else None
-
-    tags.update(title=first("title"), artist=first("artist"), album=first("album"), genre=first("genre"))
-    year = re.match(r"\s*(\d{4})", first("date") or "")   # "1989", "1989-04-17", "20190112"
-    tags["year"] = int(year.group(1)) if year else None
-    tags["tracknumber"] = _leading_int(first("tracknumber"))   # "3/12" -> 3
-    return tags
-
-
-# --- tags from the path ------------------------------------------------------------
-
-GUESSABLE = ("title", "artist", "album", "year", "tracknumber")
-_DISC = re.compile(r"(?:cd|disc|disk)\s*\d+", re.IGNORECASE)          # "CD 2", "Disc1": not an album
-_YEAR = re.compile(r"(?:1[89]|20)\d\d")
-_TRACK = re.compile(r"(?:\d{1,2}[-.])?(\d{1,3})(?:\s*[-._)]\s*|\s+)(?=\S)")   # "04 - ", "05 ", "1-04 "
-_YEAR_AROUND = re.compile(r"^[(\[]((?:1[89]|20)\d\d)[)\]]\s*|\s*[(\[]((?:1[89]|20)\d\d)[)\]]$")  # "(2009) X", "X (2018)"
-_TRAILING_TRACK = re.compile(r"\s+-\s+(\d{1,3})$")                   # "Carmina Burana - 02"
-
-
-# Tags that only stand in for a missing one: "Track 5", "Pista 05", "Unknown artist", "Untitled".
-_PLACEHOLDER = re.compile(r"(?:(?:audio\s*)?track|pista|piste|titel|traccia|faixa|title|t[ií]tulo)\s*\d*"
-                          r"|(?:unknown|desconocid[oa]|inconnu|unbekannt|untitled|sin t[ií]tulo)"
-                          r"(?:\s+(?:artist|album|title|artista|[aá]lbum))?", re.IGNORECASE)
-
-
-def _missing(value) -> bool:
-    return value is None or (isinstance(value, str) and _PLACEHOLDER.fullmatch(value.strip()) is not None)
-
-
-def _drop_prefix(text: str, prefix: str | None) -> str:
-    """'Pixies - Debaser' without 'Pixies - ' (case-insensitive), else unchanged."""
-    if prefix and text.lower().startswith(prefix.lower() + " - "):
-        return text[len(prefix) + 3:].strip()
-    return text
-
-
-def path_tags(path: str | Path, root: str | Path | None = None) -> dict:
-    """Tags read from a file's folders and name, for files that lack them. Only the folders below
-    `root` (the music folder) are read; without it, the two folders above the file. Understood:
-
-    - folders: `Artist/Album`, `Artist/Artist - Album`, `Artist/Artist - 1979 - Album`,
-      `Artist/1979 - Album`, a disc folder (`CD 2`, `Disc 1`) below the album, or a single folder
-      `Artist - Album` (or just `Artist`);
-    - file names: `04 - Title`, `04 Title`, `1-04 Title`, `Artist - Title` (when the folders do not
-      name the artist), `Artist - Album - 02`, each without what the folders already gave.
-
-    Returns the tags found among title, artist, album, year and tracknumber."""
-    path = Path(path)
-    if root is not None and Path(root) in path.parents:
-        folders = list(path.parent.relative_to(root).parts)
-    else:
-        folders = [p.name for p in (path.parent.parent, path.parent) if p.name]
-    if folders and _DISC.fullmatch(folders[-1].strip()):
-        folders = folders[:-1]
-    out: dict = {}
-    artist_dir = folders[-2].strip() if len(folders) >= 2 else None
-    if folders:
-        album_dir = folders[-1].strip()
-        parts = [p.strip() for p in album_dir.split(" - ")]
-        if len(parts) >= 3 and _YEAR.fullmatch(parts[1]):
-            out.update(artist=parts[0], year=int(parts[1]), album=" - ".join(parts[2:]))
-        elif len(parts) >= 2 and _YEAR.fullmatch(parts[0]):
-            out.update(year=int(parts[0]), album=" - ".join(parts[1:]))
-        elif len(parts) >= 2 and (artist_dir is None or parts[0].lower() == artist_dir.lower()):
-            out.update(artist=parts[0], album=" - ".join(parts[1:]))
-        elif artist_dir is None:
-            out["artist"] = album_dir                 # a single folder: the artist's
-        else:
-            out["album"] = album_dir
-        if "year" not in out and out.get("album") and (m := _YEAR_AROUND.search(out["album"])):
-            out["year"] = int(m.group(1) or m.group(2))
-            out["album"] = (out["album"][:m.start()] + out["album"][m.end():]).strip() or out["album"]
-        if artist_dir and "artist" not in out:
-            out["artist"] = artist_dir
-
-    stem = path.stem.strip()
-    if re.fullmatch(r"\d{1,3}", stem):
-        return out | {"tracknumber": int(stem)}
-    m = _TRACK.match(stem)
-    if m:
-        out["tracknumber"], stem = int(m.group(1)), stem[m.end():]
-    if out.get("artist"):
-        stem = _drop_prefix(stem, out["artist"])
-    elif " - " in stem:
-        artist, stem = (p.strip() for p in stem.split(" - ", 1))
-        out["artist"] = artist
-    rest = _drop_prefix(stem, out.get("album"))
-    if re.fullmatch(r"\d{1,3}", rest):                 # "Album - 02": the title keeps the album
-        out.setdefault("tracknumber", int(rest))
-    else:
-        stem = rest
-    if "tracknumber" not in out:
-        m = _TRACK.match(stem)
-        if m:
-            out["tracknumber"], stem = int(m.group(1)), stem[m.end():]
-        elif m := _TRAILING_TRACK.search(stem):
-            out["tracknumber"] = int(m.group(1))     # the title keeps it: "Carmina Burana - 02"
-    stem = stem.strip(" -_.")
-    if stem:
-        out["title"] = stem
-    return out
-
-
-def fill_from_path(tags: dict, path: str | Path, root: str | Path | None = None) -> dict:
-    """`tags` with its missing title, artist, album, year and track number (or placeholders such as
-    "Track 5" and "Unknown artist") guessed from the path,
-    and `guessed` naming those guessed ("" if none)."""
-    found = path_tags(path, root)
-    guessed = [k for k in GUESSABLE if _missing(tags.get(k)) and found.get(k) is not None]
-    return tags | {k: found[k] for k in guessed} | {"guessed": ",".join(guessed)}
 
 
 # --- selection rules -----------------------------------------------------------------
@@ -365,14 +207,45 @@ class Library:
         self.db.execute("PRAGMA journal_mode = WAL")
         self.db.execute("PRAGMA foreign_keys = ON")
         self.db.executescript(SCHEMA)
+        self._convert()
+        self.db.executescript(INDEXES)
         self._migrate()
 
+    def _convert(self) -> None:
+        """A catalogue in which a song was its file: its songs, under the numbers they have, get their files. Their fingerprints
+        come with the next look. A copy is kept of the catalogue as it was, for the parts of its songs took hours to make."""
+        def columns() -> set[str]:
+            return {r["name"] for r in self.db.execute("PRAGMA table_info(tracks)")}
+
+        if "found" in columns():
+            return
+        copy = self.data_dir / BEFORE_SOUNDS
+        if not copy.exists():
+            partial = copy.with_suffix(".tmp")
+            partial.unlink(missing_ok=True)
+            to = sqlite3.connect(partial)
+            try:
+                self.db.backup(to)
+            finally:
+                to.close()
+            partial.replace(copy)
+        self.db.execute("PRAGMA foreign_keys = OFF")        # the old table goes, and its songs must not take their rows along
+        try:
+            with self.db:
+                self.db.execute("BEGIN IMMEDIATE")
+                old = columns()
+                if "found" not in old:                      # (not converted by another window meanwhile)
+                    kept = ["id", "path", "added", *(t for t in TAGS if t in old)]
+                    self.db.execute(SONGS.replace("tracks", "new_tracks", 1))
+                    self.db.execute(f"INSERT INTO new_tracks (found, {', '.join(kept)}) SELECT 1, {', '.join(kept)} FROM tracks")
+                    self.db.execute("INSERT INTO files (path, size, mtime, song, here) SELECT path, size, mtime, id, 1 FROM tracks")
+                    self.db.execute("DROP TABLE tracks")    # (in this order the other tables' links go on naming `tracks`)
+                    self.db.execute("ALTER TABLE new_tracks RENAME TO tracks")
+        finally:
+            self.db.execute("PRAGMA foreign_keys = ON")
+
     def _migrate(self) -> None:
-        have = {r["name"] for r in self.db.execute("PRAGMA table_info(tracks)")}
         with self.db:
-            for col, kind in TRACK_COLUMNS.items():
-                if col not in have:
-                    self.db.execute(f"ALTER TABLE tracks ADD COLUMN {col} {kind}")
             if "versions" not in {r["name"] for r in self.db.execute("PRAGMA table_info(features)")}:
                 # Songs analysed before versions were recorded: known where the library now installed was
                 # already there when the song was analysed.
@@ -387,61 +260,43 @@ class Library:
     def close(self) -> None:
         self.db.close()
 
-    # --- scanning -------------------------------------------------------------------
+    # --- songs and their files ------------------------------------------------------
 
-    def scan(self, roots: Iterable[str | Path], prune: bool = False,
-             progress: Progress | None = None) -> ScanResult:
-        """Add new files and refresh modified ones. With `prune`, drop tracks whose file is gone."""
-        result = ScanResult()
-        now = time.time()
-        roots = [Path(r).expanduser().resolve() for r in roots]
+    def scan(self, roots: Iterable[str | Path], complete: bool = False, progress: Progress | None = None) -> ScanResult:
+        """Look at these folders and take in what is new or has changed (`look.py`). `complete`: they are all the music folders,
+        so songs that are not there are not found."""
+        return Look(self, [Path(r).expanduser().resolve() for r in roots], complete, progress).run()
+
+    def scan_sources(self, progress: Progress | None = None) -> ScanResult:
+        """Look at every music folder."""
+        return self.scan(self.sources(), complete=True, progress=progress)
+
+    def add_song(self, path: str, tags: dict) -> int:
+        """A new song, played from this file. (Its row in `files` is left to the caller.)"""
+        song = self.db.execute("INSERT INTO tracks (path, found, added) VALUES (?, 1, ?)", (path, time.time())).lastrowid
+        self.set_tags(song, tags)
+        return song
+
+    def set_tags(self, track_id: int, tags: dict) -> bool:
+        """Store a file's tags. Whether they are others than the song had."""
+        new = tuple(-1.0 if t == "duration" and tags[t] is None else tags.get(t, "" if t == "guessed" else None) for t in TAGS)
+        old = self.db.execute(f"SELECT {', '.join(TAGS)} FROM tracks WHERE id = ?", (track_id,)).fetchone()
+        self.db.execute(f"UPDATE tracks SET {', '.join(f'{t} = ?' for t in TAGS)} WHERE id = ?", (*new, track_id))
+        return tuple(old) != new
+
+    def paths(self) -> set[str]:
+        """Every file of every song."""
+        return {r[0] for r in self.db.execute("SELECT path FROM files")} | {r[0] for r in self.db.execute("SELECT path FROM tracks")}
+
+    def forget(self, track_ids: Iterable[int]) -> None:
+        """Take songs out of the catalogue. If their files are there, the next look takes them for new songs."""
         with self.db:
-            for n, path in enumerate(iter_audio_files(roots), 1):
-                if n % 50 == 0:
-                    report(progress, "Scanning", n, 0)
-                stat = path.stat()
-                row = self.db.execute(
-                    "SELECT id, size, mtime, duration, guessed FROM tracks WHERE path = ?", (str(path),)
-                ).fetchone()
-                root = _root_of(path, roots)
-                if row and row["size"] == stat.st_size and row["mtime"] == stat.st_mtime:
-                    result.unchanged += 1
-                    if row["duration"] is None or row["guessed"] is None:
-                        # catalogued before tags were extended or guessed: read the tags again
-                        result.guessed += self._set_tags(row["id"], fill_from_path(read_tags(path), path, root))
-                    continue
-                tags = fill_from_path(read_tags(path), path, root)
-                if row:
-                    self.db.execute("UPDATE tracks SET size=?, mtime=? WHERE id=?",
-                                    (stat.st_size, stat.st_mtime, row["id"]))
-                    result.guessed += self._set_tags(row["id"], tags)
-                    # The audio changed, so any cached features are stale.
-                    self.db.execute("DELETE FROM features WHERE track_id = ?", (row["id"],))
-                    result.updated += 1
-                    result.changed_ids.append(row["id"])
-                else:
-                    cur = self.db.execute(
-                        "INSERT INTO tracks (path, size, mtime, added) VALUES (?, ?, ?, ?)",
-                        (str(path), stat.st_size, stat.st_mtime, now),
-                    )
-                    result.guessed += self._set_tags(cur.lastrowid, tags)
-                    result.added += 1
-            if prune:
-                for row in self.db.execute("SELECT id, path FROM tracks").fetchall():
-                    if not Path(row["path"]).exists():
-                        self.db.execute("DELETE FROM tracks WHERE id = ?", (row["id"],))
-                        result.removed += 1
-                        result.removed_ids.append(row["id"])
-        return result
+            self.db.executemany("DELETE FROM tracks WHERE id = ?", [(int(t),) for t in track_ids])
 
-    def _set_tags(self, track_id: int, tags: dict) -> int:
-        """Store a file's tags; 1 if some were guessed from its path, else 0."""
-        self.db.execute(
-            "UPDATE tracks SET title=?, artist=?, album=?, genre=?, year=?, tracknumber=?, duration=?, guessed=? "
-            "WHERE id=?",
-            (tags["title"], tags["artist"], tags["album"], tags["genre"], tags["year"], tags["tracknumber"],
-             tags["duration"] if tags["duration"] is not None else -1.0, tags.get("guessed", ""), track_id))
-        return int(bool(tags.get("guessed")))
+    def _songs_under(self, folders: Sequence[str]) -> set[int]:
+        """The songs with a file in these folders, or that had their last one there."""
+        rows = self.db.execute("SELECT path, song FROM files UNION SELECT path, id FROM tracks WHERE NOT found")
+        return {r[1] for r in rows if any(under(r[0], f) for f in folders)}
 
     # --- music folders --------------------------------------------------------------
 
@@ -456,21 +311,16 @@ class Library:
 
     def remove_source(self, path: str | Path) -> list[int]:
         """Forget a music folder and the tracks only it contained. Returns the removed track ids."""
-        path = str(path)
+        removed = self.only_in(path)
         with self.db:
-            self.db.execute("DELETE FROM sources WHERE path = ?", (path,))
-            others = self.sources()
-            removed = []
-            for row in self.db.execute("SELECT id, path FROM tracks").fetchall():
-                p = row["path"]
-                if _under(p, path) and not any(_under(p, o) for o in others):
-                    removed.append(row["id"])
-            self.db.executemany("DELETE FROM tracks WHERE id = ?", [(i,) for i in removed])
+            self.db.execute("DELETE FROM sources WHERE path = ?", (str(path),))
+        self.forget(removed)
         return removed
 
-    def scan_sources(self, progress: Progress | None = None) -> ScanResult:
-        """Rescan every music folder: add new files, refresh changed ones, drop missing ones."""
-        return self.scan(self.sources(), prune=True, progress=progress)
+    def only_in(self, path: str | Path) -> list[int]:
+        """The songs that would be forgotten with a music folder: those without a file in another one."""
+        others = [s for s in self.sources() if s != str(path)]
+        return sorted(self._songs_under([str(path)]) - self._songs_under(others))
 
     # --- queries --------------------------------------------------------------------
 
@@ -495,8 +345,8 @@ class Library:
         return [Track(**dict(r)) for r in rows]
 
     def pending(self, config_key: str, retry_errors: bool = False) -> list[Track]:
-        """Tracks without features for this configuration."""
-        cond = "f.track_id IS NULL" + ("" if not retry_errors else " OR f.status = 'error'")
+        """Tracks without features for this configuration, whose file is there."""
+        cond = "t.found AND (f.track_id IS NULL" + (")" if not retry_errors else " OR f.status = 'error')")
         rows = self.db.execute(
             "SELECT " + ", ".join(f"t.{c}" for c in TRACK_FIELDS.split(", ")) + " FROM tracks t "
             "LEFT JOIN features f ON f.track_id = t.id AND f.config_key = ? "
@@ -527,6 +377,10 @@ class Library:
                  json.dumps(versions) if versions else None),
             )
 
+    def was_analysed(self, track_id: int) -> bool:
+        """With any configuration."""
+        return self.db.execute("SELECT 1 FROM features WHERE track_id = ? AND status = 'ok'", (track_id,)).fetchone() is not None
+
     def analysis_times(self, config_key: str) -> dict[int, float]:
         """{track id: when it was analysed} of the analysed songs."""
         return dict(self.db.execute("SELECT track_id, updated FROM features WHERE config_key = ? AND status = 'ok'",
@@ -552,12 +406,15 @@ class Library:
             self.db.execute("DELETE FROM features WHERE config_key = ?", (config_key,))
 
     def stats(self, config_key: str) -> dict:
-        total = self.db.execute("SELECT COUNT(*) FROM tracks").fetchone()[0]
-        counts = dict(self.db.execute(
-            "SELECT status, COUNT(*) FROM features WHERE config_key = ? GROUP BY status", (config_key,)
-        ).fetchall())
-        return {"tracks": total, "ok": counts.get("ok", 0), "error": counts.get("error", 0),
-                "pending": total - counts.get("ok", 0) - counts.get("error", 0)}
+        """How many songs there are, are analysed ("ok"), could not be ("error"), wait for it, and are not found. The last two of
+        these are of songs whose file is there."""
+        total, lost = self.db.execute("SELECT COUNT(*), COUNT(*) - COALESCE(SUM(found), 0) FROM tracks").fetchone()
+        counts = {(r[0], r[1]): r[2] for r in self.db.execute(
+            "SELECT f.status, t.found, COUNT(*) FROM features f JOIN tracks t ON t.id = f.track_id WHERE f.config_key = ? "
+            "GROUP BY f.status, t.found", (config_key,))}
+        there = {status: counts.get((status, 1), 0) for status in ("ok", "error")}
+        return {"tracks": total, "ok": there["ok"] + counts.get(("ok", 0), 0), "error": there["error"],
+                "pending": total - lost - there["ok"] - there["error"], "lost": lost}
 
     # --- selections -----------------------------------------------------------------
 
@@ -620,13 +477,13 @@ class Library:
         if sel.kind == "all":
             return sorted(t.id for t in tracks)
         if sel.kind == "folders":
-            folders = sel.definition.get("folders", [])
-            return sorted(t.id for t in tracks if any(_under(t.path, f) for f in folders))
+            inside = self._songs_under(sel.definition.get("folders", []))
+            return sorted(t.id for t in tracks if t.id in inside)
         return sorted(t.id for t in tracks if rules_match(t, sel.definition))
 
     def errors(self, config_key: str) -> list[tuple[str, str]]:
         rows = self.db.execute(
             "SELECT t.path, f.error FROM features f JOIN tracks t ON t.id = f.track_id "
-            "WHERE f.config_key = ? AND f.status = 'error'", (config_key,)
+            "WHERE f.config_key = ? AND f.status = 'error' AND t.found", (config_key,)
         )
         return [(r[0], r[1]) for r in rows]

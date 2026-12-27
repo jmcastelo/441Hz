@@ -40,8 +40,8 @@ class SourcesDialog(QDialog):
             "scanned for audio files, every song is analysed (using all CPU cores), and the shared "
             "sound spaces are fitted. This runs in the background; you can cancel at any time and "
             "continue later." if first_run else
-            "Folders scanned for audio files. Removing a folder forgets its tracks (the files on "
-            "disk are not touched).")
+            "Folders scanned for audio files. Removing a folder forgets its songs and what was worked out about them (the "
+            "files on disk are not touched).")
         intro.setWordWrap(True)
 
         self.list = QListWidget()
@@ -86,13 +86,24 @@ class SourcesDialog(QDialog):
     def _remove(self) -> None:
         for item in self.list.selectedItems():
             path = item.text()
-            answer = QMessageBox.question(
-                self, "Remove folder",
-                f"Forget {path} and the tracks in it?\nThe files on disk are not touched.")
+            songs = self.project.library.only_in(path)
+            work = f" and its {forgetting(self.project, songs)}" if songs else ""
+            answer = QMessageBox.question(self, "Remove folder", f"Forget {path}{work}\nThe files on disk are not touched."
+                                          if songs else f"Forget {path}?", QMessageBox.StandardButton.Yes
+                                          | QMessageBox.StandardButton.No, QMessageBox.StandardButton.No)
             if answer == QMessageBox.StandardButton.Yes:
                 self.project.remove_source(path)
                 self.list.takeItem(self.list.row(item))
                 self.changed = True
+
+
+def forgetting(project: Project, songs: list[int]) -> str:
+    """How to ask whether to forget songs, and what goes with them: "3 songs? Their analysis …" """
+    apart = len(project.parts.ids() & set(songs))
+    one = len(songs) == 1
+    parts = "" if not apart else ", and the separated parts" + (f" of {apart:,}" if apart < len(songs) else "")
+    return (f"{len(songs):,} song{'s' * (not one)}?\n\n{'Its' if one else 'Their'} analysis and chords{parts} will be deleted."
+            + (" Separating them again would take as long as the first time." if apart else ""))
 
 
 def _duration(seconds: float) -> str:

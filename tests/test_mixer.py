@@ -9,7 +9,7 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from helpers import click, drag, said
+from helpers import click, drag, said, songs_in
 from hz441 import mix as M
 from hz441.mix import HIGHEST, LEAD, MIXES, RECORDED, SR, Leading, Sliders, SongMix
 from hz441.parts.store import PartsStore
@@ -398,12 +398,16 @@ def store(tmp_path_factory):
 
 
 @pytest.fixture
-def state(app, store):
+def state(app, store, tmp_path_factory, monkeypatch):
     from hz441.gui.state import AppState
 
-    tracks = {i: SimpleNamespace(id=i, path=f"{i}.wav") for i in (1, 2, 3)}
+    folder = tmp_path_factory.mktemp("songs")
+    monkeypatch.chdir(folder)
+    tracks = songs_in(folder, 1, 2, 3)
+    library = SimpleNamespace(paths=lambda: {t.path for t in tracks.values()})
     features = SimpleNamespace(cfg=SimpleNamespace(key="test"), load=lambda *_, **__: (_ for _ in ()).throw(KeyError()))      # not analysed
-    return AppState(SimpleNamespace(tracks=lambda: tracks, parts=store, store=features, label=lambda i: f"Song {i}"))
+    return AppState(SimpleNamespace(tracks=lambda: tracks, parts=store, store=features, library=library,
+                                    label=lambda i: f"Song {i}"))
 
 
 @pytest.fixture

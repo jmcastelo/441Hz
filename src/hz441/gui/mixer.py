@@ -42,9 +42,9 @@ class Mixer(Hands):
         return self.desk.sliders
 
     def recipe(self, track_id: int) -> SongMix | None:
-        """The mix of a song, if it has been separated and all its files are there."""
+        """The mix of a song, if it has been separated and all its files are there, its own too."""
         store, track = self.state.project.parts, self.state.project.tracks().get(track_id)
-        if track is None or not store.exists(track_id):
+        if track is None or not store.exists(track_id) or not Path(track.path).exists():
             return None
         try:
             if all(store.has(track_id, name) for name in players(store.instruments(track_id))):
@@ -89,7 +89,7 @@ class Mixer(Hands):
         if recipe is None:
             return "This song cannot be mixed any more"
         there = path.resolve()
-        if any(there == Path(track.path).resolve() for track in project.tracks().values()):
+        if str(there) in project.library.paths():
             return f"{path.name} is a song of your library: choose another name"
         if there.is_relative_to(project.parts.folder.resolve()):
             return "That folder is for the separated parts: choose another"

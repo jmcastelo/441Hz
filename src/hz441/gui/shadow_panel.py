@@ -402,7 +402,7 @@ class ShadowPanel(QWidget):
             self._show_status("The playing song is not in this space.")
             self._follow()
             return
-        pool = self.chooser.pool_ids()
+        pool = self.chooser.playable_ids()
         want = (tid, emb.name, id(emb), None if pool is None else tuple(pool), self.options())
         if want == self._want:
             return

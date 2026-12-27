@@ -1200,15 +1200,19 @@ def remove(pieces: list[WalkPiece], i: int) -> list[WalkPiece]:
 def to_recipe(plan: ShadowPlan, options: WalkOptions, tracks: Mapping[int, object], space: str = "",
               pool: str = "") -> dict:
     """A walk as JSON-ready data: its options, its space and pool, and its pieces (each with its
-    song's id and path, so it is found again after the library changes)."""
-    def song(tid):
-        t = tracks.get(tid)
-        return {"track_id": tid, "path": getattr(t, "path", ""), "label": getattr(t, "label", f"#{tid}")}
+    song, `song_data`)."""
     return {
         "441hz": "walk", "version": RECIPE_VERSION, "space": space, "pool": pool,
         "options": dataclasses.asdict(options),
-        "pieces": [{**song(p.track_id), **piece_data(p)} for p in plan.pieces],
+        "pieces": [{**song_data(p.track_id, tracks), **piece_data(p)} for p in plan.pieces],
     }
+
+
+def song_data(track_id: int, tracks: Mapping[int, object]) -> dict:
+    """A song as JSON-ready data, by which `finder` finds it again: after the library was made anew, and on another computer."""
+    t = tracks.get(track_id)
+    return {"track_id": track_id, "path": getattr(t, "path", ""), "sound": getattr(t, "sound", None) or "",
+            "label": getattr(t, "label", f"#{track_id}")}
 
 
 def piece_data(p: Piece) -> dict:
@@ -1281,10 +1285,14 @@ def from_recipe(data: dict, emb, tracks: Mapping[int, object]) -> tuple[list[Wal
 
 
 def finder(tracks: Mapping[int, object]) -> Callable[[dict], int]:
-    """Finds a recipe's song: by its id if the path agrees, or by its path; −1 if it is not there."""
+    """Finds a recipe's song (`song_data`): by its sound, or else by its id if the path agrees, or by its path; −1 if it is not
+    there."""
     by_path = {str(Path(getattr(t, "path", ""))): tid for tid, t in tracks.items()}
+    by_sound = {sound: tid for tid, t in tracks.items() if (sound := getattr(t, "sound", None))}
 
     def find(d: dict) -> int:
+        if d.get("sound") in by_sound:
+            return by_sound[d["sound"]]
         tid, path = int(d.get("track_id", -1)), str(Path(d.get("path", "")))
         t = tracks.get(tid)
         if t is None or (path and str(Path(getattr(t, "path", ""))) != path):

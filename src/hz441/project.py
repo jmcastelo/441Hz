@@ -151,14 +151,40 @@ class Project:
         return self.library.add_source(path)
 
     def remove_source(self, path: str | Path) -> int:
-        """Forget a folder and its tracks (and their cached features). Returns tracks removed."""
+        """Forget a folder, its tracks and all their work. Returns tracks removed."""
         removed = self.library.remove_source(path)
-        for tid in removed:
+        self._drop_work(removed)
+        return len(removed)
+
+    # --- songs ------------------------------------------------------------------------
+
+    def _there(self, track_ids: Sequence[int]) -> list[int]:
+        """Those of these songs whose file is there, or that are not known at all."""
+        tracks = self.tracks()
+        return [int(t) for t in track_ids if int(t) not in tracks or tracks[int(t)].found]
+
+    def lost(self) -> list[int]:
+        """The songs that are not found: none of their files is there."""
+        return [t.id for t in self.tracks().values() if not t.found]
+
+    def has_work(self, track_id: int) -> bool:
+        """Whether anything has been worked out about a song: an analysis, also of another version, its parts or its chords."""
+        return (self.library.was_analysed(track_id) or self.parts.exists(track_id)
+                or any(self.heard.written(track_id, network) is not None for network in ("btc", "tsumugi")))
+
+    def forget(self, track_ids: Sequence[int]) -> None:
+        """Take songs out of the library, with all their work: only when the user asks for it."""
+        self.library.forget(track_ids)
+        self._drop_work(track_ids)
+
+    def _drop_work(self, track_ids: Sequence[int]) -> None:
+        for tid in track_ids:
             self.store.delete(tid)
             self.parts.delete(tid)
             self.heard.delete(tid)
+        if len(track_ids) and (self.store.root / "profiles.npz").exists():
+            self.profile_store.forget(track_ids)
         self._tracks = None
-        return len(removed)
 
     # --- selections -------------------------------------------------------------------
 
@@ -204,14 +230,12 @@ class Project:
     # --- pipeline ---------------------------------------------------------------------
 
     def scan(self, progress: Progress | None = None) -> ScanResult:
-        """Rescan all music folders; drop cached features of removed or changed files."""
+        """Look at all music folders. Songs that are not found stay, with their work; those without any have nothing to lose,
+        and go."""
         result = self.library.scan_sources(progress=progress)
-        for tid in result.removed_ids + result.changed_ids:
-            self.store.delete(tid)
-            self.parts.delete(tid)
-            self.heard.delete(tid)
-        if result.removed_ids and (self.store.root / "profiles.npz").exists():
-            self.profile_store.forget(result.removed_ids)
+        idle = {t for t in result.lost if not self.has_work(t)}
+        self.library.forget(idle)
+        result.lost = [t for t in result.lost if t not in idle]
         self._tracks = None
         return result
 
@@ -246,9 +270,9 @@ class Project:
                                                                   total // 1000))
 
     def to_separate(self, track_ids: Sequence[int], instruments: bool = False) -> list[int]:
-        """Those of these songs without parts, or without their `instruments`."""
+        """Those of these songs without parts, or without their `instruments`, whose file is there."""
         have = self.parts.with_instruments() if instruments else self.parts.ids()
-        return [int(t) for t in track_ids if int(t) not in have]
+        return [t for t in self._there(track_ids) if t not in have]
 
     def separate(self, track_ids: Sequence[int], runner: Runner, progress: Progress | None = None,
                  instruments: bool = False) -> Outcome:
@@ -283,9 +307,9 @@ class Project:
     # --- chords -----------------------------------------------------------------------
 
     def unheard(self, track_ids: Sequence[int], network: str) -> list[int]:
-        """Those of these songs whose chords a network, "btc" or "tsumugi", has not heard."""
+        """Those of these songs whose chords a network, "btc" or "tsumugi", has not heard, and whose file is there."""
         have = self.heard.ids(network)
-        return [int(t) for t in track_ids if int(t) not in have]
+        return [t for t in self._there(track_ids) if t not in have]
 
     def hear_btc(self, track_ids: Sequence[int], progress: Progress | None = None, workers: int | None = None) -> Outcome:
         """The chances of the chords of the songs, analysed, that BTC has not heard, downloading it the first time. Those
@@ -314,8 +338,8 @@ class Project:
         used = self.library.analysis_versions(self.cfg.key, WATCHED)
         if not any(used.values()):
             return {}
-        now = installed().get(WATCHED)
-        return {tid: v for tid, v in used.items() if v != now}
+        now, there = installed().get(WATCHED), set(self._there(list(used)))
+        return {tid: v for tid, v in used.items() if v != now and tid in there}
 
     def other_versions(self) -> dict[str, int]:
         """{librosa's version ("" if unknown): songs analysed with it}, for the versions other than the

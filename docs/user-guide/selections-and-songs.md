@@ -36,7 +36,7 @@ non-silent beats, at least 8), so a handful of songs is not split into 64 states
   kept.
 
 Choosing a selection that has no spaces yet (e.g. after deleting them) fits them in the same way. A selection with no
-analysed songs at all (say, its folder was deleted from the disk) cannot be chosen; choosing it
+analysed songs at all (say, the music folder it was made of was removed) cannot be chosen; choosing it
 offers to **edit** or **delete** it instead.
 
 ## Songs
@@ -84,6 +84,23 @@ when undone.
 
 The song loaded in the player is in bold. Checking more than 300 songs at once asks first, since
 drawing that many paths slows the 3D view down.
+
+## Songs that are not found
+
+A song whose file is gone stays in the list, dimmed, and the status bar counts it ("1 not found"). It may have been deleted, or it
+lies on a disk that is not plugged in. Its analysis, its chords and its separated parts are all kept: you can look at it in every
+panel, compare it, and find similar songs. Only what needs the file itself cannot be done:
+
+- it cannot be played, and the status bar says why. Only its separated parts can be heard, one at a time, each being a file of its own;
+- walks, the Audition board and the shadow leave it out;
+- the pictures that are worked out from the sound when they are shown (frame by frame) say that its file is not there.
+
+Put the file back, under any name and in any of your music folders, press **Music → Update library**, and the song is whole again.
+
+If you do not want it any more, right-click it: **Forget this song…** deletes it from the library with all its work, and **Forget
+every song that is not found…** does so with all of them. Both say first what would be deleted. Apart from removing a music folder,
+which asks as well, this is the only way a song leaves the library. A song without any work, such as one that was deleted before it
+was analysed, is forgotten by itself.
 
 ---
 

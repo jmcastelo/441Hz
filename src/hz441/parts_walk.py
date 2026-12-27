@@ -80,7 +80,7 @@ from .config import FeatureConfig
 from .parts import PARTS
 from .parts.instruments import INSTRUMENTS
 from .shadow import Piece, ShadowPlan, _meta
-from .walk import WalkOptions, finder, pick, recipe_options
+from .walk import WalkOptions, finder, pick, recipe_options, song_data
 from .walk import to_recipe as walk_recipe
 
 FORMS = ("patchwork", "handover")
@@ -1189,9 +1189,8 @@ def to_recipe(plan: PartsPlan, options: WalkOptions, tracks: Mapping[int, object
     their song, so that it plays the same whatever later analyses say."""
     data = walk_recipe(ShadowPlan(plan.track_id, options), options, tracks, space, pool)
     for p in plan.pieces:
-        t = tracks.get(p.track_id)
         data["pieces"].append({
-            "track_id": p.track_id, "path": getattr(t, "path", ""), "label": getattr(t, "label", f"#{p.track_id}"),
+            **song_data(p.track_id, tracks),
             "lane": p.lane, "source": p.source, "at": p.at, "length": p.length, "up": p.up, "bend": p.bend, "gain_db": p.gain_db,
             "agreement": None if np.isnan(p.distance) else 1 - p.distance, "fade": list(p.fade), "marks": list(p.marks)})
     return data | {"beat": plan.beat, "grid": plan.grid, "track_id": plan.track_id, "length": plan.length}

@@ -451,11 +451,10 @@ there. After a removal, the piece that followed the removed one joins another pi
 junction is unknown (shown as "—").
 
 **Recipes.** A **recipe** is JSON (`to_recipe`): the options, the space and pool, and per piece its
-song (id, file path and label), where it starts in its song, its length on the walk's timeline, its
+song (id, fingerprint, file path and label), where it starts in its song, its length on the walk's timeline, its
 length in its own song when stretched, its gain, junction and number of beats (and a song walk's
-part and fade, below). Loading one finds each song by id, or by path when the id no longer matches
-(the library may have been rescanned), and its beats again in the space; songs no longer there are
-left out and named.
+part and fade, below). Loading one finds each song by its [fingerprint](storage-and-cost.md#the-catalog), or else by id or path,
+and its beats again in the space; songs no longer there are left out and named.
 
 Recipes are at version 2 (`RECIPE_VERSION`), with the weights (none for *Present*), the length, the
 regularity, planning ahead and quiet landings. A version 1 recipe, from before M34, keeps its

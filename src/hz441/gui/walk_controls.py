@@ -969,7 +969,7 @@ class WalkControls(QWidget):
         states = [(int(s), info.name(int(s))) for s in info.order] if info is not None else []
         songs = []
         if emb is not None:
-            pool = chooser.pool_ids()
+            pool = chooser.playable_ids()
             within = None if pool is None else set(pool)
             songs = sorted(((int(t), self.state.label(int(t))) for t in emb.track_ids if within is None or int(t) in within),
                            key=lambda song: song[1].lower())
@@ -981,7 +981,7 @@ class WalkControls(QWidget):
 
     def _ask_who_there_is(self) -> None:
         """Which of the space's songs are separated, and the instruments of those the walk may use."""
-        emb, pool, store = self.songs.chooser.embedding(), self.songs.chooser.pool_ids(), self.state.project.parts
+        emb, pool, store = self.songs.chooser.embedding(), self.songs.chooser.playable_ids(), self.state.project.parts
         apart = set() if emb is None else store.ids() & {int(t) for t in emb.track_ids}
         self.steering.know_singers(bool(apart))
         self.parts.know_instruments(players(store, apart if pool is None else apart & {int(t) for t in pool}))

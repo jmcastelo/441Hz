@@ -149,9 +149,11 @@ def test_walk_keeping(project):
         (p.row, p.beats, p.track_id) for p in pieces]
     assert all(abs(a.at - b.at) < 1e-6 and abs(a.length - b.length) < 1e-9 for a, b in zip(back, pieces))
     data["pieces"][1] = dict(data["pieces"][1], track_id=99999, path="/nowhere.mp3", label="Gone")
+    assert data["pieces"][1]["sound"] and not from_recipe(data, emb, tracks)[1]                            # known by its sound
+    data["pieces"][1]["sound"] = "that of another song"
     back, missing = from_recipe(data, emb, tracks)
     assert missing == ["Gone"] and len(back) == len(pieces) - 1
-    moved = dict(data, pieces=[dict(d, track_id=-5) for d in data["pieces"][2:3]])     # found by path
+    moved = dict(data, pieces=[dict(d, track_id=-5, sound="") for d in data["pieces"][2:3]])     # found by path
     assert from_recipe(moved, emb, tracks)[0][0].track_id == pieces[2].track_id
     with pytest.raises(ValueError):
         recipe_options({"441hz": "shadow"})

@@ -8,6 +8,8 @@ import numpy as np
 import pytest
 import soundfile as sf
 
+from helpers import songs_in
+
 SR = 44100
 
 
@@ -319,11 +321,12 @@ class TestTheAudioThread:
 
 class TestThePlayer:
     @pytest.fixture
-    def player(self, app, stand_ins):
+    def player(self, app, stand_ins, tmp_path, monkeypatch):
         from hz441.gui.player import Player
         from hz441.gui.state import AppState
 
-        tracks = {i: SimpleNamespace(id=i, path=f"{i}.wav") for i in (1, 2)}
+        monkeypatch.chdir(tmp_path)
+        tracks = songs_in(tmp_path, 1, 2)
         parts = SimpleNamespace(ids=lambda: {1}, has=lambda tid, part: tid == 1, sound=lambda tid, part: f"{tid}-{part}.ogg")
         player = Player(AppState(SimpleNamespace(tracks=lambda: tracks, parts=parts)))
         yield player

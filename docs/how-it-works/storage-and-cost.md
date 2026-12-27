@@ -19,24 +19,71 @@ themselves are only ever read.
 
 ### The catalog
 
-The **catalog** (`library.py`) is an SQLite database, `library.sqlite`. It holds the music folders;
-the files, each with its size, modification time and tags (title, artist, album, genre, year, track
-number, duration; read with mutagen); the analysis status and errors; and the selections (each
-definition as JSON, and the members of hand-made ones).
+The **catalog** (`library.py`) is an SQLite database, `library.sqlite`. It holds the music folders; the songs, each with its
+fingerprint and tags (title, artist, album, genre, year, track number, duration; read with mutagen); the files they lie in, each with
+its size and modification time; the analysis status and errors; and the selections (each definition as JSON, and the members of
+hand-made ones).
 
 **The order of the songs.** Folders are scanned in name order, so that new songs are numbered alike on
 every computer; the disk's own order differs from one to another. Songs already in the catalog keep
 their numbers.
 
-**When a file has changed.** A file counts as changed when its size or its modification time differs
-from the catalog's record; changed files are analysed again. Comparing these two numbers costs one
-`stat` per file, so a rescan of thousands of files is quick, and it never needs to read the audio.
-Tags added in a newer version of the program are read once on the next scan, without analysing the
-audio again.
+**A song is known by its sound.** Files are renamed, moved, copied and given better tags, and none of this changes the music. If a
+song were known by its file, each of these would cost it its analysis, its chords and its separated parts, which take from seconds to
+hours to make again. So a song is known by the **fingerprint** of its sound (`fingerprint.py`), and its file is only the place where it
+lies.
+
+A music file stores its sound as a row of small coded packets, some tens of milliseconds each, with the tags beside them. `ffmpeg` can
+hand over the packets without decoding them, each with a hash (`-c copy -f framemd5`). With $`h_i`$ the hash of packet $`i`$ of
+$`n`$ (MD5, 32 hexadecimal digits), the fingerprint is
+
+```math
+F = \mathrm{SHA256}\left(h_1 \, h_2 \cdots h_{n-1}\right)
+```
+
+the hash of all of them in a row, except the last. The last packet is left out because it is not always sound: in 9 of the 321 MP3s of
+the development PC, `ffmpeg` takes the lyrics stored at the end of the file for a last packet, and the fingerprint would change with
+them. A file cut by less than one packet at its very end therefore passes for the same, and there the work still fits.
+
+Tried on copies of all 680 files of that library (352 FLAC, 321 MP3, 7 WAV):
+
+| | |
+|---|---|
+| Different fingerprints | 680 of 680 |
+| The same after a new title and a volume note | 680 of 680 |
+| The same after all tags were removed | 680 of 680 |
+| Time, eight files at once | 7 s |
+
+It does change with the sound: after 10 ms cut from the start, 1 dB less, or the same music coded at another rate. So an MP3 and a
+FLAC of the same recording are two songs. Fingerprints of the sound *as heard*, such as Chromaprint, which also match across codings,
+were not taken: they are alike rather than equal, so there would be a threshold below which another take of a song, or a remaster,
+inherits work that does not fit it. They also need the whole file decoded.
+
+Another version of `ffmpeg` might cut the sound into other packets. So the version is stored with each fingerprint, and when it has
+changed, the fingerprints of three songs of each file type are made again. If they are the same, all are taken over; if not, all are
+made again. This is done only for files that have not been written to since, as only of these is it known that they still hold their
+song.
+
+**A look at the music folders** (`look.py`) compares what is on the disk with the catalog:
+
+1. **Listing** every audio file, with its size and modification time. A file with the same two numbers as in the catalog counts as
+   unchanged, and is not opened. This costs one `stat` per file: 0.01 s for the 680 songs.
+2. **Files that are gone** are marked as such. A song that has lost all its files is *not found*, and keeps everything.
+3. **New and changed files** get their fingerprint. If the catalog knows it, the file is another place of that song, or the same place
+   with new tags. If not, it is a new song.
+4. If one of these was written to within the last two seconds, the look waits 0.2 s before it takes them in. A file that has changed
+   since it was listed is still being copied, and is left for the next look.
+
+A song with several files keeps the one it has while that is there, and wears its tags. Nothing in a look deletes work. Only a song
+that has none (it was deleted before it was analysed) leaves the catalog by itself.
+
+Before December 2026 the catalog knew songs by their files. Such a catalog is converted when the program first opens it, in some
+milliseconds, and a copy is kept beside it as `library-before-sounds.sqlite`. The first look then makes the fingerprints (9 s for the
+680 songs). The songs keep their numbers, and with them their work.
 
 **Guessed tags.** Many files lack some tags, or carry placeholders instead ("Track 05", "Pista 05",
 "Unknown artist"). Title, artist, album, year and track number missing from a file in this way are
-guessed from the folders below the music folder and the file name (`path_tags`), which understands
+guessed from the folders below the music folder and the file name (`path_tags` in `music_files.py`), which understands
 the usual layouts:
 
 - folders `Artist/Artist - Year - Album/[CD n/]NN - Title`, `Artist/Album`, `Year - Album`,
@@ -145,8 +192,8 @@ A song separated into its [instruments](instruments.md) has besides:
 - in `info.json`, the instruments, which of the network's outputs make each of them, and the SHA-256 of the second network.
 
 They are kept apart from the features, with a version of their own (the `v1`), because the two change for different reasons: a new analysis must not throw away hours of separating, and need
-not, since the levels are on a grid of time and not of beats. Only the notes follow the beats: their file is named after the analysis it belongs to, and when a song is analysed again they are read again from the stored sound. A folder is written under another name and renamed when it is complete, so a song is separated whole or not at all. A song whose file has changed or
-gone loses its parts when the library is updated. *Music → Remove separated parts…* deletes them all, with the networks' files, which are in `models/`.
+not, since the levels are on a grid of time and not of beats. Only the notes follow the beats: their file is named after the analysis it belongs to, and when a song is analysed again they are read again from the stored sound. A folder is written under another name and renamed when it is complete, so a song is separated whole or not at all. Parts
+go only when their song is forgotten. *Music → Remove separated parts…* deletes them all, with the networks' files, which are in `models/`.
 
 ### Chords heard
 
@@ -158,7 +205,7 @@ averaged), kept small in three steps:
 - compressed.
 
 That makes about 1.3 kB for each second of music, a thirtieth of the separated sound: 86 MB for BTC and 120 MB for Tsumugi in the development library (680 songs, 52 hours). Read back, the chord is the same in 99.8 % of the beats. The chords themselves are not stored: they are [worked out](chords.md#from-chances-to-chords) when a song is
-shown, so a better way of joining the networks needs no new listening. Like the parts, they have a version of their own and outlive an analysis; a song whose file has changed or gone loses them when the library is updated. *Music → Remove the chords heard…* deletes them all, with both networks.
+shown, so a better way of joining the networks needs no new listening. Like the parts, they have a version of their own and outlive an analysis, and they go only when the song is forgotten. *Music → Remove the chords heard…* deletes them all, with both networks.
 
 ### Walks and the shadow
 
@@ -215,7 +262,7 @@ another machine:
   modulation spectrum 0.05 s, and onsets and beats 0.02 s; decoding by ffmpeg adds about 0.06 s,
   in its own process. On the reference processor the 705 minutes took 166 s with 7 workers (508 s of
   one core): a library of 10 000 songs, some 650 hours of music, is thus about 8 hours of one core,
-  about 2½ hours on 4 cores and an hour on 8, once; afterwards only new or changed files are
+  about 2½ hours on 4 cores and an hour on 8, once; afterwards only new songs are
   analysed. The feature files grew by 11 % with the modulation spectrum (84 to 93 MB for 161
   songs). The ten scaling exponents add about 15 ms of one core a song (and a few numbers to each
   file); at feature version 8 the 161 songs took 180 s with 7 workers, and refitting every space 93 s. The per-frame analysis of Meters and Timelines takes about 0.8 s of one core per minute

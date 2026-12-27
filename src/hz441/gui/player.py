@@ -37,6 +37,7 @@ class Player(QObject):
     durationChanged = Signal(float)   # seconds
     volumeChanged = Signal(float)     # the user's volume (0–1), which other voices follow too
     partChanged = Signal()            # another part was chosen
+    unplayable = Signal(str)          # why the song that was asked for cannot be played
 
     def __init__(self, state: AppState, parent=None):
         super().__init__(parent)
@@ -109,7 +110,7 @@ class Player(QObject):
         if tid < 0 or tid == self._loaded_track:
             return
         track = self.state.project.tracks().get(tid)
-        if track is None:
+        if track is None or self._missing(track):
             return
         self._loaded_track, self._cued = tid, True
         self._load(self._what(track), 0.0, play=False)
@@ -152,6 +153,11 @@ class Player(QObject):
         part = self.heard_part(track.id)
         return str(self.state.project.parts.sound(track.id, part)) if part else track.path
 
+    def _missing(self, track) -> str:
+        """Why nothing of a song can be played as things are chosen, "" if something can: its own file is not there. (A part has a
+        file of its own.)"""
+        return self.state.missing(track.id) if self._what(track) == track.path else ""
+
     def set_part(self, part: str) -> None:
         """Play `part` ("" for the whole song, or `MIX`) in place of the songs, the loaded one from the same moment on."""
         if part != self.part:
@@ -166,7 +172,9 @@ class Player(QObject):
             return
         what = self._what(track)
         if what != self._loaded:
-            self._load(what, self.sound.resume, play=self.sound.active, under=True)
+            if why := self._missing(track):
+                self.unplayable.emit(why)
+            self._load(what, self.sound.resume, play=self.sound.active and not why, under=True)
 
     def _on_parts(self) -> None:
         """Songs may have been separated, or their parts removed: with none left, whole songs again."""
@@ -176,17 +184,22 @@ class Player(QObject):
             self._reload()
 
     def _play(self, track_id: int, seconds: float) -> None:
-        self._cued = False
         if track_id != self._loaded_track:
             track = self.state.project.tracks().get(track_id)
             if track is None:
                 return
+            if why := self._missing(track):         # it can still be looked at, and what plays plays on
+                self.state.set_focus(track_id)
+                self.unplayable.emit(why)
+                return
+            self._cued = False
             self._loaded_track = track_id
             self._changing = True                   # (what follows the focus must not read the old song's position)
             self.state.set_focus(track_id)          # playing a song from anywhere focuses it
             self.state.set_current_track(track_id)
             self._load(self._what(track), seconds, play=True)
         else:
+            self._cued = False
             self.sound.seek(seconds)
             if not self.playing:
                 self.sound.play()
@@ -255,6 +268,15 @@ class Player(QObject):
             return
         self._gap = False
         self._tour_i += 1
+        tracks, why = self.state.project.tracks(), ""
+        while self._tour_i < len(self._tour):
+            track = tracks.get(self._tour[self._tour_i][0])
+            why = self._missing(track) if track is not None else ""
+            if not why:
+                break
+            self._tour_i += 1                   # nothing to play of this one: the next
+        if why:
+            self.unplayable.emit(why)
         if self._tour_i >= len(self._tour):
             self._end_tour()
             self.pause()

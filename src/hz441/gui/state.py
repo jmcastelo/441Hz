@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import numpy as np
 from PySide6.QtCore import QObject, QSettings, Signal
 from PySide6.QtGui import QColor
@@ -86,6 +88,7 @@ class AppState(QObject):
         self.frames = FrameCache(project, self)   # per-frame analyses of songs, shared by panels
         self.heard = HeardWalk(project, self)     # the sound of a walk that mixes parts, analysed
         self.partsChanged.connect(self.frames.forget)       # (before any panel asks again)
+        self.libraryChanged.connect(self.frames.retry)      # (files may be there again)
         from .chord_finder import ChordFinder
 
         self.chords = ChordFinder(self)           # the chord options and the songs' chords, shared by panels
@@ -410,6 +413,12 @@ class AppState(QObject):
 
     def label(self, track_id: int) -> str:
         return self.project.label(track_id)
+
+    def missing(self, track_id: int) -> str:
+        """Why a song cannot be played: its file is not there now, whatever the last look at the folders found. "" if it is, and
+        for a song that is not in the library."""
+        track = self.project.tracks().get(int(track_id))
+        return "" if track is None or Path(track.path).exists() else f"{track.label}: its file is not there ({track.path})"
 
     def color(self, track_id: int) -> QColor:
         """Stable colour per track for this session, shared by all views."""

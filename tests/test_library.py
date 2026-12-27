@@ -135,7 +135,7 @@ def test_tags_and_one_time_refresh(tmp_path):
     db.close()
     lib = Library(tmp_path / "data")
     result = lib.scan_sources()
-    assert result.unchanged == 1 and not result.changed and not result.changed_ids
+    assert result.unchanged == 1 and not result.changed
     assert lib.tracks()[0].year == 1988
 
 
@@ -143,7 +143,8 @@ def test_tags_guessed_from_the_path(tmp_path):
     import sqlite3
 
     import mutagen
-    from hz441.library import Library, fill_from_path, path_tags
+    from hz441.library import Library
+    from hz441.music_files import fill_from_path, path_tags
 
     root = Path("/m")
     assert path_tags(root / "The Who/The Who - 1994 - 30 Years of Maximum R&B/CD 2/12 - Jaguar.mp3", root) == \
@@ -170,7 +171,7 @@ def test_tags_guessed_from_the_path(tmp_path):
     folder = music / "Band" / "Band - 2001 - Record"
     folder.mkdir(parents=True)
     sf.write(folder / "04 - Some Song.flac", tone_song([220, 330], seconds_each=1.0), SR)
-    sf.write(folder / "05 Tagged.flac", tone_song([220, 330], seconds_each=1.0), SR)
+    sf.write(folder / "05 Tagged.flac", tone_song([220, 330], seconds_each=1.0, seed=1), SR)
     tagged = mutagen.File(str(folder / "05 Tagged.flac"), easy=True)
     tagged.update({"title": "Its Own Title", "artist": "Band", "album": "Record", "date": "20010304"})
     tagged.save()
@@ -198,7 +199,7 @@ def test_tags_guessed_from_the_path(tmp_path):
 
 def test_files_are_found_in_name_order(tmp_path, monkeypatch):
     """Songs are numbered in the same order on every computer, whatever order the disk lists them in."""
-    from hz441 import library
+    from hz441 import music_files
 
     for name in ("b/2.wav", "b/1.flac", "a/z.mp3", "a/c/3.wav", "0.wav", "notes.txt"):
         (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
@@ -210,8 +211,8 @@ def test_files_are_found_in_name_order(tmp_path, monkeypatch):
             dirnames.sort(reverse=True)
             yield dirpath, dirnames, sorted(filenames, reverse=True)
 
-    monkeypatch.setattr(library.os, "walk", listed_backwards)
-    found = [f.relative_to(tmp_path.resolve()).as_posix() for f in library.iter_audio_files([tmp_path])]
+    monkeypatch.setattr(music_files.os, "walk", listed_backwards)
+    found = [f.relative_to(tmp_path.resolve()).as_posix() for f in music_files.iter_audio_files([tmp_path])]
     assert found == ["0.wav", "a/z.mp3", "a/c/3.wav", "b/1.flac", "b/2.wav"]
 
 
