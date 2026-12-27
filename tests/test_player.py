@@ -476,3 +476,32 @@ class TestThePlayer:
         player.play_at(1, 0.0)
         player.shutdown()
         assert player.file.what == player.stream.what == "shut down"
+
+    @pytest.mark.parametrize("mixed", [False, True])
+    def test_shut_down_it_says_nothing_more(self, app, player, mixed):
+        """The panels are deleted soon after, and must not be told anything."""
+        if mixed:
+            self.mix(player, 1)
+        player.play_at(1, 3.0)
+        assert player.timer.isActive()
+        player.shutdown()
+        late = []
+        player.state.positionChanged.connect(late.append)
+        player.playingChanged.connect(late.append)
+        player.sound.position = 4.0
+        player.sound.playingChanged.emit(False)                 # (a file that turns out not to be one says so late)
+        end = time.monotonic() + 0.1
+        wait(app, lambda: time.monotonic() > end)
+        assert not late and not player.timer.isActive()
+
+    def test_shut_down_between_two_excerpts(self, app, player):
+        player.play_excerpts([(1, 10.0, 12.0), (2, 20.0, 22.0)], key="k")
+        player.sound.position = 12.0
+        player._tick()
+        assert player._gap
+        player.shutdown()
+        late = []
+        player.state.positionChanged.connect(late.append)
+        end = time.monotonic() + 0.6                            # the pause lasts 0.4 s
+        wait(app, lambda: time.monotonic() > end)
+        assert not late and player.loaded_track == 1 and not player.playing

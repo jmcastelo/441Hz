@@ -129,10 +129,13 @@ class Player(QObject):
             before.release()
 
     def shutdown(self) -> None:
-        """At quit: stop the sound."""
-        self.file.shutdown()
-        if self._stream is not None:
-            self._stream.shutdown()
+        """At quit: stop the sound, and say nothing more. The panels are deleted before this object is, and whatever it told
+        them in between (a position, the next excerpt of a tour) would reach widgets that are gone."""
+        self._end_tour()
+        for sound in filter(None, (self.file, self._stream)):
+            sound.shutdown()
+            sound.blockSignals(True)
+        self.timer.stop()               # (a stream does not tell that it stops)
 
     # --- one part in place of the song, or a mix of them ---------------------------------
 
