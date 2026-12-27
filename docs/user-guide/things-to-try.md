@@ -214,7 +214,7 @@
 - Give 441Hz the folder that holds all your music, open **Music → Library…** and view it by **Decade**. Open a decade you know little, double-click some songs to hear them, and tick two or three albums. After *Apply*, look in the 3D view where they landed: colour by **Track**, or open the Map.
 - In the same window, **View by** *Artist*, select one you like and press **Hear the chords…**, the quick way, which takes seconds. Then choose the preset *Chords* in Timelines, play a song of theirs and follow the band of chords.
 - Do you have playlists from another player, or from an old computer? Drop one on the window. Its songs are found in your collection, although the files may have moved since, and ticked. After *Apply*, **check** them in Songs and look in the Map: does the playlist keep to one corner, or does it travel?
-- Take away the tick at **Spaces → Refit after every update**, and choose a 3D view of a library that you know by now. Then add an album of a kind that you have none of. All the rest stays where it was, so the
+- Choose a 3D view of a library that you know by now, and add an album of a kind that you have none of. All the rest stays where it was, so the
   new songs are easy to find: colour by **Track**, and see among which of your old songs they settle. If a blue **A refit is worth it** appears afterwards, click it, and see whether they get a place of their own.
 
 ---

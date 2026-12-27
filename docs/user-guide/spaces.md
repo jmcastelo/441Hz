@@ -24,7 +24,7 @@ texture without harmony), *harmony* alone with a hidden Markov model (smooth cho
 timelines).
 
 **Spaces → Refit all spaces** refits every space of the current selection from nothing, with its own settings, so its sound states
-get other numbers and colours (an update [keeps most of them](#new-songs-in-the-spaces));
+get other numbers and colours (any other refit [keeps most of them](#new-songs-in-the-spaces));
 **Compute layouts of current space…** gives the current space layouts (or new ones: those already
 fitted are marked, with their measures in the tooltip) without refitting it, so its components,
 states and other layouts stay as they are; **Delete current space** removes one (the selection's automatic spaces come back on the next
@@ -57,14 +57,14 @@ are in its source.
 ## Keeping the library up to date
 
 **Music → Update library** (Ctrl+U) looks at the music folders again and analyses what is new in your [library](library.md). Then, in
-every selection, it fits missing standard spaces and brings the others up to date with the selection's songs (songs added, set aside,
-forgotten or analysed again), in one of [two ways](#new-songs-in-the-spaces). A new file joins the library if its folder [is ticked](library.md#choosing-with-ticks). Otherwise it is
+every selection, it fits missing standard spaces and [places the new songs](#new-songs-in-the-spaces) in the others, as well as those
+that were analysed again. A new file joins the library if its folder [is ticked](library.md#choosing-with-ticks). Otherwise it is
 only listed: **Show: New** in **Music → Library…** finds it, and there you also add and remove music folders. At the end, the new songs
 get their chords and their parts, if you [want that](library.md#what-songs-get-when-they-join).
 
 441Hz also looks at the music folders when it opens, and [says what it found](library.md#new-songs), but by itself it analyses nothing,
 unless you ask for it. The status bar lists what
-is due ("to fit: Pixies/all, …", or "to fit or to place songs in: …"). **Music → Retry failed files** tries the files that could not be decoded again.
+is due ("to fit: Pixies/all · to place songs in: All music/all, …"). **Music → Retry failed files** tries the files that could not be decoded again.
 
 441Hz knows a song by its sound, not by the name or the place of its file. So what you do with your files never costs a song its work
 (the analysis, the chords, the separated parts):
@@ -84,7 +84,7 @@ The status bar says what was found: *2 in another place, 1 not found*. What can 
 After an upgrade of librosa, the library that analyses the sound, an orange **N analysed with another
 librosa…** button appears in the status bar. Songs analysed with different versions are not strictly
 comparable: beats may fall elsewhere and measures differ a little. The button says which versions were
-used and offers to **analyse again** those songs and refit their spaces. It takes as long as their
+used and offers to **analyse again** those songs, which then get their places in the spaces anew. It takes as long as their
 first analysis, can be cancelled and continued, and is never done unasked.
 
 When a new version of 441Hz changes the analysis, every song is analysed anew and the old features
@@ -96,21 +96,20 @@ song of the present catalog is recorded with. Deleting cannot be undone; only an
 
 ### New songs in the spaces
 
-A space is fitted on the songs that a selection has at that moment. When songs come later, there are two ways to go on. The tick
-**Spaces → Refit after every update** says which:
-
-- **On**, as it is at first: the spaces are fitted again on all the songs whenever one has come, gone or been analysed again. They always
-  suit your library as it is now, but it takes longer the more songs you have: for a library of 680 songs, a little over a minute on
-  a fast desktop computer.
-- **Off**: new songs are **placed** in the spaces as they are. That takes a few seconds (4 for 30 new songs in the same library), and nothing changes for the songs that
-  were there: they stay where they are, with the same states in the same colours. A new song gets all that the others have, also in the
-  3D layouts, where each of its beats goes among the beats that sound most like it.
+A space is fitted on the songs that a selection has at that moment. Songs that come later are **placed** in it as it is. That takes a few
+seconds (4 for 30 new songs in a library of 680, on a fast desktop computer), and nothing changes for the songs that were there: they stay where they
+are, with the same states in the same colours. A new song gets all that the others have, also in the 3D layouts, where each of its beats
+goes among the beats that sound most like it.
 
 A few new songs are placed as well as a new fit would place them. When many have come, it is time for a new fit, since the space was made
 without them. Once more than a tenth of a space's songs have come or gone since its last fit, a blue **A refit is worth it** stands in
-the status bar. Click it to fit those spaces again in the background, when it suits you.
+the status bar. Click it to fit those spaces again in the background, when it suits you. While your library is small and grows fast,
+that is after nearly every addition.
 
-After such a refit, and after an update, most beats still have the state they had, with its number and its colour. Only **Refit all
+If you would rather have the spaces fitted again each time, tick **Spaces → Refit after every update**. They then always suit your
+library as it is now, but it takes longer the more songs you have (a little over a minute for those 680).
+
+After a refit most beats still have the state they had, with its number and its colour. Only **Refit all
 spaces** starts from nothing. It is worth a try when your library has become a very different one.
 
 A few spaces have to be fitted once more before songs can be placed in them, and the next update does it: context spaces, and those with

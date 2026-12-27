@@ -24,13 +24,6 @@ def app():
 
 
 @pytest.fixture
-def off(app):
-    from hz441.gui.refits import set_refits
-
-    set_refits(False)
-
-
-@pytest.fixture
 def short(own):
     """The space *all* was fitted without `short.out`, a song that is back in the library since."""
     with own.library.db as db:
@@ -46,6 +39,7 @@ def short(own):
 
 @pytest.fixture
 def program(app, short, monkeypatch):
+    """The window with *Refit after every update* on, which is not how it is at first."""
     from PySide6.QtCore import QSettings
     from PySide6.QtWidgets import QMessageBox
 
@@ -57,6 +51,7 @@ def program(app, short, monkeypatch):
     monkeypatch.setattr(QMessageBox, "question", lambda *_: QMessageBox.StandardButton.Discard)
     monkeypatch.setattr(sys, "excepthook", lambda _kind, exc, _trace: errors.append(repr(exc)))
     QSettings().setValue("library/look", False)
+    QSettings().setValue("spaces/refit", True)
     w = MainWindow(short)
 
     def see():
@@ -81,15 +76,16 @@ def placed(project) -> list:
 
 
 class TestAfterAnalysis:
-    def test_on_at_first(self, app, short):
+    def test_on(self, app, short):
+        from hz441.gui.refits import bring_up_to_date, set_refits
+
+        set_refits(True)
+        assert bring_up_to_date(short) == {"fitted": ["All music/all"], "placed": 0} and placed(short) == []
+
+    def test_off_as_at_first(self, app, short):
         from hz441.gui.refits import bring_up_to_date, refits
 
-        assert refits() and bring_up_to_date(short) == {"fitted": ["All music/all"], "placed": 0} and placed(short) == []
-
-    def test_off(self, off, short):
-        from hz441.gui.refits import bring_up_to_date
-
-        assert bring_up_to_date(short) == {"fitted": [], "placed": 1} and placed(short) == [short.out]
+        assert not refits() and bring_up_to_date(short) == {"fitted": [], "placed": 1} and placed(short) == [short.out]
         assert bring_up_to_date(short) == {"fitted": [], "placed": 0}
 
     @pytest.mark.parametrize("on", [True, False])
@@ -124,9 +120,10 @@ class TestWhatItSays:
         assert update_text({"analysed": 3, "fitted": [], "placed": 3}) == "Library updated: 3 analysed, 3 placed in the spaces as they are"
         assert update_text({"analysed": 3, "fitted": ["a"], "placed": 0}) == "Library updated: 3 analysed, fitted a"
 
-    def test_analysed_again(self, program, off, monkeypatch):
+    def test_analysed_again(self, program, monkeypatch):
         from PySide6.QtWidgets import QMessageBox
 
+        program.refits_action.trigger()
         asked = []
         monkeypatch.setattr(QMessageBox, "question", lambda *a: asked.append(a[2]) or QMessageBox.StandardButton.No)
         program.work.analyse_again([1], program)
@@ -147,7 +144,15 @@ class TestTheMenu:
         """The status bar says what Update library would do."""
         assert " · to fit: all (Ctrl+U to update)" in program.summary.text()
         program.refits_action.trigger()
-        assert " · to fit or to place songs in: all (Ctrl+U to update)" in program.summary.text()
+        assert " · to place songs in: all (Ctrl+U to update)" in program.summary.text()
+
+    def test_both(self, program, short):
+        """A space to fit, and one to place songs in; four of each are named."""
+        with short.library.db as db:
+            db.execute("UPDATE selections SET standard = 'five' WHERE id = 1")
+        program.refits_action.trigger()
+        assert (" analysed · to fit: harmony, timbre, spectrum, pitch and 3 more · to place songs in: all (Ctrl+U to update)"
+                in program.summary.text())
 
     def test_the_library_window_says_the_same(self, program, short):
         with short.library.db as db:
@@ -167,7 +172,7 @@ class TestTheMenu:
         program.update_library()
         program.see()
         assert placed(short) == [short.out] and "1 placed in the spaces as they are" in program.statusBar().currentMessage()
-        assert "to fit" not in program.summary.text() and len(program.state.embedding.track_ids) == 5      # and it is shown
+        assert "Ctrl+U" not in program.summary.text() and len(program.state.embedding.track_ids) == 5      # and it is shown
 
     def test_an_update_refits(self, program, short):
         program.update_library()

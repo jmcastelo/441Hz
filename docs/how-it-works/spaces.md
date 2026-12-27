@@ -45,6 +45,8 @@ where $`\mu_j`$ and $`\sigma_j`$ are the mean and the (population) standard devi
 $`j`$ over the fitting sample described below. After this step every column has mean 0 and variance
 1, whatever its unit: a decibel and a share of energy now count alike. A column that is constant
 over the sample ($`\sigma_j = 0`$) is divided by 1 instead, so it stays at 0 and plays no part.
+A column counts as constant, too, if it varies less than a millionth as much as the column of the same measure that varies most. Such is a note that
+none of the songs plays: rounding gives it a spread of $`10^{-16}`$ or less, and after the division this noise would weigh as much as the notes that are played.
 
 ### Block weights
 
@@ -181,7 +183,7 @@ does not grow with the library.
 Then **every** segment of every song is projected, silent ones included, giving one coordinate per
 component (16 by default) per segment: $`y_i = V^{\mathsf T}(W (x_i - \mu) / \sigma - m)`$, with
 $`W`$ the diagonal matrix of block weights and the division by $`\sigma`$ taken column by column
-(a missing raw value is replaced by 0). The silent segments are marked, and left out
+(a missing raw value is replaced by 0, and no column counts as more than 100 standard deviations from its mean). The silent segments are marked, and left out
 of the states, searches and layouts that follow.
 
 ### Standard spaces
@@ -224,7 +226,7 @@ the other standard spaces (or *all* only, a per-selection setting).
 selection, its spaces can be fitted again on all of them. That takes the longer the more songs there are, and it moves everything: the axes
 turn a little, and with them every song. But a space is also a rule, the mean, the weights and the axes above, which turns what was measured
 in a beat into a place. The rule can be applied to beats that it was not fitted on. The new songs are then **placed**, and nothing changes
-for the others.
+for the others. This is what an update does, unless *Refit after every update* is ticked.
 
 A placed song gets all that the others have:
 
@@ -232,7 +234,7 @@ A placed song gets all that the others have:
   [Fitting on a sample](#fitting-on-a-sample-incrementally);
 - its **sound states**, by the states as they were fitted ([Songs that come and go](sound-states.md#songs-that-come-and-go));
 - its **places in the 3D layouts**, from its 8 nearest beats among those of the fitted songs, like
-  every beat outside a layout's sample ([below](#placing-the-other-segments));
+  every beat outside a layout's sample ([below](#placing-the-other-segments)), or among those of placed songs if no fitted one is left;
 - its parts, phrases and form, which are found within the song and do not depend on the space.
 
 In a [context space](sound-states.md#context-spaces), a song is placed after it has been in the source space, since the context is
@@ -267,6 +269,10 @@ So the program says that a new fit is **worth it** when more than a **tenth** of
 (`due.WORTH`). It would be better to tell from the new songs themselves whether the space suits them. Two such signs were tried, how
 much of their variance the 16 components lose and how far they lie from the centres of the states. Neither tells good cases from bad
 ones: in *timbre*, metal songs lie nearer to the centres than the average song, although the states of a space without them suit them the least of all. The limit is therefore a plain count, low enough that even a whole kind of music is not placed badly for long.
+
+**When the first songs are few**, a later one may bring something that hardly occurred in them, such as a very low note, and one column
+alone could then throw its beats far out of the space. That is what the limit of 100 standard deviations is for. In spaces fitted on five songs taken at random, the rest of
+the library reaches 90 to 300, in the space of all 680 songs nothing lies farther than 56, so there it changes nothing.
 
 **In the 3D layouts more is lost.** With a tenth of the songs left out, a placed beat keeps 9 % of its neighbours in a layout, and 15 % after a
 new one (UMAP, PaCMAP and densMAP alike). In a layout made without them, a kind of song that

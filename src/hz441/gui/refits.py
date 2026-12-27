@@ -17,7 +17,7 @@ TIP = ("On: after every update the spaces are fitted again on all the songs, whi
 
 
 def refits() -> bool:
-    return QSettings().value(REFIT_KEY, True, bool)
+    return QSettings().value(REFIT_KEY, False, bool)
 
 
 def set_refits(on: bool) -> None:

@@ -529,7 +529,7 @@ class TestTheLine:
         d.choose([2, 3, 4, 5, 6], True)
         text, can = self.text(d)
         assert "<b>5 songs to add</b> (25 min of music)." in text and can
-        assert "Analysis: about 38 s, and then the spaces are fitted again. About 10 MB on the disk, which has 1000.0 GB free." in text
+        assert "Analysis: about 38 s, and then they are placed in the spaces. About 10 MB on the disk, which has 1000.0 GB free." in text
         text, can = self.text(d, free=1e8)
         assert "Not enough room" in text and "10 MB" in text and not can
 

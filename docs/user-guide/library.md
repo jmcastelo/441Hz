@@ -67,10 +67,9 @@ them are in the library.
 how much room it needs on the disk:
 
 > **38 songs to add** (2 h 56 min of music), **8 to set aside**. What is set aside keeps all its work.
-> Analysis of 30 of them: about 25 s, and then the spaces are fitted again. About 56 MB on the disk, which has 30.5 GB free.
+> Analysis of 30 of them: about 25 s, and then they are placed in the spaces. About 56 MB on the disk, which has 30.5 GB free.
 
-If you have the spaces [take new songs as they are](spaces.md#new-songs-in-the-spaces), it says so instead: *and then they are placed in the
-spaces*.
+If you have ticked [Refit after every update](spaces.md#new-songs-in-the-spaces), it says instead that the spaces are fitted again.
 
 **Undo ticks** puts them back as they are in your library. If you close the window while ticks wait, it asks what to do with them.
 
@@ -84,9 +83,8 @@ then goes by how fast your computer was.
 A song without its tick is **set aside**. It leaves the Songs panel, the 3D views, the selections, the spaces and the walks, but
 441Hz keeps all that was worked out about it. Tick it again, and it is back at once with its analysis, its chords and its parts.
 
-The spaces are not fitted again for songs that were only set aside. They are the next time something else asks for it, such as new
-songs. If a song comes back after that, they are fitted once more, so that it has its place in them. Without
-[Refit after every update](spaces.md#new-songs-in-the-spaces), they keep the places of all songs that were set aside.
+The spaces keep the places of songs that were set aside, so nothing has to be worked out when they come back. Only a new fit leaves
+them out. If a song comes back after that, it is [placed](spaces.md#new-songs-in-the-spaces) like a new one.
 
 ## New songs
 

@@ -31,6 +31,8 @@ from .measures import (MEASURES, PERCUSSIVE_GROUPS, SCALARS, check, column_measu
 
 MODEL_SUFFIX = ".model"     # a space's model: a NumPy archive (not .npz: those are the spaces)
 DEFAULT_SILENCE_DB = -50.0  # segments quieter than this are silence (music sits around -20 dB)
+CONSTANT = 1e-6             # a column that varies less than this beside the one of its measure that varies most is constant
+FARTHEST = 100.0            # standard deviations from the mean, at most (in a library of 680 songs, none lies farther than 56)
 
 
 @dataclass
@@ -48,7 +50,7 @@ class EmbeddingModel:
     explained_variance_ratio: np.ndarray    # (k,)
 
     def transform(self, x: np.ndarray) -> np.ndarray:
-        z = (np.asarray(x, np.float64) - self.mean) / self.scale * self.weights
+        z = np.clip((np.asarray(x, np.float64) - self.mean) / self.scale, -FARTHEST, FARTHEST) * self.weights
         return ((z - self.center) @ self.components.T).astype(np.float32)
 
     def standardised(self, coords: np.ndarray) -> np.ndarray:
@@ -284,7 +286,7 @@ def fit_model(store: FeatureStore, track_ids: Sequence[int], measures: Sequence[
         scaler.partial_fit(batch)
     if not hasattr(scaler, "mean_"):
         raise ValueError("no non-silent segments to fit")
-    scaler.scale_ = np.where(scaler.scale_ > 0, scaler.scale_, 1.0)  # constant columns stay 0
+    scaler.scale_ = _spread(scaler.scale_, columns)
 
     pca = IncrementalPCA(n_components=n_components)
     pending = None  # IncrementalPCA needs batches of at least n_components rows
@@ -301,6 +303,15 @@ def fit_model(store: FeatureStore, track_ids: Sequence[int], measures: Sequence[
         raise ValueError("not enough segments to fit the model")
 
     return _model(measures, columns, weights, scaler, pca)
+
+
+def _spread(scale: np.ndarray, columns: np.ndarray) -> np.ndarray:
+    """The columns' standard deviations, 1 for those that are constant, so that they stay about 0: also but for rounding, as a note
+    that never sounds in any of the songs. Else its noise would count as much as a note that does, and a later song that plays it
+    would be thrown out of the space."""
+    most = np.zeros(columns.max() + 1)
+    np.maximum.at(most, columns, scale)
+    return np.where(scale > CONSTANT * most[columns], scale, 1.0)
 
 
 def _model(measures, columns, weights, scaler: StandardScaler, pca: IncrementalPCA) -> EmbeddingModel:

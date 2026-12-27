@@ -245,8 +245,8 @@ selection. Each space has three files:
 
 **When the songs have changed.** The signature is the first 16 hexadecimal digits of the SHA-1 of the
 sorted ids of the songs fitted on. When the selection's analysed songs change, the signature computed
-from them no longer matches, and *Update library* refits the space with its own settings, or
-[places the new songs in it](spaces.md#songs-that-come-later) if *Refit after every update* is off. The
+from them no longer matches, and *Update library* [places the new songs in the space](spaces.md#songs-that-come-later), or
+refits it with its own settings if *Refit after every update* is on. The
 description also records when the newest of those analyses was made: a song analysed again since (with
 another librosa) makes the space out of date too, although the songs are the same. A
 space whose model is missing or cannot be read is also refitted. For a space that takes songs as it is, it matters which ones it

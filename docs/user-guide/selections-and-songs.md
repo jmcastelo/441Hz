@@ -28,8 +28,8 @@ For very large selections, *Fit automatically: only the 'all' space* saves time;
 later with **Spaces → Fit a space…**. Small selections get fewer sound states (about one per 50
 non-silent beats, at least 8), so a handful of songs is not split into 64 states.
 
-- **Edit current selection…** changes the name, folders, rules or automatic spaces; spaces that
-  no longer match the songs are refitted, or [take the new songs as they are](spaces.md#new-songs-in-the-spaces).
+- **Edit current selection…** changes the name, folders, rules or automatic spaces; new songs
+  are [placed in its spaces](spaces.md#new-songs-in-the-spaces), and the songs that have left are not shown there any more.
 - **Add checked songs to** adds the songs checked in the Songs panel to a hand-made selection (or
   a new one); **Remove checked songs from the current selection** takes them out (when the current
   selection is hand-made). The selection's spaces follow in the same way.

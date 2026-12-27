@@ -5,11 +5,12 @@ import sqlite3
 
 import numpy as np
 import pytest
+import soundfile as sf
 
-from helpers import ids_by_label
+from helpers import SR, ids_by_label, tone_song
 from hz441.due import Due, space_due
 from hz441.embedding import STANDARD_SPACES
-from hz441.embedding.model import Embedding, load_model
+from hz441.embedding.model import FARTHEST, Embedding, EmbeddingModel, _spread, load_model
 from hz441.embedding.placing import place_songs, song_places
 from hz441.embedding.states import can_assign
 
@@ -92,6 +93,35 @@ class TestASongInASpace:
         assert not any(Embedding.songs_in(tmp_path / "y.npz").values())
 
 
+class TestSoundsThatWereNotThere:
+    """What was the same in all the songs that a space was fitted on may be another in a later one."""
+
+    def test_a_note_that_never_sounded(self):
+        """But for rounding: it counts as constant, though another measure varies much less than its own."""
+        columns = np.array([0, 0, 0, 1, 1, 2])
+        spread = _spread(np.array([0.1, 1e-3, 1e-44, 5e-9, 0.0, 0.0]), columns)
+        assert spread.tolist() == [0.1, 1e-3, 1.0, 5e-9, 1.0, 1.0]
+
+    def test_no_farther_than_this(self):
+        one = np.ones(2)
+        model = EmbeddingModel(("timbre",), np.zeros(2, int), 0 * one, np.array([1.0, 1e-9]), one, 0 * one, np.eye(2), one / 2)
+        assert model.transform([[50.0, 0.0], [3.0, 1.0], [-1e9, -1.0]]).tolist() == [[50, 0], [3, FARTHEST], [-FARTHEST, -FARTHEST]]
+
+    def test_a_song_with_other_notes(self, own, tmp_path):
+        """The songs of the tests are pure tones, so most notes are in none of them."""
+        sf.write(tmp_path / "music" / "new.wav", tone_song([200, 300], seconds_each=4.0, seed=9), SR)
+        song, = own.scan().new
+        own.extract()
+        own.place_songs()
+        emb = own.load_embedding("all")
+        reach = np.abs(emb.only(set(own.analysed_ids()) - {song}).coords).max()
+        assert emb.is_placed(song) and 0 < np.abs(emb.track(song)).max() < 20 * reach
+
+    def test_a_fit_leaves_such_notes_out(self, project):
+        model = load_model(project.space_dir() / "all.model")
+        assert (model.scale == 1).any() and np.array_equal(_spread(model.scale, model.columns), model.scale)
+
+
 class TestInTheLayouts:
     @pytest.fixture
     def space(self, project):
@@ -129,6 +159,22 @@ class TestInTheLayouts:
         less.layouts["umap"][less.silent] = 1e6
         _, emb = self.placed(project, space, [song], less)
         assert np.abs(emb.layouts["umap"][emb.rows(song)]).max() < 1e4
+
+    def test_when_none_of_the_fitted_are_left(self, project, space):
+        """All have been analysed again, or replaced: then among those that were placed."""
+        *others, song = (int(t) for t in space.track_ids)
+        less = space.only(set(others))
+        less.placed = np.ones(len(others), bool)
+        _, emb = self.placed(project, space, [song], less)
+        _, usual = self.placed(project, space, [song])
+        assert np.allclose(emb.layouts["umap"], usual.layouts["umap"], atol=1e-3)
+
+    def test_when_there_is_nothing_but_silence(self, project, space):
+        *others, song = (int(t) for t in space.track_ids)
+        less = space.only(set(others))
+        less.silent = np.ones_like(less.silent)
+        _, emb = self.placed(project, space, [song], less)
+        assert np.isfinite(emb.layouts["umap"]).all()
 
     def test_not_among_others_that_were_placed(self, project, space):
         """Their places are only worked out themselves."""

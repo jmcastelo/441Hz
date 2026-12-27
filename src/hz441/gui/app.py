@@ -94,6 +94,11 @@ def _update_library(project: Project, progress) -> dict:
             "failed": err, **spaces, "new": [t for t in project.analysed_ids() if t not in before], "seconds": seconds, "look": scan}
 
 
+def some(names: list[str], most: int) -> str:
+    """The first of them, and how many more there are."""
+    return ", ".join(names[:most]) + (f" and {len(names) - most} more" if len(names) > most else "")
+
+
 # What a look and its work found, in songs.
 FOUND = {"added": "added", "listed": "new in the music folders but not in the library", "moved": "in another place",
          "back": "found again", "lost": "not found", "retagged": "with other tags", "waiting": "still being written",
@@ -495,15 +500,15 @@ class MainWindow(QMainWindow):
         self.sel_box.setCurrentIndex(max(self.sel_box.findData(self.state.sel), 0))
         self.sel_box.blockSignals(False)
 
-    def _spaces_to_fit(self) -> list[str]:
-        """'Selection/space' for every space that Update library would fit, or place songs in."""
+    def _spaces_due(self) -> tuple[list[str], list[str]]:
+        """'Selection/space' for every space that Update library would fit, and for those that it would place songs in."""
         selections = self.project.selections()
-        todo = []
+        fit, place = [], []
         for s in selections:
             prefix = f"{s.name}/" if len(selections) > 1 else ""
-            due = self.project.spaces_to_fit(s.id, refit=refits())
-            todo += [prefix + n for n in (due if refits() else [*due, *self.project.spaces_to_place(s.id)])]
-        return todo
+            fit += [prefix + n for n in self.project.spaces_to_fit(s.id, refit=refits())]
+            place += [prefix + n for n in ([] if refits() else self.project.spaces_to_place(s.id))]
+        return fit, place
 
     def _add_missing_forms(self) -> None:
         """Spaces fitted before song forms (M23) get them in the background: every song's labelled
@@ -781,10 +786,9 @@ class MainWindow(QMainWindow):
             text += f" · {s['pending']:,} to analyse"
         if s["lost"]:
             text += f" · {s['lost']:,} not found"
-        todo = self._spaces_to_fit()
-        if todo:
-            text += f" · {'to fit' if refits() else 'to fit or to place songs in'}: {', '.join(todo[:4])}" + (f" and {len(todo) - 4} more" if len(todo) > 4 else "")
-        if s["pending"] or todo:
+        due = [f"{what}: {some(names, 4)}" for what, names in zip(("to fit", "to place songs in"), self._spaces_due()) if names]
+        text += "".join(f" · {d}" for d in due)
+        if s["pending"] or due:
             text += " (Ctrl+U to update)"
         self.summary.setText(text)
         self.failed_button.setText(f"{s['error']} failed…")

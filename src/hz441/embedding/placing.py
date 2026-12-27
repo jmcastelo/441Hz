@@ -52,11 +52,16 @@ def context_places(space: Embedding, model: EmbeddingModel, source: Embedding, t
 
 
 def _place_in_layouts(space: Embedding, songs: Embedding, seed: int) -> None:
-    """From the beats that the layouts were fitted on (as long as all those songs are still there)."""
+    """From the beats that the layouts were fitted on (as long as all those songs are still there). If none is left, since all have
+    been analysed again, from those that were placed; and with nothing but silence, in the middle."""
     if not space.layouts:
         return
-    fitted = np.ones(len(space.track_ids), bool) if space.placed is None else ~space.placed
-    rows = sample_rows(space.silent | ~np.repeat(fitted, np.diff(space.offsets)), seed=seed)
+    placed = np.zeros(len(space.track_ids), bool) if space.placed is None else space.placed
+    rows = sample_rows(space.silent | np.repeat(placed, np.diff(space.offsets)), seed=seed)
+    rows = rows if len(rows) else sample_rows(space.silent, seed=seed)
+    if not len(rows):
+        songs.layouts = {name: np.zeros((songs.n_segments, places.shape[1]), np.float32) for name, places in space.layouts.items()}
+        return
     d = min(DIMS, space.coords.shape[1])
     among = Placement(np.vstack([space.coords[rows, :d], songs.coords[:, :d]]), np.arange(len(rows)))
     for name, places in space.layouts.items():
