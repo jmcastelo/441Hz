@@ -757,7 +757,8 @@ Good enough to be worth a look for the rhythm wheels, once the drums are apart; 
 | **Chords read with the song's other rounds** | **Built** ([M47](../gui-plan/m47.md)): in jazz the plain chord 66 % against 62 %, in pop no change |
 | Chords from the two networks, with better notes of the parts | No: 0.4 points in jazz, nothing in pop (13.21) |
 | **The note under a chord (C/E)** | **Built** (13.21): in pop told 6 % of the time, four in five right; not told in songs full of sevenths |
-| Notes of the parts by a trained network (Dettato, or the smaller Harmonica) | Planned ([M56](../gui-plan/m56.md)): 91 % of the written notes of jazz solos appear, against 58 % (13.21) |
+| Notes of the parts by a trained network, Dettato | Planned ([M56](../gui-plan/m56.md)): in real pop songs 56 % of the starts right, against 27 %; in jazz solos 82 %, against 51 % (13.21) |
+| The same by a much smaller network, Harmonica | No: 6 to 9 points behind, and weak with singers (13.21) |
 | Chords that change with the bar; no chord where the parts are faint | No: 0.4 and 0.2 points in jazz, nothing in pop |
 | The same chords elsewhere, in any key | **Built** ([M44](../gui-plan/m44.md)), in *Similar passages*: a third of the passages has a good match; 7 of 8 of these fit by ear, 1 of 8 random ones |
 | Walks judged on chords too | **Built** as an option ([M44](../gui-plan/m44.md)): the chord due 62 % of the time against 36 %, but not preferred by ear |
@@ -1357,7 +1358,7 @@ It is better in every one of the 21. **On BabySlakh** [89], songs played by a co
 | Voice (a choir) | 44 % | 49 % |
 | Bass | 81 % | 70 %, and 84 % with only the lowest note that is sure |
 
-The rule for the bass was chosen on these same songs, and no real singer has been tried yet. Dettato's second network, which corrects the first, added nothing. On the card a part is read at 65 times real time with 5.3 GB of its memory; on the processor at 0.6 times, which is too slow to offer.
+The rule for the bass was chosen on these same songs; real singers were tried afterwards ([below](#13214-a-smaller-network-and-real-records)). Dettato's second network, which corrects the first, added nothing. On the card a part is read at 65 times real time with 5.3 GB of its memory; on the processor at 0.6 times, which is too slow to offer.
 
 ### 13.21.2 The chords from better notes
 
@@ -1390,14 +1391,29 @@ In the published chords the lowest note is not the root for 12.8 % of the time i
 
 The last one leaves the lowest note right for the most time, 87.8 % against 83.6 % when it is always taken for the root. In jazz none of them is of use, because a walking bass touches all the notes of a chord. **Verdict**: built with the last, which needs nothing but Tsumugi ([how](../how-it-works/chords.md#the-note-under-the-chord)).
 
-### 13.21.4 A smaller network, not tried yet
+### 13.21.4 A smaller network, and real records
 
 **Harmonica** [114] was published in September 2026 for exactly this case: the notes of one instrument that has been separated, several at a time if it plays chords. Its trick is that each layer looks, for every pitch, also at the places of its overtones and of the notes it may be an overtone of. So it does with few numbers: 0.68 million in the *medium* size, a twentieth of Dettato, which on a phone's processor
 reads 7 times faster than the music. In its authors' own tests, on recordings like those it learnt from, it finds piano, guitar, strings and winds better than a network hundreds of times larger.
 
-The authors have not published its trained numbers. Somebody else has trained it again after the paper, and comes within one to three points of it [115]. Those numbers have no licence so far, which must come before they can be used. And neither version learnt from singing.
+The authors have not published its trained numbers. Somebody else has trained it again after the paper, and comes within one to three points of it [115]. Those numbers have no licence so far. And neither version learnt from singing.
 
-**What is planned** ([M56](../gui-plan/m56.md)): both networks tried on real records with known notes, RWC Popular [116] and vocadito [117], and the better one for the painted score, the tune and the band wheel. Question and answer would gain nothing, as it only compares how loud the parts are.
+**On 100 real pop songs.** RWC Popular [116] comes with the notes of every instrument. The songs were separated as any other, and all three readers read the parts. How many written notes appear, and how many starts are right within 50 ms (F):
+
+| Part | Ours | Harmonica *medium* | Dettato |
+|---|---|---|---|
+| All of the rest | 38 % · 18 % | 63 % · 44 % | **79 % · 56 %** |
+| Voice | 72 % · 37 % | 54 % · 40 % | **75 % · 57 %** |
+| Bass | 77 % · 47 % | 83 % · 79 % | 83 % · 79 % |
+| Piano | 57 % · 42 % | 80 % · 77 % | **83 % · 83 %** |
+| Electric guitar | 36 % · 12 % | 55 % · 38 % | **63 % · 44 %** |
+| Acoustic guitar | 35 % · 13 % | 69 % · 39 % | 69 % · 43 % |
+
+For its size Harmonica is remarkable, and one thread of a processor reads 10 times faster than the music with it. But in songs it finds fewer of a singer's notes than our own way does, and its largest version changes little. On the recordings of single singers in vocadito [117] the starts are right in 61 % for Harmonica, 67 % for Dettato and 37 % for ours; two people who wrote the same notes down agree on 72 %.
+
+Dettato needs two rules. A voice sings one note at a time, so of notes that sound together only the surest stays. And it hears some basses an octave too high. Our own reader knows the octave, and asked for every 10 seconds it repairs that: the starts in the bass rise from 73 to 78 %, measured on the 66 songs that had no part in making the rule.
+
+**Verdict**: Dettato, for the painted score, the tune and the band wheel ([M56](../gui-plan/m56.md), whose step 1 this was). Question and answer would gain nothing, as it only compares how loud the parts are.
 
 ---
 
