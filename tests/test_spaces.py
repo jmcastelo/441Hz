@@ -85,6 +85,32 @@ def test_gmm_states_and_bic(project):
     assert [n for n, _ in bic] == [2, 4, 8] and all(np.isfinite(b) for _, b in bic)
 
 
+@pytest.mark.parametrize("points, threads", [(49, 1), (50, -1)])
+def test_tsne_takes_all_threads_only_for_many_points(monkeypatch, points, threads):
+    """For a few hundred points, twenty threads took as long as one, and kept the whole computer busy."""
+    import openTSNE
+
+    from hz441.analysis import songmap
+    from hz441.embedding import layouts as lay
+
+    asked = []
+
+    class Tsne:
+        def __init__(self, n_jobs, **options):
+            asked.append(n_jobs)
+
+        def fit(self, x):
+            return x[:, :3]
+
+    monkeypatch.setattr(openTSNE, "TSNE", Tsne)
+    x = np.random.default_rng(0).normal(size=(points, 16))
+    for module in (lay, songmap):
+        monkeypatch.setattr(module, "TSNE_THREADED", 50)
+    lay._tsne(x, x[:, :3], {})
+    songmap._fit(x, "tsne", 3, x[:, :3], 0)
+    assert asked == [threads, threads]
+
+
 @LAYOUTS
 def test_layouts(project, monkeypatch):
     from hz441.embedding import layouts as lay

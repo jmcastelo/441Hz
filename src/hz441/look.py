@@ -355,8 +355,12 @@ class Look:
                 tags = self._tags(path)
                 song = self.library.add_song(path, tags, chosen)
                 self.result.guessed += bool(tags["guessed"])
-            elif chosen and not (r := self._song(song))["chosen"] and not self.library.chosen_in(r["path"], self.choices):
-                self.db.execute("UPDATE tracks SET chosen = 1 WHERE id = ?", (song,))
+            else:
+                was = self._song(song)
+                if chosen and not was["chosen"] and not self.library.chosen_in(was["path"], self.choices):
+                    self.db.execute("UPDATE tracks SET chosen = 1 WHERE id = ?", (song,))
+                if was["path"] == path:                 # back where it was, and perhaps with other tags
+                    retagged.add(path)
         if self.maker:
             self.db.execute("UPDATE tracks SET sound = ?, sound_by = ? WHERE id = ?", (sound, self.maker, song))
         self._put(path, stamp, song)

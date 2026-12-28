@@ -8,6 +8,8 @@ import soundfile as sf
 
 from hz441 import Project
 
+from kept import save_parts
+
 RATE = 22050
 
 
@@ -55,7 +57,7 @@ class Music:
         p.store.path(track_id).parent.mkdir(parents=True, exist_ok=True)
         p.store.path(track_id).write_bytes(b"features")
         x = np.stack([sound(1)] * 2)
-        p.parts.save(track_id, [0.25 * np.stack([x] * 4)], x, {})
+        save_parts(p.parts, track_id, 0.25 * np.stack([x] * 4), x)
         p.heard.save(track_id, "btc", np.zeros((3, 170)), 0.0, 10.0)
 
     def song(self, name: str) -> int:

@@ -59,6 +59,6 @@ threadpoolctl==3.8.0
 tqdm==4.70.1
 typing_extensions==4.16.0
 uharfbuzz==0.57.0
-umap-learn==0.6.0
+umap-learn==0.6.1
 urllib3==2.8.0
 wgpu==0.33.0

@@ -10,6 +10,7 @@ import numpy as np
 import pytest
 
 from helpers import click, drag, said, songs_in
+from kept import save_parts
 from hz441 import mix as M
 from hz441.mix import HIGHEST, LEAD, MIXES, RECORDED, SR, Leading, Sliders, SongMix
 from hz441.parts.store import PartsStore
@@ -393,7 +394,7 @@ def store(tmp_path_factory):
     store = PartsStore(tmp_path_factory.mktemp("mixer"))
     x, voice = played()
     store.save(1, [np.stack([x, x, 2 * x, voice, x, x])], 4 * x + voice, {}, ["piano", "left"])
-    store.save(2, [np.stack([x, x, x, x])], 4 * x, {})
+    save_parts(store, 2, np.stack([x, x, x, x]), 4 * x)
     return store
 
 

@@ -10,6 +10,7 @@ import pytest
 import shiboken6
 
 from helpers import ids_by_label, said, songs_in, wait
+from kept import save_parts
 
 
 @pytest.fixture
@@ -144,7 +145,7 @@ class TestWhatIsHeard:
         from hz441.mix import SR
 
         low, x = state.ids["low"], np.random.default_rng(0).normal(0, 0.1, (2, SR))
-        own.parts.save(low, [np.stack([x] * 4)], 4 * x, {})
+        save_parts(own.parts, low, np.stack([x] * 4), 4 * x)
         player = Player(state)
         mixer = Mixer(state, player)
         assert mixer.recipe(low) is not None
@@ -278,7 +279,7 @@ class TestForgetting:
 
         ids = own.analysed_ids()
         x = np.random.default_rng(0).normal(0, 0.1, (2, 4000))
-        own.parts.save(ids[0], [np.stack([x] * 4)], 4 * x, {})
+        save_parts(own.parts, ids[0], np.stack([x] * 4), 4 * x)
         assert "the separated parts of 1 will be deleted. Separating" in forgetting(own, ids[:3])
         assert "Its analysis and chords, and the separated parts will be deleted" in forgetting(own, ids[:1])
         assert "separated" not in forgetting(own, ids[1:3])

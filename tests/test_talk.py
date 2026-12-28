@@ -11,6 +11,7 @@ import pytest
 from helpers import click_track, ids_by_label, pick
 from hz441.analysis import turns as Q
 from hz441.analysis.turns import Sides
+from kept import save_parts
 from test_parts import SAMPLE_RATE, SHARES, PartsStore, load_audio
 
 N = 240                 # beats
@@ -76,7 +77,7 @@ def separate(state, ids):
         if by_turns:
             parts[3] *= on
             parts[4] *= ~on
-        state.project.parts.save(tid, [parts], x, {}, [*names, "left"])
+        save_parts(state.project.parts, tid, parts, x, instruments=[*names, "left"])
         return tid
 
     return separate

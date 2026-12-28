@@ -40,6 +40,7 @@ NEIGHBOURS = 8        # sampled segments a segment outside the sample is placed 
 JITTER = 0.25         # nearest placement: jitter, as a share of the median gap between sampled segments
 TSNE_EXAGGERATION = (1.0, 30.0)   # range offered
 TSNE_DOF = (0.1, 10.0)
+TSNE_THREADED = 2_000  # t-SNE uses all threads from this many points; below, its threads cost more than they save
 
 
 @dataclass(frozen=True)
@@ -185,7 +186,8 @@ def _tsne(x, start, options):
     perplexity = float(min(30.0, max((len(x) - 1) / 3.0, 1.0)))
     init = start / max(float(start[:, 0].std()), 1e-12) * 1e-4      # openTSNE's convention for a start
     tsne = TSNE(n_components=3, perplexity=perplexity, exaggeration=exaggeration, dof=dof,
-                negative_gradient_method="bh", initialization=init, n_jobs=-1, random_state=options.get("seed", 0))
+                negative_gradient_method="bh", initialization=init, random_state=options.get("seed", 0),
+                n_jobs=-1 if len(x) >= TSNE_THREADED else 1)
     return np.asarray(tsne.fit(x)), {"exaggeration": exaggeration, "dof": dof, "perplexity": perplexity}
 
 

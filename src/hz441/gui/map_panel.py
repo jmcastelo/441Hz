@@ -221,7 +221,7 @@ def auto_point_size(pixels: np.ndarray) -> float:
 
 
 class MapPanel(QWidget):
-    _umap_ready = False     # umap-learn compiles its code on first use (about 5 s): that first fit goes to a job
+    _umap_ready = False     # umap-learn compiles code on first use (1–2 s, the very first time longer): that fit goes to a job
 
     def __init__(self, state: AppState, jobs, key: str = "map", parent=None):
         super().__init__(parent)

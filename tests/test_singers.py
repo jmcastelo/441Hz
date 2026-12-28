@@ -9,6 +9,8 @@ import pytest
 from hz441.analysis import singers as V
 from hz441.analysis.parts import FLOOR
 
+from kept import save_parts
+
 BEAT = 0.5
 
 
@@ -219,6 +221,6 @@ def test_the_singers_of_a_project(project, emb, tmp_path, monkeypatch):
     sound = np.zeros((4, 2, n), np.float32)
     sound[3] = 0.2 * np.sin(np.arange(n) * 0.05)
     assert project.singers(emb) is None
-    project.parts.save(tid, [sound], sound.sum(axis=0), {})
+    save_parts(project.parts, tid, sound, sound.sum(axis=0))
     got = project.singers(emb)
     assert got.known.sum() == np.diff(emb.offsets)[0] and got.cut[emb.rows(tid)][1:].min() > -3 and got.sung[emb.rows(tid)].min() == 1

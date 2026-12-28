@@ -47,9 +47,8 @@ def song_files(music):
     return len(songs) + 1
 
 
-# The tests that fit layouts run on one worker when the tests run in parallel (pytest-xdist,
-# `--dist loadgroup`): UMAP and its neighbour search compile their Numba code in each process that
-# first uses them, about half a minute, so once rather than in every worker.
+# The tests that fit layouts run on one worker when the tests run in parallel (pytest-xdist, `--dist loadgroup`): UMAP keeps
+# its compiled code on the disk, and several processes that fill an empty store at once can spoil it.
 LAYOUTS = pytest.mark.xdist_group("layouts")
 
 

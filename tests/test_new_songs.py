@@ -17,6 +17,7 @@ from hz441.library import Track
 from hz441.look import ScanResult
 from hz441.parts import engines
 from hz441.parts.run import Outcome, Runner
+from kept import save_parts
 from music_folder import write
 
 CARD, CPU = Runner(engines.CARD, "A card", "/there/python"), Runner("processor", "This one", sys.executable)
@@ -117,7 +118,7 @@ class TestWhatMostOfTheLibraryHas:
             own.heard.save(t, "btc", np.zeros((3, 121)), 0.0, 10.0)
         x = np.zeros((2, 4000))
         for t in ids[:2]:
-            own.parts.save(t, [np.stack([x] * 4)], x, {})
+            save_parts(own.parts, t, np.stack([x] * 4), x)
         assert own.usual_work() == {CHORDS}
 
     def test_songs_that_have_just_joined_do_not_count(self, own):
@@ -329,7 +330,7 @@ class TestGiving:
         a, b, *_ = own.analysed_ids()
         own.heard.save(a, "btc", np.zeros((3, 121)), 0.0, 10.0)
         x = np.zeros((2, 4000))
-        own.parts.save(b, [np.stack([x] * 4)], x, {})
+        save_parts(own.parts, b, np.stack([x] * 4), x)
         own.choose([a, b], False), own.choose([a, b])
         program.work.give()
         program.see()

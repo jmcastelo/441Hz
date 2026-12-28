@@ -83,6 +83,7 @@ gui/
   parts_dialog.py, chords_dialog.py, delete_work.py   what is asked before separating, hearing chords and deleting
   draft_line.py    the line below: what the ticks would do, how long it takes and how much room
   new_songs.py     the line above it: what songs get when they join the library, besides their analysis
+  place_line.py    its title: how many songs there are, and where, shortened if there is no room
   drops.py         taking what is dropped on a window, and asking about what is in no music folder
   news.py          the button in the status bar for what a look at the music folders found
   preview.py       playing a song that may not be in the library

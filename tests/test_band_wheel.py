@@ -9,6 +9,7 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 from helpers import ids_by_label, pick
+from kept import save_parts
 
 from hz441.analysis import band_wheel as BW
 from hz441.analysis.bars import Bars
@@ -425,7 +426,7 @@ def song(state):
 def separate(state, tid):
     """Its four parts, all of them loud all the time."""
     x = load_audio(state.project.tracks()[tid].path, SAMPLE_RATE, stereo=True)
-    state.project.parts.save(tid, [np.stack([x / 4] * 4)], x, {})
+    save_parts(state.project.parts, tid, np.stack([x / 4] * 4), x)
     state.partsChanged.emit()
 
 

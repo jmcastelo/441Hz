@@ -582,7 +582,7 @@ Up to a constant this is an attraction between neighbours and a repulsion betwee
 The repulsion involves every pair of points. It is approximated by the **Barnes–Hut** method
 (van der Maaten 2014), which groups distant points in an octree and costs $`O(n \log n)`$ per
 iteration; openTSNE's faster FFT-based method (Linderman et al. 2019) works in one or two
-dimensions only. Settings: **perplexity 30**, exaggeration and dof as chosen.
+dimensions only. Settings: **perplexity 30**, exaggeration and dof as chosen. Below 2 000 points it runs on one thread, as more would cost more than they save.
 
 ### Placing the other segments
 

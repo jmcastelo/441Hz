@@ -15,6 +15,8 @@ from hz441.features.store import FeatureStore
 from hz441.parts import SAMPLE_RATE
 from hz441.parts.store import PartsStore
 
+from kept import save_parts
+
 CFG = FeatureConfig()
 RATE, BEAT = CFG.sample_rate, 0.6
 E1, C4 = 28, 60
@@ -152,7 +154,7 @@ def separated(project, tmp_path):
     features.path(tid).parent.mkdir(parents=True)
     shutil.copy(project.store.path(tid), features.path(tid))
     x = load_audio(project.tracks()[tid].path, SAMPLE_RATE, stereo=True)
-    parts.save(tid, [np.stack([share * x for share in (0.4, 0.3, 0.2, 0.1, 0.1, 0.1)])], x, {}, ["piano", "left"])
+    save_parts(parts, tid, np.stack([share * x for share in (0.4, 0.3, 0.2, 0.1, 0.1, 0.1)]), x, instruments=["piano", "left"])
     return tid, features, parts
 
 
@@ -228,7 +230,7 @@ def test_who_leads_is_kept(separated, tmp_path):
 def test_who_leads_is_not_asked_of_four_parts(separated, tmp_path, project):
     tid, features, parts = separated
     x = np.zeros((2, SAMPLE_RATE * 40), np.float32)
-    parts.save(tid, [np.stack([x] * 4)], x, {})
+    save_parts(parts, tid, np.stack([x] * 4), x)
     assert read_song(tid, "", str(tmp_path), CFG).ok and LEADER not in parts.notes(tid, CFG.key)
     assert unread(parts, features, [tid]) == [] and part_leader(parts, tid, CFG, features.load(tid).n_segments) is None
 
@@ -236,7 +238,7 @@ def test_who_leads_is_not_asked_of_four_parts(separated, tmp_path, project):
 def test_who_hardly_play_do_not_lead(separated, tmp_path):
     tid, features, parts = separated
     x = np.zeros((2, SAMPLE_RATE * 40), np.float32)
-    parts.save(tid, [np.stack([x] * 6)], x, {}, ["piano", "left"])
+    save_parts(parts, tid, np.stack([x] * 6), x, instruments=["piano", "left"])
     assert read_song(tid, "", str(tmp_path), CFG).ok
     assert (part_leader(parts, tid, CFG, features.load(tid).n_segments) == NOBODY).all()
 

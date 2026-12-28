@@ -153,6 +153,14 @@ class TestTheDiskNeverChangesAChoice:
         result = every.look()
         assert every.inside == "bcd" and every.ids("a") == a and result.added == 0
 
+    def test_of_two_songs_set_aside_one_in_the_place_of_the_other(self, some):
+        both = some.ids("a", "b")
+        some.library.choose(both), some.look(), some.library.choose(both, False)
+        (some.folder / "x" / "b.flac").replace(some.folder / "x" / "a.flac")
+        result = some.look()
+        assert some.inside == "" and result.added == 0
+        assert [t.path for t in some.library.collection() if t.id == both[1]] == [str(some.folder / "x" / "a.flac")]
+
     @pytest.mark.parametrize("known", [False, True])
     def test_but_a_song_that_was_only_listed_joins_in_a_folder_that_is_ticked(self, some, known):
         some.library.choose_folder(some.folder / "y")

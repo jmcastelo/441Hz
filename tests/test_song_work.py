@@ -10,6 +10,7 @@ import pytest
 import shiboken6
 
 from helpers import pick, said, wait
+from kept import save_parts
 from hz441.collection import AGAIN, ANALYSED, CHORDS, DELETE, FORGET, HEAR, MARKED, PARTS, SEPARATE, SHOW, Collection
 from hz441.library import Track
 
@@ -33,7 +34,7 @@ def worked(own):
     ids = own.analysed_ids()
     x = np.random.default_rng(0).normal(0, 0.1, (2, 4000))
     for t in (ids[0], ids[3]):
-        own.parts.save(t, [np.stack([x] * 4)], 4 * x, {})
+        save_parts(own.parts, t, np.stack([x] * 4), 4 * x)
     for t in ids[:3]:
         own.heard.save(t, "btc", np.zeros((3, 121)), 0.0, 10.0)
     for t in ids[:2]:
@@ -491,3 +492,64 @@ class TestTheJobs:
     def test_the_old_entries_of_the_menu_are_gone(self, window):
         texts = [a.text().replace("&", "") for m in window.main.menuBar().actions() for a in m.menu().actions()]
         assert "Library…" in texts and not any("parts" in t or "chords" in t for t in texts)
+
+
+@pytest.mark.reads_notes
+class TestTheNotesOfTheParts:
+    """They are read by themselves, for the songs whose parts lack them."""
+
+    @pytest.fixture
+    def work(self, app, own, monkeypatch):
+        """`lacking` are the songs that lack them, `result` is what reading them gives, `told` counts how often pictures were told."""
+        from PySide6.QtWidgets import QWidget
+
+        from hz441 import Project
+        from hz441.gui.jobs import JobRunner
+        from hz441.gui.song_work import SongWork
+        from hz441.gui.state import AppState
+
+        window = QWidget()
+        state = AppState(own)
+        work = SongWork(state, JobRunner(own, window), window)
+        work.lacking, work.result, work.told = [1, 2], ([1, 2], []), []
+        monkeypatch.setattr(Project, "parts_unread", lambda _self: work.lacking)
+        monkeypatch.setattr(Project, "read_parts", lambda _self, _progress: work.result)
+        state.partNotesRead.connect(lambda: work.told.append(True))
+        work.read = lambda: (work.read_parts(), wait(app, lambda: not work.jobs.busy))
+        yield work
+        shiboken6.delete(window)
+
+    @pytest.mark.parametrize("result, told, words", [
+        (([1, 2], []), 1, "Notes read from the parts of 2 songs"),
+        (([1], [(2, "no sound")]), 1, "Notes read from the parts of 1 song; 1 could not be: no sound"),
+        (([], [(1, "no sound"), (2, "too short")]), 0, "Notes read from the parts of 0 songs; 2 could not be: no sound")])
+    def test_what_is_said(self, work, result, told, words):
+        heard = []
+        work.said.connect(heard.append)
+        work.result = result
+        work.read()
+        assert heard == [words] and len(work.told) == told
+
+    def test_nothing_to_read(self, work):
+        work.lacking = []
+        work.read_parts()
+        assert not work.jobs.busy and work.told == []
+
+
+@pytest.mark.reads_notes
+def test_when_the_notes_are_read(app, own, monkeypatch):
+    """When 441Hz opens, and after an update, which may have analysed songs again."""
+    from hz441.gui.app import MainWindow
+    from hz441.gui.song_work import SongWork
+
+    asked = []
+    monkeypatch.setattr(SongWork, "read_parts", lambda self: asked.append(self))
+    main = MainWindow(own)
+    try:
+        wait(app, lambda: asked and not main.jobs.busy)
+        assert asked == [main.work]
+        main._library_updated({"new": [], "fitted": []})
+        assert asked == [main.work] * 2
+    finally:
+        main.close()
+        shiboken6.delete(main)

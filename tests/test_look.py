@@ -13,6 +13,7 @@ import soundfile as sf
 from hz441 import Project, fingerprint, look
 from hz441.library import BEFORE_SOUNDS, Library
 from hz441.progress import Cancelled
+from kept import save_parts
 from music_folder import RATE, Music, sound, tag, write
 
 
@@ -206,6 +207,19 @@ def test_another_sound_under_the_old_name(music):
     assert music.project.scan().back == 1 and music.tracks[music.b].path == str(music.folder / "found.flac")
 
 
+def test_back_in_its_old_place_with_another_title(music):
+    """Another song's file lay there for a while. (Found by rules about random stories of files.)"""
+    file, away = music.folder / "b.flac", music.data / "away.flac"
+    shutil.copy2(file, away)
+    write(file, 9)
+    assert music.project.scan().lost == [music.b]
+    tag(away, title="Better")
+    away.replace(file)
+    assert music.project.scan().back == 1
+    assert music.tracks[music.b].path == str(file) and music.tracks[music.b].title == "Better"
+    assert not music.project.scan().changed
+
+
 def test_another_sound_in_a_file_as_large_and_as_old(tmp_path):
     """Size and date only stand in for a fingerprint that cannot be compared."""
     music = Music(tmp_path)
@@ -261,7 +275,7 @@ def test_any_work_keeps_a_song(music, kind):
         p.library.record_features(new, "another", status="ok")
     elif kind == "parts":
         x = np.stack([sound(1)] * 2)
-        p.parts.save(new, [0.25 * np.stack([x] * 4)], x, {})
+        save_parts(p.parts, new, 0.25 * np.stack([x] * 4), x)
     else:
         p.heard.save(new, "tsumugi", np.zeros((3, 170)), 0.0, 10.0)
     file.unlink()

@@ -26,6 +26,8 @@ from hz441.parts.scnet import HOP, N_FFT, istft, padding, separate, separate_blo
 from hz441.parts.store import STEP, Energies, PartsStore
 from hz441.progress import Cancelled
 
+from kept import save_parts
+
 SHARES = np.array([0.4, 0.3, 0.2, 0.1], np.float32)[:, None, None]
 
 
@@ -442,7 +444,7 @@ def test_parts_follow_their_song(tmp_path):
     a, b, c = (next(t.id for t in p.tracks().values() if Path(t.path).stem == n) for n in "abc")
     x = noise(1000)
     for t in (a, b, c):
-        p.parts.save(t, [SHARES * x], x, {})
+        save_parts(p.parts, t, SHARES * x, x)
     sf.write(music / "d.wav", noise(4900).T, 8000)
     p.scan()
     [d] = p.tracks().keys() - {a, b, c}
@@ -489,9 +491,9 @@ def test_notes_of_the_parts(project, tmp_path):
         features.path(tid).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy(project.store.path(tid), features.path(tid))
         x = load_audio(tracks[tid].path, SAMPLE_RATE, stereo=True)
-        parts.save(tid, [SHARES * x], x, {})
+        save_parts(parts, tid, SHARES * x, x)
     x = noise(1000)
-    parts.save(c, [SHARES * x], x, {})
+    save_parts(parts, c, SHARES * x, x)
     assert unread(parts, features, [a, b, c, 999]) == [a, b]                # c has not been analysed
     parts.sound(b, "voice").write_bytes(b"not music")
     seen = []
@@ -725,7 +727,7 @@ def test_shares(tmp_path):
         assert all(np.isnan(v) for v in shares(empty).values())
     store, x = PartsStore(tmp_path), noise(SAMPLE_RATE)
     for t in (3, 4):
-        store.save(t, [np.array([1, 0, 0, 0], np.float32)[:, None, None] * x], x, {})
+        save_parts(store, t, np.array([1, 0, 0, 0], np.float32)[:, None, None] * x, x)
     (store.path(4) / "levels.npy").write_bytes(b"damaged")
     found = library_shares(store, [1, 3, 4])
     assert {key: by for key, by in found.items() if by} == {"voice_share": {3: 0.0}, "drums_share": {3: 1.0}, "bass_share": {3: 0.0}}
@@ -803,7 +805,7 @@ def test_part_tracks(project, tmp_path):
 def save_with_instruments(store, tid, x, names=("saxophone", "piano")):
     """The song in its four parts, `SHARES` of it, and the rest in halves: these instruments' and what is left."""
     each = SHARES[PARTS.index("rest")] / (len(names) + 1)
-    store.save(tid, [np.concatenate([SHARES * x, np.stack([each * x] * (len(names) + 1))])], x, {}, [*names, "left"])
+    save_parts(store, tid, np.concatenate([SHARES * x, np.stack([each * x] * (len(names) + 1))]), x, instruments=[*names, "left"])
 
 
 def test_hits_of_the_drums():
@@ -1145,7 +1147,7 @@ def test_a_singer_without_named_instruments_leads(tmp_path):
     cfg, store, beats = FeatureConfig(), PartsStore(tmp_path), 60
     x = np.random.default_rng(0).normal(0, 0.1, (2, beats * SAMPLE_RATE // 2)).astype(np.float32)
     save_with_instruments(store, 1, x, names=())
-    store.save(2, [SHARES * x], x, {})
+    save_parts(store, 2, SHARES * x, x)
     notes = np.zeros((beats, 84), np.float32)
     notes[:, 69 - 24] = 1                                               # A4
     times, durations = np.arange(beats) * 0.5, np.full(beats, 0.5)
@@ -1963,6 +1965,7 @@ def test_look_for_runners(monkeypatch):
     assert runners.look_for_runners("/empty", "chords")[1] == "/empty does not have PyTorch."
 
 
+@pytest.mark.reads_notes
 def test_separating_from_the_window(small, monkeypatch):
     """From the Library window's button to the stored parts, and the failures said."""
     import shiboken6

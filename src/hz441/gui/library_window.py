@@ -28,6 +28,7 @@ from .jobs import JobRunner
 from .music_folders import MusicFoldersDialog
 from .new_songs import NewSongs
 from .persist import remember
+from .place_line import PlaceLine
 from .player import Player
 from .preview import Preview
 from .state import AppState
@@ -100,7 +101,7 @@ class LibraryWindow(QWidget):
         self.new = NewSongs()
         self.line = DraftLine(state.project.data_dir)
         self.preview = Preview(state, player, self)
-        self.title = QLabel()
+        self.title = PlaceLine()
         folders = QPushButton("Music folders…")
         folders.setToolTip("Add or remove the folders that hold your music")
         folders.clicked.connect(self.choose_folders)
@@ -158,8 +159,8 @@ class LibraryWindow(QWidget):
         self.bar.count(collection)
         self.new.read(self.state.project)
         where = [short_path(s) for s in collection.sources]
-        self.title.setText(f"<b>{len(collection.songs):,} songs, {len(self.draft.now):,} in the library</b>&nbsp;&nbsp; "
-                           + ("" if not where else f"in {where[0]}" if len(where) == 1 else f"in {len(where)} music folders"))
+        self.title.say(f"{len(collection.songs):,} songs, {len(self.draft.now):,} in the library",
+                       "" if not where else f"in {where[0]}" if len(where) == 1 else f"in {len(where)} music folders")
         self.title.setToolTip("\n".join(where))
         self._list()
 

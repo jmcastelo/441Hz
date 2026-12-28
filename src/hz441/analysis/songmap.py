@@ -37,6 +37,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from ..embedding.layouts import TSNE_THREADED
 from ..embedding.measures import DYNAMICS, MEASURES, PITCH, SCALARS
 from .profiles import Profiles
 
@@ -343,7 +344,6 @@ def song_map(x: np.ndarray, track_ids: Sequence[int], columns: list[Column], k: 
 
 SONG_LAYOUTS: tuple[str, ...] = ("umap", "densmap", "pacmap", "tsne")   # names of `embedding.layouts`
 MIN_POINTS = 10          # below this, the PCA map is shown instead (neighbourhoods would be the whole set)
-TSNE_THREADED = 2_000    # t-SNE uses all threads from this many points; below, its threads cost more than they save
 
 
 def _start(reference: np.ndarray, dims: int, seed: int) -> np.ndarray:

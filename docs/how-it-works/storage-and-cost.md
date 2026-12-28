@@ -496,7 +496,7 @@ t-SNE's Barnes–Hut, about linear for the others). t-SNE runs on one thread bel
 with all 20 threads the 517 songs took 3 s, the threads costing more than they save. Up to 300
 points a layout is placed at once; above, in a background job (meanwhile the map keeps its last picture of the same points, or is
 empty for new ones),
-and so is the session's first UMAP or densMAP, while umap-learn compiles its code (about 5 s). The
+and so is the session's first UMAP or densMAP, for which umap-learn loads its compiled code and compiles the rest (about 1 s for UMAP, 2 s for densMAP; longer the very first time, as it then compiles all of it). The
 last 8 layouts are kept in memory. The measures of the status line take milliseconds for a few
 hundred points (the PCA map's are computed at once up to 2 000).
 
