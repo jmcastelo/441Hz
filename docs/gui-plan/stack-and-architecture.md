@@ -42,6 +42,11 @@ embedding/         measures and spaces (measures.py), PCA model and embeddings (
                    carried over (states.py, M54), sticky HMM decoding (_sticky.py), new songs in a space as it is (placing.py, M54),
                    context spaces (context.py), 3D layouts (layouts.py), display axes (axes.py)
 due.py             what a saved space needs to hold its selection's songs: nothing, some of them placed, or a new fit (M54)
+parts/             separating a song into its parts and instruments: the networks, in processes of their own (run.py, worker.py),
+                   and what is kept of each song (store.py)
+chords/            the networks that hear chords, and what they heard
+notes/             the network that hears the notes of the parts (dettato.py, dettato_model.py), over a song (song.py) and over
+                   many (run.py), and which of the notes count (rules.py; M56)
 analysis/          self-similarity and novelty, passage search, DTW alignment, state statistics,
                    timelines, meters, song summaries (profiles.py) and the song map (songmap.py);
                    of separated songs: who leads (lead.py), the river, what comes back of each part,
@@ -81,7 +86,8 @@ gui/
   collection_view.py  its tree: boxes to tick, circles for the work, what is about to change
   work_bar.py      the line over the tree: which songs are meant, the buttons for them, and the progress of a job in their place
   song_work.py     what the buttons do: asks, runs the job and says how it went
-  parts_dialog.py, chords_dialog.py, delete_work.py   what is asked before separating, hearing chords and deleting
+  parts_dialog.py, chords_dialog.py, notes_dialog.py, delete_work.py   what is asked before separating, hearing chords, reading notes
+                   and deleting
   draft_line.py    the line below: what the ticks would do, how long it takes and how much room
   new_songs.py     the line above it: what songs get when they join the library, besides their analysis
   place_line.py    its title: how many songs there are, and where, shortened if there is no room

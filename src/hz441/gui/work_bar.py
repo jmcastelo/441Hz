@@ -8,7 +8,8 @@ from collections.abc import Sequence
 from PySide6.QtCore import Signal
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 
-from ..collection import AGAIN, ANALYSE, DELETE, FORGET, HEAR, SEPARATE, Collection
+from ..collection import AGAIN, ANALYSE, DELETE, FORGET, HEAR, READ, SEPARATE, Collection
+from . import notes_dialog
 from .draft_line import music
 from .job_bar import JobBar
 from .jobs import JobRunner
@@ -17,6 +18,7 @@ from .runners import span_text
 BUTTONS = {ANALYSE: ("Analyse", "{songs} of your library not analysed yet"),
            HEAR: ("Hear the chords…", "{songs} whose chords have not been heard, or only the quick way"),
            SEPARATE: ("Separate into parts…", "{songs} not yet separated into drums, bass, voice and the rest, or not into instruments"),
+           READ: ("Read the notes…", "{songs} with separated parts, in which a network has not yet read the notes"),
            AGAIN: ("Analyse again…", "{songs} that could not be analysed, or were with another version of librosa"),
            DELETE: ("Delete work…", "Separated parts, or chords, of {songs}: to free room on the disk. The songs stay"),
            FORGET: ("Forget…", "{songs} that are not found, with all their work")}
@@ -72,7 +74,7 @@ class WorkBar(QWidget):
         self.text.setText(about(collection, songs, picked))
         self._can = collection.can(songs)
         for kind, button in self.buttons.items():
-            button.setVisible(bool(self._can[kind]))
+            button.setVisible(bool(self._can[kind]) and (kind != READ or notes_dialog.possible()))
             button.setToolTip(BUTTONS[kind][1].format(songs=_count(len(self._can[kind]))))
 
 

@@ -19,14 +19,15 @@ from .music_files import under
 from .song_tree import song_tree
 
 VIEWS = {"folder": "Folder", "artist": "Artist", "album": "Album", "genre": "Genre", "decade": "Decade"}
-ANALYSED, CHORDS, PARTS, INSTRUMENTS = "analysed", "chords", "parts", "instruments"
+ANALYSED, CHORDS, PARTS, INSTRUMENTS, NOTES = "analysed", "chords", "parts", "instruments", "notes"
 WORK = {ANALYSED: "Analysed", CHORDS: "Chords", PARTS: "Parts"}
 SHOW = {"all": "Everything", "library": "In the library", "outside": "Not in the library", "new": "New", "lost": "Not found",
         "aside": "Set aside", "no analysis": "Not analysed", "no chords": "Without chords", "no parts": "Without parts",
         "news": "New or lost at the last look", "dropped": "Dropped here", "selection": "In the current selection",
         "checked": "Checked in Songs"}
 MARKED = ("news", "dropped", "selection", "checked")        # which songs these are is said from outside (`Collection.marked`)
-ANALYSE, HEAR, SEPARATE, AGAIN, DELETE, FORGET = "analyse", "hear", "separate", "again", "delete", "forget"     # `Collection.can`
+# `Collection.can`:
+ANALYSE, HEAR, SEPARATE, READ, AGAIN, DELETE, FORGET = "analyse", "hear", "separate", "read", "again", "delete", "forget"
 
 
 @dataclass
@@ -43,6 +44,7 @@ class Collection:
     better: set[int] = field(default_factory=set)       # those whose chords the second network has heard too
     no_lowest: set[int] = field(default_factory=set)    # of these, those that it heard before it was asked for the lowest notes
     instruments: set[int] = field(default_factory=set)  # those separated into instruments too
+    notes: set[int] = field(default_factory=set)        # those in whose parts Dettato has heard the notes
     failed: dict[int, str] = field(default_factory=dict)            # those that could not be analysed, and why
     older: set[int] = field(default_factory=set)        # those that another version of librosa analysed
     marked: dict[str, set[int]] = field(default_factory=dict)       # the songs of `MARKED`
@@ -93,6 +95,7 @@ class Collection:
         return {ANALYSE: [s for s in ours if s not in self.work[ANALYSED] and s not in self.failed],
                 HEAR: [s for s in ours if s in self.work[ANALYSED] and not (s in chords and s in self.better - self.no_lowest)],
                 SEPARATE: [s for s in ours if not (s in parts and s in self.instruments)],
+                READ: [s for s in ids if self.songs[s].chosen and s in parts and s not in self.notes],       # (its music file is not needed)
                 AGAIN: [s for s in ours if s in self.failed or s in self.older],
                 DELETE: [s for s in ids if s in chords or s in self.better or s in parts
                          or (s in self.work[ANALYSED] and not self.songs[s].chosen)],
@@ -361,5 +364,5 @@ def analysis_seconds(lengths: Sequence[float], workers: int, speed: float) -> fl
 
 
 __all__ = ["AGAIN", "ANALYSE", "ANALYSED", "CHORDS", "DELETE", "FORGET", "HEAR",
-           "INSTRUMENTS", "MARKED", "PARTS", "SEPARATE", "SHOW", "VIEWS", "WORK", "Collection", "Count", "Draft", "Row", "analysis_seconds", "on_the_way", "placed", "rows",
-           "short_path"]
+           "INSTRUMENTS", "MARKED", "NOTES", "PARTS", "READ", "SEPARATE", "SHOW", "VIEWS", "WORK", "Collection", "Count", "Draft", "Row",
+           "analysis_seconds", "on_the_way", "placed", "rows", "short_path"]

@@ -103,7 +103,7 @@ CREATE INDEX IF NOT EXISTS songs_by_sound ON tracks (sound);
 CREATE INDEX IF NOT EXISTS files_by_song ON files (song);
 CREATE TABLE IF NOT EXISTS joined (              -- songs that have joined the library, and may be given more than their analysis …
     song     INTEGER NOT NULL REFERENCES tracks(id) ON DELETE CASCADE,
-    work     TEXT NOT NULL,          -- … of this kind, 'chords' or 'parts': a row goes once it has been seen to
+    work     TEXT NOT NULL,          -- … of this kind, 'chords', 'parts' or 'notes': a row goes once it has been seen to
     PRIMARY KEY (song, work)
 );
 CREATE TRIGGER IF NOT EXISTS joins_new AFTER INSERT ON tracks WHEN NEW.chosen BEGIN
@@ -111,6 +111,12 @@ CREATE TRIGGER IF NOT EXISTS joins_new AFTER INSERT ON tracks WHEN NEW.chosen BE
 END;
 CREATE TRIGGER IF NOT EXISTS joins_later AFTER UPDATE OF chosen ON tracks WHEN NEW.chosen AND NOT OLD.chosen BEGIN
     INSERT OR IGNORE INTO joined (song, work) VALUES (NEW.id, 'chords'), (NEW.id, 'parts');
+END;
+CREATE TRIGGER IF NOT EXISTS joins_new_notes AFTER INSERT ON tracks WHEN NEW.chosen BEGIN
+    INSERT OR IGNORE INTO joined (song, work) VALUES (NEW.id, 'notes');
+END;
+CREATE TRIGGER IF NOT EXISTS joins_later_notes AFTER UPDATE OF chosen ON tracks WHEN NEW.chosen AND NOT OLD.chosen BEGIN
+    INSERT OR IGNORE INTO joined (song, work) VALUES (NEW.id, 'notes');
 END;
 CREATE TRIGGER IF NOT EXISTS leaves AFTER UPDATE OF chosen ON tracks WHEN OLD.chosen AND NOT NEW.chosen BEGIN
     DELETE FROM joined WHERE song = NEW.id;

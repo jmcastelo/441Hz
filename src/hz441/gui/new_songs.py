@@ -1,5 +1,5 @@
-"""What songs get when they join the library, besides their analysis: their chords, their parts, their instruments. The ticks for it
-in the Library window, kept between sessions, and what that costs."""
+"""What songs get when they join the library, besides their analysis: their chords, their parts, the instruments and the notes of
+these. The ticks for it in the Library window, kept between sessions, and what that costs."""
 
 from __future__ import annotations
 
@@ -9,18 +9,20 @@ from pathlib import Path
 from PySide6.QtCore import QSettings, Signal
 from PySide6.QtWidgets import QCheckBox, QHBoxLayout, QLabel, QWidget
 
-from ..collection import CHORDS, INSTRUMENTS, PARTS, Collection
+from ..collection import CHORDS, INSTRUMENTS, NOTES, PARTS, Collection
 from ..project import Project
-from . import chords_dialog, parts_dialog
+from . import chords_dialog, notes_dialog, parts_dialog
 from .music_folders import looks_alone
 from .runners import music_of, span_text
 
-KEYS = {CHORDS: "new/chords", PARTS: "new/parts", INSTRUMENTS: "new/instruments"}
+KEYS = {CHORDS: "new/chords", PARTS: "new/parts", INSTRUMENTS: "new/instruments", NOTES: "new/notes"}
+OF_PARTS = {INSTRUMENTS, NOTES}     # with the parts only, and only on a graphics card
 ALONE_KEY = "new/alone"             # whether the work starts by itself, after the look that 441Hz takes when it opens
-TEXTS = {CHORDS: "chords", PARTS: "parts", INSTRUMENTS: "and instruments"}
+TEXTS = {CHORDS: "chords", PARTS: "parts", INSTRUMENTS: "and instruments", NOTES: "and the notes of these"}
 TIPS = {CHORDS: "Their chords are heard, as well as you chose the last time",
         PARTS: "They are separated into drums, bass, voice and the rest, by what you chose the last time",
-        INSTRUMENTS: "The rest is separated too, into the instruments each song has. This needs a graphics card"}
+        INSTRUMENTS: "The rest is separated too, into the instruments each song has. This needs a graphics card",
+        NOTES: "A network reads the notes of their parts, once they have been separated. This needs a graphics card"}
 
 
 def wanted(project: Project) -> set[str]:
@@ -28,7 +30,11 @@ def wanted(project: Project) -> set[str]:
     settings = QSettings()
     usual = project.usual_work() if any(not settings.contains(key) for key in KEYS.values()) else set()
     kinds = {kind for kind, key in KEYS.items() if settings.value(key, kind in usual, bool)}
-    return kinds if PARTS in kinds and parts_dialog.instruments_possible() else kinds - {INSTRUMENTS}
+    return _with_parts(kinds)
+
+
+def _with_parts(kinds: set[str]) -> set[str]:
+    return kinds if PARTS in kinds and parts_dialog.instruments_possible() else kinds - OF_PARTS
 
 
 def starts_alone() -> bool:
@@ -65,21 +71,21 @@ class NewSongs(QWidget):
             box.blockSignals(True)
             box.setChecked(on)
             box.blockSignals(False)
-        self._show_instruments()
+        self._show_of_parts()
         self.alone.setVisible(looks_alone())
 
-    def _show_instruments(self) -> None:
-        self.boxes[INSTRUMENTS].setVisible(self.boxes[PARTS].isChecked() and parts_dialog.instruments_possible())
+    def _show_of_parts(self) -> None:
+        for kind in OF_PARTS:
+            self.boxes[kind].setVisible(self.boxes[PARTS].isChecked() and parts_dialog.instruments_possible())
 
     def _toggled(self, kind: str, on: bool) -> None:
         QSettings().setValue(KEYS[kind], on)
-        self._show_instruments()
+        self._show_of_parts()
         self.changed.emit()
 
     @property
     def kinds(self) -> set[str]:
-        kinds = {kind for kind, box in self.boxes.items() if box.isChecked()}
-        return kinds if PARTS in kinds and parts_dialog.instruments_possible() else kinds - {INSTRUMENTS}
+        return _with_parts({kind for kind, box in self.boxes.items() if box.isChecked()})
 
     def cost(self, collection: Collection, songs: Sequence[int], model_dir: Path) -> tuple[str, float]:
         """Of what is ticked, for these songs as they join: what they get and how long it takes, "" for nothing, and the bytes."""
@@ -103,6 +109,10 @@ class NewSongs(QWidget):
                                                   len(lack), instruments)
                 said.append(_took("parts and instruments" if instruments else "parts", seconds))
                 size += more
+        if NOTES in kinds and (lack := [s for s in there if s not in collection.notes]):
+            seconds, more = notes_dialog.cost(music_of(tracks, lack), notes_dialog.last_choice(model_dir))
+            said.append(_took("notes", seconds))
+            size += more
         return " and their ".join(said), size
 
 

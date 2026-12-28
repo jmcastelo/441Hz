@@ -10,11 +10,11 @@ from PySide6.QtWidgets import QCheckBox, QDialog, QDialogButtonBox, QGridLayout,
 from ..collection import ANALYSED, CHORDS, PARTS
 from ..old_analyses import size_text
 
-WORK = {PARTS: "The separated parts of {songs}", CHORDS: "The chords heard of {songs}",
+WORK = {PARTS: "The separated parts of {songs}, with their notes", CHORDS: "The chords heard of {songs}",
         ANALYSED: "The analysis of {songs}, set aside"}
 AGAIN = {PARTS: "Separating songs again takes as long as the first time.", CHORDS: "Hearing them again takes as long as the first time.",
          ANALYSED: "Songs of your library keep theirs, as they need it. These are analysed again if they come back."}
-NETWORKS = {PARTS: "The networks that separate songs", CHORDS: "The networks that hear chords"}
+NETWORKS = {PARTS: "The networks that separate songs and read their notes", CHORDS: "The networks that hear chords"}
 
 
 class DeleteWorkDialog(QDialog):

@@ -71,7 +71,7 @@ from .scene3d import ROTATIONS, rotation, set_rotation
 from .shadow_panel import ShadowPanel
 from .side_by_side import SideBySidePanel
 from .song_panel import SongPanel
-from .song_work import HEARING, READING, SEPARATING, SongWork
+from .song_work import HEARING, HEARING_NOTES, READING, SEPARATING, SongWork
 from .space_view import SpaceView
 from .spectrogram3d import SpectrogramSurface
 from .state import AppState
@@ -335,7 +335,8 @@ class MainWindow(QMainWindow):
         self.jobs.failed.connect(lambda title, err: QMessageBox.warning(self, title, err))
         self.jobs.cancelled.connect(lambda title: self.statusBar().showMessage(
             f"{title}: cancelled. Finished work is kept; "
-            + {SEPARATING: "separating again", READING: "the next start", HEARING: "hearing them again"}.get(title, "Update library")
+            + {SEPARATING: "separating again", READING: "the next start", HEARING: "hearing them again",
+               HEARING_NOTES: "reading them again"}.get(title, "Update library")
             + " continues from there.", 8000))
         self._restore()
         saved = int(QSettings().value("selection", ALL_MUSIC))

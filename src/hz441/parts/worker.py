@@ -4,9 +4,11 @@
     python worker.py separate KIND MODELS DATA THREADS        separates the songs it is told, until its input ends
     python worker.py instruments KIND MODELS DATA THREADS     the same, with their instruments (on a card)
     python worker.py chords KIND MODELS DATA THREADS          the same, hearing their chords with Tsumugi
+    python worker.py notes KIND MODELS DATA THREADS           the same, hearing the notes of their parts with Dettato (on a card)
 
-Messages are lines of JSON. In: {"id": 12, "path": "…"}. Out: {"engines": […], "chords": […]}; {"ready": name}; and for
-each song {"piece": [done, total]} as it goes, then {"done": 12} or {"failed": 12, "error": "…"}.
+Messages are lines of JSON. In: {"id": 12, "path": "…"}, and what else the work has to know of the song. Out: {"engines": […],
+"chords": […], "notes": […]}; {"ready": name}; and for each song {"piece": [done, total]} as it goes, then {"done": 12} or
+{"failed": 12, "error": "…"}.
 """
 
 import json
@@ -34,19 +36,21 @@ def main() -> None:
         from hz441.chords.tsumugi import available
         from hz441.parts import engines
 
-        say(engines=[[e.kind, e.label] for e in engines.available()], chords=[[e.kind, e.label] for e in available()])
+        heard = [[e.kind, e.label] for e in available()]
+        say(engines=[[e.kind, e.label] for e in engines.available()], chords=heard, notes=[e for e in heard if e[0] == engines.CARD])
         return
     kind, models, data, threads = sys.argv[2:6]
     if kind == "card":          # (`engines.CARD`) the processor only hands over the sound: with a thread a core, two processes
         os.environ["OMP_NUM_THREADS"] = "1"     # that open their networks at once stand in each other's way for 20 s
     if hasattr(os, "nice"):
         os.nice(10)             # the window and the player come first
-    name, work = {"separate": separator, "instruments": pair, "chords": listener}[sys.argv[1]](kind, models, data, int(threads))
+    name, work = WORK[sys.argv[1]](kind, models, data, int(threads))
     say(ready=name)
     for line in sys.stdin:
         song = json.loads(line)
         try:
-            work(song["id"], song["path"], lambda done, total: say(piece=[done, total]))
+            more = {name: x for name, x in song.items() if name not in ("id", "path")}
+            work(song["id"], song["path"], lambda done, total: say(piece=[done, total]), **more)
         except Exception as exc:
             say(failed=song["id"], error=f"{type(exc).__name__}: {exc}")
         else:
@@ -110,6 +114,23 @@ def listener(kind: str, models: str, data: str, threads: int):
 
     return network.name, work
 
+
+def reader(kind: str, models: str, data: str, threads: int):
+    """The same for the notes of a separated song's parts."""
+    from hz441.notes.models import DETTATO
+    from hz441.notes.song import SongReader
+    from hz441.parts.models import checked
+    from hz441.parts.store import PartsStore
+
+    songs = SongReader(checked(DETTATO, models), PartsStore(data))
+
+    def work(song: int, path: str, progress, tuning: float | None = None) -> None:
+        songs.read(song, tuning, progress)
+
+    return songs.network.name, work
+
+
+WORK = {"separate": separator, "instruments": pair, "chords": listener, "notes": reader}
 
 if __name__ == "__main__":
     main()

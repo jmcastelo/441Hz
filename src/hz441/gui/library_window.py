@@ -126,7 +126,7 @@ class LibraryWindow(QWidget):
         self._dropped: Dropped | None = None        # waits until the music folders have been looked at
         self._later = QTimer(self, singleShot=True, interval=0)         # (one job says several times that something changed)
         self._later.timeout.connect(self._if_due)
-        for changed in (state.libraryChanged, state.chordsHeard):
+        for changed in (state.libraryChanged, state.chordsHeard, state.notesHeard):
             changed.connect(self._on_changed)
         for changed in (state.shownChanged, state.selectionChanged):
             changed.connect(self._on_marked)

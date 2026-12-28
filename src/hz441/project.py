@@ -27,7 +27,7 @@ from . import old_analyses
 from .chords.models import BTC, TSUMUGI
 from .chords.run import hear_btc, hear_tsumugi
 from .chords.store import ChordStore
-from .collection import ANALYSED, INSTRUMENTS, PARTS, Collection
+from .collection import ANALYSED, INSTRUMENTS, NOTES, PARTS, Collection
 from .collection import CHORDS as HEARD
 from .blocks import CHORDS, Blocks, chord_coordinates, read_blocks, space_blocks
 from .config import FeatureConfig, default_data_dir
@@ -54,6 +54,8 @@ from .features.part_notes import read_notes, unread
 from .features.pitch import pitch_classes as pitch_class_shares
 from .features.pitch import tonnetz as pitch_tonnetz
 from .features.store import FeatureStore
+from .notes.models import DETTATO
+from .notes.run import hear_notes
 from .parts.engines import MODELS, files
 from .parts.models import MEGA53, ModelFile, download
 from .parts.run import Outcome, Runner, separate_songs
@@ -185,7 +187,8 @@ class Project:
         return Collection({t.id: t for t in self.library.collection()}, self.library.places(), self.sources(),
                           self.library.choices(), work, self.with_work(), self.library.new(), better=better,
                           no_lowest=better - self.heard.complete("tsumugi"),
-                          instruments=self.parts.with_instruments(), failed=self.library.failures(self.cfg.key),
+                          instruments=self.parts.with_instruments(), notes=self.parts.with_played(),
+                          failed=self.library.failures(self.cfg.key),
                           older=set(self._analysed_with_others()))
 
     def joined(self, work: str) -> list[int]:
@@ -194,15 +197,16 @@ class Project:
         return [t for t in self._there(self.library.joined(work)) if t in analysed]
 
     def usual_work(self) -> set[str]:
-        """The kinds of work, and "instruments", that at least half of the library's songs have. Those that have just joined and
-        wait for it do not count."""
+        """The kinds of work, with the instruments and the notes of the parts, that at least half of the library's songs have. Those that
+        have just joined and wait for it do not count."""
         def usual(have: set[int], waiting: set[int]) -> bool:
             ours = set(self.analysed_ids()) - waiting
             return bool(ours) and 2 * len(ours & have) >= len(ours)
 
         parts = set(self.library.joined(PARTS))
         return {kind for kind, have, waiting in ((HEARD, self.heard.ids("btc"), set(self.library.joined(HEARD))),
-                                                 (PARTS, self.parts.ids(), parts), (INSTRUMENTS, self.parts.with_instruments(), parts))
+                                                 (PARTS, self.parts.ids(), parts), (INSTRUMENTS, self.parts.with_instruments(), parts),
+                                                 (NOTES, self.parts.with_played(), set(self.library.joined(NOTES))))
                 if usual(have, waiting)}
 
     def wait_for_update(self, track_ids: Sequence[int]) -> bool:
@@ -392,6 +396,25 @@ class Project:
         songs = [(t, tracks[t].path) for t in self.to_separate(track_ids, instruments) if t in tracks]
         return separate_songs(songs, self.data_dir, runner, self.model_dir, progress, instruments=instruments)
 
+    def notes_unheard(self, track_ids: Sequence[int]) -> list[int]:
+        """Those of these songs whose parts have been separated, but in which Dettato has not heard the notes (`notes`)."""
+        parts, have = self.parts.ids(), self.parts.with_played()
+        tracks = self.tracks()
+        return [int(t) for t in track_ids if int(t) in tracks and t in parts and t not in have]
+
+    def hear_notes(self, track_ids: Sequence[int], runner: Runner, progress: Progress | None = None) -> Outcome:
+        """The notes of the parts of these songs by Dettato, downloading it the first time. Those finished before a cancel are kept."""
+        self._fetch(DETTATO, progress)
+        tracks, todo = self.tracks(), self.notes_unheard(track_ids)
+        return hear_notes([(t, tracks[t].path) for t in todo], self.data_dir, runner, self.model_dir, self._cents_off(todo), progress)
+
+    def _cents_off(self, track_ids: Sequence[int]) -> dict[int, float]:
+        """How far from A 440 the songs are tuned, of those that have been analysed."""
+        analysed = set(self.library.analysis_times(self.cfg.key))
+        found = {t: self.store.load(t, groups=()).frame_song.get("tuning") for t in track_ids
+                 if t in analysed and self.store.exists(t)}
+        return {t: 100.0 * float(tuning) for t, tuning in found.items() if tuning is not None}
+
     def parts_unread(self) -> list[int]:
         """The analysed songs whose parts have no notes for this analysis yet (`features.part_notes`)."""
         return unread(self.parts, self.store, self.analysed_ids())
@@ -416,7 +439,7 @@ class Project:
 
     def _networks(self) -> dict[str, list[Path]]:
         return {kind: [self.model_dir / file.name for file in files]
-                for kind, files in ((PARTS, (*MODELS.values(), MEGA53)), (HEARD, (BTC, TSUMUGI)))}
+                for kind, files in ((PARTS, (*MODELS.values(), MEGA53, DETTATO)), (HEARD, (BTC, TSUMUGI)))}
 
     # --- chords -----------------------------------------------------------------------
 

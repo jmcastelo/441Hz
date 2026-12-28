@@ -12,7 +12,7 @@ import pytest
 import shiboken6
 
 from helpers import every_row, SR, pick, said, tone_song, wait
-from hz441.collection import CHORDS, INSTRUMENTS, PARTS, Collection
+from hz441.collection import CHORDS, INSTRUMENTS, NOTES, PARTS, Collection
 from hz441.library import Track
 from hz441.look import ScanResult
 from hz441.parts import engines
@@ -39,9 +39,10 @@ def app():
 def networks(project, instruments=True) -> None:
     """All of them are there, as far as their size says."""
     from hz441.chords.models import BTC, TSUMUGI
+    from hz441.notes.models import DETTATO
 
     project.model_dir.mkdir(exist_ok=True)
-    for file in {BTC, TSUMUGI, *engines.files(CARD.kind, instruments), *engines.files(CPU.kind, False)}:
+    for file in {BTC, TSUMUGI, DETTATO, *engines.files(CARD.kind, instruments), *engines.files(CPU.kind, False)}:
         with open(project.model_dir / file.name, "wb") as f:
             f.truncate(file.size)
 
@@ -50,11 +51,11 @@ def chosen_before(chords="better", runner=CARD) -> None:
     """The dialogs were answered so the last time."""
     from PySide6.QtCore import QSettings
 
-    from hz441.gui import chords_dialog, parts_dialog
+    from hz441.gui import chords_dialog, notes_dialog, parts_dialog
 
     s = QSettings()
     s.setValue(chords_dialog.LEVEL_KEY, chords)
-    for key in (chords_dialog.RUNNER_KEY, parts_dialog.RUNNER_KEY):
+    for key in (chords_dialog.RUNNER_KEY, parts_dialog.RUNNER_KEY, notes_dialog.RUNNER_KEY):
         for part, value in (("", runner.kind), ("-label", runner.label), ("-python", runner.python)):
             s.setValue(key + part, value)
 
@@ -158,7 +159,7 @@ class TestTheTicks:
         monkeypatch.setattr(type(own), "usual_work", lambda _: {CHORDS, PARTS, INSTRUMENTS})
         told = said(ticks.changed)
         ticks.read(own)
-        assert self.shown(ticks) == {CHORDS: True, PARTS: True, INSTRUMENTS: True} and ticks.kinds == {CHORDS, PARTS, INSTRUMENTS}
+        assert self.shown(ticks) == {CHORDS: True, PARTS: True, INSTRUMENTS: True, NOTES: False} and ticks.kinds == {CHORDS, PARTS, INSTRUMENTS}
         monkeypatch.setattr(type(own), "usual_work", lambda _: set())
         ticks.read(own)
         assert ticks.kinds == set() and told == []          # (it was shown so, and not chosen)
@@ -185,23 +186,24 @@ class TestTheTicks:
         assert other.kinds == {CHORDS} and other.alone.isChecked()
         shiboken6.delete(other)
 
-    def test_instruments_are_part_of_the_parts(self, ticks, own):
-        """Hidden without them, and then they do nothing."""
+    @pytest.mark.parametrize("kind", [INSTRUMENTS, NOTES])
+    def test_what_is_part_of_the_parts(self, ticks, own, kind):
+        """Hidden without them, and then it does nothing."""
         from hz441.gui.new_songs import wanted
 
         ticks.boxes[PARTS].click()
-        assert self.shown(ticks) == {CHORDS: False, PARTS: True, INSTRUMENTS: False}
-        ticks.boxes[INSTRUMENTS].click()
-        assert ticks.kinds == wanted(own) == {PARTS, INSTRUMENTS}
+        assert self.shown(ticks) == {CHORDS: False, PARTS: True, INSTRUMENTS: False, NOTES: False}
+        ticks.boxes[kind].click()
+        assert ticks.kinds == wanted(own) == {PARTS, kind}
         ticks.boxes[PARTS].click()
         assert self.shown(ticks) == {CHORDS: False, PARTS: False} and ticks.kinds == wanted(own) == set()
         ticks.boxes[PARTS].click()
-        assert ticks.kinds == {PARTS, INSTRUMENTS}
+        assert ticks.kinds == {PARTS, kind}
 
-    def test_no_instruments_on_a_processor(self, ticks, own):
+    def test_only_the_parts_on_a_processor(self, ticks, own):
         from hz441.gui.new_songs import wanted
 
-        ticks.boxes[PARTS].click(), ticks.boxes[INSTRUMENTS].click()
+        ticks.boxes[PARTS].click(), ticks.boxes[INSTRUMENTS].click(), ticks.boxes[NOTES].click()
         chosen_before(runner=CPU)
         ticks.read(own)
         assert self.shown(ticks) == {CHORDS: False, PARTS: True} and ticks.kinds == wanted(own) == {PARTS}
@@ -245,6 +247,23 @@ class TestTheTicks:
         assert ticks.cost(self.collection(), [1, 2], own.model_dir)[0].startswith("chords (about 10 s)")
 
 
+    def test_their_notes(self, ticks, own):
+        """Also of the song that has parts already; not of the one in which they have been read."""
+        from PySide6.QtCore import QSettings
+
+        from hz441.gui import notes_dialog, runners
+
+        ticks.boxes[PARTS].click(), ticks.boxes[NOTES].click()
+        collection = self.collection()
+        collection.notes.add(1)
+        text, size = ticks.cost(collection, [1, 3], own.model_dir)
+        assert text.endswith(" and their notes (how long that takes is not known yet)") and size > 1e6
+        networks(own), chosen_before()
+        QSettings().setValue(runners.runner_key(notes_dialog.SPEED_KEY, CARD), 5.0)
+        collection.work["parts"].add(1)
+        assert ticks.cost(collection, [1, 3], own.model_dir)[0].endswith("notes (about 20 s)")
+
+
 # --- what they get -----------------------------------------------------------------------------------------
 
 @pytest.fixture
@@ -267,8 +286,9 @@ def program(app, own, monkeypatch):
     monkeypatch.setattr(Project, "hear_btc", lambda self, ids, progress: outcome("btc", ids))
     monkeypatch.setattr(Project, "hear_tsumugi", lambda self, ids, runner, progress: outcome("tsumugi", ids, runner))
     monkeypatch.setattr(Project, "separate", lambda self, ids, runner, progress, instruments: outcome("parts", ids, runner, instruments))
+    monkeypatch.setattr(Project, "hear_notes", lambda self, ids, runner, progress: outcome("notes", ids, runner))
     monkeypatch.setattr(QMessageBox, "question", lambda *_: QMessageBox.StandardButton.Yes)
-    for work in (CHORDS, PARTS):
+    for work in (CHORDS, PARTS, NOTES):
         own.library.seen_to(work, own.tracks())
     QSettings().setValue("library/look", False)
     w = MainWindow(own)
@@ -397,6 +417,98 @@ class TestGiving:
         told = said(program.work.said)
         program.work.give()
         assert not program.jobs.busy and len(told) == 2 and all("No room" in t for t in told) and own.library.joined(CHORDS) == [a]
+
+    # --- the notes, which are read in the parts ---
+
+    @pytest.fixture
+    def separated(self, own):
+        """Separates songs, as `Project.separate` would: at once."""
+        def separate(*songs):
+            x = np.zeros((2, 4000))
+            for t in songs:
+                save_parts(own.parts, t, np.stack([x] * 4), x)
+
+        return separate
+
+    @pytest.fixture
+    def joined(self, own):
+        """Two songs that have just joined the library."""
+        a, b, *_ = own.analysed_ids()
+        own.choose([a, b], False), own.choose([a, b])
+        return a, b
+
+    def test_their_notes_after_their_parts(self, program, own, joined, separated, monkeypatch):
+        a, b = joined
+        networks(own), chosen_before(), tick(PARTS, NOTES)
+        separated(b)                                                            # (it has them already)
+        ran = program.jobs_done
+        monkeypatch.setattr(type(own), "separate", lambda self, ids, *_: (separated(*ids), ran.append(("parts", ids)), Outcome(done=ids))[2])
+        program.work.give()
+        assert own.library.joined(NOTES) == [a, b]
+        program.see()
+        assert ran == [("parts", [a]), ("notes", [a, b], CARD)] and not program.dialogs and own.library.joined(NOTES) == []
+
+    def test_not_before_all_that_is_separated_is_there(self, program, own, joined, separated, monkeypatch):
+        """The notes of a song that gets its instruments now would be lost with its old parts."""
+        a, b = joined
+        networks(own), chosen_before(), tick(PARTS, INSTRUMENTS, NOTES)
+        separated(a, b)
+        program.work.give()
+        assert program.jobs.title == "Separating into parts"
+        program.see()
+        assert [(kind, ids) for kind, ids, *_ in program.jobs_done] == [("parts", [a, b]), ("notes", [a, b])]
+
+    def test_notes_that_nobody_ticked(self, program, own, joined, separated):
+        """They do not get them later either."""
+        networks(own), chosen_before(), tick(CHORDS)
+        separated(*joined)
+        program.work.give()
+        program.see()
+        assert "notes" not in [kind for kind, *_ in program.jobs_done] and own.library.joined(NOTES) == []
+
+    @pytest.mark.parametrize("answer, waiting", [(0, 0), (1, 2)])
+    def test_the_first_time_it_is_asked_how_notes_are_read(self, program, own, joined, separated, monkeypatch, answer, waiting):
+        """No is an answer too."""
+        started = []
+        tick(PARTS, NOTES)
+        separated(*joined)
+        own.library.seen_to(PARTS, joined)
+        monkeypatch.setattr(type(program.work), "_read_notes", lambda _self, ids, runner: started.append(ids))
+        program.answer = answer
+        program.work.give()
+        dialog, = program.dialogs
+        assert dialog.windowTitle() == "Read the notes of the new songs" and dialog.track_ids == list(joined)
+        assert started == [list(joined)] * answer and len(own.library.joined(NOTES)) == waiting
+
+    def test_songs_whose_parts_cannot_be_had(self, program, own, joined, monkeypatch):
+        """Nor do they wait for ever for their notes."""
+        networks(own), chosen_before(), tick(PARTS, NOTES)
+        monkeypatch.setattr(type(own), "separate", lambda self, ids, *_: Outcome(failed=[(t, "no sound") for t in ids]))
+        program.work.give()
+        program.see()
+        assert own.library.joined(PARTS) == own.library.joined(NOTES) == [] and program.jobs_done == []
+
+    def test_notes_that_could_not_be_read_are_not_tried_for_ever(self, program, own, joined, separated, monkeypatch):
+        networks(own), chosen_before(), tick(PARTS, NOTES)
+        separated(*joined)
+        own.library.seen_to(PARTS, joined)
+        monkeypatch.setattr(type(own), "hear_notes", lambda self, ids, *_: Outcome(failed=[(t, "no sound") for t in ids]))
+        program.work.give()
+        program.see()
+        assert own.library.joined(NOTES) == [] and len(program.dialogs) == 1       # what failed is said
+
+    def test_no_room_for_the_notes(self, program, own, joined, separated, monkeypatch):
+        from types import SimpleNamespace
+
+        from hz441.gui import song_work
+
+        networks(own), chosen_before(), tick(PARTS, NOTES)
+        separated(*joined)
+        own.library.seen_to(PARTS, joined)
+        monkeypatch.setattr(song_work.shutil, "disk_usage", lambda _: SimpleNamespace(free=1000))
+        told = said(program.work.said)
+        program.work.give()
+        assert not program.jobs.busy and "No room for their notes" in told[0] and own.library.joined(NOTES) == list(joined)
 
     def test_after_ticks_are_applied(self, program, own):
         """Also when nothing has to be analysed; and the line says before what they will get."""

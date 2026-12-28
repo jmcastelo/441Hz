@@ -1,5 +1,5 @@
 """What a network runs on, chosen in a dialog: this Python or another one, a graphics card or the processor
-(`parts_dialog`, `chords_dialog`); and how fast it was the last time."""
+(`parts_dialog`, `chords_dialog`, `notes_dialog`); and how fast it was the last time."""
 
 from __future__ import annotations
 
@@ -17,6 +17,8 @@ from ..parts import engines
 from ..parts.run import Runner, SeparationError, probe
 
 PYTHON_KEY = "parts/python"         # another Python, which has PyTorch: one for every network
+LACKS = {"engines": "has neither PyTorch with a card it can use nor ONNX Runtime", "chords": "does not have PyTorch",
+         "notes": "does not have PyTorch with a card it can use"}
 UNKNOWN_LENGTH = 240.0              # seconds, for a song whose length is not known
 
 
@@ -72,8 +74,7 @@ def look_for_runners(python: str, what: str = "engines") -> tuple[list[Runner], 
                 wrong = str(exc)
         else:
             if p == python and not here:
-                wrong = f"{p} has neither PyTorch with a card it can use nor ONNX Runtime." if what == "engines" else \
-                    f"{p} does not have PyTorch."
+                wrong = f"{p} {LACKS[what]}."
         runners += [r for r in here if r.kind not in {x.kind for x in runners}]
     return sorted(runners, key=lambda r: r.kind != engines.CARD), wrong
 

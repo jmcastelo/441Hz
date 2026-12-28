@@ -1411,7 +1411,9 @@ The authors have not published its trained numbers. Somebody else has trained it
 
 For its size Harmonica is remarkable, and one thread of a processor reads 10 times faster than the music with it. But in songs it finds fewer of a singer's notes than our own way does, and its largest version changes little. On the recordings of single singers in vocadito [117] the starts are right in 61 % for Harmonica, 67 % for Dettato and 37 % for ours; two people who wrote the same notes down agree on 72 %.
 
-Dettato needs two rules. A voice sings one note at a time, so of notes that sound together only the surest stays. And it hears some basses an octave too high. Our own reader knows the octave, and asked for every 10 seconds it repairs that: the starts in the bass rise from 73 to 78 %, measured on the 66 songs that had no part in making the rule.
+Dettato needs three rules. A voice sings one note at a time, so of notes that sound together only the surest stays. It hears some basses an octave too high; our own reader knows the octave, and asked for every 10 seconds it repairs that: the starts in the bass rise from 73 to 78 %, measured on the 66 songs that had no part in making the rule. And it hears notes in the faint remains of other instruments, where a part is silent. In the voice 31 of 100 notes lay more than 40 dB below the song's loud moments, and none of them was right, so what is there is not even listened to.
+
+It also needs the record in tune. All it learnt from was at A = 440 Hz. Seven of the jazz solos, raised by 30 cents, lose 13 points of their starts, and raised by 42 cents 31 points. Brought back to 440 Hz first, they lose nothing. Of the user's 181 songs, 74 are more than 10 cents off.
 
 **Verdict**: Dettato, for the painted score, the tune and the band wheel ([M56](../gui-plan/m56.md), whose step 1 this was). Question and answer would gain nothing, as it only compares how loud the parts are.
 

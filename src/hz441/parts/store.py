@@ -8,9 +8,11 @@
                         notes-4342b02043.npz                        the notes of the pitched parts, and of the instruments,
                                                                     at each beat and its quarters, where they start, and
                                                                     the hits of the drums
+                        played-1.npz                                the notes that Dettato heard in them, if it was asked
 
 The levels are on a grid of time, not of beats, so that they outlive a change in the beats. The notes
-(`features.part_notes`) follow the beats of one analysis, the one named; the program reads them again for another.
+(`features.part_notes`) follow the beats of one analysis, the one named; the program reads them again for another. Those that
+Dettato heard (`notes`) follow the clock too, and stay.
 """
 
 from __future__ import annotations
@@ -20,7 +22,7 @@ import os
 import re
 import shutil
 import zipfile
-from collections.abc import Iterable, Iterator, Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -33,6 +35,9 @@ STEP = SAMPLE_RATE // 10    # samples a level covers
 COMPRESSION = 0.8           # libsndfile's scale: about 340 kbit/s for the four parts, which changes no measure
 BYTES_PER_SECOND = 42_000   # what a second of music takes on the disk, about
 INSTRUMENTS_BYTES_PER_SECOND = 25_000       # and its instruments, with what is left, besides
+PLAYED = 1                  # version of the notes heard: another one hears them again
+HUNDREDTHS = 100            # they are kept in these: of a second, and of being sure
+PLAYED_BYTES_PER_SECOND = 160               # what the notes of a second of music, with its instruments, take on the disk, about
 _BLOCK = 1 << 16            # frames handed to the encoder at once: a long block can overflow libvorbis's stack
 _VERSION_FOLDER = re.compile(r"v\d+")
 
@@ -141,6 +146,35 @@ class PartsStore:
             if old != path:
                 old.unlink(missing_ok=True)
 
+    def _played(self, track_id: int) -> Path:
+        return self.path(track_id) / f"played-{PLAYED}.npz"
+
+    def with_played(self) -> set[int]:
+        """The songs in whose parts Dettato has heard the notes."""
+        return {int(f.parent.name) for f in self.root.glob(f"[0-9]*/[0-9]*/played-{PLAYED}.npz") if f.parent.name.isdigit()}
+
+    def save_played(self, track_id: int, notes: Mapping[str, np.ndarray]) -> None:
+        """Keep the notes that were heard in a separated song: {part or instrument: rows of start and end (s), pitch (MIDI) and how sure
+        (0–1)}, in the order of their starts."""
+        path = self._played(track_id)               # (its folder has to be there, as for `save_notes`)
+        partial = path.with_name("played.tmp.npz")
+        try:
+            np.savez_compressed(partial, **{part: _packed(rows) for part, rows in notes.items()})
+            os.replace(partial, path)
+        finally:
+            partial.unlink(missing_ok=True)
+
+    def played(self, track_id: int, part: str) -> np.ndarray | None:
+        """What `save_played` was given of a part; None if its notes have not been heard, or cannot be read."""
+        try:
+            with np.load(self._played(track_id)) as data:
+                rows = data[part].astype(np.float64)
+        except (OSError, ValueError, KeyError, EOFError, zipfile.BadZipFile):
+            return None
+        rows[0] = np.cumsum(rows[0])
+        rows[1] += rows[0]
+        return rows.T / (HUNDREDTHS, HUNDREDTHS, 1, HUNDREDTHS)
+
     def save(self, track_id: int, blocks: Iterable[np.ndarray], mix: np.ndarray, info: dict,
              instruments: Sequence[str] = ()) -> None:
         """Write a song's parts as they come, `blocks` of (4, 2, samples) adding up to the stereo `mix`'s length, or of more
@@ -206,6 +240,13 @@ class PartsStore:
     def size(self, track_id: int) -> int:
         """Bytes on the disk."""
         return sum(f.stat().st_size for d in self._of(track_id) for f in d.glob("*") if f.is_file() and not f.is_symlink())
+
+
+def _packed(notes: np.ndarray) -> np.ndarray:
+    """(4, notes) whole numbers, which pack well: the time since the start of the one before, how long it lasts, its pitch, how sure."""
+    start, end = np.round(notes[:, :2].T * HUNDREDTHS).astype(np.int32)
+    return np.stack((np.diff(start, prepend=0), end - start, notes[:, 2].astype(np.int32),
+                     np.round(notes[:, 3] * HUNDREDTHS).astype(np.int32)))
 
 
 def _write(file, sound: np.ndarray) -> None:

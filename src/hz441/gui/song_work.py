@@ -1,4 +1,5 @@
-"""The work that songs are given when it is asked for: their chords heard, separated into parts, analysed again; and what is deleted.
+"""The work that songs are given when it is asked for: their chords heard, separated into parts, the notes of these read, analysed again;
+and what is deleted.
 
 The Library window and the Songs panel ask for it. Each asks its user once more, runs as a job (`jobs`) and says how it went.
 """
@@ -12,10 +13,10 @@ from collections.abc import Iterable, Sequence
 from PySide6.QtCore import QObject, Signal
 from PySide6.QtWidgets import QMessageBox, QWidget
 
-from ..collection import AGAIN, ANALYSE, ANALYSED, CHORDS, DELETE, FORGET, HEAR, INSTRUMENTS, PARTS, SEPARATE
+from ..collection import AGAIN, ANALYSE, ANALYSED, CHORDS, DELETE, FORGET, HEAR, INSTRUMENTS, NOTES, PARTS, READ, SEPARATE
 from ..old_analyses import size_text
 from ..parts.run import ROOM, Outcome, Runner
-from . import chords_dialog, parts_dialog
+from . import chords_dialog, notes_dialog, parts_dialog
 from .chords_dialog import ChordsDialog
 from .chords_dialog import remember_speed as remember_hearing_speed
 from .delete_work import DeleteWorkDialog
@@ -23,6 +24,7 @@ from .dialogs import FailedFilesDialog, ask, forgetting
 from .draft_line import analysis_text
 from .jobs import JobRunner
 from .new_songs import wanted
+from .notes_dialog import NotesDialog
 from .parts_dialog import PartsDialog, remember_speed
 from .refits import bring_up_to_date, what_follows
 from .runners import music_of
@@ -31,6 +33,7 @@ from .state import AppState
 SEPARATING = "Separating into parts"      # the jobs' titles
 READING = "Reading the notes of the parts"
 HEARING = "Hearing chords"
+HEARING_NOTES = "Hearing the notes of the parts"
 
 
 def _songs(n: int) -> str:
@@ -47,7 +50,7 @@ class SongWork(QObject):
         self.state, self.jobs, self.window = state, jobs, window
         self.project = state.project
         self._kinds = {ANALYSE: lambda songs, _over: self.analyse(songs, "Analysing songs"), HEAR: self.hear, SEPARATE: self.separate,
-                       AGAIN: self.analyse_again, DELETE: self.delete, FORGET: self.forget}
+                       READ: self.read_notes, AGAIN: self.analyse_again, DELETE: self.delete, FORGET: self.forget}
 
     def do(self, kind: str, songs: Sequence[int], over: QWidget | None = None) -> None:
         """One of the things that can be done with songs (`collection.Collection.can`). `over`: the window that asks."""
@@ -66,6 +69,20 @@ class SongWork(QObject):
             songs = self.project.joined(kind)
             todo = give(songs) if songs and kind in kinds else []
             self.project.library.seen_to(kind, set(songs) - set(todo))
+        self._give_notes()
+
+    def _give_notes(self) -> None:
+        """The same for the notes of their parts, once all that are to be separated have been."""
+        songs, ticked = self.project.joined(NOTES), NOTES in wanted(self.project)
+        if not songs or (ticked and self.project.joined(PARTS)):
+            return
+        todo = self.project.notes_unheard(songs) if ticked else []
+        runner = notes_dialog.last_choice(self.project.model_dir)
+        if todo and runner is None and not self.read_notes(todo, self.window, new=True):
+            todo = []
+        elif todo and runner is not None and self._fits(notes_dialog.cost(self._length(todo), runner)[1], "for their notes", todo):
+            self._read_notes(todo, runner)
+        self.project.library.seen_to(NOTES, set(songs) - set(todo))
 
     def _give_chords(self, songs: list[int]) -> list[int]:
         """The songs that go on waiting for it."""
@@ -167,6 +184,7 @@ class SongWork(QObject):
         self.said.emit(f"{_songs(len(outcome.done))} separated into parts" + (f", {bad:,} could not be" if bad else ""))
         self._say_failed(outcome.failed, "separated")
         self.read_parts()
+        self._give_notes()
 
     def read_parts(self) -> None:
         """The notes of the separated parts that lack them, in the background: after a separation, after an analysis that
@@ -182,6 +200,31 @@ class SongWork(QObject):
                            + (f"; {len(failed):,} could not be: {failed[0][1]}" if failed else ""))
 
         self.jobs.submit(READING, lambda project, progress: project.read_parts(progress), done)
+
+    def read_notes(self, songs: Sequence[int], over: QWidget, new: bool = False) -> bool:
+        """The notes of the separated parts by a network, which is another thing. Whether it was accepted."""
+        dialog = NotesDialog(self.project, songs, over, new)
+        if not ask(dialog):
+            return False
+        self._read_notes(dialog.track_ids, dialog.runner)
+        return True
+
+    def _read_notes(self, ids: Sequence[int], runner: Runner) -> None:
+        def job(project, progress):
+            start = time.monotonic()
+            outcome = project.hear_notes(ids, runner, progress)
+            return outcome, time.monotonic() - start
+
+        self.jobs.submit(HEARING_NOTES, job, lambda result: self._notes_heard(runner, *result))
+
+    def _notes_heard(self, runner: Runner, outcome: Outcome, seconds: float) -> None:
+        notes_dialog.remember_speed(runner, self._music(outcome.done), seconds)
+        self.project.library.seen_to(NOTES, [*outcome.done, *(t for t, _ in outcome.failed)])
+        if outcome.done:
+            self.state.notesHeard.emit()
+        bad = len(outcome.failed)
+        self.said.emit(f"Notes read in the parts of {_songs(len(outcome.done))}" + (f"; {bad:,} could not be" if bad else ""))
+        self._say_failed(outcome.failed, "read")
 
     # --- the analysis ---
 
@@ -255,4 +298,4 @@ class SongWork(QObject):
             ask(FailedFilesDialog([(tracks[t].path if t in tracks else f"#{t}", why) for t, why in failed], self.window, what))
 
 
-__all__ = ["HEARING", "READING", "SEPARATING", "SongWork"]
+__all__ = ["HEARING", "HEARING_NOTES", "READING", "SEPARATING", "SongWork"]

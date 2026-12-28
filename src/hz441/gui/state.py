@@ -52,6 +52,7 @@ class AppState(QObject):
     sidesChanged = Signal(int)             # who is on each side of a song's question and answer (`sides`) was chosen by hand, or no longer is
     partNotesRead = Signal()               # the notes of separated parts have been read
     chordsHeard = Signal()                 # networks have heard the chords of songs, or what they heard was removed
+    notesHeard = Signal()                  # Dettato has heard the notes of separated parts
     libraryChanged = Signal()              # a job changed the library (songs, tags, analyses): reload
     mapAxesRequested = Signal(str, str)    # (x, y) Map axis keys ("songstat.bpm"): show them on its Axes layout
 

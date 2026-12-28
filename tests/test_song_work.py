@@ -10,7 +10,7 @@ import shiboken6
 
 from helpers import every_row, pick, said, wait
 from kept import save_parts
-from hz441.collection import AGAIN, ANALYSED, CHORDS, DELETE, FORGET, HEAR, MARKED, PARTS, SEPARATE, SHOW, Collection
+from hz441.collection import AGAIN, ANALYSED, CHORDS, DELETE, FORGET, HEAR, MARKED, PARTS, READ, SEPARATE, SHOW, Collection
 from hz441.library import Track
 from hz441.old_analyses import size_text
 
@@ -119,8 +119,8 @@ class TestTheDeleteDialog:
 
     def test_nothing_is_ticked_at_first(self, make):
         d = make({PARTS: ([1, 2], 5_000_000), CHORDS: ([3], 40_000)}, {PARTS: 1_000_000_000})
-        assert [b.text() for b in d.boxes.values()] == ["The separated parts of 2 songs", "The chords heard of 1 song",
-                                                        "The networks that separate songs"]
+        assert [b.text() for b in d.boxes.values()] == ["The separated parts of 2 songs, with their notes", "The chords heard of 1 song",
+                                                        "The networks that separate songs and read their notes"]
         assert d.kinds == d.networks == [] and d.freed == 0 and not d.start.isEnabled()
 
     def test_what_was_asked_for(self, make):
@@ -155,7 +155,7 @@ class TestTheButtons:
     def collection(chosen=(1, 2, 3), lost=(), **more) -> Collection:
         songs = {i: Track(i, f"/m/{i}.flac", str(i), None, None, duration=60.0, chosen=i in chosen, found=i not in lost) for i in range(1, 6)}
         return Collection(songs, {i: [t.path] for i, t in songs.items()}, ["/m"],
-                          work={"analysed": {1, 2, 3}, "chords": {1}, "parts": set()}, **more)
+                          **{"work": {"analysed": {1, 2, 3}, "chords": {1}, "parts": set()}, **more})
 
     @staticmethod
     def there(bar) -> list:
@@ -168,6 +168,18 @@ class TestTheButtons:
         assert self.there(bar) == [HEAR, SEPARATE, AGAIN, FORGET]
         bar.show_songs(self.collection(), [4, 5], True)
         assert self.there(bar) == []
+
+    def test_reading_the_notes_needs_parts_and_a_card(self, bar):
+        from PySide6.QtCore import QSettings
+
+        separated = self.collection(work={"analysed": set(), "chords": set(), "parts": {1, 2}}, notes={1})
+        bar.show_songs(separated, [1, 2, 3], False)
+        asked = said(bar.asked)
+        bar.buttons[READ].click()
+        assert READ in self.there(bar) and asked == [(READ, [2])] and "1 song with separated parts" in bar.buttons[READ].toolTip()
+        QSettings().setValue("parts/runner", "processor")           # what the last songs were separated on
+        bar.show_songs(separated, [1, 2, 3], False)
+        assert READ not in self.there(bar)
 
     def test_each_is_for_the_songs_it_can_be_done_with(self, bar):
         asked = said(bar.asked)
@@ -244,6 +256,12 @@ def window(app, worked, monkeypatch):
     yield w
     main.close()
     shiboken6.delete(main)
+
+
+def app_of(_window):
+    from PySide6.QtWidgets import QApplication
+
+    return QApplication.instance()
 
 
 def rows_of(window, *songs):
@@ -406,6 +424,13 @@ class TestWhatIsSaid:
         window.draft.collection.instruments.update((worked.ids[0], worked.ids[3]))
         assert tip(top, PARTS) == "2 of the 5 in the library, all into instruments too"
 
+    def test_whose_notes_have_been_read(self, window, worked):
+        tip, (first, other), top = window.model._tip, [rows_of(window, worked.ids[i])[0] for i in (0, 3)], window.model.rows[0]
+        window.draft.collection.notes.add(worked.ids[0])
+        assert "notes" in tip(first, PARTS) and "notes" not in tip(other, PARTS) and "1 " in tip(top, PARTS)
+        window.draft.collection.notes.add(worked.ids[3])
+        assert tip(top, PARTS).startswith("2 of the 5 in the library") and "all" in tip(top, PARTS)
+
     def test_a_song_that_cannot_be_analysed(self, window, worked):
         song = worked.ids[1]
         worked.library.record_features(song, worked.cfg.key, status="error", error="the file is damaged")
@@ -464,6 +489,45 @@ class TestTheJobs:
         freed = window.dialogs[-1].freed
         assert freed > 1000 and window.main.statusBar().currentMessage() == f"Deleted: {size_text(freed)} freed" and [len(c) for c in changed] == [1, 0, 0]
         assert window.model.count(rows_of(window, p.ids[0])[0]).done[PARTS] == 0          # and the window shows it
+
+    def test_reading_the_notes(self, window, worked, monkeypatch):
+        """From the button to the notes, what could not be read said, and the window without what has been done."""
+        from hz441.gui import notes_dialog, song_work
+        from hz441.parts.run import Outcome, Runner
+
+        good, bad = worked.ids[0], worked.ids[3]
+        card, told, given, speeds = Runner("card", "A card"), said(window.main.state.notesHeard), [], []
+        monkeypatch.setattr(notes_dialog, "remember_speed", lambda runner, music, seconds: speeds.append((runner, music, seconds)))
+        monkeypatch.setattr("hz441.gui.runners.look_for_runners", lambda python, what: ([card], ""))
+
+        def hear(project, songs, runner, progress):
+            given.append((songs, runner))
+            if good in songs:
+                project.parts.save_played(good, {})
+            return Outcome(done=[t for t in songs if t == good], failed=[(t, "no sound") for t in songs if t == bad])
+
+        def answer(dialog):
+            window.dialogs.append(dialog)
+            if len(window.dialogs) == 1 or not isinstance(dialog, notes_dialog.NotesDialog):
+                return 0
+            wait(app_of(window), dialog.start.isEnabled)
+            dialog.start.click()
+            return 1
+
+        monkeypatch.setattr(type(worked), "hear_notes", hear)
+        monkeypatch.setattr(song_work, "ask", answer)
+        window.work.buttons[READ].click()
+        assert not window.main.jobs.busy and window.dialogs[0].parent() is window           # (it was not accepted)
+        window.work.buttons[READ].click()
+        window.see()
+        assert given == [([good, bad], card)] and len(told) == 1 and window.work._can[READ] == [bad]
+        assert "Notes read in the parts of 1 song; 1 could not be" in window.main.statusBar().currentMessage()
+        assert window.dialogs[-1].windowTitle() == "Files that could not be read (1)"
+        (runner, music, seconds), = speeds
+        assert runner == card and music == pytest.approx(worked.tracks()[good].duration) and 0 < seconds < 60
+        window.work.buttons[READ].click()                                                   # now only the one that fails
+        window.see()
+        assert given[1:] == [([bad], card)] and len(told) == 1
 
     def test_forgetting(self, window, worked):
         """Only what is not found, whatever is selected."""

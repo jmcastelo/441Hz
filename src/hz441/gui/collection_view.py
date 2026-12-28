@@ -222,8 +222,9 @@ class CollectionModel(QAbstractItemModel):
             if song not in c.better:
                 return "Heard the quick way, by BTC alone"
             return "Heard by BTC and Tsumugi" + (", but not yet which note lies under each chord" if song in c.no_lowest else "")
-        return "Drums, bass, voice and the rest" + (f", and of the rest: {', '.join(label(i).lower() for i in self._instruments(song))}"
-                                                    if song in c.instruments else "")
+        return ("Drums, bass, voice and the rest"
+                + (f", and of the rest: {', '.join(label(i).lower() for i in self._instruments(song))}" if song in c.instruments else "")
+                + (". Dettato has read their notes" if song in c.notes else ""))
 
     def _songs_have(self, row: Row, work: str) -> str:
         c, ours = self.draft.collection, set(row.songs) & self.draft.now
@@ -231,9 +232,10 @@ class CollectionModel(QAbstractItemModel):
             return ""
         have = len(ours & c.work[work])
         text = f"{have:,} of the {len(ours):,} in the library"
-        more = {CHORDS: (c.better, "heard by both networks"), PARTS: (c.instruments, "into instruments too")}
-        if work in more and (n := len(ours & more[work][0])):
-            text += f", {'all' if n == have else f'{n:,}'} {more[work][1]}"
+        more = {CHORDS: [(c.better, "heard by both networks")], PARTS: [(c.instruments, "into instruments too"), (c.notes, "with their notes read")]}
+        for some, what in more.get(work, ()):
+            if n := len(ours & some):
+                text += f", {'all' if n == have else f'{n:,}'} {what}"
         return text
 
 

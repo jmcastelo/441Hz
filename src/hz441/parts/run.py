@@ -1,5 +1,6 @@
 """Networks over many songs, in processes of their own: cancelling is immediate, the memory is given back, and a card's
-driver that fails does not take the program with it. `separate_songs` here; `chords.run` hears chords the same way."""
+driver that fails does not take the program with it. `separate_songs` here; `chords.run` hears chords, and `notes.run` notes, the
+same way."""
 
 from __future__ import annotations
 
@@ -12,7 +13,7 @@ import sys
 import tempfile
 import threading
 from collections import deque
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -55,8 +56,8 @@ def _environment(python: str) -> dict:
 
 
 def probe(python: str = sys.executable, timeout: float = 90.0, what: str = "engines") -> list[Runner]:
-    """What a Python can run the separation on, the fastest first, or (`what` = "chords") Tsumugi. (Takes a few seconds if
-    it has PyTorch.) Raises SeparationError if it is not a Python that works."""
+    """What a Python can run the separation on, the fastest first, or (`what` = "chords") Tsumugi, or ("notes") Dettato. (Takes a few
+    seconds if it has PyTorch.) Raises SeparationError if it is not a Python that works."""
     try:
         out = subprocess.run([python, str(WORKER), "probe"], capture_output=True, text=True, timeout=timeout,
                              env=_environment(python), stdin=subprocess.DEVNULL)
@@ -114,10 +115,10 @@ class _Worker:
             inbox.put((self, message))
         inbox.put((self, None))
 
-    def give(self, song: int, path: str) -> None:
+    def give(self, song: int, path: str, more: Mapping[str, object]) -> None:
         self.song = song
         try:
-            self._process.stdin.write(json.dumps({"id": song, "path": path}) + "\n")
+            self._process.stdin.write(json.dumps({"id": song, "path": path, **more}) + "\n")
             self._process.stdin.flush()
         except OSError:
             pass                        # it has just ended: (worker, None) follows
@@ -156,10 +157,10 @@ def separate_songs(songs: Sequence[tuple[int, str]], data_dir: str | Path, runne
 
 
 def in_processes(songs: Sequence[tuple[int, str]], runner: Runner, command: Sequence[str], count: int, folder: Path,
-                 what: str, stage: str, progress: Progress | None = None, on_done: Callable[[int], None] | None = None
-                 ) -> Outcome:
+                 what: str, stage: str, progress: Progress | None = None, on_done: Callable[[int], None] | None = None,
+                 more: Mapping[int, Mapping[str, object]] | None = None) -> Outcome:
     """Give `songs`, (track id, path), to `count` processes of `command`, run by the runner's Python, which write into
-    `folder`. `what` they do, for messages, and the `stage` for the progress.
+    `folder`. `what` they do, for messages, and the `stage` for the progress. `more`: what else they are told of a song.
 
     A song that fails, or crashes its process, is noted and the others go on. `progress` may raise to stop: the songs
     finished are kept."""
@@ -193,7 +194,7 @@ def in_processes(songs: Sequence[tuple[int, str]], runner: Runner, command: Sequ
         if shutil.disk_usage(folder).free < ROOM:
             raise SeparationError("the disk is full")
         song = todo.popleft()
-        w.give(song, paths[song])
+        w.give(song, paths[song], (more or {}).get(song, {}))
 
     report(progress, stage, 0, total)
     try:
