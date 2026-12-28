@@ -84,6 +84,7 @@ view of whole songs.
   - [M53 – A mixer in the player (done)](m53.md)
   - [M54 – One collection, and a library inside it (done)](m54.md)
   - [M55 – Faster and sharper tests (done)](m55.md)
+  - [M56 – Finer notes](m56.md)
 - [Remembered controls (done)](remembered-controls.md)
 - [Open, decided and scale notes](open.md)
   - [Open](open.md#open)

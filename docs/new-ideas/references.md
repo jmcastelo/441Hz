@@ -136,6 +136,10 @@
 111. Mills, N. (2026). *Dettato: multi-instrument audio-to-MIDI transcription*. <https://github.com/kobimusic/dettato> (code and weights under Apache 2.0).
 112. Rouard, S., Krause, M., Roebel, A., Simon-Gabriel, C.-J., & Défossez, A. (2026). *MuScriptor: an open model for multi-instrument music transcription*. arXiv:2607.08168.
 113. *NeuralNote* (2026), an audio plugin that writes notes with either of the two. <https://github.com/DamRsn/NeuralNote>.
+114. Ou, L., Martel, H., Hennessy-Priest, J., & Cho, T. (2026). *Harmonica: accurate and lightweight instrument-agnostic music transcription*. arXiv:2609.04640.
+115. Huang, Z. (2026). *harmonica-amt*, an unofficial implementation with trained weights (no licence given as of 28 December 2026). <https://github.com/z-huang/harmonica>.
+116. Goto, M., Hashiguchi, H., Nishimura, T., & Oka, R. (2002). *RWC Music Database: popular, classical, and jazz music databases*. Proceedings of ISMIR 2002, 287–288. Audio: <https://zenodo.org/records/18656623>, notes: <https://github.com/rwc-music/rwc-annotations> (both CC BY-NC 4.0).
+117. Bittner, R., Pasalo, K., Bosch, J. J., Meseguer-Brocal, G., & Rubinstein, D. (2021). *vocadito: a dataset of solo vocals with f0, note, and lyric annotations*. arXiv:2110.05580. <https://zenodo.org/records/5578807> (CC BY 4.0).
 
 Hunt & Black (1996), Schwarz (2007) and Miettinen (1999), above under §16, are cited in §17 too.
 

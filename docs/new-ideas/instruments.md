@@ -15,7 +15,7 @@
 > Three more are spiked (13.18) and built as [M51](../gui-plan/m51.md): a rhythm wheel with a ring for each part, parts that answer each other, and a painted score.
 > Walks that let singers finish, and instruments in the walks that mix parts, are spiked (13.19) and built as [M52](../gui-plan/m52.md).
 > A mixer in the player is spiked (13.20) and built as [M53](../gui-plan/m53.md).
-> Notes found by a trained network are spiked (13.21); the note under a chord, which came out of it, is built.
+> Notes found by a trained network are spiked (13.21) and planned as [M56](../gui-plan/m56.md); the note under a chord, which came out of it, is built.
 
 ## 13.1 The Idea
 
@@ -757,7 +757,7 @@ Good enough to be worth a look for the rhythm wheels, once the drums are apart; 
 | **Chords read with the song's other rounds** | **Built** ([M47](../gui-plan/m47.md)): in jazz the plain chord 66 % against 62 %, in pop no change |
 | Chords from the two networks, with better notes of the parts | No: 0.4 points in jazz, nothing in pop (13.21) |
 | **The note under a chord (C/E)** | **Built** (13.21): in pop told 6 % of the time, four in five right; not told in songs full of sevenths |
-| Notes of the parts by a trained network (Dettato) | Promising, not built: 91 % of the written notes of jazz solos appear, against 58 % (13.21) |
+| Notes of the parts by a trained network (Dettato, or the smaller Harmonica) | Planned ([M56](../gui-plan/m56.md)): 91 % of the written notes of jazz solos appear, against 58 % (13.21) |
 | Chords that change with the bar; no chord where the parts are faint | No: 0.4 and 0.2 points in jazz, nothing in pop |
 | The same chords elsewhere, in any key | **Built** ([M44](../gui-plan/m44.md)), in *Similar passages*: a third of the passages has a good match; 7 of 8 of these fit by ear, 1 of 8 random ones |
 | Walks judged on chords too | **Built** as an option ([M44](../gui-plan/m44.md)): the chord due 62 % of the time against 36 %, but not preferred by ear |
@@ -1390,7 +1390,14 @@ In the published chords the lowest note is not the root for 12.8 % of the time i
 
 The last one leaves the lowest note right for the most time, 87.8 % against 83.6 % when it is always taken for the root. In jazz none of them is of use, because a walking bass touches all the notes of a chord. **Verdict**: built with the last, which needs nothing but Tsumugi ([how](../how-it-works/chords.md#the-note-under-the-chord)).
 
-**What is open**: Dettato's notes for the painted score, the tune, who leads, the band wheel and question and answer, for whoever has a card.
+### 13.21.4 A smaller network, not tried yet
+
+**Harmonica** [114] was published in September 2026 for exactly this case: the notes of one instrument that has been separated, several at a time if it plays chords. Its trick is that each layer looks, for every pitch, also at the places of its overtones and of the notes it may be an overtone of. So it does with few numbers: 0.68 million in the *medium* size, a twentieth of Dettato, which on a phone's processor
+reads 7 times faster than the music. In its authors' own tests, on recordings like those it learnt from, it finds piano, guitar, strings and winds better than a network hundreds of times larger.
+
+The authors have not published its trained numbers. Somebody else has trained it again after the paper, and comes within one to three points of it [115]. Those numbers have no licence so far, which must come before they can be used. And neither version learnt from singing.
+
+**What is planned** ([M56](../gui-plan/m56.md)): both networks tried on real records with known notes, RWC Popular [116] and vocadito [117], and the better one for the painted score, the tune and the band wheel. Question and answer would gain nothing, as it only compares how loud the parts are.
 
 ---
 
