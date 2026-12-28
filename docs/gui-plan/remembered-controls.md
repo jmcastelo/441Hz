@@ -19,4 +19,4 @@ spin boxes, sliders, QSplitter, QTabWidget):
 
 ---
 
-← [M54 – One collection, and a library inside it (done)](m54.md) · [Contents](index.md) · [Open, decided and scale notes](open.md) →
+← [M55 – Faster and sharper tests](m55.md) · [Contents](index.md) · [Open, decided and scale notes](open.md) →

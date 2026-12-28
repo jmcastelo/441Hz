@@ -73,6 +73,7 @@ view of whole songs.
   - [M52 – Walks that hear who plays (done)](m52.md)
   - [M53 – A mixer in the player (done)](m53.md)
   - [M54 – One collection, and a library inside it (done)](m54.md)
+  - [M55 – Faster and sharper tests](m55.md)
 - [Remembered controls (done)](remembered-controls.md)
 - [Open, decided and scale notes](open.md)
   - [Open](open.md#open)
