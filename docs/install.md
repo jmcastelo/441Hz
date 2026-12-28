@@ -99,6 +99,20 @@ process.
 What the tests make once is kept in `.pytest_cache/441hz` for the next run: a small library of made-up songs, analysed, and the
 sounds of made-up parts. It is made anew when the program changes, other than in its windows. The folder can be deleted at any time.
 
+After a change, there is no need to wait for all of them (about a minute on a fast computer). This command tests what has changed since
+the tests last passed, mostly in 3 to 10 seconds:
+
+```bash
+.venv/bin/python tests/changed.py
+```
+
+Each full run notes which lines of the program every test runs. For each changed line, the command runs the five tests that ran it and are
+the most to the point: they run little else, and are quick. Tests that failed the last time come first, and changed tests run
+themselves. In the end it says which of the changed lines no test runs. It also runs Ruff, and shows what ty, which checks names and
+types, has to say that it did not say at the last commit. `--commit` tests everything that has changed since the last commit, `--list` only says which
+tests it would run, and `--all-failures` goes on after a failure. As a few tests can miss what all of them would notice, a full run is still
+needed before a commit.
+
 The development extra also installs Ruff, a linter, which checks the code for undefined names,
 unused imports and variables, and bug-prone patterns (its rules are in `pyproject.toml`; it does not
 reformat):
@@ -107,7 +121,7 @@ reformat):
 .venv/bin/ruff check src tests
 ```
 
-GitHub runs both every Monday on a clean machine, with Python 3.12 and 3.14 and the versions in
+GitHub runs the tests and Ruff every Monday on a clean machine, with Python 3.12 and 3.14 and the versions in
 `constraints.txt` (`.github/workflows/tests.yml`); the badge at the top of the README shows the last
 result. *Actions → Tests → Run workflow* runs them at once, with the newest libraries if asked, which
 tells whether it is safe to upgrade. After upgrading, run the tests and write the new versions in

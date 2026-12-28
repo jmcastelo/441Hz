@@ -21,6 +21,8 @@ from pathlib import Path
 
 import pytest
 
+import touched
+
 for _old in Path(tempfile.gettempdir()).glob("441hz-tests-config-*"):      # left by runs that were cut short
     try:
         if time.time() - _old.stat().st_mtime > 24 * 3600:
@@ -65,6 +67,7 @@ def pytest_configure(config):
     # The processes that analyse songs and read notes are split off from one that has these loaded, and need not load them each.
     multiprocessing.set_forkserver_preload(["hz441.features.batch", "hz441.features.part_notes", "librosa.beat", "librosa.feature",
                                             "scipy.signal", "soundfile"])
+    touched.plug_in(config, _times)             # which lines of the program each test runs
 
 
 # --- the longest tests first ----------------------------------------------------------------
@@ -87,6 +90,7 @@ def pytest_configure_node(node):
     if _known is None:
         _known = _took()
     node.workerinput["took"] = _known
+    node.workerinput["lines"] = node.config.pluginmanager.hasplugin("441hz-keeper")
 
 
 _known, _times = None, {}
