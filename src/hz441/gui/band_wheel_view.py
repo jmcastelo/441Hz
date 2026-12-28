@@ -191,7 +191,7 @@ class BandWheelView(PortraitView):
             self.every = on
             self._redraw()
 
-    def render(self, p: QPainter, w: float, h: float, chords: bool = True) -> None:
+    def draw(self, p: QPainter, w: float, h: float, chords: bool = True) -> None:
         p.fillRect(QRectF(0, 0, w, h), BACKGROUND)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         if self.band is None:

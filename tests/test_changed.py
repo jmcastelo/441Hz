@@ -110,6 +110,7 @@ def small(tmp_path):
 needs_ty = pytest.mark.skipif(not shutil.which("ty", path=str(Path(sys.executable).parent)), reason="ty is not installed")
 
 
+@pytest.mark.slow("runs the command in a project of its own")
 def test_from_a_mistake_to_its_repair(small):
     code, said = small.command()
     assert code == 0 and "nothing has changed" in said, said

@@ -8,9 +8,9 @@ Signals are emitted from the worker thread and delivered to the GUI thread by Qt
 
 from __future__ import annotations
 
+import sys
 import threading
 import time
-import traceback
 from collections import deque
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -109,7 +109,7 @@ class JobRunner(QObject):
         except Cancelled:
             self.cancelled.emit(job.title)
         except Exception as exc:
-            traceback.print_exc()
+            sys.excepthook(type(exc), exc, exc.__traceback__)         # (prints it, as for an error in a slot)
             self.failed.emit(job.title, f"{type(exc).__name__}: {exc}")
         else:
             self._done.emit(job, result)

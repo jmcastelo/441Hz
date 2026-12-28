@@ -1,7 +1,6 @@
 """The Library window: its tree with boxes to tick, the line that says what they would do, songs that are heard before they are
 added, and the first start. What ticks mean, without a window: `test_draft.py`."""
 
-import sys
 import time
 from pathlib import Path
 from types import SimpleNamespace
@@ -161,15 +160,13 @@ class Hands:
 
 
 @pytest.fixture
-def window(app, listed, monkeypatch):
+def window(app, listed):
     from hz441.gui import preview
     from hz441.gui.jobs import JobRunner
     from hz441.gui.library_window import LibraryWindow
     from hz441.gui.player import Player
     from hz441.gui.state import AppState
 
-    errors = []
-    monkeypatch.setattr(sys, "excepthook", lambda _kind, exc, _trace: errors.append(repr(exc)))
     state = AppState(listed)
     player, jobs = Player(state), JobRunner(listed)
     w = LibraryWindow(state, player, jobs)
@@ -185,7 +182,6 @@ def window(app, listed, monkeypatch):
     shiboken6.delete(w)
     jobs.shutdown()
     player.shutdown()
-    assert not errors, errors
 
 
 # --- the tree -----------------------------------------------------------------------------------
@@ -818,24 +814,25 @@ class TestFirstStart:
         wait(app, lambda: not again.looking)
         assert "3 songs" in again.found.text() and again.answers.isVisible()
 
-    def test_a_look_that_fails(self, app, start, monkeypatch):
+    def test_a_look_that_fails(self, app, start, monkeypatch, gone_wrong):
         monkeypatch.setattr(Project, "scan", lambda *_: 1 / 0)
         d = start()
         d.usual.click()
         wait(app, lambda: not d.looking)
         assert d.other.isEnabled() and "no songs" in d.found.text()
+        assert [type(exc) for exc in gone_wrong] == [ZeroDivisionError]
+        gone_wrong.clear()
 
 
 # --- in the program ------------------------------------------------------------------------------------------
 
 class TestInTheProgram:
     @pytest.fixture
-    def main(self, app, monkeypatch):
+    def main(self, app):
         """The main window of a project."""
         from hz441.gui.app import MainWindow
 
-        errors, made = [], []
-        monkeypatch.setattr(sys, "excepthook", lambda _kind, exc, _trace: errors.append(repr(exc)))
+        made = []
 
         def make(project):
             made.append(MainWindow(project))
@@ -848,7 +845,6 @@ class TestInTheProgram:
         for w in made:
             w.close()
             shiboken6.delete(w)
-        assert not errors, errors
 
     @staticmethod
     def see(app, w):
@@ -864,6 +860,7 @@ class TestInTheProgram:
         self.see(app, w)
         return Hands(app, w.library_window)
 
+    @pytest.mark.slow("the whole window")
     def test_set_aside_and_back(self, app, main, own, answers):
         """Without working anything out: the space knows the song."""
         w = main(own)
@@ -881,6 +878,7 @@ class TestInTheProgram:
         self.see(app, w)
         assert low in w.state.embedding and jobs == []
 
+    @pytest.mark.slow("the whole window, and a song analysed")
     def test_a_new_song(self, app, main, own, answers):
         """It is analysed, and has its place in the spaces."""
         music = Path(own.sources()[0])
@@ -914,6 +912,7 @@ class TestInTheProgram:
         w.close()
         assert not w.isVisible() and len(own.library.tracks()) == 4 and len(answers.asked) == 2
 
+    @pytest.mark.slow("the whole window")
     def test_songs_that_are_added_when_the_program_is_closed(self, app, main, own, answers, monkeypatch):
         """Are analysed another time."""
         from PySide6.QtWidgets import QMessageBox
@@ -940,6 +939,7 @@ class TestInTheProgram:
         window.preview.unplayable.emit("its file is not there")
         assert w.statusBar().currentMessage() == "its file is not there"
 
+    @pytest.mark.slow("the whole window")
     def test_other_music_folders_are_looked_at(self, app, main, own, tmp_path):
         write(tmp_path / "more" / "x.flac", 1, 1.0)
         w = main(own)

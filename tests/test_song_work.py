@@ -1,7 +1,6 @@
 """What can be done with the songs of the Library window: the buttons, what they ask, the jobs they start, and what is deleted. The
 two large ones, hearing chords and separating, are in `test_chords.py` and `test_parts.py`."""
 
-import sys
 import time
 from pathlib import Path
 
@@ -13,6 +12,7 @@ from helpers import pick, said, wait
 from kept import save_parts
 from hz441.collection import AGAIN, ANALYSED, CHORDS, DELETE, FORGET, HEAR, MARKED, PARTS, SEPARATE, SHOW, Collection
 from hz441.library import Track
+from hz441.old_analyses import size_text
 
 
 @pytest.fixture
@@ -121,12 +121,12 @@ class TestTheDeleteDialog:
         d = make({PARTS: ([1, 2], 5_000_000), CHORDS: ([3], 40_000)}, {PARTS: 1_000_000_000})
         assert [b.text() for b in d.boxes.values()] == ["The separated parts of 2 songs", "The chords heard of 1 song",
                                                         "The networks that separate songs"]
-        assert d.kinds == d.networks == [] and d.size == 0 and not d.start.isEnabled()
+        assert d.kinds == d.networks == [] and d.freed == 0 and not d.start.isEnabled()
 
     def test_what_was_asked_for(self, make):
         d = make({PARTS: ([1, 2], 5_000_000), CHORDS: ([3], 40_000), ANALYSED: ([4], 1)}, {PARTS: 1_000_000_000, CHORDS: 7})
         d.boxes["work", PARTS].click(), d.boxes["network", CHORDS].click()
-        assert d.kinds == [PARTS] and d.networks == [CHORDS] and d.size == 5_000_007 and "5 MB" in d.total.text()
+        assert d.kinds == [PARTS] and d.networks == [CHORDS] and d.freed == 5_000_007 and "5 MB" in d.total.text()
         assert d.start.isEnabled() and "undone" in d.total.text()
         d.start.click()
         assert d.result() == 1
@@ -222,8 +222,6 @@ def window(app, worked, monkeypatch):
     from hz441.gui.app import MainWindow
     from hz441.gui.library_panel import LibraryPanel
 
-    errors = []
-    monkeypatch.setattr(sys, "excepthook", lambda _kind, exc, _trace: errors.append(repr(exc)))
     main = MainWindow(worked)
     main.show()
     main.show_library()
@@ -246,7 +244,6 @@ def window(app, worked, monkeypatch):
     yield w
     main.close()
     shiboken6.delete(main)
-    assert not errors, errors
 
 
 def rows_of(window, *songs):
@@ -465,7 +462,8 @@ class TestTheJobs:
         window.work.buttons[DELETE].click()
         window.see()
         assert p.parts.ids() == {p.ids[3]} and p.heard.ids("btc") == set(p.ids[:3]) and p.networks() == {PARTS: 3000}
-        assert "freed" in window.main.statusBar().currentMessage() and [len(c) for c in changed] == [1, 0, 0]
+        freed = window.dialogs[-1].freed
+        assert freed > 1000 and window.main.statusBar().currentMessage() == f"Deleted: {size_text(freed)} freed" and [len(c) for c in changed] == [1, 0, 0]
         assert window.model.count(rows_of(window, p.ids[0])[0]).done[PARTS] == 0          # and the window shows it
 
     def test_forgetting(self, window, worked):

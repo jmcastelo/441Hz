@@ -3,10 +3,12 @@
 import os
 
 import numpy as np
+import pytest
 
 from helpers import LAYOUTS
 
 
+@pytest.mark.slow("the whole window")
 def test_map_point_size(project):
     """The Map's point size: Auto (0.6 × the median gap to the nearest point on screen, 3–8 px) or a size
     chosen; checked songs larger; zooming in grows automatic points; remembered."""
@@ -52,7 +54,7 @@ def test_map_point_size(project):
     vb = m.plot.getViewBox()
     (x0, x1), (y0, y1) = vb.viewRange()
     alone = next(i for i, t in enumerate(m.ids) if "mixed" in project.label(int(t)))   # low has a copy
-    cx, cy = m.pos[alone]
+    cx, cy = m.places[alone]
     vb.setRange(xRange=(cx - (x1 - x0) / 200, cx + (x1 - x0) / 200),
                 yRange=(cy - (y1 - y0) / 200, cy + (y1 - y0) / 200), padding=0)
     m._resize_points()                                                 # what the zoom's timer calls
@@ -66,6 +68,7 @@ def test_map_point_size(project):
     QSettings().clear()
 
 
+@pytest.mark.slow("the whole window")
 def test_statistics_panel(project, monkeypatch, tmp_path):
     """The Statistics panel: a row per song of the space with the home key and every statistic,
     sortable, clicking focuses and double-clicking plays, the checked songs alone, the Distribution
@@ -239,6 +242,7 @@ def test_a_statistic_is_written_in_its_unit_under_the_plot(project, monkeypatch)
         QSettings().clear()
 
 
+@pytest.mark.slow("the whole window")
 def test_song_statistics_in_the_map(project):
     """The Map's Song statistics item (a perspective from the 22 statistics, standardised; missing at
     the middle), the statistics as Axes choices, and the Statistics panel's Show in the Map; the
@@ -308,11 +312,12 @@ def test_song_statistics_in_the_map(project):
     rows = [stats.row(int(t)) for t in mp.ids]
     want = stats.column("bpm")[rows]
     ok = np.isfinite(want)
-    assert np.allclose(mp.pos[ok, 0], want[ok])
+    assert np.allclose(mp.places[ok, 0], want[ok])
     w.close(); shiboken6.delete(w); del w, mp, p
     QSettings().clear()
 
 
+@pytest.mark.slow("the whole window")
 def test_song_statistics_in_a_job(project, monkeypatch):
     """A space too large to compute its statistics at once: the Statistics panel and the Map wait for one
     background job, drawn when it is done; a failed job is asked for again."""
@@ -378,6 +383,7 @@ def test_song_statistics_in_a_job(project, monkeypatch):
     QSettings().clear()
 
 
+@pytest.mark.slow("the whole window")
 def test_map_focus_ticks_its_groups(project):
     """Focusing a song ticks its groups in the Map's list (outlined); unticking one hides its outline;
     focusing another song unticks the first one's unless ticked by hand; focus ticks are not saved;
@@ -467,6 +473,7 @@ def str_list_of(value):
     return str_list(value) if value is not None else []
 
 
+@pytest.mark.slow("the whole window, and layouts fitted")
 @LAYOUTS
 def test_song_layouts_in_the_map(project, monkeypatch):
     """M25: the Map's neighbour layouts: too few songs → the PCA map with a note; placed at once or in a

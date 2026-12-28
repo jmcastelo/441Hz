@@ -107,6 +107,7 @@ class TestSoundsThatWereNotThere:
         model = EmbeddingModel(("timbre",), np.zeros(2, int), 0 * one, np.array([1.0, 1e-9]), one, 0 * one, np.eye(2), one / 2)
         assert model.transform([[50.0, 0.0], [3.0, 1.0], [-1e9, -1.0]]).tolist() == [[50, 0], [3, FARTHEST], [-FARTHEST, -FARTHEST]]
 
+    @pytest.mark.slow("analyses a song")
     def test_a_song_with_other_notes(self, own, tmp_path):
         """The songs of the tests are pure tones, so most notes are in none of them."""
         sf.write(tmp_path / "music" / "new.wav", tone_song([200, 300], seconds_each=4.0, seed=9), SR)

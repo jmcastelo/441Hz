@@ -194,6 +194,7 @@ def test_off_or_not_known_it_changes_nothing(kinds, base):
     assert plain == pieces(walk(m, base, mix_alike=0.0)) == pieces(walk(bare, base, mix_alike=1.0)) != pieces(walk(m, base, mix_alike=1.0))
 
 
+@pytest.mark.slow("plans a walk for each weight")
 def test_the_more_it_counts_the_more_alike(kinds):
     """And the less the chords do."""
     m, _ = kinds

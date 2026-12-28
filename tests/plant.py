@@ -24,11 +24,12 @@ import json
 import os
 import shutil
 import signal
+import subprocess
 import sys
 import tempfile
 import time
 from collections import Counter, deque
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Container, Iterable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -36,7 +37,7 @@ import choose
 import mistakes
 from changed import committed
 from mistakes import Mistake
-from touched import PROGRAM, ROOT, Lines, texts
+from touched import PROGRAM, ROOT, Lines, base, texts
 
 # Seconds of tests for each mistake, by what they took the last time. Of 88 random mistakes that some test notices, the first 20 tests
 # notice 86, in 6.6 s.
@@ -246,12 +247,29 @@ def places(where: list[str], now: dict[str, str], before: Callable[[], dict[str,
     return out
 
 
-def to_run(mistake: Mistake, lines: Lines, now: dict[str, str], enough: float = ENOUGH) -> list[str]:
-    """The tests that run it, the most to the point first, and then whole files; no more than `enough` seconds."""
+def new_tests(before: dict[str, str], now: dict[str, str]) -> set[str]:
+    """Those that were not there before: they are likely about what has changed."""
+    def named(texts):
+        return {"::".join([file, *(n.name for n in s.within), s.node.name]) for file, text in texts.items() if file.startswith("tests/test_")
+                for s in choose.statements(text) if hasattr(s.node, "name")}
+
+    changed = {file for file, text in now.items() if text != before.get(file)}
+    return named({f: now[f] for f in changed}) - named({f: before[f] for f in changed & before.keys()})
+
+
+def still_there(lines: Lines, now: dict[str, str]) -> Lines:
+    """Without the tests that have been taken out since they were noted."""
+    known = {base(t) for t in choose.Chooser(lines, now, now).existing({t for tests in lines.lines.values() for t in tests})}
+    return Lines(lines.texts, lines.seconds, {f: {t: ran for t, ran in tests.items() if base(t) in known} for f, tests in lines.lines.items()})
+
+
+def to_run(mistake: Mistake, lines: Lines, now: dict[str, str], enough: float = ENOUGH, first: Container[str] = ()) -> list[str]:
+    """The tests that run it, those in `first` before the others, then the most to the point, and then whole files; no more than `enough`
+    seconds."""
     s = choose.at(mistake.text, [mistake.line])[-1]
     tests = lines.tests_of(mistake.file, range(s.first, s.last + 1)) if s.function and not isinstance(s.node, choose.FUNCTION) else ()
     if tests:
-        choice = choose.Choice(sorted(tests, key=lines.weight))
+        choice = choose.Choice(sorted(tests, key=lambda t: (base(t) not in first, lines.weight(t))))
     else:                                                   # a constant, a signature, or nothing is seen to run
         choice = choose.Chooser(lines, now, now | {mistake.file: mistake.planted}, each=1_000).choose()
     out, long = [], 0.0
@@ -319,8 +337,12 @@ def main() -> int:
     except ValueError as e:
         print(e)
         return 2
-    lines = lines.brought_to(now)
-    jobs = [(m, to_run(m, lines, now)) for m in planted]
+    lines = still_there(lines.brought_to(now), now)
+    try:
+        first = new_tests(committed(), now)
+    except subprocess.CalledProcessError:                   # (not in a Git repository)
+        first = set()
+    jobs = [(m, to_run(m, lines, now, first=first)) for m in planted]
     load()
     tries = run_all(jobs, lambda i, t: print(told(planted[i], t), flush=True) if t.what != "noticed" or options.all else None)
     for m, t in zip(planted, tries):

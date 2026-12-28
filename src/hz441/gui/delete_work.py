@@ -82,13 +82,13 @@ class DeleteWorkDialog(QDialog):
         return self._ticked("network")
 
     @property
-    def size(self) -> int:
+    def freed(self) -> int:
         return sum(self._sizes[key] for key, box in self.boxes.items() if box.isChecked())
 
     def _update(self, *_) -> None:
         ticked = any(box.isChecked() for box in self.boxes.values())
         self.start.setEnabled(ticked)
-        self.total.setText(f"<b>{size_text(self.size)}</b> would be freed. This cannot be undone." if ticked else "Tick what is to go.")
+        self.total.setText(f"<b>{size_text(self.freed)}</b> would be freed. This cannot be undone." if ticked else "Tick what is to go.")
 
 
 __all__ = ["DeleteWorkDialog"]

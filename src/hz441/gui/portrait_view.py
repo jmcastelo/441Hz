@@ -536,7 +536,7 @@ class PortraitView(QWidget):
         radius = max(10.0, min(w, h - top) / 2 * 0.99 / LANES_END)
         return w / 2, top + (h - top) / 2, radius
 
-    def render(self, p: QPainter, w: float, h: float, chords: bool = True) -> None:
+    def draw(self, p: QPainter, w: float, h: float, chords: bool = True) -> None:
         """Everything but the playhead, onto any painter of w × h."""
         p.fillRect(QRectF(0, 0, w, h), BACKGROUND)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
@@ -572,7 +572,7 @@ class PortraitView(QWidget):
             pix = QPixmap(self.size() * ratio)
             pix.setDevicePixelRatio(ratio)
             painter = QPainter(pix)
-            self.render(painter, self.width(), self.height())
+            self.draw(painter, self.width(), self.height())
             painter.end()
             self._cache = pix
         p = QPainter(self)
@@ -732,7 +732,7 @@ class PortraitView(QWidget):
     def save(self, path: str, size: int = 1600) -> None:
         """Write the portrait (legend as shown, over it) to `path`, `size` pixels square: SVG when it ends
         in .svg, else an image."""
-        write(path, size, size, lambda p: self.render(p, size, size), title=self.title)
+        write(path, size, size, lambda p: self.draw(p, size, size), title=self.title)
 
 
 class HerbariumView(QScrollArea):

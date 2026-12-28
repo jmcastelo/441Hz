@@ -34,4 +34,4 @@ def paint_grid(p: QPainter, grid: PictureGrid) -> None:
     for i, name in enumerate(grid.beside.widgets):
         draw(name.paint_on, 0, top + i * step, left, side)
     for (column, row), view in grid.cells.items():
-        draw(view.render, left + column * step, top + row * step, side, side)
+        draw(view.draw, left + column * step, top + row * step, side, side)

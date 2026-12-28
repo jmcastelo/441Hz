@@ -31,7 +31,7 @@ def state(app, project):
     state = AppState(project)
     state.load_embedding("all")
     yield state
-    state.chords.shutdown()
+    state.shutdown()
 
 
 @pytest.fixture
@@ -435,7 +435,7 @@ def test_no_song_or_no_space(app, project, panel, state, ids):
     other.show()
     assert other.stack.currentWidget() is other.message and other.message.text() == NO_SPACE
     other.close()
-    bare.chords.shutdown()
+    bare.shutdown()
 
 
 def test_hidden_it_does_nothing(app, state, ids, panel, monkeypatch):
@@ -515,16 +515,14 @@ def test_options_of_its_own(app, state, ids, panel):
     assert not portraits.options.portrait.smooth() and panel.how.fold.group() is None
 
 
-def test_its_place_in_the_window(app, project, monkeypatch):
+@pytest.mark.slow("the whole window")
+def test_its_place_in_the_window(app, project):
     """Docked behind Portraits in Everything, pinned in Explore; it shares what the pictures draw; the window closes cleanly."""
-    import sys
 
     from hz441.gui.app import MainWindow
     from hz441.gui.layout import LAYOUTS
     from hz441.gui.part_colours import GROUND
 
-    errors = []
-    monkeypatch.setattr(sys, "excepthook", lambda *exc: errors.append(exc))
     assert all("side" in spec for _tip, spec in LAYOUTS.values())
     w = MainWindow(project)
     w.resize(1600, 1000)
@@ -550,4 +548,3 @@ def test_its_place_in_the_window(app, project, monkeypatch):
     dots = {seen.pixelColor(x, y).name() for x, y in ((2, 2), (seen.width() - 3, 2), (2, seen.height() - 3), (seen.width() - 3, seen.height() - 3))}
     assert dots == {GROUND.name()}
     w.close()
-    assert not errors

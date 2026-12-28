@@ -20,6 +20,7 @@ def test_rescan_is_incremental(project):
     assert project.stale_spaces() == []
 
 
+@pytest.mark.slow("analyses songs")
 def test_removing_a_source_forgets_its_tracks(tmp_path):
     a, b = tmp_path / "a", tmp_path / "b"
     a.mkdir()
@@ -235,7 +236,6 @@ def test_selection_without_songs_can_be_deleted(project, tmp_path, monkeypatch):
     to delete it instead of only saying it has no songs. The dialogs used on the way are deleted
     afterwards: kept as hidden children of the window, they were destroyed at exit by PySide in no
     particular order, which crashed now and then."""
-    import sys
 
     import shiboken6
 
@@ -249,8 +249,6 @@ def test_selection_without_songs_can_be_deleted(project, tmp_path, monkeypatch):
     app = QApplication.instance() or QApplication([])
     app.setOrganizationName("441hz-tests")
     QSettings().clear()
-    errors = []
-    monkeypatch.setattr(sys, "excepthook", lambda *exc: errors.append(exc))
     gone = project.library.add_selection("Gone", "folders", {"folders": [str(tmp_path / "deleted")]})
     w = MainWindow(project)
     app.processEvents()
@@ -270,12 +268,12 @@ def test_selection_without_songs_can_be_deleted(project, tmp_path, monkeypatch):
     assert project.selection(gone) is None and w.sel_box.findData(gone) < 0
     app.sendPostedEvents(None, QEvent.Type.DeferredDelete)
     assert not w.findChildren(QDialog)
-    assert not errors, errors
     w.close()
     shiboken6.delete(w)                                                  # as run() does at exit
     assert not shiboken6.isValid(w)
 
 
+@pytest.mark.slow("analyses songs, and fits spaces")
 def test_analysis_versions_and_analysing_again(tmp_path, monkeypatch):
     """Every analysis records the libraries that made it; songs from another librosa are found, analysed
     again on request, and their spaces are then due."""

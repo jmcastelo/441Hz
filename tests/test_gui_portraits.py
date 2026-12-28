@@ -5,11 +5,11 @@ import dataclasses
 import os
 
 import numpy as np
+import pytest
 from helpers import pick
 
 
-def _window(project, monkeypatch, settings=None):
-    import sys
+def _window(project, settings=None):
 
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     from PySide6.QtCore import QSettings
@@ -22,14 +22,12 @@ def _window(project, monkeypatch, settings=None):
     QSettings().clear()
     for k, v in (settings or {}).items():
         QSettings().setValue(k, v)
-    errors = []
-    monkeypatch.setattr(sys, "excepthook", lambda *exc: errors.append(exc))
     w = MainWindow(project)
     w.resize(1600, 1000)
     w.show()
     for _ in range(10):
         app.processEvents()
-    return app, w, errors
+    return app, w
 
 
 def _settle(app, done, seconds=20.0):
@@ -41,11 +39,11 @@ def _settle(app, done, seconds=20.0):
         time.sleep(0.01)
 
 
-def test_portrait(project, monkeypatch, tmp_path):
+@pytest.mark.slow("the whole window")
+def test_portrait(project, tmp_path):
     """The focused song's portrait: drawn, with its chords worked out in the background; a click plays
     a beat, a double-click plays on; the playhead only while the song plays; Hairy and Smooth; the
     legend; PNG and SVG export."""
-    import traceback
 
     from PySide6.QtCore import QPointF, Qt
     from PySide6.QtGui import QImage, QPainter
@@ -56,7 +54,7 @@ def test_portrait(project, monkeypatch, tmp_path):
 
     assert RIM - RIM_WIDTH / 2 > OUTER       # the ribbon stays inside the rim's arcs
 
-    app, w, errors = _window(project, monkeypatch)
+    app, w = _window(project)
     panel = w.portraits
     w.docking.builtin["Everything"].trigger()
     for _ in range(10):
@@ -168,15 +166,14 @@ def test_portrait(project, monkeypatch, tmp_path):
     w.state.set_shown([])
     app.processEvents()
     assert view.portrait is None and view.beat_under(cx, cy - 0.5 * radius) is None
-    assert not errors, "".join(traceback.format_exception(*errors[0]))
     w.close()
 
 
+@pytest.mark.slow("the whole window")
 def test_chord_options(project, monkeypatch):
     """The Chords form: each change of a detection option finds the chords again from the song's kept
     distances (once computed), a change of colour only redraws, Show: Off draws none, Each repeat to
     the next keeps one lag; Reset; every option remembered (the application's, under `chords/…`)."""
-    import traceback
 
     from PySide6.QtCore import QSettings
 
@@ -201,7 +198,7 @@ def test_chord_options(project, monkeypatch):
 
     monkeypatch.setattr(C, "song_distances", distances)
     monkeypatch.setattr(C, "find", find)
-    app, w, errors = _window(project, monkeypatch, {"chords/show": "off"})    # remembered: Off
+    app, w = _window(project, {"chords/show": "off"})    # remembered: Off
     try:
         panel, view, form = w.portraits, w.portraits.views["sound"], w.portraits.image.chord_form
         assert form.options().show == "off" and w.state.chords.options.show == "off"
@@ -249,21 +246,20 @@ def test_chord_options(project, monkeypatch):
         assert form.options() == C.ChordOptions() and not form.lag.isEnabled()
         _settle(app, lambda: w.state.chords.options == C.ChordOptions())
         assert QSettings().value("chords/show") == "all"
-        assert not errors, "".join(traceback.format_exception(*errors[0]))
     finally:
         w.close()
 
 
+@pytest.mark.slow("the whole window")
 def test_herbarium(project, monkeypatch):
     """The herbarium: every song of the space drawn, in the chosen order; a click focuses a song, a
     double-click plays it; the focused and playing songs marked; the checked songs, an artist or an
     album instead of all."""
-    import traceback
 
     from PySide6.QtCore import QPoint, Qt
     from PySide6.QtTest import QTest
 
-    app, w, errors = _window(project, monkeypatch)
+    app, w = _window(project)
     panel = w.portraits
     w.docking.builtin["Everything"].trigger()
     for _ in range(10):
@@ -324,14 +320,13 @@ def test_herbarium(project, monkeypatch):
     _settle(app, grid.done)
     pix = grid.cache[second]
     assert grid.size_px == 160 and round(pix.width() / pix.devicePixelRatio()) == 160
-    assert not errors, "".join(traceback.format_exception(*errors[0]))
     w.close()
 
 
 def test_only_what_is_shown_is_drawn(project, monkeypatch):
     """One picture at a time is kept up to date; the herbarium is drawn again when its pictures, its songs or the space changed,
     not on every visit."""
-    app, w, errors = _window(project, monkeypatch)
+    app, w = _window(project)
     panel, options = w.portraits, w.portraits.options
 
     def drawn():
@@ -361,15 +356,15 @@ def test_only_what_is_shown_is_drawn(project, monkeypatch):
     assert visit(lambda: panel.songs.size.setValue(100))
     assert visit(lambda: w.state.set_shown([])) == (panel.songs.songs.currentData() == "checked")
     pick(panel.choice.drawn, "grooves")
-    assert visit(lambda: pick(options.fold.group_box, 3)) and not errors, errors
+    assert visit(lambda: pick(options.fold.group_box, 3))
     w.close()
 
 
+@pytest.mark.slow("the whole window, and a space fitted")
 def test_chords_in_a_context_space(project, monkeypatch):
     """A context space's portrait takes its chords from the source space (where the beats are placed
     by their own sound), and the legend says so."""
     import time
-    import traceback
 
     from PySide6.QtCore import QPointF
     from PySide6.QtGui import QImage, QPainter
@@ -392,7 +387,7 @@ def test_chords_in_a_context_space(project, monkeypatch):
 
     monkeypatch.setattr(C, "song_distances", distances)
     monkeypatch.setattr(C, "find", find)
-    app, w, errors = _window(project, monkeypatch)
+    app, w = _window(project)
     try:
         panel, view = w.portraits, w.portraits.views["sound"]
         w.docking.builtin["Everything"].trigger()
@@ -474,17 +469,16 @@ def test_chords_in_a_context_space(project, monkeypatch):
         p.end()
         assert any(r.startswith("Chords: 1 band, 20 % of the beats (stays dropped, gaps of 1 beat, 5 %, in 'all')")
                    for r in rows)
-        assert not errors, "".join(traceback.format_exception(*errors[0]))
     finally:
         w.close()
         project.delete_space("portrait ctx")
 
 
-def test_rhythm_wheel(project, monkeypatch, tmp_path):
+@pytest.mark.slow("the whole window")
+def test_rhythm_wheel(project, tmp_path):
     """The rhythm wheel: the focused song's wheel, its controls shown with it; a click plays a beat; the
     playhead; Group, Turn and Colour; the legend and export; the herbarium of grooves, ordered by rhythm;
     and a context space."""
-    import traceback
 
     from PySide6.QtCore import QPointF, Qt
     from PySide6.QtGui import QImage
@@ -492,7 +486,7 @@ def test_rhythm_wheel(project, monkeypatch, tmp_path):
 
     from hz441.gui.rhythm_view import STEPS, paint_signature, sector
 
-    app, w, errors = _window(project, monkeypatch)
+    app, w = _window(project)
     try:
         panel, view = w.portraits, w.portraits.views["wheel"]
         w.docking.builtin["Everything"].trigger()
@@ -586,7 +580,6 @@ def test_rhythm_wheel(project, monkeypatch, tmp_path):
         w.state.set_focus(int(w.state.embedding.track_ids[0]))
         app.processEvents()
         assert view.wheel is not None and view.wheel.track_id == int(w.state.embedding.track_ids[0])
-        assert not errors, "".join(traceback.format_exception(*errors[0]))
     finally:
         w.close()
         if "wheel ctx" in project.embeddings():
@@ -706,11 +699,11 @@ def test_tapestry_and_key_path_views(project, tmp_path):
     kv.close()
 
 
-def test_herbarium_of_tapestries_and_key_paths(project, monkeypatch):
+@pytest.mark.slow("the whole window")
+def test_herbarium_of_tapestries_and_key_paths(project):
     """The herbarium draws tapestries (the first measure chosen, on the space's scale) and key paths;
     Group and Turn show with tapestries; ordered by the key path's focus and by recurring rows; a click
     still focuses a song."""
-    import traceback
 
     from PySide6.QtCore import QPoint, Qt
     from PySide6.QtTest import QTest
@@ -719,7 +712,7 @@ def test_herbarium_of_tapestries_and_key_paths(project, monkeypatch):
     from hz441.gui.pictures import paint_key_thumb
     from hz441.gui.tapestry_view import paint_weave_thumb
 
-    app, w, errors = _window(project, monkeypatch)
+    app, w = _window(project)
     try:
         panel = w.portraits
         w.docking.builtin["Everything"].trigger()
@@ -758,24 +751,23 @@ def test_herbarium_of_tapestries_and_key_paths(project, monkeypatch):
         first = grid.songs[0][0]
         QTest.mouseClick(grid, Qt.MouseButton.LeftButton, pos=QPoint(cw // 2, ch // 2))
         assert w.state.focus == first and grid.focus == first
-        assert not errors, "".join(traceback.format_exception(*errors[0]))
     finally:
         w.close()
 
 
+@pytest.mark.slow("the whole window")
 def test_tapestry_and_key_path_in_the_panel(project, monkeypatch, tmp_path):
     """The panel's Tapestry and Key path views: their controls shown with them (Row as groups by parts,
     as beats in sequence, Try in sequence only); the measures chosen draw one strand each; the repeat
     period and the group's multiples offered as row lengths, one chosen sets Beats a row; a click plays
     a beat; the playhead; Path and Colour; saving; the controls remembered; a context space draws both."""
-    import traceback
 
     from PySide6.QtCore import QSettings
 
     from hz441.analysis import key_path as KP
     from hz441.gui.app import MainWindow
 
-    app, w, errors = _window(project, monkeypatch)
+    app, w = _window(project)
     try:
         panel = w.portraits
         w.docking.builtin["Everything"].trigger()
@@ -854,7 +846,6 @@ def test_tapestry_and_key_path_in_the_panel(project, monkeypatch, tmp_path):
         pick(panel.choice.view, "tapestry")
         assert view.weave is not None and view.weave.track_id == first
         pick(panel.choice.view, "keypath")   # as it is to be remembered
-        assert not errors, "".join(traceback.format_exception(*errors[0]))
         # Remembered.
         w.close()
         w2 = MainWindow(project)
@@ -870,6 +861,7 @@ def test_tapestry_and_key_path_in_the_panel(project, monkeypatch, tmp_path):
             project.delete_space("tapestry ctx")
 
 
+@pytest.mark.slow("the whole window, and a walk")
 def test_views_follow_the_walk(project, monkeypatch):
     """Follow the walk: once a piece has sounded FOLLOW_AFTER s, the Song and Portraits panels and
     Timelines' one song show its song, the playhead where the walk is in it; a song focused meanwhile
@@ -878,7 +870,7 @@ def test_views_follow_the_walk(project, monkeypatch):
     import hz441.gui.song_panel as song_panel
     from hz441.gui.walks_panel import FOLLOW_AFTER
 
-    app, w, errors = _window(project, monkeypatch)
+    app, w = _window(project)
     walks = w.docking.docks["walks"].widget()
     song, timelines, portraits = w.docking.docks["song"].widget(), w.docking.docks["timelines"].widget(), w.portraits
     assert walks.follow.isChecked()                                   # on by default
@@ -931,11 +923,11 @@ def test_views_follow_the_walk(project, monkeypatch):
     assert w.state.follow == second.track_id
     walks.stop()
     assert w.state.follow == -1 and shown() == (other,) * 3
-    assert not errors, errors
     w.close()
 
 
-def test_state_colours_everywhere(project, monkeypatch):
+@pytest.mark.slow("the whole window")
+def test_state_colours_everywhere(project):
     """View › State colours: by sound by default, remembered; Distinct recolours the 3D view, the Song
     panel's state strip, the States panel and the tapestry at once; the States panel orders states
     most used first or by sound."""
@@ -944,7 +936,7 @@ def test_state_colours_everywhere(project, monkeypatch):
     from hz441.analysis.state_colors import by_sound, distinct
     from hz441.gui.space_view import SILENT_RGBA
 
-    app, w, errors = _window(project, monkeypatch)
+    app, w = _window(project)
     emb, state = w.state.embedding, w.state
     k = emb.n_states
     assert state.state_colors == "sound" and w.state_color_actions["sound"].isChecked()
@@ -993,5 +985,4 @@ def test_state_colours_everywhere(project, monkeypatch):
     app.processEvents()
     strip = states.strip.image[:, 0, :3]
     assert np.array_equal(strip, (state.state_palette()[info.by_sound, :3] * 255).astype(np.uint8))
-    assert not errors, errors
     w.close()

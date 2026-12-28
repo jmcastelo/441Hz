@@ -5,6 +5,7 @@ import subprocess
 import sys
 
 import numpy as np
+import pytest
 
 
 def test_log_axis_ticks():
@@ -293,6 +294,7 @@ def test_walk_strip_song_column_fits_its_names():
     table.close()
 
 
+@pytest.mark.slow("the whole window, twice")
 def test_controls_remembered_between_sessions(project):
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     from PySide6.QtCore import QSettings
@@ -322,7 +324,7 @@ def test_controls_remembered_between_sessions(project):
     view.hide_silence.setChecked(False)
     view.similar_check.setChecked(False)
     view.follow.setChecked(True)
-    d["timelines"].window.setValue(45)
+    d["timelines"].span.setValue(45)
     d["song"].kernel.setValue(20)
     d["states"].songs.setCurrentIndex(1)
     d["states"].scope.setCurrentIndex(1)
@@ -347,7 +349,7 @@ def test_controls_remembered_between_sessions(project):
     assert not view.cloud_check.isChecked() and view.cloud_size.value() == 50_000
     assert view.cloud_from.currentData() == "selected"
     assert not view.hide_silence.isChecked() and not view.similar_check.isChecked() and view.follow.isChecked()
-    assert d["timelines"].window.value() == 45 and d["song"].kernel.value() == 20
+    assert d["timelines"].span.value() == 45 and d["song"].kernel.value() == 20
     assert d["states"].songs.currentData() == "all" and d["states"].scope.currentData() == "song"
     assert across.currentIndex() == 2 and across.passages.k.value() == 30 and across.passages.per_track.value() == 4
     assert across.passages.same_song.isChecked() and across.songs.k.value() == 40
@@ -409,11 +411,10 @@ def test_unselected_tab_labels_read_on_a_dark_desktop():
         app.setPalette(before)
 
 
-def test_everything_and_walks_layouts(project, monkeypatch):
+@pytest.mark.slow("the whole window")
+def test_everything_and_walks_layouts(project):
     """Everything and Walks dock Portraits beside the 3D view, in its row (the other layouts pin it). Walks
     (Ctrl+9) is as Everything, with the Timelines and the Walks panel side by side under the 3D view."""
-    import sys
-    import traceback
 
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     from PySide6.QtCore import QPoint, QSettings
@@ -425,8 +426,6 @@ def test_everything_and_walks_layouts(project, monkeypatch):
     app = QApplication.instance() or QApplication([])
     app.setOrganizationName("441hz-tests")
     QSettings().clear()
-    errors = []
-    monkeypatch.setattr(sys, "excepthook", lambda *exc: errors.append(exc))
     w = MainWindow(project)
     w.resize(1600, 1000)
     w.show()
@@ -462,17 +461,14 @@ def test_everything_and_walks_layouts(project, monkeypatch):
     for _ in range(10):
         app.processEvents()
     assert docks["portraits"].isAutoHide()
-    assert not errors, "".join(traceback.format_exception(*errors[0]))
     w.close()
     QSettings().clear()
 
 
-def test_job_bar_in_the_middle(project, monkeypatch):
+def test_job_bar_in_the_middle(project):
     """The running job's stage, progress, time left and Cancel sit together in the middle of the status
     bar (not spread along it), and move aside for a long status message."""
-    import sys
     import time
-    import traceback
 
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     from PySide6.QtCore import QSettings
@@ -483,8 +479,6 @@ def test_job_bar_in_the_middle(project, monkeypatch):
     app = QApplication.instance() or QApplication([])
     app.setOrganizationName("441hz-tests")
     QSettings().clear()
-    errors = []
-    monkeypatch.setattr(sys, "excepthook", lambda *exc: errors.append(exc))
     w = MainWindow(project)
     w.resize(1600, 900)
     w.show()
@@ -518,19 +512,17 @@ def test_job_bar_in_the_middle(project, monkeypatch):
     assert x(jb.stage) > status.fontMetrics().horizontalAdvance(message)
     w.statusBar().clearMessage()
     w.jobs.busyChanged.emit(False)
-    assert not errors, "".join(traceback.format_exception(*errors[0]))
     w.close()
     QSettings().clear()
 
 
-def test_meters_in_a_context_space(project, monkeypatch):
+@pytest.mark.slow("the whole window, and a space fitted")
+def test_meters_in_a_context_space(project):
     """The meters' component meters move in a context space too: it has no model to place the frames
     in it, so they read the playing beat's stored coordinates. Levels and the state lamp as in any space.
     Each meter is a panel: *Inside a song* docks them as a grid of two columns beside the 3D view, other
     layouts close them, and the song's frames are followed only while one is shown."""
-    import sys
     import time
-    import traceback
 
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     from PySide6.QtCore import QEvent, QSettings
@@ -543,8 +535,6 @@ def test_meters_in_a_context_space(project, monkeypatch):
     app.setOrganizationName("441hz-tests")
     QSettings().clear()
     project.fit_context_space("meters ctx", "all", n_components=4, n_states=8)
-    errors = []
-    monkeypatch.setattr(sys, "excepthook", lambda *exc: errors.append(exc))
     w = MainWindow(project)
     try:
         w.resize(1600, 1000)
@@ -616,13 +606,13 @@ def test_meters_in_a_context_space(project, monkeypatch):
         assert not meters.timer.isActive() and "meters" not in w.state.frames._following
         meters._wake()
         meters._tick()
-        assert not errors, "".join(traceback.format_exception(*errors[0]))
     finally:
         w.close()
         project.delete_space("meters ctx")
         QSettings().clear()
 
 
+@pytest.mark.slow("the whole window")
 def test_songs_analysed_with_another_librosa(project, monkeypatch):
     """The status bar says when songs were analysed with another librosa, and offers to do it again."""
     from PySide6.QtCore import QSettings
@@ -662,32 +652,3 @@ def test_songs_analysed_with_another_librosa(project, monkeypatch):
     finally:
         w.close()
         QSettings().clear()
-
-
-def test_no_chart_item_hides_a_method_of_qt():
-    """pyqtgraph calls the methods of its items by their names, `shape()` among them at each click: an attribute of ours with such a
-    name would be called in its place."""
-    import ast
-    import importlib
-    import inspect
-    import pkgutil
-    import textwrap
-
-    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
-    import pyqtgraph as pg
-    from PySide6.QtWidgets import QGraphicsItem
-
-    import hz441.gui
-
-    modules = [importlib.import_module(f"hz441.gui.{m.name}") for m in pkgutil.iter_modules(hz441.gui.__path__)]
-    items = {cls for module in modules for _, cls in inspect.getmembers(module, inspect.isclass)
-             if cls.__module__.startswith("hz441") and issubclass(cls, (QGraphicsItem, pg.GraphicsItem))}
-    assert len(items) >= 5
-    hidden = []
-    for cls in items:
-        theirs = [base for base in cls.__mro__ if not base.__module__.startswith("hz441")]
-        set_here = {node.attr for node in ast.walk(ast.parse(textwrap.dedent(inspect.getsource(cls))))
-                    if isinstance(node, ast.Attribute) and isinstance(node.ctx, ast.Store)
-                    and isinstance(node.value, ast.Name) and node.value.id == "self"}
-        hidden += [f"{cls.__name__}.{name}" for name in set_here if any(callable(vars(base).get(name)) for base in theirs)]
-    assert not hidden

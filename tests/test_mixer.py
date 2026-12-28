@@ -911,6 +911,7 @@ def test_in_an_arrangement_from_before_it_was_there(app):
         body.close()
 
 
+@pytest.mark.slow("the whole window, and sound")
 def test_in_the_window(app, project, monkeypatch, tmp_path):
     """*My mix* in the bar opens the panel beside the 3D views, wide enough; a real drag is heard; the window closes cleanly."""
     import shiboken6

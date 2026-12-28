@@ -935,9 +935,7 @@ class MainWindow(QMainWindow):
         self.walks.shutdown()
         self.mixer.shutdown()
         self.meters.shutdown()
-        self.state.frames.shutdown()
-        self.state.heard.shutdown()
-        self.state.chords.shutdown()
+        self.state.shutdown()
         self.docking.save()
         s = QSettings()
         s.setValue("geometry", self.saveGeometry())
@@ -953,6 +951,8 @@ class MainWindow(QMainWindow):
         # ("shared QObject was deleted directly"). QtAds's own Python examples do the same.
         self.views.clear()
         self.active_view = None
+        for timer in self.findChildren(QTimer):         # what waited for its moment would find a program that is gone
+            timer.stop()
         self.docking.manager.deleteLater()
         super().closeEvent(event)
 

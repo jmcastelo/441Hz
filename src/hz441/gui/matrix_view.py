@@ -51,7 +51,7 @@ class MatrixView(PortraitView):
         side = float(int(max(10.0, min(w, h - top) - 2 * EDGE)))
         return QRectF(int((w - side) / 2), int(top + (h - top - side) / 2), side, side)
 
-    def render(self, p: QPainter, w: float, h: float, chords: bool = True) -> None:
+    def draw(self, p: QPainter, w: float, h: float, chords: bool = True) -> None:
         p.fillRect(QRectF(0, 0, w, h), BACKGROUND)
         if self.square is None:
             self._paint_message(p, w, h)

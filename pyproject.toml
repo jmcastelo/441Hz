@@ -64,4 +64,8 @@ addopts = "-n auto --dist loadgroup"
 # Only what a failed test left is kept, of the last run: a full run writes 4 GB.
 tmp_path_retention_policy = "failed"
 tmp_path_retention_count = 1
-markers = ["reads_notes: the window reads the notes of separated parts by itself, as it does for the user"]
+markers = ["reads_notes: the window reads the notes of separated parts by itself, as it does for the user",
+           "qt_warns(pattern): Qt is to complain, in these words (tests/watch.py)",
+           "slow(why): takes longer than a second"]
+# An error in a thread, or in an object as it is deleted, fails the test (others: tests/watch.py).
+filterwarnings = ["error::pytest.PytestUnhandledThreadExceptionWarning", "error::pytest.PytestUnraisableExceptionWarning"]

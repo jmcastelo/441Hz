@@ -1,6 +1,5 @@
 """Refit after every update, on or off: what the program does with new songs, what it says, and the button for a new fit."""
 
-import sys
 
 import pytest
 import shiboken6
@@ -46,10 +45,8 @@ def program(app, short, monkeypatch):
     from hz441.gui import library_window
     from hz441.gui.app import MainWindow
 
-    errors = []
     monkeypatch.setattr(library_window, "ask", lambda _dialog: 0)
     monkeypatch.setattr(QMessageBox, "question", lambda *_: QMessageBox.StandardButton.Discard)
-    monkeypatch.setattr(sys, "excepthook", lambda _kind, exc, _trace: errors.append(repr(exc)))
     QSettings().setValue("library/look", False)
     QSettings().setValue("spaces/refit", True)
     w = MainWindow(short)
@@ -67,7 +64,6 @@ def program(app, short, monkeypatch):
     yield w
     w.close()
     shiboken6.delete(w)
-    assert not errors, errors
 
 
 def placed(project) -> list:

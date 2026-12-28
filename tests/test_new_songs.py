@@ -258,8 +258,6 @@ def program(app, own, monkeypatch):
     from hz441.gui import library_window, song_work
     from hz441.gui.app import MainWindow
 
-    errors = []
-    monkeypatch.setattr(sys, "excepthook", lambda _kind, exc, _trace: errors.append(repr(exc)))
     ran = []
 
     def outcome(kind, ids, *more):
@@ -291,7 +289,6 @@ def program(app, own, monkeypatch):
     yield w
     w.close()
     shiboken6.delete(w)
-    assert not errors, errors
 
 
 def tick(*kinds) -> None:
@@ -417,6 +414,7 @@ class TestGiving:
         program.see()
         assert program.jobs_done == [("btc", [a])]
 
+    @pytest.mark.slow("the whole window")
     def test_after_an_update(self, program, own, tmp_path):
         import soundfile as sf
 
@@ -511,6 +509,7 @@ class TestWhenItOpens:
             w.close()
             shiboken6.delete(w)
 
+    @pytest.mark.slow("the whole window")
     def test_it_says_what_is_new(self, app, opened, own):
         w = opened()
         assert w.news.text() == "1 new song, 1 not found" and w.updated == [] and "1 to analyse" in w.summary.text()
@@ -523,9 +522,11 @@ class TestWhenItOpens:
         app.processEvents()
         assert window.bar.show_box.currentData() == "all" and window.bar.show_box.findData("news") < 0
 
+    @pytest.mark.slow("the whole window")
     def test_it_starts_by_itself_if_asked_to(self, opened):
         assert opened(alone=True).updated == [1]
 
+    @pytest.mark.slow("the whole window")
     def test_only_if_something_waits(self, opened, own):
         own.scan()
         own.choose([max(own.tracks())], False)

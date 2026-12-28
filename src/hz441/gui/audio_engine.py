@@ -108,16 +108,16 @@ class AudioEngine(QObject):
 
     def __init__(self, mixer: Renders, parent=None, name: str = "audition-audio"):
         super().__init__(parent)
-        self.thread = QThread()
-        self.thread.setObjectName(name)
+        self._thread = QThread()
+        self._thread.setObjectName(name)
         self.worker = _Worker(mixer)
-        self.worker.moveToThread(self.thread)
+        self.worker.moveToThread(self._thread)
         self._play.connect(self.worker.play)
         self._pause.connect(self.worker.pause)
         self._drop.connect(self.worker.drop)
         self._volume.connect(self.worker.set_volume)
         self._stop.connect(self.worker.stop, Qt.ConnectionType.BlockingQueuedConnection)
-        self.thread.start()
+        self._thread.start()
 
     def play(self) -> None:
         self._play.emit()
@@ -133,7 +133,7 @@ class AudioEngine(QObject):
         self._volume.emit(float(volume))
 
     def shutdown(self) -> None:
-        if self.thread.isRunning():
+        if self._thread.isRunning():
             self._stop.emit()          # blocks until the sink is stopped and deleted
-            self.thread.quit()
-            self.thread.wait(3000)
+            self._thread.quit()
+            self._thread.wait(3000)

@@ -272,9 +272,9 @@ class TimelinesPanel(QWidget):
         self.smoothing = QDoubleSpinBox(minimum=0, maximum=30, singleStep=0.5, decimals=1, suffix=" s")
         self.smoothing.setToolTip("Moving average over this many seconds (0 = none)")
         self.follow = QCheckBox("Follow playhead")
-        self.window = QSpinBox(minimum=5, maximum=600, value=30, suffix=" s")
-        self.window.setToolTip("Width of the time window that follows the playhead")
-        remember(self.window, "timelines/window")
+        self.span = QSpinBox(minimum=5, maximum=600, value=30, suffix=" s")
+        self.span.setToolTip("Width of the time window that follows the playhead")
+        remember(self.span, "timelines/window")
         self.preset = QComboBox()
         self.preset.setToolTip("Track arrangements: built-in ones and your own (Save…)")
         save = QPushButton("Save…")
@@ -309,7 +309,7 @@ class TimelinesPanel(QWidget):
         self.songs_controls = [pair("Track:", self.source), pair("Time:", self.time_mode), self.how_shown]
         controls = QWidget()
         flow = FlowLayout(controls)
-        for w in [self.mode, self.resolution, pair("Smoothing:", self.smoothing), self.follow, self.window,
+        for w in [self.mode, self.resolution, pair("Smoothing:", self.smoothing), self.follow, self.span,
                   *self.song_controls, self.sides, *self.songs_controls, surface, self.save]:
             flow.addWidget(w)
         policy = QSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Preferred)
@@ -391,9 +391,9 @@ class TimelinesPanel(QWidget):
         self.smoothing.valueChanged.connect(lambda v: (QSettings().setValue("timelines/smoothing", v),
                                                        self._draw()))
         self.follow.toggled.connect(lambda on: (QSettings().setValue("timelines/follow", on),
-                                                self._fit_x(), self.window.setEnabled(on)))
-        self.window.setEnabled(self.follow.isChecked())
-        self.window.valueChanged.connect(lambda _v: self._fit_x())
+                                                self._fit_x(), self.span.setEnabled(on)))
+        self.span.setEnabled(self.follow.isChecked())
+        self.span.valueChanged.connect(lambda _v: self._fit_x())
         self.preset.activated.connect(self._preset_chosen)
         self.source.currentIndexChanged.connect(lambda _i: self.mode.currentData() == "songs" and self._draw())
         self._show_mode_controls()
@@ -1259,7 +1259,7 @@ class TimelinesPanel(QWidget):
             limit(p, (0, duration))
         x = self._playhead_x(self.state.position)
         if self.follow.isChecked() and x is not None:
-            w = float(self.window.value())
+            w = float(self.span.value())
             if self.mode.currentData() == "songs" and self.time_mode.currentData() == "percent":
                 w = w / max(self.duration_of(self.state.current_track), 1e-6) * 100
             self.plots[0].setXRange(x - w / 2, x + w / 2, padding=0)

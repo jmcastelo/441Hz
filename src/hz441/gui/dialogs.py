@@ -55,7 +55,7 @@ class LayoutChoice(QWidget):
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.size: tuple[int, int] | None = None   # (segments, audible) of the space, for estimates
+        self.how_many: tuple[int, int] | None = None   # (segments, audible) of the space, for estimates
         self.checks: dict[str, QCheckBox] = {}
         v = QVBoxLayout(self)
         v.setContentsMargins(0, 0, 0, 0)
@@ -89,7 +89,7 @@ class LayoutChoice(QWidget):
         self._update()
 
     def set_size(self, size: tuple[int, int] | None) -> None:
-        self.size = size
+        self.how_many = size
         self._update()
 
     def set_measures(self, measures: dict) -> None:
@@ -120,12 +120,12 @@ class LayoutChoice(QWidget):
         names = self.names()
         if not names:
             self.estimate.setText("No layout: the 3D view shows the space's components.")
-        elif self.size is None:
+        elif self.how_many is None:
             self.estimate.setText("Display only: their axes have no meaning. The first run of each compiles "
                                   "code for about a minute.")
         else:
             threads = os.cpu_count() or 1
-            seconds = estimate_seconds(names, *self.size, tsne_dof=self.dof.value(), threads=threads)
+            seconds = estimate_seconds(names, *self.how_many, tsne_dof=self.dof.value(), threads=threads)
             self.estimate.setText(f"Display only: their axes have no meaning. {_duration(seconds).capitalize()} "
                                   f"on this computer's {threads} processor threads, if each is as fast as a "
                                   "2020 desktop processor's (the first run of each compiles code for about a "
@@ -229,9 +229,9 @@ class FitDialog(QDialog):
         for n in project.embeddings(sel):
             if project.space_info(n, sel).get("n_states_used", 1):
                 self.source.addItem(n)
-        self.window = QSpinBox(minimum=WINDOW_RANGE[0], maximum=WINDOW_RANGE[1], value=WINDOW,
+        self.reach = QSpinBox(minimum=WINDOW_RANGE[0], maximum=WINDOW_RANGE[1], value=WINDOW,
                                suffix=" beats each side")
-        self.window.setToolTip("How far around each beat its context reaches. 4–8: passages, songs still mixed; "
+        self.reach.setToolTip("How far around each beat its context reaches. 4–8: passages, songs still mixed; "
                                "16 and more: each passage its own strand.")
         self._auto_name = ""
 
@@ -324,7 +324,7 @@ class FitDialog(QDialog):
         ctx.addWidget(self.source, 1)
         ctx.addSpacing(12)
         ctx.addWidget(QLabel("Window"))
-        ctx.addWidget(self.window)
+        ctx.addWidget(self.reach)
         ctx.addStretch(1)
         self.settings = QGroupBox("Components and states")
         grid = QGridLayout(self.settings)
@@ -360,7 +360,7 @@ class FitDialog(QDialog):
         self.name.currentTextChanged.connect(self._load)
         self.kind.currentIndexChanged.connect(self._kind_changed)
         self.source.currentTextChanged.connect(self._suggest_name)
-        self.window.valueChanged.connect(self._suggest_name)
+        self.reach.valueChanged.connect(self._suggest_name)
         self.name.setCurrentText(name)
         self._load(name)
         self._show_kind()
@@ -410,7 +410,7 @@ class FitDialog(QDialog):
         typed = current not in self.project.embeddings(self.sel) and current not in STANDARD_SPACES
         if current and current != self._auto_name and (is_context(info) or typed):
             return
-        self._auto_name = context_name(self.source.currentText(), self.window.value())
+        self._auto_name = context_name(self.source.currentText(), self.reach.value())
         self.name.blockSignals(True)
         self.name.setCurrentText(self._auto_name)
         self.name.blockSignals(False)
@@ -426,8 +426,8 @@ class FitDialog(QDialog):
         if is_context(info):
             self.kind.setCurrentIndex(1)
             self.source.setCurrentText(settings.get("source", info["context"].get("source", "")))
-            self.window.setValue(settings.get("window", WINDOW))
-            self._auto_name = name if name == context_name(self.source.currentText(), self.window.value()) else ""
+            self.reach.setValue(settings.get("window", WINDOW))
+            self._auto_name = name if name == context_name(self.source.currentText(), self.reach.value()) else ""
         elif info or name in STANDARD_SPACES:
             self.kind.setCurrentIndex(0)
         if is_context(info):
@@ -547,7 +547,7 @@ class FitDialog(QDialog):
                 "kind": "context",
                 "name": self.name.currentText().strip(),
                 "source": self.source.currentText(),
-                "window": self.window.value(),
+                "window": self.reach.value(),
                 "n_components": self.components.value(),
                 "n_states": self.n_states.value(),
                 "state_model": self.state_model.currentData(),

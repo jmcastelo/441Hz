@@ -111,6 +111,7 @@ def test_tsne_takes_all_threads_only_for_many_points(monkeypatch, points, thread
     assert asked == [threads, threads]
 
 
+@pytest.mark.slow("fits all the layouts")
 @LAYOUTS
 def test_layouts(project, monkeypatch):
     from hz441.embedding import layouts as lay
@@ -236,6 +237,7 @@ def test_context_shares():
         fit_context(dataclasses.replace(emb, states=None, state_centers=None))
 
 
+@pytest.mark.slow("fits two spaces")
 @LAYOUTS
 def test_context_space_fitted_and_refitted(project):
     from hz441.embedding.context import is_context
@@ -327,6 +329,14 @@ def test_duplicate_is_nearest_match(project):
     assert best.track_id == ids["low_copy"]
     assert best.distance < 0.05  # FLAC copy is 16-bit quantised, so not exactly zero
     assert best.time == pytest.approx(10.0, abs=0.6)
+
+
+def test_no_passages_to_search(project):
+    """Songs that are all silence, or none: it says so, in words for the window."""
+    emb = project.load_embedding("all")
+    for bare in (dataclasses.replace(emb, silent=np.ones(len(emb.silent), bool)), emb.only([])):
+        with pytest.raises(ValueError, match="no song of this space has any"):
+            PassageIndex(bare)
 
 
 def test_state_statistics(project):

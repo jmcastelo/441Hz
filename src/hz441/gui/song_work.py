@@ -209,7 +209,7 @@ class SongWork(QObject):
         dialog = DeleteWorkDialog(self.project.work_on_disk(songs), self.project.networks(), over)
         if not ask(dialog):
             return
-        kinds, networks, size = dialog.kinds, dialog.networks, dialog.size
+        kinds, networks, size = dialog.kinds, dialog.networks, dialog.freed
 
         def job(project, progress):
             progress("Deleting", 0, 0)

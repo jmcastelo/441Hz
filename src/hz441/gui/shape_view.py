@@ -39,7 +39,7 @@ class ShapeView(PortraitView):
         """Pixels a second."""
         return place.width() / float(self.shape.edges[-1])
 
-    def render(self, p: QPainter, w: float, h: float, chords: bool = True) -> None:
+    def draw(self, p: QPainter, w: float, h: float, chords: bool = True) -> None:
         p.fillRect(QRectF(0, 0, w, h), BACKGROUND)
         if self.shape is None:
             self._paint_message(p, w, h)

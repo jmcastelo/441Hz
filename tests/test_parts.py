@@ -354,6 +354,7 @@ def test_stereo_decoding(tmp_path, load):
     assert load(tmp_path / "two.wav", 8000).shape == (8000,)
 
 
+@pytest.mark.slow("decodes many excerpts")
 def test_excerpts_of_ogg_start_on_time(tmp_path):
     """After a seek the first packet may be lost: about one start in fourteen came up to 23 ms late."""
     import soundfile as sf
@@ -476,6 +477,7 @@ def test_notes_of_a_part_as_of_the_mix(project):
         assert short["notes"].shape == song["notes"].shape                  # a frame fewer
 
 
+@pytest.mark.slow("reads notes in processes")
 def test_notes_of_the_parts(project, tmp_path):
     """Read in processes, kept in the parts' folder, out of date when the song is analysed again."""
     import os
@@ -832,6 +834,7 @@ def test_hits_of_the_drums():
     assert beat_hits(x, rate, times[:0], times[:0]).shape == (0, 3, PLACES)
 
 
+@pytest.mark.slow("reads notes in processes")
 def test_notes_of_the_instruments(project, tmp_path):
     """Read with those of the parts, and asked for by name; where only some are missing, the others stay."""
     import shutil
@@ -996,6 +999,7 @@ def made_up_notes(n):
     return chord, out
 
 
+@pytest.mark.slow("reads notes in processes")
 def test_lines_and_chords(project, tmp_path):
     """The tune from the voice, the bass note from the bass and the chords of the three, once the song is separated."""
     from helpers import ids_by_label
@@ -1396,6 +1400,7 @@ def test_sevenths_in_the_band():
         view.close()
 
 
+@pytest.mark.slow("the whole window, twice")
 def test_parts_in_the_window(project, monkeypatch, tmp_path):
     """The Parts preset and the statistics, before and after a song is separated."""
     import pyqtgraph as pg
@@ -1600,6 +1605,7 @@ def test_lanes_of_a_portrait(project, monkeypatch, tmp_path):
     finally:
         panel.close()
         shiboken6.delete(panel)
+        state.shutdown()
         QSettings().clear()
 
 
@@ -1714,9 +1720,11 @@ def test_who_leads_in_the_portraits(project, monkeypatch, tmp_path):
     finally:
         panel.close()
         shiboken6.delete(panel)
+        state.shutdown()
         QSettings().clear()
 
 
+@pytest.mark.slow("the whole window, and sound")
 def test_one_part_in_place_of_the_song(project, monkeypatch, tmp_path):
     """The bar's choice changes the file under the playhead, playing or paused; it stays from song to song, but one
     that has not been separated plays whole; parts that are removed give way to the song."""
@@ -1987,6 +1995,7 @@ def test_look_for_runners(monkeypatch):
     assert runners.look_for_runners("/empty", "chords")[1] == "/empty does not have PyTorch."
 
 
+@pytest.mark.slow("the whole window, and jobs")
 @pytest.mark.reads_notes
 def test_separating_from_the_window(small, monkeypatch):
     """From the Library window's button to the stored parts, and the failures said."""
@@ -2105,6 +2114,7 @@ def test_same_chords():
     assert np.allclose(helped.chances, own.chances)
 
 
+@pytest.mark.slow("the whole window")
 def test_search_by_chords(project, tmp_path, monkeypatch):
     """Similar passages by chords: the songs of the space heard by networks or separated, read once; the column of the key; what is missing said."""
     from helpers import ids_by_label

@@ -168,6 +168,7 @@ def test_what_is_read_of_a_part():
     assert list(some) == [STARTS] and np.array_equal(some[STARTS], found[STARTS])
 
 
+@pytest.mark.slow("reads notes in processes")
 def test_songs_read_before_are_read_again(separated, tmp_path):
     """A song with the notes of its beats alone, as until M50: those stay as they are, and the rest is added."""
     tid, features, parts = separated
@@ -186,6 +187,7 @@ def test_songs_read_before_are_read_again(separated, tmp_path):
     assert all(np.array_equal(now[name], whole[name]) and now[name].dtype == np.uint8 for name in added)
 
 
+@pytest.mark.slow("reads notes in processes")
 def test_what_was_read_in_another_way_is_read_again(separated, tmp_path):
     """The starts and the hits of another reading: they give way to the new ones, and the notes stay as they are."""
     tid, features, parts = separated

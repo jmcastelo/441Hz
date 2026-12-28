@@ -1,6 +1,5 @@
 """Closing the window while something plays: the panels are deleted a moment before the rest, and nothing may speak to them then."""
 
-import sys
 import time
 
 import pytest
@@ -10,7 +9,7 @@ from helpers import ids_by_label
 
 @pytest.fixture
 def window(project, monkeypatch, tmp_path):
-    """The window, one of its songs separated, and what goes wrong in Qt's slots."""
+    """The window, one of its songs separated."""
     from PySide6.QtCore import QSettings
     from PySide6.QtWidgets import QApplication
 
@@ -24,8 +23,6 @@ def window(project, monkeypatch, tmp_path):
     app.setOrganizationName("441hz-tests")
     app.setApplicationName("441Hz")
     QSettings().clear()
-    errors = []
-    monkeypatch.setattr(sys, "excepthook", lambda _kind, exc, _trace: errors.append(str(exc)))
     monkeypatch.setattr(project, "parts", PartsStore(tmp_path))
     w = MainWindow(project)
     w.show()
@@ -36,7 +33,7 @@ def window(project, monkeypatch, tmp_path):
     tid = w.songs["mixed"]
     save_with_instruments(project.parts, tid, load_audio(project.tracks()[tid].path, SR, stereo=True))
     w.state.partsChanged.emit()
-    yield app, w, errors
+    yield app, w
     QSettings().clear()
 
 
@@ -67,16 +64,17 @@ def tour(app, w):
     wait(app, lambda: w.player._gap)
 
 
+@pytest.mark.slow("the whole window, and sound")
 @pytest.mark.parametrize("playing", [song, mix, tour])
 def test_while_it_plays(window, playing):
     import shiboken6
     from PySide6.QtCore import QTimer
 
-    app, w, errors = window
+    app, w = window
     playing(app, w)
     portraits = w.docking.docks["portraits"].widget()
     try:
-        assert not errors and not w.jobs.busy               # (with a job at work, the window would ask)
+        assert not w.jobs.busy               # (with a job at work, the window would ask)
         quits = app.quitOnLastWindowClosed()
         app.setQuitOnLastWindowClosed(False)
         QTimer.singleShot(0, w.close)
@@ -87,4 +85,22 @@ def test_while_it_plays(window, playing):
         assert shiboken6.isValid(w.player) and not w.player.playing
     finally:
         shiboken6.delete(w)
-    assert not errors
+
+
+def test_nothing_goes_on(window):
+    """Whatever waits as the window closes (a search, a picture to be drawn, a map to be sized), and what reads in the background."""
+    import shiboken6
+    from PySide6.QtCore import QTimer
+
+    _app, w = window
+    timers = w.findChildren(QTimer)
+    assert len(timers) > 10
+    for timer in timers:
+        timer.start(60_000)
+    try:
+        assert w.close() and not any(timer.isActive() for timer in timers)
+        for reader in (w.state.frames, w.state.heard, w.state.chords):
+            with pytest.raises(RuntimeError, match="after shutdown"):           # it takes nothing more on
+                reader._pool.submit(int)
+    finally:
+        shiboken6.delete(w)

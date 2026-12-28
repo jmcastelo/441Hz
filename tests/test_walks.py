@@ -9,6 +9,7 @@ import pytest
 from helpers import ids_by_label
 
 
+@pytest.mark.slow("plans many walks")
 def test_walk(project):
     from hz441.audition import SR
     from hz441.shadow import render_shadow
@@ -183,6 +184,7 @@ def test_walk_keeping(project):
     assert old_piece({"pieces": "adaptive", "min_piece": 4, "max_piece": 16}, []) == round(8 * OLD_BEAT, 2)
 
 
+@pytest.mark.slow("plans many walks")
 def test_walk_steering(project, monkeypatch):
     """Journeys reach their goals in order and end there; routes are never worse at their worst
     junction than going straight; the anchor keeps a walk nearer; steered walks keep the rules."""
@@ -299,6 +301,7 @@ def test_walk_steering(project, monkeypatch):
     assert (r.state_counts == w.state_counts).all()
 
 
+@pytest.mark.slow("plans many walks")
 def test_walk_holds_its_key(project):
     """Held, a walk's pieces end before their key breaks and its jumps land within a step of the key
     the piece held; off, or without pitch classes, walks are as before."""
@@ -407,6 +410,7 @@ def test_walk_keeps_the_bar(project):
     assert all(x.bar == 1.0 for x in PRESETS.values())
 
 
+@pytest.mark.slow("plans many walks")
 def test_walk_start_and_end(project):
     """A walk from a song's very beginning plays its lead-in; an ending is journeyed to from its time
     on and played to its song's real end, at the level it is entered at; resumed walks agree."""
@@ -604,6 +608,7 @@ def test_song_walk(project, monkeypatch):
     assert S.song_from_recipe(plain_recipe, emb, project.tracks())[0] is None
 
 
+@pytest.mark.slow("plans many walks")
 def test_walk_timeline(project):
     """A walk's tracks: each piece's stretch of its song on the walk's clock (stretched pieces
     squeezed), novelty and speed on the walk itself, and the walk-only tracks."""
@@ -843,6 +848,7 @@ def test_walk_blocks(project, monkeypatch):
     assert on < off and on <= 1
 
 
+@pytest.mark.slow("plans many walks")
 def test_walk_plan_ahead(project):
     """Planning ahead: on the same starts, routes of two or three pieces join no worse on average than
     the best next jump alone; the walk's own state is untouched by the copies it plans on; the same

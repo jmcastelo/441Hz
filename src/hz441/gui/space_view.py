@@ -188,12 +188,12 @@ class SpaceView(QWidget):
                                "only the playing song.")
         self.others.setCurrentIndex(max(self.others.findData(settings.value("lines_others", "whole")), 0))
         self.others.currentIndexChanged.connect(self._on_lines_changed)
-        self.window = QSpinBox(prefix="± ", suffix=" s", minimum=1, maximum=120,
+        self.span = QSpinBox(prefix="± ", suffix=" s", minimum=1, maximum=120,
                                value=int(settings.value("lines_window", 5)))
-        self.window.setToolTip("Around playhead: how far before and after the playhead the line is drawn, "
+        self.span.setToolTip("Around playhead: how far before and after the playhead the line is drawn, "
                                "fading towards both ends")
-        self.window.valueChanged.connect(self._on_lines_changed)
-        for w in (self.lines, self.others, self.window):
+        self.span.valueChanged.connect(self._on_lines_changed)
+        for w in (self.lines, self.others, self.span):
             row2.addWidget(w)
         self._show_line_options()
         self.cloud_check = QCheckBox("Cloud", checked=True)
@@ -1090,13 +1090,13 @@ class SpaceView(QWidget):
     def _show_line_options(self) -> None:
         window = self.lines.currentData() == "window"
         self.others.setVisible(window)
-        self.window.setVisible(window)
+        self.span.setVisible(window)
 
     def _on_lines_changed(self, *_):
         s = self._settings()
         s.setValue("lines", self.lines.currentData())
         s.setValue("lines_others", self.others.currentData())
-        s.setValue("lines_window", self.window.value())
+        s.setValue("lines_window", self.span.value())
         self._show_line_options()
         self._rebuild_tracks()
 
@@ -1140,7 +1140,7 @@ class SpaceView(QWidget):
         if style == "off":
             return
         lead = self._lead()
-        half = float(self.window.value())
+        half = float(self.span.value())
         for tid, tr in self._track_objs.items():
             # Hovered: solid, as much of it as is drawn (around the playhead, its stretch only).
             centre = self._window_centre(tid)

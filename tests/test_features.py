@@ -358,6 +358,7 @@ def test_key_track_and_holds():
     assert holds(places, clarity, offsets, silent)[0] == 64      # capped
 
 
+@pytest.mark.slow("starts and ends processes")
 def test_extraction_can_be_cancelled(tmp_path):
     music = tmp_path / "music"
     music.mkdir()
@@ -384,6 +385,7 @@ def crashing_task(track_id, path, data_dir, cfg):
     return process_track(track_id, path, data_dir, cfg)
 
 
+@pytest.mark.slow("starts processes again")
 def test_a_song_crashing_its_worker_does_not_stop_the_run(tmp_path):
     music = tmp_path / "music"
     music.mkdir()
@@ -495,6 +497,7 @@ def test_scaling_exponents(project):
     assert prof.stat("scaling.loudness").fmt(1.234) == "1.23" and len(prof.columns_of("scaling")) == 10
 
 
+@pytest.mark.slow("analyses a song twice")
 def test_an_excerpt_reads_as_the_whole_song(tmp_path):
     from hz441.analysis.meters import SongMeters
     from hz441.audio import load_audio

@@ -509,6 +509,7 @@ def test_song_map_perspectives(project):
     assert none.shape == (len(ids), 0) and song_map(none, ids, ncols).coords.shape == (len(ids), 3)
 
 
+@pytest.mark.slow("four layouts, each fitted twice")
 @LAYOUTS
 def test_song_layouts_keep_neighbours():
     """M25: the four neighbour layouts of songs give finite maps of the asked dimensions, the same map twice

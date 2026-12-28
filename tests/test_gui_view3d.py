@@ -4,12 +4,14 @@ import json
 import os
 
 import numpy as np
+import pytest
 
 from hz441.embedding import STANDARD_SPACES, fit_layouts
 
 from helpers import LAYOUTS
 
 
+@pytest.mark.slow("the whole window, and a space fitted with its layouts")
 @LAYOUTS
 def test_context_space_in_the_gui(project):
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -33,10 +35,10 @@ def test_context_space_in_the_gui(project):
     spec = dialog.spec()
     assert spec["kind"] == "context" and spec["source"] == "all" and spec["window"] == 8 and "measures" not in spec
     assert not dialog.context_box.isHidden() and dialog.measures_box.isHidden() and dialog.silence.isHidden()
-    dialog.window.setValue(4)
+    dialog.reach.setValue(4)
     assert dialog.spec()["name"] == "all context ±4"
     dialog.name.setCurrentText("passages")
-    dialog.window.setValue(6)
+    dialog.reach.setValue(6)
     assert dialog.spec()["name"] == "passages"                    # a typed name stays
     dialog.kind.setCurrentIndex(0)
     assert dialog.spec()["kind"] == "sound" and not dialog.measures_box.isHidden()
@@ -94,6 +96,7 @@ def test_context_space_in_the_gui(project):
     project.delete_space("all context ±8")
 
 
+@pytest.mark.slow("the whole window")
 @LAYOUTS
 def test_layout_measures_shown_in_the_3d_view(project):
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -170,10 +173,9 @@ def test_outlines_in_3d():
     assert len(outline3d(np.zeros((1, 3)))[0]) == 0
 
 
-def test_lines_and_markers_in_the_3d_view(project, monkeypatch):
+def test_lines_and_markers_in_the_3d_view(project):
     """The 3D view's lines (on, around the playhead or off; hovered; the walk's), a passage's markers, the
     colour bar of Time in song, and clicks on beats."""
-    import sys
 
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     from PySide6.QtCore import QSettings
@@ -185,8 +187,6 @@ def test_lines_and_markers_in_the_3d_view(project, monkeypatch):
     app = QApplication.instance() or QApplication([])
     app.setOrganizationName("441hz-tests")
     QSettings().clear()
-    errors = []
-    monkeypatch.setattr(sys, "excepthook", lambda *exc: errors.append(exc))   # Qt slots report here
     w = MainWindow(project)
     w.show()
     for _ in range(20):
@@ -290,17 +290,16 @@ def test_lines_and_markers_in_the_3d_view(project, monkeypatch):
     view.lines.setCurrentIndex(view.lines.findData("off"))
     app.processEvents()
     assert all(tr.line is None and tr.dots is None for tr in view._track_objs.values())
-    assert not errors, errors
     w.close()
     QSettings().clear()
 
 
-def test_focused_song_cued_before_anything_plays(project, monkeypatch):
+@pytest.mark.slow("the whole window")
+def test_focused_song_cued_before_anything_plays(project):
     """Before anything has played, the focused song waits in the player at 0:00 as the current song:
     around the playhead, the 3D view draws its first seconds, and seeking moves them; a newly focused
     song takes its place until something plays. With no song at all, every path is drawn at the
     playhead's time."""
-    import sys
 
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     from PySide6.QtCore import QSettings
@@ -311,15 +310,14 @@ def test_focused_song_cued_before_anything_plays(project, monkeypatch):
     app = QApplication.instance() or QApplication([])
     app.setOrganizationName("441hz-tests")
     QSettings().clear()
-    errors = []
-    monkeypatch.setattr(sys, "excepthook", lambda *exc: errors.append(exc))
     w = MainWindow(project)
     w.show()
     for _ in range(20):
         app.processEvents()
     view = w.docking.docks["view1"].widget()
     view.lines.setCurrentIndex(view.lines.findData("window"))
-    view.window.setValue(2)
+    view.span.setValue(2)
+    assert view._settings().value("lines_window", type=int) == 2             # remembered
     emb = view.emb
     a, b = (int(t) for t in emb.track_ids[:2])
     w.state.set_shown([a, b])
@@ -355,11 +353,11 @@ def test_focused_song_cued_before_anything_plays(project, monkeypatch):
     w.state.set_focus(b)
     app.processEvents()
     assert player.loaded_track == a and w.state.current_track == a
-    assert not errors, errors
     QSettings().clear()
     w.close()
 
 
+@pytest.mark.slow("the whole window")
 def test_3d_rotation_trackball_or_orbit(project):
     """View → 3D rotation: trackball by default, orbit on demand, switched in every open 3D scene
     at once and remembered; orbit keeps Z up and levels the camera when chosen."""

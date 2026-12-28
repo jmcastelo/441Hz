@@ -238,7 +238,7 @@ def state(app, project, tmp_path, monkeypatch):
     state = AppState(project)
     state.load_embedding("all")
     yield state
-    state.chords.shutdown()
+    state.shutdown()
 
 
 @pytest.fixture

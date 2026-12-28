@@ -101,6 +101,7 @@ class TestAFile:
         sound.load(files[0], 2.0, play=False)
         assert sound.settled and not sound.active and abs(sound.position - 2.0) < 0.05
 
+    @pytest.mark.qt_warns("Could not open media")
     def test_a_missing_file_does_not_play(self, app, sound, tmp_path):
         said = told(sound)
         sound.load(str(tmp_path / "gone.wav"), 1.0, play=True)
@@ -179,7 +180,9 @@ class TestAStream:
                 return lambda *args: did.append((name, *args) if args else name)
 
         monkeypatch.setattr(sounds, "AudioEngine", Engine)
-        return sounds.StreamSound()
+        sound = sounds.StreamSound()
+        yield sound
+        sound.shutdown()
 
     @pytest.fixture
     def recipe(self):

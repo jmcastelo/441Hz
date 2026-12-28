@@ -99,6 +99,11 @@ process.
 What the tests make once is kept in `.pytest_cache/441hz` for the next run: a small library of made-up songs, analysed, and the
 sounds of made-up parts. It is made anew when the program changes, other than in its windows. The folder can be deleted at any time.
 
+A test also fails for what would otherwise only be printed, or not be seen at all: an error in what a button, a signal or a timer calls, in a
+job or in another thread; a warning of Qt; and a timer or a thread that still runs when the test has ended. A test that causes an error on
+purpose takes the fixture `gone_wrong`, and one that makes Qt complain is marked `@pytest.mark.qt_warns("part of its words")`. A test that
+takes longer than a second is marked `@pytest.mark.slow("why")`; the end of a run names those that are not. The rules are in `tests/watch.py`.
+
 After a change, there is no need to wait for all of them (about a minute on a fast computer). This command tests what has changed since
 the tests last passed, mostly in 3 to 10 seconds:
 
@@ -120,7 +125,7 @@ Whether the tests would notice a mistake is seen by making some:
 ```
 
 This plants small mistakes in the lines changed since the last commit, such as `<` for `<=` or a call left out, one at a time and only in
-memory. For each one it runs the tests that run that line, the most to the point first, until one fails. It lists the mistakes that no test
+memory. For each one it runs the tests that run that line until one fails: first those written since the last commit, then the most to the point. It lists the mistakes that no test
 noticed, which show where a test is missing. Many can be left: some change nothing, others are a matter of taste, such as the width of a line.
 A file or one of its functions can be named (`tests/plant.py src/hz441/walk.py::Walk.stop`); `-n` says how many to try (60 if not given),
 `--seed` tries others, `--no-numbers` leaves the numbers as they are, and `--by-hand` takes mistakes from a file of your own. It does not

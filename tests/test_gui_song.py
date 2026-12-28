@@ -98,6 +98,7 @@ def test_recurrence_in_the_gui(project, monkeypatch):
     QSettings().clear()
 
 
+@pytest.mark.slow("the whole window")
 def test_song_form_in_the_gui(project):
     """The Song panel's Form strip and the form measures, the Timelines' Form track, the Map's Form
     perspective and statistics, and sections as points (M23)."""
@@ -159,7 +160,7 @@ def test_song_form_in_the_gui(project):
     # Sections as points: one per section of the space's songs, named "Song [B]", playing from its start.
     m.points_box.setCurrentIndex(m.points_box.findData("sections"))
     sec = song_sections(emb, track_ids=m.profiles.track_ids)
-    assert len(m.ids) == len(sec) and m._mode() == "map" and m.pos.shape == (len(sec), 2)
+    assert len(m.ids) == len(sec) and m._mode() == "map" and m.places.shape == (len(sec), 2)
     assert m._point_name(0).endswith(f"[{sec.part_name(0)}]") and "part " in m._describe(0)
     assert all(sec.part_name(s)[0] == sec.labels[s] and 1 <= sec.nth[s] <= sec.repeats[s] for s in range(len(sec)))
     seeks = []
@@ -181,6 +182,7 @@ def test_song_form_in_the_gui(project):
     w.close()
 
 
+@pytest.mark.slow("the whole window")
 def test_returns_under_the_chord_options(project, monkeypatch):
     """The Song panel's recurrence plot read with the chord options shared with the portrait: the returns
     outlined (the portrait's chords), the longest dashed and in the line, held sounds in grey; hover
@@ -188,8 +190,6 @@ def test_returns_under_the_chord_options(project, monkeypatch):
     not the fixed measures; a context space's plot reads its own returns and says where the portrait's
     come from."""
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
-    import sys
-    import traceback
 
     from PySide6.QtCore import QSettings
     from PySide6.QtWidgets import QApplication
@@ -214,8 +214,6 @@ def test_returns_under_the_chord_options(project, monkeypatch):
     app = QApplication.instance() or QApplication([])
     app.setOrganizationName("441hz-tests")
     QSettings().clear()
-    errors = []
-    monkeypatch.setattr(sys, "excepthook", lambda *exc: errors.append(exc))
     w = MainWindow(project)
     try:
         w.resize(1600, 1000)
@@ -271,7 +269,6 @@ def test_returns_under_the_chord_options(project, monkeypatch):
         _settle(app, lambda: song.returns is not None)
         assert song.finder.space(tid, source=False)[1] == "" and song.finder.space(tid)[1] == "all"
         assert "the portrait's chords are measured in 'all'" in song.rec_info.text()
-        assert not errors, "".join(traceback.format_exception(*errors[0]))
     finally:
         w.close()
         if "song ctx" in project.embeddings():

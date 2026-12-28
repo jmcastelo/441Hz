@@ -332,4 +332,4 @@ def test_the_panel_shows_the_columns_chosen(app, project):
     state.set_shown(ids[:2])
     table.checkRequested.emit(ids[1:3])
     assert state.shown == ids[:3]
-    state.chords.shutdown()
+    state.shutdown()

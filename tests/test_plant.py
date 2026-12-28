@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 
 from mistakes import Mistake
-from plant import LIMIT, Try, judged, lines_of, places, shared_out, to_run, told, without
+from plant import LIMIT, Try, judged, lines_of, new_tests, places, shared_out, still_there, to_run, told, without
 from touched import Lines
 
 HERE = Path(__file__).parent
@@ -137,6 +137,24 @@ def test_all_the_tests_of_a_line_up_to_a_time():
     assert to_run(mistake, lines, NOW, 0.1) == [T[1]]                                # one at least
 
 
+def test_new_tests_first():
+    old = {"tests/test_a.py": "def test_one():\n    pass\n\n\nclass TestIt:\n    def test_two(self):\n        pass\n", "tests/help.py": ""}
+    now = old | {"tests/test_a.py": old["tests/test_a.py"].replace("pass", "ok", 1) + "\n    def test_three(self):\n        pass\n",
+                 "tests/test_b.py": "def test_one(): pass\n", "tests/help.py": "def test_no(): pass\n"}
+    assert new_tests(old, now) == {"tests/test_a.py::TestIt::test_three", "tests/test_b.py::test_one"} and new_tests(now, now) == set()
+    tests = {"tests/a.py::x": 3.0, "tests/a.py::y": 1.0, "tests/a.py::z[1]": 5.0, "tests/a.py::z[2]": 4.0}
+    lines = Lines(NOW, tests, {WALK: {t: [6] for t in tests}})
+    start = NOW[WALK].index("a = 1\n\n    def go")
+    assert to_run(Mistake(WALK, NOW[WALK], start, start + 5, "a = 9"), lines, NOW, 10, {"tests/a.py::z"}) == [
+        "tests/a.py::z[2]", "tests/a.py::z[1]", "tests/a.py::y"]
+
+
+def test_a_test_that_was_taken_out():
+    now = {"tests/test_a.py": "def test_one(x):\n    pass\n", WALK: ""}
+    lines = Lines(now, {}, {WALK: {"tests/test_a.py::test_one[3]": [1], "tests/test_a.py::test_gone": [1], "tests/test_b.py::test_one": [2]}})
+    assert still_there(lines, now).lines == {WALK: {"tests/test_a.py::test_one[3]": [1]}}
+
+
 def test_the_tests_of_a_constant():
     now = NOW | {WALK: NOW[WALK].replace("self.a = 1", "self.a = A")}
     lines = Lines(now, dict.fromkeys(T, 1.0), {WALK: {T[0]: [6], T[1]: [9]}})
@@ -227,6 +245,7 @@ def small(tmp_path_factory):
     return Small()
 
 
+@pytest.mark.slow("runs the command in a project of its own")
 def test_noticed_or_not(small):
     code, said = small.by_hand(("return x", "return -x"), ("x > LIMIT", "x >= LIMIT"), ("LIMIT = 10", "LIMIT = 11"), ("return 3", "return 4"),
                                ("def capped", "1 / 0\n\n\ndef capped"))
@@ -246,6 +265,7 @@ def test_the_program_on_the_disk_stays(small):
     assert (small.folder / "src/hz441/sums.py").read_text() == SUMS
 
 
+@pytest.mark.slow("runs the command in a project of its own")
 def test_a_test_that_fails_anyway(small):
     (small.folder / "flaky").touch()
     try:
@@ -255,11 +275,13 @@ def test_a_test_that_fails_anyway(small):
     assert code == 1 and "WITHOUT A MISTAKE it is no better: tests/test_sums.py::test_that_fails_when_planted" in said
 
 
+@pytest.mark.slow("runs the command in a project of its own")
 def test_made_by_themselves(small):
     code, said = small.plant("src/hz441/sums.py::capped", "-n", "4")
     assert code == 0 and "5 mistakes can be made there; trying 4." in said and "of 4 noticed" in said, said
 
 
+@pytest.mark.slow("runs the command in a project of its own")
 def test_without_numbers(small):
     code, said = small.plant("src/hz441/sums.py", "--no-numbers")
     assert code == 0 and "6 mistakes can be made there" in said, said           # of 8: not 10 and 3

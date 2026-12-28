@@ -1,6 +1,5 @@
 """The window when songs of the library are set aside, and folders of the collection to tick. The rules: `test_collection.py`."""
 
-import sys
 import time
 from types import SimpleNamespace
 
@@ -27,11 +26,9 @@ def app():
 
 class TestTheWindow:
     @pytest.fixture
-    def window(self, app, own, monkeypatch):
+    def window(self, app, own):
         from hz441.gui.app import MainWindow
 
-        errors = []
-        monkeypatch.setattr(sys, "excepthook", lambda _kind, exc, _trace: errors.append(repr(exc)))
         w = MainWindow(own)
         w.resize(1300, 900)
         w.show()
@@ -41,7 +38,6 @@ class TestTheWindow:
         yield w
         w.close()
         shiboken6.delete(w)
-        assert not errors, errors
 
     @staticmethod
     def see(app, w, *panels):
@@ -89,6 +85,7 @@ class TestTheWindow:
         window.player.pause()
         self.choose(app, window, ["low"], True)
 
+    @pytest.mark.slow("the whole window")
     def test_all_of_them(self, app, window):
         window.state.set_shown(list(window.ids.values()))
         window.state.set_focus(window.ids["low"])
@@ -98,6 +95,9 @@ class TestTheWindow:
         self.see(app, window, "side", "map", "across", "states", "song", "timelines", "components", "stats", "view1")
         assert window.state.embedding.n_segments == 0 and window.state.shown == [] and window.songs._items == {}
         assert "0 tracks · 0 analysed" in window.summary.text() and window.project.stale_spaces() == ["all"]
+        passages = window.docking.docks["across"].widget().passages
+        wait(app, lambda: "Indexing" not in passages.caption.text())
+        assert passages.caption.text() == "Could not index passages: no song of this space has any"
         self.choose(app, window, window.ids, True)
         assert len(window.state.embedding.track_ids) == 5 and window.project.stale_spaces() == []
 

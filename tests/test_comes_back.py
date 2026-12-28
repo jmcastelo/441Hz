@@ -639,3 +639,4 @@ def test_what_comes_back_in_the_song_panel(app, project, tmp_path, monkeypatch):
     finally:
         panel.close()
         shiboken6.delete(panel)
+        state.shutdown()

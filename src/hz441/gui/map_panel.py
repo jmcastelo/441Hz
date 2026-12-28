@@ -230,7 +230,7 @@ class MapPanel(QWidget):
         self.jobs = jobs
         self.profiles: Profiles | None = None
         self.ids = np.zeros(0, np.int64)
-        self.pos = np.zeros((0, 2))
+        self.places = np.zeros((0, 2))
         self.map: SongMap | None = None         # the map shown (the PCA map, or a neighbour layout's)
         self._pca_map: SongMap | None = None
         self.quality: dict | None = None        # how faithful the map shown is (`map_quality`)
@@ -1015,7 +1015,7 @@ class MapPanel(QWidget):
         tips = np.zeros((0, 2))
         if self._mode() == "axes":
             kx, ky = (box.currentData() for box in self.axis_boxes[:2])
-            self.pos = np.column_stack([self._values(kx), self._values(ky)])
+            self.places = np.column_stack([self._values(kx), self._values(ky)])
             bottom.fmt, left.fmt = self._fmt(kx), self._fmt(ky)
             bottom.setLabel(self._stat_label(kx))
             left.setLabel(self._stat_label(ky))
@@ -1023,17 +1023,17 @@ class MapPanel(QWidget):
             self.arrow_heads.setData(x=[], y=[])
             self._draw_ranges(kx, ky)
             self._draw_medians()
-            ok = np.isfinite(self.pos).all(axis=1)
+            ok = np.isfinite(self.places).all(axis=1)
             text = f"{ok.sum()} songs"
             if ok.sum() > 2:
-                r = np.corrcoef(self.pos[ok, 0], self.pos[ok, 1])[0, 1]
+                r = np.corrcoef(self.places[ok, 0], self.places[ok, 1])[0, 1]
                 text += f" · correlation of x and y: r = {r:+.2f}"
             if (~ok).any():
                 text += f" · {(~ok).sum()} without a value not shown"
             self.status.setText(text)
         else:
             m = self.map
-            self.pos = m.coords[:, :2].copy()
+            self.places = m.coords[:, :2].copy()
             bottom.fmt = left.fmt = None
             bottom.setLabel(m.axis_name(0) if self._x.shape[1] else "")
             left.setLabel(m.axis_name(1) if self._x.shape[1] else "")
@@ -1098,18 +1098,18 @@ class MapPanel(QWidget):
         self._clear_ranges()
         if not self.ranges.isChecked():
             return
-        x, y = self.pos[:, 0], self.pos[:, 1]
+        x, y = self.places[:, 0], self.places[:, 1]
         args = dict.fromkeys(("left", "right", "top", "bottom"))
         for key, (lo_name, hi_name), v in ((kx, ("left", "right"), x), (ky, ("bottom", "top"), y)):
             measure = key.split(".")[0]
             if measure in SCALARS:
                 lo, hi = self._values(f"{measure}.p10"), self._values(f"{measure}.p90")
                 args[lo_name], args[hi_name] = np.maximum(v - lo, 0), np.maximum(hi - v, 0)
-        ok = np.isfinite(self.pos).all(axis=1)
+        ok = np.isfinite(self.places).all(axis=1)
         self.whiskers.setData(x=x[ok], y=y[ok], **{k: None if a is None else a[ok] for k, a in args.items()})
 
     def _draw_medians(self) -> None:
-        for line, v in zip(self.median_lines, self.pos.T):
+        for line, v in zip(self.median_lines, self.places.T):
             ok = np.isfinite(v)
             line.setVisible(bool(self.medians.isChecked() and ok.any()))
             if ok.any():
@@ -1118,7 +1118,7 @@ class MapPanel(QWidget):
     def _draw_arrows(self) -> np.ndarray:
         m = self.map
         arrows = [(j, label) for j, label in m.arrows(10, dims=2) if np.hypot(*m.corr[j, :2]) > 0.3]
-        reach = np.abs(self.pos).max(axis=0) if len(self.pos) else np.ones(2)
+        reach = np.abs(self.places).max(axis=0) if len(self.places) else np.ones(2)
         tips = np.array([m.corr[j, :2] for j, _ in arrows]).reshape(-1, 2) * 0.85 * reach
         pts = np.zeros((2 * len(arrows), 2))
         pts[1::2] = tips
@@ -1188,7 +1188,7 @@ class MapPanel(QWidget):
         w, h = vb.width(), vb.height()
         if w < 10 or h < 10 or x1 <= x0 or y1 <= y0:
             return None
-        pos = self.pos[np.isfinite(self.pos).all(axis=1)]
+        pos = self.places[np.isfinite(self.places).all(axis=1)]
         inside = (pos[:, 0] >= x0) & (pos[:, 0] <= x1) & (pos[:, 1] >= y0) & (pos[:, 1] <= y1)
         pos = pos[inside]
         return np.column_stack([(pos[:, 0] - x0) / (x1 - x0) * w, (pos[:, 1] - y0) / (y1 - y0) * h])
@@ -1206,7 +1206,7 @@ class MapPanel(QWidget):
 
     def _resize_points(self) -> None:
         """Sizes only (a chosen size, or the automatic one after a zoom, pan or resize)."""
-        if self.profiles is None or len(self.pos) != len(self.ids) or len(getattr(self, "_big", ())) != len(self.ids):
+        if self.profiles is None or len(self.places) != len(self.ids) or len(getattr(self, "_big", ())) != len(self.ids):
             return
         if self._dims() == 3:
             pts = getattr(self, "points3d", None)
@@ -1221,15 +1221,15 @@ class MapPanel(QWidget):
         if abs(base - self._drawn_size) < 0.25:
             return                                        # no visible change
         self._drawn_size = base
-        ok = np.isfinite(self.pos).all(axis=1)
+        ok = np.isfinite(self.places).all(axis=1)
         self.scatter.setSize(self._sizes(base)[ok])
 
     def _restyle(self, *_args) -> None:
         """Colours and sizes of the songs (colour mode, groups, checked songs) and what depends on them:
         outlines, names, the matrix strip, the 3D points."""
-        if self.profiles is None or len(self.pos) != len(self.ids):
+        if self.profiles is None or len(self.places) != len(self.ids):
             return
-        ok = np.isfinite(self.pos).all(axis=1)
+        ok = np.isfinite(self.places).all(axis=1)
         shown = set(self.state.shown)
         colors = self._point_colors()
         plain = self.color_box.currentData() == "plain"
@@ -1254,7 +1254,7 @@ class MapPanel(QWidget):
         if self._dims() == 2:
             self._drawn_size = self._point_size(self._pixels2d())
             sizes = self._sizes(self._drawn_size)
-            self.scatter.setData(x=self.pos[ok, 0], y=self.pos[ok, 1], data=idx, brush=[brushes[i] for i in idx],
+            self.scatter.setData(x=self.places[ok, 0], y=self.places[ok, 1], data=idx, brush=[brushes[i] for i in idx],
                                  size=sizes[idx], pen=[pens[i] for i in idx])
             self._draw_hulls()
         elif self._dims() == 3:
@@ -1266,7 +1266,7 @@ class MapPanel(QWidget):
 
     def _on_focus(self, *_args) -> None:
         """The focused song changed: its ring and name, its groups' outlines, the nearest songs."""
-        if self.profiles is None or len(self.pos) != len(self.ids):
+        if self.profiles is None or len(self.places) != len(self.ids):
             return
         if self._sync_focus_ticks():
             self._show_ticks()
@@ -1280,16 +1280,16 @@ class MapPanel(QWidget):
 
     def _draw_marks(self, *_args) -> None:
         """The ring on the focused song and the triangle on the playing one."""
-        if self.profiles is None or len(self.pos) != len(self.ids):
+        if self.profiles is None or len(self.places) != len(self.ids):
             return
         if self._dims() == 3:
             self._marks3d()
             return
-        ok = np.isfinite(self.pos).all(axis=1)
+        ok = np.isfinite(self.places).all(axis=1)
         self._playing = self._playing_row()
         for item, i in ((self.ring, self._row(self.state.focus)), (self.playing, self._playing)):
             if i >= 0 and ok[i]:
-                item.setData(x=[self.pos[i, 0]], y=[self.pos[i, 1]])
+                item.setData(x=[self.places[i, 0]], y=[self.places[i, 1]])
             else:
                 item.setData(x=[], y=[])
 
@@ -1310,13 +1310,13 @@ class MapPanel(QWidget):
         return labels
 
     def _draw_names(self, *_args) -> None:
-        if self.profiles is None or len(self.pos) != len(self.ids):
+        if self.profiles is None or len(self.places) != len(self.ids):
             return
         if self._dims() == 3:
             self._labels3d()
         else:
-            ok = np.isfinite(self.pos).all(axis=1) if self._dims() == 2 else np.zeros(len(self.ids), bool)
-            self.name_layer.set_labels(self._name_labels(self.pos, ok, 11.0))
+            ok = np.isfinite(self.places).all(axis=1) if self._dims() == 2 else np.zeros(len(self.ids), bool)
+            self.name_layer.set_labels(self._name_labels(self.places, ok, 11.0))
 
     # --- groups and colours ----------------------------------------------------------------
 
@@ -1489,7 +1489,7 @@ class MapPanel(QWidget):
         for same in merged.values():
             name = " · ".join(same)
             rows = self.groups[same[0]]
-            pts = outline(self.pos[rows])
+            pts = outline(self.places[rows])
             if not len(pts):
                 continue
             color = self.group_colors[same[0]]
@@ -1526,8 +1526,8 @@ class MapPanel(QWidget):
         return int(hit[0]) if len(hit) else -1
 
     def _fit(self, tips: np.ndarray, keep_view: bool) -> None:
-        ok = np.isfinite(self.pos).all(axis=1)
-        pts = np.vstack([self.pos[ok], tips]) if len(tips) else self.pos[ok]
+        ok = np.isfinite(self.places).all(axis=1)
+        pts = np.vstack([self.places[ok], tips]) if len(tips) else self.places[ok]
         if not len(pts):
             return
         lo, hi = pts.min(axis=0), pts.max(axis=0)
@@ -1583,12 +1583,12 @@ class MapPanel(QWidget):
 
     def _on_picked(self, rect: QRectF) -> None:
         """Songs inside a Ctrl+dragged rectangle: show them, add them, make a selection, or audition them."""
-        if self.profiles is None or len(self.pos) != len(self.ids):
+        if self.profiles is None or len(self.places) != len(self.ids):
             return
-        ok = np.isfinite(self.pos).all(axis=1)
-        inside = ok & (self.pos[:, 0] >= rect.left()) & (self.pos[:, 0] <= rect.right()) \
-            & (self.pos[:, 1] >= rect.top()) & (self.pos[:, 1] <= rect.bottom())
-        self._offer_picked(self.pos, inside, rect)
+        ok = np.isfinite(self.places).all(axis=1)
+        inside = ok & (self.places[:, 0] >= rect.left()) & (self.places[:, 0] <= rect.right()) \
+            & (self.places[:, 1] >= rect.top()) & (self.places[:, 1] <= rect.bottom())
+        self._offer_picked(self.places, inside, rect)
 
     def _offer_picked(self, pos: np.ndarray, inside: np.ndarray, rect: QRectF) -> None:
         """The menu for picked songs (`inside`, positions `pos` in the rectangle's coordinates)."""

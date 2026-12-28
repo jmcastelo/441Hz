@@ -49,6 +49,8 @@ class PassageIndex:
                 quiet |= self.emb.silent[a + k:b - c + 1 + k]
             vecs.append(window[~quiet])
             rows.append(np.arange(a, b - c + 1)[~quiet])
+        if not sum(map(len, vecs)):
+            raise ValueError("no song of this space has any")
         return np.vstack(vecs).astype(np.float32), np.concatenate(rows)
 
     def _passage_of(self, row: int) -> np.ndarray:

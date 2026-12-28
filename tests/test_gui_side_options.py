@@ -31,7 +31,7 @@ def state(app, project):
     state = AppState(project)
     state.load_embedding("all")
     yield state
-    state.chords.shutdown()
+    state.shutdown()
 
 
 @pytest.fixture
@@ -384,6 +384,7 @@ def test_how_fine_an_image():
     assert wide * high == pytest.approx(MOST) and wide / high == pytest.approx(14 / 9)
 
 
+@pytest.mark.qt_warns("could not open output device|begin.*Returned false")
 def test_a_drawing_in_a_file(app, tmp_path):
     from PySide6.QtCore import QRectF, QSettings
     from PySide6.QtGui import QColor, QImage
@@ -419,6 +420,7 @@ def test_where_to_save(app, tmp_path, monkeypatch):
     assert asked[0] == ("Save it", str(tmp_path / "Naima.png"))
 
 
+@pytest.mark.slow("draws all the pictures")
 def test_all_of_it_is_saved(app, state, ids, panel, tmp_path, monkeypatch):
     """Also what is out of sight and what still waits, with the names; without the marks of the program."""
     from PySide6.QtGui import QImage

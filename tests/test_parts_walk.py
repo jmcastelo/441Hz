@@ -371,6 +371,7 @@ def sounding(tmp_path_factory):
     return m, sound
 
 
+@pytest.mark.slow("renders whole walks")
 @pytest.mark.parametrize("steady", [False, True])
 def test_on_the_beat_and_in_tune(sounding, steady):
     """The rendered lanes: every click on the walk's beat, every tone moved by its piece's semitones, tunings made alike."""
@@ -409,6 +410,7 @@ def test_on_the_beat_and_in_tune(sounding, steady):
         assert abs(h.plan.length - seconds) < BAR * d
 
 
+@pytest.mark.slow("renders whole walks")
 def test_played_live_as_rendered(sounding):
     from hz441.audition import SR
     from hz441.parts_sound import PartsStream, render_parts
@@ -443,6 +445,7 @@ def test_played_live_as_rendered(sounding):
 
 @pytest.mark.parametrize("gains, loud", [
     (dict(voice=0.0), False), (dict(drums=0.5, bass=0.0), False), (dict(rest=2.0, drums=0.25), False), (dict.fromkeys(PARTS, 2.0), True)])
+@pytest.mark.slow("renders whole walks")
 def test_lanes_as_they_are_set(sounding, gains, loud):
     """Written to a file and played, in blocks of any size: each lane softer, louder or silent, and no peak bent."""
     from hz441.audition import KNEE, SR
@@ -477,6 +480,7 @@ def test_lanes_as_they_are_set(sounding, gains, loud):
         stream.close()
 
 
+@pytest.mark.slow("renders whole walks")
 def test_a_lane_turned_off_while_it_plays(sounding):
     """Without a click; and begun again elsewhere, or with another walk, it is as loud as it is set from the first sound on."""
     from hz441.audition import SR
@@ -520,6 +524,7 @@ def test_a_lane_turned_off_while_it_plays(sounding):
         stream.close()
 
 
+@pytest.mark.slow("renders whole walks")
 def test_how_loud_each_lane_is(sounding):
     """What was heard of it in the tenth of a second before a moment; nothing of what was not played."""
     from hz441.audition import SR

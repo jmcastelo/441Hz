@@ -2,7 +2,6 @@
 How they come to be lost and found: `test_look.py`."""
 
 import shutil
-import sys
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -97,7 +96,7 @@ class TestWhatIsHeard:
         state.load_embedding("all")
         state.ids = ids_by_label(own, state.embedding)
         yield state
-        state.frames.shutdown()
+        state.shutdown()
 
     def test_the_songs_of_walks_and_shadows(self, state, own):
         from hz441.gui.space_pool import SpacePool
@@ -172,12 +171,10 @@ def test_a_recipe_finds_its_songs_by_their_sound():
 # --- in the window ----------------------------------------------------------------------------------------
 
 @pytest.fixture
-def window(app, own, monkeypatch):
+def window(app, own):
     """The window on a library in which *low* is not found."""
     from hz441.gui.app import MainWindow
 
-    errors = []
-    monkeypatch.setattr(sys, "excepthook", lambda _kind, exc, _trace: errors.append(str(exc)))
     [low] = own.lose("low")
     w = MainWindow(own)
     w.show()
@@ -188,7 +185,6 @@ def window(app, own, monkeypatch):
     yield w
     w.close()
     shiboken6.delete(w)
-    assert not errors, errors
 
 
 @pytest.fixture

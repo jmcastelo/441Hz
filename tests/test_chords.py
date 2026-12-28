@@ -647,6 +647,7 @@ def test_dialog(small, monkeypatch):
     assert not d.start.isEnabled() and "already" in d.estimate.text()
 
 
+@pytest.mark.slow("the whole window, and jobs")
 def test_hearing_from_the_window(small, monkeypatch):
     """From the Library window's button to the stored chances, the failures said, and new songs offered."""
     import shiboken6

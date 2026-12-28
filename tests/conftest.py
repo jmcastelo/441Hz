@@ -22,6 +22,7 @@ from pathlib import Path
 import pytest
 
 import touched
+import watch
 
 for _old in Path(tempfile.gettempdir()).glob("441hz-tests-config-*"):      # left by runs that were cut short
     try:
@@ -33,6 +34,7 @@ _CONFIG = tempfile.mkdtemp(prefix="441hz-tests-config-")
 os.environ["XDG_CONFIG_HOME"] = _CONFIG
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("HZ441_SILENT", "1")      # nothing is heard on the speakers (HZ441_SILENT= to listen)
+os.environ.update(QT_MESSAGE_PATTERN=watch.PATTERN, QT_FORCE_STDERR_LOGGING="1")          # read by `watch.py`
 
 # Run in parallel (pytest-xdist), each worker keeps to a couple of threads for its numerical libraries
 # (BLAS, OpenMP, Numba: UMAP and the layouts would otherwise each start one a processor thread, and the
@@ -68,6 +70,7 @@ def pytest_configure(config):
     multiprocessing.set_forkserver_preload(["hz441.features.batch", "hz441.features.part_notes", "librosa.beat", "librosa.feature",
                                             "scipy.signal", "soundfile"])
     touched.plug_in(config, _times)             # which lines of the program each test runs
+    watch.plug_in(config)
 
 
 # --- the longest tests first ----------------------------------------------------------------
@@ -141,6 +144,12 @@ def _reads_no_notes_unasked(request, monkeypatch):
     (`@pytest.mark.reads_notes`) has to wait for that."""
     if "hz441.gui.song_work" in sys.modules and not request.node.get_closest_marker("reads_notes"):
         monkeypatch.setattr(sys.modules["hz441.gui.song_work"].SongWork, "read_parts", lambda self: None)
+
+
+@pytest.fixture
+def gone_wrong(pytestconfig):
+    """The errors in handlers and jobs so far (`watch.py`), for a test that causes them. It clears them, or fails."""
+    return pytestconfig.pluginmanager.getplugin("441hz-watcher").errors
 
 
 def pytest_unconfigure(config):

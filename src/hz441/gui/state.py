@@ -105,6 +105,11 @@ class AppState(QObject):
         for changed in (self.partsChanged, self.partNotesRead):     # what reads the song statistics reads them anew
             changed.connect(self.libraryChanged)
 
+    def shutdown(self) -> None:
+        """End what is read and analysed in the background."""
+        for reader in (self.frames, self.heard, self.chords):
+            reader.shutdown()
+
     def _forget_lines(self) -> None:
         self._lines = {}                # (a new one: a job that still runs fills the old)
 

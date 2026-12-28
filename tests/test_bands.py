@@ -373,6 +373,7 @@ def sounding(songs, tmp_path_factory):
     return walk(songs, 40, seed=1, mix_harmony="piano", mix_tune="saxophone", mix_drums="percussion"), sound
 
 
+@pytest.mark.slow("renders whole walks")
 def test_each_piece_sounds_of_its_source(songs, sounding, monkeypatch):
     """The right file, tuned as the walk is and moved by its semitones, with the windows of its instrument."""
     from hz441 import parts_sound
@@ -396,6 +397,7 @@ def test_each_piece_sounds_of_its_source(songs, sounding, monkeypatch):
     assert set(laid) == {"rest", "voice", "piano", "saxophone"}
 
 
+@pytest.mark.slow("renders a walk twice")
 def test_live_as_rendered(songs, sounding):
     from hz441.audition import SR
     from hz441.parts_sound import PartsStream, render_parts

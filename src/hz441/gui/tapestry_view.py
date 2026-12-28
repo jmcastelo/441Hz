@@ -428,7 +428,7 @@ class TapestryView(PortraitView):
     def _geoms(self) -> list[Geom]:
         return strand_geoms(self.weave, *self._area(self.width(), self.height()))
 
-    def render(self, p: QPainter, w: float, h: float, chords: bool = True) -> None:
+    def draw(self, p: QPainter, w: float, h: float, chords: bool = True) -> None:
         p.fillRect(QRectF(0, 0, w, h), BACKGROUND)
         if self.weave is None or not len(self.weave.times):
             self._paint_message(p, w, h)
@@ -649,7 +649,7 @@ class KeyPathView(PortraitView):
         cx, cy, radius = super()._frame(w, h)
         return cx, cy, radius * 0.86                         # room for the places' names
 
-    def render(self, p: QPainter, w: float, h: float, chords: bool = True) -> None:
+    def draw(self, p: QPainter, w: float, h: float, chords: bool = True) -> None:
         p.fillRect(QRectF(0, 0, w, h), BACKGROUND)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         if self.path is None:

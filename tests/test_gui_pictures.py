@@ -32,7 +32,7 @@ def state(app, project):
     state = AppState(project)
     state.load_embedding("all")
     yield state
-    state.chords.shutdown()
+    state.shutdown()
 
 
 @pytest.fixture
@@ -254,7 +254,7 @@ def test_data_without_a_song_or_a_space(app, project):
     assert nothing(1) and data.scales() is None and data.nothing() == data.why_no_leader(1) == NO_SPACE
     state.load_embedding("all")
     assert nothing(-1) and nothing(10**6) and data.nothing() == data.why_no_leader(-1) == NO_SONG
-    state.chords.shutdown()
+    state.shutdown()
 
 
 def test_tapestry_rows(state, data):
