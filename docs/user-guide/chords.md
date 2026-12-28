@@ -14,7 +14,7 @@ Open **Music → Library…**, select the songs, albums or artists you want, and
 - **How well** says who listens:
   - *Better: Tsumugi and BTC*, two networks that correct each other. For a graphics card, or for patience;
   - *Quick: BTC*, the smaller one alone. It needs nothing installed, and is quick on any computer. A song heard so can be heard better later: only what is missing is done.
-- **Songs** says how many are left to hear.
+- **Songs** says how many are left to hear. Songs that Tsumugi heard before 28 December 2026 count among them (*all again, for the note under each chord*), as it was not asked for [that note](#what-they-are-called) then. What they have stays in use until it is replaced.
 - **Tsumugi runs on** says what does the larger part of the work: a graphics card or the processor. It is not asked for the quick way.
 - Below, how long it will take, the room it needs, and what is downloaded the first time, from where and under which licence.
 - **Hear them** starts it, in the background. The status bar shows how far it is and can cancel it; songs already done are kept, and the next time it goes on with the rest.
@@ -24,8 +24,8 @@ As a guide, on the development PC (an RX 9070 XT card, an i5-14600K processor wi
 | | Time | On the disk |
 |---|---|---|
 | Quick | about a minute and a half | 90 MB |
-| Better, on the card | 14 minutes | 200 MB |
-| Better, on the processor | about 5 hours | 200 MB |
+| Better, on the card | 14 minutes | 220 MB |
+| Better, on the processor | about 5 hours | 220 MB |
 
 Songs that join your library later can get their chords without your asking: tick **chords** under [What songs get when they join](library.md#what-songs-get-when-they-join). It is ticked from the start if most of your library has them.
 
@@ -49,6 +49,8 @@ A plain chord is **major**, written *C*, or **minor**, written *Cm* and usually 
 
 There are others, and they take the name of the nearest.
 
+A chord may also stand on another of its notes than the one it is named after. *C/E*, read *C over E*, is C major with an E in the bass. In songs heard with *Better*, Timelines writes this too, if you leave [**Lowest notes**](timelines.md) ticked.
+
 ## Where they show
 
 - **[Timelines](timelines.md)**: the track **Chords**, and the preset of that name, which puts the bass note and the tune under it. Zoom in to read the names.
@@ -71,6 +73,7 @@ How often the plain chord is right, on songs whose chords have been written down
 - **A song that comes round helps itself.** Where a passage is hard to read, the program looks at the other verses or choruses with the same chords. A blues with many choruses gains most.
 - **Jazz is hard**, most of all when it is fast, free or for piano alone. There take the chords as a hint.
 - **Of the sevenths and diminished chords that are named, half are right.** The plain chord under the name is right more often: 87 % in pop and 63 % in jazz.
+- **Of the notes under a chord, four in five are right** in pop and rock, but more than half of them go untold. In most jazz none are written.
 
 ## Removing them
 

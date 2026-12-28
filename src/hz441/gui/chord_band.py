@@ -6,6 +6,8 @@
 - **Height**: how sure the chord is, from nothing to the whole track. Below `NAMED` it is as often wrong as right, and
   goes without its name.
 - **Name**: where there is room for it, which grows as the track is zoomed.
+- **The note under it**, if it is wanted and known, where it is not the chord's root: "C/E". Where only that note changes along
+  a chord, it stands alone at its place, as musicians write it: "/E", and "/C" as the root comes back.
 - **Mark**: a line along the foot of a seventh or a diminished chord (`harmony.NAMED`) whose name does not say so for
   want of room.
 
@@ -72,13 +74,13 @@ PALETTE = _palette()
 
 
 def known(values: np.ndarray) -> np.ndarray:
-    """Where a chord is known to sound, in the values (…, 4) of a "chords" series (`timeline.chord_values`)."""
+    """Where a chord is known to sound, in the values (…, 6) of a "chords" series (`timeline.chord_values`)."""
     chord = np.nan_to_num(values[..., 0], nan=NONE)
     return chord != NONE
 
 
 def rows_rgba(values: np.ndarray, steps: int) -> np.ndarray:
-    """(rows · steps, columns, 4): the bands of several songs, from their values (rows, columns, 4), each `steps` pixels
+    """(rows · steps, columns, 4): the bands of several songs, from their values (rows, columns, 6), each `steps` pixels
     high, from the top down."""
     chord = np.nan_to_num(values[..., 0], nan=NONE).astype(int)
     height = np.where(known(values), ROW * np.nan_to_num(values[..., 1]), 0.0)
@@ -91,29 +93,34 @@ def rows_rgba(values: np.ndarray, steps: int) -> np.ndarray:
     return out.reshape(-1, values.shape[1], 4)
 
 
-def describe(times: np.ndarray, values: np.ndarray, t: float) -> str:
-    """"A minor, 84 % sure" at a moment, "C7: C major with a minor seventh, 62 % sure (C major, 90 %)", "no chord, 95 %
-    sure"; "" where the chords are not known."""
+def describe(times: np.ndarray, values: np.ndarray, t: float, lowest: bool = True) -> str:
+    """"A minor, 84 % sure" at a moment, "C7: C major with a minor seventh, 62 % sure (C major, 90 %)", "C/E: C major over E, 81 % sure
+    (C major, 90 %)", "no chord, 95 % sure"; "" where the chords are not known. `lowest`: with the notes under them."""
     i = int(np.searchsorted(times, t, side="right")) - 1
     if i < 0 or not np.isfinite(values[i]).all():
         return ""
     chord, sure, kind, kind_sure = int(values[i, 0]), 100 * values[i, 1], int(values[i, 2]), values[i, 3]
-    if kind < 0:
+    under, under_sure = (int(values[i, 4]), values[i, 5]) if lowest else (-1, 0.0)
+    if kind < 0 and under < 0:
         return f"{chord_name(chord)}, {sure:.0f} % sure"
-    return (f"{chord_name(chord, True, kind)}: {NOTE_NAMES[chord % 12]} {IN_WORDS[kind]}, {sure * kind_sure:.0f} % sure "
-            f"({chord_name(chord)}, {sure:.0f} %)")
+    words = chord_name(chord) if kind < 0 else f"{NOTE_NAMES[chord % 12]} {IN_WORDS[kind]}"
+    if under >= 0:
+        words += f" over {NOTE_NAMES[under]}"
+    all_sure = sure * (kind_sure if kind >= 0 else 1) * (under_sure if under >= 0 else 1)
+    return f"{chord_name(chord, True, kind, under)}: {words}, {all_sure:.0f} % sure ({chord_name(chord)}, {sure:.0f} %)"
 
 
 class ChordBand(pg.GraphicsObject):
-    """The band of one song (or of a walk), 1 high, over the time axis."""
+    """The band of one song (or of a walk), 1 high, over the time axis. `lowest`: with the notes under the chords."""
 
-    def __init__(self, times: np.ndarray, values: np.ndarray, duration: float):
+    def __init__(self, times: np.ndarray, values: np.ndarray, duration: float, lowest: bool = True):
         super().__init__()
         self.edges = np.append(np.asarray(times, np.float64), float(duration))
         self.on = known(values)
         self.chord = np.nan_to_num(values[:, 0], nan=NONE).astype(int)
         self.sure = np.nan_to_num(values[:, 1]).astype(np.float64)
         self.kind = np.nan_to_num(values[:, 2], nan=-1).astype(int)
+        self.lowest = np.nan_to_num(values[:, 4], nan=-1).astype(int) if lowest else np.full(len(values), -1)
         cuts = np.flatnonzero((np.diff(self.chord) != 0) | (np.diff(self.kind) != 0)) + 1
         self.runs = list(zip(np.r_[0, cuts].tolist(), np.r_[cuts, len(self.chord)].tolist())) if len(self.chord) else []
         self.font = QFont(QApplication.font())
@@ -157,13 +164,26 @@ class ChordBand(pg.GraphicsObject):
                 continue
             chord, kind, ink = int(self.chord[i]), int(self.kind[i]), QColor(INK[int(self.chord[i] >= 12)])
             at, end = max(float(x[i]), left), min(float(x[j]), right)
-            fits = [name for name in (chord_name(chord, True, kind), chord_name(chord, True))
-                    if fm.horizontalAdvance(name) + 2 * MARGIN <= end - at and fm.height() <= abs(tall) * NAMED]
-            if kind >= 0 and (not fits or fits[0] != chord_name(chord, True, kind)):
+            under = self._under(i, j, x, left)
+            names = [chord_name(chord, True, kind, under[0][1]), chord_name(chord, True, kind), chord_name(chord, True)]
+            high = fm.height() <= abs(tall) * NAMED
+            fits = [name for name in names if high and fm.horizontalAdvance(name) + 2 * MARGIN <= end - at]
+            if kind >= 0 and (not fits or fits[0] not in names[:2]):
                 p.fillRect(QRectF(x[i], base - 2 * MARK, max(x[j] - x[i], 1), MARK), ink)
                 self.marks.append((at, end))
-            if fits:
-                p.setPen(ink)
-                p.drawText(QRectF(at + MARGIN, base - fm.height() - 1, end - at, fm.height()),
-                           Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, fits[0])
-                self.names.append((fits[0], at))
+            if not fits:
+                continue
+            p.setPen(ink)
+            free = at                               # from where on there is room
+            for name, start in [(fits[0], at)] + [("/" + NOTE_NAMES[chord % 12 if note < 0 else note], float(x[b])) for b, note in under[1:]]:
+                wide = fm.horizontalAdvance(name) + 2 * MARGIN
+                if free <= start and start + wide <= end:
+                    p.drawText(QRectF(start + MARGIN, base - fm.height() - 1, wide, fm.height()),
+                               Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, name)
+                    self.names.append((name, start))
+                    free = start + wide
+
+    def _under(self, i: int, j: int, x: np.ndarray, left: float) -> list[tuple[int, int]]:
+        """[(beat, note)]: where the note under the chord of the beats i to j changes, from the first that is in sight on."""
+        seen = max(i, min(int(np.searchsorted(x[i + 1:j + 1], left, side="right")) + i, j - 1))
+        return [(b, int(self.lowest[b])) for b in range(seen, j) if b == seen or self.lowest[b] != self.lowest[b - 1]]

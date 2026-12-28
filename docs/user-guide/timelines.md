@@ -87,6 +87,15 @@ A song that has been listened to has four more names. Each is a major or a minor
 - One is named only when it is more likely than the plain chord alone. Even so, about half of these names are wrong, while the plain chord under them is right more often.
 - Hovering gives both: *C7: C major with a minor seventh, 62 % sure (C major, 90 %)*. The height of the band is the second number.
 
+**Lowest notes**, among the controls above the tracks, writes the note under a chord where it is not the one that the chord is named after:
+
+- *C/E* is C major with E in the bass, *C over E*. It is the same chord on another foot, and often a step of a bass line that climbs or falls;
+- where only the bass moves while the chord stays, the new note stands alone: *C*, then */B*, then */G*. Written so, */C* says that the bass is back on C;
+- hovering says it in words: *C/E: C major over E, 63 % sure (C major, 90 %)*.
+
+In pop and rock about four in five of them are right, and more than half of those there are go untold. In songs full of sevenths, such as most jazz, none are written, because the bass walks about under the chord there. The option shows only when the chords in view have such notes. They are heard with *Better*; a song that was
+heard before 28 December 2026 has to be [heard again](chords.md#hearing-the-chords) for them.
+
 Any other chord takes the name of the nearest. Expect tall bands and few sevenths in pop and rock, tall ones full of sevenths in bossa nova, and low ones in fast or free jazz and in solo piano ([How it works](../how-it-works/chords.md)). A gap is a passage without
 a chord. If the track says that the notes of the parts have not been read yet, that is being done in the background; it fills in by itself.
 

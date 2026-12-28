@@ -1021,7 +1021,7 @@ def test_lines_and_chords(project, tmp_path):
     assert needs_frames("tune") and needs_frames("bass_note") and not needs_frames("chords")
     mix = {key: song_series(key, context()) for key in ("tune", "bass_note", "chords")}
     assert np.isfinite(mix["tune"].values).any() and np.isfinite(mix["bass_note"].values).any()     # read from the mix
-    assert mix["chords"].kind == "chords" and mix["chords"].values.shape == (n, 4) and np.isnan(mix["chords"].values).all()
+    assert mix["chords"].kind == "chords" and mix["chords"].values.shape == (n, 6) and np.isnan(mix["chords"].values).all()
     store.save(tid, separate_blocks(Shares(), x), x, {})
     chord, notes = made_up_notes(n)
     assert np.array_equal(song_series("tune", context()).values, mix["tune"].values, equal_nan=True)  # its notes not read
@@ -1331,7 +1331,7 @@ def test_chord_band():
     assert all(C.PALETTE[c].argmax() == 0 for c in red)
     times = np.array([0.0, 1, 2, 3, 4, 5])
     values = np.array([[0, 0.9], [0, 0.9], [21, 0.8], [7, 0.3], [NONE, 1.0], [np.nan, np.nan]], np.float32)
-    values = np.column_stack([values, np.full((6, 1), -1.0), np.zeros((6, 1))]).astype(np.float32)
+    values = np.column_stack([values, np.tile([-1.0, 0, -1, 0], (6, 1))]).astype(np.float32)
     assert C.describe(times, values, 2.5) == "A minor, 80 % sure" and C.describe(times, values, 4.1) == "no chord, 100 % sure"
     assert C.describe(times, values, 5.5) == "" and C.describe(times, values, -1) == ""
     rgba = C.rows_rgba(values[None], 20)
@@ -1371,6 +1371,7 @@ def test_sevenths_in_the_band():
     times = np.arange(6.0)
     values = np.array([[0, 0.9, seventh, 0.7], [0, 0.9, -1, 0.4], [5, 0.8, major, 0.6], [14, 0.8, diminished, 0.9],
                        [7, 0.3, seventh, 0.9], [9, 0.9, -1, 0.0]], np.float32)
+    values = np.column_stack([values, np.tile(np.float32([-1, 0]), (6, 1))])            # (each on its root)
     assert C.describe(times, values, 0.5) == "C7: C major with a minor seventh, 63 % sure (C major, 90 %)"
     assert C.describe(times, values, 3.5) == "Ddim: D minor with its fifth lowered, 72 % sure (D minor, 80 %)"
     assert C.describe(times, values, 1.5) == "C major, 90 % sure"

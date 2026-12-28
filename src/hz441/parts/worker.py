@@ -96,7 +96,7 @@ def listener(kind: str, models: str, data: str, threads: int):
     from hz441.audio import load_audio
     from hz441.chords import tsumugi
     from hz441.chords.models import TSUMUGI
-    from hz441.chords.store import ChordStore, halved
+    from hz441.chords.store import LOWEST, ChordStore, halved
     from hz441.parts.engines import CARD
     from hz441.parts.models import checked
 
@@ -105,7 +105,8 @@ def listener(kind: str, models: str, data: str, threads: int):
 
     def work(song: int, path: str, progress) -> None:
         heard = network.chances(load_audio(path, tsumugi.SAMPLE_RATE, stereo=True), progress)
-        store.save(song, "tsumugi", halved(heard), tsumugi.FIRST, tsumugi.RATE / 2)
+        for name, logp in zip(("tsumugi", LOWEST), heard):
+            store.save(song, name, halved(logp), tsumugi.FIRST, tsumugi.RATE / 2)
 
     return network.name, work
 

@@ -166,6 +166,38 @@ stays between 2.8 and 3.9 points. In the development library 7 % of the beats ch
 
 *Where it is not used.* The [similar passages](across-songs.md#the-same-chords) are compared by what each says by itself: with the rounds the first passage found is no more often right. And the chords of a walk that mixes parts, which is no song, have no rounds.
 
+## The note under the chord
+
+`harmony.lowest_notes`.
+
+A chord is named after its root, and mostly the bass plays that root. Not always: when C goes to F by way of C with an E in the bass, the chord is still C, but the bass climbs C, E, F and the music leans forward. Musicians write it **C/E**, *C over E*. In the published chords below the lowest note is another than the root for
+13 % of the time in pop and rock, and 2 % in jazz.
+
+Tsumugi says this too. Beside the chord it gives, at every instant, the chance of each of the 12 notes to lie lowest, and of none. Taken at its word it flickers, as a bass that passes through a note on its way is not a chord on that note. So it is asked only along a chord that has been found already, and only for notes that belong there: the root, the third,
+the fifth and the two sevenths. Any other note counts as *another*.
+
+Let $`\ell_b(n)`$ be the chance that note $`n`$ lies lowest at beat $`b`$, its logarithm averaged over the beat as above. For the six answers $`j`$, which are the root, the four other notes and *another*, whose chances are added up, the score is
+
+```math
+t_b(j) = h \ln \ell_b(j) , \qquad h = \tfrac12 ,
+```
+
+where $`h`$ does what $`g`$ does for the chords: it keeps the reader from being too sure. The likeliest path through the beats of the chord, with a chance of **0.5** of staying on a note, cuts it into stretches. A stretch is given its note if that is not the root and its chance, given all the beats of the chord and averaged over the stretch, is over a half.
+The chord itself, its certainty and its seventh stay as they were.
+
+**Not where the bass walks.** In most jazz the bass goes up and down through the notes of a chord, one a beat, and nobody would write each of them as a chord of its own. The sevenths tell such music, as they do [above](#from-chances-to-chords): where they fill over **40 %** of a song's time, no lowest note is told.
+
+| | Told, share of the time | Right when told | Lowest note right: always the root → with this |
+|---|---|---|---|
+| Pop and rock | 6.2 % | **79 %** | 83.6 → **87.8 %** |
+| Jazz | 0.8 % | 33 % | 68.6 → 68.6 % |
+
+So four in five are right in pop, and about four in ten of those that were published are found. The few that are told in jazz are mostly wrong. The numbers were chosen on these same songs. The certainty of a lowest note, multiplied by that of its chord, is on the careful side: where it promises 65 %, 84 % are right.
+
+*Ways that did less well*: one note for the whole of a chord, and only its third or its fifth (told 4.1 % of the time, 84 % right, so it misses more); leaving out the sevenths (4.6 %, 80 % right); and the bass note that another network finds in the separated bass, which is right 70 % of the time ([New ideas §13.21](../new-ideas/instruments.md#1321-spike-notes-from-a-network-and-the-note-under-a-chord)).
+
+*Where it is used*: in the names of the band in [Timelines](#the-band-in-timelines). Similar passages and walks compare plain chords, for which C/E is C. BTC does not tell the lowest note, and a song that Tsumugi heard before 28 December 2026 has to be heard again for it.
+
 ## From the notes of the parts
 
 `harmony.chords`.
@@ -228,7 +260,7 @@ where the band has them, fill 21 % of the time: 82 % in Stan Getz, 62 % in Dorot
 - **A chord without a third** has neither major nor minor, and still gets one of them. Many metal riffs are only roots and fifths.
 - **A passage without chords**, a drum solo or one line alone, is given one 18 % of the time in pop and 54 % in jazz, and here the certainty is no warning: it is then 60 to 65 % on average. But such passages are rare, 3.5 % of the time in pop and 6.4 % in jazz.
 - **Other chords take the nearest name.** Sixths, suspended and augmented chords, ninths and what else is added above are written as the plain chord, or as the seventh they contain.
-- **The lowest note is not told.** C over E in the bass is written C.
+- **The lowest note is told only after Tsumugi**, and only in songs that are not full of sevenths. Elsewhere C over E in the bass is written C.
 - **Blue notes**, sung between the minor and the major third, confuse the reader of the parts: *Fixing a Hole* is right only 46 % of the time with it.
 
 ## The band in Timelines
@@ -239,6 +271,8 @@ The *hue* is the chord's place on the circle of fifths, as in the [portraits](po
 the minor one being darker; all major chords have one lightness and all minor ones another, set in OKLCH (Ottosson 2020), a colour space where equal steps look equal. The *height* is the certainty. (Faintness would have been the obvious way to draw a doubt, but a faint major chord looks like a minor one.) Under 50 % a chord goes without its name.
 
 The colour and the height are always those of the *plain* chord, so a song keeps its look whichever way its chords are read. A seventh or a diminished chord is told by its **name**. Where that does not fit, a thin **mark** along the foot of the band stands for it, which in a whole song seen at once shows jazz from pop at a glance.
+
+The [note under the chord](#the-note-under-the-chord) follows the name, *C/E*. Where only that note changes along a chord, it stands alone at its place, */B*, and the root written so, */C*, says that the bass is back on it. The name with its note needs more room, so it is the first to go when there is little.
 
 ---
 

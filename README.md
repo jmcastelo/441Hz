@@ -50,7 +50,7 @@ every beat in a sound space shared by the whole library, and lets you:
   **what comes back** of each, where the bass goes round its riff and the soloist never does; a **band wheel**, the bar as a circle with a ring for each player, that shows who comes in on the beat and who between;
   **question and answer**, two sides of the band that are bright where they take turns; and a **painted score** with everybody's notes, those of who leads bright;
 - put songs **side by side** in up to twelve pictures at once, two takes of a tune or three bands on the same standard, each picture saying what may be compared in it, and save it all as one image;
-- read the **chords** of any song under the music (optional, heard by one or two small trained networks), sevenths and diminished ones too, each with how sure it is, and find where else the same ones are played, in any key;
+- read the **chords** of any song under the music (optional, heard by one or two small trained networks), sevenths and diminished ones too, and the note under them where it is not their own (*C/E*), each with how sure it is, and find where else the same ones are played, in any key;
 - compare songs **by ear** on up to six audition decks, each with its own cue and loop;
 - play a song with a **shadow voice**: stretches of other songs close to it in a space, switching
   as it goes, from a choppy collage to long DJ-like passages, live or exported to a WAV file;

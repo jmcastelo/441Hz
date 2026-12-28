@@ -13,7 +13,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from hz441.chords import CLASSES, KINDS, NO_CHORD, btc, models, tsumugi, weights
+from hz441.chords import CLASSES, KINDS, NO_CHORD, NOTES, btc, models, tsumugi, weights
 
 
 class _Saver(pickle.Pickler):
@@ -232,10 +232,10 @@ def test_tsumugi_song(monkeypatch):
     engine = tsumugi.Tsumugi("made up", "cpu")
     x = np.random.default_rng(0).normal(0, 0.1, (2, 33 * tsumugi.SAMPLE_RATE + 100)).astype(np.float32)
     seen = []
-    y = engine.chances(x, lambda done, total: seen.append((done, total)))
-    assert y.shape == (33 * tsumugi.RATE, CLASSES) and seen == [(0, 2), (1, 2), (2, 2)]
-    assert np.allclose(np.exp(y).sum(1), 1, atol=1e-3)
-    assert engine.chances(x[:, :5000]).shape == (4, CLASSES)
+    y, lowest = engine.chances(x, lambda done, total: seen.append((done, total)))
+    assert y.shape == (33 * tsumugi.RATE, CLASSES) and lowest.shape == (len(y), NOTES) and seen == [(0, 2), (1, 2), (2, 2)]
+    assert np.allclose(np.exp(y).sum(1), 1, atol=1e-3) and np.allclose(np.exp(lowest).sum(1), 1, atol=1e-3)
+    assert [v.shape for v in engine.chances(x[:, :5000])] == [(4, CLASSES), (4, NOTES)]
 
 
 @pytest.mark.parametrize("device, too_large, runs", [("cuda", False, ["float16"]), ("cuda", True, ["float16", "full"]), ("cpu", False, ["full"])])
@@ -369,15 +369,84 @@ def test_the_best_there_is(tmp_path):
     store.save(7, "tsumugi", said([G7, G7]), 0.0, 2.0)
     found, source = best(notes)
     assert source == "the parts' notes" and (found.chord == 0).all()
-    assert (chord_values(found, 8)[:, 2:] == [-1, 0]).all()
+    assert (chord_values(found, 8)[:, 2:] == [-1, 0, -1, 0]).all()
     store.save(7, "btc", said([G7, G7]), 0.0, 2.0)
     asked.clear()
     found, source = best(notes)
     assert source == "Tsumugi and BTC" and not asked and (found.chord == 7).all()
     values = chord_values(found, 8)
-    assert values.shape == (8, 4) and (values[:, 2] == KINDS.index("7")).all() and np.allclose(values[:, 3], found.kind_sure)
+    assert values.shape == (8, 6) and (values[:, 4:] == [-1, 0]).all() and (values[:, 2] == KINDS.index("7")).all() and np.allclose(values[:, 3], found.kind_sure)
     store.path(7, "tsumugi").write_bytes(b"damaged")
     assert best(notes)[1] == "BTC and the parts' notes" and best()[1] == "BTC"
+
+
+# The note under a chord
+
+def under(notes, sure=0.9):
+    """What Tsumugi says lies lowest at each beat: `sure` of a note, the rest among the others."""
+    p = np.full((len(notes), NOTES), (1 - sure) / (NOTES - 1))
+    p[np.arange(len(notes)), notes] = sure
+    return np.log(p)
+
+
+def lowest_of(chord, notes, kind=None, sure=0.9):
+    from hz441.analysis.harmony import Chords, lowest_notes
+
+    chord = np.asarray(chord)
+    lowest, chance = lowest_notes(Chords(chord, np.zeros((len(chord), 25)), kind), under(notes, sure))
+    assert ((chance > 0.5) == (lowest >= 0)).all() and (chance <= 1).all()
+    return lowest.tolist()
+
+
+@pytest.mark.parametrize("chord, note, said", [
+    (0, 4, 4), (0, 7, 7), (0, 10, 10), (0, 11, 11),         # C major over its third, its fifth and the sevenths
+    (0, 0, -1), (0, 3, -1), (0, 2, -1), (0, 12, -1),        # its root; notes that are not the chord's; none
+    (21, 0, 0), (21, 1, -1), (21, 4, 4),                    # A minor over C, its third, and not over C♯
+    (11, 3, 3), (24, 4, -1),                                # B major over D♯, past the end of the octave; no chord
+])
+def test_the_note_under_a_chord(chord, note, said):
+    assert lowest_of([chord] * 4, [note] * 4) == [said] * 4
+
+
+def test_the_note_under_a_chord_moves():
+    """A bass that goes down under one chord is followed; each chord is read by itself; what is hardly sure is not told."""
+    assert lowest_of([0] * 6 + [21] * 2, [0, 0, 11, 11, 10, 10, 4, 4]) == [-1, -1, 11, 11, 10, 10, 4, 4]
+    assert lowest_of([0, 0, 2, 2], [4, 4, 4, 4]) == [4, 4, -1, -1]                 # E is no note of D major
+    assert lowest_of([0] * 4, [4] * 4, sure=0.15) == [-1] * 4
+    assert lowest_of([], []) == []
+
+
+@pytest.mark.parametrize("sevenths, said", [(4, True), (5, False)])
+def test_no_note_under_the_chords_of_jazz(sevenths, said):
+    """Where sevenths fill more than two fifths of the time, the bass walks. Beats without a chord do not count."""
+    chord, kind = np.array([0] * 10 + [24] * 5), np.full(15, -1)
+    kind[:sevenths] = KINDS.index("7")
+    assert (lowest_of(chord, [4] * 15, kind) == [4] * 10 + [-1] * 5) == said
+    kind[:sevenths] = KINDS.index("dim")
+    assert lowest_of(chord, [4] * 15, kind)[0] == 4
+
+
+def test_the_note_under_a_chord_from_the_store(tmp_path):
+    """Told with the chords of both networks, if it is asked for and known."""
+    from hz441.analysis.harmony import best_chords, chord_name
+    from hz441.chords.store import ChordStore
+
+    store, x = ChordStore(tmp_path), said([0, F])
+    times, lasts = np.arange(8.0), np.ones(8)
+
+    def best(**how):
+        found, _ = best_chords(1, store, times, lasts, lambda: None, **how)
+        return None if found.lowest is None else found.lowest.tolist()
+
+    store.save(1, "btc", x, 0.0, 1.0)
+    store.save(1, "lowest", under([4] * 4 + [5] * 4), 0.0, 1.0)
+    assert best(lowest=True) is None                        # (Tsumugi's chords are not there)
+    store.save(1, "tsumugi", x, 0.0, 1.0)
+    assert best(lowest=True) == [4] * 4 + [-1] * 4 and best() is None
+    store.path(1, "lowest").unlink()
+    assert best(lowest=True) is None
+    assert [chord_name(0, short, lowest=4) for short in (False, True)] == ["C major over E", "C/E"]
+    assert chord_name(0, True, KINDS.index("7"), 4) == "C7/E" and chord_name(24, True, lowest=4) == "–"
 
 
 # The song's other rounds
@@ -449,15 +518,22 @@ def test_store(tmp_path):
     store.save(1203, "btc", x, 0.0, 10.8)
     assert store.ids("btc") == {3, 1203} and store.ids("tsumugi") == {3} and store.written(3, "tsumugi")
     assert not list(store.root.rglob("*.part*"))
+    store.save(3, "lowest", np.log(np.eye(NOTES)[[4, 12]] + 1e-3), 0.0, 12.5)
+    assert store.load(3, "lowest")[0].argmax(1).tolist() == [4, 12]
+    assert store.complete("tsumugi") == {3} and store.complete("btc") == {3, 1203}
+    store.save(1203, "lowest", x, 0.0, 12.5)                # not so many notes
+    store.save(4, "tsumugi", x, 0.0, 12.5)
+    assert store.load(1203, "lowest") is None and store.complete("tsumugi") == {3} != store.ids("tsumugi")
     store.path(1203, "btc").write_bytes(b"PK damaged")
     assert store.load(1203, "btc") is None
-    assert store.size(3) == sum(store.path(3, n).stat().st_size for n in ("btc", "tsumugi")) > store.size(1203) == 10
+    assert store.size(3) == sum(store.path(3, n).stat().st_size for n in ("btc", "tsumugi", "lowest")) > store.size(4)
     old = store.folder / "v0" / "0000" / "3-btc.npz"        # another version's
     old.parent.mkdir(parents=True)
     old.write_bytes(b"old")
     store.delete(3)
     assert not old.exists() and store.size(3) == 0
-    assert store.ids("btc") == {1203} and store.ids("tsumugi") == set() and store.written(3, "btc") is None
+    assert store.ids("btc") == {1203} and store.ids("tsumugi") == {4} and store.written(3, "btc") is None
+    assert store.ids("lowest") == {1203}
     assert halved(np.arange(5.0)[:, None] * np.ones(3))[:, 0].tolist() == [0.5, 2.5, 4]
 
 
@@ -475,7 +551,7 @@ class Network:
     def __init__(self, weights, device, threads): assert device == "cpu" and threads > 0
     def chances(self, signal, progress):
         progress(1, 1)
-        return np.log(np.full((signal.shape[1] // tsumugi.EACH, 121), 1 / 121))
+        return [np.log(np.full((signal.shape[1] // tsumugi.EACH, n), 1 / n)) for n in (121, 13)]
 
 tsumugi.Tsumugi, models.checked = Network, lambda file, folder: folder
 worker.main()
@@ -512,6 +588,9 @@ def test_tsumugi_over_songs(tmp_path, songs):
     assert sorted(out.done) == [1, 3] and out.failed[0][0] == 2 and seen[-1] == (run.TSUMUGI_STAGE, 3, 3)
     logp, first, rate = ChordStore(tmp_path / "data").load(3, "tsumugi")
     assert len(logp) == 50 and (first, rate) == (0.0, 12.5) and logp[0, 0] == pytest.approx(-np.log(121), abs=0.07)
+    lowest, *when = ChordStore(tmp_path / "data").load(3, "lowest")
+    assert lowest.shape == (50, 13) and when == [0.0, 12.5] and lowest[0, 0] == pytest.approx(-np.log(13), abs=0.07)
+    assert ChordStore(tmp_path / "data").complete("tsumugi") == {1, 3}
     assert run.hear_tsumugi([], tmp_path, Runner(engines.CARD, "A card"), tmp_path).done == []
 
 
@@ -587,6 +666,7 @@ def small(tmp_path, songs, monkeypatch):
             ok = _task(t, path, data_dir, None).ok
             if ok:
                 run.ChordStore(data_dir).save(t, "tsumugi", np.zeros((3, CLASSES)), 0.0, 12.5)
+                run.ChordStore(data_dir).save(t, "lowest", np.zeros((3, NOTES)), 0.0, 12.5)
             (out.done.append(t) if ok else out.failed.append((t, "no sound")))
         return out
 
@@ -665,9 +745,23 @@ def test_dialog(small, monkeypatch):
     for t in ids:
         for network in ("btc", "tsumugi"):
             p.heard.save(t, network, np.zeros((3, CLASSES)), 0.0, 10.0)
+    d = ChordsDialog(p, ids)                                    # heard before the lowest notes were kept
+    _wait(app, d.start.isEnabled)
+    assert d.songs.text() == "3 of 3 to hear, all again, for the note under each chord"
+    p.heard.save(ids[0], "lowest", np.zeros((3, NOTES)), 0.0, 10.0)
+    p.heard.path(ids[1], "tsumugi").unlink()
+    d = ChordsDialog(p, ids)
+    _wait(app, d.start.isEnabled)
+    assert d.songs.text() == "2 of 3 to hear, 1 again, for the note under each chord"
+    d.level.setCurrentIndex(1)                                  # the quick way does not know them
+    assert d.songs.text() == "0 of 3 to hear" and p.unheard(ids, "tsumugi") == ids[1:]
+    for t in ids:
+        for network in ("tsumugi", "lowest"):
+            p.heard.save(t, network, np.zeros((3, 13 if network == "lowest" else CLASSES)), 0.0, 10.0)
+    d.level.setCurrentIndex(0)
     d = ChordsDialog(p, ids)
     _wait(app, lambda: not d.runs_on.looking)
-    assert not d.start.isEnabled() and "already" in d.estimate.text()
+    assert not d.start.isEnabled() and "already" in d.estimate.text() and "again" not in d.songs.text()
 
 
 @pytest.mark.slow("the whole window, and jobs")

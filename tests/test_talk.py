@@ -374,9 +374,9 @@ def test_the_form_for_another_song(app, form):
 
     form.show()
     form.show_sides(["saxophone", "piano"], Sides(("saxophone",), ("piano",)), by_hand=False)
-    app.processEvents()
+    app.processEvents()                                     # (a window that opens meanwhile, of another test, closes the form)
     assert list(form.rows) == ["saxophone", "piano"] and _places(form) == {"saxophone": "above", "piano": "below"}
-    assert [w.text() for w in form.findChildren(QLabel) if w.isVisible() and w.text()] == ["Saxophone", "Piano"]
+    assert [w.text() for w in form.findChildren(QLabel) if w.isVisibleTo(form) and w.text()] == ["Saxophone", "Piano"]
 
 
 # --- the picture ---------------------------------------------------------------------------------

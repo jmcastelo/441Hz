@@ -11,7 +11,8 @@ needs PyTorch, and is quick on a graphics card.
 - `store`: what they heard, on the disk.
 - `run`: many songs, in processes of their own (it belongs to the program, not to a Python made for a card).
 
-Both give the chances of `CLASSES` chords against time: ten kinds on each of the twelve roots, and no chord.
+Both give the chances of `CLASSES` chords against time: ten kinds on each of the twelve roots, and no chord. Tsumugi also says which
+note lies lowest (`NOTES`).
 
 The modules here, but for `run`, import only NumPy and each other when loaded (librosa when BTC's spectrum is made, PyTorch when Tsumugi is
 opened), so that a Python made just for a graphics card can run Tsumugi without the rest of 441Hz.
@@ -21,3 +22,4 @@ opened), so that a Python made just for a graphics card can run Tsumugi without 
 KINDS = ("maj", "min", "7", "min7", "maj7", "6", "min6", "dim", "aug", "sus")
 NO_CHORD = 12 * len(KINDS)
 CLASSES = NO_CHORD + 1
+NOTES = 13                  # of what may lie lowest: the twelve pitch classes from C on, and none

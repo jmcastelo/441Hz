@@ -41,6 +41,12 @@ it is shows in the song itself, in the share m of its time in which sevenths are
 
 fitted to 68 recordings of jazz and 25 of pop and rock, which count alike (New ideas §13.11).
 
+**The lowest note** (`lowest_notes`). A chord may stand on another of its notes than the root: C over E, written C/E. Tsumugi
+also gives the chance of each note to lie lowest. Along a chord, the beats are told apart into those on the root, on each of
+the notes in `UNDER`, and on any other, by the likeliest path as above; the chances of the notes are taken to the power `UNDER_HONEST`,
+and one is told where its chance, given the beats of the chord, is over a half. Not in songs whose sevenths fill more than `WALKING` of
+their time: there the bass walks around under a chord. Tried on the same 93 songs.
+
 **With the other rounds** (M47, `analysis.rounds`): the verses or choruses that go through the same chords help to read each
 other. The scores s_b are then changed before the path and the certainties are worked out, whatever they came from.
 
@@ -50,13 +56,13 @@ other. The scores s_b are then changed before the path and the certainties are w
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import numpy as np
 from numba import njit
 
 from ..chords import KINDS, NO_CHORD
-from ..chords.store import ChordStore
+from ..chords.store import LOWEST, ChordStore
 from ..features.pitch import MIDI_LOW, NOTE_NAMES
 from .rounds import with_other_rounds
 
@@ -88,6 +94,12 @@ DIMINISHED = KINDS.index("dim")
 IN_WORDS = {KINDS.index("7"): "major with a minor seventh", KINDS.index("min7"): "minor with a minor seventh",
             KINDS.index("maj7"): "major with a major seventh", DIMINISHED: "minor with its fifth lowered"}
 STAY_HEARD = 0.05           # as `STAY`, over the 121 chords of the networks
+
+# The lowest note: semitones over the root of a major and of a minor chord, the third, the fifth and the two sevenths.
+UNDER = ((4, 7, 10, 11), (3, 7, 10, 11))
+STAY_UNDER = 0.5
+UNDER_HONEST = 0.5
+WALKING = 0.4
 
 
 @dataclass(frozen=True)
@@ -194,6 +206,8 @@ class Chords:
     kind: np.ndarray | None = None          # (n,) of `NAMED`, or −1: the plain chord's name
     kind_sure: np.ndarray | None = None     # (n,) its chance if the plain chord is right
     alone: np.ndarray | None = None         # (n, 25) the chances without the help of the song's other rounds, if it had it
+    lowest: np.ndarray | None = None        # (n,) the pitch class under the chord where it is not its root, or −1
+    lowest_sure: np.ndarray | None = None   # (n,) its chance if the plain chord is right
 
     @property
     def sure(self) -> np.ndarray:
@@ -288,10 +302,39 @@ def heard(btc: np.ndarray, tsumugi: np.ndarray | None = None, notes: dict[str, n
     return Chords(chord, folded, kind, sure, alone)
 
 
+def lowest_notes(found: Chords, logp: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """`Chords.lowest` and `lowest_sure` of a song, from the logarithms of the chances of each note to lie lowest at each
+    beat (n, `NOTES`)."""
+    n, sounds = len(found.chord), found.chord != NONE
+    lowest, sure = np.full(n, -1), np.zeros(n)
+    seventh = np.zeros(n, bool) if found.kind is None else (found.kind >= 0) & (found.kind != DIMINISHED)
+    if seventh[sounds].sum() > WALKING * sounds.sum():
+        return lowest, sure
+    for a, b in _runs(found.chord):
+        if not sounds[a]:
+            continue
+        root = found.chord[a] % 12
+        told = np.r_[root, (root + np.array(UNDER[found.chord[a] // 12])) % 12]
+        s = UNDER_HONEST * _normal(np.column_stack([logp[a:b, told], np.logaddexp.reduce(np.delete(logp[a:b], told, axis=1), axis=1)]))
+        path, p = _path(s, STAY_UNDER), _posterior(np.exp(s), STAY_UNDER)
+        for i, j in _runs(path):
+            chance = p[i:j, path[i]].mean()
+            if 0 < path[i] < len(told) and chance > 0.5:
+                lowest[a + i:a + j], sure[a + i:a + j] = told[path[i]], chance
+    return lowest, sure
+
+
+def _runs(x: np.ndarray) -> list[tuple[int, int]]:
+    """The stretches of equal numbers: from and up to (not included)."""
+    cuts = np.flatnonzero(np.diff(x) != 0) + 1
+    return list(zip(np.r_[0, cuts].tolist(), np.r_[cuts, len(x)].tolist())) if len(x) else []
+
+
 def best_chords(track_id: int, store: ChordStore | None, times: np.ndarray, durations: np.ndarray,
-                notes: Callable[[], dict[str, np.ndarray] | None]) -> tuple[Chords | None, str]:
+                notes: Callable[[], dict[str, np.ndarray] | None], lowest: bool = False) -> tuple[Chords | None, str]:
     """The chords of a song at its beats from the best there is of it, and what that was: the networks' answers in `store`,
-    else the `notes` of its parts, asked for only if they count; (None, "") if there is neither. Its rounds help."""
+    else the `notes` of its parts, asked for only if they count; (None, "") if there is neither. Its rounds help. `lowest`: with
+    the notes under them too, if they are known."""
     said = {}
     if store is not None:
         for network in ("btc", "tsumugi"):
@@ -303,7 +346,11 @@ def best_chords(track_id: int, store: ChordStore | None, times: np.ndarray, dura
     own = None if "tsumugi" in said else notes()
     by = level("btc" in said, "tsumugi" in said, own is not None)
     if by is not None:
-        return heard(said["btc"], said.get("tsumugi"), own, rounds=True), LEVELS[by].label
+        found = heard(said["btc"], said.get("tsumugi"), own, rounds=True)
+        under = store.load(track_id, LOWEST) if store is not None and lowest and "tsumugi" in said else None
+        if under is not None:
+            found = replace(found, **dict(zip(("lowest", "lowest_sure"), lowest_notes(found, over_beats(*under, times, durations)))))
+        return found, LEVELS[by].label
     return (None, "") if own is None else (chords(own, rounds=True), FROM_NOTES)
 
 
@@ -329,9 +376,11 @@ def _logit(q):
     return np.log(q / (1 - q))
 
 
-def chord_name(chord: int, short: bool = False, kind: int = -1) -> str:
+def chord_name(chord: int, short: bool = False, kind: int = -1, lowest: int = -1) -> str:
     """"A minor", "E♭ major", "no chord"; `short`: "Am", "E♭", "–". With a `kind` (`Chords.kind`), that one's: "C dominant
-    seventh", "C7"."""
+    seventh", "C7". With the note under it (`Chords.lowest`): "C major over E", "C/E"."""
+    if lowest >= 0 and chord != NONE:
+        return chord_name(chord, short, kind) + ("/" if short else " over ") + NOTE_NAMES[lowest]
     if chord == NONE:
         return "–" if short else "no chord"
     root, minor = NOTE_NAMES[chord % 12], chord >= 12

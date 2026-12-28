@@ -137,7 +137,7 @@ class MixerRows(QWidget):
         self._grid.setHorizontalSpacing(6)
         self._grid.setVerticalSpacing(3)
         self._grid.setColumnStretch(1, 1)
-        self.line = QFrame(frameShape=QFrame.Shape.HLine)       # under whoever leads, who is one of those below
+        self.line = QFrame(self, frameShape=QFrame.Shape.HLine)       # under whoever leads, who is one of those below
         self.line.setStyleSheet("color: gray;")
         self.line.hide()
 

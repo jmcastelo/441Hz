@@ -294,6 +294,10 @@ class TimelinesPanel(QWidget):
         self.display.addItem("Rows", "rows")
         self.notes_of = PartTicks("{name} has a note in {share} % of the song", "timelines/score_parts", "Who leads")
         self.notes_of.changed.connect(lambda: self._draw())
+        self.lowest = QCheckBox("Lowest notes")
+        self.lowest.setToolTip("Write the note under a chord where it is not the one the chord is named after: C/E is C major\n"
+                               "with E in the bass. Heard by Tsumugi; in pop about four in five are right. Not in songs full\n"
+                               "of sevenths, such as most jazz, whose bass walks around")
         surface = QPushButton("3D surface")
         surface.setToolTip("Open the 3D surface panel (choose there what it shows)")
         surface.clicked.connect(self._open_surface)
@@ -310,7 +314,7 @@ class TimelinesPanel(QWidget):
         controls = QWidget()
         flow = FlowLayout(controls)
         for w in [self.mode, self.resolution, pair("Smoothing:", self.smoothing), self.follow, self.span,
-                  *self.song_controls, self.sides, *self.songs_controls, surface, self.save]:
+                  *self.song_controls, self.sides, *self.songs_controls, self.lowest, surface, self.save]:
             flow.addWidget(w)
         policy = QSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Preferred)
         policy.setHeightForWidth(True)
@@ -392,6 +396,8 @@ class TimelinesPanel(QWidget):
                                                        self._draw()))
         self.follow.toggled.connect(lambda on: (QSettings().setValue("timelines/follow", on),
                                                 self._fit_x(), self.span.setEnabled(on)))
+        self.lowest.setChecked(bool(settings.value("timelines/lowest", True, type=bool)))
+        self.lowest.toggled.connect(lambda on: (QSettings().setValue("timelines/lowest", on), self._draw()))
         self.span.setEnabled(self.follow.isChecked())
         self.span.valueChanged.connect(lambda _v: self._fit_x())
         self.preset.activated.connect(self._preset_chosen)
@@ -678,6 +684,7 @@ class TimelinesPanel(QWidget):
         per_frame = self.resolution.currentData() == "frame"
         self.state.frames.want("timelines", [t for t in songs if t >= 0] if per_frame else [])
         if self.state.embedding is None:
+            self.lowest.hide()
             return
         if mode != "walk":
             self.state.frames.excerpts("timelines-walk", [])    # the walk's excerpts are not shown
@@ -689,6 +696,7 @@ class TimelinesPanel(QWidget):
         else:
             self._draw_songs()
         self.save.setEnabled(bool(self.plots))
+        self.lowest.setVisible(any((s.values[:, 4] >= 0).any() for s in self._chords.values()))
         if self.plots:
             numbered(self.plots[-1].getAxis("bottom"))
         self._fit_x()
@@ -928,7 +936,7 @@ class TimelinesPanel(QWidget):
             return
         if s.kind == "chords":
             self._chords[self.track if self.mode.currentData() == "song" else -1] = s
-            p.addItem(chord_band.ChordBand(s.times, s.values, s.duration))
+            p.addItem(chord_band.ChordBand(s.times, s.values, s.duration, self.lowest.isChecked()))
             p.addItem(pg.InfiniteLine(chord_band.NAMED, angle=0, pen=pg.mkPen("#55555f", style=Qt.PenStyle.DashLine)))
             p.setYRange(0, 1, padding=0)
             p.getAxis("left").setTicks([[(0.5, "50 %"), (1.0, "sure")]])
@@ -1424,7 +1432,7 @@ class TimelinesPanel(QWidget):
     def _chord_text(self, tid: int, t: float) -> str:
         """" · A minor, 84 % sure": the chord at time t of a song (-1: of the walk), if the chords are shown."""
         s = self._chords.get(tid)
-        found = chord_band.describe(s.times, s.values, t) if s is not None and 0 <= t <= s.duration else ""
+        found = chord_band.describe(s.times, s.values, t, self.lowest.isChecked()) if s is not None and 0 <= t <= s.duration else ""
         return f" · {found}" if found else ""
 
     def _song_part(self, x: float):

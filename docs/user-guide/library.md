@@ -157,7 +157,7 @@ A button is there only if it has something to do, and it skips the songs that do
 | Button | What it does | For |
 |---|---|---|
 | **Analyse** | analyses them, and gives them their [places in the spaces](spaces.md#new-songs-in-the-spaces) | songs of the library that are not analysed yet, for instance because you cancelled it |
-| **Hear the chords…** | asks how well, says how long it takes, and [hears them](chords.md#hearing-the-chords) | analysed songs of the library whose chords have not been heard, or only the quick way |
+| **Hear the chords…** | asks how well, says how long it takes, and [hears them](chords.md#hearing-the-chords) | analysed songs of the library whose chords have not been heard, or only the quick way, or before the [notes under them](chords.md#what-they-are-called) were asked for |
 | **Separate into parts…** | asks into what, says how long it takes, and [separates them](parts.md#separating-songs) | songs of the library that are not separated yet, or not into instruments |
 | **Analyse again…** | says how long it takes, and analyses them again | songs that could not be analysed, or were with another version of librosa, the library that 441Hz measures sound with. For any other song the result would be the same |
 | **Delete work…** | [below](#deleting-work) | songs that have parts or chords, or are set aside with their analysis |

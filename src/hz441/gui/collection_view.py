@@ -219,7 +219,9 @@ class CollectionModel(QAbstractItemModel):
         if work == ANALYSED:
             return "Analysed" + (", with another version of librosa than the songs since" if song in c.older else "")
         if work == CHORDS:
-            return "Heard by BTC and Tsumugi" if song in c.better else "Heard the quick way, by BTC alone"
+            if song not in c.better:
+                return "Heard the quick way, by BTC alone"
+            return "Heard by BTC and Tsumugi" + (", but not yet which note lies under each chord" if song in c.no_lowest else "")
         return "Drums, bass, voice and the rest" + (f", and of the rest: {', '.join(label(i).lower() for i in self._instruments(song))}"
                                                     if song in c.instruments else "")
 

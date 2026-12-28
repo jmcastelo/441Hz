@@ -56,7 +56,7 @@ class WorkBar(QWidget):
             button.clicked.connect(lambda _=False, kind=kind: self.asked.emit(kind, self._can[kind]))
             button.hide()
             row.addWidget(button)
-        self.progress = JobBar(jobs)
+        self.progress = JobBar(jobs, self)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.addWidget(self.line)

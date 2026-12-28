@@ -86,7 +86,7 @@ class NewSongs(QWidget):
         tracks, kinds, said, size = collection.songs, self.kinds, [], 0.0
         there = [s for s in songs if tracks[s].found]
         if CHORDS in kinds:
-            have = {"btc": collection.work[CHORDS], "tsumugi": collection.better}
+            have = {"btc": collection.work[CHORDS], "tsumugi": collection.better - collection.no_lowest}
             choice = chords_dialog.last_choice(model_dir)
             networks, runner = choice or (("btc",), None)
             lack = {n: [s for s in there if s not in have[n]] for n in networks}

@@ -12,7 +12,7 @@ from pathlib import Path
 import numpy as np
 
 from ..parts.engines import CARD, PROCESSOR, EngineInfo, card_name
-from . import CLASSES, KINDS, NO_CHORD
+from . import CLASSES, KINDS, NO_CHORD, NOTES
 from .weights import read_safetensors
 
 SAMPLE_RATE = 25600
@@ -68,14 +68,15 @@ class Tsumugi:
         into[DETAIL - 1, NO_CHORD] = 1
         self._into = into.to(self._device)
 
-    def chances(self, signal: np.ndarray, progress: Callable[[int, int], None] | None = None) -> np.ndarray:
-        """The logarithms of the chances of each chord, (answers, `CLASSES`), `RATE` a second, from a stereo `signal`
-        (2, samples) at `SAMPLE_RATE`. `progress(windows done, windows)` may raise to stop."""
+    def chances(self, signal: np.ndarray, progress: Callable[[int, int], None] | None = None) -> tuple[np.ndarray, np.ndarray]:
+        """The logarithms of the chances of each chord, (answers, `CLASSES`), and of each note as the lowest, (answers, `NOTES`:
+        the pitch classes from C on, and none), `RATE` a second, from a stereo `signal` (2, samples) at `SAMPLE_RATE`.
+        `progress(windows done, windows)` may raise to stop."""
         torch = self._torch
         frames = max(signal.shape[1] // EACH, 1)
         signal = np.pad(signal, ((0, 0), (0, max(0, WINDOW * EACH - signal.shape[1]))))
         todo = pieces(frames)
-        out = np.empty((frames, CLASSES), np.float32)
+        out = np.empty((frames, CLASSES + NOTES), np.float32)
         for k in range(0, len(todo), self._batch):
             if progress is not None:
                 progress(k, len(todo))
@@ -83,12 +84,14 @@ class Tsumugi:
             sound = np.stack([signal[:, s * EACH:(s + WINDOW) * EACH] for s, _, _ in some]).astype(np.float32)
             with torch.inference_mode():
                 scores = self._run(torch.from_numpy(sound).to(self._device))
-                chances = torch.log(torch.softmax(scores.float(), -1) @ self._into + LEAST).cpu().numpy()
+                chords, lowest = scores.float().split([self._into.shape[0], NOTES], -1)
+                chances = torch.cat((torch.softmax(chords, -1) @ self._into, torch.softmax(lowest, -1)), -1)
+                chances = torch.log(chances + LEAST).cpu().numpy()
             for (start, first, last), own in zip(some, chances):
                 out[first:last] = own[first - start:last - start]
         if progress is not None:
             progress(len(todo), len(todo))
-        return out
+        return out[:, :CLASSES], out[:, CLASSES:]
 
     def _run(self, sound):
         """The network's scores. On a card in half precision, nearly twice as fast and with the same chords; what it cannot hold

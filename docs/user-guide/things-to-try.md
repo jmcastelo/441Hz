@@ -217,6 +217,7 @@ minor ones, and less often right.
 
 - In Timelines, choose the *Chords* preset for a pop song whose [chords have been heard](chords.md), zoom in on a verse and play it: do the chords change where you feel them change? Then zoom out and look for the same row of colours coming back. *Burning Down the House* swings between F (pink)
   and G (orange) from beginning to end.
+- With the same preset and **Lowest notes** ticked, look in a ballad or a Beatles song heard with *Better* for names with a stroke, such as *C/E*. Play the passage and follow the bass alone: does it climb or fall step by step, while the chords above it take turns? If the song is separated, choose **Bass** in the player's bar to hear it by itself.
 - With the same preset, sing the **Tune** of a song you know as it plays. Where it breaks, does the singer breathe?
 - Compare the **Chords** of a pop song, a jazz piano and a chant (check the three songs, *One track, several songs*, track **Chords**): tall bands of a few colours, low bands of many, and one colour that hardly ever changes.
 - With *Chords* in Timelines, put a bossa nova such as *The Girl From Ipanema* beside a rock song: how much of each has the thin line of the sevenths along its foot? Zoom in on a *C7* or its like, and hear whether the music seems to wait for the chord after it.

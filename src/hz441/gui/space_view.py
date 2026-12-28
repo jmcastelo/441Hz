@@ -179,7 +179,7 @@ class SpaceView(QWidget):
                               "each path's stretch at the playhead's time). Off: no lines. Hover a line to highlight what is drawn of it, solid.")
         self.lines.setCurrentIndex(max(self.lines.findData(settings.value("lines", "window")), 0))
         self.lines.currentIndexChanged.connect(self._on_lines_changed)
-        self.others = QComboBox()
+        self.others = QComboBox(self)               # (the parent now: shown without one, it would be a window for a moment)
         for key, label in LINE_OTHERS:
             self.others.addItem(label, key)
         self.others.setToolTip("Around playhead: how the other shown songs are drawn. Whole, faint: their whole "
@@ -188,7 +188,7 @@ class SpaceView(QWidget):
                                "only the playing song.")
         self.others.setCurrentIndex(max(self.others.findData(settings.value("lines_others", "whole")), 0))
         self.others.currentIndexChanged.connect(self._on_lines_changed)
-        self.span = QSpinBox(prefix="± ", suffix=" s", minimum=1, maximum=120,
+        self.span = QSpinBox(self, prefix="± ", suffix=" s", minimum=1, maximum=120,
                                value=int(settings.value("lines_window", 5)))
         self.span.setToolTip("Around playhead: how far before and after the playhead the line is drawn, "
                                "fading towards both ends")

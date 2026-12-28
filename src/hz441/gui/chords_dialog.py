@@ -75,7 +75,8 @@ class ChordsDialog(QDialog):
         self.runner: Runner | None = None
         self.track_ids: list[int] = []
         self._all = [int(t) for t in songs]
-        self._unheard = {n: set(self._all) - project.heard.ids(n) for n in NETWORKS}
+        self._unheard = {n: set(self._all) - project.heard.complete(n) for n in NETWORKS}
+        self._again = self._unheard["tsumugi"] & project.heard.ids("tsumugi") - self._unheard["btc"]    # they lack the lowest notes only
 
         intro = QLabel("Small trained networks listen to every song and say, moment by moment, which chord sounds: major, "
                        "minor, sevenths, diminished. The songs need not be separated into parts. What they hear is stored "
@@ -136,7 +137,9 @@ class ChordsDialog(QDialog):
         self.form.setRowVisible(self.runs_on, better)
         self.message.setVisible(better and bool(self.message.text()))
         todo = self._todo()
-        self.songs.setText(f"{len(todo):,} of {len(self._all):,} to hear")
+        again = len(self._again.intersection(todo))
+        self.songs.setText(f"{len(todo):,} of {len(self._all):,} to hear" +
+                           (f", {'all' if again == len(todo) else f'{again:,}'} again, for the note under each chord" if again else ""))
         music = {n: self._music([t for t in todo if t in self._unheard[n]]) for n in self.networks}
         seconds, size = cost(music, runner, len(todo))
         free = shutil.disk_usage(self.project.data_dir).free

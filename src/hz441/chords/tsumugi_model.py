@@ -44,9 +44,9 @@ HALVING = 64                            # taps of the filter before the sample r
 STEM, WIDTH, LAYERS, HEADS = 64, 256, 6, 8
 KEYS, BANDS, QUERIES = 88, BINS // 4, 4         # tokens of each step in time: the piano's keys, the bands, the chord
 KEY_FEATURES, BEAT_FEATURES = 25, 11    # what it may be told about the song's keys and beats
-QUALITIES = 62
+QUALITIES, NOTES = 62, 13               # NOTES: the twelve pitch classes from C on, and none
 DETAIL = 12 * QUALITIES + 1             # its chords: 12 * quality + root, then none
-OUTPUTS = (("root", 13), ("bass", 13), ("tones", 12), ("detail", DETAIL), ("boundary", 1))
+OUTPUTS = (("root", NOTES), ("bass", NOTES), ("tones", 12), ("detail", DETAIL), ("boundary", 1))
 
 
 class ConstantQ(nn.Module):
@@ -275,8 +275,9 @@ class TsumugiChords(nn.Module):
         self.out = nn.Linear(WIDTH, sum(n for _, n in OUTPUTS))
 
     def forward(self, x):
-        """Sound (n, 2, samples) at `SAMPLE_RATE` to the scores of each chord (n, answers, `DETAIL`), `RATE` a second. It
-        is told nothing about keys and beats: the author's features for that are all zeros, which leaves the biases."""
+        """Sound (n, 2, samples) at `SAMPLE_RATE` to scores (n, answers, `DETAIL` + `NOTES`), `RATE` a second: of each chord,
+        and of each note as the lowest. It is told nothing about keys and beats: the author's features for that are all zeros,
+        which leaves the biases."""
         notes = self.notes
         with torch.autocast(x.device.type, enabled=False):
             pictures = notes.frontend(x.float())
@@ -291,5 +292,5 @@ class TsumugiChords(nn.Module):
         y = self.merge(notes.norm(y[:, :, -QUERIES:]).flatten(2))
         y = self.up(y.transpose(1, 2)).transpose(1, 2)[:, :x.shape[-1] * RATE // SAMPLE_RATE]
         y = self.out(y + self.adapter(y)).float()
-        first = sum(n for _, n in OUTPUTS[:3])
-        return y[..., first:first + DETAIL]
+        given = dict(zip((name for name, _ in OUTPUTS), y.split([n for _, n in OUTPUTS], -1)))
+        return torch.cat((given["detail"], given["bass"]), -1)

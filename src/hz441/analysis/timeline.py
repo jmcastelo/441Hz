@@ -82,7 +82,7 @@ class Series:
     times: np.ndarray               # (n,) start time of each value, seconds
     values: np.ndarray              # curve (n,), image (n, d), strip (n,) state numbers (-1 = silent),
                                     # form (n,) each beat's part letter as a number (A = 0)
-                                    # chords (n, 4): `chord_values`; river (n, streams): `river.streams`; talk: `turns.side_widths`
+                                    # chords (n, 6): `chord_values`; river (n, streams): `river.streams`; talk: `turns.side_widths`
     duration: float                 # song duration, seconds
     label: str
     rows: list[str] | None = None   # image: label of each row (bottom to top); walk bands: of each band; river: the streams
@@ -205,7 +205,7 @@ class SongContext:
             found = self.part_notes()
             return None if found is None else {part: v["notes"] for part, v in found.items()}
 
-        return best_chords(self.track_id, self.heard, self.beat_times, self.emb.durations[self.rows], notes)
+        return best_chords(self.track_id, self.heard, self.beat_times, self.emb.durations[self.rows], notes, lowest=True)
 
 
 BEAT_ONLY = ("states", "form", "novelty", "repeats", "stays", "chords", "score")
@@ -268,13 +268,14 @@ def track_keys(spaces: list[str], n_components: int = 4) -> list[tuple[str, list
 
 
 def chord_values(found: Chords | None, n: int) -> np.ndarray:
-    """(n, 4) the values of a "chords" series at n beats: the plain chord's number, the chance of it, the kind to name (−1:
-    the plain chord alone) and its chance if the plain chord is right. NaN where the chords are not known."""
+    """(n, 6) the values of a "chords" series at n beats: the plain chord's number, the chance of it, the kind to name (−1:
+    the plain chord alone) and its chance if the plain chord is right, the note under it (−1: its root, or not known) and the
+    chance of that. NaN where the chords are not known."""
     if found is None:
-        return np.full((n, 4), np.nan, np.float32)
-    kind = np.full(n, -1) if found.kind is None else found.kind
-    kind_sure = np.zeros(n) if found.kind_sure is None else found.kind_sure
-    return np.column_stack([found.chord, found.sure, kind, kind_sure]).astype(np.float32)
+        return np.full((n, 6), np.nan, np.float32)
+    kind, lowest = (np.full(n, -1) if v is None else v for v in (found.kind, found.lowest))
+    kind_sure, lowest_sure = (np.zeros(n) if v is None else v for v in (found.kind_sure, found.lowest_sure))
+    return np.column_stack([found.chord, found.sure, kind, kind_sure, lowest, lowest_sure]).astype(np.float32)
 
 
 def band_series(key: str, times: np.ndarray, level: dict[str, np.ndarray], duration: float, label: str) -> Series:

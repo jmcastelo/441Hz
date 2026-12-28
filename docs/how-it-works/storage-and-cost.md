@@ -305,13 +305,13 @@ go when their song is forgotten, or when they are ticked in *Delete work…* in 
 ### Chords heard
 
 What the [networks](chords.md#the-networks) hear is in `chords/v1/` (`chords/store.py`), a file for each song and network, `123-btc.npz` and `123-tsumugi.npz`, in sub-folders of a thousand. It is the logarithm of the chance of each of the 121 chords against time, 10.8 times a second for BTC and 12.5 for Tsumugi (every two of its answers
-averaged), kept small in three steps:
+averaged). Tsumugi has a second file, `123-lowest.npz`, with the chance of each of the 12 notes, and of none, to [lie under the chord](chords.md#the-note-under-the-chord). They are kept small in three steps:
 
 - in units of ⅛, and nothing under −15, so that a number takes one byte;
 - each instant as its difference from the one before, which is mostly 0;
 - compressed.
 
-That makes about 1.3 kB for each second of music, a thirtieth of the separated sound: 86 MB for BTC and 120 MB for Tsumugi in the development library (680 songs, 52 hours). Read back, the chord is the same in 99.8 % of the beats. The chords themselves are not stored: they are [worked out](chords.md#from-chances-to-chords) when a song is
+That makes about 1.3 kB for each second of music, a thirtieth of the separated sound: 86 MB for BTC, 120 MB for the chords of Tsumugi and some 17 MB for its lowest notes in the development library (680 songs, 52 hours). Read back, the chord is the same in 99.8 % of the beats. The chords themselves are not stored: they are [worked out](chords.md#from-chances-to-chords) when a song is
 shown, so a better way of joining the networks needs no new listening. Like the parts, they have a version of their own and outlive an analysis, and they go when the song is forgotten, or by *Delete work…*.
 
 ### Walks and the shadow

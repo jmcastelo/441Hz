@@ -153,6 +153,7 @@ A few conventions are shared by all the pages.
   - [The networks](chords.md#the-networks)
   - [From chances to chords](chords.md#from-chances-to-chords)
   - [With the other rounds](chords.md#with-the-other-rounds)
+  - [The note under the chord](chords.md#the-note-under-the-chord)
   - [From the notes of the parts](chords.md#from-the-notes-of-the-parts)
   - [How good they are](chords.md#how-good-they-are)
   - [The band in Timelines](chords.md#the-band-in-timelines)

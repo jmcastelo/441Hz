@@ -15,6 +15,7 @@
 > Three more are spiked (13.18) and built as [M51](../gui-plan/m51.md): a rhythm wheel with a ring for each part, parts that answer each other, and a painted score.
 > Walks that let singers finish, and instruments in the walks that mix parts, are spiked (13.19) and built as [M52](../gui-plan/m52.md).
 > A mixer in the player is spiked (13.20) and built as [M53](../gui-plan/m53.md).
+> Notes found by a trained network are spiked (13.21); the note under a chord, which came out of it, is built.
 
 ## 13.1 The Idea
 
@@ -754,6 +755,9 @@ Good enough to be worth a look for the rhythm wheels, once the drums are apart; 
 | **More kinds of chords, and in songs not separated, by two trained networks** | **Built** ([M46](../gui-plan/m46.md)): in jazz the plain chord 62 % against 42 %, the name as written 49 % against 20 % |
 | Chords from six networks together | No: two newer ones do better |
 | **Chords read with the song's other rounds** | **Built** ([M47](../gui-plan/m47.md)): in jazz the plain chord 66 % against 62 %, in pop no change |
+| Chords from the two networks, with better notes of the parts | No: 0.4 points in jazz, nothing in pop (13.21) |
+| **The note under a chord (C/E)** | **Built** (13.21): in pop told 6 % of the time, four in five right; not told in songs full of sevenths |
+| Notes of the parts by a trained network (Dettato) | Promising, not built: 91 % of the written notes of jazz solos appear, against 58 % (13.21) |
 | Chords that change with the bar; no chord where the parts are faint | No: 0.4 and 0.2 points in jazz, nothing in pop |
 | The same chords elsewhere, in any key | **Built** ([M44](../gui-plan/m44.md)), in *Similar passages*: a third of the passages has a good match; 7 of 8 of these fit by ear, 1 of 8 random ones |
 | Walks judged on chords too | **Built** as an option ([M44](../gui-plan/m44.md)): the chord due 62 % of the time against 36 %, but not preferred by ear |
@@ -1323,6 +1327,70 @@ So the slider can follow, with a short fade at each change.
 | Their level, beside their usual one (median) | −10 dB | −14 dB | −17 dB | −23 dB |
 
 The change lies where the new one begins, often after a pick-up in the beat before. The old one stops earlier, or goes on softly behind the new one. A fade across the change would let the first notes of a solo through with *Take the solos*. So whoever comes counts as the leader from one beat before the change, and is faded over the beat before that. Whoever goes is faded back over the beat after it.
+
+## 13.21 Spike: notes from a network, and the note under a chord
+
+*Tried on 28 December 2026.* The notes that 441Hz finds in the parts are the weak place of the painted score and of the tune: they come from the strengths in a spectrum, so overtones pass for notes and quick notes run together. In 2026 two small and open networks that write notes were published, MuScriptor [112] and Dettato [111], and a plugin that runs either, NeuralNote [113].
+Three questions were asked. Are their notes better than ours? Do better notes make better chords? And who can tell the note *under* a chord?
+
+NeuralNote does not separate sound. It writes down the notes of a whole mix and says of each which instrument it takes it for. 441Hz has the parts already, so only the finding of notes is of use here. That is the first of Dettato's four networks, with 15.3 million numbers (61 MB, Apache 2.0).
+
+### 13.21.1 The notes
+
+**On real solos.** 21 jazz solos that have been written down note by note [109], read from the separated part of the soloist:
+
+| | Ours | Dettato |
+|---|---|---|
+| Written notes that appear | 58 % | **91 %** |
+| Starts within 50 ms (F, both misses and inventions counted) | 51 % | **82 %** |
+
+It is better in every one of the 21. **On BabySlakh** [89], songs played by a computer from known notes, the time with the right note (F):
+
+| Part | Ours | Dettato |
+|---|---|---|
+| All of the rest | 51 % | **78 %** |
+| Piano | 54 % | **71 %** |
+| Acoustic guitar | 50 % | **76 %** |
+| Violins | 29 % | **67 %** |
+| Woodwinds | 55 % | **70 %** |
+| Electric guitar | 46 % | 45 % |
+| Voice (a choir) | 44 % | 49 % |
+| Bass | 81 % | 70 %, and 84 % with only the lowest note that is sure |
+
+The rule for the bass was chosen on these same songs, and no real singer has been tried yet. Dettato's second network, which corrects the first, added nothing. On the card a part is read at 65 times real time with 5.3 GB of its memory; on the processor at 0.6 times, which is too slow to offer.
+
+### 13.21.2 The chords from better notes
+
+A chord is a set of notes, so whoever knows the notes should know the chord. They were put to the test on the 93 songs of [13.11](#1311-spike-more-kinds-of-chords), with weights fitted to other songs than the one judged. The plain chord is right:
+
+| | Pop and rock | Jazz |
+|---|---|---|
+| Our notes alone | 65.6 % | 42.8 % |
+| Dettato's notes alone | 77 % | 56 % |
+| BTC | 83.5 % | 56.8 % |
+| BTC and our notes | +0.3 | +2.3 |
+| BTC and Dettato's notes | +1.5 | +4.3 |
+| **Tsumugi and BTC** | **86.7 %** | **66.2 %** |
+| Tsumugi, BTC and our notes | −0.1 | −0.3 |
+| Tsumugi, BTC and Dettato's notes | −0.1 ± 0.4 | +0.4 ± 0.2 |
+
+Better notes make much better chords when they are all there is, and still help the smaller network. To the two together they add nothing worth the trouble. The reason shows where the two are wrong. In jazz the notes there fit the chord that was read in 53 % of the beats and the published one in 27 %. So the players seem to play something else there than what is written: they leave out
+the root, put other chords in place, and pass through notes. No list of notes, however good, tells how somebody would name that. A small network over the beats of the song did worse still, by 0.7 to 1.7 points: 93 songs are too few to teach one.
+
+### 13.21.3 The note under a chord
+
+In the published chords the lowest note is not the root for 12.8 % of the time in pop and 2.3 % in jazz. Tsumugi gives it, and 441Hz threw it away.
+
+| In pop, told by | Share of the time | Right |
+|---|---|---|
+| Dettato, from the separated bass | 2.7 % | 70 % |
+| Tsumugi, one note for each chord, its third or fifth | 4.1 % | 84 % |
+| Both, where they agree | 2.7 % | 94 % |
+| **Tsumugi, a path along each chord, sevenths too** | **6.2 %** | **79 %** |
+
+The last one leaves the lowest note right for the most time, 87.8 % against 83.6 % when it is always taken for the root. In jazz none of them is of use, because a walking bass touches all the notes of a chord. **Verdict**: built with the last, which needs nothing but Tsumugi ([how](../how-it-works/chords.md#the-note-under-the-chord)).
+
+**What is open**: Dettato's notes for the painted score, the tune, who leads, the band wheel and question and answer, for whoever has a card.
 
 ---
 

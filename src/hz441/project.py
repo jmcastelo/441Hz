@@ -181,8 +181,10 @@ class Project:
     def collection(self) -> Collection:
         """Everything in the music folders, with its ticks and its work, as it is now."""
         work = {ANALYSED: set(self.library.analysis_times(self.cfg.key)), HEARD: self.heard.ids("btc"), PARTS: self.parts.ids()}
+        better = self.heard.ids("tsumugi")
         return Collection({t.id: t for t in self.library.collection()}, self.library.places(), self.sources(),
-                          self.library.choices(), work, self.with_work(), self.library.new(), better=self.heard.ids("tsumugi"),
+                          self.library.choices(), work, self.with_work(), self.library.new(), better=better,
+                          no_lowest=better - self.heard.complete("tsumugi"),
                           instruments=self.parts.with_instruments(), failed=self.library.failures(self.cfg.key),
                           older=set(self._analysed_with_others()))
 
@@ -419,8 +421,9 @@ class Project:
     # --- chords -----------------------------------------------------------------------
 
     def unheard(self, track_ids: Sequence[int], network: str) -> list[int]:
-        """Those of these songs whose chords a network, "btc" or "tsumugi", has not heard, and whose file is there."""
-        have = self.heard.ids(network)
+        """Those of these songs whose chords a network, "btc" or "tsumugi", has not heard, or not all that it says now, and whose
+        file is there."""
+        have = self.heard.complete(network)
         return [t for t in self._there(track_ids) if t not in have]
 
     def hear_btc(self, track_ids: Sequence[int], progress: Progress | None = None, workers: int | None = None) -> Outcome:
