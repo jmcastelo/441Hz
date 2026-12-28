@@ -9,8 +9,9 @@ from __future__ import annotations
 
 import os
 import re
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
+from itertools import chain
 
 from .analysis.songmap import MISSING
 from .library import Track, tick_of
@@ -100,32 +101,61 @@ class Collection:
 # --- the rows of the tree -------------------------------------------------------------------------
 
 class Row:
-    """A song, or a group of them, which may be a folder. (A song can be in several rows: of several genres, or files.)"""
+    """A song, or a group of them, which may be a folder. (A song can be in several rows: of several genres, or files.)
 
-    __slots__ = ("name", "folder", "song", "rows", "songs", "around", "at", "key")
+    The rows in a group are made when they are first asked for: of a large collection, nobody opens more than a few."""
 
-    def __init__(self, name: str, rows: Sequence[Row] = (), song: int | None = None, folder: str = ""):
-        self.name, self.song, self.folder, self.rows = name, song, folder, list(rows)
-        self.songs: tuple[int, ...] = () if song is None else (song,)       # all those in it
+    __slots__ = ("name", "folder", "song", "around", "at", "_inside", "_all", "_rows", "_songs")
+
+    def __init__(self, name: str, inside: Callable[[], list[Row]] | None = None, song: int | None = None, folder: str = "",
+                 songs: Callable[[], Iterable[int]] = tuple):
+        """`inside`: makes the rows in it, in their order; `songs`: all those in it, however deep, in any order and any number of times."""
+        self.name, self.song, self.folder = name, song, folder
         self.around: Row | None = None
         self.at = 0                                                         # its number among those around it
-        self.key = ""                                                       # its place in the tree, as long as the names stay
+        self._inside, self._all = inside or list, songs
+        self._rows: Sequence[Row] | None = () if inside is None else None
+        self._songs: tuple[int, ...] | None = None if song is None else (song,)
 
-    def _settle(self, around: Row | None, at: int) -> None:
-        self.around, self.at = around, at
-        self.key = f"{around.key if around is not None else ''}/{self.name}"
-        for i, row in enumerate(self.rows):
-            row._settle(self, i)
-        if self.song is None:
-            self.songs = tuple(dict.fromkeys(s for row in self.rows for s in row.songs))
+    @property
+    def made(self) -> bool:
+        """Whether the rows in it have been asked for."""
+        return self._rows is not None
+
+    @property
+    def rows(self) -> Sequence[Row]:
+        if self._rows is None:
+            self._rows = placed(self._inside(), self)
+        return self._rows
+
+    @property
+    def songs(self) -> tuple[int, ...]:
+        """All those in it, each once, in no particular order."""
+        if self._songs is None:
+            self._songs = tuple(dict.fromkeys(self._all()))
+        return self._songs
+
+    @property
+    def key(self) -> str:
+        """Its place in the tree, as long as the names stay."""
+        return f"{self.around.key if self.around is not None else ''}/{self.name}"
+
+
+def placed(rows: list[Row], around: Row | None = None) -> list[Row]:
+    """The same rows, which know their place now."""
+    for i, row in enumerate(rows):
+        row.around, row.at = around, i
+    return rows
+
+
+def on_the_way(keys: Iterable[str]) -> set[str]:
+    """The keys of rows, and those of all the rows around them."""
+    return {key[:i] for key in keys for i in (*(m.start() for m in re.finditer("/", key)), len(key))}
 
 
 def rows(view: str, collection: Collection, songs: Iterable[int], empty: bool = False) -> list[Row]:
     """The tree of these songs. `empty`: music folders without any are listed too."""
-    top = _by_folder(collection, songs, empty) if view == "folder" else _by_tags(view, collection.songs, list(songs))
-    for i, row in enumerate(top):
-        row._settle(None, i)
-    return top
+    return placed(_by_folder(collection, songs, empty) if view == "folder" else _by_tags(view, collection.songs, list(songs)))
 
 
 def _natural(name: str) -> list:
@@ -139,31 +169,57 @@ def short_path(path: str) -> str:
     return "~" + path[len(home):] if under(path, home) else path
 
 
+class _Folder:
+    """What is in a folder, as it is found."""
+
+    __slots__ = ("folders", "files")
+
+    def __init__(self):
+        self.folders: list[Row] = []
+        self.files: list[tuple[str, int]] = []          # (name, song)
+
+    def row(self, name: str, path: str) -> Row:
+        return Row(name, self.rows, folder=path, songs=self.songs)
+
+    def rows(self) -> list[Row]:
+        return [*sorted(self.folders, key=lambda r: _natural(r.name)),
+                *(Row(name, song=song) for name, song in sorted(self.files, key=lambda f: _natural(f[0])))]
+
+    def songs(self) -> Iterable[int]:
+        return chain(*(f.songs for f in self.folders), (song for _, song in self.files))
+
+
 def _by_folder(collection: Collection, songs: Iterable[int], empty: bool) -> list[Row]:
     sources = set(collection.sources)
-    top: dict[str, Row] = {s: Row(short_path(s), folder=s) for s in collection.sources if empty}
-    made = dict(top)
+    top: dict[str, Row] = {}
+    made: dict[str, _Folder | None] = {}                # None: in no music folder
 
-    def folder(path: str) -> Row:
+    def folder(path: str) -> _Folder | None:
         if path not in made:
+            new, around = _Folder(), os.path.dirname(path)
             if path in sources:
-                made[path] = top[path] = Row(short_path(path), folder=path)
+                top[path] = new.row(short_path(path), path)
+            elif around != path and (outer := folder(around)) is not None:
+                outer.folders.append(new.row(os.path.basename(path), path))
             else:
-                made[path] = Row(os.path.basename(path), folder=path)
-                folder(os.path.dirname(path)).rows.append(made[path])
+                new = None
+            made[path] = new
         return made[path]
 
+    if empty:
+        for source in collection.sources:
+            folder(source)
     alone: list[Row] = []           # music "folders" that are a single file
     for song in songs:
         for path in collection.places.get(song, ()):
-            row = Row(os.path.basename(path), song=song)
             if path in sources:
                 top.pop(path, None)
-                alone.append(row)
-            elif collection.folder_of(path):
-                folder(os.path.dirname(path)).rows.append(row)
-    for row in made.values():
-        row.rows.sort(key=lambda r: (r.song is not None, _natural(r.name)))
+                alone.append(Row(os.path.basename(path), song=song))
+                continue
+            around, _, name = path.rpartition("/")
+            inside = made[around] if around in made else folder(around or "/")
+            if inside is not None:
+                inside.files.append((name, song))
     return [top[s] for s in collection.sources if s in top] + alone
 
 
@@ -172,11 +228,14 @@ def _by_tags(view: str, songs: Mapping[int, Track], ids: list[int]) -> list[Row]
         found = {songs[i].year for i in inside}
         return f"{name}  ({year})" if name != MISSING["album"] and len(found) == 1 and (year := found.pop()) else name
 
+    def ids_in(inside: list) -> Iterable[int]:
+        return chain(*(ids_in(x[1]) for x in inside)) if inside and isinstance(inside[0], tuple) else inside
+
     def row(item, album: bool) -> Row:
         if isinstance(item, tuple):
             name, inside = item
             leaves = bool(inside) and not isinstance(inside[0], tuple)
-            return Row(years(name, inside) if leaves and album else name, [row(x, album) for x in inside])
+            return Row(years(name, inside) if leaves and album else name, lambda: [row(x, album) for x in inside], songs=lambda: ids_in(inside))
         t = songs[item]
         number = f"{t.tracknumber:02d}  " if t.tracknumber else ""
         title = t.title or os.path.splitext(os.path.basename(t.path))[0]
@@ -301,4 +360,5 @@ def analysis_seconds(lengths: Sequence[float], workers: int, speed: float) -> fl
 
 
 __all__ = ["AGAIN", "ANALYSE", "ANALYSED", "CHORDS", "DELETE", "FORGET", "HEAR",
-           "INSTRUMENTS", "MARKED", "PARTS", "SEPARATE", "SHOW", "VIEWS", "WORK", "Collection", "Count", "Draft", "Row", "analysis_seconds", "rows", "short_path"]
+           "INSTRUMENTS", "MARKED", "PARTS", "SEPARATE", "SHOW", "VIEWS", "WORK", "Collection", "Count", "Draft", "Row", "analysis_seconds", "on_the_way", "placed", "rows",
+           "short_path"]

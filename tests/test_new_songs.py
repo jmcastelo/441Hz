@@ -11,7 +11,7 @@ import numpy as np
 import pytest
 import shiboken6
 
-from helpers import SR, pick, said, tone_song, wait
+from helpers import every_row, SR, pick, said, tone_song, wait
 from hz441.collection import CHORDS, INSTRUMENTS, PARTS, Collection
 from hz441.library import Track
 from hz441.look import ScanResult
@@ -406,7 +406,7 @@ class TestGiving:
         program.show_library()
         w = program.library_window
         program.see()
-        w.tick([r for r in w.view._all_rows(w.model.rows) if r.song == a], True)
+        w.tick([r for r in every_row(w.model.rows) if r.song == a], True)
         assert "their" not in w.line.text.text()
         w.new.boxes[CHORDS].click()
         assert "back at once. After that, their chords (about 1 s)." in w.line.text.text()
@@ -725,7 +725,7 @@ class TestDroppedOnTheProgram:
         program.show_library()
         program.see()
         w = program.library_window
-        w.tick([r for r in w.view._all_rows(w.model.rows) if self.names(program, r.songs) == {"mixed"}], True)
+        w.tick([r for r in every_row(w.model.rows) if self.names(program, r.songs) == {"mixed"}], True)
         drop(w, music / "music" / "high.wav")
         program.see()
         assert self.names(program, w.draft.added) == {"mixed", "high"}

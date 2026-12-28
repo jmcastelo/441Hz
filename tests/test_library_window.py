@@ -10,7 +10,7 @@ import shiboken6
 
 from helpers import pick, said, wait
 from hz441.collection import CHORDS, Collection, Draft
-from hz441.library import Track
+from hz441.library import Library, Track
 from hz441.project import Project
 from music_folder import tag, write
 
@@ -386,6 +386,116 @@ class TestWhatItShows:
         window.show()
         window.hands.see()
         assert len(read) == 2
+
+
+@pytest.fixture
+def read(window):
+    """Counts how often the catalogue is read."""
+    times, real = [], window.read
+    window.read = lambda: (times.append(1), real())
+    return times
+
+
+class TestWhenItReads:
+    """A large collection takes a second to read, so it is read only when it is not listed as it is."""
+
+    def test_the_window_is_there_before_the_songs(self, app, listed, window):
+        from hz441.gui.library_window import LibraryWindow
+
+        w = LibraryWindow(window.state, window.player, window.jobs)
+        w.show()
+        assert w.view.nothing == "Reading your collection…" and w.model.rows == []
+        wait(app, lambda: w.model.rows)
+        assert "5 songs" in w.title.text()
+        w.close(), w.shutdown(), shiboken6.delete(w)
+
+    def test_unless_it_is_opened_for_some_songs(self, listed, window):
+        from hz441.gui.library_window import LibraryWindow
+
+        w = LibraryWindow(window.state, window.player, window.jobs)
+        w.show()
+        w.go_to([listed.id["Solo"]])
+        assert {row.name for row in w.view.selected_rows()} == {"Tatum"}
+        w.close(), w.shutdown(), shiboken6.delete(w)
+
+    def test_opened_again(self, window, read):
+        window.view.setExpanded(window.hands.index("Pixies"), True)
+        window.close()
+        window.show()
+        window.hands.see()
+        assert read == [] and window.view.isExpanded(window.hands.index("Pixies")) and "5 songs" in window.title.text()
+
+    def test_what_changed_meanwhile_without_a_word(self, window, listed, read, tmp_path):
+        """Here, or by a job, which has a connection of its own."""
+        window.close()
+        listed.library.choose([listed.id["Solo"]])
+        window.show()
+        assert read == [1] and "3 in the library" in window.title.text()
+        window.close()
+        other = Library(listed.data_dir)
+        other.choose([listed.id["Solo"]], False)
+        other.close()
+        window.show()
+        assert read == [1, 1] and "2 in the library" in window.title.text()
+        window.close(), window.show()
+        assert read == [1, 1]
+
+    @pytest.mark.parametrize("signal", ["libraryChanged", "chordsHeard", "partsChanged"])
+    def test_what_it_is_told_of(self, window, read, signal):
+        """Chords and parts are files of their own, of which the catalogue does not know. (`partsChanged` comes as `libraryChanged` too.)"""
+        getattr(window.state, signal).emit()
+        window.hands.see()
+        assert read == [1]
+        window.close()
+        getattr(window.state, signal).emit()
+        window.hands.see()
+        assert read == [1]
+        window.show()
+        assert read == [1, 1]
+
+    def test_other_songs_are_checked(self, window, listed, read):
+        """In the Songs panel: only which they are is new."""
+        window.state.shown = [listed.id["Solo"]]
+        window.state.shownChanged.emit(window.state.shown)
+        window.hands.see()
+        window.show_songs("checked")
+        assert window.hands.names[1:] == ["Tatum", "Solo.flac"]
+        window.state.shown = [listed.id["odd"], listed.id["Solo"]]
+        window.state.shownChanged.emit(window.state.shown)
+        window.hands.see()
+        assert window.hands.names[1:] == ["Tatum", "Solo.flac", "odd.flac"] and "Checked in Songs  (2)" in window.bar.show_box.currentText()
+        assert read == []
+
+    def test_a_list_that_goes_as_the_window_is_closed(self, window, listed, read):
+        """What was found or dropped is said once."""
+        window.show_news([listed.id["Solo"]])
+        assert window.hands.names[1:] == ["Tatum", "Solo.flac"]
+        window.close()
+        window.show()
+        assert window.bar.show_box.currentData() == "all" and len(window._songs) == 5 and read == []
+
+    def test_only_rows_that_are_seen_are_made(self, window):
+        """But for those of a search, which are all open."""
+        h = window.hands
+        pixies = next(row for row in window.model.rows[0].rows if row.name == "Pixies")
+        assert not pixies.made and h.text("Pixies", "library") == "2 of 3"       # (`text` looks for it among all)
+        window.read()
+        pixies = next(row for row in window.model.rows[0].rows if row.name == "Pixies")
+        window.view.open_keys(), window.view.select_these({("/none", None)})
+        assert not pixies.made
+        window.view.open_these({pixies.rows[0].key})
+        assert not pixies.rows[1].made and window.view.isExpanded(window.model.at(pixies.rows[0]))
+        assert not window.view.isExpanded(window.model.at(pixies))          # (it was closed around an open one)
+
+    def test_the_order_of_the_songs(self, window, listed, monkeypatch):
+        """That of the collection, for work too, and not that of their numbers or of the clicks."""
+        order = [t.id for t in listed.library.collection()]
+        assert order != sorted(order) and window._songs == order
+        given = []
+        monkeypatch.setattr(window.work, "show_songs", lambda collection, songs, picked: given.append((songs, picked)))
+        window.view.selectAll()
+        window._show_work()
+        assert given[-1] == (order, True)
 
 
 # --- ticks ---------------------------------------------------------------------------------------

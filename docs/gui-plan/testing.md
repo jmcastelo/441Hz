@@ -122,6 +122,7 @@ def test_pauses_are_filled_and_what_is_short_goes(on):
 |---|---|
 | `test_look_rules.py` | after any story of files and ticks, every song of the library is known by its sound and there only once, none with work is lost, none joins or leaves for no reason, and a second look finds nothing to do |
 | `test_tick_rules.py` | the ticks of songs and folders, and those that wait in the Library window, do what they would if every folder and song simply had a tick of its own |
+| `test_tree_rules.py` | the tree of the Library window, whose rows are made only when they are looked at, holds each song where its file or its tags say |
 | `test_line_rules.py` | who leads, the solos and what comes back are the same as in a slow and plain way to work them out |
 
 **What a long run finds is written down as a test by hand.** The few examples of a normal run would most likely miss it: of the six faults in the look that the rules found, a normal run showed none.

@@ -2025,7 +2025,7 @@ def test_separating_from_the_window(small, monkeypatch):
         w.state.partsChanged.connect(lambda: changed.append(1))
         w.show_library()
         separate = w.library_window.work.buttons["separate"]
-        assert separate.isVisible()
+        _wait(app, separate.isVisible)                          # (the window is there before the songs are)
         separate.click()
         assert w.jobs.busy and not separate.isVisible() and shown[0].parent() is w.library_window
         _wait(app, lambda: not w.jobs.busy and len(shown) == 2)

@@ -123,7 +123,7 @@ NEW_DAYS = 30          # how long a file that came to a music folder counts as n
 TRACK_FIELDS = "id, path, title, artist, album, genre, year, tracknumber, duration, guessed, found, sound, chosen"
 
 
-@dataclass
+@dataclass(slots=True)
 class Track:
     id: int
     path: str
@@ -306,6 +306,10 @@ class Library:
     def close(self) -> None:
         self.db.close()
 
+    def changes(self) -> tuple[int, int]:
+        """Another value whenever something was written to the catalogue, here or by a job with a connection of its own."""
+        return self.db.execute("PRAGMA data_version").fetchone()[0], self.db.total_changes
+
     # --- songs and their files ------------------------------------------------------
 
     def scan(self, roots: Iterable[str | Path], complete: bool = False, progress: Progress | None = None,
@@ -352,8 +356,17 @@ class Library:
     def places(self) -> dict[int, list[str]]:
         """{song: the files it lies in, or, if it is not found, where it was last}."""
         out: dict[int, list[str]] = {}
-        for path, song in self._places():
-            out.setdefault(song, []).append(path)
+        for path, song in self.db.execute("SELECT path, song FROM files"):
+            if song in out:
+                out[song].append(path)
+            else:
+                out[song] = [path]
+        for path, song in self.db.execute("SELECT path, id FROM tracks WHERE NOT found"):
+            if path not in out.setdefault(song, []):
+                out[song].append(path)
+        for paths in out.values():
+            if len(paths) > 1:
+                paths.sort()
         return out
 
     def _songs_under(self, folders: Sequence[str]) -> set[int]:
@@ -363,11 +376,13 @@ class Library:
     def new(self) -> set[int]:
         """The songs that came to a music folder in the last `NEW_DAYS` days, and not when it was listed for the first time. (One that
         came to a folder known for long is new, although a larger folder around that was added since.)"""
-        looked = {r[0]: r[1] for r in self.db.execute("SELECT path, looked FROM sources")}
-        since = time.time() - NEW_DAYS * 86400
+        looked = {r[0]: r[1] for r in self.db.execute("SELECT path, looked FROM sources WHERE looked IS NOT NULL")}
+        if not looked:
+            return set()
+        since = max(time.time() - NEW_DAYS * 86400, min(looked.values()))
         came = self.db.execute("SELECT id, path, added FROM tracks WHERE added > ?", (since,)).fetchall()
         return {r["id"] for r in came
-                if any(at is not None and r["added"] > at for folder, at in looked.items() if under(r["path"], folder))}
+                if any(r["added"] > at for folder, at in looked.items() if under(r["path"], folder))}
 
     # --- the ticks: what of the collection is in the library ----------------------------
 
@@ -464,8 +479,9 @@ class Library:
     # Of the songs in the library, unless said otherwise: those set aside are as if they were not there.
 
     def _read(self, which: str, values: tuple = ()) -> list[Track]:
-        rows = self.db.execute(f"SELECT {', '.join(f't.{c}' for c in TRACK_FIELDS.split(', '))} {which}", values)
-        return [Track(**dict(r)) for r in rows]
+        cursor = self.db.cursor()
+        cursor.row_factory = None           # (plain tuples: of a large collection, half the time)
+        return [Track(*r) for r in cursor.execute(f"SELECT {', '.join(f't.{c}' for c in TRACK_FIELDS.split(', '))} {which}", values)]
 
     def tracks(self) -> list[Track]:
         """The songs in the library."""

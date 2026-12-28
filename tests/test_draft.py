@@ -222,6 +222,31 @@ class TestDraft:
         p.close()
 
 
+def test_songs_are_read_as_they_were_written(tmp_path):
+    """In plain tuples, whose order is that of the fields of a `Track`."""
+    lib = Library(tmp_path)
+    tags = {"title": "T", "artist": "A", "album": "B", "genre": "G", "year": 1999, "tracknumber": 7, "duration": 12.5, "guessed": "album"}
+    song = lib.add_song("/m/a", tags, chosen=False)
+    with lib.db as db:
+        db.execute("UPDATE tracks SET sound = 'S', found = 0")
+    assert lib.collection() == [Track(song, "/m/a", **tags, found=False, sound="S", chosen=False)]
+    assert lib.collection()[0].found is False and lib.lost() == lib.collection()
+    lib.close()
+
+
+def test_whether_the_catalogue_has_changed(tmp_path):
+    lib, job = Library(tmp_path), Library(tmp_path)
+    before = lib.changes()
+    lib.collection(), lib.places(), lib.new()
+    assert lib.changes() == before
+    song = lib.add_song("/m/a", {"title": "a", "duration": 1.0})
+    lib.db.commit()
+    here = lib.changes()
+    job.choose([song], False)
+    assert len({before, here, lib.changes()}) == 3
+    lib.close(), job.close()
+
+
 def test_where_a_song_is_that_is_not_found(tmp_path):
     """Where it was last."""
     lib = Library(tmp_path)
@@ -230,6 +255,9 @@ def test_where_a_song_is_that_is_not_found(tmp_path):
         db.execute("INSERT INTO files VALUES ('/m/here', 1, 1, ?, 1), ('/m/copy', 1, 1, ?, 1)", (here, here))
         db.execute("UPDATE tracks SET found = 0 WHERE id = ?", (lost,))
     assert lib.places() == {here: ["/m/copy", "/m/here"], lost: ["/m/lost"]}
+    with lib.db as db:                                      # (its files stay on record, as they were)
+        db.execute("INSERT INTO files VALUES ('/m/lost', 1, 1, ?, 0), ('/m/before', 1, 1, ?, 0)", (lost, lost))
+    assert lib.places() == {here: ["/m/copy", "/m/here"], lost: ["/m/before", "/m/lost"]}
     lib.close()
 
 

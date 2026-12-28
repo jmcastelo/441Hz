@@ -8,7 +8,8 @@ collection, which takes seconds, and analyses only the library. Only the songs o
 So you can give 441Hz the one large folder that holds all your music, and choose from it a song, an album or an artist at a time.
 
 **Music → Library…** (Ctrl+L) opens the window for this. It shows the whole collection as a tree, with a box to tick for every song
-and every folder. It can stay open while you do something else.
+and every folder. It can stay open while you do something else. With hundreds of thousands of songs, the first opening takes a second or two
+to list them; after that the window opens at once, unless something has changed.
 
 ## Music folders
 

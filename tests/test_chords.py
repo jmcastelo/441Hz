@@ -683,7 +683,7 @@ def test_hearing_from_the_window(small, monkeypatch):
         assert not shown
         w.show_library()
         hear = w.library_window.work.buttons["hear"]
-        assert hear.isVisible()
+        _wait(app, hear.isVisible)                              # (the window is there before the songs are)
         hear.click()
         assert w.jobs.busy and not hear.isVisible() and shown[0].parent() is w.library_window
         _wait(app, lambda: not w.jobs.busy and len(shown) == 2)

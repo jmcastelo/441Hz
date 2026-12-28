@@ -3,7 +3,7 @@ library, its length, and what has been worked out about it."""
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Iterable, Iterator, Sequence
 
 from PySide6.QtCore import (QAbstractItemModel, QItemSelection, QItemSelectionModel, QModelIndex, QPointF, QRectF, QSize, Qt,
                             Signal)
@@ -11,7 +11,7 @@ from PySide6.QtGui import QColor, QFont, QPainter, QPalette, QPen
 from PySide6.QtWidgets import QAbstractItemView, QHeaderView, QStyle, QStyledItemDelegate, QStyleOptionViewItem
 
 from ..analysis.parts import label
-from ..collection import ANALYSED, CHORDS, PARTS, WORK, Count, Draft, Row
+from ..collection import ANALYSED, CHORDS, PARTS, WORK, Count, Draft, Row, on_the_way
 from .library_panel import TRACK_ID, SongTreeView, _details
 
 NAME, LIBRARY, LENGTH, NEW = "name", "library", "length", "new"
@@ -80,12 +80,12 @@ class CollectionModel(QAbstractItemModel):
     def at(self, row: Row) -> QModelIndex:
         return self.createIndex(row.at, 0, row)
 
-    def groups(self, rows: Sequence[Row] | None = None) -> Iterator[QModelIndex]:
-        """Every group, those around others first."""
+    def looked_into(self, rows: Sequence[Row] | None = None) -> Iterator[QModelIndex]:
+        """The groups that have been open, or still are: nobody has asked for the rows of the others."""
         for row in self.rows if rows is None else rows:
-            if row.rows:
+            if row.song is None and row.made:
                 yield self.at(row)
-                yield from self.groups(row.rows)
+                yield from self.looked_into(row.rows)
 
     def count(self, row: Row) -> Count:
         if row not in self._counts:
@@ -108,6 +108,13 @@ class CollectionModel(QAbstractItemModel):
 
     def rowCount(self, around: QModelIndex = QModelIndex()) -> int:  # noqa: N802 - Qt API
         return len(self.row(around).rows if around.isValid() else self.rows)
+
+    def hasChildren(self, around: QModelIndex = QModelIndex()) -> bool:  # noqa: N802
+        """(Without making the rows.)"""
+        if not around.isValid():
+            return bool(self.rows)
+        row = self.row(around)
+        return around.column() == 0 and row.song is None and bool(row.songs)
 
     def columnCount(self, _around: QModelIndex = QModelIndex()) -> int:  # noqa: N802
         return len(self.columns)
@@ -367,12 +374,24 @@ class CollectionView(SongTreeView):
     # --- which groups are open ---
 
     def open_keys(self) -> set[str]:
-        return {self.model().row(i).key for i in self.model().groups() if self.isExpanded(i)}
+        return {self.model().row(i).key for i in self.model().looked_into() if self.isExpanded(i)}
 
     def open_these(self, keys: set[str]) -> None:
-        for index in self.model().groups():
-            if self.model().row(index).key in keys:
-                self.setExpanded(index, True)
+        for row in self._rows_at(keys):
+            if row.song is None and row.key in keys:
+                self.setExpanded(self.model().at(row), True)
+
+    def _rows_at(self, keys: Iterable[str]) -> Iterator[Row]:
+        """The rows with these keys and those around them, from the top down."""
+        way = on_the_way(keys)
+
+        def those(rows: Sequence[Row]) -> Iterator[Row]:
+            for row in rows:
+                if row.key in way:
+                    yield row
+                    yield from those(row.rows)
+
+        return those(self.model().rows) if way else iter(())
 
     # --- which rows are selected ---
 
@@ -382,7 +401,7 @@ class CollectionView(SongTreeView):
     def select_these(self, keys: set[tuple[str, int | None]]) -> None:
         """Those that are still listed."""
         if keys:
-            self._select([row for row in self._all_rows(self.model().rows) if (row.key, row.song) in keys])
+            self._select([row for row in self._rows_at({key for key, _ in keys}) if (row.key, row.song) in keys])
 
     def go_to(self, songs: set[int]) -> None:
         """Select the rows that hold these songs and no others, and show the first."""
@@ -403,11 +422,6 @@ class CollectionView(SongTreeView):
         if found:
             self._select(found)
             self.scrollTo(self.model().at(found[0]), QAbstractItemView.ScrollHint.PositionAtCenter)
-
-    def _all_rows(self, rows: Sequence[Row]) -> Iterator[Row]:
-        for row in rows:
-            yield row
-            yield from self._all_rows(row.rows)
 
     def _select(self, rows: Sequence[Row]) -> None:
         """`rows` from the top down. The first becomes the current one."""

@@ -8,7 +8,7 @@ import numpy as np
 import pytest
 import shiboken6
 
-from helpers import pick, said, wait
+from helpers import every_row, pick, said, wait
 from kept import save_parts
 from hz441.collection import AGAIN, ANALYSED, CHORDS, DELETE, FORGET, HEAR, MARKED, PARTS, SEPARATE, SHOW, Collection
 from hz441.library import Track
@@ -248,7 +248,7 @@ def window(app, worked, monkeypatch):
 
 def rows_of(window, *songs):
     """The rows of these songs."""
-    return [row for row in window.view._all_rows(window.model.rows) if row.song in songs]
+    return [row for row in every_row(window.model.rows) if row.song in songs]
 
 
 class TestTheSelection:
@@ -289,11 +289,10 @@ class TestTheSelection:
 
     def test_songs_with_one_name(self, app, window):
         """Are told apart by their number."""
-        from hz441.collection import Row
+        from hz441.collection import Row, placed
 
         a, b = Row("Intro", song=1), Row("Intro", song=2)
-        window.model.set_rows([a, b], False)
-        a._settle(None, 0), b._settle(None, 1)
+        window.model.set_rows(placed([a, b]), False)
         window.view.select_these({("/Intro", 2)})
         assert [r.song for r in window.view.selected_rows()] == [2]
 

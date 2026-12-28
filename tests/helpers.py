@@ -25,6 +25,13 @@ def tone_song(freqs, seconds_each=8.0, bpm=120.0, seed=0):
     return (x + 0.005 * rng.standard_normal(len(x))).astype(np.float32)
 
 
+def every_row(rows):
+    """The rows of a tree of songs (`collection.rows`) from the top down, however deep."""
+    for row in rows:
+        yield row
+        yield from every_row(row.rows)
+
+
 def pick(box, data) -> None:
     """Choose the item of a combo box that has this data, as by hand; a list without it is an error."""
     at = box.findData(data)

@@ -116,15 +116,20 @@ class LibraryWindow(QWidget):
         layout.addWidget(self.new)
         layout.addWidget(self.line)
 
-        self._due = True                # what is listed is not what the catalogue says
+        self._due = True                # what is listed may not be what the catalogue says …
+        self._changes: tuple | None = None          # … as it was when it was read (`Library.changes`)
+        self._marks_due = False         # other songs are marked than when they were listed
+        self._read_once_painted = False
         self._listed: tuple | None = None           # the view and what of it is shown
         self._songs: list[int] = []                 # those that are listed
         self.marks: dict[str, set[int]] = {}        # what "news" and "dropped" are (`collection.MARKED`)
         self._dropped: Dropped | None = None        # waits until the music folders have been looked at
         self._later = QTimer(self, singleShot=True, interval=0)         # (one job says several times that something changed)
         self._later.timeout.connect(self._if_due)
-        for changed in (state.libraryChanged, state.chordsHeard, state.shownChanged, state.selectionChanged):
+        for changed in (state.libraryChanged, state.chordsHeard):
             changed.connect(self._on_changed)
+        for changed in (state.shownChanged, state.selectionChanged):
+            changed.connect(self._on_marked)
         self._selected = QTimer(self, singleShot=True, interval=0)      # (a click takes one selection away and makes another)
         self._selected.timeout.connect(self._show_work)
         self.view.selectionModel().selectionChanged.connect(lambda *_: self._selected.start())
@@ -145,16 +150,34 @@ class LibraryWindow(QWidget):
         self._due = True
         self._later.start()
 
+    def _on_marked(self, *_) -> None:
+        self._marks_due = True
+        self._later.start()
+
     def _if_due(self) -> None:
-        if self._due and self.isVisible():
+        if self.isVisible():
+            self.catch_up()
+
+    def catch_up(self) -> None:
+        """List the collection as it is now, if it is not listed so. (A large one takes a second to read.)"""
+        if self._due or self._changes != self.state.project.library.changes():
             self.read()
+        elif self._marks_due:
+            self._mark_songs(self.draft.collection)
+            self.bar.count(self.draft.collection)
+            if self._listed is None or self._listed[1] in MARKED:
+                self._list()
+
+    def _mark_songs(self, collection: Collection) -> None:
+        self._marks_due = False
+        collection.marked = {**self.marks, "checked": set(self.state.shown),
+                             "selection": self.state.project.members(self.state.sel) if self.state.sel != ALL_MUSIC else set()}
 
     def read(self) -> None:
         """List the collection as it is now. The ticks that wait go on waiting."""
-        self._due = False
+        self._due, self._changes = False, self.state.project.library.changes()
         collection = self.state.project.collection()
-        collection.marked = {**self.marks, "checked": set(self.state.shown),
-                             "selection": self.state.project.members(self.state.sel) if self.state.sel != ALL_MUSIC else set()}
+        self._mark_songs(collection)
         self.draft.start(collection)
         self.bar.count(collection)
         self.new.read(self.state.project)
@@ -176,8 +199,7 @@ class LibraryWindow(QWidget):
         opened, picked, at = self.view.open_keys(), self.view.selected_keys(), self.view.verticalScrollBar().value()
         same = self._listed == (by, show, text)
         self._listed = (by, show, text)
-        order = {s: i for i, s in enumerate(collection.songs)}
-        self._songs = sorted(songs, key=order.__getitem__)
+        self._songs = [s for s in collection.songs if s in songs]
         self.model.set_rows(rows(by, collection, self._songs, empty=not self.narrowed), by == "folder")
         self.view.nothing = ("None of these songs is as you ask for." if collection.songs else
                              "No songs yet. Add the folder that holds your music with the button above: Music folders…")
@@ -198,9 +220,8 @@ class LibraryWindow(QWidget):
 
     def _show_work(self) -> None:
         """What can be done with the selected songs, or with all that are listed."""
-        picked = self.view.selected_rows()
-        self.work.show_songs(self.draft.collection, list(dict.fromkeys(s for row in picked for s in row.songs)) if picked else self._songs,
-                             bool(picked))
+        picked = {s for row in self.view.selected_rows() for s in row.songs}
+        self.work.show_songs(self.draft.collection, [s for s in self._songs if s in picked] if picked else self._songs, bool(picked))
 
     def show_songs(self, show: str) -> None:
         """List one of `SHOW`."""
@@ -209,6 +230,7 @@ class LibraryWindow(QWidget):
 
     def go_to(self, songs: Sequence[int]) -> None:
         """Select these, with everything listed."""
+        self.catch_up()
         if self.narrowed:
             self.show_songs("all")
             self._list()                    # (a search is not taken back at once)
@@ -221,7 +243,8 @@ class LibraryWindow(QWidget):
     def _mark(self, which: str, songs: set[int]) -> None:
         """These songs are one of the lists to show, and it is shown."""
         self.marks[which] = songs
-        self.read()
+        self._marks_due = True
+        self.catch_up()
         self.show_songs(which if songs else "all")
 
     # --- what is dropped ---
@@ -249,7 +272,7 @@ class LibraryWindow(QWidget):
         drop, self._dropped = self._dropped, None
         if drop is None:
             return
-        self.read()
+        self.catch_up()
         collection = self.draft.collection
         songs, missing = find_songs(drop, collection)
         for folder in drop.folders:
@@ -307,8 +330,17 @@ class LibraryWindow(QWidget):
 
     def showEvent(self, event) -> None:  # noqa: N802 - Qt API
         super().showEvent(event)
-        if self._due:
-            self.read()
+        if self._listed is None:                # for the first time: the window is there before the songs are
+            self.view.nothing = "Reading your collection…"
+            self._read_once_painted = True
+        else:
+            self.catch_up()
+
+    def paintEvent(self, event) -> None:  # noqa: N802
+        super().paintEvent(event)
+        if self._read_once_painted:
+            self._read_once_painted = False
+            self._later.start()
 
     def closeEvent(self, event) -> None:  # noqa: N802
         """Ticks that still wait are not lost without a word."""
@@ -324,8 +356,9 @@ class LibraryWindow(QWidget):
             else:
                 self._undo()
         self.preview.pause()
-        self.marks.clear()
-        self._due = True
+        if self.marks:
+            self.marks.clear()
+            self._marks_due = True
         QSettings().setValue("library/geometry", self.saveGeometry())
         super().closeEvent(event)
 

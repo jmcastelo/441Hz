@@ -411,6 +411,33 @@ def test_unselected_tab_labels_read_on_a_dark_desktop():
         app.setPalette(before)
 
 
+def test_panels_that_move_before_they_have_their_sizes():
+    """The sides and grids of a layout get their sizes a moment after it is made. By then a side may be gone, as the panels that were in it
+    have moved on: the others get theirs."""
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    import shiboken6
+    from PySide6.QtCore import QEvent
+    from PySide6.QtWidgets import QApplication, QLabel, QMainWindow
+
+    from hz441.gui.layout import Docking
+
+    app = QApplication.instance() or QApplication([])
+    w = QMainWindow()
+    docking = Docking(w)
+    docks = {key: docking.add(key, key, QLabel(key)) for key in ("view", "left", "right")}
+    w.setCentralWidget(docking.manager)
+    w.resize(1000, 400)
+    w.show()
+    areas = {side: docks[side].dockAreaWidget() for side in ("left", "right")}
+    docking.manager.addDockWidgetTabToArea(docks["left"], docks["view"].dockAreaWidget())
+    app.sendPostedEvents(None, QEvent.Type.DeferredDelete)              # (an empty area is deleted as soon as Qt is idle)
+    assert not shiboken6.isValid(areas["left"])
+    docking._size(areas, {"left": 0.2, "right": 0.3})
+    docking._size_grid([areas["left"], areas["right"]], 0.3)
+    assert docks["right"].dockAreaWidget().width() == pytest.approx(300, abs=15)
+    w.close(), shiboken6.delete(w)
+
+
 @pytest.mark.slow("the whole window")
 def test_everything_and_walks_layouts(project):
     """Everything and Walks dock Portraits beside the 3D view, in its row (the other layouts pin it). Walks

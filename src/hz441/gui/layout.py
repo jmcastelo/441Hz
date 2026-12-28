@@ -13,6 +13,7 @@ The player is not a panel: it is a fixed bar under the docking area (see app.py)
 from __future__ import annotations
 
 import PySide6QtAds as ads
+import shiboken6
 from PySide6.QtCore import QSettings, Qt, QTimer
 from PySide6.QtGui import QAction, QKeySequence
 from PySide6.QtWidgets import QInputDialog, QMenu, QMessageBox, QSplitter, QWidget
@@ -302,7 +303,7 @@ class Docking:
     def _size_grid(self, tops: list[ads.CDockAreaWidget], share: float) -> None:
         """The grid's columns share `share` of their row evenly; each column's panels, its height."""
         columns = []
-        for area in tops:
+        for area in filter(shiboken6.isValid, tops):        # (as in `_size`)
             w = area
             while w.parentWidget() is not None and isinstance(w.parentWidget(), QSplitter) \
                     and w.parentWidget().orientation() == Qt.Orientation.Vertical:
@@ -339,6 +340,8 @@ class Docking:
     def _size(self, areas: dict, shares: dict) -> None:
         """Give each docked side its share of the window (QtAds builds the splitters itself)."""
         for side, area in areas.items():
+            if not shiboken6.isValid(area):         # (its panels have been moved meanwhile, and it is gone)
+                continue
             splitter = area.parentWidget()
             while splitter is not None and not isinstance(splitter, QSplitter):
                 splitter = splitter.parentWidget()
