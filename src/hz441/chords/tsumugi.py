@@ -57,8 +57,6 @@ class Tsumugi:
         self.name = torch.cuda.get_device_name(self._device) if card else "the processor"
         if threads and not card:
             torch.set_num_threads(threads)
-        # Half precision on the cards that have it; on a processor it would be slower.
-        self._half = card and torch.cuda.is_bf16_supported()
         self._batch = 2 if card else 1        # (more would take more of the card's memory, and no less time)
         net = TsumugiChords()
         net.load_state_dict({name: torch.from_numpy(w.copy()) for name, w in read_safetensors(weights)[0].items()})
@@ -83,11 +81,22 @@ class Tsumugi:
                 progress(k, len(todo))
             some = todo[k:k + self._batch]
             sound = np.stack([signal[:, s * EACH:(s + WINDOW) * EACH] for s, _, _ in some]).astype(np.float32)
-            with torch.inference_mode(), torch.autocast(self._device.type, torch.bfloat16, enabled=self._half):
-                scores = self._net(torch.from_numpy(sound).to(self._device))
-            chances = torch.log(torch.softmax(scores.float(), -1) @ self._into + LEAST).cpu().numpy()
+            with torch.inference_mode():
+                scores = self._run(torch.from_numpy(sound).to(self._device))
+                chances = torch.log(torch.softmax(scores.float(), -1) @ self._into + LEAST).cpu().numpy()
             for (start, first, last), own in zip(some, chances):
                 out[first:last] = own[first - start:last - start]
         if progress is not None:
             progress(len(todo), len(todo))
         return out
+
+    def _run(self, sound):
+        """The network's scores. On a card in half precision, nearly twice as fast and with the same chords; what it cannot hold
+        is done again in full. Never in bfloat16, which is reported to hang some cards and rounds more."""
+        torch = self._torch
+        if self._device.type == "cuda":
+            with torch.autocast("cuda", torch.float16):
+                scores = self._net(sound)
+            if torch.isfinite(scores).all():
+                return scores
+        return self._net(sound)

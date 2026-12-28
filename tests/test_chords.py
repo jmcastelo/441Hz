@@ -7,6 +7,7 @@ import subprocess
 import sys
 import types
 import zipfile
+from contextlib import contextmanager
 from pathlib import Path
 
 import numpy as np
@@ -235,6 +236,28 @@ def test_tsumugi_song(monkeypatch):
     assert y.shape == (33 * tsumugi.RATE, CLASSES) and seen == [(0, 2), (1, 2), (2, 2)]
     assert np.allclose(np.exp(y).sum(1), 1, atol=1e-3)
     assert engine.chances(x[:, :5000]).shape == (4, CLASSES)
+
+
+@pytest.mark.parametrize("device, too_large, runs", [("cuda", False, ["float16"]), ("cuda", True, ["float16", "full"]), ("cpu", False, ["full"])])
+def test_tsumugi_precision(device, too_large, runs):
+    """Half precision only on a card, never bfloat16, and what does not fit in it is done again in full. (Needs no PyTorch.)"""
+    now, done = ["full"], []
+
+    @contextmanager
+    def autocast(kind, dtype):
+        assert kind == "cuda"
+        now[0] = dtype
+        yield
+        now[0] = "full"
+
+    def net(sound):
+        done.append(now[0])
+        return sound * (np.inf if too_large and now[0] != "full" else 2)
+
+    engine = object.__new__(tsumugi.Tsumugi)
+    engine._torch = types.SimpleNamespace(autocast=autocast, float16="float16", bfloat16="bfloat16", isfinite=np.isfinite)
+    engine._device, engine._net = types.SimpleNamespace(type=device), net
+    assert (engine._run(np.ones(3)) == 2).all() and done == runs
 
 
 # The reader of what they say

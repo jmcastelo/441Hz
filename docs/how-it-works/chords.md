@@ -72,7 +72,7 @@ steps of one place, which tells how it lasts. Its spectrum also shows it, beside
 Their kinds of chord are gathered into **ten**, on the twelve roots, which with *no chord* makes **121** chances: major, minor, the three sevenths, diminished, and also sixths, minor sixths, augmented and suspended chords. The last four are found too seldom to be written, and count for the plain chord that they stand on.
 
 **What is downloaded** comes from fixed addresses, and is used only if its SHA-256 is the one expected. A file of trained numbers can carry a program that runs when it is opened. 441Hz's reader (`chords/weights.py`) takes out arrays of numbers and refuses anything else, and the networks are run by 441Hz's own code, written after the published one. BTC gives the
-published answers to the fifth decimal, and Tsumugi the published chord in 99.6 % of the moments.
+published answers to the fifth decimal, and Tsumugi the published chord in 99.6 % of the moments. On a graphics card Tsumugi runs in half precision, 16 bits a number instead of 32, which is 1.8 times as fast and changes the chord of one beat in 2 500; a piece that overflows it is done again in full.
 
 **What is kept** is the chance of every chord against time, not only the best one ([Storage](storage-and-cost.md#chords-heard)). It follows the clock and not the beats, so if an analysis finds other beats the song need not be heard again. And everything on the rest of this page is worked out when a song is shown, in about 10 ms.
 
