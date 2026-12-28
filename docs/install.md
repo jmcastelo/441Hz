@@ -131,6 +131,16 @@ A file or one of its functions can be named (`tests/plant.py src/hz441/walk.py::
 `--seed` tries others, `--no-numbers` leaves the numbers as they are, and `--by-hand` takes mistakes from a file of your own. It does not
 work on Windows.
 
+Closing the window is where the program has crashed most often, and only now and then. Before a milestone ends, this command opens and closes
+it again and again for a minute (`--seconds`), at random moments, while something plays or loads and the computer has more to do than it
+can:
+
+```bash
+.venv/bin/python tests/stress.py
+```
+
+It says what each crash, hang or error came after; `--seed` tries other moments. It makes the computer slow while it runs, and does not work on Windows.
+
 The development extra also installs Ruff, a linter, which checks the code for undefined names,
 unused imports and variables, and bug-prone patterns (its rules are in `pyproject.toml`; it does not
 reformat):

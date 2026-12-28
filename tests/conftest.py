@@ -128,14 +128,14 @@ def pytest_runtest_protocol(item, nextitem):
 
 @pytest.fixture(autouse=True)
 def _collected_here():
-    """What a test leaves behind is collected in the main thread. Python collects in whichever thread happens to be busy, and
-    a widget deleted in another thread leaves its timers with Qt, which then calls an object that is gone: some later test
-    crashed, never the one to blame."""
+    """What a test leaves behind is collected in the main thread, after it, and never during it. Python would collect in whichever
+    thread happens to be busy, and a widget deleted in another thread leaves its timers with Qt, which then calls an object that is
+    gone: some later test crashed, never the one to blame. The program does without as well (`gui/rubbish.py`)."""
+    gc.disable()
     yield
-    if "PySide6.QtWidgets" in sys.modules:
-        gc.collect()
-        if len(gc.get_objects()) > LASTING:
-            gc.freeze()                         # what is left stays: it need not be looked through again after every test
+    gc.collect()
+    if len(gc.get_objects()) > LASTING:
+        gc.freeze()                             # what is left stays: it need not be looked through again after every test
 
 
 @pytest.fixture(autouse=True)

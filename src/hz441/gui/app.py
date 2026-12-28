@@ -66,6 +66,7 @@ from .refits import TIP as REFITS_TIP
 from .refits import RefitButton, bring_up_to_date, refits, set_refits, what_follows
 from .player import Player
 from .portraits_panel import PortraitsPanel
+from .rubbish import Rubbish
 from .scene3d import ROTATIONS, rotation, set_rotation
 from .shadow_panel import ShadowPanel
 from .side_by_side import SideBySidePanel
@@ -970,6 +971,7 @@ def run(data_dir=None, segmentation: str = "beats") -> None:
     app.setOrganizationName(SLUG)
     app.setApplicationName(NAME)
     install_style(app)
+    Rubbish(app)          # belongs to the application; from here on, collected in this thread alone
     window = MainWindow(Project(data_dir, FeatureConfig(segmentation=segmentation)))
     window.show()
     code = app.exec()

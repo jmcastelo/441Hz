@@ -74,6 +74,7 @@ gui/
   audio_engine.py  the audio thread (QAudioSink) of the streams: board, shadow, walks, the player's mixes
   transport.py     play/pause, seek slider, time, volume, current song (fixed bar, not a panel)
   jobs.py          JobRunner: one background job at a time, progress, cooperative cancel
+  rubbish.py       Rubbish: Python's collector run in the window's thread alone, the large collections once no sound is made
   job_bar.py       status-bar progress, ETA and Cancel
   dialogs.py       selections, fit a space, failed files
   library_window.py   the Library window: what to list of the collection, and its ticks; it puts together the files below
@@ -177,6 +178,10 @@ report through `progress(stage, done, total)`, and cancelling makes the next pro
 (librosa) is written once, before the other workers read it; a song that crashes its worker is
 recorded as failed and the run goes on (`features/batch.py`). Results are written to the data
 directory and the GUI reloads what changed.
+
+Python's own rule for its collector is off while the program runs (`rubbish.py`): it runs in whichever thread has just made one object too
+many, and a widget freed in another thread than the window's can crash Qt. A timer of the window's thread does the work instead. It leaves
+the large collections for later while the program makes the sound itself, as nothing else in Python runs meanwhile.
 
 Python 3.14 starts worker processes with *forkserver*, which re-imports `__main__`: every entry
 script must guard its top level with `if __name__ == "__main__":`, or workers re-run it.

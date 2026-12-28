@@ -7,6 +7,7 @@ holds, `BUFFER_FRAMES`, is also how late a change is heard. The window talks to 
 from __future__ import annotations
 
 import os
+import time
 from typing import Protocol
 
 import numpy as np
@@ -19,6 +20,13 @@ SILENT = bool(os.environ.get("HZ441_SILENT"))       # for the tests: everything 
 FRAME_BYTES = 8                    # stereo float32
 BUFFER_FRAMES = int(0.08 * SR)     # what the device holds: also the delay of a switch
 LATENCY = BUFFER_FRAMES / SR       # … in seconds
+
+_asked = -1e9                      # when a device asked for its last block (`time.monotonic`)
+
+
+def playing() -> bool:
+    """Whether any sound comes from here just now: its blocks are made by Python, and come late if Python is busy with something else."""
+    return time.monotonic() - _asked < 0.5
 
 
 class Renders(Protocol):
@@ -34,6 +42,8 @@ class _Device(QIODevice):
         self.mixer = mixer
 
     def readData(self, maxlen: int) -> bytes:  # noqa: N802 - Qt API
+        global _asked
+        _asked = time.monotonic()
         n = maxlen // FRAME_BYTES
         return self.mixer.render(n).tobytes() if n > 0 else b""
 
