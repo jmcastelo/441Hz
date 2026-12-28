@@ -83,6 +83,35 @@ def test_a_part_that_hardly_plays_is_left_out():
     assert CB.returns(np.ones((200, 12)), on) is None and CB.returns(np.ones((5, 12)), np.ones(5, bool)) is None
 
 
+@pytest.mark.parametrize("beats, there", [(CB.LEAST, True), (CB.LEAST - 1, False)])
+def test_how_much_a_part_must_play(beats, there):
+    assert (CB.returns(CB.pitch_classes(tune(beats, 1)), np.ones(beats, bool)) is not None) == there
+
+
+def test_a_song_of_one_passage_or_less(monkeypatch):
+    monkeypatch.setattr(CB, "LEAST", 1)
+    assert CB.returns(CB.pitch_classes(tune(BEATS - 1, 1)), np.ones(BEATS - 1, bool)) is None
+    r = CB.returns(CB.pitch_classes(tune(BEATS, 1)), np.ones(BEATS, bool))
+    assert r.best.tolist() == [-1] and r.share == 0                 # the only one: there is no other
+
+
+def test_notes_read_where_a_part_does_not_play_count_for_nothing():
+    on = np.ones(128, bool)
+    on[40:60] = False
+    notes = CB.pitch_classes(theme_solo_theme())
+    noise = notes.copy()
+    noise[40:60] = 5
+    a, b = CB.returns(notes, on), CB.returns(noise, on)
+    np.testing.assert_array_equal(a.passages, b.passages)
+
+
+def test_a_part_that_never_plays_a_whole_passage():
+    """Two beats in every six: 64 of them, and no passage in which it plays most of the time."""
+    on = np.arange(6 * CB.LEAST) % 6 < 2
+    r = CB.returns(CB.pitch_classes(tune(len(on), 1)), on)
+    assert not r.whole.any() and (r.best == -1).all() and np.isnan(r.share)
+
+
 def test_alike_off_the_song():
     r = CB.returns(CB.pitch_classes(tune(100, 3)), np.ones(100, bool))
     last = 100 - BEATS

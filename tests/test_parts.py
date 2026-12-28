@@ -1096,6 +1096,28 @@ def test_who_leads():
     assert reader("piano") is MIX and reader("voice") is reader("trumpet") is VOICE and reader("bass") is BASS
 
 
+def test_long_enough_for_a_solo():
+    """A shorter pause is part of it, one of `SOLO_PAUSE` beats ends it; and what is shorter than `SOLO_BEATS` is none."""
+    from hz441.analysis.lead import SOLO_BEATS, SOLO_PAUSE, _long
+
+    def beats(*stretches):
+        return np.concatenate([np.full(n, on) for on, n in stretches])
+
+    rest, long, short = (False, 30), (True, SOLO_BEATS), (True, SOLO_BEATS - 1)
+    for given, wanted in [
+        ((rest, long, rest), (rest, long, rest)),
+        ((rest, short, rest), (rest, (False, SOLO_BEATS - 1), rest)),
+        ((rest, long, (False, SOLO_PAUSE - 1), long, rest), (rest, (True, 2 * SOLO_BEATS + SOLO_PAUSE - 1), rest)),
+        ((rest, long, (False, SOLO_PAUSE), short, rest), (rest, long, (False, SOLO_PAUSE + SOLO_BEATS - 1), rest)),
+        (((False, 3), long, (False, 3)), ((False, 3), long, (False, 3))),               # the ends of the song are no pauses
+        ((long,), (long,)), ((rest,), (rest,)),
+    ]:
+        on = beats(*given)
+        before = on.copy()
+        assert _long(on).tolist() == beats(*wanted).tolist()
+        assert (on == before).all()                                                     # (what was given stays)
+
+
 def test_solos_of_the_bass_and_the_drums():
     """Where the others are silent, for long enough; and then the bass is followed, and the drums have no tune."""
     from hz441.analysis.lead import SOLO_BEATS, SOLO_PAUSE, SOLOISTS, Lead, solos

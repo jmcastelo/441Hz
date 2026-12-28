@@ -18,8 +18,8 @@ from pathlib import PurePath
 
 from touched import PROGRAM, Lines, base
 
-# Tests for each statement. Measured with 34 planted mistakes, each on a line that more than 5 tests run, and noticed by at least one of
-# them: the first 3 notice 29, 5 31 (in 2.7 s), 8 32, 12 33 (in 8.5 s).
+# Tests for each statement. Of 88 random planted mistakes that at least one test notices, the first 3 notice 74 (in 1.2 s), 5 78 (in 2.5 s),
+# 12 81 (in 4.6 s) and 20 86 (in 6.6 s).
 EACH = 5
 UNSEEN = 25             # and at most, for one that is only mentioned
 FUNCTION = (ast.FunctionDef, ast.AsyncFunctionDef)
@@ -128,9 +128,10 @@ def _nearest(lines: Lines, file: str, s: Statement) -> set[str]:
 
 
 class Chooser:
-    """`then` is the program as it was when all was well, `now` as it is."""
+    """`then` is the program as it was when all was well, `now` as it is. `each`: tests for each statement."""
 
-    def __init__(self, lines: Lines, then: dict[str, str], now: dict[str, str]):
+    def __init__(self, lines: Lines, then: dict[str, str], now: dict[str, str], each: int = EACH):
+        self.each = each
         self.old, self.new, self.then, self.now = lines.brought_to(then), lines.brought_to(now), then, now
         self.recorded = lines.texts
         self.choice = Choice()
@@ -174,8 +175,8 @@ class Chooser:
             elif not self.new.tests_of(file, range(s.first, s.last + 1)):
                 self._take(_nearest(self.new, file, s))
 
-    def _take(self, tests, most=EACH):
-        self._tests |= set(sorted(tests, key=self.new.weight)[:most])
+    def _take(self, tests, most=0):
+        self._tests |= set(sorted(tests, key=self.new.weight)[:most or self.each])
 
     @staticmethod
     def _of_function(lines, file, f):
@@ -194,7 +195,7 @@ class Chooser:
                 for s in at(text, _mentions(text, todo)):
                     tests = self.new.tests_of(file, range(s.first, s.last + 1))
                     if s.function and not isinstance(s.node, FUNCTION):
-                        got |= set(sorted(tests, key=self.new.weight)[:EACH])
+                        got |= set(sorted(tests, key=self.new.weight)[:self.each])
                         if not self._of_function(self.new, file, s.function):
                             found.add(s.function.name)
                     elif not hasattr(s.node, "name"):
@@ -202,7 +203,7 @@ class Chooser:
             todo = {n for n in found - known if not n.startswith("__")}
             known |= todo
         if got:
-            self._take(got, UNSEEN)
+            self._take(got, max(UNSEEN, self.each))
         else:
             self._area(home)
 

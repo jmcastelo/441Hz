@@ -120,6 +120,70 @@ def test_laid_out_for_a_size(app):
     assert _shape().lay_out(2.5, 10.0, -200.0, 230.0, 50.0, 50.0).streams == []
 
 
+def _named(widths, seconds=120.0, scale=10.0, tall=200.0):
+    """Where the names of two made-up streams are written: {name: [(x, y)]}"""
+    from hz441.gui.river import RiverShape
+
+    laid = RiverShape(np.arange(len(widths)) * seconds / len(widths), widths, ["drums", "saxophone"], seconds).lay_out(scale, 0.0, -tall, tall, 0.0, seconds)
+    out = {name: [] for name, _ in laid.streams}
+    for name, x, y in laid.names:
+        out[name].append((x, y))
+    return out
+
+
+def test_a_stream_that_is_no_wider_than_a_hair_is_left_out(app):
+    widths = np.ones((240, 2))
+    widths[:, 1] = 0
+    assert list(_named(widths)) == ["drums"]
+
+
+def test_a_name_where_its_stream_has_room_for_it(app):
+    """The saxophone plays loud only from 60 to 100 s; elsewhere it is thinner than its name is tall."""
+    widths = np.ones((240, 2))
+    widths[:, 1] = 0.02
+    widths[120:200, 1] = 1.0
+    names = _named(widths)
+    assert names["saxophone"] and all(600 < x < 1000 for x, _ in names["saxophone"])
+    widths[120:200, 1] = 0.02
+    assert not _named(widths)["saxophone"]
+
+
+def test_a_long_river_says_its_names_again(app):
+    from hz441.gui.river import NAME_EVERY
+
+    for name, at in _named(np.ones((240, 2)), scale=20.0).items():
+        x = [x for x, _ in at]
+        assert 3 <= len(x) <= 2400 / NAME_EVERY + 1 and np.diff(x).min() >= NAME_EVERY / 2, name
+
+
+def test_a_name_lies_within_the_picture(app):
+    """Also where there is room only at the very edge."""
+    from hz441.gui.river import label
+    from PySide6.QtGui import QFontMetricsF
+
+    widths = np.ones((240, 2))
+    widths[:, 1] = 0.02
+    widths[:60, 1] = 1.0
+    half = QFontMetricsF(_shape().font).horizontalAdvance(label("saxophone")) / 2
+    assert all(x > half for x, _ in _named(widths)["saxophone"])
+
+
+def test_the_names_lie_in_the_middle_of_their_streams(app):
+    """Two streams as wide as each other: a quarter and three quarters of the way up."""
+    names = _named(np.ones((240, 2)))
+    y = {name: at[0][1] for name, at in names.items()}
+    assert abs(y["drums"] - y["saxophone"]) == pytest.approx(100, abs=8) and y["drums"] > y["saxophone"]
+
+
+def test_a_part_of_a_river_is_the_river_of_that_part(app):
+    """Also once the whole has been drawn, with its edges softened."""
+    whole = _shape()
+    whole.lay_out(2.5, 0.0, -200.0, 200.0, 0.0, 120.0)
+    whole._keep(slice(80, 160), None)
+    np.testing.assert_allclose(whole._soft[1], _widths()[80:160])
+    assert whole.full == _shape().full
+
+
 def test_as_loud_or_as_shares(app):
     """The trumpet's half is thinner, but its share fills the height as the saxophone's does."""
     at = np.array([30.0, 90.0])
@@ -261,6 +325,7 @@ def test_a_river_in_a_file(view, tmp_path):
     view.save(str(tmp_path / "a.svg"), 400)
     svg = (tmp_path / "a.svg").read_text()
     assert QImage(str(tmp_path / "a.png")).width() == 600 and "<image" not in svg and COLOURS["saxophone"].name() in svg
+    assert "Saxophone" in svg and "Drums" in svg                    # with their names
 
 
 # --- the picture ---------------------------------------------------------------------------------

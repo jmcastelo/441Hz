@@ -113,6 +113,19 @@ types, has to say that it did not say at the last commit. `--commit` tests every
 tests it would run, and `--all-failures` goes on after a failure. As a few tests can miss what all of them would notice, a full run is still
 needed before a commit.
 
+Whether the tests would notice a mistake is seen by making some:
+
+```bash
+.venv/bin/python tests/plant.py
+```
+
+This plants small mistakes in the lines changed since the last commit, such as `<` for `<=` or a call left out, one at a time and only in
+memory. For each one it runs the tests that run that line, the most to the point first, until one fails. It lists the mistakes that no test
+noticed, which show where a test is missing. Many can be left: some change nothing, others are a matter of taste, such as the width of a line.
+A file or one of its functions can be named (`tests/plant.py src/hz441/walk.py::Walk.stop`); `-n` says how many to try (60 if not given),
+`--seed` tries others, `--no-numbers` leaves the numbers as they are, and `--by-hand` takes mistakes from a file of your own. It does not
+work on Windows.
+
 The development extra also installs Ruff, a linter, which checks the code for undefined names,
 unused imports and variables, and bug-prone patterns (its rules are in `pyproject.toml`; it does not
 reformat):

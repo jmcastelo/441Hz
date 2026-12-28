@@ -221,6 +221,57 @@ def test_handover_one_song_after_another(songs):
         assert b.row - a.row == b.on - a.on                    # one song, in time with itself
 
 
+def _changes(w):
+    """The four pieces that enter with each new song of a handover: {part: piece}, and the voice's that ends."""
+    lanes = {part: lane.pieces for part, lane in w.plan.lanes.items()}
+    for i in range(1, min(map(len, lanes.values()))):
+        yield {part: pieces[i] for part, pieces in lanes.items()}, lanes["voice"][i - 1]
+
+
+@pytest.mark.parametrize("piece", [4.0, 8.0])
+def test_the_parts_of_a_handover_enter_one_after_another(piece):
+    """The bass a quarter and the rest half of the change after the drums; the voice where both songs are quiet, in the second half or up
+    to a bar later."""
+    quiet = np.random.default_rng(1).random(SONGS * BEATS) < 0.4
+    w = PartsWalk(material(edge={"voice": np.where(quiet, FLOOR, -15.0).astype(np.float32)}), 0, dataclasses.replace(HAND, piece=piece))
+    w.more(120)
+    n, met = w.change, 0
+    for new, old in _changes(w):
+        on = {part: p.on - new["drums"].on for part, p in new.items()}
+        assert (on["bass"], on["rest"]) == (n // 4, n // 2) and n // 2 <= on["voice"] <= n + min(BAR, n // 4)
+        k = np.arange(n // 2, n + min(BAR, n // 4) + 1)
+        both = quiet[new["drums"].row + k] & quiet[old.row + new["drums"].on - old.on + k]
+        if both.any():
+            met += 1
+            assert both[on["voice"] - n // 2]
+            nearest = k[both][np.argmin(np.abs(k[both] - 0.85 * n))]        # of several, the one nearest to the end of the change
+            assert on["voice"] == nearest
+    assert met > 3
+
+
+def _silent_after(beats):
+    return material(audible=np.arange(SONGS * BEATS) % BEATS < beats)
+
+
+@pytest.mark.parametrize("pool", [None, [100]])
+def test_a_handover_plays_no_silence(pool):
+    """Each song falls silent after 60 of its beats: whoever is next is there before, or the walk ends."""
+    m = _silent_after(60)
+    w = PartsWalk(m, 0, dataclasses.replace(HAND, no_repeat=2), pool=pool)
+    w.more(60)
+    check(m, w)
+    assert all(m.audible[p.row:p.row + p.beats].all() for p in w.plan.pieces)
+    assert w.ended == (pool is not None)
+
+
+def test_the_last_song_of_a_handover_plays_to_its_silence():
+    """Or to its end, or as long as a song may play: two pieces and a change."""
+    for silent, piece, wanted in ((50, 40.0, 50), (BEATS, 40.0, BEATS), (BEATS, 4.0, None)):
+        w = PartsWalk(_silent_after(silent), 0, dataclasses.replace(HAND, piece=piece), pool=[100])
+        w.more(300)
+        assert w.ended and {lane.pieces[-1].on + lane.pieces[-1].beats for lane in w.plan.lanes.values()} == {wanted or 2 * w.unit + w.change}
+
+
 def test_dull_harmony_costs():
     """Songs that stay on one chord agree with anything; the rest prefers those that move."""
     m = material()
