@@ -50,7 +50,8 @@ notes/             the network that hears the notes of the parts (dettato.py, de
 analysis/          self-similarity and novelty, passage search, DTW alignment, state statistics,
                    timelines, meters, song summaries (profiles.py) and the song map (songmap.py);
                    of separated songs: who leads (lead.py), the river, what comes back of each part,
-                   the band wheel, two sides that take turns (turns.py), the painted score (score.py)
+                   the band wheel, two sides that take turns (turns.py), the painted score (score.py), from the
+                   notes that Dettato heard or the program's own
 audition.py        decks, excerpts, loudness matching and the mixer of the Audition panel
 mix.py             a separated song as its sliders say: from the song and its parts, live or to a file
 playlist.py        playlists: written as M3U8, of songs or passages, and read as M3U, PLS or XSPF

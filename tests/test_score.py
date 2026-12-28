@@ -331,7 +331,7 @@ def _shape(score=None, **how):
 def _boxes(shape, scale=100.0, tall=390.0, start=0.0, end=8.0):
     """[(colour, box), …] in the order they are drawn, of a picture `tall` pixels high, a second `scale` wide."""
     laid = shape.lay_out(scale, 0.0, -tall, tall, start, end)
-    return [(colour, box) for colour, boxes in laid.notes for box in boxes]
+    return [(colour, box) for colour, boxes, _inside in laid.notes for box in boxes]
 
 
 def _box(shape, name, **where):
@@ -528,9 +528,12 @@ def test_whose_notes(options):
 @pytest.fixture
 def picture(state, options):
     from hz441.gui.picture_data import PictureData
+    from hz441.gui.picture_options import NoteReading, OptionsRow
     from hz441.gui.score_view import ScorePicture
 
-    return ScorePicture(PictureData(state), options)
+    picture = ScorePicture(PictureData(state), options, NoteReading("side"))
+    picture.row = OptionsRow(picture.reading)
+    return picture
 
 
 def test_songs_in_the_picture(state, ids, separate, read, picture):

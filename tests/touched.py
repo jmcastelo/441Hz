@@ -137,7 +137,7 @@ class Keeper:
             Lines.load(self.folder).brought_to(self.texts).with_run(self.ran, self.seconds, done).save(self.folder)
         write(self.folder / "last.json", {"ran": list(self.ran), "failed": self.failed})
         if self.everything:
-            Standing.load(self.folder).after(self.ran, self.failed, self.texts, done).save(self.folder)
+            Standing.load(self.folder).after(self.ran, self.failed, self.texts, done, everything=done).save(self.folder)
 
 
 def is_everything(config) -> bool:
@@ -242,8 +242,9 @@ class Standing:
     def save(self, folder: Path = FOLDER) -> None:
         write(folder / "standing.json", self.__dict__)
 
-    def after(self, ran: Iterable[str], failed: Iterable[str], texts: dict[str, str], done: bool) -> Standing:
-        """After a run. `done`: it was not cut short, and was all that was asked for."""
+    def after(self, ran: Iterable[str], failed: Iterable[str], texts: dict[str, str], done: bool, everything: bool = False) -> Standing:
+        """After a run. `done`: it was not cut short, and was all that was asked for; `everything`: it was every test there is, so that one
+        that failed before and did not run is gone."""
         ran, failed = {t for name in ran for t in (name, base(name))}, list(failed)
-        still = [t for t in self.failed if t not in ran] + failed
+        still = [t for t in self.failed if t not in ran and not everything] + failed
         return Standing(texts if done and not still else self.texts, still)

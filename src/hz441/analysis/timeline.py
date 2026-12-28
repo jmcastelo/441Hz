@@ -108,6 +108,7 @@ class SongContext:
     heard: ChordStore | None = None                 # what the networks heard, of the songs they have
     alone: bool = False                             # shown by itself: also with what only this song has, its instruments
     sides: Sides | None = None                      # question and answer: who is on each side, if chosen by hand
+    finer: bool = True                              # the painted score has the notes that Dettato heard, if it was asked
     _cache: dict = field(default_factory=dict)
 
     @property
@@ -389,7 +390,7 @@ def _talk(ctx: SongContext, label: str) -> Series:
 def _score(ctx: SongContext, label: str) -> Series:
     """The painted score; without values if its notes are not known."""
     found = None if ctx.parts is None else song_score(ctx.parts, ctx.track_id, ctx.store.cfg, ctx.beat_times,
-                                                      ctx.emb.durations[ctx.rows], ctx.leaders())
+                                                      ctx.emb.durations[ctx.rows], ctx.leaders(), ctx.finer)
     if found is None:
         return Series("score", ctx.beat_times, np.full((len(ctx.beat_times), 1), np.nan, np.float32), ctx.duration, label)
     return Series("score", ctx.beat_times, found.level.T.astype(np.float32), ctx.duration, label, rows=list(found.names), score=found)

@@ -46,7 +46,7 @@ def every_picture(data: PictureData, options: EveryOption) -> dict[str, Picture]
     """Those that can stand side by side, in this order."""
     return {**pictures_of(data, options), "similarity": SimilarityMatrix(data), "recurrence": RecurrenceMatrix(data, options.recurrence),
             "returns": ReturnsMatrix(data, options.returns), "river": RiverPicture(data, options.river),
-            "talk": TalkPicture(data), "score": ScorePicture(data, options.score)}
+            "talk": TalkPicture(data), "score": ScorePicture(data, options.score, options.reading)}
 
 
 class SideViews(QObject):
@@ -185,7 +185,7 @@ class SideBySidePanel(QWidget):
         for signal in (state.focusChanged, state.currentTrackChanged):
             signal.connect(lambda _t: self._mark())
         state.positionChanged.connect(lambda _s: self._move_playhead())
-        for signal in (state.partsChanged, state.partNotesRead):
+        for signal in (state.partsChanged, state.partNotesRead, state.notesHeard):
             signal.connect(self._tell_keys)
 
     # --- what is shown ---

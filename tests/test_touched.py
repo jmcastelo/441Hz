@@ -223,6 +223,11 @@ class TestStanding:
     def test_one_that_failed_was_not_run(self):
         assert self.before.after(["a"], [], {"p": "new"}, done=True) == Standing({"p": "old"}, ["b[1]"])
 
+    def test_one_that_failed_is_gone(self):
+        """Renamed or removed since: after a run of every test nobody waits for it."""
+        assert self.before.after(["a"], [], {"p": "new"}, done=True, everything=True) == Standing({"p": "new"}, [])
+        assert self.before.after(["a"], ["a"], {"p": "new"}, done=True, everything=True) == Standing({"p": "old"}, ["a"])
+
     def test_cut_short(self):
         assert self.before.after(["a", "b[1]"], [], {"p": "new"}, done=False) == Standing({"p": "old"}, [])
 

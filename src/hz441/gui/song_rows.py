@@ -33,10 +33,10 @@ GAP = 0.08                              # between two songs, as a share of a row
 NAME_TALL, NAMES = 13.0, 7              # `RowScale`: pixels between two names at least, and names for a song at most
 
 
-def shape_of(key: str, s: Series, span: tuple[int, int] | None = None, named_cs: bool = False) -> SongShape:
-    """The shape of one of the `PICTURES` of a song. A painted score has room for the notes of `span`, and names the C's in it if asked."""
+def shape_of(key: str, s: Series, **how) -> SongShape:
+    """The shape of one of the `PICTURES` of a song; `how`: what a `ScoreShape` may be told besides."""
     if key == "score":
-        return ScoreShape(s.times, s.duration, s.score, span, named_cs)
+        return ScoreShape(s.times, s.duration, s.score, **how)
     if key == "talk":
         return TalkShape(s.times, s.values, s.duration, s.talk)
     if key == "parts":

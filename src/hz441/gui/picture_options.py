@@ -7,8 +7,8 @@ only, not with the herbarium's small ones. It tells of an edit: `changed` when e
 - `ViewOptions`: which picture, and whether of one song, large, or of every song, small (the herbarium);
 - `PortraitOptions`, `WeaveOptions`, `FoldOptions`, `WheelOptions`, `BandOptions`, `KeyPathOptions`: how each picture is drawn,
   together in `PictureOptions`;
-- `RecurrenceOptions`, `ReturnsOptions`, `RiverOptions`, `ScoreOptions`: how a song against itself is, the river, and the painted
-  score, with the others in `EveryOption`;
+- `RecurrenceOptions`, `ReturnsOptions`, `RiverOptions`, `ScoreOptions`, `NoteReading`: how a song against itself is, the river, and
+  the painted score, with the others in `EveryOption` (Timelines has a `NoteReading` too);
 - `ImageOptions`: the chords, the legend, saving an image;
 - the herbarium's songs, their order and size are in `herbarium.HerbariumOptions`.
 
@@ -54,6 +54,7 @@ PLOTS = {"plain": "Plain", "parts": "Parts"}
 RETURNS = {TUNE: "The tune", EVERY: "Every part", **{name: label(name) for name in EVERYBODY}}
 NOTES = {EVERY: "Every part", TUNE: "Who leads", **{name: label(name) for name in EVERYBODY if name != "drums"}}
 WIDTHS = {"loudness": "Loudness", "shares": "Shares"}
+UNSURE = {"outlined": "Outlined", "alike": "Like the others", "out": "Left out"}
 PATHS = {"chords": "Chords (8 beats)", "sections": "Sections (32 beats)"}
 
 
@@ -383,14 +384,49 @@ class ScoreOptions(Options):
         return self.of_box.currentData()
 
 
+class NoteReading(Options):
+    """Whether a painted score has the finer notes, and how those of them are drawn that are less sure. They are there only for songs
+    whose notes Dettato has heard: `offer` says whether one of those shown is."""
+
+    pictures = ("score",)
+
+    def __init__(self, under: str = HOME):
+        super().__init__()
+        self._offered = False
+        self.finer = tick("Finer notes", "The notes that Dettato, a network, heard in the parts: each from its start to its end, and again when\n"
+                          "it is struck again. Off: those that 441Hz reads itself, by quarters of a beat", on=True, key=f"{under}/finer_notes")
+        self.unsure = choice(UNSURE, "The notes of which the network is less than 50 % sure: about half of them are right. An outline needs some "
+                             "room, so zoom in; the mouse tells how sure each note is", f"{under}/unsure_notes")
+        self.add(self.finer)
+        self._unsure = self.add(self.unsure, "Less sure notes:")
+        self.finer.toggled.connect(lambda _on: self.refresh(*self._shown))
+        self.tell(self.finer, self.unsure)
+
+    def offer(self, there: bool) -> None:
+        self._offered = there
+        self.refresh(*self._shown)
+
+    def refresh(self, picture: str, small: bool) -> None:
+        super().refresh(picture, small)
+        self.finer.setVisible(self._offered and picture in self.pictures)
+        self._unsure.setVisible(self._offered and self.finer.isChecked() and picture in self.pictures)
+
+    def sure(self) -> bool:
+        """Whether only the sure ones are drawn."""
+        return self.unsure.currentData() == "out"
+
+    def outlined(self) -> bool:
+        return self.unsure.currentData() == "outlined"
+
+
 class EveryOption(PictureOptions):
     """Also those of a song against itself, of the river and of the painted score."""
 
     def __init__(self, under: str = HOME, scale: str = "song"):
         super().__init__(under, scale)
         self.recurrence, self.returns, self.river = RecurrenceOptions(under), ReturnsOptions(under), RiverOptions(under)
-        self.score = ScoreOptions(under)
-        self.groups = (*self.groups, self.recurrence, self.returns, self.river, self.score)
+        self.score, self.reading = ScoreOptions(under), NoteReading(under)
+        self.groups = (*self.groups, self.recurrence, self.returns, self.river, self.score, self.reading)
 
 
 # --- the image -----------------------------------------------------------------------------------

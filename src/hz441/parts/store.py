@@ -153,6 +153,10 @@ class PartsStore:
         """The songs in whose parts Dettato has heard the notes."""
         return {int(f.parent.name) for f in self.root.glob(f"[0-9]*/[0-9]*/played-{PLAYED}.npz") if f.parent.name.isdigit()}
 
+    def has_played(self, track_id: int) -> bool:
+        """Whether Dettato has heard the notes of this song."""
+        return self._played(track_id).is_file()
+
     def save_played(self, track_id: int, notes: Mapping[str, np.ndarray]) -> None:
         """Keep the notes that were heard in a separated song: {part or instrument: rows of start and end (s), pitch (MIDI) and how sure
         (0–1)}, in the order of their starts."""
