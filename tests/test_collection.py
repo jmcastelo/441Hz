@@ -9,7 +9,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from hz441 import Project, fingerprint
+from hz441 import Project, fingerprint, look
 from hz441.library import Library
 from music_folder import Music, tag, write
 
@@ -136,6 +136,46 @@ class TestTicks:
         assert some.inside == "abc"
 
 
+class TestTickedAndMovedBeforeTheLook:
+    def test_it_has_its_fingerprint_at_once(self, some):
+        """In a folder that has no tick, where files are only listed."""
+        some.library.choose(a := some.ids("a"))
+        some.move("x/a.flac", "y/z.flac")
+        some.look()
+        assert [(t.id, t.path, bool(t.sound)) for t in some.library.tracks()] == [(a[0], str(some.folder / "y" / "z.flac"), True)]
+
+    def test_or_when_it_has_been_written(self, some, monkeypatch):
+        """A file that is still being written has the sound of nothing."""
+        some.library.choose(a := some.ids("a"))
+        file = some.folder / "x" / "a.flac"
+        whole = file.read_bytes()
+        file.write_bytes(whole[:20000])
+        with monkeypatch.context() as m:
+            real, n = look._stamp, iter(range(10**6))
+            m.setattr(look, "_stamp", lambda p: (next(n), 0.0) if str(p) == str(file) else real(p))
+            assert some.look().waiting == 1
+        assert some.library.tracks()[0].sound is None
+        file.write_bytes(whole)
+        some.look()
+        assert [(t.id, t.title, t.sound) for t in some.library.tracks()] == [(a[0], "Song a", fingerprint.fingerprint(file))]
+
+    def test_over_another_that_was_only_listed(self, some):
+        some.library.choose(a := some.ids("a"))
+        (some.folder / "x" / "a.flac").replace(some.folder / "x" / "b.flac")
+        some.look()
+        assert [(t.id, t.title, t.found) for t in some.library.tracks()] == [(a[0], "Song a", True)]
+        assert [t.title for t in some.library.collection() if t.found] == ["Song a", "Song c", "Song d"]
+
+    def test_another_song_in_its_place_is_not_it(self, some):
+        """What was ticked is not found, and does not become the other one at the next look."""
+        some.library.choose(some.ids("a"))
+        some.move("x/a.flac", "../away.flac")
+        tag(write(some.folder / "x" / "a.flac", 9, 3.0), title="Another")
+        for _ in range(2):
+            some.look()
+            assert [(t.title, t.found) for t in some.library.tracks()] == [("Another", True), ("Song a", False)]
+
+
 class TestTheDiskNeverChangesAChoice:
     @pytest.mark.parametrize("to", ["x/again.flac", "y/again.flac", "new/again.flac"])
     def test_of_a_song_in_the_library(self, some, to):
@@ -169,6 +209,14 @@ class TestTheDiskNeverChangesAChoice:
         some.move("x/a.flac", "y/a.flac")
         result = some.look()
         assert some.inside == "ad" and result.added == 1 and len(some.library.collection()) == 4
+
+    def test_of_two_that_take_the_place_of_songs_in_one_look(self, every):
+        """The second goes by what the first one's was before, and not by the tick that it has just got."""
+        every.library.choose_folder(every.folder / "y", False)
+        shutil.copy2(every.folder / "y" / "d.flac", every.folder / "x" / "a.flac")
+        tag(write(every.folder / "y" / "d.flac", 9, 3.0), title="Song e")
+        every.look()
+        assert every.inside == "abcd" and [t.title for t in every.library.lost()] == ["Song a"]
 
     @pytest.mark.parametrize("chosen", [False, True])
     def test_what_takes_the_place_of_a_song_is_chosen_as_that_was(self, tmp_path, chosen):
@@ -233,6 +281,19 @@ class TestCopies:
         assert len(lib.tracks()) == 3
         assert not some.look().changed and some.inside == "ad" and lib.selection_track_ids(hand) == a
         assert len(lib.collection()) == 4 and {str(some.folder / p) for p in ("x/a.flac", "y/copy.flac")} <= lib.paths()
+
+    def test_ticked_and_changed_before_the_look(self, some):
+        """Both were ticked, and one got other tags."""
+        lib = some.library
+        shutil.copy2(some.folder / "x" / "a.flac", some.folder / "y" / "copy.flac")
+        some.look()
+        a, copy = [t.id for t in lib.collection() if t.title == "Song a"]
+        lib.choose([a, copy])
+        tag(some.folder / "x" / "a.flac", title="Better")
+        some.look()
+        assert len(lib.tracks()) == 1 and len(lib.places()[lib.tracks()[0].id]) == 2 and len(lib.collection()) == 4
+        tag(some.folder / "x" / "a.flac", title="Better still"), tag(some.folder / "y" / "copy.flac", title="Better still")
+        assert some.look().retagged == 1 and [t.title for t in lib.tracks()] == ["Better still"]
 
     def test_the_one_with_work_stays(self, some):
         lib = some.library

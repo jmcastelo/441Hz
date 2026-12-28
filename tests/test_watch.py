@@ -9,6 +9,7 @@ import pkgutil
 import subprocess
 import sys
 import textwrap
+import tomllib
 import traceback
 from pathlib import Path
 from types import SimpleNamespace
@@ -189,8 +190,8 @@ def pytest_unconfigure(config):
 def said(tmp_path_factory):
     """{test: [(phase, what its failure says)]} of a small project whose tests go wrong in every way."""
     root = tmp_path_factory.mktemp("watched")
-    asked = (Path(__file__).parents[1] / "pyproject.toml").read_text()
-    filters = next(line for line in asked.splitlines() if line.startswith("filterwarnings"))
+    asked = tomllib.loads((Path(__file__).parents[1] / "pyproject.toml").read_text())["tool"]["pytest"]["ini_options"]
+    filters = f"filterwarnings = {json.dumps(asked['filterwarnings'])}"
     for file, text in (("src/hz441/__init__.py", ""), ("src/hz441/panel.py", PANEL), ("tests/test_small.py", TESTS),
                        ("tests/conftest.py", CONFTEST), ("tests/watch.py", Path(watch.__file__).read_text()),
                        ("pyproject.toml", "[tool.pytest.ini_options]\n" + filters)):

@@ -19,4 +19,4 @@ spin boxes, sliders, QSplitter, QTabWidget):
 
 ---
 
-← [M55 – Faster and sharper tests](m55.md) · [Contents](index.md) · [Open, decided and scale notes](open.md) →
+← [M55 – Faster and sharper tests (done)](m55.md) · [Contents](index.md) · [Open, decided and scale notes](open.md) →

@@ -57,3 +57,8 @@ jobs:
         run: ruff check src tests
       - name: Tests
         run: python -m pytest -q -rf
+      - name: Long runs of the rules, with new examples (tests/rules.py)
+        if: ${{ !cancelled() }}
+        env:
+          HZ441_RULES: "20"
+        run: python -m pytest -q -rf -m rule

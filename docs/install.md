@@ -81,79 +81,14 @@ The instruments need nothing else installed. Their network, MVSep Mega 53, is a 
 
 ### Tests and linter
 
-For running the tests, install the development extra and run pytest:
+Only needed to change 441Hz. Install the development extra (pytest, Hypothesis, Ruff and ty) and run the tests, which take about a minute on a fast computer:
 
 ```bash
 .venv/bin/pip install -e ".[dev]"
 .venv/bin/python -m pytest
 ```
 
-The tests run in parallel, one process for about every physical core (at most 16), and each test is
-stopped after 60 seconds (`HZ441_TEST_TIMEOUT` sets another limit). Some of them play songs, at their real
-speed, but nothing is heard: the tests set the environment variable `HZ441_SILENT`, which mutes the program
-(`HZ441_SILENT= .venv/bin/python -m pytest` lets them be heard). One file or one test can be run alone, as
-`.venv/bin/python -m pytest tests/test_analysis.py` or
-`.venv/bin/python -m pytest tests/test_analysis.py::test_key_paths`, and `-n 0` runs them in one
-process.
-
-What the tests make once is kept in `.pytest_cache/441hz` for the next run: a small library of made-up songs, analysed, and the
-sounds of made-up parts. It is made anew when the program changes, other than in its windows. The folder can be deleted at any time.
-
-A test also fails for what would otherwise only be printed, or not be seen at all: an error in what a button, a signal or a timer calls, in a
-job or in another thread; a warning of Qt; and a timer or a thread that still runs when the test has ended. A test that causes an error on
-purpose takes the fixture `gone_wrong`, and one that makes Qt complain is marked `@pytest.mark.qt_warns("part of its words")`. A test that
-takes longer than a second is marked `@pytest.mark.slow("why")`; the end of a run names those that are not. The rules are in `tests/watch.py`.
-
-After a change, there is no need to wait for all of them (about a minute on a fast computer). This command tests what has changed since
-the tests last passed, mostly in 3 to 10 seconds:
-
-```bash
-.venv/bin/python tests/changed.py
-```
-
-Each full run notes which lines of the program every test runs. For each changed line, the command runs the five tests that ran it and are
-the most to the point: they run little else, and are quick. Tests that failed the last time come first, and changed tests run
-themselves. In the end it says which of the changed lines no test runs. It also runs Ruff, and shows what ty, which checks names and
-types, has to say that it did not say at the last commit. `--commit` tests everything that has changed since the last commit, `--list` only says which
-tests it would run, and `--all-failures` goes on after a failure. As a few tests can miss what all of them would notice, a full run is still
-needed before a commit.
-
-Whether the tests would notice a mistake is seen by making some:
-
-```bash
-.venv/bin/python tests/plant.py
-```
-
-This plants small mistakes in the lines changed since the last commit, such as `<` for `<=` or a call left out, one at a time and only in
-memory. For each one it runs the tests that run that line until one fails: first those written since the last commit, then the most to the point. It lists the mistakes that no test
-noticed, which show where a test is missing. Many can be left: some change nothing, others are a matter of taste, such as the width of a line.
-A file or one of its functions can be named (`tests/plant.py src/hz441/walk.py::Walk.stop`); `-n` says how many to try (60 if not given),
-`--seed` tries others, `--no-numbers` leaves the numbers as they are, and `--by-hand` takes mistakes from a file of your own. It does not
-work on Windows.
-
-Closing the window is where the program has crashed most often, and only now and then. Before a milestone ends, this command opens and closes
-it again and again for a minute (`--seconds`), at random moments, while something plays or loads and the computer has more to do than it
-can:
-
-```bash
-.venv/bin/python tests/stress.py
-```
-
-It says what each crash, hang or error came after; `--seed` tries other moments. It makes the computer slow while it runs, and does not work on Windows.
-
-The development extra also installs Ruff, a linter, which checks the code for undefined names,
-unused imports and variables, and bug-prone patterns (its rules are in `pyproject.toml`; it does not
-reformat):
-
-```bash
-.venv/bin/ruff check src tests
-```
-
-GitHub runs the tests and Ruff every Monday on a clean machine, with Python 3.12 and 3.14 and the versions in
-`constraints.txt` (`.github/workflows/tests.yml`); the badge at the top of the README shows the last
-result. *Actions → Tests → Run workflow* runs them at once, with the newest libraries if asked, which
-tells whether it is safe to upgrade. After upgrading, run the tests and write the new versions in
-`constraints.txt`.
+[Testing](gui-plan/testing.md) tells the rest: how to test only what has changed, what makes a test fail, and which kind to write for what.
 
 ## Run
 

@@ -58,6 +58,8 @@ def pytest_xdist_auto_num_workers(config):
 # The slowest test takes 15 s alone, and up to 27 s in a full run.
 TEST_TIMEOUT = float(os.environ.get("HZ441_TEST_TIMEOUT", 60))
 
+RULE_PARTS = int(os.environ.get("HZ441_RULES") or 0)         # of a long run of the rules (`rules.py`)
+
 LASTING = 20_000        # objects that outlive a test: mostly those of libraries that it was the first to load
 
 
@@ -69,7 +71,8 @@ def pytest_configure(config):
     # The processes that analyse songs and read notes are split off from one that has these loaded, and need not load them each.
     multiprocessing.set_forkserver_preload(["hz441.features.batch", "hz441.features.part_notes", "librosa.beat", "librosa.feature",
                                             "scipy.signal", "soundfile"])
-    touched.plug_in(config, _times)             # which lines of the program each test runs
+    if not RULE_PARTS:                          # (a run of its own kind: nothing is noted of it for the next one)
+        touched.plug_in(config, _times)         # which lines of the program each test runs
     watch.plug_in(config)
 
 
@@ -105,12 +108,19 @@ def pytest_collection_modifyitems(config, items):
         items.sort(key=lambda item: -took.get(_name(item.nodeid), 1.0))
 
 
+def pytest_generate_tests(metafunc):
+    """A long run of the rules is cut into parts, which can go on at the same time."""
+    if RULE_PARTS and metafunc.definition.get_closest_marker("rule"):
+        metafunc.fixturenames.append("_part")
+        metafunc.parametrize("_part", range(RULE_PARTS))
+
+
 def pytest_runtest_logreport(report):
     _times[_name(report.nodeid)] = _times.get(_name(report.nodeid), 0.0) + report.duration
 
 
 def pytest_sessionfinish(session):
-    if _times and not hasattr(session.config, "workerinput") and not os.environ.get("HZ441_PLANTED"):
+    if _times and not hasattr(session.config, "workerinput") and not RULE_PARTS and not os.environ.get("HZ441_PLANTED"):
         kept.FOLDER.mkdir(parents=True, exist_ok=True)
         part = kept.FOLDER / f"took.{os.getpid()}"
         part.write_text(json.dumps(_took() | {name: round(seconds, 3) for name, seconds in _times.items()}))

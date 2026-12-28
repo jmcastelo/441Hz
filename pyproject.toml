@@ -29,7 +29,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest", "pytest-xdist", "ruff", "ty"]
+dev = ["pytest", "pytest-xdist", "hypothesis", "ruff", "ty"]
 # Songs separated into parts, on the processor. On a graphics card it takes PyTorch instead, installed by hand:
 # the right build depends on the card (https://pytorch.org/get-started/locally/).
 parts = ["onnxruntime"]
@@ -66,6 +66,8 @@ tmp_path_retention_policy = "failed"
 tmp_path_retention_count = 1
 markers = ["reads_notes: the window reads the notes of separated parts by itself, as it does for the user",
            "qt_warns(pattern): Qt is to complain, in these words (tests/watch.py)",
-           "slow(why): takes longer than a second"]
+           "slow(why): takes longer than a second",
+           "rule: tried on many examples that are made up (tests/rules.py)"]
 # An error in a thread, or in an object as it is deleted, fails the test (others: tests/watch.py).
-filterwarnings = ["error::pytest.PytestUnhandledThreadExceptionWarning", "error::pytest.PytestUnraisableExceptionWarning"]
+filterwarnings = ["error::pytest.PytestUnhandledThreadExceptionWarning", "error::pytest.PytestUnraisableExceptionWarning",
+                  "ignore:It looks like .register_random."]     # (Hypothesis, of an object of its own)

@@ -80,10 +80,11 @@ class Look:
     def run(self) -> ScanResult:
         there = self._list()
         known = {r["path"]: r for r in self.db.execute("SELECT path, size, mtime, song, here FROM files")}
-        before = self._places()
+        self.before = before = self._places()
+        same = [p for p, stamp in there.items() if p in known and (known[p]["size"], known[p]["mtime"]) == stamp]
+        self.changed = (there.keys() & known.keys()).difference(same)
         if self.complete:
             self._mark_gone(there, known)
-        same = [p for p, stamp in there.items() if p in known and (known[p]["size"], known[p]["mtime"]) == stamp]
         self._here_again([p for p in same if not known[p]["here"]])
         alike = set(same)
         self._refresh_sounds(alike)
@@ -95,6 +96,7 @@ class Look:
         library = self._of_the_library(new, known)
         self._take_in([p for p in new if p in library], there)
         self._list_only([p for p in new if p not in library], there)
+        self._name_the_rest(there)
         self._recognise()
 
         self.result.unchanged = len(same)
@@ -175,7 +177,8 @@ class Look:
 
     def _settle(self, songs: Iterable[int], retagged: Iterable[str] = ()) -> None:
         """After their files changed: whether these songs are found, and where each lies. One with several places keeps the one it
-        has while that is there; it is the one whose tags it wears."""
+        has while that is there; it is the one whose tags it wears. A file that has changed may be another song's by now, and gives
+        no tags before it has been taken in."""
         retagged = set(retagged)
         for song in sorted(songs):
             places = [r[0] for r in self.db.execute("SELECT path FROM files WHERE song = ? AND here ORDER BY path", (song,))]
@@ -187,7 +190,7 @@ class Look:
             path = before if before in places else places[0]
             self.db.execute("UPDATE tracks SET found = 1, path = ? WHERE id = ?", (path, song))
             self.db.execute("DELETE FROM files WHERE song = ? AND NOT here", (song,))
-            if path != before or path in retagged:
+            if path in retagged or (path != before and path not in self.changed):
                 self.result.retagged += self._read_tags(song, path) and path == before and r["chosen"]
 
     # --- tags -----------------------------------------------------------------------------------
@@ -220,13 +223,15 @@ class Look:
             return
         rows = self.db.execute("SELECT id, path, found, sound, sound_by, chosen FROM tracks WHERE sound_by IS NOT ?",
                                (self.maker,)).fetchall()
-        due = [r for r in rows if r["path"] in same and not r["sound"] and r["chosen"]]
+        # (Where a song that is not found was last, another one may lie now.)
+        there_as_before = {r["id"] for r in rows if r["found"] and r["path"] in same}
+        due = [r for r in rows if r["id"] in there_as_before and not r["sound"] and r["chosen"]]
         old: dict[str, list] = {}                       # by kind of file
         for r in rows:
             if r["sound"]:
                 old.setdefault(Path(r["path"]).suffix.lower(), []).append(r)
         for songs in old.values():
-            there = [r for r in songs if r["path"] in same]
+            there = [r for r in songs if r["id"] in there_as_before]
             tried = there[:TRIED]
             if tried and all(fingerprint.fingerprint(r["path"]) == r["sound"] for r in tried):
                 with self.db:                           # this version cuts such files into the same packets
@@ -234,6 +239,13 @@ class Look:
             else:
                 due += there
         self._make_sounds({r["path"]: r["id"] for r in due})
+
+    def _name_the_rest(self, there: dict[str, Stamp]) -> None:
+        """Fingerprints for the songs that were ticked since the last look, and whose files were moved or changed since then too."""
+        if self.maker:
+            rows = self.db.execute("SELECT t.id, t.path, f.size, f.mtime FROM tracks t JOIN files f ON f.path = t.path "
+                                   "WHERE t.chosen AND t.found AND t.sound IS NULL").fetchall()
+            self._make_sounds({r["path"]: r["id"] for r in rows if there.get(r["path"]) == (r["size"], r["mtime"])})
 
     def _make_sounds(self, songs: dict[str, int]) -> None:
         """The fingerprints of songs ({path: song}). One that turns out to be the same as another becomes that one."""
@@ -327,17 +339,21 @@ class Look:
                         self.result.waiting += 1
                         continue
                     row = self.db.execute("SELECT song FROM files WHERE path = ?", (path,)).fetchone()
-                    song = row[0] if row is not None else self._as_large_and_old(there[path], None)
+                    before = {row[0]} if row is not None else set()
+                    song = self._as_large_and_old(there[path], None)        # (also one that was put in the place of another)
+                    if song is None and before:
+                        song = row[0]
                     if song is None:
                         self._put(path, there[path], self.library.add_song(path, self._tags(path), chosen=False))
                     else:
                         self._put(path, there[path], song)
-                        self._settle([song], [path])
+                        self._settle({song} | before, [path])
             done += len(batch)
             report(self.progress, "Listing the collection", done, len(paths))
 
     def _put(self, path: str, stamp: Stamp, song: int) -> None:
         self.db.execute("INSERT OR REPLACE INTO files (path, size, mtime, song, here) VALUES (?, ?, ?, ?, 1)", (path, *stamp, song))
+        self.changed.discard(path)
 
     def _place(self, path: str, stamp: Stamp, sound: str, songs: set[int], retagged: set[str]) -> None:
         """Whose file this is: of the song that lay there, of another one that is known, or of a new one."""
@@ -349,8 +365,8 @@ class Look:
         else:
             song = self._known(sound, stamp)
             # What was chosen for a song stays with it, wherever its file goes. But one that is not in the library only because its
-            # folder is not joins it in a folder that is; and what takes the place of a song is chosen as that was.
-            chosen = self.library.chosen_in(path, self.choices) if before is None else bool(self._song(before)["chosen"])
+            # folder is not joins it in a folder that is; and what takes the place of a song is chosen as that was, before the look.
+            chosen = self.library.chosen_in(path, self.choices) if before is None else self._was_chosen(before)
             if song is None:
                 tags = self._tags(path)
                 song = self.library.add_song(path, tags, chosen)
@@ -364,7 +380,12 @@ class Look:
         if self.maker:
             self.db.execute("UPDATE tracks SET sound = ?, sound_by = ? WHERE id = ?", (sound, self.maker, song))
         self._put(path, stamp, song)
+        if sound and song == before:                    # (one that had no fingerprint until now may be another that is known)
+            self._make_one(song, sound)
         songs |= {song} if before is None else {song, before}
+
+    def _was_chosen(self, song: int) -> bool:
+        return self.before[song][0] if song in self.before else bool(self._song(song)["chosen"])
 
     def _comparable(self, song) -> bool:
         return bool(song["sound"]) and song["sound_by"] == self.maker

@@ -10,7 +10,7 @@ across the library, the structure inside a song, songs made of the same sounds.
 | [Installing](install.md) | requirements, installation, where data is kept, troubleshooting |
 | [User guide](user-guide/index.md) | first start, choosing your library, the window, every panel, fitting spaces, shortcuts |
 | [How it works](how-it-works/index.md) | what is computed, step by step: features, spaces, states, similarity, alignment, the shadow voice, walks |
-| [Development notes](gui-plan/index.md) | architecture, technology choices, the milestones done and those planned |
+| [Development notes](gui-plan/index.md) | architecture, technology choices, how to test, the milestones done and those planned |
 | [New ideas](new-ideas/index.md) | proposals for further work, and the status of each: built, to do, later or not |
 | [References](references.md) | papers, books, websites and software behind each step, by topic |
 

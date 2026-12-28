@@ -714,4 +714,16 @@ The libraries 441Hz is built on (see `pyproject.toml`), with the papers to cite 
   (the WebGPU API, <https://www.w3.org/TR/webgpu/>, over Vulkan, Metal, Direct3D 12 or OpenGL),
   with **rendercanvas**, <https://github.com/pygfx/rendercanvas>. The 3D views.
 - **pytest**, <https://pytest.org/>, with **pytest-xdist**, <https://github.com/pytest-dev/pytest-xdist>. The tests, in parallel.
+- **Hypothesis**, <https://hypothesis.readthedocs.io/>. Makes up the examples for tests that state a rule.
 - **Ruff**, <https://docs.astral.sh/ruff/>. The linter.
+- **ty**, <https://docs.astral.sh/ty/>. Checks names and types without running the program.
+
+## 18. Testing
+
+[Testing](gui-plan/testing.md).
+
+- **DeMillo, R. A., Lipton, R. J., & Sayward, F. G. (1978).** Hints on test data selection: help for the practicing programmer.
+  *Computer*, 11(4), 34–41. <https://doi.org/10.1109/C-M.1978.218136>. Tests judged by whether they notice small planted mistakes.
+- **MacIver, D. R., Hatfield-Dodds, Z., & many other contributors (2019).** Hypothesis: a new approach to property-based testing. *Journal of
+  Open Source Software*, 4(43), 1891. <https://doi.org/10.21105/joss.01891>. Rules tried on made-up examples, and the simplest one that
+  breaks them.

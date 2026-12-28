@@ -195,6 +195,37 @@ def test_the_tags_of_a_copy_are_its_own(music):
     assert music.tracks[music.b].title == "Of the copy"
 
 
+def test_not_the_tags_of_another_song_in_the_place_of_a_copy(music):
+    """One copy is deleted, and another song is written over the other."""
+    copy = music.folder / "deep" / "z.flac"
+    copy.parent.mkdir()
+    shutil.copy2(music.folder / "b.flac", copy)
+    music.project.scan()
+    (music.folder / "b.flac").rename(music.folder.parent / "away.flac")
+    tag(write(copy, 9, 3.0), title="Another")
+    result = music.project.scan()
+    lost = music.tracks[music.b]
+    assert result.lost == [music.b] and result.added == 1 and (lost.title, lost.duration) == ("Song b", 2.0)
+    (music.folder.parent / "away.flac").rename(music.folder / "back.flac")
+    assert music.project.scan().back == 1 and music.tracks[music.b].path == str(music.folder / "back.flac")
+
+
+def test_a_copy_that_is_still_being_written_may_be_another_song(music, monkeypatch):
+    """It is the song's only place until that is known, with the tags it had."""
+    copy = music.folder / "z.flac"
+    shutil.copy2(music.folder / "b.flac", copy)
+    music.project.scan()
+    (music.folder / "b.flac").unlink()
+    tag(write(copy, 9, 3.0), title="Another")
+    with monkeypatch.context() as m:
+        real, n = look._stamp, iter(range(10**6))
+        m.setattr(look, "_stamp", lambda p: (next(n), 0.0) if str(p) == str(copy) else real(p))
+        assert music.project.scan().waiting == 1
+    song = music.tracks[music.b]
+    assert song.found and (song.title, song.path) == ("Song b", str(copy))
+    assert music.project.scan().lost == [music.b] and music.tracks[music.b].title == "Song b"
+
+
 def test_another_sound_under_the_old_name(music):
     write(music.folder / "b.flac", 9)
     result = music.project.scan()
@@ -235,6 +266,23 @@ def test_another_sound_in_a_file_as_large_and_as_old(tmp_path):
     result = music.project.scan()
     assert result.added == 1 and result.lost == [old]
     music.project.close()
+
+
+def test_two_files_without_a_sound_are_two_songs(music):
+    """Of what cannot be read there is nothing to know it by."""
+    for name in ("x", "y"):
+        (music.folder / f"{name}.flac").write_bytes(b"no music " + name.encode())
+    assert music.project.scan().added == 2 and len(music.tracks) == 5
+    assert [music.tracks[music.song(f"{name}.flac")].sound for name in ("x", "y")] == ["", ""]
+
+
+def test_moved_over_another_song_with_other_tags(music):
+    """All between two looks."""
+    (music.folder / "b.flac").replace(music.folder / "a.flac")
+    tag(music.folder / "a.flac", title="Better")
+    result = music.project.scan()
+    b = music.tracks[music.b]
+    assert (b.title, b.path) == ("Better", str(music.folder / "a.flac")) and (result.lost, result.moved) == ([music.a], 1)
 
 
 def test_two_songs_with_one_sound(music):
@@ -452,6 +500,26 @@ def test_another_ffmpeg_that_makes_others(music, monkeypatch):
     assert all(s.sound == fingerprint.fingerprint(s.path) for s in music.tracks.values())
     (music.folder / "b.flac").rename(music.folder / "z.flac")
     assert music.project.scan().moved == 1
+
+
+@pytest.mark.parametrize("same", [True, False])
+def test_another_ffmpeg_does_not_ask_the_file_in_the_place_of_a_lost_song(music, monkeypatch, same):
+    """That is another song's."""
+    (music.folder / "a.flac").rename(music.folder.parent / "away.flac")
+    write(music.folder / "a.flac", 9, 3.0)
+    assert music.project.scan().lost == [music.a]
+    was = music.tracks[music.a].sound
+    monkeypatch.setattr(fingerprint, "maker", lambda: "99")
+    if not same:
+        real = fingerprint.of_packets
+        monkeypatch.setattr(fingerprint, "of_packets", lambda hashes: real([*hashes[:3], *hashes]))
+    made, real_one = [], fingerprint.fingerprint
+    monkeypatch.setattr(fingerprint, "fingerprint", lambda path: made.append(path) or real_one(path))
+    assert not music.project.scan().changed and music.tracks[music.a].sound == was
+    assert len(made) == (3 if same else 4)                      # (one tried in vain, and then all three that are there)
+    if same:                                                    # (what an old version made can be compared with nothing)
+        (music.folder.parent / "away.flac").rename(music.folder / "back.flac")
+        assert music.project.scan().back == 1 and music.all_there(music.a)
 
 
 def test_without_ffmpeg(music, monkeypatch):
