@@ -760,6 +760,7 @@ Good enough to be worth a look for the rhythm wheels, once the drums are apart; 
 | Notes of the parts by a trained network, Dettato | Planned ([M56](../gui-plan/m56.md)): in real pop songs 56 % of the starts right, against 27 %; in jazz solos 82 %, against 51 % (13.21) |
 | The same by a much smaller network, Harmonica | No: 6 to 9 points behind, and weak with singers (13.21) |
 | The tune from these notes | **Built** for instruments, as the highest note ([M56](../gui-plan/m56.md)): 56 % of the beats right in pop, against 22 %; not for singers, 79 % against 87 (13.21) |
+| The band wheel from these notes | **Built** ([M56](../gui-plan/m56.md)): the average bar right with 0.87 in pop, against 0.74 from the rises, and strings and woodwinds show (13.21) |
 | Chords that change with the bar; no chord where the parts are faint | No: 0.4 and 0.2 points in jazz, nothing in pop |
 | The same chords elsewhere, in any key | **Built** ([M44](../gui-plan/m44.md)), in *Similar passages*: a third of the passages has a good match; 7 of 8 of these fit by ear, 1 of 8 random ones |
 | Walks judged on chords too | **Built** as an option ([M44](../gui-plan/m44.md)): the chord due 62 % of the time against 36 %, but not preferred by ear |
@@ -1440,6 +1441,33 @@ The gap matters. Without it the line falls to a lower note 27 times a minute, wi
 **Who leads** is found from how loud, how high and how often each one plays. Fitted anew with the finer lines, each record left out in turn, it is right in 89.5 % of the beats of the 67 marked records, against 92.0 % today.
 
 **Verdict**: the singer keeps our line, an instrument that leads gets the top line of its notes, and who leads is found as before ([M56](../gui-plan/m56.md), step 4). *Tune pitch*, in the statistics, stays with our line: the other would move it by 2.2 semitones on average, and not every song has it.
+
+### 13.21.6 The band wheel from the notes
+
+*Tried on 29 December 2026.* The rings of the band wheel are lit where a part grows louder, which strings, soft woodwinds and pads hardly do when they start a note ([13.18.1](#13181-when-a-part-starts-its-notes)). Dettato gives the starts themselves. So let a place be 1 if one of its notes starts there and 0 if none does; the average bar is then the share of the bars with a note at that place. Against the written notes and bars of RWC, by the correlation *r* of the 48 places of the average bar:
+
+| Part | Songs | From the rises | From the notes |
+|---|---|---|---|
+| Voice | 100 | 0.65 | **0.82** |
+| Bass | 90 | 0.84 | **0.93** |
+| Piano | 60 | 0.85 | **0.93** |
+| Electric guitar | 49 | 0.65 | **0.84** |
+| Acoustic guitar | 24 | 0.77 | **0.86** |
+| Synthesiser | 9 | 0.70 | 0.71 |
+| Violins, saxophone, trumpet, woodwinds | 1 each | −0.44, 0.74, 0.48, 0.28 | 0.83, 0.94, 0.60, 0.74 |
+| All 339 parts | | 0.74 | **0.87** |
+| *Violins of BabySlakh* | 9 | −0.20 | **0.58** |
+| *Woodwinds of BabySlakh* | 4 | −0.28 | 0.29 |
+
+So this answers what 13.18.1 left open: a real singer is read with 0.65 from the rises, better than BabySlakh's choir, and with 0.82 from the notes.
+
+**The clocks must agree.** The written notes of RWC lie up to 70 ms beside the record, differently in each song. So each song gets one shift, the best one for all its parts and for both ways of reading together. (13.18.1 gave each part its own, which is kinder: read from the rises, the basses of BabySlakh have 0.93 in that way and 0.69 with one shift a song.) Then Dettato's notes start 15 ms before the rise of the same note, for whatever is struck, plucked, bowed or blown, but not for a singer. The program moves them by as much, for its beats are set by the rises of the drums.
+
+**Nothing is gained by asking for more.** With how sure the network is as the strength, or how hard the sound rises at the note, or the mean of both ways of reading, *r* stays between 0.86 and 0.87. A note divided between the two places nearest to it does no better either.
+
+**Percussion stays with the rises.** It has little pitch, and in half of the songs that have it the network hears next to nothing.
+
+**Verdict**: built ([M56](../gui-plan/m56.md), step 5).
 
 ---
 

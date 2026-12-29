@@ -16,7 +16,7 @@ from ..analysis import key_path as KP
 from ..analysis import portrait as P
 from ..analysis import rhythm_wheel as RW
 from ..analysis import tapestry as T
-from ..analysis.band_wheel import BandWheel, band_wheel, ring_names
+from ..analysis.band_wheel import STRUCK, BandWheel, band_wheel, ring_names, starts_of
 from ..analysis.comes_back import TUNE, song_returns, song_tune
 from ..analysis.lead import has_tops, who_leads
 from ..analysis.lead_portrait import LeadPortrait, lead_portrait
@@ -247,21 +247,23 @@ class PictureData:
             return None
         return self._keep(("wheel", tid, group, turn), lambda emb: RW.rhythm_wheel(emb, tid, scales, group, turn))
 
-    def band_wheel(self, tid: int, group: int | None = None, turn: int = 0) -> BandWheel | None:
-        """The same with a ring for each of the song's parts (some 2 ms; not kept: they may be separated or read again); None if
-        that is not known."""
+    def band_wheel(self, tid: int, group: int | None = None, turn: int = 0, finer: bool = True) -> BandWheel | None:
+        """The same with a ring for each of the song's parts (some 2 ms; not kept: they may be separated or read again), from the
+        `finer` notes if it has them; None if that is not known."""
         wheel, project = self.wheel(tid, group, turn), self.state.project
         if wheel is None or not project.parts.exists(tid):
             return None
         try:
             names, levels = song_levels(project.parts, tid, wheel.times, wheel.durations)
             of = project.parts, tid, project.cfg, len(wheel.times)
-            starts, hits = part_starts(*of, [name for name in ring_names(names) if name != "drums"]), drum_hits(*of)
+            played = {name: project.parts.played(tid, name) for name in ring_names(names) if finer and name not in STRUCK}
+            heard = {name: starts_of(name, notes, wheel.times, wheel.durations) for name, notes in played.items() if notes is not None}
+            starts, hits = part_starts(*of, [name for name in ring_names(names) if name != "drums" and name not in heard]), drum_hits(*of)
         except (OSError, ValueError):               # removed meanwhile, or damaged
             return None
         if starts is None or hits is None:
             return None
-        made = band_wheel(wheel, dict(zip(names, levels)), starts, hits)
+        made = band_wheel(wheel, dict(zip(names, levels)), starts, hits, heard)
         return made if made.rings else None
 
     def why_no_band(self, tid: int) -> str:

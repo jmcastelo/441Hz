@@ -21,7 +21,7 @@ from __future__ import annotations
 from collections.abc import Callable
 
 from PySide6.QtCore import QObject, Signal
-from PySide6.QtWidgets import QMenu, QPushButton, QToolButton, QWidget
+from PySide6.QtWidgets import QCheckBox, QMenu, QPushButton, QToolButton, QWidget
 
 from ..analysis import key_path as KP
 from ..analysis import portrait as P
@@ -160,8 +160,29 @@ class ViewOptions(Options):
 # --- how it is drawn -----------------------------------------------------------------------------
 
 
-class PortraitOptions(Options):
+class FinerOptions(Options):
+    """A group with the tick *Finer notes* (`finer`, which it makes itself) for one of its pictures, `finer_in`: there only if a song
+    that is shown, or small any song, has notes that Dettato heard, which `finer_there` tells."""
+
+    finer_in = ""
+    finer: QCheckBox
+
+    def __init__(self):
+        super().__init__()
+        self.finer_there: Callable[[bool], bool] = lambda _small: False
+
+    def refresh(self, picture: str, small: bool) -> None:
+        super().refresh(picture, small)
+        self.finer.setVisible(picture == self.finer_in and self.finer_there(small))
+
+    def look_again(self) -> None:
+        """Other songs are shown, or they have other notes."""
+        self.refresh(*self._shown)
+
+
+class PortraitOptions(FinerOptions):
     pictures = ("sound", "lead")
+    finer_in = "lead"
 
     def __init__(self, under: str = HOME):
         super().__init__()
@@ -171,7 +192,6 @@ class PortraitOptions(Options):
         self.others = tick("The others", "Draw those who play without leading too, faintly behind", key=f"{under}/others")
         self.finer = tick("Finer notes", "The tune of an instrument that leads is the top line of the notes that Dettato, a network, heard in its part.\n"
                           "Off: the line that 441Hz follows itself, as it always does for a singer", on=True, key=f"{under}/finer_tune")
-        self.finer_there: Callable[[bool], bool] = lambda _small: False     # whether a song shown, or if small any song, has them
         self.add(self.ribbon, "Ribbon:")
         self.add(self.others)
         self.add(self.finer)
@@ -184,11 +204,6 @@ class PortraitOptions(Options):
     def refresh(self, picture: str, small: bool) -> None:
         super().refresh(picture, small)
         self.others.setVisible(picture == "lead" and not small)
-        self.finer.setVisible(picture == "lead" and self.finer_there(small))
-
-    def look_again(self) -> None:
-        """Other songs are shown, or they have other notes."""
-        self.refresh(*self._shown)
 
 
 class WeaveOptions(Options):
@@ -294,16 +309,22 @@ class WheelOptions(Options):
         self.tell(self.colour, large=True)
 
 
-class BandOptions(Options):
+class BandOptions(FinerOptions):
     pictures = ("band",)
+    finer_in = "band"
 
     def __init__(self, under: str = HOME):
         super().__init__()
         self.rings = choice(RINGS, "Average bar: where in the bar each part starts its notes on the whole. Every bar: within the ring of "
                             "each part all the bars of the song, from its start (inside) to its end, where one sees a part come in, "
                             "leave or play another pattern", f"{under}/rings")
+        self.finer = tick("Finer notes", "A ring is bright where the notes start that Dettato, a network, heard in the part: the more of the bars have "
+                          "one there,\nthe brighter. So strings and other soft instruments show too. Off: where the part grows louder, which shows what is\n"
+                          "struck or plucked, as it always is for the drums", on=True, key=f"{under}/finer_rings")
         self.add(self.rings, "Rings:", large=True)
+        self.add(self.finer)
         self.tell(self.rings, large=True)
+        self.tell(self.finer)
 
     def every(self) -> bool:
         return self.rings.currentData() == "every"

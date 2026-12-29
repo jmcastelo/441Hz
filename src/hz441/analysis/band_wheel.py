@@ -2,13 +2,15 @@
 
 The song is folded as its rhythm wheel is (`analysis.rhythm_wheel`): once round is a group of L beats, whose first beat is at
 twelve o'clock. A **place** is a twelfth of a beat, so that sixteenths and triplets both fall on places, and the first one is
-centred on the beat. At every place each part has a **strength**: how much it rises there where notes start (`part_notes`), or
-where the drums hit, beside its own strong ones,
+centred on the beat. At every place each part has a **strength**. If Dettato has heard its notes (M56) it is 1 where one of them
+starts and 0 elsewhere (`starts_of`): so the average says in how many of the bars. Else, and for the drums, which have no pitch, it
+is how much the part rises there where its notes start (`part_notes`), or where the drums hit, beside its own strong ones,
 
     v = clip(s / max(q, FLOOR), 0, 1),
 
 with s in dB and q the `STRONG`th percentile, over the beats in which the part plays, of the strongest place of each. The floor
-keeps a part that never starts a clear note, a drone or a pad, from being all bright.
+keeps a part that never starts a clear note, a drone or a pad, from being all bright. On 100 pop songs whose notes are known the
+average bar is that of the written notes with a correlation of 0.87 from Dettato's, and of 0.74 from the rises (New ideas §13.21).
 
 - The **rings** are the parts in the order of the river (`river.ORDER`), the drums inside, in three: kick, snare and cymbals. A
   part that plays in less than `LEAST` of the beats has none, nor has what is left of the rest, which nobody knows.
@@ -30,7 +32,9 @@ from functools import cached_property
 
 import numpy as np
 
-from ..features.hits import PLACES
+from ..features.beats import LEAD
+from ..features.hits import PLACES, place_edges
+from ..notes.rules import that_count
 from ..parts.pair import LEFT
 from .parts import PLAYS, label
 from .rhythm_wheel import Wheel
@@ -39,6 +43,8 @@ from .river import ORDER
 LEAST = 0.08                    # of the beats: a part that plays in fewer has no ring
 STRONG, FLOOR = 75.0, 2.0       # the percentile of a part's strong starts, and the least that counts as one, in dB
 DRUMS = ("Kick", "Snare", "Cymbals")
+STRUCK = ("drums", "percussion")        # those of whom a network that looks for pitch hears next to nothing
+LATER = 0.015                   # s: Dettato's notes start so long before the hit that a beat is set by, but not a singer's
 THIN = 0.62                     # the width of a ring of the drums, beside another's
 RING_IN, RING_OUT = 0.16, 0.95  # the rings' radii, as shares of the wheel's radius
 QUIET = 20.0                    # percentile of a ring's average bar: its quiet places, which are dark
@@ -55,6 +61,7 @@ class Ring:
     bars: np.ndarray            # (bars, L · PLACES) the strengths; NaN where the part does not play
     counted: np.ndarray         # (bars, L · PLACES) bool: what the average is taken over
     share: float                # of the song's beats in which the part plays
+    finer: bool                 # whether it is of the notes that Dettato heard
     inner: float                # its radii, as shares of the wheel's
     outer: float
 
@@ -121,6 +128,11 @@ class BandWheel:
         return self.wheel.track_id
 
     @property
+    def finer(self) -> bool:
+        """Whether rings are of the notes that Dettato heard."""
+        return any(ring.finer for ring in self.rings)
+
+    @property
     def places(self) -> int:
         """Once round."""
         return self.wheel.group * PLACES
@@ -170,9 +182,22 @@ def ring_names(names) -> list[str]:
     return [name for name in ORDER if name in names and name != LEFT and not (name == "rest" and LEFT in names)]
 
 
-def band_wheel(wheel: Wheel, levels: Mapping[str, np.ndarray], starts: Mapping[str, np.ndarray], hits: np.ndarray) -> BandWheel:
-    """`levels`: {part: (beats,) dB beside the song} (`parts.song_levels`); `starts`: {part: (beats, PLACES) dB} of all but the
-    drums (`part_notes.part_starts`); `hits`: (beats, 3, PLACES), theirs."""
+def starts_of(part: str, notes: np.ndarray, times: np.ndarray, durations: np.ndarray) -> np.ndarray:
+    """(beats, PLACES) 1 at the places in which one of the `notes` starts that Dettato heard in a `part`, 0 elsewhere."""
+    edges = place_edges(times, durations)
+    at = that_count(part, notes)[:, 0] - LEAD + (0 if part == "voice" else LATER)       # (a beat starts so long before its hit)
+    place = np.searchsorted(edges, at, side="right") - 1
+    found = np.zeros(len(edges) - 1)
+    found[place[(place >= 0) & (place < len(found))]] = 1
+    return found.reshape(-1, PLACES)
+
+
+def band_wheel(wheel: Wheel, levels: Mapping[str, np.ndarray], starts: Mapping[str, np.ndarray], hits: np.ndarray,
+               heard: Mapping[str, np.ndarray] | None = None) -> BandWheel:
+    """`levels`: {part: (beats,) dB beside the song} (`parts.song_levels`); `hits`: (beats, 3, PLACES) of the drums; of all others
+    `heard`: {part: (beats, PLACES) 1 or 0}, whether one of the finer notes starts there (`starts_of`), or else
+    `starts`: {part: (beats, PLACES) dB} (`part_notes.part_starts`)."""
+    heard = heard or {}
     shape = wheel.rings, wheel.group, PLACES
     counted = np.zeros(shape, bool)
     counted[wheel.ring, wheel.place] = (wheel.bars.sure > 0)[:, None]
@@ -183,13 +208,15 @@ def band_wheel(wheel: Wheel, levels: Mapping[str, np.ndarray], starts: Mapping[s
         on = levels[part] > PLAYS
         if not len(on) or on.mean() < LEAST:
             continue
-        for name, rise in zip(DRUMS, np.swapaxes(hits, 0, 1)) if part == "drums" else [(label(part), starts[part])]:
-            strength = np.clip(rise / max(float(np.percentile(rise[on].max(axis=1), STRONG)), FLOOR), 0, 1)
+        of = heard if part in heard else starts
+        for name, strength in zip(DRUMS, np.swapaxes(hits, 0, 1)) if part == "drums" else [(label(part), of[part])]:
+            if part not in heard:
+                strength = np.clip(strength / max(float(np.percentile(strength[on].max(axis=1), STRONG)), FLOOR), 0, 1)
             bars = np.full(shape, np.nan)
             bars[wheel.ring, wheel.place] = np.where(on[:, None], strength, np.nan)
             found.append((name, part, bars, float(on.mean())))
     width = np.array([THIN if part == "drums" else 1.0 for _, part, _, _ in found])
     at = RING_IN + (RING_OUT - RING_IN) * np.concatenate([[0], np.cumsum(width)]) / max(width.sum(), 1e-9)
     flat = wheel.rings, wheel.group * PLACES
-    return BandWheel(wheel, [Ring(name, part, bars.reshape(flat), counted.reshape(flat), share, float(at[i]), float(at[i + 1]))
+    return BandWheel(wheel, [Ring(name, part, bars.reshape(flat), counted.reshape(flat), share, part in heard, *map(float, at[i:i + 2]))
                              for i, (name, part, bars, share) in enumerate(found)])

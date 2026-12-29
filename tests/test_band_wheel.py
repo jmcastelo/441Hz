@@ -504,12 +504,13 @@ def test_its_key(state, song, picture):
 
     separate(state, song)
     read(state, song)
-    assert picture.key().patches == ()
+    assert picture.key().patches == () and not any("read by" in text or "drums" in text for text in picture.key().notes)
     picture.put(picture.view(), song)
     key = picture.key()
     assert key.patches == tuple((name, COLOURS[part]) for name, part in (("Voice", "voice"), ("The rest", "rest"), ("Bass", "bass"),
                                                                         ("Drums", "drums")))
     assert any("place in the bar" in text for text in key.same) and any("brightness" in text for text in key.own)
+    assert "The drums inside: kick, snare, cymbals" in key.notes
     assert "The average bar" in key.notes and "Once round: as suits each rhythm" in key.notes and any("once round" in x for x in key.own)
     pick(picture.fold.group_box, 8)
     pick(picture.options.rings, "every")

@@ -30,6 +30,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
+from typing import Protocol
 
 import numpy as np
 
@@ -116,9 +117,14 @@ class Score:
         return low - more // 2, high + more - more // 2
 
 
-def readers(scores: Iterable[Score]) -> str:
+class Read(Protocol):
+    @property
+    def finer(self) -> bool: ...
+
+
+def readers(pictures: Iterable[Read]) -> str:
     """"Dettato", "441Hz" or "Dettato / 441Hz": who read the notes of these."""
-    return " / ".join(sorted({"Dettato" if score.finer else "441Hz" for score in scores}, reverse=True))
+    return " / ".join(sorted({"Dettato" if picture.finer else "441Hz" for picture in pictures}, reverse=True))
 
 
 def line_notes(line: np.ndarray) -> np.ndarray:

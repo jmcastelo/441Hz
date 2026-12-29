@@ -67,13 +67,18 @@ def note_starts(signal: np.ndarray, rate: int, times: np.ndarray, durations: np.
     return _by_place(peaks, rate, times, durations)[:, 0]
 
 
+def place_edges(times: np.ndarray, durations: np.ndarray) -> np.ndarray:
+    """(n · `PLACES` + 1,) when each place of the song's n beats begins, and when the last one ends, in seconds."""
+    start, long = np.asarray(times, np.float64), np.asarray(durations, np.float64)
+    edges = start[:, None] + long[:, None] * (np.arange(PLACES) - 0.5) / PLACES
+    return np.append(edges.ravel(), start[-1:] + long[-1:] * (1 - 0.5 / PLACES))
+
+
 def _by_place(up: np.ndarray, rate: int, times: np.ndarray, durations: np.ndarray) -> np.ndarray:
     """(n, k, `PLACES`) the strongest of k rows of rises (k, frames) at each place of the n beats."""
-    start, long = np.asarray(times, np.float64), np.asarray(durations, np.float64)
-    if not len(start):
+    if not len(times):
         return np.zeros((0, len(up), PLACES), np.float32)
-    edges = start[:, None] + long[:, None] * (np.arange(PLACES) - 0.5) / PLACES
-    edges = np.append(edges.ravel(), start[-1] + long[-1] * (1 - 0.5 / PLACES))
+    edges = place_edges(times, durations)
     at = np.maximum.accumulate(np.clip(np.round((edges - SHIFT) * rate / HOP).astype(int), 0, up.shape[1]))
     padded = np.pad(up, ((0, 0), (0, 1)))           # (past the end of the sound: nothing)
-    return np.maximum.reduceat(padded, at, axis=1)[:, :-1].reshape(len(up), len(start), PLACES).transpose(1, 0, 2)
+    return np.maximum.reduceat(padded, at, axis=1)[:, :-1].reshape(len(up), len(times), PLACES).transpose(1, 0, 2)

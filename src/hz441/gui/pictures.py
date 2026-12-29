@@ -17,6 +17,7 @@ from PySide6.QtCore import QObject, Signal
 from ..analysis import tapestry as T
 from ..analysis.parts import LABELS, label
 from ..analysis.river import ORDER
+from ..analysis.score import readers
 from .band_wheel_view import BandWheelView, paint_band_wheel
 from .lead_view import LeadView, paint_lead
 from .part_colours import COLOURS
@@ -234,31 +235,36 @@ class BandWheelPicture(Picture):
     def __init__(self, data: PictureData, fold: FoldOptions, options: BandOptions):
         super().__init__(data, fold, options)
         self.fold, self.options = fold, options
-        for signal in (data.state.partsChanged, data.state.partNotesRead):
+        options.finer_there = lambda small: data.heard_notes(data.every_song() if small else self.shown.values())
+        for signal in (data.state.partsChanged, data.state.partNotesRead, data.state.notesHeard):
             signal.connect(self.remake)
 
     def draw(self, view, tid):
+        self.options.look_again()
         view.set_every(self.options.every())
-        band = self.data.band_wheel(tid, self.fold.group(), self.fold.turn())
+        band = self.data.band_wheel(tid, self.fold.group(), self.fold.turn(), self.options.finer.isChecked())
         if band is None:
             view.set_band(None, message=self.data.why_no_band(tid))
         else:
             view.set_band(band, self.data.state.label(tid))
 
     def key(self):
-        there = {ring.part for view in self.shown if view.drawn is not None for ring in view.drawn.rings}
+        drawn = [view.drawn for view in self.shown if view.drawn is not None]
+        there = {ring.part for band in drawn for ring in band.rings}
         note, same, own = fold_key(self.fold.group())
         return Key(patches=tuple((label(name), COLOURS[name]) for name in ORDER[::-1] if name in there),
                    notes=("Bright: notes start there", "Within a ring: every bar, the first inside" if self.options.every() else "The average bar",
-                          *(["The drums inside: kick, snare, cymbals"] if "drums" in there else []), note),
+                          *(["The drums inside: kick, snare, cymbals"] if "drums" in there else []), note,
+                          *([f"Notes read by {readers(drawn)}"] if drawn else [])),
                    same=("colour: the part or the instrument", "order: from the drums inside to the voice at the rim",
                          "the angle: the place in the bar, its first beat at the top" if not self.fold.turn() else "the angle: the place in the bar",
                          *same),
                    own=("brightness: beside the strongest place of each ring", *own))
 
     def thumbnail(self):
-        group, turn = self.fold.group(), self.fold.turn()
-        return lambda tid: self.data.band_wheel(tid, group, turn), paint_band_wheel
+        group, turn, finer = self.fold.group(), self.fold.turn(), self.options.finer.isChecked()
+        self.options.look_again()
+        return lambda tid: self.data.band_wheel(tid, group, turn, finer), paint_band_wheel
 
 
 class TapestryPicture(Picture):

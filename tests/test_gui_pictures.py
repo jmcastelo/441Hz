@@ -221,7 +221,7 @@ def test_every_option_is_remembered(app, under):
         left[name] = value(w)
         assert left[name] != before, name
     again = groups()
-    assert len(left) == {"portraits": 17, "side": 19}[under] and {name: value(w) for name, w in controls(again).items()} == left
+    assert len(left) == {"portraits": 18, "side": 20}[under] and {name: value(w) for name, w in controls(again).items()} == left
     assert elsewhere() == apart
 
 

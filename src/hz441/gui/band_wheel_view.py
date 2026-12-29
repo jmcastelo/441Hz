@@ -18,6 +18,7 @@ from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen
 
 from ..analysis.band_wheel import RING_IN, RING_OUT, STARTS, BandWheel, Ring
 from ..analysis.parts import label
+from ..analysis.score import readers
 from ..features.hits import PLACES
 from .legend_rows import paint_rows
 from .part_colours import COLOURS, shade
@@ -162,6 +163,7 @@ def paint_band_legend(p: QPainter, bw: BandWheel, x: float, y: float, every: boo
         rows.append((COLOURS["drums"], f"{label('drums')}: {inwards}; play in {_percent(drums[0].share)}"))
     texts = [f"Once round: {w.group} beats ({why_group(w)}), clockwise", f"At twelve o'clock: {what_first(w)}",
              "Bright: where its notes start, beside its own strongest place",
+             f"Notes read by {readers([bw])}",
              *(["Within a ring: every bar, from the song's start (inside) to its end", "Empty: it does not play"] if every
                else ["The average of the bars in which it plays"]),
              "White marks: the notes of the bar that sounds"]
