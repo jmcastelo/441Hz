@@ -15,7 +15,8 @@
 > Three more are spiked (13.18) and built as [M51](../gui-plan/m51.md): a rhythm wheel with a ring for each part, parts that answer each other, and a painted score.
 > Walks that let singers finish, and instruments in the walks that mix parts, are spiked (13.19) and built as [M52](../gui-plan/m52.md).
 > A mixer in the player is spiked (13.20) and built as [M53](../gui-plan/m53.md).
-> Notes found by a trained network are spiked (13.21) and planned as [M56](../gui-plan/m56.md); the note under a chord, which came out of it, is built.
+> Notes found by a trained network are spiked (13.21) and built as [M56](../gui-plan/m56.md), and so is the note under a chord, which came out of it.
+> Walks that mix parts and that one can shape, with marks, sections and a song as a model, are spiked (13.22) and planned as [M57](../gui-plan/m57.md).
 
 ## 13.1 The Idea
 
@@ -757,7 +758,7 @@ Good enough to be worth a look for the rhythm wheels, once the drums are apart; 
 | **Chords read with the song's other rounds** | **Built** ([M47](../gui-plan/m47.md)): in jazz the plain chord 66 % against 62 %, in pop no change |
 | Chords from the two networks, with better notes of the parts | No: 0.4 points in jazz, nothing in pop (13.21) |
 | **The note under a chord (C/E)** | **Built** (13.21): in pop told 6 % of the time, four in five right; not told in songs full of sevenths |
-| Notes of the parts by a trained network, Dettato | Planned ([M56](../gui-plan/m56.md)): in real pop songs 56 % of the starts right, against 27 %; in jazz solos 82 %, against 51 % (13.21) |
+| Notes of the parts by a trained network, Dettato | **Built** ([M56](../gui-plan/m56.md)): in real pop songs 56 % of the starts right, against 27 %; in jazz solos 82 %, against 51 % (13.21) |
 | The same by a much smaller network, Harmonica | No: 6 to 9 points behind, and weak with singers (13.21) |
 | The tune from these notes | **Built** for instruments, as the highest note ([M56](../gui-plan/m56.md)): 56 % of the beats right in pop, against 22 %; not for singers, 79 % against 87 (13.21) |
 | The band wheel from these notes | **Built** ([M56](../gui-plan/m56.md)): the average bar right with 0.87 in pop, against 0.74 from the rises, and strings and woodwinds show (13.21) |
@@ -765,6 +766,11 @@ Good enough to be worth a look for the rhythm wheels, once the drums are apart; 
 | The same chords elsewhere, in any key | **Built** ([M44](../gui-plan/m44.md)), in *Similar passages*: a third of the passages has a good match; 7 of 8 of these fit by ear, 1 of 8 random ones |
 | Walks judged on chords too | **Built** as an option ([M44](../gui-plan/m44.md)): the chord due 62 % of the time against 36 %, but not preferred by ear |
 | Walks that mix the parts of different songs | **Built** ([M45](../gui-plan/m45.md)) in two forms, as an option: chords agree 0.74 in a handover and 0.59 in a patchwork, once pieces may change key |
+| Pieces that do not cut held notes | Planned ([M57](../gui-plan/m57.md)): the harmony cut in 9 % of the pieces instead of 38, at no cost (13.22.1) |
+| Wishes at chosen moments of such a walk: key, tempo, how busy, who plays | Planned ([M57](../gui-plan/m57.md)): with a key asked for, 89 % of the chords are in it instead of 46 (13.22.2) |
+| Sections that come back, as variations | Planned ([M57](../gui-plan/m57.md)): walks hold together more like a song (13.22.4) |
+| A walk that goes as a given song goes | Planned ([M57](../gui-plan/m57.md)): 105 of 259 songs can be followed well (13.22.6) |
+| Pieces from the same letter of their own song | No, but from a section with the same role: loud for loud, busy for busy (13.22.7) |
 | Chords from the song without its drums | No: as from the mix |
 | Sections found with the help of the parts | No: no gain beyond chance on 20 songs, and a little worse by ear |
 
@@ -1468,6 +1474,189 @@ So this answers what 13.18.1 left open: a real singer is read with 0.65 from the
 **Percussion stays with the rises.** It has little pitch, and in half of the songs that have it the network hears next to nothing.
 
 **Verdict**: built ([M56](../gui-plan/m56.md), step 5).
+
+## 13.22 Spike: walks one can shape
+
+*Tried on 29 December 2026.* A [walk that mixes parts](../how-it-works/mixed-walks.md) chooses well what sounds together, but nothing in it leads anywhere: it is as loud at the end as at the beginning, nobody rests, and nothing comes back. Two questions were asked. Can one tell such a walk what should happen, and when? And as this takes knowledge that not everybody has, can the walk learn it from a song?
+
+*Measured on* walks of the patchwork from the 181 songs separated so far, and from 277 once more had been added. The scripts and all numbers are in `~/441hz-sounds/walk-cuts`. The *agreement* of two passages is that of their [chords](../how-it-works/mixed-walks.md#the-chords): 1 is best, and 0.6 is already good.
+
+### 13.22.1 Held notes that are not cut
+
+A piece can start in the middle of a note, and its beginning is then missing. With the notes that Dettato heard (13.21) this can be counted. A cut lies *inside held notes* if at least half of the notes that sound there began more than 0.1 s before it and go on for more than 0.1 s after it.
+
+| Pieces that start inside held notes | Now | By chance | With the cost below |
+|---|---|---|---|
+| Bass | 25 % | 15 % | **5 %** |
+| Harmony | 38 % | 33 % | **9 %** |
+| Tune | 10 % | 27 % | **3 %** |
+
+The bass and the harmony are cut more often than by chance. The tune is not, because the walk already looks for a quiet place in it.
+
+Let $`h_i`$ be the share of the notes sounding at beat $`i`$ that a cut there would break in this way, and $`\bar h`$ its mean over the song. A piece from beat $`s`$ to beat $`e`$ then costs
+
+```math
+c = 0.1\,\bigl[(h_s - \bar h) + (h_e - \bar h)\bigr],
+```
+
+in units of the agreement.
+
+- **It costs nothing else.** The chords and the notes agree as well as before, as many songs are heard, and their notes are as long as before.
+- **The mean matters.** Without $`\bar h`$ the walks flee to music with short notes: a typical bass note goes from 0.37 to 0.28 s.
+- **The sound confirms it for the bass and the harmony.** Pieces that begin with hardly anything new in the spectrum, as a note that was sounding already does, fall from 56 to 47 % and from 60 to 49 %. For the tune there is no gain (48 and 54 %, give or take 3).
+- **It cannot replace the quiet places of the tune.** Without them the chords would agree by 0.07 more, but 60 % of the pieces would start inside a phrase, instead of 26 %.
+
+In a handover the harmony enters inside held notes in 27 % of the cases, the bass in 11 and the voice in 4. No remedy was tried there.
+
+### 13.22.2 Wishes at chosen moments
+
+A wish is one more term in what a piece is chosen by. Three were tried, for a piece of $`n`$ beats from beat $`s`$:
+
+```math
+w_{\text{key}} = 0.4\, k_s, \qquad
+w_{\text{tempo}} = -0.4\, \frac{\lvert \log_2 (b_s / b) \rvert}{\log_2 1.12}, \qquad
+w_{\text{busy}} = -0.3\, \lvert q_s - q \rvert .
+```
+
+- $`k_s`$ is how much of the piece's chords belongs to the key asked for: its six common triads, which are C, F, G, Dm, Em and Am for C major or A minor.
+- $`b_s`$ is the length of its beats and $`b`$ the one asked for. A beat 12 % longer or shorter costs 0.4.
+- $`q_s`$ is how many notes a beat it has, as a rank among all places where that part plays (0 is the calmest, 1 the busiest), and $`q`$ the rank asked for.
+
+The key and the tempo are asked of the harmony alone, as the other lanes follow it. Walks of 240 beats, some two minutes, from 56 starts:
+
+| Asked for | Got | Without asking |
+|---|---|---|
+| The home key in the first half | 89 % of the chords inside it | 46 % |
+| then a key a fifth up | 88 % | 36 % |
+| or a key a tone up | 80 % | 32 % |
+| A tempo that rises by 20 % | +11 % half way, +19 % at the end | +6 %, +6 % |
+| Busy 0.2, then 0.8 | 0.27, then 0.64 | 0.43, then 0.41 |
+| All three at once | 85 and 84 %; +18 %; 0.28 and 0.60 | |
+
+- **The lanes agree no worse, and better with a key**: the bass 0.71 instead of 0.64, the tune 0.61 instead of 0.54.
+- **A key is not kept by staying on one chord.** Pieces on a single chord go from 1 to 7 %, and the chord changes 2.1 times in 16 beats instead of 2.5.
+- **The strength sets how much one gets.** For the bass, asked for the calm rank 0.15, a weight of 0.1 brings it from 0.36 to 0.29, and one of 0.4 to 0.19.
+
+**Written chords** are harder. One chord a bar for four bars, moved by up to 2 semitones, this is how many of 167 songs have a harmony that agrees by 0.6 or more (the median of the twelve keys; with its own chords a song reaches 0.85):
+
+| Chords, in C | Songs |
+|---|---|
+| Dm G C C | 40 |
+| C F C G | 38 |
+| C Am F G | 12 |
+| C G Am F | 9 |
+| Cm Fm Cm G | 7 |
+| Cm B♭ A♭ G | 2 |
+| four at random | 2 |
+
+**Rounds** that are there already are easier: in 93 of the 167 songs the harmony somewhere plays the chords of four bars twice running, and in 69 those of eight bars. **A steady tempo** can be kept, with 12 % of stretch, by 11 songs at 80 beats a minute, 43 at 100, 113 at 120, 98 at 140 and 48 at 160.
+
+### 13.22.3 An instrument asked for
+
+What instruments a library has is known, so a walk could be asked for one at a given moment. The best piece for it, at random moments of finished walks of the 181 songs:
+
+| | Songs that have it | As the harmony: best agreement | As the tune, where it leads its song |
+|---|---|---|---|
+| Electric guitar | 58 | 0.80 | 0.53 |
+| Acoustic guitar | 29 | 0.80 | 0.44 |
+| Piano | 43 | 0.79 | 0.42 |
+| Synthesiser | 28 | 0.78 | 0.54 |
+| Violins | 27 | 0.75 | 0.43 |
+| Saxophone | 23 | 0.62 | 0.44 |
+| Woodwinds | 17 | 0.63 | 0.43 |
+| Trumpet | 5 | 0.46 | 0.33 |
+| *Voice* | 120 | | 0.77 |
+
+There is nearly always one: at more than nine moments of ten for all of these. As the harmony it fits. As the tune it often does not, because a solo is made for the chords of its own song. It helps a little if the harmony before it is chosen with the solo in mind, among 40 pieces: the woodwinds go from 0.33 to 0.41 and the electric guitar from 0.41 to 0.47. Not tried: that the solo brings the harmony of its own song along.
+
+### 13.22.4 Sections that come back
+
+A song's chorus comes back, seldom note for note. For a walk the user proposed the same: when section A returns, take the pieces that come nearest to those of its first time. How near two pieces are is told by their notes. With $`X`$ and $`Y`$ the pitch classes that sound in the two, one set for each quarter of a beat, it is the share that they have in common, the coefficient of Dice [119]:
+
+```math
+\ell = \frac{2\,\lvert X \cap Y \rvert}{\lvert X \rvert + \lvert Y \rvert}.
+```
+
+A return was chosen by $`a + 0.5\,\ell - 0.125\,u`$, where $`a`$ is the agreement with the chords of the first time and $`u`$ how unlike the two sound (0.5 is two passages at random). Medians of 200 pieces of four bars:
+
+| | Notes alike, $`\ell`$: its own songs allowed | other songs only | as chosen now | Chords agree: own | other |
+|---|---|---|---|---|---|
+| Bass | **0.72** | 0.44 | 0.25 | 0.66 | 0.56 |
+| Harmony | **0.75** | 0.60 | 0.52 | 0.65 | 0.57 |
+| Tune | **0.46** | 0.26 | 0.06 | 0.65 | 0.55 |
+
+So the songs that played A hold real variations of it, and other songs hold relatives. Where nothing is near enough (0.35 for the bass, 0.45 for the harmony, 0.3 for the tune) the first time is played again as it was. What returns is compared with the first time and not with the last, or it would drift away.
+
+**Heard.** From two starts, four walks each: as now, and three with an introduction and *A B A B C B*, whose returns were exact, variations or relatives. The three hold together more like a song than the first. Between them there is hardly any difference. And A, B and C were too much alike.
+
+### 13.22.5 What made them all alike
+
+A section and the next one, in songs and in these walks:
+
+| | Songs: a section and the next | a section and its own return | Walks of 13.22.4: A and B | Walks of 13.22.6 |
+|---|---|---|---|---|
+| Difference in loudness | 3.2 dB | 1.7 dB | **0.45 dB** | 3.1 dB |
+| A lane comes or goes | 46 % | 17 % | **0 %** | 46 % |
+| Chords that both have | 46 % | 71 % | 39 % | 44 % |
+| The tune higher or lower by | 3.5 semitones | 2.1 | 4.5 | 3.8 |
+
+The chords and the tunes of A and B differed as much as in songs. What was missing is the *arrangement*: that the band gets louder, and that somebody falls silent or joins in.
+
+### 13.22.6 A walk that goes as a song goes
+
+Musical mosaicing (Zils and Pachet 2001 [120]) rebuilds a target sound from pieces of others. The same can be done with the parts: take a song as the *model*, and let other songs play what it does. The walk has the beats and the sections of the model. In pieces of four bars, each lane plays as loudly as the model's part does there and rests where that rests. What it plays is chosen by the chords of the model at that place, by its notes ($`0.25\,\ell`$) and, for the drums, by its groove. When a section returns, so does what was heard, as in 13.22.4. The model itself is not heard.
+
+- **Of 259 songs, 105 can be followed well**: the harmony agrees with the model's by 0.6 or more, and in 44 by 0.7. The medians are 0.53 for the bass, 0.57 for the harmony and 0.45 for the tune.
+- **It depends on the chords.** *Back to Black* reaches 0.85. *Creep*, with rarer chords, a major one that turns minor among them, reaches 0.45. So a list of songs should say how well each can be followed.
+- **The contrast is there** (the last column above). The loud and soft sections follow the model's because the levels are copied.
+- **It is quick**: 0.3 to 2 s for a walk of nearly three minutes.
+- **Keeping a lane of the model**: with its own harmony, the bass of *Back to Black* agrees by 0.86 instead of 0.77 and the tune by 0.64 instead of 0.57. In *Creep* it makes no difference. This was not listened to.
+- **Heard**: two walks, like *Number 1* and like *Moon*. They sound good.
+
+### 13.22.7 The same section, by letter or by role
+
+Should a piece for the model's section B come from a section B of its own song? This was the user's idea. A letter only says which sections of *one* song are alike, so B is a chorus here and a bridge there. What can be compared between songs is the *role* of a section. Four numbers $`r_j`$ describe it: how much louder, busier and higher in its tune it is than its song as a whole, and how much of the song its returns fill. Each is divided by its typical size (2.1 dB, 0.47 notes a beat, 1.2 semitones, 0.26 of the song). A piece from a section with the role $`r'`$ then costs
+
+```math
+c = \frac{0.1}{4} \sum_{j=1}^{4} \lvert r_j - r'_j \rvert .
+```
+
+The letter tells little of the role: 10 % of the variance of the loudness, 6 of how busy, 3 of how high, 15 of how often it returns. In 56 walks like a song, the correlation between the role of the model's section and that of the sections that the pieces come from:
+
+| | Loudness | Busy | Height | Returns | Chords agree: bass, harmony, tune |
+|---|---|---|---|---|---|
+| As above | 0.02 | 0.03 | 0.05 | 0.03 | 0.52, 0.56, 0.47 |
+| By letter, 0.1 | 0.10 | 0.10 | 0.04 | 0.08 | 0.51, 0.55, 0.46 |
+| **By role, 0.1** | **0.37** | **0.39** | **0.27** | **0.34** | 0.51, 0.55, 0.46 |
+| By role, 0.15 | 0.47 | 0.49 | 0.38 | 0.45 | 0.50, 0.54, 0.45 |
+
+So the idea holds by role. A loud section is then played by music that was meant to be loud, and not only turned up. Within one song the letter is right by itself: of the variations of 13.22.4 that come from the same song, 81 % come from the same section of it, without being asked to.
+
+### 13.22.8 What the library knows about chords
+
+In the 277 songs, with every song moved to C major or A minor, and leaving out the artist who is being looked at:
+
+| After | comes most often |
+|---|---|
+| F | C 33 %, G 24 %, Am 8 %, Em 7 % |
+| G | C 37 %, F 18 %, Am 12 %, Dm 11 % |
+| Am | Dm 25 %, F 17 %, G 17 %, C 12 % |
+| Dm | G 29 %, Am 16 %, C 15 %, F 11 % |
+| Em | Am 29 %, F 17 %, Dm 16 %, C 8 % |
+
+That F leads home to C nearly as readily as G does is known of rock: in 100 classic songs, more of the ways to C come from F than from any other chord (de Clercq and Temperley 2011 [118]).
+
+- **The walks need no help with this.** At their joins a change of chord is as usual as it is within songs, and rare ones (fewer than 1 in 50) are 7 % in both.
+- **It is of use to whoever writes chords**: what usually follows, and which rounds there are. In 113 songs 120 different rounds of four bars are played twice running. The most common are C C G G (10 songs), C C F F and Dm Am Dm Am (6 each).
+- **One chord back is enough.** Knowing the last two chords predicts no better, with this number of songs.
+
+### 13.22.9 More songs, and endings
+
+**More songs help.** With 90, 181 and 277 songs to choose from, the bass agrees by 0.60, 0.63 and 0.66 and the tune by 0.51, 0.53 and 0.56. The more is asked for, the more it matters: at a steady 85 beats a minute the tune goes from 0.24 to 0.36 and 0.51.
+
+**Songs end slowly.** In 239 songs, the time from the usual loudness to 30 dB below it is 5.8 s in the median song, and 10 s or more in a quarter of them. A walk with a set length fades over its last two bars, some 4 s.
+
+**Verdict**: planned as [M57](../gui-plan/m57.md): marks for wishes at chosen moments, sections that come back, a walk like a song, and what the library knows as advice.
 
 ---
 
