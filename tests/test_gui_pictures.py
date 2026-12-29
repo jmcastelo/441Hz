@@ -221,7 +221,7 @@ def test_every_option_is_remembered(app, under):
         left[name] = value(w)
         assert left[name] != before, name
     again = groups()
-    assert len(left) == {"portraits": 16, "side": 18}[under] and {name: value(w) for name, w in controls(again).items()} == left
+    assert len(left) == {"portraits": 17, "side": 19}[under] and {name: value(w) for name, w in controls(again).items()} == left
     assert elsewhere() == apart
 
 
@@ -436,13 +436,16 @@ def test_the_leader_changes_with_the_parts(state, pictures, monkeypatch):
     picture.put(view, tid)
     assert view.drawn is None and view.message == picture.data.why_no_leader(tid) and not view.others
     asked, told = [], []
-    monkeypatch.setattr(picture.data, "lead", lambda t, smooth: asked.append((t, smooth)))
+    monkeypatch.setattr(picture.data, "lead", lambda t, *how: asked.append((t, *how)))
     picture.changed.connect(lambda: told.append(True))
     state.partsChanged.emit()
     state.partNotesRead.emit()
-    assert asked == [(tid, False)] * 2 and len(told) == 2
+    state.notesHeard.emit()
+    assert asked == [(tid, False, True)] * 3 and len(told) == 3
     options.portrait.others.setChecked(True)
-    assert view.others and len(told) == 2
+    assert view.others and len(told) == 3
+    options.portrait.finer.setChecked(False)
+    assert asked[-1] == (tid, False, False) and len(told) == 4
 
 
 @pytest.mark.parametrize("closed", [False, True])

@@ -163,12 +163,14 @@ class LeadPicture(Picture):
     def __init__(self, data: PictureData, options: PortraitOptions):
         super().__init__(data, options)
         self.options = options
-        for signal in (data.state.partsChanged, data.state.partNotesRead):
+        options.finer_there = lambda small: data.finer_tune(data.every_song() if small else self.shown.values())
+        for signal in (data.state.partsChanged, data.state.partNotesRead, data.state.notesHeard):
             signal.connect(self.remake)
 
     def draw(self, view, tid):
+        self.options.look_again()
         view.set_others(self.options.others.isChecked())
-        portrait = self.data.lead(tid, self.options.smooth())
+        portrait = self.data.lead(tid, self.options.smooth(), self.options.finer.isChecked())
         if portrait is None:
             view.set_lead(None, message=self.data.why_no_leader(tid))
         else:
@@ -184,8 +186,9 @@ class LeadPicture(Picture):
                    own=("thickness: how loud, beside the song itself", AROUND))
 
     def thumbnail(self):
-        smooth = self.options.smooth()
-        return lambda tid: self.data.lead(tid, smooth), paint_lead
+        smooth, finer = self.options.smooth(), self.options.finer.isChecked()
+        self.options.look_again()
+        return lambda tid: self.data.lead(tid, smooth, finer), paint_lead
 
 
 class WheelPicture(Picture):

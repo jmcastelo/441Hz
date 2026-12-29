@@ -18,6 +18,8 @@ of its own (`under`).
 
 from __future__ import annotations
 
+from collections.abc import Callable
+
 from PySide6.QtCore import QObject, Signal
 from PySide6.QtWidgets import QMenu, QPushButton, QToolButton, QWidget
 
@@ -167,9 +169,13 @@ class PortraitOptions(Options):
                              f"over {P.SMOOTH_REGISTER} beats and the loudness's mean over {P.SMOOTH_LOUDNESS}, so the ribbon "
                              f"follows the sections; of who leads, their note's median over {SMOOTH} beats", f"{under}/ribbon")
         self.others = tick("The others", "Draw those who play without leading too, faintly behind", key=f"{under}/others")
+        self.finer = tick("Finer notes", "The tune of an instrument that leads is the top line of the notes that Dettato, a network, heard in its part.\n"
+                          "Off: the line that 441Hz follows itself, as it always does for a singer", on=True, key=f"{under}/finer_tune")
+        self.finer_there: Callable[[bool], bool] = lambda _small: False     # whether a song shown, or if small any song, has them
         self.add(self.ribbon, "Ribbon:")
         self.add(self.others)
-        self.tell(self.ribbon)
+        self.add(self.finer)
+        self.tell(self.ribbon, self.finer)
         self.tell(self.others, large=True)
 
     def smooth(self) -> bool:
@@ -178,6 +184,11 @@ class PortraitOptions(Options):
     def refresh(self, picture: str, small: bool) -> None:
         super().refresh(picture, small)
         self.others.setVisible(picture == "lead" and not small)
+        self.finer.setVisible(picture == "lead" and self.finer_there(small))
+
+    def look_again(self) -> None:
+        """Other songs are shown, or they have other notes."""
+        self.refresh(*self._shown)
 
 
 class WeaveOptions(Options):
@@ -385,16 +396,18 @@ class ScoreOptions(Options):
 
 
 class NoteReading(Options):
-    """Whether a painted score has the finer notes, and how those of them are drawn that are less sure. They are there only for songs
-    whose notes Dettato has heard: `offer` says whether one of those shown is."""
+    """Whether a painted score, or a tune, has the finer notes, and how those of a score are drawn that are less sure. They are there
+    only for songs whose notes Dettato has heard: `offer` says whether one of those shown is."""
 
-    pictures = ("score",)
+    pictures = ("score", "tune")
 
     def __init__(self, under: str = HOME):
         super().__init__()
         self._offered = False
         self.finer = tick("Finer notes", "The notes that Dettato, a network, heard in the parts: each from its start to its end, and again when\n"
-                          "it is struck again. Off: those that 441Hz reads itself, by quarters of a beat", on=True, key=f"{under}/finer_notes")
+                          "it is struck again. Of an instrument that leads, the tune is their top line. Off: those that 441Hz reads itself,\n"
+                          "by quarters of a beat, and the lines that it follows itself, as it always does for a singer", on=True,
+                          key=f"{under}/finer_notes")
         self.unsure = choice(UNSURE, "The notes of which the network is less than 50 % sure: about half of them are right. An outline needs some "
                              "room, so zoom in; the mouse tells how sure each note is", f"{under}/unsure_notes")
         self.add(self.finer)
@@ -409,7 +422,7 @@ class NoteReading(Options):
     def refresh(self, picture: str, small: bool) -> None:
         super().refresh(picture, small)
         self.finer.setVisible(self._offered and picture in self.pictures)
-        self._unsure.setVisible(self._offered and self.finer.isChecked() and picture in self.pictures)
+        self._unsure.setVisible(self._offered and self.finer.isChecked() and picture == "score")
 
     def sure(self) -> bool:
         """Whether only the sure ones are drawn."""

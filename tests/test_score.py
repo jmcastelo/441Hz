@@ -225,7 +225,7 @@ def state(app, project, tmp_path, monkeypatch):
     from hz441.gui import picture_data
     from hz441.gui.state import AppState
 
-    def leads(store, tid, _cfg, times, _durations):
+    def leads(store, tid, _cfg, times, _durations, _finer=False):
         names = ("voice", *(name for name in store.instruments(tid) if name != "left")) if store.exists(tid) else ()
         if len(names) < 2:
             return None

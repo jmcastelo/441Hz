@@ -66,6 +66,7 @@ from .parts import label as part_label
 from .river import streams
 from .score import Score, song_score
 from .similarity import novelty, pool, self_similarity
+from .top_line import at
 from .tune import BASS, BASS_MIX, LEAP_BEAT, LEAP_FRAME, MIX, VOICE, Reader, reader, tune
 from .turns import Sides, Talk, side_widths, talk, why_nobody
 
@@ -108,7 +109,7 @@ class SongContext:
     heard: ChordStore | None = None                 # what the networks heard, of the songs they have
     alone: bool = False                             # shown by itself: also with what only this song has, its instruments
     sides: Sides | None = None                      # question and answer: who is on each side, if chosen by hand
-    finer: bool = True                              # the painted score has the notes that Dettato heard, if it was asked
+    finer: bool = True                              # the painted score and the tune have the notes that Dettato heard, if it was asked
     _cache: dict = field(default_factory=dict)
 
     @property
@@ -197,7 +198,7 @@ class SongContext:
         read, or those who lead hardly play."""
         if "leaders" not in self._cache:
             self._cache["leaders"] = None if self.parts is None else who_leads(
-                self.parts, self.track_id, self.store.cfg, self.beat_times, self.emb.durations[self.rows])
+                self.parts, self.track_id, self.store.cfg, self.beat_times, self.emb.durations[self.rows], self.finer)
         return self._cache["leaders"]
 
     def chords(self) -> tuple[Chords | None, str]:
@@ -418,25 +419,32 @@ def _line(key: str, ctx: SongContext, per_frame: bool) -> tuple[np.ndarray, np.n
 
 def _of_part(ctx: SongContext, part: str, level: float, by: Reader) -> np.ndarray:
     """The line of a part, or of an instrument, per frame; `level`, of its notes in the whole song."""
+    return _where_it_plays(ctx, part, tune(ctx.frames[f"{part}_notes"], ctx.frames[f"{part}_pitch"], level, LEAP_FRAME, by))
+
+
+def _where_it_plays(ctx: SongContext, part: str, values: np.ndarray) -> np.ndarray:
+    """The `values` (frames,) of a part or an instrument, NaN where it does not play."""
     levels, row = ctx.parts.levels(ctx.track_id), PARTS.index(part) if part in PARTS else 0
     if part not in PARTS:
         own = ctx.parts.instruments(ctx.track_id).index(part)
         levels = np.stack([ctx.parts.instrument_levels(ctx.track_id)[own], levels[-1]])
-    values = tune(ctx.frames[f"{part}_notes"], ctx.frames[f"{part}_pitch"], level, LEAP_FRAME, by)
     return np.where(plays_at(levels, row, ctx.frames.times), values, np.nan)
 
 
 def _led(ctx: SongContext, leaders: Lead, per_frame: bool) -> tuple[np.ndarray, np.ndarray, bool]:
-    """As `_line`, the tune of whoever leads."""
-    there = [name for name in leaders.names if per_frame and f"{name}_notes" in ctx.frames.groups]
-    if not there:
+    """As `_line`, the tune of whoever leads. Of those whose frames are not there yet it is per beat; a line of the finer notes
+    (`Lead.tops`) needs none."""
+    read = [name for name in leaders.names if per_frame and name not in leaders.tops and f"{name}_notes" in ctx.frames.groups]
+    if not per_frame or not (read or leaders.tops):
         return ctx.beat_times, leaders.tune, False
     times = ctx.frames.times
-    now = leaders.who[np.clip(np.searchsorted(ctx.beat_times, times, side="right") - 1, 0, len(leaders.who) - 1)]
-    notes = part_notes(ctx.parts, ctx.track_id, ctx.store.cfg, len(ctx.beat_times), there)
-    values = np.full(len(times), np.nan)
-    for name in there:              # (of an excerpt, those that lead in it)
-        values = np.where(now == leaders.names.index(name), _of_part(ctx, name, notes_level(notes[name]["notes"]), reader(name)), values)
+    beat = np.clip(np.searchsorted(ctx.beat_times, times, side="right") - 1, 0, len(leaders.who) - 1)
+    lines = {name: _where_it_plays(ctx, name, at(top, times)) for name, top in leaders.tops.items()}
+    notes = part_notes(ctx.parts, ctx.track_id, ctx.store.cfg, len(ctx.beat_times), read)
+    lines |= {name: _of_part(ctx, name, notes_level(notes[name]["notes"]), reader(name)) for name in read}
+    values = leaders.tune[beat]
+    for name, line in lines.items():
+        values = np.where(leaders.who[beat] == leaders.names.index(name), line, values)
     return times, values, True
 
 

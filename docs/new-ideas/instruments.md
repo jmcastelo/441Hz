@@ -759,6 +759,7 @@ Good enough to be worth a look for the rhythm wheels, once the drums are apart; 
 | **The note under a chord (C/E)** | **Built** (13.21): in pop told 6 % of the time, four in five right; not told in songs full of sevenths |
 | Notes of the parts by a trained network, Dettato | Planned ([M56](../gui-plan/m56.md)): in real pop songs 56 % of the starts right, against 27 %; in jazz solos 82 %, against 51 % (13.21) |
 | The same by a much smaller network, Harmonica | No: 6 to 9 points behind, and weak with singers (13.21) |
+| The tune from these notes | **Built** for instruments, as the highest note ([M56](../gui-plan/m56.md)): 56 % of the beats right in pop, against 22 %; not for singers, 79 % against 87 (13.21) |
 | Chords that change with the bar; no chord where the parts are faint | No: 0.4 and 0.2 points in jazz, nothing in pop |
 | The same chords elsewhere, in any key | **Built** ([M44](../gui-plan/m44.md)), in *Similar passages*: a third of the passages has a good match; 7 of 8 of these fit by ear, 1 of 8 random ones |
 | Walks judged on chords too | **Built** as an option ([M44](../gui-plan/m44.md)): the chord due 62 % of the time against 36 %, but not preferred by ear |
@@ -1415,7 +1416,30 @@ Dettato needs three rules. A voice sings one note at a time, so of notes that so
 
 It also needs the record in tune. All it learnt from was at A = 440 Hz. Seven of the jazz solos, raised by 30 cents, lose 13 points of their starts, and raised by 42 cents 31 points. Brought back to 440 Hz first, they lose nothing. Of the user's 181 songs, 74 are more than 10 cents off.
 
-**Verdict**: Dettato, for the painted score, the tune and the band wheel ([M56](../gui-plan/m56.md), whose step 1 this was). Question and answer would gain nothing, as it only compares how loud the parts are.
+**Verdict**: Dettato, for the painted score, the tune of instruments ([below](#13215-the-tune-from-the-notes)) and the band wheel ([M56](../gui-plan/m56.md), whose step 1 this was). Question and answer would gain nothing, as it only compares how loud the parts are.
+
+### 13.21.5 The tune from the notes
+
+*Tried on 29 December 2026.* The tune is one note at a time, that of whoever leads. Our own line is found in the strengths of a part's spectrum, as the path that is strong and does not leap ([how](../how-it-works/inside-one-song.md#the-tune)). Can a tune be taken from Dettato's list of notes instead, and by which rule?
+
+**A singer: no.** On RWC's 100 songs the pitch of the voice was measured by its makers, and 26 540 beats are sung:
+
+| Within a semitone of the voice | By beats | By moments of 10 ms |
+|---|---|---|
+| **Our line** | **87.2 %** | **86.3 %** |
+| Dettato's notes, one at a time | 79.0 % | 73.1 % |
+
+Dettato is worse in 90 songs and better in 9. A voice slides, and a note cannot. But Dettato knows better *when* a note starts: 75 % of the moves of its line are written starts, against 41 % of ours, which also follows vibrato and slides.
+
+**An instrument: yes, if one takes the highest note.** A piano or a guitar plays several notes at a time, and the tune is mostly on top. Our line follows the strongest, often an inner voice or the bass. So at each moment take the highest note of Dettato's that sounds; across a gap of up to 0.05 s stay on the note before, instead of falling to a lower one that is still held; and give a beat the note that it is on the longest. Against the highest of the written notes, in 147 parts of RWC, that is right within a semitone in 56 % of the beats, where our line is in 22 %. For the piano it is 72 % against 16. By chance, eight beats off, the two would get 25 % and 11 %.
+
+The gap matters. Without it the line falls to a lower note 27 times a minute, with it 12 times, and in the written notes it does so 16 times.
+
+**In solos of wind instruments**, which play one note at a time, there is less to gain. In 20 jazz solos it is right in 83.1 % of the beats, against 80.6 % (+2.5 ± 1.8). By moments, in the 21 solos above, the gain is larger, as a beat is often longer than a note: 86 % of the time against 77, and 90 % of the starts right against 78.
+
+**Who leads** is found from how loud, how high and how often each one plays. Fitted anew with the finer lines, each record left out in turn, it is right in 89.5 % of the beats of the 67 marked records, against 92.0 % today.
+
+**Verdict**: the singer keeps our line, an instrument that leads gets the top line of its notes, and who leads is found as before ([M56](../gui-plan/m56.md), step 4). *Tune pitch*, in the statistics, stays with our line: the other would move it by 2.2 semitones on average, and not every song has it.
 
 ---
 

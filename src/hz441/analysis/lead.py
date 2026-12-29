@@ -17,6 +17,10 @@ so that the tune does not go to the piano while a singer breathes. The `WEIGHTS`
 once to the solos that people have marked in 67 jazz recordings (New ideas §13.13), but for the voice's, raised by one: few sing
 in those, and a loud guitar would take the tune from a soft singer. Where the leader rests there is no tune.
 
+**With the finer notes** (M56), those of Dettato, the tune of an instrument that leads is their top line (`analysis.top_line`), if
+Dettato was asked and they are wanted. The voice keeps the line of `analysis.tune`, which follows a singer better, and who leads is
+found as ever, from the program's own lines.
+
 The bass and the drums are no candidates, as they play nearly all the time and lead hardly ever. When they do, in a **solo**, the
 others are silent or nearly so, which the levels tell (`solos`; New ideas §13.17). They come last among a `Lead`'s names. The bass is
 then followed as the tune; the drums have none. No Qt.
@@ -25,17 +29,19 @@ then followed as the tune; the drums have none. No Qt.
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 
 import numpy as np
 from scipy.ndimage import uniform_filter1d
 
 from ..config import FeatureConfig
 from ..features.part_notes import NOBODY, part_notes
+from ..notes.rules import that_count
 from ..parts import PARTS
 from ..parts.pair import LEFT
 from ..parts.store import PartsStore
 from .parts import KINDS, PLAYS, song_levels
+from .top_line import by_beats, highest
 from .tune import LEAP_BEAT, reader, tune
 
 WINDOW = 17                 # beats
@@ -65,6 +71,7 @@ class Lead:
     who: np.ndarray         # (beats,) which of them leads
     lines: np.ndarray       # (names, beats) the line of each, as MIDI numbers; NaN where it does not play, and for the drums
     levels: np.ndarray      # (names, beats) how loud each is, dB beside the song
+    tops: Mapping[str, np.ndarray] = field(default_factory=dict)        # {name: `top_line.highest`} of those whose line is of the finer notes
 
     @property
     def tune(self) -> np.ndarray:
@@ -75,6 +82,11 @@ class Lead:
     def sounding(self) -> np.ndarray:
         """(beats,) whether who leads plays."""
         return np.isfinite(self.tune) | (np.array(self.names)[self.who] == "drums")
+
+    @property
+    def finer(self) -> bool:
+        """Whether the tune is of the finer notes somewhere."""
+        return any((self.who == self.names.index(name)).any() for name in self.tops)
 
     def stretches(self) -> list[tuple[int, int, int]]:
         """(first beat, end beat, who) of each stretch that one of them leads, but for the rests of `REST` beats or more, in which
@@ -200,15 +212,35 @@ def solos(names: Sequence[str], levels: np.ndarray) -> dict[str, np.ndarray]:
     return {"bass": b & ~d, "drums": d}
 
 
-def who_leads(store: PartsStore, track_id: int, cfg: FeatureConfig, times: np.ndarray, durations: np.ndarray) -> Lead | None:
-    """Who leads at each beat of a song; None if its instruments, or their notes, are not there, or those who lead hardly play. (Who
-    it is alone is kept beside the notes: `part_notes.part_leader`.)"""
+def who_leads(store: PartsStore, track_id: int, cfg: FeatureConfig, times: np.ndarray, durations: np.ndarray, finer: bool = False
+              ) -> Lead | None:
+    """Who leads at each beat of a song; None if its instruments, or their notes, are not there, or those who lead hardly play. With
+    the `finer` notes, if it has them, for whom they are better. (Who it is alone is kept beside the notes: `part_notes.part_leader`.)"""
     if not store.exists(track_id):
         return None
     instruments = store.instruments(track_id)
     names = ("voice", *(name for name in instruments if name != LEFT))
     found = part_notes(store, track_id, cfg, len(times), (*names, "bass")) if instruments else None
-    return None if found is None else lead_of(names, found, *song_levels(store, track_id, times, durations))
+    lead = None if found is None else lead_of(names, found, *song_levels(store, track_id, times, durations))
+    return lead if lead is None or not finer else with_tops(lead, {name: store.played(track_id, name) for name in names if name != "voice"},
+                                                            np.asarray(times, np.float64), np.asarray(durations, np.float64))
+
+
+def has_tops(store: PartsStore, track_id: int) -> bool:
+    """Whether the finer notes of a song give one of those who can lead another line: it has instruments, which have been heard."""
+    return store.has_played(track_id) and any(name != LEFT for name in store.instruments(track_id))
+
+
+def with_tops(lead: Lead, played: Mapping[str, np.ndarray | None], times: np.ndarray, durations: np.ndarray) -> Lead:
+    """The same leaders, with the top line of the notes that Dettato heard ({name: rows of start, end, pitch, how sure}; None if it
+    was not asked) as the line of each of these, where it plays."""
+    seconds = float(times[-1] + durations[-1]) if len(times) else 0.0
+    tops = {name: highest(that_count(name, notes), seconds) for name, notes in played.items() if notes is not None}
+    lines = lead.lines.copy()
+    for name, top in tops.items():
+        i = lead.names.index(name)
+        lines[i] = np.where(lead.levels[i] > PLAYS, by_beats(top, times, durations), np.nan)
+    return replace(lead, lines=lines, tops=tops)
 
 
 def lead_of(names: tuple[str, ...], found: Mapping[str, Mapping[str, np.ndarray]], everybody: Sequence[str], levels: np.ndarray

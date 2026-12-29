@@ -157,7 +157,7 @@ def test_the_key_of_who_leads(state, ids, pictures, monkeypatch):
     options, made = pictures
     drawn = {ids[0]: _portrait_led_by(ids[0], "piano", "saxophone", behind=("organ",)), ids[1]: _portrait_led_by(ids[1], "voice", "piano"), ids[2]: None}
     lead = made["lead"]
-    monkeypatch.setattr(lead.data, "lead", lambda tid, _smooth: drawn[tid])
+    monkeypatch.setattr(lead.data, "lead", lambda tid, *_how: drawn[tid])
     views = [lead.view() for _ in drawn]
     assert not lead.key().patches
     for view, tid in zip(views, drawn):
@@ -334,7 +334,7 @@ def test_another_drawing_waits_its_turn(app, state, ids, panel, monkeypatch):
 def test_keys_follow_the_songs(app, state, ids, panel, monkeypatch):
     """Who leads is told of the songs shown, also when their parts come later; the names stay the same widgets."""
     head, led = panel.heads["lead"], {}
-    monkeypatch.setattr(panel.pictures["lead"].data, "lead", lambda tid, _smooth: led.get(tid))
+    monkeypatch.setattr(panel.pictures["lead"].data, "lead", lambda tid, *_how: led.get(tid))
     names = lambda: [name for name, _ in head.view.key.patches]
     assert not names()
     led.update({ids[0]: _portrait_led_by(ids[0], "violins"), ids[1]: _portrait_led_by(ids[1], "trumpet")})

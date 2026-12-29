@@ -42,7 +42,8 @@ from __future__ import annotations
 
 import dataclasses
 import threading
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Sequence
+from functools import partial
 
 import numpy as np
 import pyqtgraph as pg
@@ -56,7 +57,7 @@ from ..analysis.align import Alignment, align
 from ..analysis.meters import format_value
 from ..analysis.mixed_walk import from_sound, lane_labels, mixed_label, mixed_series, players
 from ..analysis.similarity import time_grid
-from ..analysis.lead import Lead
+from ..analysis.lead import Lead, has_tops
 from ..analysis.parts import LABELS as PART_LABELS
 from ..analysis.parts import PLAYS
 from ..analysis.parts import label as part_label
@@ -548,6 +549,10 @@ class TimelinesPanel(QWidget):
         """Whether this is the track of several songs."""
         return self.mode.currentData() == "songs" and self.source.currentData() == key
 
+    def _draws_tune(self) -> bool:
+        """Whether the tune is shown, of songs or of a walk."""
+        return self._compares("tune") or (self.mode.currentData() != "songs" and "tune" in self.keys())
+
     def _fill_sources(self) -> None:
         emb = self.state.embedding
         current = self.source.currentData()
@@ -578,9 +583,10 @@ class TimelinesPanel(QWidget):
             self._draw()
 
     def _read_otherwise(self) -> None:
-        """Dettato has heard the notes of some songs, or a painted score is to have others, or to draw them otherwise."""
+        """Dettato has heard the notes of some songs, or a painted score or a tune is to have others, or to draw them otherwise."""
         self._pictures.clear()
-        if self._has("score") or self._compares("score"):
+        self._walk_cache.clear()
+        if self._has("score") or self._compares("score") or self._draws_tune():
             self._draw()
 
     def _sides_chosen(self, tid: int) -> None:
@@ -651,6 +657,7 @@ class TimelinesPanel(QWidget):
         self.save.setEnabled(False)
         self.plots, self.playheads, self.cursors = [], [], []
         self._chords, self._leaders, self._axis_width = {}, None, AXIS_WIDTH
+        self._finer_tune = False                                # whether a tune drawn has finer notes
         self._scores: list[Score] = []                          # those drawn
         self._forms: dict[int, Series] = {}                     # of several songs
         self._shapes: dict[str | int, ShapeItem] = {}           # by track, or of several songs by song
@@ -695,8 +702,7 @@ class TimelinesPanel(QWidget):
         mode, score = self.mode.currentData(), self._has("score") or self._compares("score")
         songs = [self.track] if mode == "song" else [] if mode == "walk" else self.songs
         self.notes_of.setVisible(score)
-        self.reading.refresh("score" if score else "", small=False)
-        self.reading.offer(any(self.state.project.parts.has_played(t) for t in songs if t >= 0))
+        self._offer_notes(score, songs)
         per_frame = self.resolution.currentData() == "frame"
         self.state.frames.want("timelines", [t for t in songs if t >= 0] if per_frame else [])
         if self.state.embedding is None:
@@ -720,6 +726,16 @@ class TimelinesPanel(QWidget):
         if self._surface is not None and self._surface.isVisible():
             self.feed_surface()      # new song, tracks or resolution, or per-frame values arrived
 
+    def _offer_notes(self, score: bool, songs: Sequence[int]) -> None:
+        """The controls of the finer notes: those of a painted score, if one of its songs has them, or of a tune that gets other lines."""
+        parts, tune = self.state.project.parts, self._draws_tune()
+        self.reading.refresh("score" if score else "tune" if tune else "", small=False)
+        if self.mode.currentData() == "walk":
+            mix = self.state.walk_parts
+            songs = list(mix.songs() if mix is not None else {p.track_id for p in self.state.walk_pieces})
+        there = parts.has_played if score else partial(has_tops, parts)
+        self.reading.offer((score or tune) and any(there(t) for t in songs if t >= 0))
+
     def _draw_song(self) -> None:
         tid = self.track
         if tid < 0:
@@ -737,6 +753,7 @@ class TimelinesPanel(QWidget):
             self._make_room(song_series("parts", ctx).rows)
         if "tune" in self.keys() and (leaders := ctx.leaders()) is not None:
             self._leaders = ctx.beat_times, leaders
+            self._finer_tune = leaders.finer
         for i, key in enumerate(self.keys()):
             p = self._new_plot(i, track_label(key, ctx.emb).replace(" and ", " and<br>"))
             try:
@@ -1073,8 +1090,9 @@ class TimelinesPanel(QWidget):
         return f" · chords read from {' / '.join(found)}" if found else ""
 
     def _notes_from(self) -> str:
-        """" · notes read by Dettato", if a painted score is shown."""
-        return f" · notes read by {readers(self._scores)}" if self._scores else ""
+        """" · notes read by Dettato", if a painted score is shown; and of a tune, if instruments lead there on their finer notes."""
+        return (f" · notes read by {readers(self._scores)}" if self._scores else "") + (
+            " · tune of the instruments read by Dettato" if self._finer_tune else "")
 
     def _uniform(self, s: Series) -> np.ndarray:
         """An image (time, rows) on a uniform time grid (beats are not evenly spaced)."""
@@ -1114,6 +1132,8 @@ class TimelinesPanel(QWidget):
             ctx = self._context(tid, per_frame, alone=key in PICTURES)
             waiting += per_frame and ctx.frames is None and self.state.frames.error(tid) is None
             series[tid] = self._pictures.get((key, tid)) or song_series(key, ctx, per_frame)
+            if key == "tune" and (leaders := ctx.leaders()) is not None:
+                self._finer_tune |= leaders.finer
         self._pictures = {(key, tid): s for tid, s in series.items()} if key in PICTURES else {}
         series = {tid: smooth(s, self.smoothing.value()) for tid, s in series.items()}
         self.how_shown.setVisible(series[ref].kind == "curve")

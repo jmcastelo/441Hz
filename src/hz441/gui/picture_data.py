@@ -18,7 +18,7 @@ from ..analysis import rhythm_wheel as RW
 from ..analysis import tapestry as T
 from ..analysis.band_wheel import BandWheel, band_wheel, ring_names
 from ..analysis.comes_back import TUNE, song_returns, song_tune
-from ..analysis.lead import who_leads
+from ..analysis.lead import has_tops, who_leads
 from ..analysis.lead_portrait import LeadPortrait, lead_portrait
 from ..analysis.parts import label, over_beats, song_levels
 from ..analysis.recurrence import MAX_BEATS, MIN_BEATS, song_pairs
@@ -96,6 +96,11 @@ class PictureData:
         emb = self.state.embedding
         return emb is not None and tid >= 0 and tid in emb
 
+    def every_song(self) -> list[int]:
+        """The songs of the space."""
+        emb = self.state.embedding
+        return [] if emb is None else emb.track_ids.tolist()
+
     def nothing(self) -> str:
         """Why no song is drawn."""
         return NO_SPACE if self.state.embedding is None else NO_SONG
@@ -122,13 +127,14 @@ class PictureData:
             return None
         return self._keep(("portrait", tid, smooth), lambda emb: P.song_portrait(emb, tid, self.scales(), smooth=smooth))
 
-    def lead(self, tid: int, smooth: bool = False) -> LeadPortrait | None:
-        """The portrait of who leads in the song (some 20 ms; not kept: its parts and notes may change); None if it is not known."""
+    def lead(self, tid: int, smooth: bool = False, finer: bool = True) -> LeadPortrait | None:
+        """The portrait of who leads in the song (some 20 ms; not kept: its parts and notes may change); None if it is not known. With
+        the `finer` notes for whom they are better, if it has them."""
         if not self.has(tid):
             return None
         project, beats = self.state.project, self._times(tid)
         try:
-            lead = who_leads(project.parts, tid, project.cfg, *beats)
+            lead = who_leads(project.parts, tid, project.cfg, *beats, finer)
         except (OSError, ValueError):               # removed meanwhile, or damaged
             return None
         return None if lead is None else lead_portrait(tid, *beats, lead, smooth)
@@ -142,6 +148,10 @@ class PictureData:
         """Whether Dettato has heard the notes of one of these songs."""
         return self.state.project is not None and any(self.state.project.parts.has_played(t) for t in tids if t >= 0)
 
+    def finer_tune(self, tids: Iterable[int]) -> bool:
+        """Whether the tune of one of these songs has finer notes."""
+        return self.state.project is not None and any(has_tops(self.state.project.parts, t) for t in tids if t >= 0)
+
     def score(self, tid: int, of: str = EVERY, finer: bool = True, sure: bool = False, outlined: bool = False) -> ScoreShape | None:
         """The painted score of the song, of every part, of who leads (`TUNE`) or of one part (some 40 ms; not kept, as who leads); None
         if it is not known, or has no notes. From the `finer` notes if it has them: only the `sure` ones, or the others `outlined`."""
@@ -149,7 +159,7 @@ class PictureData:
             return None
         project, beats = self.state.project, self._times(tid)
         try:
-            found = song_score(project.parts, tid, project.cfg, *beats, who_leads(project.parts, tid, project.cfg, *beats), finer)
+            found = song_score(project.parts, tid, project.cfg, *beats, who_leads(project.parts, tid, project.cfg, *beats, finer), finer)
         except (OSError, ValueError):               # removed meanwhile, or damaged
             return None
         if found is not None and of != EVERY:
