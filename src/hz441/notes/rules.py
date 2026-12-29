@@ -30,14 +30,26 @@ def sounds(part: np.ndarray, song: np.ndarray) -> np.ndarray:
 
 def one_at_a_time(notes: np.ndarray) -> np.ndarray:
     """Without the notes that share more than half of the shorter one's time with a surer one that stays."""
-    order = np.argsort(-notes[:, 3], kind="stable")
-    start, end = notes[order, 0], notes[order, 1]
-    stays = np.zeros(len(notes), bool)
-    for i in range(len(notes)):
-        before = np.flatnonzero(stays[:i])
-        shared = np.minimum(end[i], end[before]) - np.maximum(start[i], start[before])
-        stays[i] = (shared <= 0.5 * np.minimum(end[i] - start[i], end[before] - start[before])).all()
-    return notes[np.sort(order[stays])]
+    first, last, stays = notes[:, 0].tolist(), notes[:, 1].tolist(), np.ones(len(notes), bool)
+    for group in _overlapping(notes):
+        kept: list[tuple[float, float]] = []
+        for i in group[np.argsort(-notes[group, 3], kind="stable")].tolist():
+            a, b = first[i], last[i]
+            if any(min(b, d) - max(a, c) > 0.5 * min(b - a, d - c) for c, d in kept):
+                stays[i] = False
+            else:
+                kept.append((a, b))
+    return notes[stays]
+
+
+def _overlapping(notes: np.ndarray) -> list[np.ndarray]:
+    """The groups of notes that sound together, one after the other without a gap: which they are, in their order; most notes of a voice
+    are in none."""
+    if not len(notes):
+        return []
+    order = np.argsort(notes[:, 0], kind="stable")
+    new = np.flatnonzero(notes[order[1:], 0] >= np.maximum.accumulate(notes[order, 1])[:-1]) + 1        # nothing before lasts so long
+    return [np.sort(group) for group in np.split(order, new) if len(group) > 1]
 
 
 def lowest(notes: np.ndarray) -> np.ndarray:

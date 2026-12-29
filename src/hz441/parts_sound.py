@@ -67,7 +67,7 @@ def render_parts(plan: PartsPlan, sound: Sound, span: tuple[float, float] | None
                                                               workers=workers, decode=part_audio) for part in parts]
     out = np.sum(lanes, axis=0) * np.float32(HEADROOM)
     n = min(int(fade * SR), len(out))
-    if n and not any(p.fade != (0.0, 0.0) for lane in plan.lanes.values() for p in lane.pieces[-1:]):
+    if n and not plan.ends and not any(p.fade != (0.0, 0.0) for lane in plan.lanes.values() for p in lane.pieces[-1:]):
         out[len(out) - n:] *= (np.linspace(1, 0, n, dtype=np.float32) ** 2)[:, None]
     if _louder(gains):
         out = _limited(Limiter(), np.pad(out, ((0, LIMITER_AHEAD), (0, 0))))

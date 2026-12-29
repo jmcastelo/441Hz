@@ -8,7 +8,7 @@ import numpy as np
 import pytest
 
 from hz441.parts import PARTS
-from hz441.parts_walk import BAR, FADE_OUT, PartsPlan, PartsWalk, copied
+from hz441.parts_walk import BAR, PartsPlan, PartsWalk, copied
 from hz441.walk import WalkOptions
 from test_parts_walk import BEATS, HAND, PATCH, STEADY, check, material, sounding  # noqa: F401 - a fixture
 
@@ -196,12 +196,12 @@ def test_it_ends_in_time(songs, base, length):
     check(songs, w)
     assert w.ended and not w.short and abs(w.plan.length - length) < 2.5 and w.limit % BAR == 0
     assert {lane.pieces[-1].on + lane.pieces[-1].beats for lane in w.plan.lanes.values()} == {w.limit}
-    fades = w.limit - np.minimum(FADE_OUT, w.limit)
+    fades = w.limit - np.minimum(2 * BAR, w.limit)
     for p in w.plan.pieces:
         inside = p.on + p.beats > fades
         assert (p.fade != (0.0, 0.0)) == inside
         if inside:
-            assert p.fade == pytest.approx(((p.on - fades) / FADE_OUT, (p.on + p.beats - fades) / FADE_OUT))
+            assert p.fade == pytest.approx(((p.on - fades) / (2 * BAR), (p.on + p.beats - fades) / (2 * BAR)))
     steps = PartsWalk(songs, 0, w.options, seconds=length)
     for _ in range(40):                                             # as the panel does
         if (left := length - steps.time) > 1e-6:

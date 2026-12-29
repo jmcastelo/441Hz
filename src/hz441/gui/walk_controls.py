@@ -18,7 +18,7 @@ from __future__ import annotations
 import dataclasses
 from collections.abc import Callable, Mapping
 from contextlib import contextmanager
-from typing import NamedTuple
+from typing import Any, NamedTuple
 
 from PySide6.QtCore import QSettings, Qt, Signal
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QDoubleSpinBox, QFormLayout, QGroupBox, QHBoxLayout, QLabel,
@@ -43,6 +43,7 @@ NOT_SEPARATED = "No song is separated into parts yet: Music → Library…"
 LENGTHS = {0: "Endless", 60: "1 min", 120: "2 min", 300: "5 min", 600: "10 min", 1800: "30 min"}
 STARTS = {"now": "The playing moment", "focus": "The focused song", "beginning": "The focused song's beginning",
           "state": "A sound state"}
+FADES = {0: "Off", 2: "2 bars", 4: "4 bars", 8: "8 bars", 16: "16 bars"}
 ENDS = {"anywhere": "Anywhere", "focus": "At the focused song", "song_end": "End of a song"}
 JOURNEYS = {"off": "None", "waypoints": "Through the waypoints"}
 
@@ -80,12 +81,17 @@ PRESET_TIPS = {
 # What presets leave as it is: which walk it is, its sound and its steering.
 NOT_OF_PRESETS = ("seed", "other_songs", "tempo", "beat", "momentum", "anchor", "palette", "palette_size", "bar", "quiet",
                   "singers", "plan_ahead", "weights", "mix", "mix_keys", "mix_stretch", "mix_steady", "mix_beat", "mix_alike",
-                  "mix_harmony", "mix_tune", "mix_drums")
+                  "mix_harmony", "mix_tune", "mix_drums", "mix_finish", "mix_few", "mix_fade")
 MIXED = "The bar is always kept, and loudness evened out. Options for walks of whole songs are hidden."
 ALIKE_TIP = ("How much it counts that sounds go together: the drums, the bass and the tune come from songs that sound like the one "
              "that carries the harmony, and that one sounds like the one before it. In a handover, the next song sounds like the one it "
              "takes over from. What counts is the colour of the sound, its height, loudness and rhythm, of the songs whole. off: "
              "whatever fits in chords and beat")
+FINISH_TIP = ("The harmony, the bass and the tune change song where no long note is cut in two, if such a place fits as well. For songs "
+              "whose notes Dettato has read (Music → Library…)")
+FEW_TIP = ("How much it counts that the walk has played a song already: the more, the fewer songs it goes through, and the more often they "
+           "come back. At 70 % about half as many are heard. off: whichever song fits")
+FADE_TIP = "How long the walk fades out at its end. Records that fade take some 4 to 8 bars. Off: it stops on its last beat"
 PIECE_TIP = ("How long pieces last: each ends between half and twice this (about 15 % above it, typically), at the beat where "
              "its jump joins best (sooner at a song's end, before silence or before its key changes)")
 MIX_PIECE_TIP = ("How long a part stays with a song, in whole bars. Patchwork of parts: the bass and the voice this long, the "
@@ -219,7 +225,7 @@ class Group(QGroupBox):
         finally:
             self._quiet -= 1
 
-    def options(self) -> dict[str, object]:
+    def options(self) -> dict[str, Any]:
         return {name: field.read() for name, field in self.fields.items()}
 
     def show_options(self, options: WalkOptions) -> None:
@@ -292,6 +298,7 @@ class RouteGroup(Group):
         self.state_box = PickerCombo()
         self.state_box.setToolTip("The sound state a new walk starts in (type to search its name)")
         self.length = choice(LENGTHS, "How long a walk lasts; an endless one is planned on while it plays")
+        self.fade = choice(FADES, FADE_TIP)
         self.journey = choice(JOURNEYS, "A journey through the waypoints (in order), jumping through other songs where that joins "
                               "better than going straight there; it ends a little after the last (whatever the length), unless an "
                               "End comes after them")
@@ -307,16 +314,18 @@ class RouteGroup(Group):
                           "routed to the song's end (the chosen song's, else the focused song's, else the start's song's)")
         self.end_song = PickerCombo()
         self.end_song.setToolTip("The song whose end the walk ends with (type to search)")
+        self.fields = {"mix_fade": chosen(self.fade)}
         self.kept = {"start": self.start_from, "start_state": self.state_box, "length": self.length, "journey": self.journey,
                      "end": self.end, "end_song": self.end_song}
         self.add("Start:", self.start_from)
         self.state_row = self.add("State:", self.state_box)
         self.length_row = self.add("Length:", self.length)
+        self.fade_row = self.add("Fade out:", self.fade)
         self.journey_row = self.add("Journey:", self.journey)
         self.waypoints_row = self.add("Waypoints:", row_of(self.waypoints, self.clear))
         self.end_row = self.add("End:", self.end)
         self.end_song_row = self.add("Song:", self.end_song)
-        self.tell(*self.kept.values())
+        self.tell(*self.kept.values(), self.fade)
 
     def fill(self, states, songs) -> None:
         """The sound states a walk may start in, and the songs it may end with: (number, name) of each."""
@@ -329,6 +338,7 @@ class RouteGroup(Group):
     def refresh(self, mixing: bool, free: bool) -> None:
         self.state_row.setVisible(self.start_from.currentData() == "state")
         self.length_row.setVisible(free or mixing)              # (a song walk's form sets it)
+        self.fade_row.setVisible(mixing and bool(self.length.currentData()))
         self.journey_row.setVisible(free and not mixing)
         self.waypoints_row.setVisible(not mixing)               # (a song walk may have its anchor there)
         self.clear.setEnabled(self.waypoints.text() != "none")
@@ -355,7 +365,7 @@ class PartsGroup(Group):
                                "instruments one by one. Each piece takes whichever fits best. An instrument takes the tune only where it "
                                "leads its own song, and is made as loud as what it stands for", tips=WHO_TIPS)
         self.band = BandForm()
-        self.instruments = True             # some of the walk's songs have theirs separated
+        self.instruments = self.notes = True        # some of the walk's songs have theirs separated, or their notes read
         self._own = False                   # the form holds a choice of one's own, not the last by name
         self.keys = number(0, 3, "How far a piece may be moved up or down so that its chords agree with what sounds. More finds "
                            "better matches, but changes the colour of a voice. The drums are never moved", suffix=" semitones",
@@ -368,9 +378,12 @@ class PartsGroup(Group):
                                     "steady one", tips=TEMPO_TIPS)
         self.bpm = number(40, 240, "The walk's tempo, in beats per minute", suffix=" BPM", value=120)
         self.alike = percent(ALIKE_TIP)
+        self.few = percent(FEW_TIP)
+        self.finish = tick("Notes finish", FINISH_TIP, on=True)
         self.note = QLabel(MIXED)
         self.note.setWordWrap(True)
         self.fields = {"mix": chosen(self.mix), "mix_keys": as_is(self.keys), "mix_stretch": share(self.stretch), "mix_alike": share(self.alike),
+                       "mix_few": share(self.few), "mix_finish": ticked(self.finish),
                        "mix_steady": Field(lambda: self.tempo.currentData() != "harmony",
                                            lambda steady: choose(self.tempo, "start" if steady else "harmony")),
                        "mix_beat": Field(lambda: 60.0 / self.bpm.value() if self.sets_tempo() else 0.0, self._show_beat),   # (after it)
@@ -383,12 +396,15 @@ class PartsGroup(Group):
         self.band_row = Row(self._form, self.band)
         self.rows = [self.add("Tempo:", row_of(self.tempo, self.bpm)), self.add("Stretch by:", self.stretch),
                      self.add("Change key by:", self.keys), self.add("Alike sounds:", self.alike)]
+        self.few_row = self.add("Few songs:", self.few)
+        self._form.addRow(self.finish)
+        self.finish_row = Row(self._form, self.finish)
         self._form.addRow(self.note)
         self.rows.append(Row(self._form, self.note))
         self.who.currentIndexChanged.connect(self._on_who)      # (before `changed` is sent)
         self.band.changed.connect(self._on_tick)
         self.band.said.connect(self.said)
-        self.tell(self.who, self.band, self.tempo, self.bpm, self.keys, self.stretch, self.alike)
+        self.tell(self.who, self.band, self.tempo, self.bpm, self.keys, self.stretch, self.alike, self.few, self.finish)
         self.tempo.currentIndexChanged.connect(lambda _i: self.bpm.setVisible(self.sets_tempo()))
         self.bpm.setVisible(False)
         self.mix.currentIndexChanged.connect(lambda _i: self._quiet or self.mixed.emit())
@@ -435,6 +451,10 @@ class PartsGroup(Group):
         self.instruments = any(songs.values())
         self.band.count(songs)
 
+    def know_notes(self, songs: int) -> None:
+        """In how many of the walk's songs Dettato has read the notes."""
+        self.notes = songs > 0
+
     def show_options(self, options: WalkOptions) -> None:
         super().show_options(options)
         with self.quietly():
@@ -458,7 +478,10 @@ class PartsGroup(Group):
     def refresh(self, mixing: bool, free: bool) -> None:
         for row in self.rows:
             row.setVisible(mixing)
-        asked = self.instruments and self.mix.currentData() == "patchwork"
+        patchwork = self.mix.currentData() == "patchwork"
+        self.few_row.setVisible(patchwork)
+        self.finish_row.setVisible(patchwork and self.notes)
+        asked = self.instruments and patchwork
         self.who_row.setVisible(asked)
         self.band_row.setVisible(asked and self.who.currentData() == "own")
 
@@ -891,7 +914,8 @@ class WalkControls(QWidget):
         self.songs.chooser.changed.connect(self._on_space)
         self.route.clear.clicked.connect(self.state.clear_waypoints)
         self.state.waypointsChanged.connect(self._on_waypoints)
-        self.state.partsChanged.connect(self._ask_who_there_is)
+        for changed in (self.state.partsChanged, self.state.notesHeard):
+            changed.connect(self._ask_who_there_is)
 
     # --- the options ---
 
@@ -984,7 +1008,9 @@ class WalkControls(QWidget):
         emb, pool, store = self.songs.chooser.embedding(), self.songs.chooser.playable_ids(), self.state.project.parts
         apart = set() if emb is None else store.ids() & {int(t) for t in emb.track_ids}
         self.steering.know_singers(bool(apart))
-        self.parts.know_instruments(players(store, apart if pool is None else apart & {int(t) for t in pool}))
+        there = apart if pool is None else apart & {int(t) for t in pool}
+        self.parts.know_instruments(players(store, there))
+        self.parts.know_notes(len(store.with_played() & there))
         self.parts.refresh(self.parts.mixing(), self.form.free())
 
     # --- the settings ---

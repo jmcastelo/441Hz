@@ -92,8 +92,8 @@ def test_a_steady_tempo_is_the_starting_songs_unless_set(songs):
 
 
 # What each kind of walk that mixes parts goes by; the panel hides the rest.
-USED = {"mix", "piece", "variety", "seed", "no_repeat", "mix_keys", "mix_stretch", "mix_steady", "mix_beat", "mix_alike"}
-WHO = {"mix_harmony", "mix_tune", "mix_drums"}
+USED = {"mix", "piece", "variety", "seed", "no_repeat", "mix_keys", "mix_stretch", "mix_steady", "mix_beat", "mix_alike", "mix_fade"}
+WHO = {"mix_harmony", "mix_tune", "mix_drums", "mix_finish", "mix_few"}
 
 
 @pytest.mark.parametrize("options, used", [(PATCH, USED | WHO), (HAND, USED)])

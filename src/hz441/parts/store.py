@@ -170,14 +170,22 @@ class PartsStore:
 
     def played(self, track_id: int, part: str) -> np.ndarray | None:
         """What `save_played` was given of a part; None if its notes have not been heard, or cannot be read."""
+        return self.all_played(track_id, (part,)).get(part)
+
+    def all_played(self, track_id: int, parts: Iterable[str]) -> dict[str, np.ndarray]:
+        """{part: what `save_played` was given of it} of those of these `parts` whose notes have been heard and can be read."""
+        out = {}
         try:
             with np.load(self._played(track_id)) as data:
-                rows = data[part].astype(np.float64)
+                for part in parts:
+                    if part in data:
+                        rows = data[part].astype(np.float64)
+                        rows[0] = np.cumsum(rows[0])
+                        rows[1] += rows[0]
+                        out[part] = rows.T / (HUNDREDTHS, HUNDREDTHS, 1, HUNDREDTHS)
         except (OSError, ValueError, KeyError, EOFError, zipfile.BadZipFile):
-            return None
-        rows[0] = np.cumsum(rows[0])
-        rows[1] += rows[0]
-        return rows.T / (HUNDREDTHS, HUNDREDTHS, 1, HUNDREDTHS)
+            pass
+        return out
 
     def save(self, track_id: int, blocks: Iterable[np.ndarray], mix: np.ndarray, info: dict,
              instruments: Sequence[str] = ()) -> None:

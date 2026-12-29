@@ -348,6 +348,11 @@ class TestRules:
         for sure in (0.4, 0.95):
             assert len(rules.one_at_a_time(rows([0, 9, 60, 0.9], [4, 5, 67, sure], later=10))) == 1
 
+    def test_groups_that_sound_together(self):
+        """In whatever order they come; notes that only touch are apart, and one inside a long one belongs to it, as what follows does."""
+        notes = rows([5, 6, 60, 0.9], [0, 4, 60, 0.9], [1, 2, 64, 0.9], [3, 4.5, 67, 0.9], [4.5, 5, 60, 0.9])
+        assert [g.tolist() for g in rules._overlapping(notes)] == [[1, 2, 3]] and rules._overlapping(rows()) == []
+
     def test_what_has_gone_takes_none_with_it(self):
         notes = rows([0, 2, 60, 0.9], [1, 4, 65, 0.8], [3, 5, 67, 0.7])
         assert rules.one_at_a_time(notes)[:, 2].tolist() == [60, 65, 67]
@@ -428,6 +433,8 @@ class TestStore:
         store.save_played(1, {"bass": self.NOTES, "voice": rows()})
         assert store.played(1, "bass") == pytest.approx(self.NOTES) and store.played(1, "voice").shape == (0, 4)
         assert store.played(1, "piano") is None and store.played(2, "bass") is None and store.with_played() == {1}
+        several = store.all_played(1, ("bass", "piano", "voice"))
+        assert list(several) == ["bass", "voice"] and several["bass"] == pytest.approx(self.NOTES) and store.all_played(2, ("bass",)) == {}
 
     def test_they_are_small(self, store):
         """A song of 4 minutes with ten notes a second in each of six parts."""
@@ -444,7 +451,7 @@ class TestStore:
 
     def test_damaged(self, store):
         (store.path(1) / "played-1.npz").write_bytes(b"PK nothing")
-        assert store.played(1, "bass") is None
+        assert store.played(1, "bass") is None and store.all_played(1, ("bass",)) == {}
 
     def test_a_failure_leaves_what_was(self, store, monkeypatch):
         store.save_played(1, {"bass": self.NOTES})

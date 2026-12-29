@@ -766,7 +766,7 @@ Good enough to be worth a look for the rhythm wheels, once the drums are apart; 
 | The same chords elsewhere, in any key | **Built** ([M44](../gui-plan/m44.md)), in *Similar passages*: a third of the passages has a good match; 7 of 8 of these fit by ear, 1 of 8 random ones |
 | Walks judged on chords too | **Built** as an option ([M44](../gui-plan/m44.md)): the chord due 62 % of the time against 36 %, but not preferred by ear |
 | Walks that mix the parts of different songs | **Built** ([M45](../gui-plan/m45.md)) in two forms, as an option: chords agree 0.74 in a handover and 0.59 in a patchwork, once pieces may change key |
-| Pieces that do not cut held notes | Planned ([M57](../gui-plan/m57.md)): the harmony cut in 9 % of the pieces instead of 38, at no cost (13.22.1) |
+| Pieces that do not cut held notes | **Built** ([M57](../gui-plan/m57.md)): the harmony cut in 8 % of the pieces instead of 37, at no cost (13.22.1) |
 | Wishes at chosen moments of such a walk: key, tempo, how busy, who plays | Planned ([M57](../gui-plan/m57.md)): with a key asked for, 89 % of the chords are in it instead of 46 (13.22.2) |
 | Sections that come back, as variations | Planned ([M57](../gui-plan/m57.md)): walks hold together more like a song (13.22.4) |
 | A walk that goes as a given song goes | Planned ([M57](../gui-plan/m57.md)): 105 of 259 songs can be followed well (13.22.6) |

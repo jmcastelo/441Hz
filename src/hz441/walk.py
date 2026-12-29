@@ -191,6 +191,9 @@ class WalkOptions:
     mix_harmony: str = "rest"    # patchwork: the parts and instruments that may carry the harmony, joined by commas,
     mix_tune: str = "voice"      # those that may carry the tune,
     mix_drums: str = "drums"     # and those that may take the place of the drums (`parts_walk.SOURCES`)
+    mix_finish: bool = True      # patchwork: cutting a note that is held costs, where the notes of the parts have been heard
+    mix_few: float = 0.0         # patchwork: 0–1, how much the songs the walk has played already are preferred
+    mix_fade: int = 2            # mixing: the bars a walk with a length fades over at its end; 0: it stops there
 
 
 PRESETS: dict[str, WalkOptions] = {

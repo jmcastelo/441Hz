@@ -13,7 +13,8 @@ from helpers import ids_by_label, pick
 # Options unlike the defaults, for the groups that need nothing else.
 OPTIONS = {
     "PartsGroup": dict(mix="handover", mix_keys=1, mix_stretch=0.25, mix_steady=True, mix_beat=0.5, mix_alike=0.7,
-                       mix_harmony="piano,organ", mix_tune="trumpet", mix_drums="drums,percussion"),
+                       mix_harmony="piano,organ", mix_tune="trumpet", mix_drums="drums,percussion", mix_few=0.6, mix_finish=False),
+    "RouteGroup": dict(mix_fade=8),
     "PiecesGroup": dict(piece=2.5, regularity=0.4, look_back=7, look_ahead=5, variety=9, seed=33, no_repeat=2, plan_ahead=3),
     "JudgeGroup": dict(weights=(("harmony", 1.0), ("timbre", 0.5))),
     "SoundGroup": dict(tempo="stretch", beat=0.5, crossfade=0.12, crossfade_beats=0.0),
@@ -117,8 +118,8 @@ def test_group_shows_its_options(app, name):
 
 
 @pytest.mark.parametrize("name, controls", [
-    ("PartsGroup", "who keys stretch tempo bpm alike"), ("PiecesGroup", "piece regularity look_back look_ahead variety seed no_repeat plan_ahead"),
-    ("RouteGroup", "start_from length journey end"), ("JudgeGroup", "score"), ("SoundGroup", "tempo bpm crossfade unit"),
+    ("PartsGroup", "who keys stretch tempo bpm alike few finish"), ("PiecesGroup", "piece regularity look_back look_ahead variety seed no_repeat plan_ahead"),
+    ("RouteGroup", "start_from length fade journey end"), ("JudgeGroup", "score"), ("SoundGroup", "tempo bpm crossfade unit"),
     ("SteeringGroup", "momentum key bar singers quiet palette_box palette_size anchor anchor_to"), ("FormGroup", "which")])
 def test_group_tells_of_edits(app, name, controls):
     """Each control by hand: one edit, one `changed`."""
@@ -456,7 +457,8 @@ def test_mixing_parts_shows_what_it_uses(controls, mix, monkeypatch):
     c.pieces.piece.setValue(3.0)
     pick(c.parts.mix, mix)
     assert {name: shown(group) for name, group in c.groups.items() if group.isVisibleTo(c)} == {
-        "Songs": {"space", "pool"}, "Walk": {"start_from", "length"}, "Parts": {"mix", "tempo", "keys", "stretch", "alike", "note"},
+        "Songs": {"space", "pool"}, "Walk": {"start_from", "length"},
+        "Parts": {"mix", "tempo", "keys", "stretch", "alike", "note"} | ({"few"} if mix == "patchwork" else set()),
         "Pieces": {"piece", "variety", "seed", "no_repeat"}}
     assert said == [NOT_SEPARATED] and c.pieces.piece.value() == MIX_PIECE
     c.parts.keys.setValue(1)
@@ -506,7 +508,7 @@ def test_options_are_kept_between_sessions(controls, project):
     pick(c.route.end_song, song)
     pick(c.form.which, "free")
     pick(c.judge.score, "Harmonic Lock")
-    for name in ("PiecesGroup", "SoundGroup", "SteeringGroup"):
+    for name in ("RouteGroup", "PiecesGroup", "SoundGroup", "SteeringGroup"):
         group = next(g for g in c.groups.values() if type(g).__name__ == name)
         group.show_options(WalkOptions(**OPTIONS[name]))
     c.songs.other_songs.setChecked(True)

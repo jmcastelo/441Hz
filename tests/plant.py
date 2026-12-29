@@ -257,10 +257,23 @@ def new_tests(before: dict[str, str], now: dict[str, str]) -> set[str]:
     return named({f: now[f] for f in changed}) - named({f: before[f] for f in changed & before.keys()})
 
 
-def still_there(lines: Lines, now: dict[str, str]) -> Lines:
-    """Without the tests that have been taken out since they were noted."""
+def still_there(lines: Lines, now: dict[str, str], before: dict[str, str]) -> Lines:
+    """Without the tests that have been taken out since they were noted. Those of a file that has changed since `before` with all their
+    examples at once: these may have other names now, and pytest runs nothing at all if it does not find one."""
     known = {base(t) for t in choose.Chooser(lines, now, now).existing({t for tests in lines.lines.values() for t in tests})}
-    return Lines(lines.texts, lines.seconds, {f: {t: ran for t, ran in tests.items() if base(t) in known} for f, tests in lines.lines.items()})
+    seconds: dict[str, float] = {}
+    ran: dict[str, dict[str, set[int]]] = {f: {} for f in lines.lines}
+
+    def name(t: str) -> str:
+        file = t.split("::")[0]
+        return t if now.get(file) == before.get(file) else base(t)
+    for t, long in lines.seconds.items():
+        seconds[name(t)] = seconds.get(name(t), 0.0) + long
+    for f, tests in lines.lines.items():
+        for t, numbers in tests.items():
+            if base(t) in known:
+                ran[f].setdefault(name(t), set()).update(numbers)
+    return Lines(lines.texts, seconds, {f: {t: sorted(numbers) for t, numbers in tests.items()} for f, tests in ran.items()})
 
 
 def to_run(mistake: Mistake, lines: Lines, now: dict[str, str], enough: float = ENOUGH, first: Container[str] = ()) -> list[str]:
@@ -337,11 +350,11 @@ def main() -> int:
     except ValueError as e:
         print(e)
         return 2
-    lines = still_there(lines.brought_to(now), now)
     try:
-        first = new_tests(committed(), now)
+        before = committed()
     except subprocess.CalledProcessError:                   # (not in a Git repository)
-        first = set()
+        before = now
+    lines, first = still_there(lines.brought_to(now), now, before), new_tests(before, now)
     jobs = [(m, to_run(m, lines, now, first=first)) for m in planted]
     load()
     tries = run_all(jobs, lambda i, t: print(told(planted[i], t), flush=True) if t.what != "noticed" or options.all else None)

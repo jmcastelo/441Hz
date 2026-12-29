@@ -152,7 +152,16 @@ def test_new_tests_first():
 def test_a_test_that_was_taken_out():
     now = {"tests/test_a.py": "def test_one(x):\n    pass\n", WALK: ""}
     lines = Lines(now, {}, {WALK: {"tests/test_a.py::test_one[3]": [1], "tests/test_a.py::test_gone": [1], "tests/test_b.py::test_one": [2]}})
-    assert still_there(lines, now).lines == {WALK: {"tests/test_a.py::test_one[3]": [1]}}
+    assert still_there(lines, now, now).lines == {WALK: {"tests/test_a.py::test_one[3]": [1]}}
+
+
+def test_a_test_with_other_examples():
+    """Those noted may not be there any more: all it has are run."""
+    now = {"tests/test_a.py": "def test_one(x):\n    pass\n", "tests/test_b.py": "def test_two(x):\n    pass\n", WALK: ""}
+    one, two = "tests/test_a.py::test_one", "tests/test_b.py::test_two"
+    lines = Lines(now, {f"{one}[3]": 2.0, f"{one}[4]": 1.0, f"{two}[5]": 4.0}, {WALK: {f"{one}[3]": [2, 1], f"{one}[4]": [1, 7], f"{two}[5]": [1]}})
+    found = still_there(lines, now, now | {"tests/test_a.py": "def test_one(y):\n    pass\n"})
+    assert found.lines == {WALK: {one: [1, 2, 7], f"{two}[5]": [1]}} and found.seconds == {one: 3.0, f"{two}[5]": 4.0}
 
 
 def test_the_tests_of_a_constant():

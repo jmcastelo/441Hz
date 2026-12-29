@@ -115,7 +115,7 @@ def test_walk_from_a_beginning_to_an_end(project):
 
 
 def test_walker_is_kept_for_the_next_walks(project):
-    """In the same space and songs, on the space's blocks, until the chords of the songs change."""
+    """In the same space and songs, on the space's blocks, until the chords of the songs change, or their notes are heard."""
     from hz441.blocks import PRESENT_CHORDS
 
     app, w, walks = _window(project)
@@ -129,6 +129,8 @@ def test_walker_is_kept_for_the_next_walks(project):
     w.state.partNotesRead.emit()
     fresh = walker()
     assert fresh is not first and "chords" not in fresh.blocks.parts        # built anew, and read when a walk asks
+    w.state.notesHeard.emit()
+    assert walker() is not fresh
     w.close()
 
 

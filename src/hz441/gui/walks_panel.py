@@ -349,7 +349,7 @@ class WalksPanel(QWidget):
                                 lambda emb: state.project.singers(emb), self)
         self.planner.planned.connect(self._on_planned)
         self.planner.found.connect(self._on_found)
-        for changed in (state.partsChanged, state.partNotesRead, state.chordsHeard):
+        for changed in (state.partsChanged, state.partNotesRead, state.notesHeard, state.chordsHeard):
             changed.connect(self._on_chords_changed)
         self.planner.preparing.connect(self._on_preparing)
         self.walk = None              # the walk playing (walk.Walk), planned on in the background
