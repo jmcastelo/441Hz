@@ -162,4 +162,4 @@ A [walk that mixes parts](mixed-walks.md#louder-and-softer-by-hand) adds up part
 
 ---
 
-← [The instruments of a song](instruments.md) · [Contents](index.md) · [Chords](chords.md) →
+← [The notes of the parts](notes.md) · [Contents](index.md) · [Chords](chords.md) →

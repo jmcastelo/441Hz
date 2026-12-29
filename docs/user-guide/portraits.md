@@ -72,6 +72,7 @@ Every portrait of a space is on the same scale, so a quiet song looks quiet next
 **Click a stretch of the ring**, or its name, to play it: that is a solo, from beginning to end. Hover to read whose it is, which of theirs, and when. Hover the ribbon to read the note and how loud it is; click a beat to play it, or double-click to play on from there.
 
 - **The others** draws everybody who plays without leading too, thinner and darker, behind the leader: the bass walking near the centre, the piano between the phrases.
+- **Finer notes** is there if a network has read the [notes](parts.md#finer-notes) of the song's instruments. The ribbon of an instrument then follows the highest of its notes, where a piano's or a guitar's tune mostly is. Without the tick it follows the line that 441Hz finds by itself, as it always does for a singer.
 - **Ribbon**: *Hairy* draws the note of each beat; *Smooth* the middle one of five, which shows the course of a tune better than its leaps.
 - **Legend** names everybody who leads, with how much of the song each has, and **Save image…** works as for the other portrait.
 
@@ -152,12 +153,13 @@ This is the wheel of *the mix*. **Wheel of** changes it for that of [the band](#
 - The **angle** is the place in the bar, as in the wheel of the mix: the first beat at the top, and round clockwise. Between two beats there are twelve places, so half-way, thirds and quarters of a beat all have their own.
 - A place is **bright** where the part often starts a note, beside the other places of its ring. So what is bright in the same direction is played together, and what is bright between the beats is off the beat. In *Lonely Boy* the bass comes in between the beats, against the drums; in *The Girl From Ipanema* it plays on 1 and 3.
 - **Rings**: *Average bar* shows the habits of each. *Every bar* draws within each ring all the bars of the song, from its start (inside) to its end, and leaves empty where the part does not play, so you see it come in, leave, or change its pattern.
+- **Finer notes** is there if a network has read the [notes](parts.md#finer-notes) of the song's parts. A ring then shows in how many of the bars a note starts at each place. Without the tick, or without those notes, it shows where the part suddenly grows louder, as it always does for the drums and percussion.
 - **While the song plays**, a hand turns and **white marks** show the notes of the very bar that sounds. Where the marks leave the bright places, somebody does something else than usual.
 - Hover a place to read whose it is and how often: *Bass, half a beat after beat 3: a note starts here, or just beside, in 100 % of the bars in which it plays*.
 - **Click** a place to play once round from there: of the bar that sounds, or of the first one with a note there (with *Every bar*, of the bar you click). **Double-click** to play on.
 - **Group** and **Turn** are those of the wheel of the mix.
 
-Strings, soft winds and pads swell instead of starting, so their rings stay nearly dark, and what a singer does is less sure than what a bass does. A ring is bright beside itself only: it does not say who is the louder. How it is made is in [How it works: The band wheel](../how-it-works/portraits.md#the-band-wheel).
+Strings, soft winds and pads swell instead of growing loud at once. So without the finer notes their rings stay nearly dark, and what a singer does is less sure than what a bass does. With them most of these light up; a trombone or a horn often stays dark. A ring is bright beside itself only: it does not say who is the louder. How it is made is in [How it works: The band wheel](../how-it-works/portraits.md#the-band-wheel).
 
 ## Tapestry
 

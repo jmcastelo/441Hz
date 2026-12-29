@@ -182,6 +182,8 @@ In rock and electronic music it also finds the places where the bass is left alo
 The line of each candidate is read [as that of the voice is](parts.md#the-tune-and-the-bass-note), from the notes of its own part. The voice, the winds and the bowed strings share the weights made for a voice. Guitars and keyboards play several notes at a time, and of two notes those weights prefer the lower, which gives the bottom of a chord; theirs are the weights made for a whole mix,
 which look higher up. On the known top notes of BabySlakh they are right in 42 % of the cases instead of 37 for guitars, and 32 instead of 21 for keyboards. A song in which those who lead play in less than a **fifth** of the beats has its tune read the old way.
 
+So it is for every song. If a network has read the notes of its parts, an instrument that leads has a better line in the pictures, told [below](#from-the-finer-notes).
+
 On 20 real solos written down by others, by Armstrong, Beiderbecke, Hawkins, Parker, Davis, Coltrane, Rollins, Henderson and others:
 
 | The tune, read from | Within a semitone | Median pitch of the solo |
@@ -193,6 +195,49 @@ On 20 real solos written down by others, by Armstrong, Beiderbecke, Hawkins, Par
 So knowing the soloist beforehand would gain nothing more, and the statistic *Tune pitch*, which said little of an instrumental song, now does.
 
 In the library somebody is known to lead in 679 of the 680 songs; in 16 of them it is a voice alone, as in Purcell's anthems, where no instrument has a name. It is the voice in 40 % of the beats, winds in 22, keyboards in 16, guitars in 14, bowed strings in 4, and the bass, the drums and the percussion in about 1 each. In 459 songs at least two share the lead, with a tenth of it each. *So What* passes from Davis's trumpet to the two saxophones, the piano and at the end the bass, which has its theme, and *The Girl From Ipanema* from the singers to Stan Getz, the piano and back.
+
+### From the finer notes
+
+`analysis/top_line.py`.
+
+The line above fails where an instrument plays several notes at a time. In a piano the strongest note is often an inner voice or the bass, while the tune is mostly on top. If a network has read [the notes of the parts](notes.md), the tune can be taken from there: it is the **highest** note that sounds.
+
+Let the notes that count be $`n`$, each with its pitch $`q_n`$, from $`t_n`$ to $`t'_n`$. The top line at the moment $`t`$, in steps of a hundredth of a second, is
+
+```math
+q(t) = \max \bigl\{\, q_n : t_n \le t < t'_n \,\bigr\} .
+```
+
+Between two notes of a tune there is often a short gap, and in it the line would fall to a lower note that is still held. So over a gap of up to **0.05 s** between two higher notes the first of them goes on. Without that the line falls 27 times a minute, with it 12 times, and in written music it does 16 times.
+
+Drawn by beats, the line needs one note for each. With $`T_b(q)`$ how long it is on the pitch $`q`$ during beat $`b`$, which lasts $`d_b`$,
+
+```math
+q_b = \arg\max_q\, T_b(q) \quad \text{if} \quad \sum_q T_b(q) \ge \tfrac15\, d_b ,
+```
+
+and otherwise there is a gap. Drawn per frame it is $`q(t)`$ itself, so each note starts where it starts, and no sound has to be analysed for it.
+
+**How good it is.** On the 100 pop songs of RWC (Goto et al. 2002), whose notes are written down, against the highest written note, in this share of the beats within a semitone:
+
+| | Songs | Line of the part | Highest note |
+|---|---|---|---|
+| Piano | 60 | 16 % | **72 %** |
+| Electric guitar | 47 | 27 % | **43 %** |
+| Acoustic guitar | 24 | 14 % | **46 %** |
+| Synthesiser | 9 | 34 % | **44 %** |
+| Organ | 3 | 38 % | **55 %** |
+| *All 147 parts* | | 22 % | **56 %** |
+
+Eight beats off, by chance, it would still get 25 %. In the 20 jazz solos it is right in 83 % of the beats instead of 81, which could be chance. But a beat is often longer than a note there. Moment by moment, in 21 solos, it is on the right note for 86 % of the time instead of 77. In *God Save The Queen*, where the line of the part wandered through an inner voice of the guitar, it plays the anthem's first verse note for note.
+
+**Not for everything.**
+
+- **A singer keeps the line of the part.** A voice glides, and a note does not: on RWC's sung beats that line is within a semitone in 87 %, and the network's notes in 79.
+- **Who leads** is found as before, since the new lines do not help there (89.5 % of the beats right on the 67 records, instead of 92.0).
+- **The statistics** *Tune pitch* and *Tune comes back* go on as before, so that they mean the same in every song. The new line would move *Tune pitch* by 2.2 semitones on average, mostly up.
+
+The tick **Finer notes** goes back to the line of the part. It is there only where it changes something: in songs with instruments whose notes have been read.
 
 ## A colour for each
 
@@ -207,6 +252,7 @@ Any two that share 20 songs or more are at least 11.9 apart (distances in OKLab,
 
 ## What is read from them
 
+- **[Their notes](notes.md)**, by a third network, if it is asked. They serve the painted score, the tune and the band wheel.
 - **[Timelines](../user-guide/timelines.md)**: *Who plays* has a row for each instrument of the song shown, under *The rest*, and the [river](parts.md#the-river-of-the-band) a stream. [Question and answer](parts.md#question-and-answer) tells which of them take turns, and the [painted score](parts.md#the-painted-score) draws their notes, with those of who leads bright. The *Tune* follows who leads, and the mouse names them. Drawn per frame, the instruments that lead are analysed again from their stored sound, as the voice is.
 - **[The portrait of who leads](portraits.md#the-portrait-of-who-leads)** draws the tune of the whole song round a circle, and its ring plays a solo when it is clicked.
 - **[The band wheel](portraits.md#the-band-wheel)** has a ring for each, bright at the places of the bar where its notes start.
@@ -228,4 +274,4 @@ In the lanes round a portrait and in a walk of whole songs the four parts stay: 
 
 ---
 
-← [A song in four parts](parts.md) · [Contents](index.md) · [A mix of a song's parts](mixing.md) →
+← [A song in four parts](parts.md) · [Contents](index.md) · [The notes of the parts](notes.md) →

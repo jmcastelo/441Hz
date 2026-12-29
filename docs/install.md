@@ -59,17 +59,27 @@ Library…*, finds what is there.
 
 **On a graphics card**, PyTorch (some 100 times faster than the music; 30 times with the instruments, which ask for about 6 GB of the card's memory). It takes several gigabytes, and the build must be the one for your card: NVIDIA's cards use CUDA, AMD's use
 ROCm, and [pytorch.org](https://pytorch.org/get-started/locally/) gives the command for each. It has been tried on an AMD card only (RX 9070 XT). It can go in 441Hz's own environment or, to keep that small, in another one, which needs
-NumPy and soundfile too:
+NumPy and soundfile too, and soxr for the [finer notes](#reading-finer-notes-optional):
 
 ```bash
 python -m venv ~/torch-env
-~/torch-env/bin/pip install numpy soundfile
+~/torch-env/bin/pip install numpy soundfile soxr
 ~/torch-env/bin/pip install torch            # with the options that pytorch.org gives for your card
 ```
 
 Then, in the dialog, choose **Another Python…** and give it `~/torch-env/bin/python`.
 
 The instruments need nothing else installed. Their network, MVSep Mega 53, is a file of 1.4 GB that the dialog downloads when you ask for them; its author offers it under the MIT licence, and does not say what it learnt from.
+
+### Reading finer notes (optional)
+
+In separated songs 441Hz can have a network read [the notes of each part](user-guide/parts.md#finer-notes), with **Read the notes…** in *Music → Library…*. It runs on a graphics card only, with the same PyTorch as above, and asks for about 7 GB of the card's memory. If PyTorch is in an environment of its own that you made before, add soxr to it:
+
+```bash
+~/torch-env/bin/pip install soxr
+```
+
+The network, the note finder of Dettato, is a file of 61 MB, downloaded when you ask for it. Its author offers it under the Apache 2.0 licence.
 
 ### Hearing chords (optional)
 
@@ -116,9 +126,9 @@ The folder holds:
 | `library-before-sounds.sqlite` | only if you used 441Hz before December 2026: the catalog as it was before songs were known by their sound. You can delete it once your songs are all there |
 | `features/<config>/` | one file of features per song (about 0.6 MB for a 4-minute song), in sub-folders of a thousand; `profiles.npz`, the song summaries of the Map |
 | `embeddings/<config>/s<id>/` | the fitted spaces of each selection: coordinates of every segment, states, model (about 1.1 MB for a 4-minute song in the eight standard spaces) |
-| `parts/v1/` | only for songs separated into parts: their sound and levels (about 10 MB for a 4-minute song, 15 MB with its instruments) |
+| `parts/v1/` | only for songs separated into parts: their sound, levels and notes (about 10 MB for a 4-minute song, 15 MB with its instruments) |
 | `chords/v1/` | only for songs whose chords have been heard: what the networks heard (about 0.3 MB for a 4-minute song) |
-| `models/` | the networks, once downloaded: the one that separates (43 MB), the one for the instruments (1.4 GB), the two that hear chords (36 and 68 MB) |
+| `models/` | the networks, once downloaded: the one that separates (43 MB), the one for the instruments (1.4 GB), the one that reads notes (61 MB), the two that hear chords (36 and 68 MB) |
 
 There is one `<config>` for each version of the analysis that has been used; *Music → Remove old
 analyses…* deletes the ones no longer in use. [Delete work…](user-guide/library.md#deleting-work), in *Music →

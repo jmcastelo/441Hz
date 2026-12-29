@@ -36,6 +36,7 @@ Tracks are stacked under each other:
 - The *tune* is the pitch of the voice or the lead instrument, and the *bass note* that of the bass.
 - In a song [separated into parts](parts.md) the tune follows the voice alone and stops when it does, and the bass note follows the bass. They are right in some 86 % and 91 % of the beats.
 - If it was separated into its [instruments](parts.md#the-instruments) too, the tune follows **whoever leads**: the singer, and where nobody sings the trumpet, the saxophone, the guitar or the piano that carries it. Hover the track to read who does. In solos written down by others it is right in some 81 % of the beats. It follows a bass solo too. In a drum solo it breaks, as there is no tune, and the mouse says *drum solo*.
+- If a network has read its [notes](parts.md#finer-notes) as well, the tune of an instrument is the **highest of its notes**, which is much better for a piano or a guitar that plays chords under its own tune. The line under the tracks says so: *tune of the instruments read by Dettato*. **Finer notes**, above the tracks, takes it away to compare. A singer has the same line either way.
 - In other songs, and in those where a voice or a bass hardly plays, they are read from the whole mix. The tune is then right a little more often than not: it can slip to the accompaniment, and does not know whether anyone sings. The bass note is right in some 83 % of the beats.
 
 How it works explains [both](../how-it-works/parts.md#the-tune-and-the-bass-note), and [who leads](../how-it-works/instruments.md#who-leads).
@@ -59,11 +60,13 @@ Only loudness is compared. So a band that plays between the lines of a verse cou
 
 **The painted score** draws the notes of the bass, the voice and the instruments, each in its colour, as on the roll of a player piano. Time goes to the right, high notes are high, with a line at each C, and a long note is a long bar. Whoever [leads](portraits.md#who-leads) is **bright and thick**, and the others are dim behind, the dimmer the softer they play. The drums have no notes, so they are not in it.
 
-- With the whole song in sight there is one step a beat. **Zoom in**, to some 80 beats or fewer, and there are four, enough for most of a solo.
+- **Finer notes** is there if a network has read the [notes](parts.md#finer-notes) of a song you see. Each note then lasts as long as it is played, and one that is struck again starts again. Without the tick you see 441Hz's own notes. The line under the tracks says who read them.
+- **Less sure notes**, beside it, are those of which the network is less than 50 % sure; about half of them are right. *Outlined* draws them hollow, where there is room, so zoom in; *Like the others* fills them; *Left out* leaves the score to the surer ones.
+- 441Hz's own notes have one step a beat while the whole song is in sight. **Zoom in**, to some 80 beats or fewer, and there are four, enough for most of a solo.
 - The row of **ticks** above the tracks chooses whose notes are drawn: **All**, or some of the parts, each with how much of the song it has a note in. **Who leads** alone leaves the tune, passing from one to another. The choice stays for the next song.
-- Hover a note to read it: *Saxophone, E♭4, −4 dB, leads*.
+- Hover a note to read it: *Saxophone, E♭4, −4 dB, leads*, and with the finer notes also how sure it is, as *84 % sure*.
 
-Do not play from it. The notes are guessed from the sound: a bass line or a tune is mostly right, but among the notes of chords three to five in ten are wrong, and the fastest notes of a solo are missing. A note struck again and again looks like one long note. The preset *Painted score* puts the chords and the form under it.
+Do not play from it. The notes are guessed from the sound. With the finer ones the piano, the bass and a solo are mostly right, and a distorted guitar much less. Of 441Hz's own a bass line or a tune is mostly right, but among the notes of chords three to five in ten are wrong, the fastest notes of a solo are missing, and a note struck again and again looks like one long note. The preset *Painted score* puts the chords and the form under it.
 
 A walk has neither of these two. For several songs, choose *One track, several songs* (below). How they are made is in How it works: [question and answer](../how-it-works/parts.md#question-and-answer) and [the painted score](../how-it-works/parts.md#the-painted-score).
 
@@ -137,7 +140,7 @@ The **pictures of the band** are the tracks described above, one under the other
 
 - Every song has its own instruments in its row. Their colours are the same in all the rows, and are named on the right. Hover to read the song, the time in it, who is there and how loud.
 - *Aligned to the reference* suits two recordings of the same tune best: their notes lie one above the other, and where they do not, the players do something else. A stretch that one take plays longer is squeezed, and one that it plays shorter is drawn out.
-- In the *painted score* all songs have the same range of notes, so a note is as high in one row as in the next. The **ticks** choose whose notes are drawn, in all of them at once.
+- In the *painted score* all songs have the same range of notes, so a note is as high in one row as in the next. The **ticks** choose whose notes are drawn, in all of them at once. **Finer notes** also works on all, but only for the songs that have them.
 - *Question and answer* has for each song the sides that the program proposes, or those that you chose for it in *One song, several tracks*.
 - In the *river* the loudest moment of each song fills its row, so the rows do not say which song is the louder.
 - A song that is not separated, or whose notes have not been read, says so in its row.

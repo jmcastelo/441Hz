@@ -21,7 +21,7 @@ summaries also carry each song's scaling exponents, how its loudness, brightness
 frame series fluctuate within a bar or two, computed from the frames at analysis time.
 
 Apart from all this, and only when asked, a trained network separates a song into its drums, bass, voice and the rest, whose
-levels say [who plays](parts.md), and whose notes give the tune, the bass note and the chords. With a graphics card, a second one opens the rest into the [instruments](instruments.md) of the song, and the tune follows whichever leads. Where the parts play the same again is asked of their notes, and of the drums' hits. The [pictures of the band](portraits.md#the-band-wheel) are drawn from the levels of the parts, their notes and the moments at which these start. Walks can [let singers finish](walks.md#singers-finish), or [play the parts and instruments of different songs together](mixed-walks.md), and the player can [mix those of one song](mixing.md). Two smaller networks can listen for the [chords](chords.md) in the whole mix instead, better, and in songs that are not separated. Nothing else in the diagram depends on either.
+levels say [who plays](parts.md), and whose notes give the tune, the bass note and the chords. With a graphics card, a second one opens the rest into the [instruments](instruments.md) of the song, and the tune follows whichever leads. A third can listen to every part and write down [its notes](notes.md), finer than the program's own, for the pictures of the band. Where the parts play the same again is asked of their notes, and of the drums' hits. The [pictures of the band](portraits.md#the-band-wheel) are drawn from the levels of the parts, their notes and the moments at which these start. Walks can [let singers finish](walks.md#singers-finish), or [play the parts and instruments of different songs together](mixed-walks.md), and the player can [mix those of one song](mixing.md). Two smaller networks can listen for the [chords](chords.md) in the whole mix instead, better, and in songs that are not separated. Nothing else in the diagram depends on either.
 
 Each box is explained on the pages of [How it works](index.md): the left half of the diagram in
 [Analysis](analysis.md), the space in [Spaces, axes and layouts](spaces.md), and each reader of the
@@ -65,6 +65,9 @@ flowchart TB
     parts -.-> levels["Who plays, how loudly"]
     instruments -.-> levels
     parts -.-> lines["Tune, bass note"]
+    parts -.->|"optional, on a card"| finer["The notes of the parts"]
+    instruments -.-> finer
+    finer -.->|"where an instrument leads"| lines
     instruments -.->|"who leads"| lines
     file -.->|"optional: heard by networks"| heard["Chords"]
     parts -.->|"otherwise, from their notes"| heard
@@ -83,6 +86,8 @@ flowchart TB
     levels -.-> map
     parts -.-> again["What comes back<br/>of each part"]
     lines -.-> picture["Portrait of who leads"]
+    finer -.-> band["Painted score,<br/>band wheel"]
+    parts -.->|"otherwise"| band
     again -.-> map
 ```
 

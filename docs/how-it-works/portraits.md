@@ -283,7 +283,7 @@ The portrait shows the sound of everybody together. Its register is a mean of al
 | How loud they are | thickness, and how bright the colour is |
 | For how long each leads | arcs on the rim, with the name outside |
 
-With $`g_b`$ the leader's note at beat $`b`$ (a MIDI number), $`\ell_b`$ their level in dB beside the song and $`v_b = \mathrm{clip}\bigl((\ell_b + 24)/26,\ 0,\ 1\bigr)`$, the wedge of the beat has its centre and half its thickness at
+With $`g_b`$ the leader's note at beat $`b`$ (a MIDI number; of an instrument the highest of its [finer notes](instruments.md#from-the-finer-notes), if a network has read them), $`\ell_b`$ their level in dB beside the song and $`v_b = \mathrm{clip}\bigl((\ell_b + 24)/26,\ 0,\ 1\bigr)`$, the wedge of the beat has its centre and half its thickness at
 
 ```math
 r_b = R \left( 0.16 + 0.70 \cdot \mathrm{clip}\Bigl(\frac{g_b - 28}{60},\ 0,\ 1\Bigr) \right), \qquad
@@ -461,7 +461,17 @@ so that a beat is in the middle of its first place. A place is 7.5° wide in a b
 
 **Rings.** They lie in the order of the [river](parts.md#the-river-of-the-band), which is the same in every song: the drums inside, then the bass, those who accompany, and at the rim those who lead and the voice. The drums have three, 0.62 as wide as the others: the kick, the snare and the cymbals, or rather the three bands of frequency in which [their hits](parts.md#the-hits-of-the-drums) are kept. A part that plays in less than **8 %** of the beats has no ring, and what is left has none, since it mostly echoes the others. A song has one to ten rings, seven or fewer in 82 % of the library.
 
-**Strength.** Let $`s_{b,k}`$ be how much a part rises at a place of beat $`b`$, in dB, [where it starts a note](parts.md#the-starts-of-the-notes) or where the drums hit. It is measured beside the part's own strong starts, $`q`$: of the strongest place of each beat in which it plays, the 75th percentile. The strength is
+**Strength** says how clearly a part starts a note at a place, from 0 to 1. It comes from one of two sources, for the whole of a ring.
+
+*From the finer notes*, if a network has read [the notes of the parts](notes.md): with $`t_n`$ the starts of those that count,
+
+```math
+v_{b,k} = \begin{cases} 1 & \text{if some } t_n + \delta \text{ lies in place } k \text{ of beat } b \\ 0 & \text{otherwise,} \end{cases} \qquad \delta = \begin{cases} 0 & \text{for the voice} \\ 15 \text{ ms} & \text{for the others.} \end{cases}
+```
+
+The $`\delta`$ brings two clocks together. The network hears a note start some 15 ms before the hit by which the program sets its beats: in the library 17 ms for the bass, 15 for the piano, 11 for the electric guitar and 21 for the violins. That is a third of a place at 120 beats a minute, enough to put notes that are played with the drums on the place before. A singer's notes have no such lead.
+
+*From the rises*, for the drums, for percussion, which has hardly any pitch, and in all songs without finer notes. Let $`s_{b,k}`$ be how much a part rises at a place of beat $`b`$, in dB, [where it starts a note](parts.md#the-starts-of-the-notes) or where the drums hit. It is measured beside the part's own strong starts, $`q`$: of the strongest place of each beat in which it plays, the 75th percentile. The strength is
 
 ```math
 v_{b,k} = \mathrm{clip}\!\left(\frac{s_{b,k}}{\max(q,\ 2 \text{ dB})},\ 0,\ 1\right) .
@@ -469,7 +479,7 @@ v_{b,k} = \mathrm{clip}\!\left(\frac{s_{b,k}}{\max(q,\ 2 \text{ dB})},\ 0,\ 1\ri
 
 The floor of 2 dB is there for drones. Beside its own strongest rise, a bass that holds one note through the song would light the whole ring, as nothing in it stands out. The notes of a bass begin with some 2.2 dB in the median of 64 songs, and the drone of *Love Respect Truth* has 0.3.
 
-**The average bar.** $`m_k`$ is the mean of $`v`$ at place $`k`$ over the bars in which the part plays, counting only the beats [on the pulse](#rhythm-wheels). It is drawn as bright as it stands out of the ring's quiet places. With $`m_{20}`$ the 20th percentile of the ring's places,
+**The average bar.** $`m_k`$ is the mean of $`v`$ at place $`k`$ over the bars in which the part plays, counting only the beats [on the pulse](#rhythm-wheels). From the finer notes that is simply the share of the bars in which a note starts there. It is drawn as bright as it stands out of the ring's quiet places. With $`m_{20}`$ the 20th percentile of the ring's places,
 
 ```math
 g_k = \mathrm{clip}\!\left(\frac{m_k - m_{20}}{\max\bigl(\max_j m_j - m_{20},\ 0.2\bigr)},\ 0,\ 1\right)^{1.3} .
@@ -477,15 +487,41 @@ g_k = \mathrm{clip}\!\left(\frac{m_k - m_{20}}{\max\bigl(\max_j m_j - m_{20},\ 0
 
 Without that, whatever starts all the time and nowhere more would shine all round. In nine old recordings of the piano alone the crackle of the record passes for drums, and gave bright discs that said nothing. Its strongest place stands out by 0.07 at most; those of the instruments do by 0.10 to 0.60 in their median songs.
 
+**How good it is.** The 100 pop songs of RWC (Goto et al. 2002) have their beats, their bars and the notes of every instrument written down. So the average bar $`m`$ of a ring can be compared with the written one, by their correlation. All the parts of a song, and both sources, share one shift in time, as the written notes lie up to 70 ms beside the record.
+
+| | Songs | From the rises | From the finer notes |
+|---|---|---|---|
+| Voice | 100 | 0.65 | **0.82** |
+| Bass | 90 | 0.84 | **0.93** |
+| Piano | 60 | 0.85 | **0.93** |
+| Electric guitar | 49 | 0.65 | **0.84** |
+| Acoustic guitar | 24 | 0.77 | **0.86** |
+| Synthesiser | 9 | 0.70 | 0.71 |
+| Organ | 3 | 0.81 | 0.76 |
+| *All 339 parts* | | 0.74 | **0.87** |
+| *Violins of BabySlakh* | 9 | −0.20 | **0.58** |
+| *Woodwinds of BabySlakh* | 4 | −0.28 | 0.29 |
+
+The finer notes moved by a beat and five places give −0.08. Nothing was gained by a strength between 0 and 1, such as how sure the network is, how many notes start together or how hard the sound rises there: none changes the correlation by more than 0.01.
+
 **Every bar** draws the bars themselves within each ring, the first one inside, as many together as fit (a bar takes 2.2 pixels at least). A place is empty where the part does not play, so one sees it come in, leave, and change its pattern.
 
-**While the song plays**, the notes of the bar that sounds are white marks in their places, larger the harder they start, from a strength of 0.35 on. One sees at once where a player leaves the habit. The mouse says in how many of the bars a note starts at a place, or at one of the two beside it, as nobody plays quite on time.
+**While the song plays**, the notes of the bar that sounds are white marks in their places. From the rises they are larger the harder a note starts, from a strength of 0.35 on. The finer notes do not say how hard they are played, so their marks are of one size. One sees at once where a player leaves the habit. The mouse says in how many of the bars a note starts at a place, or at one of the two beside it, as nobody plays quite on time.
 
 **What it shows of the library.** In the 471 songs of four beats with drums, the strongest place of the snare is a beat in 93 % and that of the cymbals in 92 %. The bass is freer: of 526 songs, its strongest place is a beat in only 48 %. In the average bar of the snare, 2 and 4 are both stronger than 1 and 3 in 43 % of the songs, the backbeat of rock and blues, and the other way round in 15 %, some of which will have [their first beat](#rhythm-wheels) wrongly placed. Swing shows as well. In *Rainy Day Woman #12 & 35* the light between the beats does not fall half-way but at two thirds, at 60° in place of 45°, which is what makes it shuffle.
 
-*What may be compared.* The angle means the same in all songs with the same group. The brightness does not, as it is measured within each ring. A dim ring is a part that starts its notes softly or never at the same place, and strings and pads, which [swell instead of starting](parts.md#the-starts-of-the-notes), are nearly always dim.
+*What may be compared.* The angle means the same in all songs with the same group. The brightness does not, as it is measured within each ring. A dim ring is a part that starts its notes softly or never at the same place.
 
-**Cost** (one core of the development PC): a song takes 8 ms, its drawing included, once its rhythm wheel is known. *Every bar* takes 50 to 70 ms to draw, once for each size.
+Strings, soft winds and pads [swell instead of starting](parts.md#the-starts-of-the-notes), so from the rises they are nearly always dim. That is what the finer notes change most. In the 181 songs of the library at the end of 2026, a ring stays nearly dark, its strongest place standing out by less than 0.15, in this share of the songs that have it:
+
+| | Violins | Woodwinds | Plucked strings | Electric guitar | Low brass |
+|---|---|---|---|---|---|
+| From the rises | 81 % | 68 % | 60 % | 30 % | 100 % |
+| From the finer notes | 41 % | 16 % | 8 % | 0 % | 63 % |
+
+In *Hell on Wheels* by the Lemon Twigs the violins turn out to play with the band on every half beat, and in *Tubular Bells* the flute appears.
+
+**Cost** (one core of the development PC): a song takes 8 ms, its drawing included, once its rhythm wheel is known, and some 2 ms more with the finer notes. *Every bar* takes 50 to 70 ms to draw, once for each size.
 
 ## Tapestries
 

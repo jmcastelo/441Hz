@@ -20,7 +20,8 @@ from .runners import RunnerBox, last_runner, music_of, runner_key, save_speed, s
 
 RUNNER_KEY = "notes/runner"         # the card used last
 SPEED_KEY = "notes/speed"
-MISSING = ("Dettato needs a graphics card and PyTorch (pytorch.org) in the build for it, in the Python that runs 441Hz or in another one. "
+MISSING = ("Dettato needs a graphics card, and PyTorch (pytorch.org) in the build for it, in the Python that runs 441Hz or in another one, "
+           "which then needs soxr too (pip install soxr). "
            "Without them, 441Hz goes on with the notes that it finds itself.")
 
 

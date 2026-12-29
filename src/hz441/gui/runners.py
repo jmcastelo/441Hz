@@ -18,7 +18,7 @@ from ..parts.run import Runner, SeparationError, probe
 
 PYTHON_KEY = "parts/python"         # another Python, which has PyTorch: one for every network
 LACKS = {"engines": "has neither PyTorch with a card it can use nor ONNX Runtime", "chords": "does not have PyTorch",
-         "notes": "does not have PyTorch with a card it can use"}
+         "notes": "does not have both PyTorch, with a card it can use, and soxr"}
 UNKNOWN_LENGTH = 240.0              # seconds, for a song whose length is not known
 
 

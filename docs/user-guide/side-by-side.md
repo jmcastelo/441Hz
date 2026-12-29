@@ -44,7 +44,9 @@ They start as comparing needs them, with the tapestry on the scale of the *Space
 - **Recurrence**: with **Colour** on *Parts* the points have the colours of the song's form (A, B, C…), in place of *Plain*.
 - **What comes back**: **Of** says whose passages are compared. *The tune*, the choice at first, is what the singer or the instrument that leads plays, whoever it is, so songs with other instruments compare too. *Every part* shows them all, each in its colour. Or choose one, as the *Piano* in all the songs.
 - **River**: **Width** is *Loudness*, so that the river narrows where the band plays softly, or *Shares*, where it always fills the height.
-- **Painted score**: **Notes of** says whose are drawn, those of *Every part*, only those of *Who leads*, or those of one part, as the *Bass* in all the songs.
+- **Painted score**: **Notes of** says whose are drawn, those of *Every part*, only those of *Who leads*, or those of one part, as the *Bass* in all the songs. If some of the songs have [finer notes](parts.md#finer-notes), there are also **Finer notes** and **Less sure notes**, as in [Timelines](timelines.md#timelines).
+
+Before you compare, look at the legend, which says who read the notes of the *Painted score* and the *Band wheel*: *Dettato*, the network, or *441Hz*. *Dettato / 441Hz* means that some songs have the finer notes and others do not. Then have the others [read too](parts.md#finer-notes), or take away **Finer notes**, so that all are read in the same way.
 
 ## What can be compared
 

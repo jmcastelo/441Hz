@@ -109,13 +109,13 @@ and tells you in the same way what it found.
 
 Every song that joins the library is analysed. The line over the bottom one says what else it gets:
 
-> Songs that join your library also get their ☑ chords ☑ parts ☑ and instruments
+> Songs that join your library also get their ☑ chords ☑ parts ☑ and instruments ☑ and the notes of these
 
 - What is ticked is done after the analysis, **as you did it the last time**: the chords the quick way or the better one, the parts on
   the card or on the processor. If you have never done it, or a network has to be downloaded, the [chords](chords.md#hearing-the-chords)
   or [parts](parts.md#separating-songs) window opens first and asks.
 - **At first, what most of your library has is ticked.** So in a library without parts new songs get none.
-- **and instruments** is there only with *parts*, and only if you separate on a graphics card.
+- **and instruments** and **and the notes of these** are there only with *parts*, and only if you separate on a graphics card. The [notes](parts.md#finer-notes) are read once all the new songs have been separated.
 - It does not matter how a song joins: with a tick of yours, from a ticked folder or by being dropped.
 - If you cancel it, the songs that are left get theirs after the next update.
 - If there is no room on the disk, it does not start, and the status bar says so.
@@ -144,8 +144,8 @@ not found is listed at the end.
 
 ## Work on your songs
 
-The analysis is made for every song of the library. Two more kinds of work take longer, and are done only if you want them: hearing
-the [chords](chords.md) and separating the song into its [parts](parts.md). The buttons over the list start them, for songs you have
+The analysis is made for every song of the library. Three more kinds of work take longer, and are done only if you want them: hearing
+the [chords](chords.md), separating the song into its [parts](parts.md), and reading the [notes](parts.md#finer-notes) of these. The buttons over the list start them, for songs you have
 already.
 
 **The buttons are for the rows you select**, with all the songs in them, or **for all that is listed** if you select none. The text at
@@ -159,6 +159,7 @@ A button is there only if it has something to do, and it skips the songs that do
 | **Analyse** | analyses them, and gives them their [places in the spaces](spaces.md#new-songs-in-the-spaces) | songs of the library that are not analysed yet, for instance because you cancelled it |
 | **Hear the chords…** | asks how well, says how long it takes, and [hears them](chords.md#hearing-the-chords) | analysed songs of the library whose chords have not been heard, or only the quick way, or before the [notes under them](chords.md#what-they-are-called) were asked for |
 | **Separate into parts…** | asks into what, says how long it takes, and [separates them](parts.md#separating-songs) | songs of the library that are not separated yet, or not into instruments |
+| **Read the notes…** | says how long it takes, and has a network [read the notes](parts.md#finer-notes) of the parts. It is there only if you separate on a graphics card | separated songs of the library whose notes it has not read |
 | **Analyse again…** | says how long it takes, and analyses them again | songs that could not be analysed, or were with another version of librosa, the library that 441Hz measures sound with. For any other song the result would be the same |
 | **Delete work…** | [below](#deleting-work) | songs that have parts or chords, or are set aside with their analysis |
 | **Forget…** | removes them from 441Hz, with all their work | songs that are [not found](selections-and-songs.md#songs-that-are-not-found). A song whose file is there would only be listed again |
@@ -177,10 +178,10 @@ has **Show them in the Library window**.
 Separated parts take the most room on the disk: about 10 MB a song, and 15 MB with the instruments. **Delete work…** lists what the
 songs you selected have, each kind with its size. Nothing is ticked at first.
 
-- **The separated parts**, with the instruments, and **the chords heard**. The songs stay in the library, and both can be made again,
+- **The separated parts**, with the instruments and their notes, and **the chords heard**. The songs stay in the library, and both can be made again,
   which takes as long as the first time.
 - **The analysis of songs set aside**. Songs of the library need theirs. If you tick such a song again, it is analysed again.
-- **The networks** that separate songs or hear chords. They are not of these songs but for all, and are downloaded again when they are
+- **The networks** that separate songs and read their notes, or hear chords. They are not of these songs but for all, and are downloaded again when they are
   needed. You can also delete their files yourself, at any time: they are in the folder `models` of the
   [data folder](../install.md#where-data-is-kept).
 

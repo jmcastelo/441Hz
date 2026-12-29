@@ -750,7 +750,7 @@ Each point of the picture stands for several passages, those that begin at a bea
 The **tune** is the line a listener would hum: one pitch at each beat, that of the voice or of the instrument that leads.
 It is read from what is already stored for every beat, the [note estimates](analysis.md#pitch-across-octaves) and the energy
 of each semitone, so no song is analysed again. For a song [separated into parts](parts.md) the Timelines read it from the **voice** instead, in the same way but with weights of its own, and are right much more often
-([The tune and the bass note](parts.md#the-tune-and-the-bass-note)); and if its instruments are separated too, from whoever [leads](instruments.md#who-leads) at each beat, the singer or an instrument. What follows is how it is read from the mix.
+([The tune and the bass note](parts.md#the-tune-and-the-bass-note)); and if its instruments are separated too, from whoever [leads](instruments.md#who-leads) at each beat, the singer or an instrument. Of an instrument whose notes a [network](notes.md) has read, the line is then [the highest of them](instruments.md#from-the-finer-notes). What follows is how it is read from the mix.
 
 The obvious reading, the strongest note of each beat, often gives the accompaniment: a piano's chord can be louder than the
 singer above it. So every semitone $`q`$ from D3 to D6, the range of most voices and leads, is weighed at every beat

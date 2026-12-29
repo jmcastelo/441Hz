@@ -5,7 +5,7 @@
 Everything on the other pages is measured on the whole mix, and a mix hides who is playing. The loudness of a beat does not say whether
 the drums stopped or the singer did; the [bass note](analysis.md#pitch-across-octaves) may be a kick drum's; the [tune](inside-one-song.md#the-tune) slips onto the guitar. Yet
 the entry of a voice, or eight bars without drums, is often what a listener notices first. This page describes how a song is separated into its **drums**, its
-**bass**, its **voice** and **the rest**, how the loudness of each is measured, how the tune, the bass note and the chords are read from them, and how far all that can be trusted. With a graphics card the rest can be opened further, into [the instruments of the song](instruments.md), which has a page of its own; what is said here of the network and its scores is about the four parts alone.
+**bass**, its **voice** and **the rest**, how the loudness of each is measured, how the tune, the bass note and the chords are read from them, and how far all that can be trusted. With a graphics card the rest can be opened further, into [the instruments of the song](instruments.md), and a third network can read [the notes](notes.md) of every part. Both have a page of their own; what is said here of the network and its scores is about the four parts alone.
 
 Separating is **optional**. It needs a trained network, much more computing than the analysis, and room on the disk, so a song is separated only when asked to be
 ([Songs in four parts](../user-guide/parts.md) in the user guide). Nothing else in 441Hz depends on it: the spaces, the states and the ordinary walks are the same with parts or without.
@@ -177,7 +177,7 @@ It finds the famous conversations by itself: Bessie Smith and the cornet that an
 
 ## What is read from them
 
-- The [Timelines](../user-guide/timelines.md) show *who plays* as four rows (and one more for each instrument), the level of each part as a curve, on one scale and beside every other measure, all of them as the [river](#the-river-of-the-band), two sides of them as [question and answer](#question-and-answer), and their notes as the [painted score](#the-painted-score).
+- The [Timelines](../user-guide/timelines.md) show *who plays* as four rows (and one more for each instrument), the level of each part as a curve, on one scale and beside every other measure, all of them as the [river](#the-river-of-the-band), two sides of them as [question and answer](#question-and-answer), and their notes as the [painted score](#the-painted-score), or better, [read by a network](notes.md).
 - The [Song panel](inside-one-song.md#what-comes-back-of-each-part) shows where each part plays the same again.
 - The [song statistics](song-statistics.md#sound-harmony-tune-and-parts) *Voice*, *Drums* and *Bass* are the shares above, with those of four [families of instruments](instruments.md#which-instruments-a-song-has) if these were separated too; *Bass comes back* tells how much of its line the bass repeats, and *Turns* in how much of the song [two sides answer each other](#question-and-answer). They can all be axes of the [Map](songs-as-points.md#axes-layout).
 - The [portrait](portraits.md#parts-and-repeats) has a lane for each part outside its rim, and the [band wheel](portraits.md#the-band-wheel) a ring for each, with the places of the bar where it starts its notes.
@@ -272,7 +272,7 @@ It was tried on 20 songs whose notes are known (BabySlakh, Manilow et al. 2019),
 | Woodwinds | 64 % | 0.02 |
 | Violins | 59 % | 0.01 |
 
-It reads well what is struck, plucked or blown hard, and hardly what **swells**: strings, soft woodwinds and pads. How well it reads a real singer is not known, for want of songs whose sung notes are written down. Seven other ways were tried, among them one that forgives a vibrato (Böck & Widmer 2013). None does better, and following the notes themselves does worst.
+It reads well what is struck, plucked or blown hard, and hardly what **swells**: strings, soft woodwinds and pads. These songs have no real singer. Those of the RWC collection do, and there, [judged more strictly](portraits.md#the-band-wheel), a singer's average bar has 0.65 and a bass's 0.84. Seven other ways were tried, among them one that forgives a vibrato (Böck & Widmer 2013). None does better, and following the program's own notes does worst. A trained network does better: if one has read [the notes of the parts](notes.md), the band wheel takes their starts instead, and the strings and winds light up.
 
 As with the hits, the time by which a rise comes early is allowed for. It matters, as a place lasts only 42 ms at 120 beats a minute: before a beat's own head start of 8 ms was counted too, 46 % of the hits of the snare near a beat fell on its very place, and now 58 % do (57 songs).
 
@@ -294,6 +294,8 @@ Four steps give most of what can be gained. To save room, the strength of a note
 
 With them goes the **line** of each part, the one note it plays if it plays one at a time, followed step by step as [the tune and the bass note](#the-tune-and-the-bass-note) are. The networks sometimes leave a bass note without its lowest partial, and then the line finds a note that no bass has. So a note below **E1**, the lowest string of a double bass, whose octave is more than 15 dB louder is taken an octave up. Of 1 864 notes of BabySlakh's basses that moves none.
 
+A network reads [the notes of the parts](notes.md) better than this, if it is asked. These stay all the same. They are there for every separated song, with a graphics card or without, and what is compared from song to song is measured by them.
+
 ## The painted score
 
 `analysis/score.py`, `gui/score.py`; the *Painted score* track of Timelines and the picture of that name [side by side](portraits.md#songs-side-by-side).
@@ -302,26 +304,53 @@ A score says who plays which note, and when, but one must have learnt to read it
 
 **Whose notes.** Those of the bass, the voice and the instruments, or of the rest while its instruments are not known. The drums have none, and what is left is nobody's.
 
+**Who read them.** There are two readers, and a song has all its notes from one of them. If a network has read [the finer notes](notes.md), those are drawn, unless the tick **Finer notes** is taken away. Else the program draws its own, [at quarters of a beat](#the-notes-at-quarters-of-a-beat).
+
+### From the finer notes
+
+Each note is drawn from its start to its end, and again when it is struck again. Overtones need no care, as the network has learnt to tell them from notes; what counts is told by [four rules](notes.md#which-notes-count). In the solo of *Bohemian Rhapsody* the runs of the guitar go up and down where the program's own notes give a cloud of specks, and at the opening of *Tubular Bells* all 30 notes of its pattern are there, round after round.
+
+**How strong a note looks** says how loud its part is at the beat in which it starts, from its level $`\ell`$ beside the song:
+
+```math
+v = \mathrm{clip}\!\left(\frac{\ell + 30}{27},\ 0,\ 1\right) ,
+```
+
+0 where the part does not play, and 1 where it is at most 3 dB softer than the song on the whole.
+
+**Who leads** is told by beats, and a note may begin or end between them. So a note is bright and thick if its part leads for more than half of its time. It is never cut.
+
+**Less sure notes.** Of those that the network is less than **50 %** sure of, [about half are right](notes.md#how-good-they-are). They are drawn as **outlines**. A paler note would have said *softer*, and a thinner one *does not lead*. An outline takes room, 3 pixels of thickness and 4 of length at least; smaller notes are drawn as all others, and the mouse says how sure each is. They can also be drawn like the others, or left out.
+
+### From the program's own
+
 **Without overtones.** A string that sounds also sounds at twice, three times, four times its frequency, and the note estimate hears some of these as notes. Drawn, they would be a second tune that nobody plays.
 
 - A part that plays **one note at a time** is drawn by its line, which leaves them out. For the bass of BabySlakh 91 % of the notes of the line are right, and 29 % of all the notes read; for the trumpet, 94 % and 38 %.
 - A part that plays **chords** (the keyboards, the guitars and other plucked strings, and a rest that is not divided) keeps the notes with at least 5 % of its level and 15 % of the strongest note of the moment. Of those, one is dropped if there is a stronger one 12, 19, 24, 28, 31, 34 or 36 semitones below it, where its second to eighth partials lie. With the electric guitar, whose false notes are mostly overtones, that raises the notes that are right from 40 to 51 %. The piano (70 %) and the acoustic guitar (59 %) gain next to nothing.
 
-**How strong a note looks** says how loud it is: with $`h`$ its share of its part's level (1 on a line) and $`\ell`$ the part's level at that beat,
+**How strong a note looks** depends also on its share $`h`$ of its part's level, which is 1 on a line:
 
 ```math
-v = \min\bigl(\sqrt{h},\ 1\bigr)\ \mathrm{clip}\!\left(\frac{\ell + 30}{27},\ 0,\ 1\right) ,
+v = \min\bigl(\sqrt{h},\ 1\bigr)\ \mathrm{clip}\!\left(\frac{\ell + 30}{27},\ 0,\ 1\right) .
 ```
 
-from 0 where the part does not play to 1 where it is at most 3 dB softer than the song on the whole. What is under 0.06 is left out.
+What is under 0.06 is left out.
 
 **Two finenesses.** From 12 pixels a beat on, the quarters are drawn, and below that the beats, or a whole song would be dust. By beats a line has the note on which it is longest. The median song has 970 notes by beats and 2 000 by quarters. A note goes on as long as it is there, but it is cut where its part begins or ceases to lead, so that only the share of the lead is bright.
 
-**How high.** In Timelines the notes drawn fill the height, two octaves at least. Side by side, every song goes from **C1** to **C7**, so that their heights can be compared. That leaves out more than 5 % of what is played in 34 of the 680 songs, always above.
+### How high, and how far to trust it
 
-*Where it fails.* The notes are guessed from the sound. Of those of chords, three to five in ten are wrong, and more than a third of the notes of a jazz solo are missing. Read it as a picture of who is where, and how they move, not as something to play from. And a note struck again and again on the same pitch is drawn as one long note, as only the pitch is followed from step to step. In a song that is separated into the four parts only, or in which [nobody is known to lead](instruments.md#who-leads), the voice stands for who leads.
+In Timelines the notes drawn fill the height, two octaves at least. Side by side, every song goes from **C1** to **C7**, so that their heights can be compared. That leaves out more than 5 % of what is played in 34 of the 680 songs, always above.
 
-A score takes some 30 ms to make, most of it to find who leads, and 4 ms to draw.
+*Where it fails.* The notes are guessed from the sound. Read them as a picture of who is where, and how they move, not as something to play from.
+
+- **With the program's own notes**, three to five in ten of those of chords are wrong, and more than a third of the notes of a jazz solo are missing. A note struck again and again on the same pitch is drawn as one long note, as only the pitch is followed from step to step.
+- **With the finer notes**, a tenth of those of a solo are missing, and the electric guitar remains the hardest ([more](notes.md#where-it-fails)). A singer who slides into a note gets only the note that is reached, where the program's own have some short ones on the way.
+
+In a song that is separated into the four parts only, or in which [nobody is known to lead](instruments.md#who-leads), the voice stands for who leads.
+
+A score takes some 30 ms to make, most of it to find who leads, and 4 ms to draw. The finer one is made faster, though it may have six times as many notes.
 
 ## The chords
 

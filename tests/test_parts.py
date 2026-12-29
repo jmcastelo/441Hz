@@ -1994,6 +1994,7 @@ def test_look_for_runners(monkeypatch):
     assert runners.look_for_runners("/bad") == ([CPU], "no")
     assert runners.look_for_runners("/empty")[1].startswith("/empty has neither")
     assert runners.look_for_runners("/empty", "chords")[1] == "/empty does not have PyTorch."
+    assert runners.look_for_runners("/empty", "notes")[1].endswith("and soxr.")
 
 
 @pytest.mark.slow("the whole window, and jobs")

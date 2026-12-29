@@ -630,6 +630,16 @@ How it works: [A song in four parts](how-it-works/parts.md), `parts/`, `features
 - **Eremenko et al. (2018)**, below: who plays each section of the jazz recordings.
 - **Pfleiderer, M., Frieler, K., Abeßer, J., Zaddach, W.-G., & Burkhart, B. (Eds.) (2017).** *Inside the Jazzomat: New Perspectives for Jazz Research*. Schott Campus. The Weimar Jazz Database, <https://jazzomat.hfm-weimar.de>: solos written down note by note, by which also the notes at quarters of a beat were chosen.
 
+**The notes of the parts**. How it works: [The notes of the parts](how-it-works/notes.md), `notes/`, `analysis/top_line.py`; spiked in [New ideas §13.21](new-ideas/instruments.md#1321-spike-notes-from-a-network-and-the-note-under-a-chord):
+
+- **Mills, N. (2026).** Dettato: multi-instrument audio-to-MIDI transcription. <https://github.com/kobimusic/dettato>, weights <https://huggingface.co/kobimusic/dettato> (both under Apache 2.0). The network, of which only the part that finds the notes is used.
+- **Vaswani et al. (2017)**, below; **Su et al. (2021)**, above: the attention in it, and its places as angles.
+- **Cho, K., van Merriënboer, B., Gulcehre, C., Bahdanau, D., Bougares, F., Schwenk, H., & Bengio, Y. (2014).** Learning phrase representations using RNN encoder–decoder for statistical machine translation. *Proc. EMNLP*. <https://arxiv.org/abs/1406.1078>. The GRU, the memory that walks along each key.
+- **Goto, M., Hashiguchi, H., Nishimura, T., & Oka, R. (2002).** RWC Music Database: popular, classical, and jazz music databases. *Proc. ISMIR*. Its 100 pop songs, whose notes are written down: the notes, the tunes and the band wheels were judged on them. Audio <https://zenodo.org/records/18656623>, notes <https://github.com/rwc-music/rwc-annotations> (CC BY-NC 4.0).
+- **Bittner, R., Pasalo, K., Bosch, J. J., Meseguer-Brocal, G., & Rubinstein, D. (2021).** vocadito: a dataset of solo vocals with f0, note, and lyric annotations. <https://arxiv.org/abs/2110.05580>. Singers alone, each written down by two people.
+- **Manilow et al. (2019)**, above, and **Pfleiderer et al. (2017)**, above: strings and winds, and jazz solos.
+- **Ou, L., Martel, H., Hennessy-Priest, J., & Cho, T. (2026).** Harmonica: accurate and lightweight instrument-agnostic music transcription. <https://arxiv.org/abs/2609.04640>. The much smaller network that was tried too, by the weights of <https://github.com/z-huang/harmonica>.
+
 **A mix of the parts**. How it works: [A mix of a song's parts](how-it-works/mixing.md), `mix.py`; spiked in [New ideas §13.20](new-ideas/instruments.md#1320-spike-a-mixer-in-the-player):
 
 - **Hämäläinen, P. (2002).** Smoothing of the control signal without clipped output in digital peak limiters. *Proc. DAFx*. <https://www.dafx.de/papers/DAFX02_Hamalainen_smoothing_peak_limiters.pdf>. A limiter whose gain is smooth and still low enough at every peak, by an order-statistics filter where it looks for the peaks.
@@ -692,7 +702,8 @@ The libraries 441Hz is built on (see `pyproject.toml`), with the papers to cite 
 - **Faiss**, <https://github.com/facebookresearch/faiss>.
 
 - **ONNX Runtime**, <https://onnxruntime.ai/>, and **PyTorch**, <https://pytorch.org/>. Both optional: they run the network that separates songs into parts, on the processor and on a
-  graphics card.
+  graphics card; PyTorch also those for the instruments, their notes and the chords.
+- **soxr**, <https://github.com/dofuuz/python-soxr>. Brings a part in tune before its notes are read, by playing it a little faster or slower.
 
 **Audio and files**
 

@@ -14,7 +14,7 @@ from hz441.notes import dettato, rules
 from hz441.notes.models import DETTATO
 from hz441.parts import engines
 from hz441.parts.pair import LEFT
-from hz441.parts.run import Outcome, Runner
+from hz441.parts.run import Outcome, Runner, probe
 from hz441.parts.store import PartsStore
 from kept import save_parts
 
@@ -41,6 +41,19 @@ def test_it_loads_numpy_alone():
             "print(*sorted({m.split('.')[0] for m in sys.modules} & {'torch', 'scipy', 'librosa', 'soxr', 'numba', 'PySide6'}))")
     out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True, stdin=subprocess.DEVNULL)
     assert out.stdout.strip() == ""
+
+
+@pytest.mark.parametrize("card, soxr, runs", [("A card", True, True), (None, True, False), ("A card", False, False)])
+def test_it_needs_a_card_and_soxr(card, soxr, runs, monkeypatch):
+    """Without soxr every part that is out of tune would fail, one song after the other."""
+    monkeypatch.setattr(dettato, "card_name", lambda: card)
+    monkeypatch.setattr(dettato, "find_spec", lambda name: object() if soxr or name != "soxr" else None)
+    assert [(e.kind, e.label) for e in dettato.available()] == ([("card", "A card")] if runs else [])
+
+
+def test_the_worker_says_what_it_can_run():
+    """The real one, in this Python: by its own look, not by that of the chords."""
+    assert [r.kind for r in probe(what="notes")] == [e.kind for e in dettato.available()]
 
 
 # --- from the answers to notes -----------------------------------------------------------------------

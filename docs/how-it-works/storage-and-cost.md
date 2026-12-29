@@ -289,6 +289,7 @@ The songs that have been [separated into parts](parts.md) have a folder each in 
   same levels, tune and bass note as uncompressed;
 - `levels.npy`: the mean square of the four parts and of the mix in every 0.1 s, 5 rows of 4-byte numbers, about 50 kB for a 4-minute song;
 - `notes-<config>.npz`: the note estimates and the energy per semitone of the bass, the rest and the voice over each beat, in half precision, about 1.3 kB for each second of music; and [the hits of the drums](parts.md#the-hits-of-the-drums), 0.1 kB more. For the other parts also [where they start their notes](parts.md#the-starts-of-the-notes) and [their notes at quarters of a beat](parts.md#the-notes-at-quarters-of-a-beat), with the line of each: some 0.1 kB a second for each part;
+- `played-1.npz`, only if a network has read [the notes of the parts](notes.md): for each part a table of whole numbers with a column for each note, in the order of their starts. It holds the time since the start of the note before and how long it lasts, both in hundredths of a second, its pitch, and how sure the network is, in hundredths. Compressed, that is some 130 bytes for each second of music, 30 kB for the median song;
 - `info.json`: the engine that separated it, the SHA-256 of the network's file and the song's length.
 
 A song separated into its [instruments](instruments.md) has besides:
@@ -299,7 +300,7 @@ A song separated into its [instruments](instruments.md) has besides:
 - in `info.json`, the instruments, which of the network's outputs make each of them, and the SHA-256 of the second network.
 
 They are kept apart from the features, with a version of their own (the `v1`), because the two change for different reasons: a new analysis must not throw away hours of separating, and need
-not, since the levels are on a grid of time and not of beats. Only the notes follow the beats: their file is named after the analysis it belongs to, and when a song is analysed again they are read again from the stored sound. A folder is written under another name and renamed when it is complete, so a song is separated whole or not at all. Parts
+not, since the levels are on a grid of time and not of beats. Only the program's own notes follow the beats: their file is named after the analysis it belongs to, and when a song is analysed again they are read again from the stored sound. Those that a network has read go by the clock, and outlive an analysis. They go when the song is separated again, as they belong to the sound that was heard. A folder is written under another name and renamed when it is complete, so a song is separated whole or not at all. Parts
 go when their song is forgotten, or when they are ticked in *Delete work…* in the Library window. The networks' files are in `models/`.
 
 ### Chords heard
@@ -518,9 +519,19 @@ On the disk, 42 kB a second make 150 MB an hour, about 10 MB a song and 6 GB for
 **The notes of the parts** are read afterwards, in the background and at a lower priority than other programs: when a separation ends, when an analysis has changed the beats, and at the start for what is left. On the development PC a song of
 four minutes takes about 2 s of one core. With 19 processes, 41 songs (3 hours 47 minutes) took 42 s, 320 × real time, which makes some 8 minutes for the 542 songs, once, and 190 MB. With the instruments there are more parts to read: the 680 songs took 12 minutes, 250 × real time. Reading a song's chords, tune and bass note from them, and drawing them, takes 0.04 s, and finding who leads some 25 ms more. Who leads is kept with the notes: for songs whose notes were read before it was, it is worked out once in the background, some 45 s of work for the library.
 
-The hits of the drums are read at the same time, a third of a second a song, and so are the starts and the finer notes of the other parts, 0.05 % of the song's length for each part. If something is missing, as in songs whose notes were read before 441Hz knew of it, only that is read, by itself when the program starts: the finer notes took 15 minutes for the 680 songs, as every part has to be decoded and gone through once more, and the starts and hits alone take 5.
+The hits of the drums are read at the same time, a third of a second a song, and so are the starts and the notes at quarters of a beat of the other parts, 0.05 % of the song's length for each part. If something is missing, as in songs whose notes were read before 441Hz knew of it, only that is read, by itself when the program starts: the notes at quarters of a beat took 15 minutes for the 680 songs, as every part has to be decoded and gone through once more, and the starts and hits alone take 5.
 
 **The pictures of the parts** store nothing. Of a song, [the portrait of who leads](portraits.md#the-portrait-of-who-leads) takes 20 ms, [the band wheel](portraits.md#the-band-wheel) 8, [the river](parts.md#the-river-of-the-band) 10, [question and answer](parts.md#question-and-answer) 3, [the painted score](parts.md#the-painted-score) 30, and [what comes back](inside-one-song.md#what-comes-back-of-each-part) 12 ms for half of the songs and 0.6 s for the longest, of 32 minutes. All twelve pictures that can stand [side by side](portraits.md#songs-side-by-side) take less than 0.19 s together for half of the songs, and less than 0.32 s for nine in ten.
+
+### Reading the finer notes
+
+Optional, and only on a graphics card. The network goes through [the notes of the parts](notes.md) in processes of its own, as the separation does. Its cost follows the length of the parts and not of the song, five of them in the median song, since each is listened to by itself; stretches in which a part is silent, nearly a quarter in all, are skipped. On the development PC (Radeon RX 9070 XT):
+
+| | Speed | The library, 14.1 hours of music (181 songs, 74 hours of parts) | Memory of the card |
+|---|---|---|---|
+| Two songs at once | 78 × real time for the parts, 16 × for the songs | about 52 minutes | 7 GB |
+
+On that processor one part takes longer than it lasts, so a song of four minutes would keep it busy for nearly half an hour. On the disk it is 6.4 MB for these 181 songs. Reading the notes back and choosing [those that count](notes.md#which-notes-count) takes 1.6 ms in the median song and 10 ms in the longest.
 
 ### Mixing the parts
 

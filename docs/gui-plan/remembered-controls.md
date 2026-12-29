@@ -19,4 +19,4 @@ spin boxes, sliders, QSplitter, QTabWidget):
 
 ---
 
-← [M56 – Finer notes](m56.md) · [Contents](index.md) · [Open, decided and scale notes](open.md) →
+← [M56 – Finer notes (done)](m56.md) · [Contents](index.md) · [Open, decided and scale notes](open.md) →

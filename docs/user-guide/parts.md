@@ -37,12 +37,37 @@ What to expect of them:
 
 Songs that have only the four parts are separated again, which the dialog tells before you start. Each keeps the parts it had until the new ones are whole.
 
+## Finer notes
+
+441Hz guesses which notes each part plays, a quarter of a beat at a time. That is enough for the chords and for a singer's tune, but a fast solo loses four notes in ten, and a note that is struck again and again looks like a long one. With a graphics card, one more network can listen to the separated parts and write down their notes: which one, when it starts and when it ends.
+
+In **Music → Library…**, select songs that are separated, or nothing for all that are listed, and press **Read the notes…**. The button is there only if some of them lack these notes. It asks:
+
+- **Songs** says how many are left to read.
+- **Runs on** is the graphics card, in 441Hz's own Python or in the one that separates your songs.
+- Below, how long it will take, and the room it needs, which is little: some 30 kB a song.
+- **Read them** starts it, in the background. As with the parts, songs already done are kept if you cancel it.
+
+As a guide, the 14 hours of a library of 181 songs took 52 minutes on the development PC. The network, Dettato, is downloaded the first time (61 MB).
+
+**What changes.** Three kinds of picture use these notes as soon as they are there, for the songs that have them:
+
+- the [painted score](timelines.md#timelines) shows each note from its start to its end, with the less sure ones as outlines;
+- the **tune** of an instrument that leads is the highest of its notes, in Timelines and in the portrait of [who leads](portraits.md#who-leads). A singer's stays as it was, as it is the better one;
+- in the wheel of [the band](portraits.md#the-band) the rings of the strings and the winds light up, which stay nearly dark without them.
+
+Each has a tick, **Finer notes**, to go back to 441Hz's own notes and compare. Who leads, the chords, the statistics, the mixer and the walks stay as they are.
+
+**What to expect.** In a hundred pop songs whose notes are known, 79 of 100 written notes appear, against 38 with 441Hz's own, and 56 % of the starts are right instead of 18. The piano, the bass and solos of winds do best. Electric guitars with much distortion and synthesisers do worst. [How it works](../how-it-works/notes.md) tells the rest.
+
+Songs that join your library later can get them without your asking: tick **and the notes of these** under [What songs get when they join](library.md#what-songs-get-when-they-join). If you separate a song again, its notes have to be read again too.
+
 ## What it needs
 
 If the dialog says that nothing can run it yet, install one of these:
 
 - **For the processor**: ONNX Runtime, in the Python that runs 441Hz, with `.venv/bin/pip install -e ".[parts]"` from the project folder.
-- **For a graphics card**: PyTorch, in the build for your card. It takes several gigabytes on the disk, so it may be better in a Python of its own. The instruments need the card, and about 6 GB of its memory. **Another Python…** in the dialog then asks for that Python's program (such as
+- **For a graphics card**: PyTorch, in the build for your card. It takes several gigabytes on the disk, so it may be better in a Python of its own. The instruments need the card, and about 6 GB of its memory. So do the [finer notes](#finer-notes), with about 7 GB. **Another Python…** in the dialog then asks for that Python's program (such as
   `…/env/bin/python`) and remembers it. [Installing](../install.md#separating-songs-into-parts-optional) gives the steps.
 
 ## Where the parts show
@@ -61,13 +86,13 @@ A part or instrument has the same colour in all of them: the voice is green, the
 
 If only the four parts were separated, the *voice* may also be an instrument that leads like one, such as a trumpet or a violin. *The rest* is everything else: guitars, keyboards, strings, winds.
 
-After a separation, the notes of the parts, when each one starts, and what the drums hit are read in the background, a second or so a song; the status bar shows it. So are those of its instruments. The tune, the bass note, the chords and the pictures of the band are read from them. When a new version of the program needs more of them, it reads that by itself once, in the background, when it starts; nothing has to be separated again.
+After a separation, 441Hz reads its own notes of the parts, when each one starts, and what the drums hit, in the background, a second or so a song; the status bar shows it. So it does with its instruments. (This is not the network of the [finer notes](#finer-notes), which only works when you ask for it.) The tune, the bass note, the chords and the pictures of the band are read from them. When a new version of the program needs more of them, it reads that by itself once, in the background, when it starts; nothing has to be separated again.
 
 A song that has not been separated says so in its Timelines tracks (its tune and bass note are read from the whole song), has no lanes and no value in the statistics, and is heard whole.
 
 ## Removing the parts
 
-**Delete work…** in the [Library window](library.md#deleting-work) says how much room the parts of the songs you select take, and deletes them if you tick them: the four parts and the instruments. The songs and their analysis stay. The networks' files can be ticked there too. Separating the songs again takes as long as the first time.
+**Delete work…** in the [Library window](library.md#deleting-work) says how much room the parts of the songs you select take, and deletes them if you tick them: the four parts, the instruments and their notes. The songs and their analysis stay. The networks' files can be ticked there too. Separating the songs again takes as long as the first time.
 
 Renaming, moving or retagging a music file leaves the parts alone, and so does deleting it: otherwise they go only with the song, when you
 [forget it](selections-and-songs.md#songs-that-are-not-found).

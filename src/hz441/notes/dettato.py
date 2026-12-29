@@ -10,11 +10,13 @@ The modules here import only NumPy when loaded, so that a Python made just for a
 
 from __future__ import annotations
 
+from importlib.util import find_spec
 from pathlib import Path
 
 import numpy as np
 
 from ..chords.weights import read_safetensors
+from ..parts.engines import CARD, EngineInfo, card_name
 
 SAMPLE_RATE = 16000
 WINDOW, EVERY = 8 * SAMPLE_RATE, 4 * SAMPLE_RATE        # samples
@@ -28,6 +30,12 @@ APART = 3                       # frames: of two starts nearer than this only th
 SHORTEST = 0.02                 # s
 
 CENTS, SURE = 10.0, 0.12        # a part is brought in tune if it is so far off, and that so clearly
+
+
+def available() -> list[EngineInfo]:
+    """The graphics card, if this Python can run the network on it: with PyTorch, and with soxr, which brings a part in tune."""
+    card = card_name() if find_spec("soxr") is not None else None
+    return [] if card is None else [EngineInfo(CARD, card)]
 
 
 # --- what is in the answers -----------------------------------------------------------------------

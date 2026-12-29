@@ -33,11 +33,12 @@ def main() -> None:
     package.__path__ = [os.path.dirname(here)]
     sys.modules["hz441"] = package
     if sys.argv[1] == "probe":
-        from hz441.chords.tsumugi import available
+        from hz441.chords import tsumugi
+        from hz441.notes import dettato
         from hz441.parts import engines
 
-        heard = [[e.kind, e.label] for e in available()]
-        say(engines=[[e.kind, e.label] for e in engines.available()], chords=heard, notes=[e for e in heard if e[0] == engines.CARD])
+        say(**{what: [[e.kind, e.label] for e in there.available()]
+               for what, there in (("engines", engines), ("chords", tsumugi), ("notes", dettato))})
         return
     kind, models, data, threads = sys.argv[2:6]
     if kind == "card":          # (`engines.CARD`) the processor only hands over the sound: with a thread a core, two processes

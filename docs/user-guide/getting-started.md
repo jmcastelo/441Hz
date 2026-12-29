@@ -101,8 +101,8 @@ songs, albums or artists you select there:
 - **its [chords](chords.md)**, to read them while it plays and to find other songs that go through the same ones. The quick way needs
   nothing installed, and takes a few seconds for an album;
 - **its [parts](parts.md)**: the voice, the drums, the bass and the rest, each to be seen and heard alone, or mixed anew. This needs
-  [something else installed](../install.md#separating-songs-into-parts-optional), more time and more room. With a graphics card it is quick, and the
-  instruments can be told apart too.
+  [something else installed](../install.md#separating-songs-into-parts-optional), more time and more room. With a graphics card it is quick, the
+  instruments can be told apart too, and their [notes](parts.md#finer-notes) read more finely.
 
 If you want them for every song that joins, tick them in the Library window ([how](library.md#what-songs-get-when-they-join)).
 

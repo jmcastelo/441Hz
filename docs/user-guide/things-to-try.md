@@ -276,6 +276,11 @@ In the [band wheel](portraits.md#the-band) and the [Timelines](timelines.md).
 - With the same preset, choose the **Sides…** yourself. In *The Girl From Ipanema* put the **Voice** above and the **Saxophone** below: the song hands over once, at two and a half minutes, and that is no conversation. Then *Auto*, and see who does take turns.
 - In Timelines, choose the preset **Painted score** for *The Girl From Ipanema* and follow the green line, the voice. Until 1:20 it lies about an octave lower than later: João Gilberto sings first, and then Astrud Gilberto. Then the saxophone and the piano take the bright line over.
 - Zoom in on a solo of *Giant Steps* in the painted score, and play it: can your eye keep up? Then tick **Bass** alone, and see it walk up and down without ever stopping.
+- **[Read the notes…](parts.md#finer-notes)** of a few songs, and look at the guitar solo of *Bohemian Rhapsody* (2:41) in the painted score, zoomed in on half a minute. Take away the tick **Finer notes**, and put it back: a cloud of specks becomes runs that go up and down. Follow one with your finger while it plays.
+- In the same way, look at the beginning of *Tubular Bells*, Part One. The piano goes round a pattern of 30 notes, 14 and then 16. Count them once in the picture. Then listen: can you hear where each round starts?
+- With **Less sure notes** on *Outlined*, look for a passage full of hollow notes, choose that instrument in [the player's bar](window.md#the-player) and hear it alone. Is it hard to follow for you too?
+- Put the **Tune** of *God Save The Queen* in Timelines, and hum along. With **Finer notes** the line is the anthem, note for note; without, it wanders through the lower voices of the guitars.
+- The **Wheel of: The band** for a song with violins or a flute, such as *Hell on Wheels* or *Tubular Bells*, with **Finer notes** and without: a ring that was dark lights up. Do the violins play with the band, or against it?
 
 ### Bands compared
 
