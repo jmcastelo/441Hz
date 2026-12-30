@@ -1,8 +1,12 @@
 """The rows of the strip of wishes (`wishes`): what is asked of a mixed walk, and from when on, above its lanes and on their axis of time.
 
-A row of names (the key, who plays) is made of blocks, one of numbers (tempo, loudness, how busy) of a line with a dot at each mark. In
-grey, if one wants it, what the walk did: its tempo, how busy each piece is, where the end fades, and under the key how much of the
-harmony lies in it, bar by bar. A mark stands where the change fell, on a bar. What could not be met is dashed, and its tip says why.
+A row of names (the sections, the key, who plays) is made of blocks, one of numbers (tempo, loudness, how busy) of a line with a dot at
+each mark. In grey, if one wants it, what the walk did: its tempo, how busy each piece is, where the end fades, and bar by bar, under the
+key how much of the harmony lies in it, under a section that comes back how much of its notes. A mark stands where the change fell, on a
+bar. What could not be met is dashed, and its tip says why.
+
+The rows are drawn with their sections written out (`sections.unfolded`): what comes back with a section stands there too, paler, its dots
+hollow. A hand on it moves the mark that it comes from (`wish_marks.Place`).
 
 By hand: a press where nothing is puts a mark, which can be dragged at once; a drag moves a mark, in time and, a number, up and down; a
 click on one, or a right click anywhere after it, asks for its card (`wish_card`); the × beside a row's name takes the row away.
@@ -11,6 +15,7 @@ click on one, or a right click anywhere after it, asks for its card (`wish_card`
 from __future__ import annotations
 
 import dataclasses
+import math
 from dataclasses import dataclass
 
 import numpy as np
@@ -20,18 +25,22 @@ from PySide6.QtWidgets import QSizePolicy, QToolTip, QWidget
 
 from ..parts_walk import BAR
 from ..parts_wishes import Told
-from ..wish_words import at, mark_name, row_name, told
-from ..wishes import GLIDES, LIMITS, Mark, Row, Wishes
+from ..sections import unfolded
+from ..wish_marks import Place, letters, put, snapped
+from ..wish_words import at, clock, comes_back, mark_name, row_name, told
+from ..wishes import GLIDES, LETTERS, LIMITS, Mark, Row, Wishes
 from .chord_band import PALETTE
+from .form_strip import form_rgba
 from .part_colours import COLOURS
 
 NAMES, NUMBERS = 26, 38         # pixels: how high a row of names is, and one of numbers
 BETWEEN = 3                     # two rows
 EDGE = 6                        # a row of numbers and its highest or lowest
-UNDER = 4                       # the height of the bar under the key
-GRAB = 8                        # so near to a mark the hand takes it
+UNDER = 4                       # the height of the bar under the key, or a section
+GRAB = 8                        # so near to a mark the hand takes it, and so near to a border between sections it means that
 STILL = 4                       # so far the hand may move before the mark does
 DOT = 4.2
+CAME = 0.4                      # of its colour is left to what comes back with a section
 CLOSE = "×  "                   # before a row's name
 WORDS = 110                     # the widest a number's words may be
 SNAP = {"tempo": 1.0, "loudness": 1.0, "busy": 0.05}       # what a drag goes by
@@ -45,8 +54,8 @@ NOBODY = QColor("#4a4a52")
 @dataclass
 class Hand:
     """A mark that is being moved."""
-    row: Row
-    k: int
+    start: Place                    # as the hand took it
+    now: Place
     at: QPointF                     # where the button went down
     off: QPointF                    # from there to the mark
     limits: tuple[float, float]     # of the row's numbers, which stay while the hand holds one
@@ -57,13 +66,14 @@ class Hand:
 
 class WishRows(QWidget):
     changed = Signal(object)                    # the wishes, after a change by hand
-    cardRequested = Signal(object, int, QPoint, bool)      # the card of a mark: its row, which one, where on the screen, whether it is new
+    cardRequested = Signal(object, QPoint, bool)       # the card of a mark: its `Place`, where on the screen, whether it is new
 
     def __init__(self, view, parent=None):
         """`view`: the lanes (`part_lanes.LanesView`), whose axis of time this stands on."""
         super().__init__(parent)
         self.view = view
-        self.wishes = Wishes()
+        self.wishes = Wishes()          # as they are written
+        self.out = unfolded(self.wishes)        # … and as they are seen, sections written out
         self.told: dict[tuple[str, str, Mark], Told] = {}       # what came of the marks that the walk was planned with
         self.did = True                 # what the walk did is seen
         self.hand: Hand | None = None
@@ -75,7 +85,7 @@ class WishRows(QWidget):
     # --- what is shown ----------------------------------------------------------------------
 
     def show_wishes(self, wishes: Wishes) -> None:
-        self.wishes, self.hand = wishes, None
+        self.wishes, self.out, self.hand = wishes, unfolded(wishes), None
         self.updateGeometry()
         self._changed()
 
@@ -87,9 +97,10 @@ class WishRows(QWidget):
     def hear(self) -> None:
         """The walk has gone on, or is another."""
         plan, self.told = self.view.plan, {}
+        rows = () if plan is None else unfolded(plan.wishes).wishes.rows
         for one in plan.told if plan is not None else ():
-            if one.row < len(plan.wishes.rows) and one.mark < len(plan.wishes.rows[one.row].marks):
-                row = plan.wishes.rows[one.row]
+            if one.row < len(rows) and one.mark < len(rows[one.row].marks):
+                row = rows[one.row]
                 self.told[row.what, row.lane, row.marks[one.mark]] = one
         self._changed()
 
@@ -108,11 +119,12 @@ class WishRows(QWidget):
 
     def rect_of(self, row: Row) -> QRectF:
         """A row, from the axis' beginning to the right edge."""
-        before = self.wishes.rows[:self.wishes.rows.index(row)]
-        return QRectF(self.view.gutter, sum(_height(other) + BETWEEN for other in before), max(0, self.width() - self.view.gutter), _height(row))
+        before = [_same(other, row) for other in self.wishes.rows].index(True)
+        top = sum(_height(other) + BETWEEN for other in self.wishes.rows[:before])
+        return QRectF(self.view.gutter, top, max(0, self.width() - self.view.gutter), _height(row))
 
     def row_at(self, y: float) -> Row | None:
-        return next((row for row in self.wishes.rows if self.rect_of(row).top() <= y < self.rect_of(row).bottom() + BETWEEN), None)
+        return next((row for row in self.out.wishes.rows if self.rect_of(row).top() <= y < self.rect_of(row).bottom() + BETWEEN), None)
 
     def close_rect(self, row: Row) -> QRectF:
         """The × of a row."""
@@ -130,7 +142,7 @@ class WishRows(QWidget):
 
     def limits(self, row: Row) -> tuple[float, float]:
         """The lowest and the highest number that a row shows."""
-        if self.hand is not None and self.hand.row is row:
+        if self.hand is not None and _same(self.hand.now, row):
             return self.hand.limits
         values = [value for k in range(len(row.marks)) if (value := row.number(k)) is not None]
         if row.what == "busy":
@@ -161,14 +173,14 @@ class WishRows(QWidget):
         return QPointF(self.view.x_of(self.moment(row, k)), y)
 
     def mark_at(self, pos) -> tuple[Row, int] | None:
-        """The mark under the pointer; the nearest, if there are two."""
+        """The mark under the pointer, of those one can take; the nearest, if there are two."""
         row = self.row_at(pos.y())
         if row is None or pos.x() < self.view.gutter - GRAB:
             return None
         near = []
         for k in range(len(row.marks)):
             d = self.point_of(row, k) - QPointF(pos)
-            if abs(d.x()) <= GRAB and (row.what not in GLIDES or abs(d.y()) <= GRAB):
+            if self.out.origin(row, k).kind != "set" and abs(d.x()) <= GRAB and (row.what not in GLIDES or abs(d.y()) <= GRAB):
                 near.append((d.x() ** 2 + (d.y() ** 2 if row.what in GLIDES else 0), -k))
         return (row, -min(near)[1]) if near else None
 
@@ -176,11 +188,39 @@ class WishRows(QWidget):
         """The mark that holds at a time, as they are drawn; −1: none yet."""
         return max((k for k in range(len(row.marks)) if self.moment(row, k) <= t), default=-1)
 
+    def place_of(self, row: Row, k: int) -> Place | None:
+        """A mark that is seen, as the one that is written; none if it says no more than that the walk is free as it was."""
+        mark, kind = self.out.origin(row, k)
+        if mark < 0:
+            return None
+        place = Place(self.wishes, row.what, row.lane, mark)
+        return dataclasses.replace(place, shift=row.marks[k].at - place.at) if kind == "copy" else place
+
+    def held(self, row: Row, k: int) -> bool:
+        """Whether the hand has it."""
+        now = self.hand.now if self.hand is not None else None
+        return now is not None and _same(now, row) and self.out.origin(row, k).mark == now.k and abs(row.marks[k].at - now.at) < 1e-3
+
+    def spot(self, place: Place) -> QPointF:
+        """`point_of` a mark in the hand; also of one that is not seen, as it says there what is said already."""
+        row = next(row for row in self.out.wishes.rows if _same(row, place))
+        if (k := next((k for k in range(len(row.marks)) if self.held(row, k)), None)) is not None:
+            return self.point_of(row, k)
+        value = place.row.number(place.k) if row.what in GLIDES else None
+        return QPointF(self.view.x_of(place.at), self.rect_of(row).center().y() if value is None else self.y_of(row, value))
+
     # --- what the walk does -------------------------------------------------------------------
 
     def key_of(self, row: Row, k: int) -> int | None:
         """The key a mark asks for; none if that is free, or steps from what is not known."""
-        return row.key(k, lambda j: self.played(row.marks[j].at))
+        return self.out.key(row, k, lambda j: self.played(row.marks[j].at))
+
+    def key_at(self, place: Place) -> int | None:
+        """The same of a mark by its place."""
+        row = self.out.wishes.row(place.what, place.lane)
+        if row is None or row.what != "key":
+            return None
+        return next((self.key_of(row, k) for k in range(len(row.marks)) if self.out.origin(row, k) == (place.k, "own")), None)
 
     def played(self, t: float) -> int | None:
         """The key that holds most of the harmony before a moment."""
@@ -209,9 +249,9 @@ class WishRows(QWidget):
         if event.button() != Qt.MouseButton.LeftButton or row is None:
             return
         found = self.mark_at(pos)
-        if found is not None:
-            row, k = found
-            self.hand = Hand(row, k, pos, self.point_of(row, k) - pos, self.limits(row))
+        place = None if found is None else self.place_of(*found)
+        if found is not None and place is not None:
+            self.hand = Hand(place, place, pos, self.point_of(*found) - pos, self.limits(row))
             self._changed()
         elif self.close_rect(row).contains(pos):
             self._say(self.wishes.without(row.what, row.lane))
@@ -223,14 +263,21 @@ class WishRows(QWidget):
         t, limits = self.view.time_at(pos.x()), self.limits(row)
         k = self._in_force(row, t)
         value = self.value_at(row, pos.y()) if row.what in GLIDES else self._name_at(row, k, t)
-        mark = Mark(_within(t, row.room(k, k + 1, self.view.length)), value, glide=k >= 0 and row.glides(k))
-        new = dataclasses.replace(row, marks=(*row.marks[:k + 1], mark, *row.marks[k + 1:]))
-        self.show_wishes(self.wishes.put(new))
-        self.hand = Hand(new, k + 1, pos, QPointF(0, 0), limits, new=True)
-        self.view.show_mark(mark.at)
+        # (after the marks that are seen before it, and before the others, wherever their changes fell)
+        t = min(max(self._meant(row.what, t), row.marks[k].at if k >= 0 else 0.0), row.marks[k + 1].at - 1e-3 if k + 1 < len(row.marks) else math.inf)
+        place = put(self.wishes, row.what, row.lane, t, value)
+        self.show_wishes(place.wishes)
+        self.hand = Hand(place, place, pos, QPointF(0, 0), limits, new=True)
+        self.view.show_mark(place.at)
+
+    def _meant(self, what: str, t: float, place: Place | None = None) -> float:
+        """The moment that a hand at `t` means, which moves this mark, or puts a new one."""
+        return snapped(self.wishes if place is None else place.wishes, what, t, GRAB / self.view.scale, None if place is None else place.k)
 
     def _name_at(self, row: Row, k: int, t: float) -> float | str:
-        """What holds at a moment: what the mark there says, or what the walk does without one."""
+        """What holds at a moment: what the mark there says, or what the walk does without one; for a section, a letter that is not there yet."""
+        if row.what == "section":
+            return letters(self.wishes, -1)[1] or LETTERS[0]
         if row.what == "who":
             there = row.marks[k].value if k >= 0 else None
             return row.lane if there is None else there
@@ -244,17 +291,17 @@ class WishRows(QWidget):
             return
         moved = pos - hand.at
         hand.along = hand.along or abs(moved.x()) > STILL
-        hand.up = hand.up or (abs(moved.y()) > STILL and hand.row.what in GLIDES and hand.row.marks[hand.k].value is not None)
+        hand.up = hand.up or (abs(moved.y()) > STILL and hand.start.what in GLIDES and hand.start.mark.value is not None)
         if not (hand.along or hand.up):
             return
-        mark, to = hand.row.marks[hand.k], pos + hand.off
+        place, to = hand.start, pos + hand.off
         if hand.along:
-            mark = dataclasses.replace(mark, at=_within(self.view.time_at(to.x()), hand.row.room(hand.k - 1, hand.k + 1, self.view.length)))
+            place = place.moved(self._meant(place.what, self.view.time_at(to.x()), place))
         if hand.up:
-            mark = dataclasses.replace(mark, value=self.value_at(hand.row, to.y()))
-        hand.row = hand.row.replaced(hand.k, mark)
-        self.wishes = self.wishes.put(hand.row)
-        self.view.show_mark(mark.at)
+            place = place.replaced(dataclasses.replace(place.mark, value=self.value_at(place.row, to.y())))
+        hand.now = place
+        self.wishes, self.out = place.wishes, unfolded(place.wishes)
+        self.view.show_mark(place.at)
         self._changed()
 
     def mouseReleaseEvent(self, event) -> None:  # noqa: N802
@@ -267,13 +314,14 @@ class WishRows(QWidget):
         still = not (hand.along or hand.up)
         if hand.new or not still:
             self._say(self.wishes)
-        if still and (not hand.new or hand.row.what not in GLIDES):         # (a number has its height; a name has yet to be chosen)
-            self.cardRequested.emit(hand.row, hand.k, event.globalPosition().toPoint(), hand.new)
+        if still and (not hand.new or hand.now.what not in GLIDES):         # (a number has its height; a name has yet to be chosen)
+            self.cardRequested.emit(hand.now, event.globalPosition().toPoint(), hand.new)
 
     def contextMenuEvent(self, event) -> None:  # noqa: N802
         found = self._told_at(event.pos())
-        if found is not None and self.hand is None:
-            self.cardRequested.emit(*found, event.globalPos(), False)
+        place = None if found is None else self.place_of(*found)
+        if place is not None and self.hand is None:
+            self.cardRequested.emit(place, event.globalPos(), False)
 
     def _told_at(self, pos) -> tuple[Row, int] | None:
         """The mark under the pointer, or the one that holds there."""
@@ -314,9 +362,20 @@ class WishRows(QWidget):
             return "Before the first mark the walk does as it likes. Click: a mark from here on"
         row, k = found
         fell, lines = self.fell(row, k), [told(row, k, self.view.names, self.view.length, self.key_of(row, k) if row.what == "key" else None)]
-        if fell is not None and fell.why:
-            lines.append(f"Not met: {fell.why}")
+        lines += filter(None, (self._came(row, k), f"Not met: {fell.why}" if fell is not None and fell.why else ""))
         return "\n".join((*lines, "Drag: another moment" + (" or value" if row.what in GLIDES else "") + ". Right-click: all about it"))
+
+    def _came(self, row: Row, k: int) -> str:
+        """What a mark has to do with a section that comes back."""
+        if row.what == "section":
+            return next((comes_back(one, self.wishes.back) for one in self.out.sections if one.mark == k), "")
+        place = self.place_of(row, k)
+        others = () if place is None else place.others
+        if place is None or not others:
+            return ""
+        if self.out.origin(row, k).kind == "own":
+            return f"Here only, not each time that {others[0].letter} comes" if place.only else f"Each time that {others[0].letter} comes"
+        return f"As at {clock(place.mark.at + 0.5)}: what is changed here changes there too"
 
     # --- painting -------------------------------------------------------------------------------
 
@@ -339,8 +398,9 @@ class WishRows(QWidget):
             painter = QPainter(picture)
             painter.setFont(self.font())
             paint = _Paint(self, painter)
-            for row in self.wishes.rows:
+            for row in self.out.wishes.rows:
                 paint.row(row)
+            paint.borders()
             painter.end()
             self._picture = seen, picture
         return self._picture[1]
@@ -383,10 +443,10 @@ class _Paint:
 
     def blocks(self, row: Row, box: QRectF, spans) -> None:
         for k, a, b in spans:
-            r = QRectF(a, box.y(), max(b - a - 2, 1.0), box.height() - (UNDER + 1 if row.what == "key" and self.rows.did else 0))
+            r = QRectF(a, box.y(), max(b - a - 2, 1.0), box.height() - (UNDER + 1 if row.what in ("key", "section") and self.rows.did else 0))
             key = self.rows.key_of(row, k) if row.what == "key" else None
             colours, fell = self.colours(row, k, key), self.rows.fell(row, k)
-            met = fell is None or not fell.why
+            met, own = fell is None or not fell.why, self.rows.out.origin(row, k).kind == "own"
             ink = self.ink
             if row.marks[k].value is None:
                 self.p.setPen(QPen(self.thin, 1, Qt.PenStyle.DotLine))
@@ -395,10 +455,10 @@ class _Paint:
             else:
                 fill = QLinearGradient(r.topLeft(), r.topRight())
                 for i, colour in enumerate(colours):
-                    fill.setColorAt(i / max(1, len(colours) - 1), _pale(colour, 0.85 if met else 0.32))
+                    fill.setColorAt(i / max(1, len(colours) - 1), _pale(colour, (0.85 if own else CAME) if met else 0.32))
                 self.p.setPen(Qt.PenStyle.NoPen if met else QPen(colours[0], 1.4, Qt.PenStyle.DashLine))
                 self.p.setBrush(QBrush(fill))
-                ink = _on(colours[0]) if met else self.ink
+                ink = _on(colours[0]) if met and own else self.ink
             self.p.drawRoundedRect(r.adjusted(0.7, 0.7, -0.7, -0.7), 3, 3)
             left = max(r.x(), self.view.gutter) + 5
             self.words(QRectF(left, r.y(), r.right() - left - 2, r.height()), mark_name(row, k, key), ink, Qt.AlignmentFlag.AlignLeft)
@@ -406,6 +466,8 @@ class _Paint:
     def colours(self, row: Row, k: int, key: int | None) -> list[QColor]:
         if row.what == "key":
             return [NOBODY if key is None else QColor.fromRgbF(*np.asarray(PALETTE)[key, :3].tolist())]
+        if row.what == "section":
+            return [letter_colour(str(row.marks[k].value))]
         return [COLOURS.get(name, NOBODY) for name in row.names(k)] or [NOBODY]
 
     def numbers(self, row: Row, box: QRectF, spans) -> None:
@@ -425,17 +487,18 @@ class _Paint:
                 p.setPen(QPen(_pale(self.line, 0.45), 1))
                 p.drawLine(QPointF(b, y), QPointF(b, rows.y_of(row, then, limits)))
         for k, a, b in spans:
-            at, free = rows.point_of(row, k), row.marks[k].value is None
-            p.setPen(QPen(self.gray, 1.4) if free else QPen(self.ground, 1.5))
-            p.setBrush(self.ground if free else self.line)
-            p.drawEllipse(at, DOT, DOT)
-            if rows.hand is not None and rows.hand.row is row and rows.hand.k == k:
+            at, free, kind = rows.point_of(row, k), row.marks[k].value is None, rows.out.origin(row, k).kind
+            p.setPen(QPen(self.gray, 1.4) if free else QPen(self.line, 1.6) if kind == "copy" else QPen(self.ground, 1.5))
+            p.setBrush(self.ground if free or kind == "copy" else self.line)
+            if kind != "set":
+                p.drawEllipse(at, DOT, DOT)
+            if rows.held(row, k):
                 continue                                                    # (the overlay says it)
             high = at.y() < box.y() + 0.45 * box.height()
             h = self.metrics.height()
             left = max(a, self.view.gutter) + 8
             self.words(QRectF(left, min(at.y() + 1, box.bottom() - h) if high else max(at.y() - h - 1, box.y()), min(WORDS, b - left - 2), h),
-                       mark_name(row, k), self.gray if free else self.ink, Qt.AlignmentFlag.AlignLeft)
+                       mark_name(row, k), self.gray if free or kind != "own" else self.ink, Qt.AlignmentFlag.AlignLeft)
 
     # what the walk did
 
@@ -444,7 +507,11 @@ class _Paint:
         if plan is None or plan.did is None:
             return
         if row.what == "key":
-            self.in_key(row, box, spans, plan)
+            for k, a, b in spans:
+                if (key := self.rows.key_of(row, k)) is not None:
+                    self.bars(box, a, b, plan, plan.did.keys[:, key])
+        elif row.what == "section":
+            self.bars(box, self.view.gutter, self.rows.width(), plan, plan.did.back)
         elif row.what == "tempo":
             self.steps(row, self.rows._tempo())
         elif row.what == "busy":
@@ -464,20 +531,25 @@ class _Paint:
         self.p.setBrush(Qt.BrushStyle.NoBrush)
         self.p.drawPath(path)
 
-    def in_key(self, row: Row, box: QRectF, spans, plan) -> None:
-        """Under each key how much of the harmony lies in it, bar by bar: the lighter, the more."""
-        times = np.asarray(plan.when(np.arange(len(plan.did.keys) + 1) * BAR), float)
-        left = self.view.x_of(0.0) + times * self.view.scale
+    def bars(self, box: QRectF, a: float, b: float, plan, share) -> None:
+        """At the foot of a row, from a to b (pixels), a share (0–1) of each bar of the walk: the lighter, the more. Nothing where it is NaN."""
+        left = self.view.x_of(0.0) + np.asarray(plan.when(np.arange(len(share) + 1) * BAR), float) * self.view.scale
         self.p.setPen(Qt.PenStyle.NoPen)
-        for k, a, b in spans:
-            key = self.rows.key_of(row, k)
-            if key is None:
-                continue
-            for i in np.flatnonzero((left[:-1] < min(b, self.rows.width()) - 1) & (left[1:] > max(a, self.view.gutter) + 1)):
-                self.p.setBrush(_pale(self.ink, 0.12 + 0.75 * float(plan.did.keys[i, key])))
-                self.p.drawRect(QRectF(left[i], box.bottom() - UNDER, left[i + 1] - left[i] - 1, UNDER))
+        for i in np.flatnonzero((left[:-1] < min(b, self.rows.width()) - 1) & (left[1:] > max(a, self.view.gutter) + 1) & ~np.isnan(share)):
+            self.p.setBrush(_pale(self.ink, 0.12 + 0.75 * float(share[i])))
+            self.p.drawRect(QRectF(left[i], box.bottom() - UNDER, left[i + 1] - left[i] - 1, UNDER))
 
     # above all
+
+    def borders(self) -> None:
+        """Where the sections begin, through the rows below theirs."""
+        row = self.rows.out.wishes.row("section")
+        if row is not None:
+            self.p.setClipRect(QRectF(self.view.gutter, 0, self.rows.width(), self.rows.height()))
+            self.p.setPen(QPen(self.thin, 1, Qt.PenStyle.DotLine))
+            for k in range(len(row.marks)):
+                x = self.view.x_of(self.rows.moment(row, k))
+                self.p.drawLine(QPointF(x, self.rows.rect_of(row).bottom()), QPointF(x, self.rows.height()))
 
     def playhead(self) -> None:
         view = self.view
@@ -489,9 +561,9 @@ class _Paint:
 
     def overlay(self, hand: Hand) -> None:
         """What the mark in the hand says now, beside it."""
-        row, k, spot = hand.row, hand.k, self.rows.point_of(hand.row, hand.k)
+        place, row, spot = hand.now, hand.now.row, self.rows.spot(hand.now)
         unit = " beats a minute" if row.what == "tempo" else ""
-        text = f"{at(row.marks[k].at, self.view.length)}: {mark_name(row, k, self.rows.key_of(row, k) if row.what == 'key' else None)}{unit}"
+        text = f"{at(place.at, self.view.length)}: {mark_name(row, place.k, self.rows.key_at(place))}{unit}"
         w, h = self.metrics.horizontalAdvance(text) + 14, self.metrics.height() + 6
         x = spot.x() + 12 if spot.x() + 12 + w < self.rows.width() else spot.x() - 12 - w
         y = min(max(spot.y() - h / 2, 1.0), max(1.0, self.rows.height() - h - 1))
@@ -507,13 +579,18 @@ class _Paint:
         self.words(box.adjusted(7, 0, 0, 0), text, self.ink, Qt.AlignmentFlag.AlignLeft)
 
 
+def letter_colour(letter: str) -> QColor:
+    """Of a section: that of the same letter in the form of a song."""
+    return QColor.fromRgbF(*form_rgba(np.array([LETTERS.find(letter)]))[0, :3].tolist())
+
+
 def _height(row: Row) -> int:
     return NUMBERS if row.what in GLIDES else NAMES
 
 
-def _within(t: float, room: tuple[float, float]) -> float:
-    """A whole second, if there is one between these two moments."""
-    return min(max(float(round(t)), room[0]), room[1])
+def _same(a: Row | Place, b: Row | Place) -> bool:
+    """Whether both are of the same row."""
+    return (a.what, a.lane) == (b.what, b.lane)
 
 
 def _pale(colour: QColor, share: float) -> QColor:

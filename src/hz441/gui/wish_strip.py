@@ -1,9 +1,9 @@
 """The strip of wishes above the lanes of a mixed walk (M57): what should happen in it, and when.
 
 It starts as one button, **Add a wish…**, which adds a row (`wish_rows`). With rows there are two more controls: how much the wishes count,
-and whether what the walk did is seen beside them. Where the walk has been planned by other wishes than these, **Plan again** says from
-when on. The strip knows nothing of planning: it says what was changed (`changed`) and that one wants it planned (`againRequested`). The
-wishes are remembered between sessions.
+and whether what the walk did is seen beside them; and where a section comes back, how. Where the walk has been planned by other wishes
+than these, **Plan again** says from when on. The strip knows nothing of planning: it says what was changed (`changed`, and `sectioned` when
+there is a first section) and that one wants it planned (`againRequested`). The wishes are remembered between sessions.
 """
 
 from __future__ import annotations
@@ -16,9 +16,11 @@ from PySide6.QtCore import QPoint, QSettings, QSignalBlocker, QSize, Qt, Signal
 from PySide6.QtWidgets import QFrame, QLabel, QMenu, QScrollArea, QSizePolicy, QToolButton, QPushButton, QVBoxLayout, QWidget
 
 from ..parts import PARTS
-from ..wish_words import WHAT, clock, row_name
-from ..wishes import ORDER, Mark, Row, Wishes, from_data
-from .controls import number, tick
+from ..sections import sections
+from ..wish_marks import Place
+from ..wish_words import BACK, WHAT, clock, row_name
+from ..wishes import ORDER, Row, Wishes, from_data
+from .controls import choice, choose, number, tick
 from .flow_layout import FlowLayout
 from .wish_card import WishCard
 from .wish_rows import BETWEEN, CLOSE, NAMES, WishRows
@@ -52,6 +54,7 @@ class _Window(QScrollArea):
 
 class WishStrip(QWidget):
     changed = Signal(object)        # the wishes, by hand
+    sectioned = Signal()            # after that: they have sections now, and had none
     againRequested = Signal()
 
     def __init__(self, view, parent=None):
@@ -61,7 +64,7 @@ class WishStrip(QWidget):
         self.rows = WishRows(view)
         self.window_ = _Window(self.rows)
         self.card = WishCard(self)
-        self._open: tuple[str, str, int, bool] | None = None        # the mark in the card: its row, which one, whether it is new
+        self._open: Place | None = None         # the mark in the card
         self.add = QToolButton()
         self.add.setText("Add a wish…")
         self.add.setToolTip("What should happen in the walk, and when: a row for each thing")
@@ -70,18 +73,23 @@ class WishStrip(QWidget):
         self.add.setMenu(self.menu)
         self.menu.aboutToShow.connect(self._fill_menu)
         self.again = QPushButton()
-        self.again.setToolTip("Plan the walk anew from there, by these wishes. What comes before stays, and so do the lanes that they do not concern")
+        self.again.setToolTip("Plan the walk anew from there, by these wishes and with Few songs as it is set now. What comes before stays, and so do "
+                              "the lanes that the wishes do not concern")
         self.follow = number(0, 100, "How much the wishes count against what fits together. At 50 % as much as sounded well when it was tried; "
                              "nobody, and a steady tempo, are always done", step=10, suffix=" %", value=50)
         self.follow_label = QLabel("Follow the wishes:")
+        self.back = choice({name: said for name, (said, _) in BACK.items()}, "What is played when a letter that was there before comes back. Its marks "
+                           "come back in any case", tips={name: tip for name, (_, tip) in BACK.items()})
+        self.back_label = QLabel("When a section comes back:")
         self.did = tick("What the walk did", "In grey: the walk's own tempo, how busy its pieces are and where it fades out; under a key how much of the "
-                        "harmony lies in it", on=True, key="walks/wishes_did")
+                        "harmony lies in it; under a section that comes back how much of its notes are those of the first time", on=True,
+                        key="walks/wishes_did")
         self.buttons = QWidget()
         flow = FlowLayout(self.buttons)
         flow.setContentsMargins(0, 3, 0, 4)
-        for group in ((self.add, self.again), (self.follow_label, self.follow), (self.did,)):
+        for group in ((self.add, self.again), (self.back_label, self.back), (self.follow_label, self.follow), (self.did,)):
             flow.add_group(group, apart=False)
-        for low in (self.follow_label, self.did):
+        for low in (self.back_label, self.follow_label, self.did):
             low.setMinimumHeight(self.follow.sizeHint().height())           # (in line with the others)
         column = QVBoxLayout(self)
         column.setContentsMargins(0, 0, 0, 0)
@@ -97,6 +105,7 @@ class WishStrip(QWidget):
         self.card.closed.connect(self._closed)
         self.again.clicked.connect(self.againRequested)
         self.follow.valueChanged.connect(lambda v: self._by_hand(dataclasses.replace(self.wishes, follow=v / 100)))
+        self.back.currentIndexChanged.connect(lambda _i: self._by_hand(dataclasses.replace(self.wishes, back=self.back.currentData())))
         self.did.toggled.connect(self.rows.show_did)
         self.show_wishes(_remembered())
 
@@ -109,8 +118,10 @@ class WishStrip(QWidget):
     def show_wishes(self, wishes: Wishes) -> None:
         """These from now on; not by hand."""
         self.rows.show_wishes(wishes)
-        with QSignalBlocker(self.follow):
+        self._sections = sections(wishes)
+        with QSignalBlocker(self.follow), QSignalBlocker(self.back):
             self.follow.setValue(round(100 * wishes.follow))
+            choose(self.back, wishes.back)
         self._refresh()
         QSettings().setValue(SAVED, json.dumps(wishes.to_data()))
 
@@ -135,13 +146,18 @@ class WishStrip(QWidget):
         self.window_.fit()
         for control in (self.follow_label, self.follow, self.did):
             control.setVisible(bool(rows))
+        for control in (self.back_label, self.back):
+            control.setVisible(any(one.first is not None for one in self._sections))
         self.view.grown()
 
     # --- by hand ----------------------------------------------------------------------------
 
     def _by_hand(self, wishes: Wishes) -> None:
+        had = bool(self._sections)
         self.show_wishes(wishes)
         self.changed.emit(wishes)
+        if self._sections and not had:
+            self.sectioned.emit()
 
     def _fill_menu(self) -> None:
         """What has no row yet: of the whole walk, then of each lane."""
@@ -161,27 +177,30 @@ class WishStrip(QWidget):
 
     # --- the card ---------------------------------------------------------------------------
 
-    def _open_card(self, row: Row, k: int, at: QPoint, new: bool) -> None:
-        self._open = row.what, row.lane, k, new
-        self.card.open(row, k, at, self.view.length, self.view.names, self.songs(), self.rows.key_of(row, k) if row.what == "key" else None)
+    def _open_card(self, place: Place, at: QPoint, new: bool) -> None:
+        self._open = place
+        self.card.open(place, at, new, self.view.names, self.songs(), self.rows.key_at(place))
 
-    def _edited(self, mark: Mark | None) -> None:
-        """The mark in the card is another now, or none."""
-        what, lane, k, _ = self._open or ("", "", 0, False)
-        row = self.wishes.row(what, lane)
-        if row is not None and k < len(row.marks):
-            self._by_hand(self.wishes.put(row.replaced(k, mark)))
+    def _in_card(self) -> Place | None:
+        """The mark in the card, if it is still there: a walk may have come with wishes of its own."""
+        return self._open if self._open is not None and self._open.wishes == self.wishes else None
+
+    def _edited(self, place: Place) -> None:
+        """The mark in the card is another now."""
+        if self._in_card() is not None:
+            self._open = place
+            self._by_hand(place.wishes)
 
     def _removed(self) -> None:
-        self._edited(None)
+        if place := self._in_card():
+            self._by_hand(place.removed())
         self._open = None
 
     def _closed(self) -> None:
         """A new mark that says nothing new after all goes."""
-        what, lane, k, new = self._open or ("", "", 0, False)
-        row = self.wishes.row(what, lane)
-        if new and row is not None and k < len(row.marks) and not row.changes(k):
-            self._edited(None)
+        place = self._in_card()
+        if self.card.new and place is not None and not place.says:
+            self._by_hand(place.removed())
         self._open = None
 
 

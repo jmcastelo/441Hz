@@ -22,6 +22,10 @@ The other lanes follow the harmony, so key and tempo are asked of nobody else. W
 and the walk its beats. So is a tempo where the beat is steady: the walk's beats are then made from it, as fast or slow as
 `AT_LEAST` songs can play (`reach`). A tempo that jumps further than pieces may be stretched is a wall: no lane plays across.
 
+**Sections** that come back are written out beforehand (`sections.unfolded`), so all of this is done for a return as if every mark in it had been
+put there; `Guide.wishes` are those, `Guide.asked` what was asked. Its marks fall as many beats after its start as they did the first time.
+Which pieces come back: `parts_returns`.
+
 **What came of it** (`tell`): on which beat each mark fell, and why it could not be met, in words. And what the walk did there, asked or not
 (`Did`), to be seen beside it.
 
@@ -34,15 +38,18 @@ from __future__ import annotations
 
 import math
 from collections.abc import Callable, Iterable, Mapping
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from functools import cached_property
 from typing import TYPE_CHECKING
 
 import numpy as np
 
+from .analysis.alike import PARTS_OF_A_BEAT
+from .analysis.note_fit import moved
 from .analysis.parts import label
 from .parts.instruments import INSTRUMENTS
 from .parts import PARTS
+from .sections import falls, times, unfolded
 from .wishes import Row, Wishes, differences
 
 if TYPE_CHECKING:
@@ -55,6 +62,7 @@ BUSY_COST = 0.3             # what it costs a piece to be the calmest of all whe
 LOUD_COST = 0.04            # what each dB costs that a place is louder in its song than where it is to be soft, or softer than where loud,
 SOFTEST, LOUDEST = 6.0, 2.0             # from so many dB under its song, or above it: few places are further from theirs
 AT_LEAST = 5                # songs that can carry the harmony at the fastest and at the slowest steady tempo
+SAME = 0.02                 # two wishes that differ by no more than this share of them are alike: what was chosen for one does for the other
 # A mark was not met if, while it held, on the whole
 KEY_LEAST = 0.6             # … less than this share of the harmony's chords was in the key,
 TEMPO_OFF = 0.06            # the tempo was further from the one asked for,
@@ -65,7 +73,7 @@ LOUD_OFF = 3.0              # or this many dB softer.
 @dataclass(frozen=True)
 class Told:
     """What came of a mark."""
-    row: int                            # which one: its row in the wishes, and its place in that
+    row: int                            # which one: its row in the wishes, sections written out, and its place in that
     mark: int
     at: float                           # s: where the change fell
     why: str = ""                       # why it could not be met; "": it was
@@ -76,19 +84,22 @@ class Did:
     """What a walk does, whatever was wished."""
     keys: np.ndarray                    # (bars, 12) the share of the harmony's chords in each key, as `Material.in_key`
     busy: dict[str, tuple[tuple[float, float, float], ...]]     # lane -> (from s, to s, how busy) of each piece
+    back: np.ndarray = field(default_factory=lambda: np.zeros(0))       # (bars,) where a section comes back: how much alike the notes are to those
+                                        # of its first time (`alike`), 0–1; NaN elsewhere, and where neither has any
 
 
 def older(plan: PartsPlan, wishes: Wishes, ends: Mapping[str, int] | None = None) -> dict[str, int]:
     """{lane: the beat from which on it was planned by other wishes than these}, for each lane that these would change. `ends`: the beats
     each is planned for, if not those of its pieces."""
-    was, told = plan.wishes, plan.told
+    was, new = unfolded(plan.wishes), unfolded(wishes)
     ends = ends or {lane: plan.beat_at(plan.end(lane)) for lane in PARTS}
-    fell = {was.rows[t.row].marks[t.mark].at: plan.beat_at(t.at) for t in told if t.row < len(was.rows) and t.mark < len(was.rows[t.row].marks)}
+    rows = was.wishes.rows
+    fell = {rows[t.row].marks[t.mark].at: plan.beat_at(t.at) for t in plan.told if t.row < len(rows) and t.mark < len(rows[t.row].marks)}
     found: dict[str, int] = {}
-    for what, lane, moments in differences(was, wishes, plan.band):
-        beat = min(fell.get(t, plan.bar_at(t)) for t in moments)
+    for what, lane, moments in differences(was.wishes, new.wishes, plan.band):
+        beat = min(falls(t, fell, x.ties, plan.bar_at) for t in moments for x in (was, new))
         solos = (what, lane) == ("who", "voice") and any(
-            mark.along for row in (was.row(what, lane), wishes.row(what, lane)) if row for mark in row.marks)
+            mark.along for row in (was.wishes.row(what, lane), new.wishes.row(what, lane)) if row for mark in row.marks)
         for one in PARTS if lane == "" else (lane, "rest") if solos else (lane,):
             found[one] = min(beat, found.get(one, beat))
     if "rest" in found:
@@ -96,12 +107,19 @@ def older(plan: PartsPlan, wishes: Wishes, ends: Mapping[str, int] | None = None
     return {lane: beat for lane, beat in found.items() if ends[lane] > beat}
 
 
+def over(wishes: Wishes, seconds: float | None) -> Wishes:
+    """Wishes as a walk of this length has them, or one without any."""
+    return replace(wishes.over(seconds), length=seconds)
+
+
 class Guide:
     """What a walk goes by. It reads the walk (its plan, how far its lanes are, its songs) and changes nothing of it but the beats of a
     steady one."""
 
     def __init__(self, walk: PartsWalk, wishes: Wishes, sources: Mapping[str, tuple[str, ...]]):
-        self.walk, self.wishes, self.sources = walk, replace(wishes.over(walk.seconds), length=walk.seconds), sources
+        self.walk, self.asked, self.sources = walk, over(wishes, walk.seconds), sources
+        self.unfolded = unfolded(self.asked)
+        self.wishes = self.unfolded.wishes
         self.strength = 2 * wishes.follow
         self.rows: dict[tuple[str, str], tuple[int, Row]] = {
             (row.what, row.lane): (i, row) for i, row in enumerate(self.wishes.rows) if row.marks}
@@ -111,7 +129,7 @@ class Guide:
                     raise ValueError(f"the lane '{lane}' cannot play '{sorted(strange)[0]}'")
         self.fell: dict[float, int] = {}                        # the moment (s) of a mark -> the beat that the harmony gave it
         self.walls: set[int] = set()                            # beats that no lane plays across
-        self.others: dict[tuple[int, int], str] = {}            # marks for which somebody else had to play, and why
+        self.others: dict[tuple[int, int], str] = {}            # marks for which somebody else had to play, or something else, and why
         self.solos: dict[int, int] = {}                         # the harmony's pieces that hold the tune (`brings`): beat -> where it ends
         self._keys: dict[int, int | None] = {}                  # the key of each mark of its row, once it is known
         self._pace: float | None = None                         # a steady walk: its beat (s) where its beats are known to
@@ -130,7 +148,8 @@ class Guide:
         if (end := cut.get("rest")) is not None:
             self.fell = {t: beat for t, beat in was.fell.items() if beat <= end}
             for row in self.wishes.rows:                        # (where the change is, as all the beats that were there tell)
-                self.fell.update({mark.at: end for mark in row.marks if mark.at not in self.fell and was.walk.plan.bar_at(mark.at) == end})
+                self.fell.update({mark.at: end for mark in row.marks if mark.at not in self.fell and mark.at not in self.unfolded.ties
+                                  and was.walk.plan.bar_at(mark.at) == end})
             self.solos = {a: min(b, end) for a, b in was.solos.items() if a < end}
 
     def recall(self, plan: PartsPlan) -> None:
@@ -140,7 +159,7 @@ class Guide:
             self.fell[row.marks[told.mark].at] = beat
             if row.what == "who" and told.why:
                 self.others[told.row, told.mark] = told.why
-            if row.what == "tempo" and 2 * BAR <= beat <= self._known() - 2 * BAR and abs(math.log2(
+            if row.what in ("tempo", "section") and 2 * BAR <= beat <= self._known() - 2 * BAR and abs(math.log2(
                     self.walk._pace(beat, 2 * BAR) / self.walk._pace(beat - 2 * BAR, 2 * BAR))) > self._reach_of_stretch:
                 self.walls.add(beat)
         self.solos = {plan.beat_at(a): plan.beat_at(b) for a, b, _ in plan.solos}
@@ -148,6 +167,13 @@ class Guide:
     def again_from(self, beat: int) -> None:
         """The walk's beats are made anew from this one on."""
         self._pace, self.walls = None, {wall for wall in self.walls if wall < beat}
+        self.fell = {t: at for t, at in self.fell.items() if at <= beat}
+
+    @property
+    def beats_by(self) -> tuple[Row | None, Row | None]:
+        """What the beats of a steady walk go by."""
+        tempo = self.wishes.row("tempo")
+        return tempo, self.wishes.row("section") if tempo else None
 
     # --- when -------------------------------------------------------------------------------
 
@@ -177,8 +203,10 @@ class Guide:
 
     def beat_of(self, i: int, k: int) -> int:
         """The beat, a bar's first, on which mark k of row i falls; expected, as long as the walk's beats are not known that far."""
-        t = self.wishes.rows[i].marks[k].at                     # (the marks of one moment fall together, whichever lanes they are for)
-        return self.fell[t] if t in self.fell else self._nearest(t)
+        return self._falls(self.wishes.rows[i].marks[k].at)     # (the marks of one moment fall together, whichever lanes they are for)
+
+    def _falls(self, t: float) -> int:
+        return falls(t, self.fell, self.unfolded.ties, self._nearest)
 
     def _nearest(self, t: float) -> int:
         """The first beat of the bar nearest to a moment (s)."""
@@ -203,7 +231,7 @@ class Guide:
 
     def _jumps(self, lane: str) -> list[tuple[int, int]]:
         """The marks, (row, mark), at which something changes at once for a lane, so that its pieces have to end there."""
-        mine = {("who", lane), ("busy", lane), ("loudness", lane), ("loudness", "")} | ({("key", ""), ("tempo", "")} if lane == "rest" else set())
+        mine = {("section", ""), ("who", lane), ("busy", lane), ("loudness", lane), ("loudness", "")} | ({("key", ""), ("tempo", "")} if lane == "rest" else set())
         found = [(i, k) for name, (i, row) in self.rows.items() if name in mine for k in range(len(row.marks)) if row.jumps(k)]
         if lane == "rest" and ("who", "voice") in self.rows:    # a solo that brings its harmony along begins and ends with a piece of it
             i, row = self.rows["who", "voice"]
@@ -214,15 +242,19 @@ class Guide:
         """How long a lane's next piece may be, `beats` or less: to where something changes, and half of the way if that comes soon after."""
         if not self.rows:
             return beats
-        t = self.walk.ends[lane]
-        beats = self._even(t, beats)
-        ends = [*(self.beat_of(*mark) for mark in self._jumps(lane)), *self.walls]
-        if lane == "voice":
-            ends += [*self.solos, *self.solos.values()]
-        left = min((beat for beat in ends if beat > t), default=t + 2 * beats) - t
+        beats = self._even(self.walk.ends[lane], beats)
+        left = self.left(lane, 2 * beats)
         if left <= beats:
             return left
         return math.ceil(left / 2 / BAR) * BAR if left < 1.5 * beats else beats
+
+    def left(self, lane: str, beats: int) -> int:
+        """In how many beats, `beats` at the most, something changes for a lane."""
+        t = self.walk.ends[lane]
+        ends = [*(self.beat_of(*mark) for mark in self._jumps(lane)), *self.walls]
+        if lane == "voice":
+            ends += [*self.solos, *self.solos.values()]
+        return min(beat for beat in (*ends, t + beats) if beat > t) - t
 
     def expected(self) -> dict[float, int]:
         """Where the marks that the harmony goes by are expected: {moment (s): beat}."""
@@ -242,7 +274,7 @@ class Guide:
         `ends`: when each of its bars would end (s), with those that it could go on for."""
         start = self.walk.ends["rest"]
         coming = min((t for t, beat in before.items() if t not in self.fell and beat > start), default=None)
-        if coming is None:
+        if coming is None or coming in self.unfolded.ties:
             return beats
         nearest = (int(np.abs(ends - coming).argmin()) + 1) * BAR
         return nearest if nearest < beats or before[coming] <= start + beats else beats
@@ -251,8 +283,11 @@ class Guide:
         """The harmony has got from the beat `start` to its end: there fall the marks that it ended for (`expected` before its piece), and
         those that it has passed."""
         self._ahead, end = None, self.walk.ends["rest"]
-        for t, beat in before.items():
-            if beat <= end or self._nearest(t) <= end:
+        for t, beat in sorted(before.items()):
+            if t in self.unfolded.ties:                         # (as many beats after another as it was the first time)
+                if (beat := self._falls(t)) <= end:
+                    self.fell.setdefault(t, beat)
+            elif beat <= end or self._nearest(t) <= end:
                 self.fell.setdefault(t, end if beat > start else beat)
 
     def _in_force(self, what: str, lane: str, beat: int) -> tuple[int, Row, int] | None:
@@ -267,6 +302,48 @@ class Guide:
         """What is asked for in the middle of a piece."""
         found = self._in_force(what, lane, beat)
         return None if found is None else found[1].number(found[2], self._time(beat + beats / 2))
+
+    # --- sections that come back ------------------------------------------------------------
+
+    def comes_again(self, beat: int) -> tuple[int, int] | None:
+        """In a section that comes back: which beat of its first time comes again at this one, and for how many beats that goes on."""
+        for one in self.unfolded.sections:
+            if one.first is None or self._falls(one.start) > beat:
+                continue
+            end = self._falls(one.end) if math.isfinite(one.end) else math.inf
+            starts = [start for start in map(self._falls, times(one)) if start <= beat]
+            begins, period = self._falls(one.first.start), self._falls(one.first.end) - self._falls(one.first.start)
+            if beat < end and starts and period > 0:
+                since = beat - starts[-1]
+                if since >= period and math.isinf(end):
+                    return None
+                return begins + since % period, int(min(period - since % period, end - beat))       # (at another tempo it may take more beats)
+        return None
+
+    def back(self, beat: int) -> tuple[int, int] | None:
+        """The same, if it is to come back with the pieces that it had, or with some like them."""
+        return None if self.asked.back == "new" else self.comes_again(beat)
+
+    def as_first(self, lane: str, beat: int, first: int, beats: int, source: str) -> bool:
+        """Whether a lane is asked for the same in the `beats` from a beat on as from the beat `first` of the first time, or for what a piece
+        of this source gives all the same."""
+        def alike(what: str, whose: str) -> bool:
+            a, b = (self._value(what, whose, x, beats) for x in (beat, first))
+            return a == b or (a is not None and b is not None and abs(a - b) <= SAME * max(abs(b), 1))
+        players = self.players(lane, beat)
+        if players != self.players(lane, first) and players is not None and source not in players:
+            return False
+        return alike("busy", lane) and (lane != "rest" or (self.brings(beat) == self.brings(first) and (not self.walk.follows or alike("tempo", ""))))
+
+    def moved(self, beat: int, first: int) -> int:
+        """How many semitones higher the key asked for at a beat is than it was in the first time."""
+        a, b = self._key(beat), self._key(first)
+        return 0 if a is None or b is None else (a - b + 5) % 12 - 5
+
+    def last(self, beat: float) -> float:
+        """The beat on which a walk of a set length ends, expected at `beat`: if a section comes back there, it comes back whole."""
+        end = self.asked.length
+        return self._falls(end) if end is not None and end in self.unfolded.ties else beat
 
     # --- who --------------------------------------------------------------------------------
 
@@ -284,12 +361,17 @@ class Guide:
         """Whether the harmony holds the tune there."""
         return any(start <= beat < end for start, end in self.solos.items())
 
-    def not_there(self, lane: str, beat: int, why: str, there: bool = False) -> None:
+    def not_there(self, lane: str, beat: int, why: str, there: bool = False, what: str = "who") -> None:
         """Nobody of those asked for from a beat on can play, and why. Or somebody is `there`, but not as asked for, which is said only if
-        nothing worse happens under this mark."""
-        if found := self._in_force("who", lane, beat):
+        nothing worse happens under this mark. `what`: or it is something else that was asked for."""
+        if found := self._in_force(what, lane, beat):
             mark = found[0], found[2]
             self.others[mark] = self.others.get(mark, why) if there else why
+
+    def not_there_either(self, lane: str, beat: int, first: int) -> None:
+        """What the first time played is played again: if somebody was not there then, so it is now."""
+        if (found := self._in_force("who", lane, first)) and (why := self.others.get((found[0], found[2]))):
+            self.not_there(lane, beat, why, there=True)
 
     # --- what counts ------------------------------------------------------------------------
 
@@ -326,7 +408,7 @@ class Guide:
     def _key_of(self, i: int, row: Row, k: int) -> int | None:
         """The key of a mark (`Row.key`)."""
         if k not in self._keys:
-            self._keys[k] = row.key(k, lambda j: self._key_played(self.beat_of(i, j)))
+            self._keys[k] = self.unfolded.key(row, k, lambda j: self._key_played(self.beat_of(i, j)))
         return self._keys[k]
 
     def _key_played(self, beat: int) -> int:
@@ -378,11 +460,16 @@ class Guide:
         if found is None or bpm is None or not found[1].jumps(found[2]) or self.beat_of(found[0], found[2]) != beat:
             return None
         asked = self._playable(bpm)
-        if abs(math.log2(asked / self._now())) <= self._reach_of_stretch:
-            return None
-        self.walls.add(beat)
-        self._ahead = asked
-        return asked
+        return asked if self.goes_on(beat, asked) else None
+
+    def goes_on(self, beat: int, pace: float) -> bool:
+        """The harmony goes on from here with this beat (s). Whether that is further from the walk's than pieces may be stretched: then nobody
+        plays across."""
+        far = self.walk.follows and beat > 0 and abs(math.log2(pace / self._now())) > self._reach_of_stretch
+        if far:
+            self.walls.add(beat)
+            self._ahead = pace
+        return far
 
     @property
     def _reach_of_stretch(self) -> float:
@@ -415,15 +502,21 @@ class Guide:
         grid = self.walk.plan.grid
         if not self.makes_beats or grid is None:
             return
+        ties = self.unfolded.ties
         _, row = self.rows.get(("tempo", ""), (0, Row("tempo", ())))
+        _, letters = self.rows.get(("section", ""), (0, Row("section", ())))
         if self._pace is None and self._known():                # (it goes on from what is planned)
             self._pace = (grid[-1] - grid[-1 - BAR]) / BAR
         while self._known() < beat or grid[-1] < seconds:
             now = self.walk.plan.beat if self._pace is None else self._pace
-            middle = grid[-1] + now * BAR / 2                   # (so a mark falls on the bar nearest to it)
-            k = row.before(middle)
+            here, middle = self._known(), grid[-1] + now * BAR / 2      # (so a mark falls on the bar nearest to it)
+            for mark in (*row.marks, *letters.marks):
+                if mark.at <= middle and mark.at not in ties:
+                    self.fell.setdefault(mark.at, here)
+            k = max((k for k, mark in enumerate(row.marks) if (self._falls(mark.at) <= here if mark.at in ties else mark.at <= middle)), default=-1)
             bpm = row.number(k, middle) if k >= 0 else None
-            pace = now if bpm is None else self._playable(bpm)
+            first = self.back(here) if bpm is None else None    # (free, but as it was the first time)
+            pace = self._playable(bpm) if bpm is not None else now if first is None else (grid[first[0] + BAR] - grid[first[0]]) / BAR
             if self._pace is not None and abs(math.log2(pace / now)) > self._reach_of_stretch:
                 self.walls.add(self._known())
             self._pace = pace
@@ -433,12 +526,30 @@ class Guide:
 
     def did(self, pieces: Iterable[PartPiece]) -> Did:
         """What the walk does, as far as every lane is planned."""
-        m, n = self.walk.material, min(min(self.walk.ends.values()), len(self.walk.sounding)) // BAR
+        pieces, m, n = list(pieces), self.walk.material, min(min(self.walk.ends.values()), len(self.walk.sounding)) // BAR
         chords = self.walk.sounding[:n * BAR].reshape(n, BAR, len(IN_KEY)).sum(1)
         busy: dict[str, list[tuple[float, float, float]]] = {}
         for p in pieces:
             busy.setdefault(p.lane, []).append((p.at, p.at + p.length, float(m.busy(np.array([p.row]), p.beats, p.source)[0])))
-        return Did(chords @ IN_KEY / np.maximum(chords.sum(1), 1e-9)[:, None], {lane: tuple(sorted(found)) for lane, found in busy.items()})
+        return Did(chords @ IN_KEY / np.maximum(chords.sum(1), 1e-9)[:, None], {lane: tuple(sorted(found)) for lane, found in busy.items()},
+                   self._how_alike(pieces, n))
+
+    def _how_alike(self, pieces: list[PartPiece], bars: int) -> np.ndarray:
+        """`Did.back`: 2 · what both have / what each has (`alike`), over the bass, the harmony and the tune together."""
+        out, first = np.full(bars, np.nan), {}
+        for bar in range(bars) if any(one.first for one in self.unfolded.sections) else ():
+            if found := self.comes_again(bar * BAR):
+                first[bar] = found[0] // BAR
+        if first:
+            sounds = np.zeros((len(PARTS), bars * BAR, PARTS_OF_A_BEAT), np.int64)
+            for p in pieces:
+                if p.lane != "drums" and p.on < bars * BAR:
+                    mask = moved(self.walk.material.roll(p.source)[p.row:p.row + min(p.beats, bars * BAR - p.on)].astype(np.int64), p.up)
+                    sounds[PARTS.index(p.lane), p.on:p.on + len(mask)] = mask
+            here, then = (sounds.reshape(len(PARTS), bars, -1)[:, list(x)] for x in (first, first.values()))
+            both, each = np.bitwise_count(here & then).sum((0, 2)), np.bitwise_count(here).sum((0, 2)) + np.bitwise_count(then).sum((0, 2))
+            out[list(first)] = np.where(each > 0, 2 * both / np.maximum(each, 1), np.nan)
+        return out
 
     def who_brings(self) -> tuple[tuple[float, float, str], ...]:
         """Where the harmony holds the tune: (from s, to s, the instrument that leads there)."""
@@ -450,10 +561,10 @@ class Guide:
         """What came of each mark that the walk has got to; `pieces`: all it plays."""
         out, pieces, end = [], list(pieces), min(self.walk.ends.values())
         for (what, lane), (i, row) in self.rows.items():
-            falls = [*(self.beat_of(i, k) for k in range(len(row.marks))), end]
+            fell = [*(self.beat_of(i, k) for k in range(len(row.marks))), end]
             for k, mark in enumerate(row.marks):
-                a, b = falls[k], min(falls[k + 1], end)
-                if a >= end:
+                a, b = fell[k], min(fell[k + 1], end)
+                if a >= end or (b <= a and self.unfolded.origin(row, k).kind != "own"):
                     continue
                 why = ""
                 if mark.value is not None:
@@ -491,6 +602,8 @@ class Guide:
 
     def _why_who(self, i: int, _row: Row, k: int, _a: int, _b: int, _pieces: list[PartPiece]) -> str:
         return self.others.get((i, k), "")
+
+    _why_section = _why_who
 
 
 def who_is_missing(names: Iterable[str], lane: str, anywhere: bool) -> str:

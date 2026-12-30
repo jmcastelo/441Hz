@@ -222,6 +222,9 @@ class LanesView(QAbstractScrollArea):
         who = player(p, self.names)
         lines = [f"{self.names[p.lane]}{f' ({who.lower()})' if who else ''}: {self._label(p.track_id)}",
                  f"from {clock(p.start)}, {p.beats} beats, at {clock(p.at)} in the walk"]
+        if p.of >= 0 and self.plan is not None:
+            shared = "" if p.like == 1 or math.isnan(p.like) else f": {p.like:.0%} of its notes are the same".replace("%", " %")
+            lines.append(f"{'as' if p.like == 1 else 'like'} at {clock(self.plan.when(p.of))}, when the section was there first{shared}")
         if p.lane in self.silent:
             lines.append("not heard: off in the Mixer")
         if p.up:

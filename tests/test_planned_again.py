@@ -138,6 +138,20 @@ def test_it_follows_the_other_wishes(songs):
     assert [(t.row, t.mark) for t in a.plan.told] == [(0, 0), (0, 1), (1, 0)]
 
 
+def test_with_fewer_songs_from_there_on(songs):
+    """If that is asked for too; the walk that it was made from keeps its own."""
+    w, wanted = planned(songs), Wishes((key(Mark(40, 4)),), 90.0)
+    assert w.again(wanted).options is w.options
+    a = w.again(wanted, 1.0)
+    a.more(90)
+    assert a.options.mix_few == a.plan.options.mix_few == 1 and all(plan.options is a.options for plan in a.plan.lanes.values())
+    assert w.options.mix_few == w.plan.options.mix_few == 0
+    b = w.again(wanted)
+    b.more(90)
+    new = [len({p.track_id for p in x.plan.pieces if p.on >= w.plan.bar_at(40)}) for x in (a, b)]
+    assert new[0] < new[1]
+
+
 def test_and_back_again(songs):
     """What is changed and changed back is planned anew all the same, from the same place."""
     w = planned(songs, key(Mark(40, 4)))

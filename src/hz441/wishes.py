@@ -2,10 +2,12 @@
 
 `Wishes` are rows, each for one thing (`WHAT`), of the whole walk or of one of its lanes; and a row has marks. A **mark** says what
 holds from its moment on, until the next mark of its row. Before the first one, and after a mark without a value, the walk does as it
-likes. A number can also glide to that of the next mark.
+likes. A number can also glide to that of the next mark. The *sections* are stretches of the walk with a letter each; one that was there
+before comes back, `Wishes.back` says how, and the marks inside come back with it (`sections`).
 
 | Row | A mark's value |
 |---|---|
+| section | a letter |
 | key | 0–11: C major or A minor, D♭ major or B♭ minor, …; or semitones up from the one before (`Mark.step`) |
 | tempo | beats a minute |
 | loudness, of the walk or of a lane | dB beside what is usual |
@@ -27,11 +29,14 @@ from dataclasses import dataclass
 from .parts import PARTS
 
 WHAT = {                    # what can be wished, and of whom: "" is the whole walk
-    "key": ("",), "tempo": ("",), "loudness": ("", *PARTS), "busy": PARTS, "who": PARTS}
+    "section": ("",), "key": ("",), "tempo": ("",), "loudness": ("", *PARTS), "busy": PARTS, "who": PARTS}
 LIMITS = {"key": (0, 11), "tempo": (40.0, 240.0), "loudness": (-20.0, 6.0), "busy": (0.0, 1.0)}
 STEPS = 11                  # semitones a key may lie above or below the one before
 GLIDES = ("tempo", "loudness", "busy")
-ORDER = [("key", ""), ("tempo", ""), ("loudness", ""), *((what, lane) for lane in PARTS for what in ("who", "busy", "loudness"))]     # of the rows
+LETTERS = "ABCDEFGH"        # of the sections
+BACK = ("same", "variation", "relative", "new")     # how a section comes back: with the pieces that it had, with what is nearest to them in
+                            # the same songs, or in others, or with whatever fits
+ORDER = [("section", ""), ("key", ""), ("tempo", ""), ("loudness", ""), *((what, lane) for lane in PARTS for what in ("who", "busy", "loudness"))]     # of the rows
 
 
 @dataclass(frozen=True)
@@ -41,6 +46,7 @@ class Mark:
     glide: bool = False                 # it moves on, evenly, to the value of the next mark
     step: bool = False                  # a key: so many semitones above the one before
     along: bool = False                 # instruments asked for the tune: the harmony of the song in which they lead comes with them
+    here: bool = False                  # inside a section: it does not come back with it, and ends where the section does
 
 
 @dataclass(frozen=True)
@@ -63,7 +69,13 @@ class Row:
             raise ValueError(f"a mark for '{self.what}' cannot {'glide' if mark.glide else 'go by steps'}")
         if mark.along and (self.what, self.lane) != ("who", "voice"):
             raise ValueError("only who plays the tune can bring a harmony along")
+        if mark.here and self.what == "section":
+            raise ValueError("a section is always here only")
         if mark.value is None:
+            return
+        if self.what == "section":
+            if mark.value not in tuple(LETTERS):
+                raise ValueError(f"'{mark.value}' is no letter of a section")
             return
         if self.what == "who":
             if not isinstance(mark.value, str):
@@ -98,7 +110,7 @@ class Row:
     def jumps(self, k: int) -> bool:
         """Whether something changes at once where mark k begins, rather than going on or arriving there."""
         mark, before = self.marks[k], self.marks[k - 1] if k else Mark(0)
-        if mark.step and mark.value is not None:
+        if mark.value is not None and (mark.step or self.what == "section"):       # (a section can come back right after itself)
             return True
         same = mark.value == before.value or (self.what == "loudness" and (mark.value or 0) == (before.value or 0))    # (free: as usual)
         return not (k and self.glides(k - 1)) and not (same and mark.along == before.along)
@@ -138,6 +150,7 @@ class Wishes:
     rows: tuple[Row, ...] = ()
     length: float | None = None         # s: of the walk that they were made for
     follow: float = 0.5                 # 0–1: how much they count against what fits; at 0.5 as much as was tried (New ideas §13.22.2)
+    back: str = "variation"             # how a section comes back (`BACK`)
 
     def __post_init__(self):
         object.__setattr__(self, "rows", tuple(self.rows))
@@ -146,6 +159,8 @@ class Wishes:
             raise ValueError("two rows for the same wish")
         if not 0 <= self.follow <= 1:
             raise ValueError(f"the wishes cannot be followed by {self.follow}")
+        if self.back not in BACK:
+            raise ValueError(f"a section cannot come back as '{self.back}'")
 
     def __bool__(self) -> bool:
         return any(row.marks for row in self.rows)
@@ -176,7 +191,7 @@ class Wishes:
 
     def to_data(self) -> dict:
         """As JSON-ready data."""
-        return {"length": self.length, "follow": self.follow, "rows": [
+        return {"length": self.length, "follow": self.follow, "back": self.back, "rows": [
             {"what": row.what, "lane": row.lane, "marks": [dataclasses.asdict(mark) for mark in row.marks]} for row in self.rows]}
 
 
@@ -184,17 +199,31 @@ def differences(a: Wishes, b: Wishes, band: Mapping[str, Iterable[str]] | None =
     """Where two versions of the wishes of one walk part: (what, lane, moments) for each row that says something else from some moment on.
     That is the earlier of the moments (s) at which `a` and `b` have their first mark that the other has not; both, if there are two. Where a
     glide leads there, it is where the glide begins. `band`: who plays in each lane where nobody is asked for; to ask for them is to ask for
-    nothing."""
+    nothing. What comes back is to be written out in both (`sections.unfolded`)."""
     for what, lane in ORDER:
         usual = ",".join(sorted((band or {}).get(lane, ()))) if what == "who" else ""
-        old, new = (tuple(_telling(wishes.row(what, lane), usual)) for wishes in (a, b))
+        old, new = (tuple(_sections(wishes) if what == "section" else _telling(wishes.row(what, lane), usual)) for wishes in (a, b))
         k = next((k for k, (x, y) in enumerate(zip(old, new)) if x != y), min(len(old), len(new)))
-        if a.follow != b.follow:
+        if a.follow != b.follow and what != "section":
             k = 0
         elif k and old[k - 1].glide:
             k -= 1
         if at := tuple(sorted({marks[k].at for marks in (old, new) if k < len(marks)})):
             yield what, lane, at
+
+
+def _sections(wishes: Wishes) -> Iterator[Mark]:
+    """The marks of the sections for what they mean, whatever their letters: one that is new, or which of those before comes back, and how.
+    That the walk starts with a new one says nothing."""
+    row, seen = wishes.row("section"), []
+    if row is None:
+        return
+    for k, mark in enumerate(row.marks):
+        came = None if mark.value is None else "new" if mark.value not in seen else f"{seen.index(mark.value)} {wishes.back}"
+        if came == "new":
+            seen.append(mark.value)
+        if row.changes(k) and (mark.at > 0 or came != "new"):
+            yield Mark(mark.at, came)
 
 
 def _telling(row: Row | None, usual: str) -> Iterator[Mark]:
@@ -206,7 +235,7 @@ def _telling(row: Row | None, usual: str) -> Iterator[Mark]:
         row = dataclasses.replace(row, marks=tuple(dataclasses.replace(m, value=None) if usual and m.value == usual and not m.along else m for m in marks))
     for k, mark in enumerate(row.marks):
         if row.changes(k):
-            yield dataclasses.replace(mark, glide=row.glides(k), value=mark.value or 0 if row.what == "loudness" else mark.value)
+            yield dataclasses.replace(mark, here=False, glide=row.glides(k), value=mark.value or 0 if row.what == "loudness" else mark.value)
 
 
 def from_data(data: Mapping | None) -> Wishes:
@@ -215,7 +244,8 @@ def from_data(data: Mapping | None) -> Wishes:
     if not data:
         return Wishes()
     length = data.get("length")
-    return Wishes(tuple(_rows(data.get("rows") or [])), None if length is None else float(length), float(data.get("follow", 0.5)))
+    return Wishes(tuple(_rows(data.get("rows") or [])), None if length is None else float(length), float(data.get("follow", 0.5)),
+                  str(data.get("back", "variation")))
 
 
 def _rows(rows: Iterable[Mapping]) -> Iterable[Row]:

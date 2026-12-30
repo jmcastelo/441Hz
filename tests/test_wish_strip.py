@@ -11,6 +11,7 @@ from PySide6.QtWidgets import QApplication
 
 from helpers import click, pick, said, wait
 from hz441.parts_walk import LANES
+from hz441.wish_marks import Place
 from hz441.wishes import Mark, Row, Wishes
 from test_mixer import app  # noqa: F401 - fixture
 from test_wish_rows import LENGTH, TEMPO, TUNE, lanes, mark, settle, spot, walk  # noqa: F401 - fixture
@@ -42,13 +43,13 @@ def test_it_starts_as_one_button(strip):
     there = (strip.window_, strip.follow, strip.follow_label, strip.did)
     assert strip.add.isVisible() and not strip.again.isVisible() and not any(widget.isVisible() for widget in there)
     strip.show_wishes(Wishes((TEMPO,), LENGTH))
-    assert all(widget.isVisible() for widget in there) and not strip.again.isVisible()
+    assert all(widget.isVisible() for widget in there) and not strip.again.isVisible() and not strip.back.isVisible()
 
 
 def test_the_menu_adds_rows(strip):
     """Each wish once: of the whole walk, and of each lane by its name."""
     lane = ["Who plays", "How busy", "Loudness"]
-    assert entries(strip.menu) == {"Key": None, "Tempo": None, "Loudness": None, "Drums": lane, "Bass": lane, "Rest": lane, "Voice": lane}
+    assert entries(strip.menu) == {"Sections": None, "Key": None, "Tempo": None, "Loudness": None, "Drums": lane, "Bass": lane, "Rest": lane, "Voice": lane}
     changed = said(strip.changed)
     next(a for a in strip.menu.actions() if a.text() == "Tempo").trigger()
     entries(strip.menu)
@@ -169,7 +170,7 @@ def card(strip):
     def opened(*rows, k=0, new=False):
         strip.show_wishes(Wishes(rows, strip.wishes.length))
         settle()
-        strip.rows.cardRequested.emit(strip.wishes.rows[0], k, strip.mapToGlobal(QPoint(100, 100)), new)
+        strip.rows.cardRequested.emit(Place(strip.wishes, rows[0].what, rows[0].lane, k), strip.mapToGlobal(QPoint(100, 100)), new)
         settle()
         return strip.card
     yield opened
@@ -395,7 +396,7 @@ def test_the_card_stays_on_the_screen(strip):
     strip.show_wishes(Wishes((TUNE,), LENGTH))
     room = strip.screen().availableGeometry()
     for at in (room.bottomRight(), room.topLeft()):
-        strip.rows.cardRequested.emit(strip.wishes.rows[0], 0, at, False)
+        strip.rows.cardRequested.emit(Place(strip.wishes, "who", "voice", 0), at, False)
         settle()
         assert room.contains(strip.card.geometry())
         strip.card.hide()

@@ -4,6 +4,7 @@ import pytest
 
 from hz441 import wish_words as W
 from hz441.parts_walk import LANES
+from hz441.sections import Section
 from hz441.wishes import Mark, Row
 
 
@@ -21,6 +22,18 @@ def test_a_moment_read():
     """In the nearest second, with its share of a walk that has a length."""
     assert (W.clock(59.9), W.clock(61), W.clock(-3)) == ("0:59", "1:01", "0:00")
     assert W.at(71.6, 150) == "1:12 (48 %)" and W.at(71.6, None) == "1:12"
+
+
+@pytest.mark.parametrize("back, said", [
+    ("same", "A again: the same as at 0:16"), ("variation", "A again: a variation of what is at 0:16"),
+    ("relative", "A again: a relative of what is at 0:16"), ("new", "A again: something new; only what is asked for is as at 0:16")])
+def test_how_a_section_comes_back(back, said):
+    first = Section("A", 15.6, 40, 0)
+    assert W.comes_back(first, back) == "" and W.comes_back(Section("A", 60, 84.4, 2, first), back) == said
+
+
+def test_every_way_to_come_back_has_a_name():
+    assert set(W.BACK) == set(W.CAME) == {"same", "variation", "relative", "new"}
 
 
 def test_every_key_and_step_has_a_name():

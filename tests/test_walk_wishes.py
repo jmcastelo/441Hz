@@ -19,6 +19,7 @@ from test_wish_rows import mark, settle, spot
 
 DRUMS = Row("who", (Mark(0, "drums"), Mark(20, "")), "drums")          # nobody at the drums from 20 s on
 KEY = Row("key", (Mark(20, 4),))
+FORM = Row("section", (Mark(0, "A"), Mark(20, "B"), Mark(40, "A")))
 
 
 class Player(QObject):
@@ -303,7 +304,7 @@ def test_it_can_fail(panel, monkeypatch):
     """Then the walk stays as it was, and it is said why."""
     walk = new_walk(panel)
 
-    def again(self, wishes):
+    def again(self, wishes, few=None):
         raise ValueError("no way")
     monkeypatch.setattr(PartsWalk, "again", again)
     ask(panel, KEY)
@@ -325,7 +326,74 @@ def test_stopped_meanwhile(panel):
     assert panel.walk is None and not panel.wishes.again.isVisible() and panel.wishes.wishes.rows == (KEY,)
 
 
+# --- sections --------------------------------------------------------------------------------------------
+
+
+def test_the_first_section_asks_for_few_songs(panel):
+    """And says so. Once: who then turns it off is not asked again; nor is a share of one's own changed."""
+    few = panel.controls.parts.few
+    assert few.value() == 0
+    ask(panel, Row("section", FORM.marks[:1]))
+    assert few.value() == 50 and "Few songs is at 50 % now" in panel.status.text()
+    few.setValue(0)
+    panel.status.setText("")
+    ask(panel, FORM)
+    assert few.value() == 0 and "Few songs" not in panel.status.text()
+    few.setValue(20)
+    ask(panel)
+    ask(panel, FORM)
+    assert few.value() == 20
+
+
+def test_a_section_comes_back(panel):
+    """In a walk that was made without: planned again it has them, and keeps to few songs; what comes back says so."""
+    was = new_walk(panel)
+    ask(panel, FORM, DRUMS)
+    assert panel.wishes.again.isVisible() and panel.wishes.back.isVisible()
+    click(panel.wishes.again)
+    planned(panel)
+    walk = panel.walk
+    assert walk is not was and walk.options.mix_few == walk.plan.options.mix_few == 0.5 and was.options.mix_few == 0
+    back = [p for p in walk.plan.pieces if p.of >= 0]
+    assert back and all(p.at > 38 and "when the section was there first" in panel.lanes.view.describe(p) for p in back)
+    pick(panel.wishes.back, "same")
+    assert panel.wishes.again.isVisible() and min(panel.lanes.view.older.values()) == pytest.approx(40, abs=1)
+
+
+def test_few_songs_of_other_options_do_not_count(panel):
+    """The controls may be for another kind of walk by now: then the walk keeps its own."""
+    panel.controls.parts.few.setValue(30)
+    new_walk(panel)
+    panel.controls.parts.few.setValue(70)
+    pick(panel.controls.parts.mix, "handover")
+    ask(panel, KEY)
+    panel.plan_again()
+    planned(panel)
+    assert panel.walk.options.mix_few == 0.3 and panel.walk.plan.wishes == panel.wishes.wishes
+
+
+def test_a_wish_that_comes_back_unmet_is_one(panel):
+    ask(panel, FORM, Row("who", (Mark(0, "trumpet"), Mark(20, "voice")), "voice"))
+    walk = new_walk(panel)
+    assert sum(bool(one.why) for one in walk.plan.told) == 2 and "1 wish not met" in panel.status.text()
+
+
 # --- kept ------------------------------------------------------------------------------------------------
+
+
+def test_a_recipe_keeps_what_comes_back(panel, tmp_path):
+    ask(panel, FORM)
+    walk = new_walk(panel)
+    was = [(p.of, p.like) for p in walk.plan.pieces]
+    said_of = [panel.lanes.view.describe(p) for p in walk.plan.pieces]
+    panel.save_recipe(str(tmp_path / "walk.walk.json"))
+    panel.stop()
+    ask(panel)
+    panel.load_recipe(str(tmp_path / "walk.walk.json"))
+    settle()
+    panel.pause()
+    assert np.allclose([(p.of, p.like) for p in panel.walk.plan.pieces], was, atol=1e-3, equal_nan=True) and panel.wishes.wishes.rows == (FORM,)
+    assert [panel.lanes.view.describe(p) for p in panel.walk.plan.pieces] == said_of and panel.wishes.back.isVisible()
 
 
 def test_a_recipe_brings_its_wishes(panel, tmp_path):

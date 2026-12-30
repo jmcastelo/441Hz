@@ -338,6 +338,15 @@ def test_another_piece_goes_by_the_wishes_too(songs):
         assert songs.in_key(np.array([new.row]), new.beats, 6 - new.up)[0] > 0.75
 
 
+def test_a_tempo_falls_where_the_beat_changes():
+    """Where the beat is steady: also if the bar in which the mark lies would end sooner at the new tempo than at the old."""
+    m = material(seed=3)
+    for at in np.arange(20, 23, 0.25).tolist():
+        w = wished(m, tempo(Mark(0, 100), Mark(at, 160), Mark(at + 20, 80)), options=dataclasses.replace(STEADY, piece=8.0), length=60)
+        changes = np.flatnonzero(np.abs(np.diff(np.log(np.diff(w.plan.grid)))) > 1e-3) + 1
+        assert [fell(w)[k] for k in (1, 2)] == changes.tolist()
+
+
 # --- recipes ------------------------------------------------------------------------------------------
 
 

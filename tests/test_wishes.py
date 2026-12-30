@@ -68,6 +68,11 @@ def test_steps_always_change_the_key():
     assert Row("key", (Mark(0, 2, step=True), Mark(9, 2, step=True))).jumps(1) and not Row("key", (Mark(0, step=True),)).jumps(0)
 
 
+def test_the_same_section_again_is_a_change():
+    row = Row("section", (Mark(0, "A"), Mark(9, "A"), Mark(20), Mark(30)))
+    assert [row.jumps(k) for k in range(4)] == [True, True, True, False]
+
+
 def test_as_loud_as_usual_is_no_change():
     """To begin a glide there cuts nothing."""
     row = Row("loudness", (Mark(0, 0, glide=True), Mark(9, -5), Mark(12, 0), Mark(15), Mark(20, -5)))
@@ -98,6 +103,11 @@ def test_a_harmony_brought_along_is_a_change():
     ("tempo", "", Mark(0, 100, step=True), "steps"),
     ("who", "rest", Mark(0, 3), "3"),
     ("who", "rest", Mark(0, "piano", along=True), "along"),
+    ("section", "", Mark(0, "Z"), "letter"),
+    ("section", "", Mark(0, 1), "letter"),
+    ("section", "", Mark(0, "AB"), "letter"),
+    ("section", "", Mark(0, "A", here=True), "here only"),
+    ("section", "bass", Mark(0, "A"), "bass"),
 ])
 def test_what_cannot_be(what, lane, mark, words):
     with pytest.raises(ValueError, match=words):
@@ -118,6 +128,12 @@ def test_one_row_for_a_wish():
 def test_how_much_they_count(follow):
     with pytest.raises(ValueError, match="followed"):
         Wishes(follow=follow)
+
+
+def test_how_a_section_comes_back():
+    with pytest.raises(ValueError, match="again"):
+        Wishes(back="again")
+    assert Wishes().back == "variation"
 
 
 # --- all of them --------------------------------------------------------------------------------------
@@ -149,9 +165,9 @@ def test_louder_than_usual(what, value, louder):
     assert Wishes((Row(what, (Mark(0, value),)),)).louder is louder
 
 
-EVERYTHING = Wishes((Row("key", (Mark(0, 3), Mark(9, -2, step=True))), tempo(Mark(0, 90.5, glide=True), Mark(60, 120), Mark(80)),
-                     Row("loudness", (Mark(3, -10),), "drums"), Row("busy", (Mark(5, 0.25),), "bass"),
-                     Row("who", (Mark(0, ""), Mark(20, "piano,organ", along=True)), "voice")), 90.0, 0.7)
+EVERYTHING = Wishes((Row("section", (Mark(0, "A"), Mark(50, "B"))), Row("key", (Mark(0, 3), Mark(9, -2, step=True))), tempo(Mark(0, 90.5, glide=True), Mark(60, 120), Mark(80)),
+                     Row("loudness", (Mark(3, -10, here=True),), "drums"), Row("busy", (Mark(5, 0.25),), "bass"),
+                     Row("who", (Mark(0, ""), Mark(20, "piano,organ", along=True)), "voice")), 90.0, 0.7, "relative")
 
 
 def test_written_and_read_again():
@@ -166,9 +182,15 @@ def test_what_a_later_version_added_is_left_out():
     assert from_data(data) == EVERYTHING
 
 
+def test_what_an_earlier_version_did_not_know():
+    data = EVERYTHING.to_data()
+    del data["back"], data["follow"], data["length"]
+    assert from_data(data) == Wishes(EVERYTHING.rows)
+
+
 def test_what_cannot_be_is_not_read():
     data = EVERYTHING.to_data()
-    data["rows"][1]["marks"][0]["value"] = 1000
+    data["rows"][2]["marks"][0]["value"] = 1000
     with pytest.raises(ValueError, match="1000"):
         from_data(data)
 
@@ -179,11 +201,11 @@ def test_what_cannot_be_is_not_read():
 def test_rows_have_their_order():
     """Those of the whole walk first, then lane by lane, however they came."""
     w = Wishes()
-    for what, lane in (("busy", "voice"), ("who", "voice"), ("loudness", "drums"), ("loudness", ""), ("key", "")):
+    for what, lane in (("busy", "voice"), ("who", "voice"), ("loudness", "drums"), ("loudness", ""), ("section", ""), ("key", "")):
         w = w.put(Row(what, (Mark(1),), lane))
     assert [(row.what, row.lane) for row in w.rows] == [
-        ("key", ""), ("loudness", ""), ("loudness", "drums"), ("who", "voice"), ("busy", "voice")]
-    assert len(ORDER) == len(set(ORDER)) == 3 + 4 * 3
+        ("section", ""), ("key", ""), ("loudness", ""), ("loudness", "drums"), ("who", "voice"), ("busy", "voice")]
+    assert len(ORDER) == len(set(ORDER)) == 4 + 4 * 3
 
 
 def test_one_row_in_the_place_of_another():
@@ -231,6 +253,12 @@ def test_as_usual_and_free_are_as_loud():
     assert not list(differences(a, b)) and list(differences(a, Wishes())) == [("loudness", "", (0,))]
 
 
+def test_free_is_not_as_calm_as_can_be():
+    """A loudness that is free is as usual, 0 dB; but how busy a lane is has no usual."""
+    a, b = (Wishes((Row("busy", (Mark(0, 0.5), Mark(9, value)), "bass"),)) for value in (None, 0.0))
+    assert list(differences(a, b)) == [("busy", "bass", (9,))]
+
+
 def test_each_row_for_itself():
     a = Wishes((Row("busy", (Mark(3, 1),), "bass"), Row("who", (Mark(5, ""),), "drums")))
     b = a.put(Row("busy", (Mark(3, 0),), "bass")).put(Row("busy", (Mark(8, 0),), "drums"))
@@ -240,6 +268,39 @@ def test_each_row_for_itself():
 def test_how_much_they_count_changes_all_of_them():
     a = Wishes((tempo(Mark(4, 100), Mark(9, 90)), Row("busy", (), "bass")))
     assert list(differences(a, Wishes(a.rows, follow=1))) == [("tempo", "", (4,))]
+
+
+def sections(*letters, back="variation"):
+    return Wishes((Row("section", tuple(Mark(10 * k, letter or None) for k, letter in enumerate(letters))),), 100, back=back)
+
+
+@pytest.mark.parametrize("old, new, at", [
+    ("ABA", "BAB", None),                                           # other names for the same
+    ("", "A", None),                                                # one section, from the start: nothing comes back
+    ("", "AB", (10,)),
+    ("ABA", "ABB", (20,)),
+    ("ABCA", "ABCB", (30,)),
+    ("ABC", "AB", (20,)),
+    ("AB", "A-", (10,)),
+], ids=["names", "one", "two", "after itself", "another", "one more", "none"])
+def test_where_the_sections_part(old, new, at):
+    a, b = (sections(*("" if letter == "-" else letter for letter in letters)) for letters in (old, new))
+    assert list(differences(a, b)) == ([] if at is None else [("section", "", at)])
+
+
+def test_another_way_to_come_back_is_a_change_from_the_first_return_on():
+    a, b = sections(*"ABAB"), sections(*"ABAB", back="same")
+    assert list(differences(a, b)) == [("section", "", (20,))] and not list(differences(sections(*"AB"), sections(*"AB", back="same")))
+
+
+def test_how_much_they_count_does_not_concern_the_sections():
+    a = sections(*"ABA")
+    assert not list(differences(a, Wishes(a.rows, a.length, 1)))
+
+
+def test_here_only_is_told_by_what_is_written_out():
+    a, b = (Wishes((tempo(Mark(10, 100, here=here)),)) for here in (True, False))
+    assert not list(differences(a, b))
 
 
 # --- keys by steps, and the room of a mark ---------------------------------------------------------

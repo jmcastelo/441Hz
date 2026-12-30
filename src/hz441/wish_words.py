@@ -8,6 +8,7 @@ import re
 from collections.abc import Mapping
 
 from .analysis.parts import label
+from .sections import Section
 from .wishes import Row
 
 # A major key and its relative minor have the same notes, so they are one wish: C major and A minor, and so on up by semitones.
@@ -15,7 +16,14 @@ KEYS = ("C / Am", "D♭ / B♭m", "D / Bm", "E♭ / Cm", "E / C♯m", "F / Dm", 
 STEPS = {           # semitones up -> the name; from near to far: a fifth away six of the seven notes are the same, a tritone away two
     7: "a fifth up", -7: "a fifth down", 2: "a tone up", -2: "a tone down", 3: "a minor third up", -3: "a minor third down",
     4: "a major third up", -4: "a major third down", 1: "a semitone up", -1: "a semitone down", 6: "a tritone away"}
-WHAT = {"key": "key", "tempo": "tempo", "loudness": "loudness", "busy": "how busy", "who": "who plays"}
+WHAT = {"section": "sections", "key": "key", "tempo": "tempo", "loudness": "loudness", "busy": "how busy", "who": "who plays"}
+BACK = {            # how a section comes back -> its name, and what it means
+    "same": ("The same", "Each part plays the pieces it had the first time"),
+    "variation": ("A variation", "Each part plays what is nearest to its pieces of the first time, from the songs that played there: another verse, another "
+                                 "chorus. If nothing is near enough, the same again"),
+    "relative": ("A relative", "Each part plays what is nearest to its pieces of the first time, from other songs. If nothing is near enough, the same again"),
+    "new": ("Something new", "Whatever fits: only what is asked for in the rows below comes back")}
+CAME = {"same": "the same as at", "variation": "a variation of what is at", "relative": "a relative of what is at", "new": "something new; only what is asked for is as at"}
 CALM, BUSY = 0.35, 0.65         # below the one and above the other it is called so
 FREE = "free"
 
@@ -50,7 +58,7 @@ def step_name(semitones: float) -> str:
 def value_name(what: str, value: float | str | None) -> str:
     """What is asked for, but for a key."""
     if value is None:
-        return FREE
+        return FREE if what != "section" else "no section"
     if isinstance(value, str):
         return " or ".join(label(name) for name in value.split(",")) if value else "nobody"
     if what == "tempo":
@@ -74,6 +82,8 @@ def mark_name(row: Row, k: int, key: int | None = None) -> str:
 def told(row: Row, k: int, lanes: Mapping[str, str], length: float | None, key: int | None = None) -> str:
     """A mark in full: "Tempo: 108 beats a minute from 1:12 (48 %), gliding to 115 at 2:20 (93 %)"."""
     mark, text = row.marks[k], mark_name(row, k, key)
+    if row.what == "section":
+        return f"{text[:1].upper()}{text[1:]} from {at(mark.at, length)}"
     if row.what == "tempo" and mark.value is not None:
         text += " beats a minute"
     elif row.what == "busy" and mark.value is not None:
@@ -82,3 +92,8 @@ def told(row: Row, k: int, lanes: Mapping[str, str], length: float | None, key: 
     if row.glides(k):
         text += f", gliding to {value_name(row.what, row.marks[k + 1].value)} at {at(row.marks[k + 1].at, length)}"
     return text
+
+
+def comes_back(one: Section, back: str) -> str:
+    """How a section comes back: "A again: a variation of what is at 0:16"; nothing of one that is there for the first time."""
+    return "" if one.first is None else f"{one.letter} again: {CAME[back]} {clock(one.first.start + 0.5)}"

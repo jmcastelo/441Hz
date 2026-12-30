@@ -41,6 +41,17 @@ def test_one_axis(lanes):  # noqa: F811
     assert left == {0}
 
 
+@pytest.mark.parametrize("like, words", [
+    (1.0, "as at 0:20, when the section was there first"), (0.724, "like at 0:20, when the section was there first: 72 % of its notes are the same"),
+    (float("nan"), "like at 0:20, when the section was there first")], ids=["the same", "a variation", "drums"])
+def test_what_a_piece_comes_back_from(lanes, like, words):  # noqa: F811
+    """Where it was the first time, in the walk's time."""
+    lanes.set_plan(walk())
+    piece = lanes.view.plan.lanes["bass"].pieces[0]
+    assert " at 0:" not in lanes.view.describe(piece).split("\n", 2)[-1]
+    assert words in lanes.view.describe(dataclasses.replace(piece, of=40, like=like)).split("\n")
+
+
 def test_the_wheel_over_the_ruler(lanes):  # noqa: F811
     """As over the lanes: along the walk, and with Ctrl more or less of it, with what is under the pointer staying there."""
     lanes.set_plan(walk())

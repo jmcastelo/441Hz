@@ -1,8 +1,9 @@
 """The card of a mark in the strip of wishes (`wish_rows`): everything about it, to be typed or chosen.
 
-From when on, as a time or as a share of the walk; the value, with controls of its own for a key, a number, how busy and who plays; whether
-it glides to the next mark, where there is one; whether the walk is free from there on, which takes the value away. Every change is
-done at once, so that one sees it in the strip while the card is open.
+From when on, as a time or as a share of the walk; the value, with controls of its own for a section, a key, a number, how busy and who
+plays; whether it glides to the next mark, where there is one; whether it holds here only, where its section comes more than once; whether
+the walk is free from there on, which takes the value away. Every change is done at once, so that one sees it in the strip while the card
+is open.
 """
 
 from __future__ import annotations
@@ -11,17 +12,72 @@ import dataclasses
 from collections.abc import Mapping
 
 from PySide6.QtCore import QPoint, QSignalBlocker, Qt, Signal
+from PySide6.QtGui import QIcon, QPixmap
 from PySide6.QtWidgets import (QButtonGroup, QFrame, QGridLayout, QHBoxLayout, QLabel, QLayout, QLineEdit, QPushButton, QRadioButton, QSlider,
-                               QSpinBox, QVBoxLayout, QWidget)
+                               QSpinBox, QToolButton, QVBoxLayout, QWidget)
 
 from ..analysis.parts import label
 from ..parts.instruments import INSTRUMENTS
 from ..parts_walk import SOURCES
-from ..wish_words import KEYS, STEPS, clock, moment, row_name, step_name, value_name
-from ..wishes import GLIDES, LIMITS, Mark, Row
+from ..sections import sections
+from ..wish_marks import Place, letters
+from ..wish_words import KEYS, STEPS, clock, comes_back, moment, row_name, step_name, value_name
+from ..wishes import GLIDES, LETTERS, LIMITS, Mark, Row, Wishes
 from .controls import choice, choose, number, tick
+from .wish_rows import letter_colour
 
+TIMES = {2: "twice"}
 USUAL = {"key": 0, "tempo": 100.0, "loudness": 0.0, "busy": 0.5}        # what a mark that was free asks for first
+
+
+class SectionEditor(QWidget):
+    """Which section it is: one that is there elsewhere too, so that it comes back, or one of its own."""
+    changed = Signal()
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.buttons, self._one = {letter: QToolButton() for letter in LETTERS}, QButtonGroup(self)
+        self.words = QLabel()
+        line = QHBoxLayout()
+        line.setSpacing(4)
+        for letter, button in self.buttons.items():
+            patch = QPixmap(12, 12)
+            patch.fill(letter_colour(letter))
+            button.setIcon(QIcon(patch))
+            button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+            button.setCheckable(True)
+            self._one.addButton(button)
+            line.addWidget(button)
+        line.addStretch(1)
+        column = QVBoxLayout(self)
+        column.setContentsMargins(0, 0, 0, 0)
+        column.addLayout(line)
+        column.addWidget(self.words)
+        self._one.buttonClicked.connect(lambda _button: self.changed.emit())
+
+    def lay(self, place: Place) -> None:
+        """The letters that it can have."""
+        others, new = letters(place.wishes, place.k)
+        own = place.mark.value if place.mark.value is not None and place.mark.value not in others else new
+        for letter, button in self.buttons.items():
+            button.setText(letter if letter in others else f"{letter} (new)")
+            button.setToolTip("" if letter in others else "A section that is not there yet")
+            button.setVisible(letter in others or letter == own)
+        self.tell(place)
+
+    def tell(self, place: Place) -> None:
+        """What that means."""
+        found = sections(place.wishes)
+        here = next((one for one in found if one.mark == place.k), None)
+        again = [clock(one.start + 0.5) for one in found if here is not None and one.first == here]
+        self.words.setText("" if here is None else comes_back(here, place.wishes.back) or (
+            f"It comes back at {' and '.join((', '.join(again[:-1]), again[-1]) if len(again) > 1 else again)}" if again else "It comes once"))
+
+    def show_mark(self, mark: Mark, _key: int | None) -> None:
+        self.buttons[str(mark.value)].setChecked(True)
+
+    def read(self) -> dict:
+        return {"value": next(letter for letter, button in self.buttons.items() if button.isChecked())}
 
 
 class KeyEditor(QWidget):
@@ -201,14 +257,14 @@ class WhoEditor(QWidget):
 
 
 class WishCard(QFrame):
-    edited = Signal(object)         # the mark, by hand
+    edited = Signal(object)         # the mark's `Place`, by hand
     removed = Signal()
     closed = Signal()
 
     def __init__(self, parent: QWidget | None = None):
         super().__init__(parent, Qt.WindowType.Popup)
         self.setFrameShape(QFrame.Shape.StyledPanel)
-        self.row, self.k, self.length = Row("tempo", (Mark(0.0, 100.0),)), 0, None
+        self.place, self.new = Place(Wishes((Row("tempo", (Mark(0.0, 100.0),)),)), "tempo", "", 0), False
         self.heading = QLabel()
         self.time = QLineEdit()
         self.time.setFixedWidth(self.fontMetrics().horizontalAdvance("00:00.0") + 16)
@@ -216,13 +272,15 @@ class WishCard(QFrame):
         self.share = number(0, 100, "The share of the walk that comes before; a walk of another length keeps it", suffix=" %")
         self.share.setKeyboardTracking(False)
         self.alternative = QLabel("or")
-        self.editors: dict[str, KeyEditor | NumberEditor | BusyEditor | WhoEditor] = {
-            "key": KeyEditor(),
+        self.sections, self.who = SectionEditor(), WhoEditor()
+        self.editors: dict[str, SectionEditor | KeyEditor | NumberEditor | BusyEditor | WhoEditor] = {
+            "section": self.sections, "key": KeyEditor(),
             "tempo": NumberEditor("tempo", " beats a minute", "How fast the walk is from here on"),
             "loudness": NumberEditor("loudness", " dB", "Beside what is usual: 0 is as usual, −10 about half as loud"),
-            "busy": BusyEditor(), "who": WhoEditor()}
+            "busy": BusyEditor(), "who": self.who}
         self.glide = tick("Glide to the next mark", "From here on it goes evenly to the value of the next mark, and is there when that comes")
-        self.free = tick("Free from here", "The walk does as it likes again")
+        self.here = tick("Here only")
+        self.free = tick("")
         self.remove = QPushButton("Remove")
         self.remove.setToolTip("Take this mark away: the one before holds on")
         when = QHBoxLayout()
@@ -233,37 +291,40 @@ class WishCard(QFrame):
         column.setSizeConstraint(QLayout.SizeConstraint.SetFixedSize)       # (as large as what it shows)
         column.addWidget(self.heading)
         column.addLayout(when)
-        for widget in (*self.editors.values(), self.glide, self.free):
+        for widget in (*self.editors.values(), self.glide, self.here, self.free):
             column.addWidget(widget)
         column.addWidget(self.remove, alignment=Qt.AlignmentFlag.AlignLeft)
         self.time.editingFinished.connect(self._typed)
-        self.share.valueChanged.connect(lambda v: self._move(v / 100 * (self.length or 0.0)))
+        self.share.valueChanged.connect(lambda v: self._move(v / 100 * (self.place.wishes.length or 0.0)))
         for editor in self.editors.values():
             editor.changed.connect(self._edit)
         self.glide.toggled.connect(lambda _on: self._edit())
+        self.here.toggled.connect(lambda on: self._say(self.place.alone(on, self.new)))
         self.free.toggled.connect(lambda _on: self._edit())
         self.remove.clicked.connect(self._remove)
 
     @property
-    def mark(self) -> Mark:
-        return self.row.marks[self.k]
-
-    @property
     def editor(self):
-        return self.editors[self.row.what]
+        return self.editors[self.place.what]
 
-    def open(self, row: Row, k: int, at: QPoint, length: float | None, lanes: Mapping[str, str], songs: Mapping[str, int], key: int | None = None) -> None:
-        """The card of mark k beside a place on the screen. `lanes`: what the lanes are called, `songs`: how many songs of the walk have each
-        instrument, `key`: the one a mark's step leads to."""
-        self.row, self.k, self.length = row, k, length
-        self.heading.setText(f"<b>{row_name(row.what, row.lane, lanes)}</b>")
-        who = self.editors["who"]
-        if row.what == "who" and isinstance(who, WhoEditor):
-            who.lay(row.lane, songs, self.mark)
-        shown = self.mark if self.mark.value is not None else dataclasses.replace(self.mark, value=USUAL.get(row.what, row.lane), step=False)
-        self.editor.show_mark(shown, key)
+    def open(self, place: Place, at: QPoint, new: bool, lanes: Mapping[str, str], songs: Mapping[str, int], key: int | None = None) -> None:
+        """The card of a mark beside a place on the screen. `new`: it was put just now, `lanes`: what the lanes are called, `songs`: how many
+        songs of the walk have each instrument, `key`: the one a mark's step leads to."""
+        self.place, self.new, mark, others = place, new, place.mark, place.others
+        named = f"<b>{'Section' if place.what == 'section' else row_name(place.what, place.lane, lanes)}</b>"
+        self.heading.setText(f"{named} in {others[0].letter}, which comes {TIMES.get(len(others) + 1, f'{len(others) + 1} times')}" if others else named)
+        usual = USUAL.get(place.what, place.lane)
+        if place.what == "who":
+            self.who.lay(place.lane, songs, mark)
+        elif place.what == "section":
+            self.sections.lay(place)
+            usual = letters(place.wishes, place.k)[1] or LETTERS[0]
+        self.editor.show_mark(mark if mark.value is not None else dataclasses.replace(mark, value=usual, step=False), key)
+        self.here.setToolTip(f"Not each time that {others[0].letter} comes" if others else "")
+        self.free.setText("No section from here" if place.what == "section" else "Free from here")
+        self.free.setToolTip("Until the next one begins" if place.what == "section" else "The walk does as it likes again")
         for widget in (self.alternative, self.share):
-            widget.setVisible(bool(length))
+            widget.setVisible(bool(place.wishes.length))
         self._refresh()
         self._place(at)
         self.show()
@@ -277,41 +338,45 @@ class WishCard(QFrame):
 
     def _refresh(self) -> None:
         """When it is, and only the controls that have something to do."""
-        mark, row = self.mark, self.row
-        self.time.setText(clock(mark.at + 0.5))
-        with QSignalBlocker(self.share), QSignalBlocker(self.glide), QSignalBlocker(self.free):
-            self.share.setValue(round(100 * mark.at / self.length) if self.length else 0)
+        mark, row, at, length = self.place.mark, self.place.row, self.place.at, self.place.wishes.length
+        self.time.setText(clock(at + 0.5))
+        with QSignalBlocker(self.share), QSignalBlocker(self.glide), QSignalBlocker(self.here), QSignalBlocker(self.free):
+            self.share.setValue(round(100 * at / length) if length else 0)
             self.glide.setChecked(mark.glide)
+            self.here.setChecked(self.place.only)
             self.free.setChecked(mark.value is None)
         for what, editor in self.editors.items():
             editor.setVisible(what == row.what and mark.value is not None)
-        self.glide.setVisible(row.what in GLIDES and mark.value is not None and self.k + 1 < len(row.marks) and row.marks[self.k + 1].value is not None)
-        if self.glide.isVisibleTo(self):
-            self.glide.setToolTip(f"From here on it goes evenly to {value_name(row.what, row.marks[self.k + 1].value)}, and is there at "
-                                  f"{clock(row.marks[self.k + 1].at + 0.5)}")
+        if row.what == "section":
+            self.sections.tell(self.place)
+        self.here.setVisible(bool(self.place.others))
+        after = row.marks[self.place.k + 1] if self.place.k + 1 < len(row.marks) else None
+        self.glide.setVisible(row.what in GLIDES and mark.value is not None and after is not None and after.value is not None)
+        if after is not None:
+            self.glide.setToolTip(f"From here on it goes evenly to {value_name(row.what, after.value)}, and is there at {clock(after.at + self.place.shift + 0.5)}")
 
     def _typed(self) -> None:
         t = moment(self.time.text())
-        if t is not None and clock(t + 0.5) != clock(self.mark.at + 0.5):
+        if t is not None and clock(t + 0.5) != clock(self.place.at + 0.5):
             self._move(t)
         else:
             self._refresh()
 
     def _move(self, t: float) -> None:
-        low, high = self.row.room(self.k - 1, self.k + 1, self.length)
-        self._say(dataclasses.replace(self.mark, at=min(max(t, low), high)))
+        self._say(self.place.moved(t))
 
     def _edit(self) -> None:
+        mark = self.place.mark
         if self.free.isChecked():
-            self._say(Mark(self.mark.at))
+            self._say(self.place.replaced(Mark(mark.at, here=mark.here)))
         else:
             values = {"step": False, "along": False} | self.editor.read()
-            self._say(dataclasses.replace(self.mark, glide=self.glide.isChecked() and self.row.what in GLIDES, **values))
+            self._say(self.place.replaced(dataclasses.replace(mark, glide=self.glide.isChecked() and self.place.what in GLIDES, **values)))
 
-    def _say(self, mark: Mark) -> None:
-        if mark != self.mark:
-            self.row = self.row.replaced(self.k, mark)
-            self.edited.emit(mark)
+    def _say(self, place: Place) -> None:
+        if place != self.place:
+            self.place = place
+            self.edited.emit(place)
         self._refresh()
 
     def _remove(self) -> None:

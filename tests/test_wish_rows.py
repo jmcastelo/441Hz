@@ -145,7 +145,7 @@ def test_a_new_name_asks_for_its_card(rows):
     QTest.mouseClick(rows, LEFT, pos=spot(rows, "who", 10, lane="drums"))
     assert marks(rows, "who", "voice") == (Mark(10, "voice"), Mark(30, "trumpet"), Mark(60, "trumpet"))
     assert marks(rows, "who", "drums") == (Mark(10, "drums"),)
-    assert [(card[0].lane, card[1], card[3]) for card in cards] == [("voice", 1, True), ("voice", 0, True), ("drums", 0, True)]
+    assert [(card[0].lane, card[0].k, card[2]) for card in cards] == [("voice", 1, True), ("voice", 0, True), ("drums", 0, True)]
 
 
 def test_after_nobody_or_a_free_mark(rows):
@@ -234,7 +234,7 @@ def test_a_hand_that_trembles_moves_nothing(rows):
     show(rows, TEMPO)
     changed, cards = said(rows.changed), said(rows.cardRequested)
     drag(rows, mark(rows, "tempo", 1), (3, 2), (-2, -3))
-    assert rows.wishes.row("tempo") == TEMPO and not changed and [(card[0].what, card[1], card[3]) for card in cards] == [("tempo", 1, False)]
+    assert rows.wishes.row("tempo") == TEMPO and not changed and [(card[0].what, card[0].k, card[2]) for card in cards] == [("tempo", 1, False)]
 
 
 def test_only_the_left_button_moves(rows):
@@ -275,7 +275,7 @@ def test_a_right_click_asks_for_the_card(rows):
     for t in (5, 21, 40, 100):
         right_click(rows, spot(rows, "tempo", t, 0.9))
     right_click(rows, QPoint(20, 10))
-    assert [(card[1], card[3]) for card in cards] == [(0, False), (0, False), (1, False)]
+    assert [(card[0].k, card[2]) for card in cards] == [(0, False), (0, False), (1, False)]
 
 
 def test_the_wheel_goes_along_the_walk(lanes, rows):

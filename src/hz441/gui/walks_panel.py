@@ -65,6 +65,7 @@ from ..parts_walk import LANES, Material, PartsPlan, PartsWalk, Recorded, Unfit,
 from ..parts_walk import from_recipe as parts_from_recipe
 from ..parts_walk import to_recipe as parts_to_recipe
 from ..parts_wishes import older
+from ..sections import unfolded
 from ..shadow import ShadowStream, render_alone, write_wav
 from ..song import (INTRO, OUTRO, SongWalk, form_from_structure, part_label, reroll,
                     rows_of, song_from_recipe, song_walk, to_song_recipe)
@@ -89,6 +90,7 @@ FIRST_CHUNK = 10.0     # s planned before a new walk starts (planning ahead take
 PREFETCH_MS = 250
 JOURNEY_MAX = 1800.0   # s: a journey is planned at once, up to this long
 FEW_SONGS = 30            # with fewer songs to mix than this, it is said why
+FEW_WITH_SECTIONS = 50    # %: *Few songs*, once there are sections (New ideas §13.22): some 17 songs in three minutes, as without them
 EXPORT_FADE = 3.0         # s: a walk that mixes parts and has no end of its own fades out over this in a file
 BAR_SURE = 0.6            # a piece's beat of the bar is named from this sure on
 COLUMNS = ["At", "Part", "Song", "From", "Beats", "Junction", "Seam"]
@@ -219,8 +221,9 @@ class _Planner(QObject):
         self._pool.submit(self._run, gen, job)
         return gen
 
-    def again(self, emb, tracks, pool, walk: PartsWalk | Recorded, wishes: Wishes, decoded) -> int:
-        """A walk that mixes parts by other wishes, planned as far as it was (`replanned` follows). `decoded(plan)`: what is heard of it soon."""
+    def again(self, emb, tracks, pool, walk: PartsWalk | Recorded, wishes: Wishes, decoded, few: float | None = None) -> int:
+        """A walk that mixes parts by other wishes, planned as far as it was (`replanned` follows). `decoded(plan)`: what is heard of it soon;
+        `few`: how much it keeps to few songs from there on, if that is to change."""
         self.gen += 1
         gen = self.gen
 
@@ -229,7 +232,7 @@ class _Planner(QObject):
                 return
             try:
                 was = walk if isinstance(walk, PartsWalk) else PartsWalk.saved(walk.plan, self._material_of(emb, tracks), walk.options, pool)
-                new = was.again(wishes)
+                new = was.again(wishes, few)
                 new.more(max(was.time - new.time, 0.0), cancelled=lambda: gen != self.gen)
                 self.replanned.emit(gen, new, decoded(new.plan), "")
             except Exception as exc:  # noqa: BLE001 - shown in the panel
@@ -439,6 +442,7 @@ class WalksPanel(QWidget):
         self.wishes = self.lanes.wishes                                       # … and what one asks of it
         self.wishes.songs = lambda: self.controls.parts.songs_with
         self.wishes.changed.connect(self._on_wishes)
+        self.wishes.sectioned.connect(self._on_sections)
         self.wishes.againRequested.connect(self.plan_again)
         self.mixer.changed.connect(lambda: self.lanes.view.show_silent(lane for lane, gain in self.mixer.gains.items() if not gain))
         self.strips = QStackedWidget()
@@ -871,6 +875,13 @@ class WalksPanel(QWidget):
         self.lanes.call(lane_names(self.controls.options() if self.walk is None else self.walk.plan.options, wishes))
         self._compare()
 
+    def _on_sections(self) -> None:
+        """The first section was put. Each that comes back brings songs of its own, unless a walk keeps to few."""
+        few = self.controls.parts.few
+        if not few.value():
+            few.setValue(FEW_WITH_SECTIONS)
+            self._show_status(f"With sections a walk goes through more songs, so Few songs is at {FEW_WITH_SECTIONS} % now. It can be changed on the right.")
+
     def _compare(self) -> None:
         """From when on each lane was planned by other wishes than those in the strip."""
         walk, found = self.walk, {}
@@ -888,7 +899,9 @@ class WalksPanel(QWidget):
             return
         self._planning = True
         self._show_status("Planning again…")
-        self.planner.again(made.emb, self.state.project.tracks(), made.pool, walk, self.wishes.wishes, self.parts_stream.decoded)
+        options = self.controls.options()
+        self.planner.again(made.emb, self.state.project.tracks(), made.pool, walk, self.wishes.wishes, self.parts_stream.decoded,
+                           options.mix_few if options.mix == "patchwork" else None)
 
     def _on_replanned(self, gen: int, walk, ready, error: str) -> None:
         if gen != self.planner.gen or self._closed or self.walk is None:
@@ -1419,7 +1432,8 @@ class WalksPanel(QWidget):
                 text += f" ({songs_lacking(walk.material, self._made.pool)})"
             if patchwork and self.lanes.names != LANES:
                 text += f"; {walk.able['rest']} others can carry the harmony, {walk.able['voice']} the tune"
-        if missed := sum(bool(one.why) for one in plan.told):
+        out = unfolded(plan.wishes)                              # (one that comes back with its section is one)
+        if missed := len({(one.row, out.origin(out.wishes.rows[one.row], one.mark).mark) for one in plan.told if one.why}):
             text += f"; {missed} wish{'es' * (missed > 1)} not met (dashed: the tip says why)"
         return text
 
