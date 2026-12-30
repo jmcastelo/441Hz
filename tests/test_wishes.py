@@ -109,7 +109,7 @@ def test_a_harmony_brought_along_is_a_change():
     ("tempo", "", Mark(0, 100, step=True), "steps"),
     ("who", "rest", Mark(0, 3), "3"),
     ("who", "rest", Mark(0, "piano", along=True), "along"),
-    ("section", "", Mark(0, "Z"), "letter"),
+    ("section", "", Mark(0, "É"), "letter"),
     ("section", "", Mark(0, 1), "letter"),
     ("section", "", Mark(0, "AB"), "letter"),
     ("chords", "", Mark(0, "C hm"), "“hm” is no chord"),

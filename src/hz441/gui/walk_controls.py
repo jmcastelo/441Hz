@@ -29,6 +29,7 @@ from ..blocks import BLOCKS, CHORDS, LABELS, PRESENT, PRESENT_CHORDS, SCORES, SP
 from ..parts_walk import BANDS, OWN_PARTS
 from ..song import NAMED_FORMS, parse_form
 from ..walk import PRESETS, WalkOptions, song_states
+from ..wish_words import clock
 from .controls import choice, choose, edited, number, percent, tick
 from .persist import restore_combo
 from .picker import PickerCombo
@@ -42,7 +43,9 @@ NOT_SEPARATED = "No song is separated into parts yet: Music → Library…"
 
 LENGTHS = {0: "Endless", 60: "1 min", 120: "2 min", 300: "5 min", 600: "10 min", 1800: "30 min"}
 STARTS = {"now": "The playing moment", "focus": "The focused song", "beginning": "The focused song's beginning",
-          "state": "A sound state"}
+          "state": "A sound state", "fits": "Where the wishes fit best"}
+FITS_TIP = ("With whichever song has the first chords, the key, the tempo and so on that are asked for in the strip of wishes; each new walk may find "
+            "another")
 FADES = {0: "Off", 2: "2 bars", 4: "4 bars", 8: "8 bars", 16: "16 bars"}
 ENDS = {"anywhere": "Anywhere", "focus": "At the focused song", "song_end": "End of a song"}
 JOURNEYS = {"off": "None", "waypoints": "Through the waypoints"}
@@ -294,7 +297,7 @@ class RouteGroup(Group):
         super().__init__()
         self.start_from = choice(STARTS, "Where a new walk starts: the moment playing now (in the player, on the decks or in a "
                                  "walk), the focused song's most typical moment, its very beginning (so the walk starts as a song "
-                                 "does), or a long stretch of a sound state")
+                                 "does), or a long stretch of a sound state", tips={"fits": FITS_TIP})
         self.state_box = PickerCombo()
         self.state_box.setToolTip("The sound state a new walk starts in (type to search its name)")
         self.length = choice(LENGTHS, "How long a walk lasts; an endless one is planned on while it plays")
@@ -314,6 +317,7 @@ class RouteGroup(Group):
                           "routed to the song's end (the chosen song's, else the focused song's, else the start's song's)")
         self.end_song = PickerCombo()
         self.end_song.setToolTip("The song whose end the walk ends with (type to search)")
+        self._fits = False                  # it was to start where the wishes fit best, when that could not be offered any more
         self.fields = {"mix_fade": chosen(self.fade)}
         self.kept = {"start": self.start_from, "start_state": self.state_box, "length": self.length, "journey": self.journey,
                      "end": self.end, "end_song": self.end_song}
@@ -331,6 +335,48 @@ class RouteGroup(Group):
         """The sound states a walk may start in, and the songs it may end with: (number, name) of each."""
         refill(self.state_box, states, "start_state")
         refill(self.end_song, [(-1, "The focused song"), *songs], "end_song")
+
+    def restore(self, settings: QSettings) -> None:
+        saved = settings.value("length")
+        try:
+            self.offer_length(float(saved or 0))                # (one that is not in the list)
+        except (TypeError, ValueError):
+            pass
+        super().restore(settings)
+
+    def offer_length(self, seconds: float) -> None:
+        """A length of its own in the list, that of a song, beside the round ones; the last such one goes."""
+        with self.quietly():
+            for k in reversed(range(self.length.count())):
+                if self.length.itemData(k) not in LENGTHS and self.length.itemData(k) != seconds:
+                    self.length.removeItem(k)
+            if self.length.findData(seconds) < 0:
+                self.length.insertItem(sum(s < seconds for s in LENGTHS), clock(seconds + 0.5), seconds)
+
+    def offer_fits(self, on: bool) -> None:
+        """Whether it can start where the wishes fit best: only a patchwork goes by any."""
+        at = self.start_from.findData("fits")
+        if on == (at >= 0):
+            return
+        with self.quietly():
+            if on:
+                self.start_from.addItem(STARTS["fits"], "fits")
+                self.start_from.setItemData(self.start_from.count() - 1, FITS_TIP, Qt.ItemDataRole.ToolTipRole)
+                if self._fits and self.start_from.currentData() == "now":
+                    choose(self.start_from, "fits")
+            else:
+                self._fits = self.start_from.currentData() == "fits"
+                self.start_from.removeItem(at)
+                if self._fits:
+                    choose(self.start_from, "now")
+
+    def be_like(self, seconds: float, fade: int) -> None:
+        """As a song: as long, fading out for so many bars, and starting where what it does is met best."""
+        self.offer_length(seconds)
+        with self.quietly():
+            for box, value in ((self.length, seconds), (self.fade, fade), (self.start_from, "fits")):
+                choose(box, value)
+        self.changed.emit()
 
     def show_waypoints(self, n: int) -> None:
         self.waypoints.setText(str(n) if n else "none")
@@ -942,6 +988,7 @@ class WalkControls(QWidget):
 
     def refresh(self) -> None:
         """Every group shows what applies, and the preset the options are."""
+        self.route.offer_fits(self.parts.mix.currentData() == "patchwork")
         for group in self.groups.values():
             group.refresh(self.parts.mixing(), self.form.free())
             group.setVisible(not (group.whole_songs and self.parts.mixing()))

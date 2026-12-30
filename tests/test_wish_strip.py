@@ -12,7 +12,7 @@ from PySide6.QtWidgets import QApplication
 from helpers import click, pick, said, wait
 from hz441.parts_walk import LANES
 from hz441.wish_marks import Place
-from hz441.wishes import Mark, Row, Wishes
+from hz441.wishes import Like, Mark, Row, Wishes
 from test_mixer import app  # noqa: F401 - fixture
 from test_wish_rows import LENGTH, TEMPO, TUNE, lanes, mark, settle, spot, walk  # noqa: F401 - fixture
 
@@ -90,6 +90,53 @@ def test_the_names_have_room(lanes, strip):  # noqa: F811
     assert lanes.view.horizontalScrollBar().maximum() > 0           # (there is room for marks to come)
     strip.show_wishes(Wishes())
     assert lanes.view.gutter == bare and not lanes.view.horizontalScrollBar().maximum()
+
+
+def test_the_names_have_room_when_the_lanes_get_others(lanes, strip):  # noqa: F811
+    """With a walk whose harmony may be anybody's, the rest is called harmony: its rows' names are longer then."""
+    row = Row("loudness", (), "rest")
+    strip.show_wishes(Wishes((row,), LENGTH))
+    was = lanes.view.gutter
+    plan = walk(row)
+    for lane in plan.lanes.values():
+        lane.options = dataclasses.replace(lane.options, mix_harmony="piano")
+    lanes.set_plan(plan)
+    assert "Harmony" in strip.view.labels[0] and lanes.view.gutter > was
+
+
+def test_like_a_song(strip):
+    """The button asks for a song, and is called after the one there is."""
+    asked = said(strip.likeRequested)
+    strip.titles = {7: "Moon", 8: "A title that is much, much longer than there is room for on a button"}.__getitem__
+    click(strip.like)
+    assert len(asked) == 1 and strip.like.text() == "Like a song…" and "Make marks" in strip.like.toolTip() and not strip.clear.isVisible()
+    strip.show_wishes(Wishes((TEMPO,), LENGTH, like=Like(7)))
+    assert strip.like.text() == "Like Moon…" and "not heard itself" in strip.like.toolTip()
+    strip.show_wishes(Wishes((TEMPO,), LENGTH, like=Like(7, 0.0, ("bass", "rest", "voice"))))
+    assert "plays its bass, rest and voice itself" in strip.like.toolTip()
+    strip.show_wishes(Wishes((TEMPO,), LENGTH, like=Like(8)))
+    assert strip.like.text().startswith("Like A title") and len(strip.like.text()) < 40
+
+
+def test_all_wishes_are_cleared(strip):
+    """The song goes with them; how much they count stays. Also with a song and no marks."""
+    changed = said(strip.changed)
+    for wishes in (Wishes((TEMPO, TUNE), LENGTH, 0.7, "same", Like(7)), Wishes(like=Like(7), length=LENGTH)):
+        strip.show_wishes(wishes)
+        assert strip.clear.isVisible()
+        click(strip.clear)
+        assert strip.wishes == dataclasses.replace(wishes, rows=(), like=None) == changed[-1] and not strip.clear.isVisible()
+    assert len(changed) == 2
+
+
+def test_a_song_is_remembered(lanes, strip):  # noqa: F811
+    from hz441.gui.wish_strip import WishStrip
+
+    wishes = Wishes((TEMPO,), LENGTH, like=Like(7, 1.5, ("voice",)))
+    strip.show_wishes(wishes)
+    again = WishStrip(lanes.view)
+    assert again.wishes == wishes
+    again.deleteLater()
 
 
 def test_how_much_they_count(strip):

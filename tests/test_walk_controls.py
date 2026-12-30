@@ -494,6 +494,62 @@ def test_song_walk_turns_the_palette_on(controls):
     assert {"Walk.length", "Walk.journey"} < shown(c) and c.steering.palette_box.value() == 40
 
 
+def test_only_a_patchwork_starts_where_wishes_fit(controls):
+    """Another walk starts at the playing moment instead; and a patchwork there again, if nothing else was chosen meanwhile."""
+    from PySide6.QtCore import Qt
+
+    route, mix = controls.route, controls.parts.mix
+
+    def offered():
+        return route.start_from.findData("fits") >= 0
+
+    assert not offered()
+    pick(mix, "patchwork")
+    pick(route.start_from, "fits")
+    pick(mix, "handover")
+    assert not offered() and route.start_from.currentData() == "now"
+    pick(mix, "patchwork")
+    assert offered() and route.start_from.currentData() == "fits" and route.start_from.itemData(route.start_from.currentIndex(), Qt.ItemDataRole.ToolTipRole)
+    pick(mix, "off")
+    pick(route.start_from, "beginning")
+    pick(mix, "patchwork")
+    assert offered() and route.start_from.currentData() == "beginning"
+    pick(mix, "off")
+    pick(mix, "patchwork")
+    assert route.start_from.currentData() == "beginning"
+
+
+def test_as_a_song(controls):
+    """As long, fading as it does, from where the wishes fit; told once."""
+    route = controls.route
+    pick(controls.parts.mix, "patchwork")
+    before, edits = [route.length.itemData(k) for k in range(route.length.count())], heard(route.changed)
+    route.be_like(200.4, 4)
+    assert route.length.currentData() == 200.4 and route.length.currentText() == "3:20" and route.start_from.currentData() == "fits"
+    assert route.fade.currentData() == 4 and len(edits) == 1
+    now = [route.length.itemData(k) for k in range(route.length.count())]
+    assert sorted(now, key=lambda s: s or 0) == now and set(now) - set(before) == {200.4}
+    route.be_like(90.0, 0)
+    assert [route.length.itemData(k) for k in range(route.length.count())].count(200.4) == 0 and route.length.currentData() == 90.0 and route.fade.currentData() == 0
+
+
+def test_a_songs_length_is_there_again(controls):
+    """In the next session, as what was chosen; one of the list is not there twice."""
+    import shiboken6
+
+    from hz441.gui.walk_controls import LENGTHS, WalkControls
+
+    pick(controls.parts.mix, "patchwork")
+    for seconds, more in ((200.4, 1), (list(LENGTHS)[2], 0)):
+        controls.route.be_like(seconds, 4)
+        again = WalkControls(controls.state)
+        try:
+            assert again.route.length.currentData() == seconds and again.route.length.count() == len(LENGTHS) + more
+            assert again.route.start_from.currentData() == "fits" and again.route.fade.currentData() == 4
+        finally:
+            shiboken6.delete(again)
+
+
 def test_options_are_kept_between_sessions(controls, project):
     """Every option and list, in the controls of the next session."""
     import shiboken6

@@ -76,6 +76,8 @@ from ..wishes import Wishes
 from .across_panel import _save_playlist
 from .audio_engine import LATENCY, AudioEngine
 from .lane_mixer import LaneMixer
+from .like_dialog import LikeDialog
+from .like_songs import LikeSongs
 from .part_lanes import PartLanes
 from .persist import remember
 from .state import AppState
@@ -212,13 +214,15 @@ class _Planner(QObject):
             self._material = emb, self._read_material(emb, tracks)
         return self._material[1]
 
-    def mix(self, emb, tracks, pool, row: int, options: WalkOptions, seconds: float, length: float | None, wishes: Wishes | None = None) -> int:
-        """A walk that mixes parts from the beat at `row`, `length` s long (None: endless), its first `seconds` planned."""
+    def mix(self, emb, tracks, pool, row: int | None, options: WalkOptions, seconds: float, length: float | None, wishes: Wishes | None = None) -> int:
+        """A walk that mixes parts from the beat at `row` (None: where the wishes fit best), `length` s long (None: endless), its first `seconds`
+        planned."""
         self.gen += 1
         gen = self.gen
 
         def job():
-            walk = PartsWalk(self._material_of(emb, tracks), row, options, pool, length, wishes)
+            m = self._material_of(emb, tracks)
+            walk = PartsWalk.anywhere(m, options, pool, length, wishes) if row is None else PartsWalk(m, row, options, pool, length, wishes)
             return walk, walk.more(seconds, cancelled=lambda: gen != self.gen, extend=False)
 
         self._pool.submit(self._run, gen, job)
@@ -461,6 +465,10 @@ class WalksPanel(QWidget):
         self.wishes.changed.connect(self._on_wishes)
         self.wishes.sectioned.connect(self._on_sections)
         self.wishes.againRequested.connect(self.plan_again)
+        self.wishes.titles = lambda tid: getattr(self.state.project.tracks().get(tid), "title", None) or f"#{tid}"
+        self.wishes.likeRequested.connect(self.ask_like)
+        self.likes = LikeSongs(self.planner, self._songs_to_mix, self.controls.parts.keys.value, self)
+        self.likes.written.connect(self._on_written)
         self.mixer.changed.connect(lambda: self.lanes.view.show_silent(lane for lane, gain in self.mixer.gains.items() if not gain))
         self.strips = QStackedWidget()
         self.strips.addWidget(self.strip)
@@ -568,9 +576,11 @@ class WalksPanel(QWidget):
 
     # --- starting -------------------------------------------------------------------------------
 
-    def _start_row(self, emb) -> tuple[int, str] | str:
-        """The beat a new walk starts from, and how to name it; or why there is none."""
+    def _start_row(self, emb) -> tuple[int | None, str] | str:
+        """The beat a new walk starts from (None: where the wishes fit best), and how to name it; or why there is none."""
         how = self.controls.route.start_from.currentData()
+        if how == "fits":
+            return None, "where the wishes fit best"
         if how == "now":
             tid, t = self.state.current_track, self.state.position
             if tid < 0:
@@ -614,10 +624,10 @@ class WalksPanel(QWidget):
             self._show_status(begin)
             return
         row, name = begin
-        if gone := self._gone(int(emb.segment_owner(np.array([row]))[0])):
+        if row is not None and (gone := self._gone(int(emb.segment_owner(np.array([row]))[0]))):
             self._show_status(gone)
             return
-        if self.controls.parts.mixing():
+        if self.controls.parts.mixing() or row is None:
             self._new_mixed_walk(emb, row, name)
             return
         lead_in = start is None and self.controls.route.start_from.currentData() == "beginning"
@@ -643,7 +653,7 @@ class WalksPanel(QWidget):
         self._show_status(f"Planning a {'journey' if goals else 'walk'} from {name}{where} in {emb.name}…")
         self._update_play()
 
-    def _new_mixed_walk(self, emb, row: int, name: str) -> None:
+    def _new_mixed_walk(self, emb, row: int | None, name: str) -> None:
         if not self.state.project.parts.ids():
             self._show_status(NOT_SEPARATED)
             return
@@ -655,7 +665,7 @@ class WalksPanel(QWidget):
         self._show_wishes()
         self.planner.mix(emb, self.state.project.tracks(), self._made.pool, row, self._made.options, self._chunk(),
                          self._limit() or None, self.wishes.wishes if self._made.options.mix == "patchwork" else None)
-        self._show_status(f"Planning a walk that mixes parts from {name} in {emb.name}…")
+        self._show_status(f"Planning a walk that mixes parts, from {name}, in {emb.name}…")
         self._update_play()
 
     def _new_song_walk(self, emb, row: int, name: str, lead_in: bool, form) -> None:
@@ -889,10 +899,38 @@ class WalksPanel(QWidget):
 
     def _songs_to_ask(self) -> tuple | None:
         """The songs of the walk there is, or of the one that the options would make: their space, all tracks, and which may play."""
-        made, emb = self._made, self.chooser.embedding()
-        if self.walk is not None and made is not None:
-            return made.emb, self.state.project.tracks(), made.pool
+        made = self._made
+        return (made.emb, self.state.project.tracks(), made.pool) if self.walk is not None and made is not None else self._songs_to_mix()
+
+    def _songs_to_mix(self) -> tuple | None:
+        """The same of a new walk."""
+        emb = self.chooser.embedding()
         return None if emb is None else (emb, self.state.project.tracks(), self.chooser.playable_ids())
+
+    def ask_like(self) -> None:
+        """Which song a new walk is to be like (`like_dialog`)."""
+        if not self.state.project.parts.ids():
+            self._show_status(NOT_SEPARATED)
+            return
+        now = self.wishes.wishes
+        dialog = LikeDialog(self.likes, self.lanes.view.names, bool(now.rows), now.like.track_id if now.like else -1, self)
+        dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        dialog.accepted.connect(lambda: self.likes.write(dialog.track_id, dialog.take, dialog.keep, now.back))
+        dialog.open()
+
+    def _on_written(self, track_id: int, wishes: Wishes | None, bars: int) -> None:
+        """What a song does, as wishes: a new walk goes by them. It is as long as the song, fades over so many `bars`, and starts where they fit."""
+        if self._closed:
+            return
+        if wishes is None:
+            self._show_status(f"{self.state.label(track_id)} has no sections that a walk could go by.")
+            return
+        few = self.controls.parts.few
+        if wishes.row("section") and not few.value():
+            few.setValue(FEW_WITH_SECTIONS)
+        self.controls.route.be_like(wishes.length or 0.0, bars)
+        self.wishes.show_wishes(wishes)
+        self.new_walk()
 
     def _on_wishes(self, wishes: Wishes) -> None:
         """By hand. What is ahead of the plan is simply done when the walk gets there."""

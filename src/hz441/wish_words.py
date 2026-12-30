@@ -5,7 +5,7 @@ and moments as one reads and types them. No Qt.
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 
 from .analysis.parts import label
 from .sections import Section
@@ -41,6 +41,12 @@ def moment(text: str) -> float | None:
     """The seconds of "1:12", "72" or "1:12.5"; none if it is no moment."""
     found = re.fullmatch(r"\s*(?:(\d+):)?(\d+(?:[.,]\d*)?)\s*", text)
     return None if found is None else 60 * int(found[1] or 0) + float(found[2].replace(",", "."))
+
+
+def listed(names: Iterable[str]) -> str:
+    """a, b and c."""
+    *most, last = names
+    return f"{', '.join(most)} and {last}" if most else last
 
 
 def at(t: float, length: float | None) -> str:

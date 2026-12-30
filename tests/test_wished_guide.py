@@ -153,7 +153,7 @@ def test_a_mark_falls_near_its_moment_and_in_all_lanes(piece):
 
 def test_a_glide_is_asked_for_as_it_is_in_the_middle_of_a_piece(songs):
     w = walk(songs, Row("busy", (Mark(0, 0.0, glide=True), Mark(16, 1.0)), "bass"), options=STEADY, mix_beat=0.5)
-    assert w.guide._value("busy", "bass", 0, 16) == pytest.approx(0.25) and w.guide._value("busy", "bass", 8, 16) == pytest.approx(0.5)
+    assert w.guide.wanted("busy", "bass", 0, 16) == pytest.approx(0.25) and w.guide.wanted("busy", "bass", 8, 16) == pytest.approx(0.5)
 
 
 def test_steps_count_from_the_starting_songs_key(songs):

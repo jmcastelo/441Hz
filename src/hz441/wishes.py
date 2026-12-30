@@ -35,7 +35,7 @@ WHAT = {                    # what can be wished, and of whom: "" is the whole w
 LIMITS = {"key": (0, 11), "tempo": (40.0, 240.0), "loudness": (-20.0, 6.0), "busy": (0.0, 1.0)}
 STEPS = 11                  # semitones a key may lie above or below the one before
 GLIDES = ("tempo", "loudness", "busy")
-LETTERS = "ABCDEFGH"        # of the sections
+LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"      # of the sections
 BACK = ("same", "variation", "relative", "new")     # how a section comes back: with the pieces that it had, with what is nearest to them in
                             # the same songs, or in others, or with whatever fits
 ORDER = [("section", ""), ("key", ""), ("chords", ""), ("tempo", ""), ("loudness", ""),
@@ -153,11 +153,23 @@ def _number(value: float | str | None) -> float | None:
 
 
 @dataclass(frozen=True)
+class Like:
+    """The song that the walk is to be like (`like_song`). Its marks say how; the song itself is not heard, but for what it keeps."""
+    track_id: int
+    start: float = 0.0                  # s: where in the song the walk begins,
+    keep: tuple[str, ...] = ()          # and the lanes that it plays itself, all along. The walk has its beats then
+
+    def __post_init__(self):
+        object.__setattr__(self, "keep", tuple(lane for lane in PARTS if lane in self.keep))
+
+
+@dataclass(frozen=True)
 class Wishes:
     rows: tuple[Row, ...] = ()
     length: float | None = None         # s: of the walk that they were made for
     follow: float = 0.5                 # 0–1: how much they count against what fits; at 0.5 as much as was tried (New ideas §13.22.2)
     back: str = "variation"             # how a section comes back (`BACK`)
+    like: Like | None = None            # the song it is to be like
 
     def __post_init__(self):
         object.__setattr__(self, "rows", tuple(self.rows))
@@ -184,6 +196,11 @@ class Wishes:
         return dataclasses.replace(self, rows=tuple(row for row in self.rows if (row.what, row.lane) != (what, lane)))
 
     @property
+    def keeps(self) -> Like | None:
+        """The song that plays some lanes itself, if one does."""
+        return self.like if self.like and self.like.keep else None
+
+    @property
     def louder(self) -> bool:
         """Whether something is to be louder than usual at some moment."""
         return any(row.what == "loudness" and (row.number(k) or 0) > 0 for row in self.rows for k in range(len(row.marks)))
@@ -199,7 +216,8 @@ class Wishes:
     def to_data(self) -> dict:
         """As JSON-ready data."""
         return {"length": self.length, "follow": self.follow, "back": self.back, "rows": [
-            {"what": row.what, "lane": row.lane, "marks": [dataclasses.asdict(mark) for mark in row.marks]} for row in self.rows]}
+            {"what": row.what, "lane": row.lane, "marks": [dataclasses.asdict(mark) for mark in row.marks]} for row in self.rows]} | (
+            {"like": dataclasses.asdict(self.like)} if self.like else {})
 
 
 def differences(a: Wishes, b: Wishes, band: Mapping[str, Iterable[str]] | None = None) -> Iterator[tuple[str, str, tuple[float, ...]]]:
@@ -251,8 +269,9 @@ def from_data(data: Mapping | None) -> Wishes:
     if not data:
         return Wishes()
     length = data.get("length")
+    like = data.get("like")
     return Wishes(tuple(_rows(data.get("rows") or [])), None if length is None else float(length), float(data.get("follow", 0.5)),
-                  str(data.get("back", "variation")))
+                  str(data.get("back", "variation")), Like(int(like["track_id"]), float(like.get("start", 0.0)), tuple(like.get("keep", ()))) if like else None)
 
 
 def _rows(rows: Iterable[Mapping]) -> Iterable[Row]:

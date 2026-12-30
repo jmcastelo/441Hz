@@ -21,13 +21,14 @@ from ..parts.instruments import INSTRUMENTS
 from ..parts_walk import SOURCES
 from ..sections import sections
 from ..wish_marks import Place, letters
-from ..wish_words import KEYS, STEPS, clock, comes_back, moment, row_name, step_name, value_name
+from ..wish_words import KEYS, STEPS, clock, comes_back, listed, moment, row_name, step_name, value_name
 from ..wishes import GLIDES, LETTERS, LIMITS, Mark, Row, Wishes
 from .chords_editor import ChordsEditor
 from .controls import choice, choose, number, tick
 from .wish_rows import FIRST_CHORDS, letter_colour
 
 TIMES = {2: "twice"}
+A_LINE = 8                  # letters of sections side by side
 USUAL = {"key": 0, "chords": FIRST_CHORDS, "tempo": 100.0, "loudness": 0.0, "busy": 0.5}        # what a mark that was free asks for first
 
 
@@ -39,20 +40,20 @@ class SectionEditor(QWidget):
         super().__init__(parent)
         self.buttons, self._one = {letter: QToolButton() for letter in LETTERS}, QButtonGroup(self)
         self.words = QLabel()
-        line = QHBoxLayout()
-        line.setSpacing(4)
+        self.grid = QGridLayout()
+        self.grid.setSpacing(4)
+        self.grid.setColumnStretch(A_LINE, 1)
         for letter, button in self.buttons.items():
             patch = QPixmap(12, 12)
             patch.fill(letter_colour(letter))
             button.setIcon(QIcon(patch))
             button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
             button.setCheckable(True)
+            button.setParent(self)
             self._one.addButton(button)
-            line.addWidget(button)
-        line.addStretch(1)
         column = QVBoxLayout(self)
         column.setContentsMargins(0, 0, 0, 0)
-        column.addLayout(line)
+        column.addLayout(self.grid)
         column.addWidget(self.words)
         self._one.buttonClicked.connect(lambda _button: self.changed.emit())
 
@@ -60,10 +61,14 @@ class SectionEditor(QWidget):
         """The letters that it can have."""
         others, new = letters(place.wishes, place.k)
         own = place.mark.value if place.mark.value is not None and place.mark.value not in others else new
+        there = [letter for letter in LETTERS if letter in others or letter == own]
         for letter, button in self.buttons.items():
             button.setText(letter if letter in others else f"{letter} (new)")
             button.setToolTip("" if letter in others else "A section that is not there yet")
-            button.setVisible(letter in others or letter == own)
+            self.grid.removeWidget(button)
+            button.setVisible(letter in there)
+            if letter in there:
+                self.grid.addWidget(button, *divmod(there.index(letter), A_LINE))
         self.tell(place)
 
     def tell(self, place: Place) -> None:
@@ -72,7 +77,7 @@ class SectionEditor(QWidget):
         here = next((one for one in found if one.mark == place.k), None)
         again = [clock(one.start + 0.5) for one in found if here is not None and one.first == here]
         self.words.setText("" if here is None else comes_back(here, place.wishes.back) or (
-            f"It comes back at {' and '.join((', '.join(again[:-1]), again[-1]) if len(again) > 1 else again)}" if again else "It comes once"))
+            f"It comes back at {listed(again)}" if again else "It comes once"))
 
     def show_mark(self, mark: Mark, _key: int | None) -> None:
         self.buttons[str(mark.value)].setChecked(True)

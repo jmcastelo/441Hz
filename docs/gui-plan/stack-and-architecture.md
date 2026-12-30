@@ -62,6 +62,8 @@ wishes.py          what one wishes of such a walk, as marks (M57); how the plann
                    called (wish_words.py)
 written_chords.py  chords as one writes them for such a walk (M57); which of them its harmony is asked for on which beat, and in which
                    key (wished_chords.py)
+like_song.py       a song as wishes: what it does, bar by bar, written as marks, and how well others can follow it (M57); how loud its
+                   sections are, and who rests (song_level.py); where a walk starts that may start anywhere (parts_start.py)
 sections.py        its sections: the marks written out where a section comes back (M57); what a hand does to a mark that is seen in
                    several places (wish_marks.py), and the pieces that come back (parts_returns.py)
 playlist.py        playlists: written as M3U8, of songs or passages, and read as M3U, PLS or XSPF
@@ -163,6 +165,8 @@ gui/
   wish_card.py     what a right-click on a mark opens: its value, its place, the glide, here only, free, remove
   chords_editor.py the chords of a mark in that card: written, or taken from a list of rounds or from a song; where these come
                    from (walk_chords.py)
+  like_dialog.py   *Like a song…*: the song, what is taken over from it, what it plays itself (M57); the list of songs with their
+                   sections (like_list.py), and how these are found out, some at a time (like_songs.py)
   controls.py      makers of controls in a line: a list to choose from, a number, a share, a tick box
   colorbar.py, plot_style.py, plot_names.py, flow_layout.py   shared widgets and plot helpers
   style.py         FitStyle on Fusion: drop-downs as wide as their longest entry, buttons and spin boxes as their text,

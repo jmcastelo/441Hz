@@ -98,6 +98,14 @@ def test_a_shorter_return_has_those_that_fit():
         (0, -3), (10, 0), (20, 3), (60, -3), (70, 0)]
 
 
+def test_a_change_just_as_a_shorter_return_ends_does_not_come():
+    """Also where the numbers do not add up to the last digit, and the sum is a little less than it should be."""
+    base, at, end = 24.016, 8.007, 32.023
+    assert 0 < end - (base + at) < 1e-9
+    assert tells(letters((0, "A"), (16.005, "B"), (base, "A"), (end, "C")), loud(Mark(0, 2), Mark(at, 0), Mark(16.005, -3)), 40) == [
+        (0, 2), (8.01, 0), (16, -3), (round(base, 2), 2)]
+
+
 def test_nothing_is_said_twice():
     """All as loud: one mark is enough."""
     assert tells(SONG, loud(Mark(0, -6))) == [(0, -6)]

@@ -110,6 +110,8 @@ def older(plan: PartsPlan, wishes: Wishes, ends: Mapping[str, int] | None = None
             mark.along for row in (was.wishes.row(what, lane), new.wishes.row(what, lane)) if row for mark in row.marks)
         for one in PARTS if lane == "" else (lane, "rest") if solos else (lane,):
             found[one] = min(beat, found.get(one, beat))
+    if was.wishes.keeps != new.wishes.keeps:
+        found = dict.fromkeys(PARTS, 0)
     if "rest" in found:
         found = {lane: min(found["rest"], found.get(lane, found["rest"])) for lane in PARTS}
     return {lane: beat for lane, beat in found.items() if ends[lane] > beat}
@@ -143,7 +145,7 @@ class Guide:
         self.chords = WishedChords(self)
         self._pace: float | None = None                         # a steady walk: its beat (s) where its beats are known to
         self._ahead: float | None = None                        # the beat (s) at which the harmony is about to go on (`jump`)
-        self.makes_beats = not walk.follows and ("tempo", "") in self.rows      # whether the walk's beats are neither a song's nor all alike
+        self.makes_beats = not walk.follows and (("tempo", "") in self.rows or bool(walk.own))      # whether the walk's beats are told one by one
 
     def take_over(self, was: Guide, cut: Mapping[str, int]) -> None:
         """What another guide of this walk knew, whose wishes were others. `cut`: the beat from which on each lane is planned anew, if it is."""
@@ -275,7 +277,7 @@ class Guide:
     def _even(self, t: int, beats: int) -> int:
         """How many of these beats of a steady walk whose tempo glides are near enough to each other for one piece: it is stretched as a
         whole to their mean."""
-        if not self.makes_beats:
+        if not self.makes_beats or self.walk.own:
             return beats
         bars = np.log2(np.diff(np.asarray(self.walk.plan.grid)[t:t + beats + 1:BAR]))
         apart = np.maximum.accumulate(bars) - np.minimum.accumulate(bars) > 2 * self._reach_of_stretch
@@ -310,8 +312,8 @@ class Guide:
         k = max((k for k in range(len(row.marks)) if self.beat_of(i, k) <= beat), default=-1)
         return None if k < 0 or row.marks[k].value is None else (i, row, k)
 
-    def _value(self, what: str, lane: str, beat: int, beats: int) -> float | None:
-        """What is asked for in the middle of a piece."""
+    def wanted(self, what: str, lane: str, beat: int, beats: int) -> float | None:
+        """What is asked for in the middle of a piece; None: nothing."""
         found = self.in_force(what, lane, beat)
         return None if found is None else found[1].number(found[2], self._time(beat + beats / 2))
 
@@ -340,7 +342,7 @@ class Guide:
         """Whether a lane is asked for the same in the `beats` from a beat on as from the beat `first` of the first time, or for what a piece
         of this source gives all the same."""
         def alike(what: str, whose: str) -> bool:
-            a, b = (self._value(what, whose, x, beats) for x in (beat, first))
+            a, b = (self.wanted(what, whose, x, beats) for x in (beat, first))
             return a == b or (a is not None and b is not None and abs(a - b) <= SAME * max(abs(b), 1))
         players = self.players(lane, beat)
         if players != self.players(lane, first) and players is not None and source not in players:
@@ -391,7 +393,7 @@ class Guide:
     def costs(self, lane: str, beat: int, beats: int) -> list[Callable[[str, np.ndarray], np.ndarray]]:
         """What is added to the value of a piece (`parts_walk.Extra`): how busy and how loud it is, beside what is asked for."""
         m, out = self.walk.material, []
-        busy, loud = self._value("busy", lane, beat, beats), self.wished_db(lane, beat, beats)
+        busy, loud = self.wanted("busy", lane, beat, beats), self.wished_db(lane, beat, beats)
         if busy is not None:
             out.append(lambda source, s: -self.strength * BUSY_COST * np.abs(m.busy(s, beats, source) - busy))
         if loud is not None:
@@ -401,9 +403,11 @@ class Guide:
 
     def tempo(self, beat: int, beats: int) -> Callable[[str, np.ndarray], np.ndarray] | None:
         """The same for a piece of the harmony whose beats the walk takes: how fast it is."""
-        bpm = self._value("tempo", "", beat, beats) if self.walk.follows else None
-        if bpm is None:
-            return None
+        bpm = self.wanted("tempo", "", beat, beats) if self.walk.follows else None
+        return None if bpm is None else self.as_fast_as(bpm, beats)
+
+    def as_fast_as(self, bpm: float, beats: int) -> Callable[[str, np.ndarray], np.ndarray]:
+        """What it costs a piece of so many beats to be faster or slower than this."""
         m, cost = self.walk.material, self.strength * TEMPO_COST / np.log2(1.12)
         return lambda _, s: -cost * np.abs(np.log2((m.ends[s + beats - 1] - m.times[s]) / beats * bpm / 60))
 
@@ -435,9 +439,13 @@ class Guide:
 
     # --- how loud ---------------------------------------------------------------------------
 
+    def sets_loudness(self, lane: str) -> bool:
+        """Whether anything is asked of how loud a lane is."""
+        return ("loudness", "") in self.rows or ("loudness", lane) in self.rows
+
     def wished_db(self, lane: str, beat: int, beats: int) -> float | None:
         """How much louder than usual (dB) a lane is asked to be in the middle of a piece."""
-        asked = [v for v in (self._value("loudness", whose, beat, beats) for whose in ("", lane)) if v is not None]
+        asked = [v for v in (self.wanted("loudness", whose, beat, beats) for whose in ("", lane)) if v is not None]
         return sum(asked) if asked else None
 
     def loudness(self, lane: str, beat: int, beats: int) -> tuple[float, tuple[tuple[float, float], ...]]:
@@ -474,7 +482,7 @@ class Guide:
         """The beat (s) at which the harmony goes on from here if a mark falls here that asks for one (as far as `AT_LEAST` songs can play
         it) that is further from the walk's than pieces may be stretched. Then nobody plays across."""
         found = self.in_force("tempo", "", beat) if self.walk.follows and beat else None
-        bpm = self._value("tempo", "", beat, 0)
+        bpm = self.wanted("tempo", "", beat, 0)
         if found is None or bpm is None or not found[1].jumps(found[2]) or self.beat_of(found[0], found[2]) != beat:
             return None
         asked = self._playable(bpm)
@@ -527,10 +535,15 @@ class Guide:
             self._pace = (grid[-1] - grid[-1 - BAR]) / BAR
         while self._known() < beat or grid[-1] < seconds:
             now = self.walk.plan.beat if self._pace is None else self._pace
-            here, middle = self._known(), grid[-1] + now * BAR / 2      # (so a mark falls on the bar nearest to it)
+            own = self.walk.beats[self._known():self._known() + BAR]
+            here, middle = self._known(), grid[-1] + (float(own.sum()) if len(own) else now * BAR) / 2      # (so a mark falls on the bar nearest to it)
             for mark in (*row.marks, *letters.marks):
                 if mark.at <= middle and mark.at not in ties:
                     self.fell.setdefault(mark.at, here)
+            if len(own):                                        # (those of the song that plays itself, as they are)
+                self._pace = float(own.mean())
+                grid.extend((grid[-1] + np.cumsum(own)).tolist())
+                continue
             k = max((k for k, mark in enumerate(row.marks) if (self._falls(mark.at) <= here if mark.at in ties else mark.at <= middle)), default=-1)
             bpm = row.number(k, middle) if k >= 0 else None
             first = self.back(here) if bpm is None else None    # (free, but as it was the first time)

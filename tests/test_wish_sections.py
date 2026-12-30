@@ -9,7 +9,7 @@ from PySide6.QtTest import QTest
 from helpers import click, pick, said
 from hz441.parts_wishes import Did, Told
 from hz441.sections import unfolded
-from hz441.wishes import Mark, Row, Wishes
+from hz441.wishes import LETTERS, Mark, Row, Wishes
 from test_mixer import app  # noqa: F401 - fixture
 from test_wish_rows import LEFT, LENGTH, TUNE, drag, lanes, marks, picture, right_click, rows, settle, spot, walk  # noqa: F401 - fixtures
 from test_wish_strip import entries, strip, tick, typed  # noqa: F401 - fixture
@@ -48,7 +48,7 @@ def test_a_new_section_has_the_next_letter(strip):  # noqa: F811
 
 
 def test_after_the_last_letter_the_first_again(strip):  # noqa: F811
-    rows = show(strip, Row("section", tuple(Mark(10.0 * k, letter) for k, letter in enumerate("ABCDEFGH"))))  # noqa: F811
+    rows = show(strip, Row("section", tuple(Mark(3.0 * k, letter) for k, letter in enumerate(LETTERS))))  # noqa: F811
     QTest.mouseClick(rows, LEFT, pos=spot(rows, "section", 100))
     assert marks(rows, "section")[-1] == Mark(100, "A") and strip.card.isVisible()
 
@@ -308,10 +308,25 @@ def test_no_section_from_here(strip):  # noqa: F811
 
 
 def test_every_letter_taken(strip):  # noqa: F811
-    show(strip, Row("section", (*(Mark(10.0 * k, letter) for k, letter in enumerate("ABCDEFGH")), Mark(90))))
+    show(strip, Row("section", (*(Mark(3.0 * k, letter) for k, letter in enumerate(LETTERS)), Mark(90))))
     card = opened(strip, "section", 100)
     tick(card.free)
-    assert strip.wishes.rows[0].marks[-1] == Mark(90, "A") and choices(card) == [*"ABCDEFGH"]
+    assert strip.wishes.rows[0].marks[-1] == Mark(90, "A") and choices(card) == [*LETTERS]
+
+
+def test_many_letters_have_several_lines(strip):  # noqa: F811
+    """A song may have a dozen sections: the card stays as narrow as it is, and no letter hides another."""
+    show(strip, Row("section", tuple(Mark(10.0 * k, letter) for k, letter in enumerate("ABCDEFGHIJ"))))
+    card = opened(strip, "section", 15)
+    settle()
+    boxes = {letter: button.geometry() for letter, button in card.sections.buttons.items() if button.isVisible()}
+    lines = {}
+    for letter, box in boxes.items():
+        lines.setdefault(box.y(), []).append(letter)
+    assert ["".join(line) for _, line in sorted(lines.items())] == ["ABCDEFGH", "IJ"]
+    assert not any(a.intersects(b) for one, a in boxes.items() for other, b in boxes.items() if one < other)
+    click(card.sections.buttons["J"])
+    assert strip.wishes.rows[0].marks[1].value == "J"
 
 
 def test_the_card_of_one_that_comes_back(strip):  # noqa: F811

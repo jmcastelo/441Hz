@@ -126,7 +126,7 @@ class WishedChords:
         total, blocks = np.zeros(12), range(0, min(len(chords), BLOCKS * LOOK), LOOK)
         for start in blocks:
             asked = CERTAIN[chords[(start + np.arange(LOOK)) % len(chords)]]
-            songs = np.stack([np.maximum.reduceat(_on(m.chances, starts, turned(asked, up)), first) for up in range(12)])
+            songs = np.stack([np.maximum.reduceat(on_them(m.chances, starts, turned(asked, up)), first) for up in range(12)])
             moved = [songs[(np.arange(12) - up) % 12] - KEY_COST * abs(up) for up in range(-walk.options.mix_keys, walk.options.mix_keys + 1)]
             total += np.sort(np.max(moved, axis=0), axis=1)[:, -SOME:].mean(1)
         return total / len(blocks)
@@ -141,7 +141,7 @@ class WishedChords:
         return int(worth.argmax()) if worth.any() else None
 
 
-def _on(chances: np.ndarray, starts: np.ndarray, asked: np.ndarray) -> np.ndarray:
+def on_them(chances: np.ndarray, starts: np.ndarray, asked: np.ndarray) -> np.ndarray:
     """(starts,) how much of the passages from there is on the chords asked for (beats, chords)."""
     out = np.zeros(len(starts))
     for b, chord in enumerate(asked):

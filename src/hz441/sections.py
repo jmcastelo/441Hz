@@ -178,7 +178,7 @@ def _written_out(row: Row, found: tuple[Section, ...], ties: dict[float, Tie], h
             arrive(base, *arrival)
         for at, (mark, came) in list(out.items()):
             here = base + (at - first.start)
-            if first.start < at < first.end and here < end:
+            if first.start < at < first.end and here < end - EPS / 2:              # (what would come just as it ends, does not)
                 write(here, mark, came._replace(kind="copy"))
                 ties.setdefault(here, Tie(base, at, first.start))
         # (a glide goes on to the end of the first time, or to where this one is cut short)

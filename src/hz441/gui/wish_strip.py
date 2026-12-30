@@ -18,7 +18,7 @@ from PySide6.QtWidgets import QFrame, QLabel, QMenu, QScrollArea, QSizePolicy, Q
 from ..parts import PARTS
 from ..sections import sections
 from ..wish_marks import Place
-from ..wish_words import BACK, WHAT, clock, row_name
+from ..wish_words import BACK, WHAT, clock, listed, row_name
 from ..wishes import ORDER, Row, Wishes, from_data
 from .controls import choice, choose, number, tick
 from .flow_layout import FlowLayout
@@ -26,6 +26,7 @@ from .wish_card import WishCard
 from .wish_rows import BETWEEN, CLOSE, NAMES, WishRows
 
 SAVED = "walks/wishes"
+TITLE = 24                          # letters of a song's title on the button
 LEAST = 2 * (NAMES + BETWEEN)       # pixels: of the rows stay in sight, however small the panel; the rest is scrolled
 
 
@@ -56,11 +57,13 @@ class WishStrip(QWidget):
     changed = Signal(object)        # the wishes, by hand
     sectioned = Signal()            # after that: they have sections now, and had none
     againRequested = Signal()
+    likeRequested = Signal()        # a song that the walk is to be like is to be chosen
 
     def __init__(self, view, parent=None):
         super().__init__(parent)
         self.view = view
         self.songs: Callable[[], Mapping[str, int]] = dict      # how many songs of the walk have each instrument
+        self.titles: Callable[[int], str] = str                 # what a song is called
         self.rows = WishRows(view)
         self.window_ = _Window(self.rows)
         self.card = WishCard(self)
@@ -72,6 +75,11 @@ class WishStrip(QWidget):
         self.menu = QMenu(self.add)
         self.add.setMenu(self.menu)
         self.menu.aboutToShow.connect(self._fill_menu)
+        self.like = QPushButton()
+        self.like.clicked.connect(self.likeRequested)
+        self.clear = QPushButton("Clear")
+        self.clear.setToolTip("Take all wishes away")
+        self.clear.clicked.connect(lambda: self._by_hand(dataclasses.replace(self.wishes, rows=(), like=None)))
         self.again = QPushButton()
         self.again.setToolTip("Plan the walk anew from there, by these wishes and with Few songs as it is set now. What comes before stays, and so do "
                               "the lanes that the wishes do not concern")
@@ -87,7 +95,7 @@ class WishStrip(QWidget):
         self.buttons = QWidget()
         flow = FlowLayout(self.buttons)
         flow.setContentsMargins(0, 3, 0, 4)
-        for group in ((self.add, self.again), (self.back_label, self.back), (self.follow_label, self.follow), (self.did,)):
+        for group in ((self.add, self.like, self.clear, self.again), (self.back_label, self.back), (self.follow_label, self.follow), (self.did,)):
             flow.add_group(group, apart=False)
         for low in (self.back_label, self.follow_label, self.did):
             low.setMinimumHeight(self.follow.sizeHint().height())           # (in line with the others)
@@ -141,13 +149,26 @@ class WishStrip(QWidget):
 
     def _refresh(self) -> None:
         rows = self.wishes.rows
-        self.view.labels = tuple(CLOSE + row_name(row.what, row.lane, self.view.names, short=True) for row in rows)
+        like = self.wishes.like
+        title = self.titles(like.track_id) if like else ""
+        self.like.setText(f"Like {self.fontMetrics().elidedText(title, Qt.TextElideMode.ElideRight, TITLE * self.fontMetrics().averageCharWidth())}…"
+                          if like else "Like a song…")
+        self.like.setToolTip(("The marks say what this song does. " + (
+            f"It plays its {listed(self.view.names[lane].lower() for lane in like.keep)} itself, other songs the rest" if like.keep
+            else "Other songs play it: it is not heard itself") + ". Click to choose another song, or what is taken over from it") if like else
+            "Make marks of what a song does: its sections, chords, tempo, who rests and when. Then others play them")
+        self.clear.setVisible(bool(rows) or like is not None)
         self.window_.setVisible(bool(rows))
         self.window_.fit()
         for control in (self.follow_label, self.follow, self.did):
             control.setVisible(bool(rows))
         for control in (self.back_label, self.back):
             control.setVisible(any(one.first is not None for one in self._sections))
+        self.name_rows()
+
+    def name_rows(self) -> None:
+        """The rows are called after the lanes, which may have other names now: that is how wide the names' column has to be."""
+        self.view.labels = tuple(CLOSE + row_name(row.what, row.lane, self.view.names, short=True) for row in self.wishes.rows)
         self.view.grown()
 
     # --- by hand ----------------------------------------------------------------------------

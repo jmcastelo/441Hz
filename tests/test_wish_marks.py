@@ -4,7 +4,7 @@ import pytest
 
 from hz441.sections import unfolded
 from hz441.wish_marks import Place, letters, put, snapped
-from hz441.wishes import Mark, Row, Wishes
+from hz441.wishes import LETTERS, Mark, Row, Wishes
 
 FORM = Row("section", (Mark(0, "A"), Mark(30, "B"), Mark(60, "A"), Mark(90, "C"), Mark(130, "A")))      # the last one longer by 20 s
 
@@ -225,4 +225,4 @@ def test_the_letters_that_a_section_can_have():
     wishes = song()
     assert letters(wishes, 3) == (["A", "B"], "C") and letters(wishes, 1) == (["A", "C"], "B") and letters(wishes, 0) == (["B", "A", "C"], "D")
     assert letters(Wishes(), 0) == ([], "A")
-    assert letters(Wishes((Row("section", tuple(Mark(9 * k, letter) for k, letter in enumerate("ABCDEFGH"))),)), 8)[1] is None
+    assert letters(Wishes((Row("section", tuple(Mark(9 * k, letter) for k, letter in enumerate(LETTERS))),)), 26)[1] is None

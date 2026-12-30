@@ -386,6 +386,7 @@ class PartLanes(QWidget):
 
     def set_plan(self, plan) -> None:
         self.view.set_plan(plan)
+        self.wishes.name_rows()
         self.wishes.rows.hear()
         self._sounding = []
         self.words.setText("")
