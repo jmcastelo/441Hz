@@ -55,6 +55,11 @@ class LaneMixer(Hands):
                 pass
         self.begun.emit()
 
+    def go_on(self, plan: PartsPlan) -> None:
+        """The same walk, planned again: the sliders stay."""
+        self.plan = plan
+        self.changed.emit()
+
     def full(self) -> None:
         """All of them as the walk has them."""
         self._set(Sliders())

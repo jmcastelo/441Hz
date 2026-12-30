@@ -628,6 +628,7 @@ def test_another_piece_and_none(songs):
         assert 1 - p.distance == pytest.approx(w._agreement(p), abs=1e-5)
     first = w.plan.lanes["bass"].pieces[0]
     assert "starts" in w.why_not(first) and w.another(first) is None
+    assert all(p is q for p, q in zip(w.harmony, w.plan.lanes["rest"].pieces, strict=True))
     # Planned on: from the same draws as without (another drums' piece changes nothing for the others).
     a, b = PartsWalk(songs, 0, PATCH), PartsWalk(songs, 0, PATCH)
     a.more(30)
@@ -677,5 +678,38 @@ def test_a_stream_goes_on_when_a_piece_changes():
         y = stream.mix(1000)[:, 0]
         assert y[0] == pytest.approx(0.8) and y[-1] == 0 and np.abs(np.diff(y)).max() < 0.01     # no click
         assert not stream.mix(1000).any()
+    finally:
+        stream.close()
+
+
+def test_a_stream_goes_on_with_another_plan():
+    """What the other plan plays soon is decoded before it takes over, by whoever asks; it sounds at once, and nothing else is decoded twice."""
+    from hz441.audition import SR
+    from hz441.shadow import Piece, ShadowOptions, ShadowPlan, ShadowStream
+
+    pieces = [Piece(4.0 * i, 4.0, i, 0.0, 0.0, 0.0) for i in range(4)]
+    calls = []
+
+    def decode(p, path, crossfade):
+        calls.append(p.track_id)
+        if p.track_id == 8:
+            raise OSError
+        return int(p.at * SR), np.full((int(p.length * SR), 2), 0.1 * (1 + p.track_id), np.float32)
+
+    stream = ShadowStream(decode)
+    try:
+        stream.set_plan(ShadowPlan(0, ShadowOptions(), list(pieces)), {i: "" for i in range(9)})
+        stream.prefetch(ahead=1, wait=True)
+        stream.mix(SR)
+        other = [Piece(0.0, 4.0, 5, 0.0, 0.0, 0.0), pieces[1], Piece(8.0, 4.0, 6, 0.0, 0.0, 0.0), Piece(6.0, 1.0, 8, 0.0, 0.0, 0.0),
+                 Piece(6.0, 1.0, 11, 0.0, 0.0, 0.0)]
+        plan = ShadowPlan(0, ShadowOptions(), other)
+        ready = stream.decoded(plan)
+        assert calls == [0, 5, 8] and set(ready) == {id(other[0]), id(other[3])} and not len(ready[id(other[3])][1])
+        assert np.allclose(stream.mix(100), 0.1)                         # (nothing has changed yet)
+        stream.revise(plan, ready)
+        y = stream.mix(2000)[:, 0]
+        assert y[-1] == pytest.approx(0.6) and np.abs(np.diff(y)).max() < 0.01 and calls == [0, 5, 8]
+        assert ShadowStream(decode).decoded(plan) == {}                  # (it knows no files)
     finally:
         stream.close()

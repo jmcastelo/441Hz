@@ -108,6 +108,17 @@ class PartsStream:
         if self.plan is not None:
             self.lanes[part].revise(self.plan.lanes[part])
 
+    def decoded(self, plan: PartsPlan) -> dict[str, dict]:
+        """What this plan plays soon and the one playing does not (`go_on`). It takes a moment: for another thread than the window's."""
+        return {part: lane.decoded(plan.lanes[part]) for part, lane in self.lanes.items()}
+
+    def go_on(self, plan: PartsPlan, ready: Mapping[str, dict] | None = None) -> None:
+        """The same walk, planned again: it plays on where it is, without a gap if what comes is `ready`."""
+        with self._together:
+            self.plan = plan
+            for part, lane in self.lanes.items():
+                lane.revise(plan.lanes[part], (ready or {}).get(part))
+
     def seek(self, seconds: float) -> None:
         with self._together:
             self._anew()

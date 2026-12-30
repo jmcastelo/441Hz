@@ -509,15 +509,27 @@ class ShadowStream:
             self._gain_now = self.level
             self._gen += 1
 
-    def revise(self, plan: ShadowPlan) -> None:
+    def decoded(self, plan: ShadowPlan, ahead: float = AHEAD) -> dict[int, tuple[int, np.ndarray]]:
+        """What `plan` plays within `ahead` seconds from now and this voice has not, decoded in the thread that asks: {id of the piece: its
+        audio}, for `revise`."""
+        with self._lock:
+            t, paths, mine = self._clock / SR, self._paths, {id(p) for p in (self.plan.pieces if self.plan is not None else ())}
+        out, xf = {}, plan.crossfade
+        for p in plan.pieces:
+            if p.at - xf <= t + ahead and p.at + p.length + xf >= t and id(p) not in mine and p.track_id in paths:
+                out[id(p)] = self._audio_of(p, paths[p.track_id], xf)
+        return out
+
+    def revise(self, plan: ShadowPlan, ready: Mapping[int, tuple[int, np.ndarray]] | None = None) -> None:
         """Play this plan from now on, which has other pieces here and there: what is decoded of the pieces they share stays,
-        and one that sounds now and is gone fades out."""
+        and one that sounds now and is gone fades out. `ready`: what is `decoded` of the others, which play at once."""
         with self._lock:
             old, where = self.plan, {id(p): i for i, p in enumerate(plan.pieces)}
             place = {} if old is None else {i: where.get(id(p)) for i, p in enumerate(old.pieces)}
             self._leaving += [a for i, a in self._audio.items() if place.get(i) is None and i in self._entered]
             self._audio = {place[i]: a for i, a in self._audio.items() if place.get(i) is not None}
             self._entered = {place[i] for i in self._entered if place.get(i) is not None}
+            self._audio |= {where[i]: a for i, a in (ready or {}).items() if i in where}
             self._pending.clear()
             self.plan = plan
             self._gen += 1
@@ -568,11 +580,14 @@ class ShadowStream:
             for f in futures:
                 f.result()
 
-    def _load(self, gen: int, i: int, piece: Piece, path: str, crossfade: float) -> None:
+    def _audio_of(self, piece: Piece, path: str, crossfade: float) -> tuple[int, np.ndarray]:
         try:
-            got = self._decode(piece, path, crossfade)
+            return self._decode(piece, path, crossfade)
         except Exception:  # noqa: BLE001 - an unreadable file: that piece stays silent
-            got = (0, np.zeros((0, 2), np.float32))
+            return 0, np.zeros((0, 2), np.float32)
+
+    def _load(self, gen: int, i: int, piece: Piece, path: str, crossfade: float) -> None:
+        got = self._audio_of(piece, path, crossfade)
         with self._lock:
             if gen == self._gen:
                 self._audio[i] = got

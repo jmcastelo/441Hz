@@ -366,6 +366,7 @@ class PartsGroup(Group):
                                "leads its own song, and is made as loud as what it stands for", tips=WHO_TIPS)
         self.band = BandForm()
         self.instruments = self.notes = True        # some of the walk's songs have theirs separated, or their notes read
+        self.songs_with: dict[str, int] = {}        # how many of the walk's songs have each instrument
         self._own = False                   # the form holds a choice of one's own, not the last by name
         self.keys = number(0, 3, "How far a piece may be moved up or down so that its chords agree with what sounds. More finds "
                            "better matches, but changes the colour of a voice. The drums are never moved", suffix=" semitones",
@@ -448,7 +449,7 @@ class PartsGroup(Group):
 
     def know_instruments(self, songs: Mapping[str, int]) -> None:
         """How many of the walk's songs have each instrument."""
-        self.instruments = any(songs.values())
+        self.instruments, self.songs_with = any(songs.values()), dict(songs)
         self.band.count(songs)
 
     def know_notes(self, songs: int) -> None:

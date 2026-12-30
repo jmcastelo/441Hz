@@ -13,7 +13,7 @@ likes. A number can also glide to that of the next mark.
 | who, of a lane | the parts and instruments that may play, joined by commas; none: nobody |
 
 Moments are seconds of a walk that lasts `Wishes.length`: in a walk of another length each keeps its share of it (`over`). In one
-without a length they stay where they are. How a walk goes by them: `parts_wishes`. No Qt.
+without a length they stay where they are. How a walk goes by them: `parts_wishes`. Where two versions of them part: `differences`. No Qt.
 """
 
 from __future__ import annotations
@@ -21,7 +21,7 @@ from __future__ import annotations
 import bisect
 import dataclasses
 import math
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import dataclass
 
 from .parts import PARTS
@@ -31,6 +31,7 @@ WHAT = {                    # what can be wished, and of whom: "" is the whole w
 LIMITS = {"key": (0, 11), "tempo": (40.0, 240.0), "loudness": (-20.0, 6.0), "busy": (0.0, 1.0)}
 STEPS = 11                  # semitones a key may lie above or below the one before
 GLIDES = ("tempo", "loudness", "busy")
+ORDER = [("key", ""), ("tempo", ""), ("loudness", ""), *((what, lane) for lane in PARTS for what in ("who", "busy", "loudness"))]     # of the rows
 
 
 @dataclass(frozen=True)
@@ -102,6 +103,31 @@ class Row:
         same = mark.value == before.value or (self.what == "loudness" and (mark.value or 0) == (before.value or 0))    # (free: as usual)
         return not (k and self.glides(k - 1)) and not (same and mark.along == before.along)
 
+    def changes(self, k: int) -> bool:
+        """Whether mark k says anything that would not be so without it."""
+        return self.jumps(k) or self.glides(k) or (k > 0 and self.glides(k - 1))
+
+    def key(self, k: int, before: Callable[[int], int | None]) -> int | None:
+        """The key (0–11) that mark k asks for (*key*); none if it leaves the walk free, or it is not known. One that goes by steps counts
+        from the mark before, or, if that asks for none, from the key in which the walk was when mark k fell: `before(k)`."""
+        value = self.number(k)
+        if value is not None and self.marks[k].step:
+            last = self.key(k - 1, before) if k else None
+            last = before(k) if last is None else last
+            value = None if last is None else value + last
+        return None if value is None else int(value) % 12
+
+    def room(self, before: int, after: int, length: float | None = None) -> tuple[float, float]:
+        """Between which moments (s) a mark can stand that comes after mark `before` (−1: it is the first) and before mark `after`: a second
+        from both, and from the end of a walk of this length."""
+        low = self.marks[before].at + 1 if before >= 0 else 0.0
+        high = self.marks[after].at - 1 if after < len(self.marks) else max(low, length - 1) if length else math.inf
+        return (low, high) if low <= high else ((low + high) / 2, (low + high) / 2)
+
+    def replaced(self, k: int, mark: Mark | None) -> Row:
+        """The row with another mark in the place of mark k, or without it."""
+        return dataclasses.replace(self, marks=(*self.marks[:k], *(() if mark is None else (mark,)), *self.marks[k + 1:]))
+
 
 def _number(value: float | str | None) -> float | None:
     return None if value is None or isinstance(value, str) else float(value)
@@ -124,6 +150,17 @@ class Wishes:
     def __bool__(self) -> bool:
         return any(row.marks for row in self.rows)
 
+    def row(self, what: str, lane: str = "") -> Row | None:
+        return next((row for row in self.rows if (row.what, row.lane) == (what, lane)), None)
+
+    def put(self, row: Row) -> Wishes:
+        """With this row, in the place of the one for the same if there is one. Those of the whole walk come first, then lane by lane."""
+        others = [other for other in self.rows if (other.what, other.lane) != (row.what, row.lane)]
+        return dataclasses.replace(self, rows=tuple(sorted((*others, row), key=lambda row: ORDER.index((row.what, row.lane)))))
+
+    def without(self, what: str, lane: str = "") -> Wishes:
+        return dataclasses.replace(self, rows=tuple(row for row in self.rows if (row.what, row.lane) != (what, lane)))
+
     @property
     def louder(self) -> bool:
         """Whether something is to be louder than usual at some moment."""
@@ -141,6 +178,35 @@ class Wishes:
         """As JSON-ready data."""
         return {"length": self.length, "follow": self.follow, "rows": [
             {"what": row.what, "lane": row.lane, "marks": [dataclasses.asdict(mark) for mark in row.marks]} for row in self.rows]}
+
+
+def differences(a: Wishes, b: Wishes, band: Mapping[str, Iterable[str]] | None = None) -> Iterator[tuple[str, str, tuple[float, ...]]]:
+    """Where two versions of the wishes of one walk part: (what, lane, moments) for each row that says something else from some moment on.
+    That is the earlier of the moments (s) at which `a` and `b` have their first mark that the other has not; both, if there are two. Where a
+    glide leads there, it is where the glide begins. `band`: who plays in each lane where nobody is asked for; to ask for them is to ask for
+    nothing."""
+    for what, lane in ORDER:
+        usual = ",".join(sorted((band or {}).get(lane, ()))) if what == "who" else ""
+        old, new = (tuple(_telling(wishes.row(what, lane), usual)) for wishes in (a, b))
+        k = next((k for k, (x, y) in enumerate(zip(old, new)) if x != y), min(len(old), len(new)))
+        if a.follow != b.follow:
+            k = 0
+        elif k and old[k - 1].glide:
+            k -= 1
+        if at := tuple(sorted({marks[k].at for marks in (old, new) if k < len(marks)})):
+            yield what, lane, at
+
+
+def _telling(row: Row | None, usual: str) -> Iterator[Mark]:
+    """The marks of a row that say something (`Row.changes`), those that mean the same written alike."""
+    if row is None:
+        return
+    if row.what == "who":
+        marks = (dataclasses.replace(mark, value=",".join(sorted(row.names(k))) if mark.value is not None else None) for k, mark in enumerate(row.marks))
+        row = dataclasses.replace(row, marks=tuple(dataclasses.replace(m, value=None) if usual and m.value == usual and not m.along else m for m in marks))
+    for k, mark in enumerate(row.marks):
+        if row.changes(k):
+            yield dataclasses.replace(mark, glide=row.glides(k), value=mark.value or 0 if row.what == "loudness" else mark.value)
 
 
 def from_data(data: Mapping | None) -> Wishes:

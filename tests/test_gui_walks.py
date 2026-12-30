@@ -79,6 +79,7 @@ def test_walks_layout(project):
     w.close()
 
 
+@pytest.mark.slow("the whole window, and walks")
 def test_edited_options_wait_for_a_new_walk(project):
     """It is said if there is a walk; and what the options tell comes after it."""
     app, w, walks = _window(project)

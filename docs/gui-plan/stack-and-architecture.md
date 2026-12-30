@@ -56,7 +56,7 @@ analysis/          self-similarity and novelty, passage search, DTW alignment, s
 audition.py        decks, excerpts, loudness matching and the mixer of the Audition panel
 mix.py             a separated song as its sliders say: from the song and its parts, live or to a file
 parts_walk.py      walks that mix the parts of several songs (M45), and their sound (parts_sound.py); what one wishes of them, as
-                   marks (wishes.py), and how the planner goes by those (parts_wishes.py; M57)
+                   marks (wishes.py), how the planner goes by those (parts_wishes.py), and how they are called (wish_words.py; M57)
 playlist.py        playlists: written as M3U8, of songs or passages, and read as M3U, PLS or XSPF
 project.py         Project: catalog, feature cache and spaces per selection, in one entry point
 ```
@@ -150,6 +150,10 @@ gui/
   map_panel.py     Map: every song as one point (Map/Axes layouts, 2D, 3D, distance matrix)
   walks_panel.py   Walks: the walks made, the pieces' table and lanes, playing and saving them
   walk_controls.py the options of the Walks panel, one class per group of controls, each made and tested alone
+  part_lanes.py    the lanes of a walk that mixes parts, and the ruler above them, which keep the axis of time for the strip as well
+  wish_strip.py    the strip of wishes between the two (M57): its buttons and menu, and what it remembers
+  wish_rows.py     its rows: drawn, clicked and dragged; what the walk did, behind them
+  wish_card.py     what a right-click on a mark opens: its value, its place, the glide, free, remove
   controls.py      makers of controls in a line: a list to choose from, a number, a share, a tick box
   colorbar.py, plot_style.py, plot_names.py, flow_layout.py   shared widgets and plot helpers
   style.py         FitStyle on Fusion: drop-downs as wide as their longest entry, buttons and spin boxes as their text,

@@ -274,7 +274,7 @@ class TestTheClock:
 
 # Methods of ours that Qt or pyqtgraph is to call in place of its own. Another one that has the name of theirs is a mistake, or is named here.
 MEANT = set("""
-    addItem boundingRect bytesAvailable closeEvent columnCount contextMenuEvent count data done eventFilter expandingDirections flags
+    addItem boundingRect bytesAvailable changeEvent closeEvent columnCount contextMenuEvent count data done event eventFilter expandingDirections flags
     hasChildren hasHeightForWidth headerData heightForWidth hideEvent hidePopup index initStyleOption isSequential itemAt keyPressEvent leaveEvent
     linkedViewChanged minimumSize minimumSizeHint mouseDoubleClickEvent mouseDragEvent mouseMoveEvent mousePressEvent mouseReleaseEvent
     moveEvent paint paintEvent parent polish readData resizeEvent rowCount setGeometry showEvent showPopup sizeFromContents sizeHint

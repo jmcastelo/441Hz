@@ -4,7 +4,7 @@ import json
 
 import pytest
 
-from hz441.wishes import Mark, Row, Wishes, from_data
+from hz441.wishes import ORDER, Mark, Row, Wishes, differences, from_data
 
 
 def tempo(*marks):
@@ -171,3 +171,103 @@ def test_what_cannot_be_is_not_read():
     data["rows"][1]["marks"][0]["value"] = 1000
     with pytest.raises(ValueError, match="1000"):
         from_data(data)
+
+
+# --- rows and marks put in, changed and taken out -----------------------------------------------------
+
+
+def test_rows_have_their_order():
+    """Those of the whole walk first, then lane by lane, however they came."""
+    w = Wishes()
+    for what, lane in (("busy", "voice"), ("who", "voice"), ("loudness", "drums"), ("loudness", ""), ("key", "")):
+        w = w.put(Row(what, (Mark(1),), lane))
+    assert [(row.what, row.lane) for row in w.rows] == [
+        ("key", ""), ("loudness", ""), ("loudness", "drums"), ("who", "voice"), ("busy", "voice")]
+    assert len(ORDER) == len(set(ORDER)) == 3 + 4 * 3
+
+
+def test_one_row_in_the_place_of_another():
+    w = Wishes((tempo(Mark(0, 100)), Row("key", (Mark(5, 3),))), 60, 0.8)
+    other = w.put(tempo(Mark(9, 120)))
+    assert [row.what for row in other.rows] == ["key", "tempo"] and other.row("tempo").marks == (Mark(9, 120),)
+    assert (other.length, other.follow) == (60, 0.8) and w.row("tempo").marks == (Mark(0, 100),)
+    assert other.without("tempo").rows == (Row("key", (Mark(5, 3),)),) and other.row("busy", "bass") is None
+
+
+def test_one_mark_in_the_place_of_another():
+    row = tempo(Mark(0, 100), Mark(9, 120), Mark(20, 90))
+    assert row.replaced(1, Mark(30, 80)).marks == (Mark(0, 100), Mark(20, 90), Mark(30, 80))        # (in their order)
+    assert row.replaced(0, None).marks == row.marks[1:] and row.replaced(2, None).marks == row.marks[:2]
+
+
+# --- where two versions part --------------------------------------------------------------------------
+
+
+A, B, C = Mark(10, 100), Mark(20, 120), Mark(30, 90)
+
+
+@pytest.mark.parametrize("old, new, at", [
+    ((A, B, C), (A, B, C), None),
+    ((A, B, C), (A, Mark(20, 121), C), (20,)),
+    ((A, B, C), (A, Mark(17, 120), C), (17, 20)),                   # moved: where it was, and where it is
+    ((A, B, C), (A, C), (20, 30)),                                  # taken out: from there on; the next one is another, too
+    ((A, B), (A, B, C), (30,)),
+    ((), (A,), (10,)),
+    ((A,), (), (10,)),
+    ((), (Mark(5),), None),                                         # free where nothing was asked
+    ((A,), (A, Mark(15, 100)), None),                               # the same again
+    ((A, B), (Mark(10, 100, glide=True), B), (10,)),
+    ((Mark(10, 100, glide=True), B), (Mark(10, 100, glide=True), Mark(20, 130)), (10,)),        # another to glide to: from where it begins
+    ((Mark(10, 100, glide=True),), (A,), None),                     # nothing to glide to
+    ((Mark(10, 100, glide=True), B), (Mark(10, 100, glide=True),), (10,)),
+], ids=["same", "value", "moved", "out", "one more", "first", "last", "free", "nothing new", "glide", "end of a glide", "no glide", "glide cut"])
+def test_where_two_versions_part(old, new, at):
+    found = list(differences(Wishes((tempo(*old),)), Wishes((tempo(*new),))))
+    assert found == ([] if at is None else [("tempo", "", at)])
+
+
+def test_as_usual_and_free_are_as_loud():
+    a, b = (Wishes((Row("loudness", (Mark(0, -3), Mark(9, value))),)) for value in (0, None))
+    assert not list(differences(a, b)) and list(differences(a, Wishes())) == [("loudness", "", (0,))]
+
+
+def test_each_row_for_itself():
+    a = Wishes((Row("busy", (Mark(3, 1),), "bass"), Row("who", (Mark(5, ""),), "drums")))
+    b = a.put(Row("busy", (Mark(3, 0),), "bass")).put(Row("busy", (Mark(8, 0),), "drums"))
+    assert list(differences(a, b)) == [("busy", "drums", (8,)), ("busy", "bass", (3,))]
+
+
+def test_how_much_they_count_changes_all_of_them():
+    a = Wishes((tempo(Mark(4, 100), Mark(9, 90)), Row("busy", (), "bass")))
+    assert list(differences(a, Wishes(a.rows, follow=1))) == [("tempo", "", (4,))]
+
+
+# --- keys by steps, and the room of a mark ---------------------------------------------------------
+
+
+def test_the_key_of_a_mark():
+    """By name, or by steps from the mark before; from what was played, if that asks for none, or there is none."""
+    row = Row("key", (Mark(0, 7, step=True), Mark(10, 9), Mark(20, 7, step=True), Mark(30, -2, step=True), Mark(40), Mark(50, 1, step=True)))
+    played = {0: 0, 5: 11}
+    assert [row.key(k, played.get) for k in range(6)] == [7, 9, 4, 2, None, 0]
+    assert Row("key", (Mark(0, 7, step=True), Mark(9, 2, step=True))).key(1, lambda k: None) is None        # (nothing played yet)
+
+
+def test_the_room_of_a_mark():
+    """A second from its neighbours and from the end; between two that leave no room, in their middle."""
+    row = Row("tempo", (Mark(0, 100), Mark(30, 110), Mark(31, 120)))
+    assert row.room(-1, 1) == (0, 29) and row.room(1, 3, 60) == (31, 59) and row.room(1, 3) == (31, float("inf"))
+    assert row.room(0, 2) == (1, 30) and row.room(1, 2) == (30.5, 30.5) and row.room(2, 3, 20) == (32, 32)
+
+
+def test_who_plays_anyway():
+    """To ask for those who play where nobody is asked for changes nothing; nor does the order in which they are named."""
+    band = {"drums": ("drums",), "voice": ("voice", "trumpet")}
+    own = Row("who", (Mark(0, "drums"), Mark(40, "")), "drums")
+    late = Row("who", (Mark(40, ""),), "drums")
+    tune, along = (Row("who", (Mark(5, "trumpet,voice", along=along),), "voice") for along in (False, True))
+    assert list(differences(Wishes((own,)), Wishes((late,)), band)) == list(differences(Wishes(), Wishes((tune,)), band)) == []
+    assert list(differences(Wishes((own,)), Wishes((late,)))) == [("who", "drums", (0, 40))]
+    assert list(differences(Wishes(), Wishes((along,)), band)) == [("who", "voice", (5,))]
+    assert list(differences(Wishes(), Wishes((own,)), band)) == [("who", "drums", (40,))]
+    assert not list(differences(Wishes((Row("who", (Mark(5, "piano,organ"),), "rest"),)), Wishes((Row("who", (Mark(5, "organ,piano"),), "rest"),))))

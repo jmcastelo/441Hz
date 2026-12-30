@@ -1,0 +1,84 @@
+"""What one wishes of a mixed walk (`wishes`), in words: the names of the rows, the keys and the steps between them, what a mark asks for,
+and moments as one reads and types them. No Qt.
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Mapping
+
+from .analysis.parts import label
+from .wishes import Row
+
+# A major key and its relative minor have the same notes, so they are one wish: C major and A minor, and so on up by semitones.
+KEYS = ("C / Am", "D♭ / B♭m", "D / Bm", "E♭ / Cm", "E / C♯m", "F / Dm", "F♯ / D♯m", "G / Em", "A♭ / Fm", "A / F♯m", "B♭ / Gm", "B / G♯m")
+STEPS = {           # semitones up -> the name; from near to far: a fifth away six of the seven notes are the same, a tritone away two
+    7: "a fifth up", -7: "a fifth down", 2: "a tone up", -2: "a tone down", 3: "a minor third up", -3: "a minor third down",
+    4: "a major third up", -4: "a major third down", 1: "a semitone up", -1: "a semitone down", 6: "a tritone away"}
+WHAT = {"key": "key", "tempo": "tempo", "loudness": "loudness", "busy": "how busy", "who": "who plays"}
+CALM, BUSY = 0.35, 0.65         # below the one and above the other it is called so
+FREE = "free"
+
+
+def clock(seconds: float) -> str:
+    m, s = divmod(int(max(0.0, seconds)), 60)
+    return f"{m}:{s:02d}"
+
+
+def moment(text: str) -> float | None:
+    """The seconds of "1:12", "72" or "1:12.5"; none if it is no moment."""
+    found = re.fullmatch(r"\s*(?:(\d+):)?(\d+(?:[.,]\d*)?)\s*", text)
+    return None if found is None else 60 * int(found[1] or 0) + float(found[2].replace(",", "."))
+
+
+def at(t: float, length: float | None) -> str:
+    """"1:12 (48 %)", or without the share in a walk without an end."""
+    return f"{clock(t + 0.5)} ({t / length:.0%})".replace("%", " %") if length else clock(t + 0.5)
+
+
+def row_name(what: str, lane: str, lanes: Mapping[str, str], short: bool = False) -> str:
+    """"Tempo", "Bass: how busy", "Tune: who plays", or `short` "Tune: who". `lanes`: what the lanes are called."""
+    name = "who" if short and what == "who" else WHAT[what]
+    return f"{lanes[lane]}: {name}" if lane else name.capitalize()
+
+
+def step_name(semitones: float) -> str:
+    """How a key lies to another so many semitones below it. (Nine semitones up is the same key as three down.)"""
+    return next((name for step, name in STEPS.items() if (step - semitones) % 12 == 0), "the same key")
+
+
+def value_name(what: str, value: float | str | None) -> str:
+    """What is asked for, but for a key."""
+    if value is None:
+        return FREE
+    if isinstance(value, str):
+        return " or ".join(label(name) for name in value.split(",")) if value else "nobody"
+    if what == "tempo":
+        return f"{value:.0f}"
+    if what == "loudness":
+        return f"{value:+.0f} dB".replace("-", "−") if round(value) else "as usual"
+    return "calm" if value < CALM else "busy" if value > BUSY else "medium"
+
+
+def mark_name(row: Row, k: int, key: int | None = None) -> str:
+    """What mark k asks for, as it stands in the strip. `key`: the key that a step leads to, if it is known."""
+    mark = row.marks[k]
+    if row.what != "key" or mark.value is None:
+        return value_name(row.what, mark.value) + (" + its harmony" if mark.along and mark.value else "")
+    if not mark.step:
+        return KEYS[int(float(mark.value))]
+    name = step_name(float(mark.value))
+    return name if key is None else f"{KEYS[key]} ({name})"
+
+
+def told(row: Row, k: int, lanes: Mapping[str, str], length: float | None, key: int | None = None) -> str:
+    """A mark in full: "Tempo: 108 beats a minute from 1:12 (48 %), gliding to 115 at 2:20 (93 %)"."""
+    mark, text = row.marks[k], mark_name(row, k, key)
+    if row.what == "tempo" and mark.value is not None:
+        text += " beats a minute"
+    elif row.what == "busy" and mark.value is not None:
+        text += f" ({100 * float(mark.value):.0f} %)"
+    text = f"{row_name(row.what, row.lane, lanes)}: {text} from {at(mark.at, length)}"
+    if row.glides(k):
+        text += f", gliding to {value_name(row.what, row.marks[k + 1].value)} at {at(row.marks[k + 1].at, length)}"
+    return text
