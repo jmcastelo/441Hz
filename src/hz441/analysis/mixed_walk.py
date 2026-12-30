@@ -102,7 +102,7 @@ def stretches(plan) -> dict[int, tuple]:
     for k in range(-(-(len(times) - 1) // STRETCH)):
         beats = times[k * STRETCH:(k + 1) * STRETCH + 1]
         a, b = beats[0], beats[-1]
-        out[k] = (*beats.tolist(), *((p.lane, p.source, p.track_id, p.start, p.at, p.length, p.bend, p.gain_db, p.fade) for p in pieces
+        out[k] = (*beats.tolist(), *((p.lane, p.source, p.track_id, p.start, p.at, p.length, p.bend, p.gain_db, p.turn, p.fade) for p in pieces
                        if p.at < b + MARGIN and p.at + p.length > a - MARGIN))
     return out
 
@@ -218,6 +218,17 @@ def _lane(plan, part: str, emb, values: Callable[[object], np.ndarray], shape: t
     return out
 
 
+def _turns(plan, part: str) -> np.ndarray:
+    """(beats,) how much louder (dB) than on the whole its pieces are in each beat, where their loudness glides (`PartPiece.turn`)."""
+    out = np.zeros(n_beats(plan), np.float32)
+    for p in plan.lanes[part].pieces:
+        if p.turn:
+            cuts = np.array(p.laid) if p.laid else np.linspace(0, p.length, p.beats + 1)
+            v = p.louder((cuts[:-1] + cuts[1:]) / 2)[:max(0, len(out) - p.on)]
+            out[p.on:p.on + len(v)] = v
+    return out
+
+
 def _moved(notes: np.ndarray, up: int) -> np.ndarray:
     """Notes (beats, semitones) moved up; what leaves the range is lost."""
     out = np.zeros_like(notes)
@@ -235,7 +246,8 @@ def _levels(plan, part: str, emb, song: Callable[[int], SongContext], loud: Call
         if only and p.source != only:
             return np.full(n, FLOOR)
         return found.get(p.source, np.full(n, np.nan)) + loud(p.track_id) + p.gain_db - own
-    return np.maximum(_lane(plan, part, emb, level, missing=FLOOR), FLOOR)
+    found = np.maximum(_lane(plan, part, emb, level, missing=FLOOR), FLOOR)
+    return np.where(found > FLOOR, np.maximum(found + _turns(plan, part), FLOOR), found)
 
 
 def _band(plan, emb, song, loud) -> dict[str, np.ndarray]:
@@ -311,7 +323,7 @@ def _lane_series(key: str, plan, context, emb, cache: dict, label: str) -> Serie
                 if own is None:
                     return np.zeros((len(song(p.track_id).beat_times), 84), np.float32)
                 return _moved(own["notes"], p.up) * 10 ** (p.gain_db / 20)
-            notes[part] = _lane(plan, part, emb, played, (84,), 0.0)
+            notes[part] = _lane(plan, part, emb, played, (84,), 0.0) * 10 ** (_turns(plan, part)[:, None] / 20)
             known = known or bool(notes[part].any())
         return Series("chords", times, chord_values(chords(notes) if known else None, len(times)), duration, label)
     if key == "walk:songs":
@@ -320,7 +332,7 @@ def _lane_series(key: str, plan, context, emb, cache: dict, label: str) -> Serie
         return Series("lanes", times, ids.astype(np.int64), duration, label, rows=[lane_labels(plan)[p] for p in PARTS])
     if key == "walk:gain":
         order = list(PART_LABELS)[::-1]
-        gains = [_lane(plan, part, emb, lambda p: np.full(len(emb.track_times(p.track_id)), p.gain_db)) for part in order]
+        gains = [_lane(plan, part, emb, lambda p: np.full(len(emb.track_times(p.track_id)), p.gain_db)) + _turns(plan, part) for part in order]
         return Series("image", times, np.stack(gains, axis=1), duration, label, rows=[lane_labels(plan)[p] for p in order], unit="dB")
     if key == "walk:junction":                                  # 1 − how far each piece's chords agree with the others'
         pieces = [p for p in plan.pieces if p.at < duration]

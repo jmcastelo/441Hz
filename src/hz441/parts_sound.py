@@ -5,8 +5,8 @@ Each lane is a plan of its own, played as walks and shadows are (`shadow.py`), b
 lanes add up to the music, `HEADROOM` lower: a record is mastered so that its own parts together just fit, and those of
 four records peak higher. Only the sum is kept from clipping: its peaks are bent, which hardly ever happens.
 
-Each lane can be made softer, louder or silent while the walk plays (`gains`, which the mixer sets). With one of them louder the
-peaks would be bent more often, so then a limiter lowers them beforehand (`mix.Limiter`).
+Each lane can be made softer, louder or silent while the walk plays (`gains`, which the mixer sets). With one of them louder, or where the
+walk was asked to be louder (`wishes`), the peaks would be bent more often, so then a limiter lowers them beforehand (`mix.Limiter`).
 
 Every part starts at a cut: the crossfade ends there, so that the new piece's first hit comes in whole.
 """
@@ -46,6 +46,8 @@ def part_audio(p: PartPiece, sound: Callable[[str], Path], crossfade: float) -> 
     n = int(round((lead + p.length + tail) * SR))
     y = lay(x, marks - first, beats, p.bend, p.source)[:n]        # (the song may end sooner)
     y = np.pad(y, ((0, n - len(y)), (0, 0))) * np.float32(10 ** (p.gain_db / 20))
+    if p.turn:
+        y *= 10 ** (p.louder(np.arange(n) / SR - lead).astype(np.float32)[:, None] / 20)
     return int(round((p.at - lead) * SR)), faded(y, p, crossfade, lead)
 
 
@@ -69,7 +71,7 @@ def render_parts(plan: PartsPlan, sound: Sound, span: tuple[float, float] | None
     n = min(int(fade * SR), len(out))
     if n and not plan.ends and not any(p.fade != (0.0, 0.0) for lane in plan.lanes.values() for p in lane.pieces[-1:]):
         out[len(out) - n:] *= (np.linspace(1, 0, n, dtype=np.float32) ** 2)[:, None]
-    if _louder(gains):
+    if _louder(gains) or plan.wishes.louder:
         out = _limited(Limiter(), np.pad(out, ((0, LIMITER_AHEAD), (0, 0))))
     return soft_clip(out)
 
@@ -87,7 +89,7 @@ class PartsStream:
         self.plan: PartsPlan | None = None
         self.level, self.pan = 1.0, 0.0
         self.gains: Mapping[str, float] = {}    # of the lanes: 1 where nothing is said. Others are put here, never changed in place
-        self._limiter: Limiter | None = None    # from when a lane is louder than the walk has it, to the next seek
+        self._limiter: Limiter | None = None    # from when a lane is louder than usual, to the next seek
         self._powers: deque[tuple[int, int, dict[str, float]]] = deque(maxlen=200)      # (first frame, end, {lane: mean square})
         self._together = threading.Lock()       # a seek moves the lanes all at once, not half before a block and half after
 
@@ -154,7 +156,7 @@ class PartsStream:
     def render(self, n: int) -> np.ndarray:
         with self._together:
             self._set_levels()
-            if self._limiter is None and _louder(self.gains):
+            if self._limiter is None and (_louder(self.gains) or (self.plan is not None and self.plan.wishes.louder)):
                 self._limiter = Limiter()
             more = 0 if self._limiter is None or self._limiter.held else LIMITER_AHEAD
             at = round(self.lanes["rest"].position * SR)

@@ -55,6 +55,8 @@ analysis/          self-similarity and novelty, passage search, DTW alignment, s
                    a cut would break (held.py; M57)
 audition.py        decks, excerpts, loudness matching and the mixer of the Audition panel
 mix.py             a separated song as its sliders say: from the song and its parts, live or to a file
+parts_walk.py      walks that mix the parts of several songs (M45), and their sound (parts_sound.py); what one wishes of them, as
+                   marks (wishes.py), and how the planner goes by those (parts_wishes.py; M57)
 playlist.py        playlists: written as M3U8, of songs or passages, and read as M3U, PLS or XSPF
 project.py         Project: catalog, feature cache and spaces per selection, in one entry point
 ```

@@ -56,7 +56,7 @@ def check(m, w, gaps=False):
                 k = p.on
             assert p.lane == part and p.on == k and p.beats > 0
             assert (p.at, p.at + p.length) == pytest.approx((plan.when(k), plan.when(k + p.beats)))
-            assert len(p.laid) == (p.beats + 1 if w.follows else 0) and list(p.laid) == sorted(set(p.laid))
+            assert len(p.laid) == (0 if plan.grid is None else p.beats + 1) and list(p.laid) == sorted(set(p.laid))
             assert len(p.marks) == p.beats + 1 and (np.diff(p.marks) > 0).all() and p.marks[0] == m.times[p.row] == p.start
             assert m.song[p.row] == m.song[p.row + p.beats - 1] and m.track_ids[m.song[p.row]] == p.track_id
             assert abs(p.up) <= o.mix_keys and (part != "drums" or p.bend == 0)

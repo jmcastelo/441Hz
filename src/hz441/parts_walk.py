@@ -51,6 +51,11 @@ no more than `RAISED`, since what the separation left of the others would come u
 limit there too, a loud record stuck out beside a soft starting song. A part that the starting song hardly has must not
 silence the others, so none is brought lower than `FAINT` under what is usual for it. In a handover a whole song has one gain.
 
+**Wishes** (M57). One can ask a patchwork for a key, a tempo, for more or fewer notes, for who plays and how loud, from a moment on: marks,
+each on its bar (`wishes`). What that adds to the worth of a piece, and where pieces have to end for it, `parts_wishes` says. A tune that is
+asked of an instrument may bring its harmony along: then the harmony's piece is one in which that instrument leads its song, and the
+lane of the tune rests, as the solo is in it.
+
 A walk grows while it plays (`PartsWalk.more`) and is the same however it is grown; the same seed gives the same walk.
 How it was tried: New ideas §13.10 and §13.19. No Qt.
 """
@@ -77,13 +82,16 @@ from .analysis.parts import label as source_label
 from .analysis.same_chords import _weights
 from .blocks import Blocks
 from .config import FeatureConfig
-from .features.part_notes import PITCHED, leaders, part_classes, part_leader, pitched
+from .features.part_notes import PITCHED, drum_hits, leaders, part_classes, part_leader, pitched
 from .notes.rules import that_count
 from .parts import PARTS
 from .parts.instruments import INSTRUMENTS
+from .parts_wishes import IN_KEY, Guide, Told, who_is_missing
 from .shadow import Piece, ShadowPlan, _meta
 from .walk import WalkOptions, finder, pick, recipe_options, song_data
 from .walk import to_recipe as walk_recipe
+from .wishes import Wishes
+from .wishes import from_data as wishes_from
 
 FORMS = ("patchwork", "handover")
 SOURCES = {                 # what each lane of a patchwork can play
@@ -118,6 +126,7 @@ LONG = {"drums": 2, "bass": 1, "rest": 2, "voice": 1}               # patchwork:
 FIRST = {"drums": 1.0, "bass": 1.5, "rest": 2.0, "voice": 2.5}      # where it first leaves the starting song
 FADES = {"drums": 0.03, "bass": 0.06, "rest": 0.08, "voice": 0.08}      # s, the crossfades of each lane
 LOOK = 8                    # patchwork: the rest's best next pieces, looked at for the company they would find
+LOOK_FOR = 40               # so many if an instrument is asked for the tune: few places have one, and most of them fit nowhere
 DULL_COST = 0.1             # what a piece on a single chord costs the rest, as anything would agree with it; less with more,
                             # and nothing from the mean of the songs on (`Material.usual`)
 BARE_COST = 0.1             # what a piece without a note of its chords costs the harmony, once instruments may carry it; less with more
@@ -125,6 +134,9 @@ HELD_COST = 0.1             # patchwork: what a cut costs, at either end, that b
 FEW = 0.3                   # patchwork: what it is worth, if only few songs are wanted, that the walk has played a song already
 COMPANY = 1.0               # what the agreement of that company weighs beside the rest's own
 JOIN = 4                    # patchwork, the rest: beats played and beats due compared at a join
+ON_TO = 2 * BAR             # patchwork, the rest: how much longer than it was meant to be a piece may play to end where a mark falls
+COUNTED = 0.65              # the share of the beats of a place in which a part must play there for it to count in what is usual for the part
+JUST_BEFORE = 0.02          # s: a note that starts so little before a beat belongs to it
 
 
 class Unfit(ValueError):
@@ -143,9 +155,15 @@ class PartPiece(Piece):
     marks: tuple[float, ...] = ()       # its beats in its song (s), and where the last ends: laid on the walk's beats,
     laid: tuple[float, ...] = ()        # which come so long (s) after its start; none: evenly over its length
     source: str = ""                    # the part or the instrument of its song that plays: at first the lane's own part
+    turn: tuple[tuple[float, float], ...] = ()      # beside `gain_db`, how much louder (dB) it is so long (s) after its start: from point to point
 
     def __post_init__(self):
         self.source = self.source or self.lane
+
+    def louder(self, after: np.ndarray) -> np.ndarray:
+        """How much louder (dB) than `gain_db` it is so long (s) after its start (`turn`)."""
+        at, db = np.array(self.turn or ((0.0, 0.0),)).T
+        return np.interp(after, at, db)
 
 
 def band_of(options: WalkOptions) -> dict[str, tuple[str, ...]]:
@@ -173,6 +191,8 @@ class PartsPlan:
     rests: dict[str, float] = field(default_factory=dict)       # how far (s) a lane that rests at its end is planned
     grid: list[float] | None = None     # when each beat starts (s), and where the last known ends; none: a steady beat
     ends: bool = False                  # it goes to the end that was asked for: whoever renders it need not fade it out
+    wishes: Wishes = field(default_factory=Wishes)
+    told: tuple[Told, ...] = ()         # what came of their marks, as far as it is planned
 
     def when(self, beat):
         """The time (s) at which a beat of the walk starts, or several (an array)."""
@@ -261,12 +281,14 @@ class Material:
     leads: dict[str, np.ndarray] = field(default_factory=dict)      # instrument -> (beats,) whether it leads its song
     sound: list[tuple[np.ndarray, float]] = field(default_factory=list)     # of each block in `SOUND`: (beats, d), its typical distance
     held: dict[str, np.ndarray] = field(default_factory=dict)       # source -> (beats, 2) `held.held`; 0 in songs whose notes were not heard
+    begins: dict[str, np.ndarray] = field(default_factory=dict)     # source -> (beats,) how many notes, or hits, begin; NaN: not known
 
     def __post_init__(self):
         n = len(self.times)
         self._sums: dict[tuple[str, str], np.ndarray] = {}
         self._bits: dict[str, np.ndarray] = {}
         self._usually_broken: dict[str, np.ndarray] = {}            # source -> (songs,)
+        self._usually_begin: dict[str, np.ndarray] = {}             # source -> notes a beat of its places, sorted
         self.song = np.repeat(np.arange(len(self.track_ids)), np.diff(self.offsets))
         self.chord = self.chances.argmax(1).astype(np.int64)
         self.ends = np.append(self.times[1:], 0.0)                  # where each beat ends: at the next, or by its length
@@ -300,7 +322,8 @@ class Material:
         """The mean of something of a source over the n beats from each of s, from running sums made when first asked for."""
         if (what, source) not in self._sums:
             v = {"leads": lambda: self.leads[source], "plays": lambda: self.level[source] > PLAYS, "level": lambda: self.level[source],
-                 "holds": lambda: chord_tones(self.notes[source], self.chord)}[what]()
+                 "holds": lambda: chord_tones(self.notes[source], self.chord), "begins": lambda: np.nan_to_num(self.begins[source]),
+                 "power": lambda: sum(10 ** (self.level[part] / 10) for part in PARTS)}[what]()
             self._sums[what, source] = np.concatenate([[0], np.cumsum(v, dtype=np.float64 if v.dtype.kind == "f" else np.int32)])
         upto = self._sums[what, source]
         return (upto[s + n] - upto[s]) / n
@@ -332,6 +355,30 @@ class Material:
             self._usually_broken[source] = sum(total) / np.maximum(np.bincount(song, minlength=songs), 1)
         cut = self.held[source]
         return cut[s, 0] + cut[s + n - 1, 1] - self._usually_broken[source][self.song[s]]
+
+    def busy(self, s: np.ndarray, n: int, source: str) -> np.ndarray:
+        """0–1 for the n beats from each of s: the share of the places where a source plays in which it begins fewer notes than here (the
+        drums: hits); 0.5 where they are not known."""
+        if source not in self.begins:
+            return np.full(len(s), 0.5)
+        if source not in self._usually_begin:
+            rows = self.windows(4 * BAR)[0]
+            rows = rows[np.isfinite(self.begins[source][rows]) & (self.plays(rows, 4 * BAR, source) >= COUNTED)]
+            self._usually_begin[source] = np.sort(self._mean("begins", source, rows, 4 * BAR))
+        usual, here = self._usually_begin[source], self._mean("begins", source, s, n)
+        return np.where(np.isfinite(self.begins[source][s]), np.searchsorted(usual, here) / max(len(usual), 1), 0.5)
+
+    def swell(self, s: np.ndarray, n: int) -> np.ndarray:
+        """How much louder (dB) than its song the n beats from each of s are."""
+        return 10 * np.log10(np.maximum(self._mean("power", "", s, n), 1e-6))
+
+    @cached_property
+    def _in_keys(self) -> np.ndarray:
+        return np.concatenate([np.zeros((1, 12)), np.cumsum(self.chances @ IN_KEY, axis=0, dtype=np.float64)])
+
+    def in_key(self, s: np.ndarray, n: int, key: int) -> np.ndarray:
+        """0–1 for the n beats from each of s: the share of the chords that belong to a major key (0–11) or its relative minor."""
+        return (self._in_keys[s + n, key % 12] - self._in_keys[s, key % 12]) / n
 
     def sounding_notes(self, source: str) -> np.ndarray:
         """(beats,) which notes a source plays (`note_fit.played`); none if they are not known."""
@@ -395,6 +442,7 @@ def read_material(emb, tracks: Mapping[int, object], chords: Mapping[int, tuple[
     edge = {"voice": np.full(n, FLOOR, np.float32)}
     notes, leads = {part: np.zeros((n, 12), np.uint8) for part in PITCHED}, {}
     cuts: dict[str, np.ndarray] = {}
+    begins: dict[str, np.ndarray] = {}
     loud, ready = np.zeros(len(emb.track_ids)), np.zeros(len(emb.track_ids), bool)
 
     def put(into: dict[str, np.ndarray], source: str, rows: slice, values: np.ndarray, missing: float = 0) -> None:
@@ -404,14 +452,14 @@ def read_material(emb, tracks: Mapping[int, object], chords: Mapping[int, tuple[
         into[source][rows] = values
 
     def read(tid: int):
-        """The levels of a song's parts and instruments, their names and notes, and who leads; None if it is not separated."""
+        """The levels of a song's parts and instruments, their names and notes, who leads, and its hits; None if it is not separated."""
         beats = len(range(n)[emb.rows(tid)])
         try:
             levels, own = parts.levels(tid), parts.instruments(tid)
             if own:
                 levels = np.concatenate([levels[:-1], parts.instrument_levels(tid), levels[-1:]])
             classes = part_classes(parts, tid, cfg, beats, pitched(parts, tid))
-            return (*PARTS, *own), levels, classes, leaders(parts, tid), part_leader(parts, tid, cfg, beats)
+            return (*PARTS, *own), levels, classes, leaders(parts, tid), part_leader(parts, tid, cfg, beats), drum_hits(parts, tid, cfg, beats)
         except (OSError, ValueError):                   # removed meanwhile, or damaged
             return None
 
@@ -421,7 +469,7 @@ def read_material(emb, tracks: Mapping[int, object], chords: Mapping[int, tuple[
             rows, song = emb.rows(int(tid)), chords.get(int(tid))
             if song_parts is None or song is None or len(song[1].chances) != rows.stop - rows.start or rows.stop == rows.start:
                 continue
-            names, levels, classes, can_lead, leader = song_parts
+            names, levels, classes, can_lead, leader, hits = song_parts
             power = song_power(levels)
             if not power > 0:
                 continue
@@ -439,18 +487,23 @@ def read_material(emb, tracks: Mapping[int, object], chords: Mapping[int, tuple[
             for k, name in enumerate(can_lead):
                 if leader is not None and name in INSTRUMENTS:
                     put(leads, name, rows, leader == k)
+            if hits is not None:                        # beside the song's strongest: a soft one counts for less
+                put(begins, "drums", rows, np.minimum(hits / max(np.percentile(hits, 99), 1e-6), 1).sum((1, 2), dtype=np.float32), np.nan)
     for tid in emb.track_ids[ready].tolist():           # (not in the pool: files as small as these are read faster one by one)
         rows = emb.rows(tid)
         times = np.asarray(emb.times[rows], float)
         for name, found in parts.all_played(tid, [name for name in pitched(parts, tid) if name != "percussion"]).items():
-            put(cuts, name, rows, held(that_count(name, found), times, np.append(times[1:], times[-1] + emb.durations[rows][-1])))
+            count = that_count(name, found)
+            put(cuts, name, rows, held(count, times, np.append(times[1:], times[-1] + emb.durations[rows][-1])))
+            at = np.searchsorted(times, count[:, 0] + JUST_BEFORE, "right") - 1
+            put(begins, name, rows, np.bincount(at[at >= 0], minlength=len(times)).astype(np.float32), np.nan)
     place, group, sure = bars
     titles = [_meta(tracks[int(t)]) if int(t) in tracks else ("", f"#{t}") for t in emb.track_ids]
     return Material(np.asarray(emb.offsets, int), np.asarray(emb.track_ids), np.asarray(emb.times, float),
                     np.asarray(emb.durations, float), ~np.asarray(emb.silent, bool), chances, place, group, sure, level, edge,
                     blocks.parts["percussion"] / np.float32(blocks.scale["percussion"]), loud,
                     np.array([float(tuning.get(int(t), 0.0) or 0.0) for t in emb.track_ids]), ready, titles, notes, leads,
-                    [blocks.judged_on(block) for block in SOUND], cuts)
+                    [blocks.judged_on(block) for block in SOUND], cuts, begins)
 
 
 def chord_tones(notes: np.ndarray, chord: np.ndarray) -> np.ndarray:
@@ -529,11 +582,17 @@ class Choice(NamedTuple):
 
 
 Extra = Callable[[str, np.ndarray], np.ndarray]     # (source, rows): what is added to the value of a source's pieces from these rows
+ByKey = Callable[[str, np.ndarray, int], np.ndarray]        # the same, `NOTES` times which counts, if they are moved up by some semitones
 
 
 def together(*costs: Extra | None) -> Extra | None:
     costs = [cost for cost in costs if cost is not None]
     return (lambda source, rows: sum(cost(source, rows) for cost in costs)) if costs else None
+
+
+def both(a: ByKey | None, b: ByKey | None) -> ByKey | None:
+    """What two say of the same pieces, moved by some semitones, added up."""
+    return (lambda source, rows, up: a(source, rows, up) + b(source, rows, up)) if a and b else a or b
 
 
 class PartsWalk:
@@ -545,10 +604,10 @@ class PartsWalk:
     `mix_steady` and `mix_beat` the tempo; `mix_alike` how much it counts that sounds are alike; `no_repeat` how many of the last
     pieces' songs are left out, `variety`, `seed`; and in a patchwork who plays (`band_of`), `mix_finish` whether held notes are spared
     and `mix_few` how much the walk keeps to the songs it has played. The others are not used. With `seconds` the walk ends there, at the nearest bar, every
-    lane together, faded over its last `mix_fade` bars."""
+    lane together, faded over its last `mix_fade` bars. A patchwork goes by `wishes` too (`parts_wishes`)."""
 
     def __init__(self, material: Material, row: int, options: WalkOptions, pool: Iterable[int] | None = None,
-                 seconds: float | None = None):
+                 seconds: float | None = None, wishes: Wishes | None = None):
         if options.mix not in FORMS:
             raise ValueError(f"unknown form '{options.mix}'")
         m = self.material = material
@@ -571,8 +630,6 @@ class PartsWalk:
         self.ends = dict.fromkeys(PARTS, 0)                     # the beats each lane is planned for
         self.limit: int | None = None                           # the beat the walk ends on, once it is known
         self.fading = 0                                         # and how many before it fade
-        if seconds is not None and not self.follows:
-            self._end_on(seconds / beat)
         self.sounding = np.zeros((0, N_CHORDS), np.float32)     # the chords the rest plays (patchwork)
         self.playing = np.zeros(0, np.int64)                    # and its notes (`note_fit.played`)
         self.carried = np.zeros(0, np.int64)                    # and the rows it plays
@@ -586,8 +643,12 @@ class PartsWalk:
         self._closing = False                                   # patchwork: the rest has nowhere to go; the others end with it
         self.reference = {part: self._as_loud_as(part, row, some) for part in PARTS}        # dB each part is brought to
         tid = int(m.track_ids[song])
+        self.guide = Guide(self, wishes if wishes and options.mix == "patchwork" else Wishes(), SOURCES)
         self.plan = PartsPlan({part: ShadowPlan(tid, options, crossfade=FADES[part]) for part in PARTS}, beat,
-                              grid=[0.0] if self.follows else None)
+                              grid=[0.0] if self.follows or self.guide.makes_beats else None, wishes=self.guide.wishes)
+        if seconds is not None and not self.follows:
+            self.guide.reach(seconds=seconds + 2 * BAR * beat)
+            self._end_on(seconds / beat if self.plan.grid is None else self.plan.beat_at(seconds))
         self._incoming: dict[str, tuple[int, int, int, float]] = {}     # handover: lane -> its (row, up, beat it enters, agreement)
 
     def _as_loud_as(self, part: str, row: int, beats: int) -> float:
@@ -638,9 +699,15 @@ class PartsWalk:
             new += step()
         if self.limit is not None and min(self.ends.values()) >= self.limit:
             self.ended = self.plan.ends = True
+        self.judge(new)
         if extend:
             self.plan.extend(new)
         return new
+
+    def judge(self, new: Iterable[PartPiece] = ()) -> None:
+        """What came of the wishes (`PartsPlan.told`), as the plan is now; `new`: pieces that will be added to it."""
+        if self.guide.rows:
+            self.plan.told = self.guide.tell([*self.plan.pieces, *new])
 
     def _piece(self, part: str, row: int, beats: int, up: int = 0, agreement: float = float("nan"), source: str = "") -> PartPiece:
         """The lane's next piece, cut short where the walk ends."""
@@ -652,6 +719,11 @@ class PartsWalk:
         self.last[part] = piece
         self._late.append(piece)
         return piece
+
+    def _rest(self, lane: str, beats: int) -> None:
+        """A lane does not play for so many beats."""
+        self.ends[lane] += beats
+        self.plan.rests[lane] = self.plan.when(self.ends[lane])
 
     # --- its beats --------------------------------------------------------------------------
 
@@ -666,7 +738,7 @@ class PartsWalk:
 
     def _pace(self, at: int, beats: int) -> float:
         """The walk's mean beat (s) over the `beats` from its beat `at`, as far as they are known."""
-        if not self.follows:
+        if self.plan.grid is None:
             return self.plan.beat
         a, b = max(0, at), min(at + beats, len(self.plan.grid) - 1)
         return (self.plan.grid[b] - self.plan.grid[a]) / (b - a)
@@ -692,7 +764,7 @@ class PartsWalk:
         if self.limit is not None or self.seconds is None:
             return
         known = len(self.plan.grid) - 1
-        left = (self.seconds - self.plan.grid[-1]) / pace
+        left = self.guide.beats_to(self.seconds, pace)
         if left < beats * (1 + max(self.options.mix_stretch, 0.0)) + self.fade_out:
             self._end_on(known + left if left > 0 else self.plan.beat_at(self.seconds))
 
@@ -710,19 +782,27 @@ class PartsWalk:
             fade = tuple((b - self.limit + self.fading) / self.fading for b in (at, at + beats))
         song = m.song[row]
         start = m.song[self.row]
+        db, turn = self.guide.loudness(part, at, beats)
         up = 0 if part == "drums" else up
         bend = 0.0 if part == "drums" else float(up + m.tuning[start] - m.tuning[song])
         if song == start and source in ("", part):              # its own balance
-            gain = 0.0
+            gain = min(db, RAISED)
         elif self.options.mix == "handover":                    # one gain for the whole song: its own balance
             gain = min(float(m.loud[start] - m.loud[song]), SONG_RAISED)
         else:
-            db = m.part_db(row, beats, source or part)
-            gain = 0.0 if np.isnan(db) else min(self.reference[part] - db, RAISED)
+            own = m.part_db(row, beats, source or part)
+            gain = min(db, RAISED) if np.isnan(own) else min(self.reference[part] - own + db, RAISED)
         marks = (*m.times[row:row + beats].tolist(), float(m.ends[row + beats - 1]))
         return PartPiece(self.plan.when(at), laid[-1] if laid else beats * self.plan.beat, int(m.track_ids[song]), marks[0], gain,
                          1 - agreement, 1 - agreement, source_length=marks[-1] - marks[0], fade=fade, lane=part, on=int(at), row=int(row), beats=int(beats),
-                         up=int(up), bend=bend, marks=marks, laid=laid, source=source)
+                         up=int(up), bend=bend, marks=marks, laid=laid, source=source, turn=turn)
+
+    def too_soft(self, p: PartPiece) -> float:
+        """How much softer (dB) a piece is than it should be, as it is raised no further."""
+        own, db = self.material.part_db(p.row, p.beats, p.source), self.guide.loudness(p.lane, p.on, p.beats)[0]
+        if not np.isnan(own) and (p.track_id != self.plan.track_id or p.source != p.lane):      # (the starting song has its own balance)
+            db += self.reference[p.lane] - own
+        return max(0.0, db - p.gain_db)
 
     # --- choosing ---------------------------------------------------------------------------
 
@@ -773,14 +853,15 @@ class PartsWalk:
         heard = np.concatenate([[0], np.cumsum(self.played[lane])])
         return heard[s + n] == heard[s]
 
-    def _offers(self, lane: str, n: int, shut: list[int], pace: float, meanwhile: Iterable[PartPiece] = ()) -> list[Offer]:
-        """What a lane of a patchwork may play for n beats, from each of its sources, but for the songs `shut` out; `pace`: the walk's beat
-        then (s); `meanwhile`: what sounds then."""
+    def _offers(self, lane: str, n: int, shut: list[int], pace: float, meanwhile: Iterable[PartPiece] = (),
+                players: Iterable[str] | None = None) -> list[Offer]:
+        """What a lane of a patchwork may play for n beats, from each of its sources (or of these `players`), but for the songs `shut` out;
+        `pace`: the walk's beat then (s); `meanwhile`: what sounds then."""
         m, out = self.material, []
         s, beat = m.windows(n)
         i = self._free(s, beat, shut, pace)
         i = i[self._new(s[i], n, lane)]
-        for source in self.band[lane]:
+        for source in players or self.band[lane]:
             if source not in m.level:                           # no song has it
                 continue
             k = i[self._able(s[i], n, lane, source)]
@@ -799,11 +880,12 @@ class PartsWalk:
         return [Offer("", s[i], beat[i])]
 
     def _choose(self, offers: Callable[[int], list[Offer]], pace: float, sounding: np.ndarray | None, before: int = 0, extra=None,
-                notes=None, company: Callable[[Choice], float] | None = None, recents: tuple[int, ...] | None = None) -> Choice | None:
+                notes=None, company: Callable[[Choice], float] | None = None, recents: tuple[int, ...] | None = None,
+                look: int = LOOK) -> Choice | None:
         """What fits best the walk's `pace` and what sounds, `sounding`, from `before` beats before the piece; picked among the best
         `variety` songs. `offers(recent)`: the windows to choose from, without the songs of the last `recent` pieces. `extra(source, rows)` adds
         to their value and `notes(source, rows, semitones)` to that of each key (see `_best_key`). `company(choice)` adds to
-        the value of the `LOOK` best. Songs heard lately come back if nothing else is left, all but the last. None if nothing
+        the value of the `look` best. Songs heard lately come back if nothing else is left, all but the last. None if nothing
         can be played."""
         m, o = self.material, self.options
         for recent in recents or dict.fromkeys((max(1, o.no_repeat), 1)):
@@ -827,7 +909,7 @@ class PartsWalk:
         # The best place of each song, then one of the best songs.
         order = np.argsort(-value, kind="stable")
         _, once = np.unique(m.song[rows[order]], return_index=True)
-        order = order[np.sort(once)][:max(1, o.variety, LOOK if company else 1)]
+        order = order[np.sort(once)][:max(1, o.variety, look if company else 1)]
         source = np.repeat(np.arange(len(found)), [len(x.rows) for x in found])
 
         def choice(k: int) -> Choice:
@@ -865,10 +947,11 @@ class PartsWalk:
 
     def _patch(self) -> list[PartPiece]:
         """The next piece of the lane that is planned the least far, after the rest's where it needs its chords."""
+        self.guide.reach(max(self.ends.values()) + 4 * self.unit)
         if not self.last:
             return self._open()
         part = min(PARTS, key=lambda p: (self.ends[p], p != "rest"))
-        beats = LONG[part] * self.unit
+        beats = self.guide.room(part, LONG[part] * self.unit)
         if self.limit is not None:
             beats = min(beats, self.limit - self.ends[part])
             if beats <= 0:
@@ -882,27 +965,48 @@ class PartsWalk:
         elif part == "rest" or ((part != "drums" or self.follows or self._minds_sound) and self.ends["rest"] < self.ends[part] + beats):
             return self._lead()
         t = self.ends[part]
+        if self.guide.players(part, t) == () or (part == "voice" and self.guide.solo(t)):       # nobody is to play, or the harmony has the tune
+            self._rest(part, beats)
+            return []
         meanwhile, pace = self._meanwhile(self._late, part, t, beats), self._pace(t, beats)
-        alike = self._beside(self.carried[t:t + beats], beats)
-
-        def offers(recent: int) -> list[Offer]:
-            return self._offers(part, beats, self._lately(recent, part), pace, meanwhile)
+        alike, asked = self._beside(self.carried[t:t + beats], beats), self.guide.costs(part, t, beats)
         if part == "drums":
-            found = self._choose(offers, pace, None, extra=together(lambda _, s: self._groove(s, beats), alike, self._known_songs()))
+            sounding = notes = None
+            extra = together(lambda _, s: self._groove(s, beats), alike, self._known_songs(), *asked)
         else:
-            found = self._choose(offers, pace, self.sounding[t:t + beats], notes=self._on_the_rest(t, beats),
-                                 extra=together(self._edges(beats) if part == "voice" else None, alike, self._whole_notes(beats),
-                                                self._known_songs()))
+            sounding, notes = self.sounding[t:t + beats], self._on_the_rest(t, beats)
+            extra = together(self._edges(beats) if part == "voice" else None, alike, self._whole_notes(beats), self._known_songs(), *asked)
+
+        def among(players: tuple[str, ...] | None) -> Choice | None:
+            return self._choose(lambda recent: self._offers(part, beats, self._lately(recent, part), pace, meanwhile, players), pace, sounding,
+                                extra=extra, notes=notes, recents=self._recents(players))
+        found = self._asked(part, t, beats, among)
         if found is None:                                       # nobody can play: a rest of one piece
-            self.ends[part] += beats
-            self.plan.rests[part] = self.plan.when(self.ends[part])
+            self._rest(part, beats)
             return []
         self._heard(found.row, part)
         return [self._piece(part, found.row, beats, found.up, found.agreement, found.source)]
 
+    def _asked(self, lane: str, t: int, beats: int, among: Callable[[tuple[str, ...] | None], Choice | None]) -> Choice | None:
+        """What a lane may play from the walk's beat t: by those who are asked for there, or else by any that the options allow.
+        `among(players)` chooses; None are those of the options."""
+        if players := self.guide.players(lane, t):
+            if found := among(players):
+                return found
+            s, m = self.material.windows(beats)[0], self.material
+            anywhere = any(self._able(s, beats, lane, name)[self.pool[m.song[s]]].any() for name in players if name in m.level)
+            self.guide.not_there(lane, t, who_is_missing(players, lane, anywhere))
+        return among(None)
+
+    def _recents(self, players: tuple[str, ...] | None) -> tuple[int, ...]:
+        """How many of the last songs are left out, and how many if nothing else is left; one who is asked for may play on in the same
+        song."""
+        return tuple(dict.fromkeys((max(1, self.options.no_repeat), 1, *((0,) if players else ()))))
+
     def _open(self) -> list[PartPiece]:
-        """The starting song, whole, each lane for as long as `FIRST` says; the voice to where it is quiet."""
-        new, stays = [], {}
+        """The starting song, whole, each lane for as long as `FIRST` says; the voice to where it is quiet. A lane in which somebody else is
+        asked for, or nobody, is not opened here; the harmony always is."""
+        new, stays, before = [], {}, self.guide.expected()
         for part in PARTS:
             n = min(max(BAR, int(FIRST[part] * self.unit / BAR) * BAR), max(BAR, self.run // BAR * BAR))
             n = min(n, self.run)
@@ -910,18 +1014,47 @@ class PartsWalk:
                 near = [k for k in (n - BAR, n, n + BAR) if BAR <= k <= self.run]
                 if near:
                     n = min(near, key=lambda k: float(self._loud_edge(np.array([self.row + k]))[0]) + abs(k - n) / 100)
-            stays[part] = n
+            n = self.guide.room(part, n)
+            players = self.guide.players(part, 0)
+            if part == "rest" or players is None or part in players:
+                stays[part] = n
         if self.follows:
             self._see_the_end(stays["rest"], self.plan.beat)
             self._go_on(self._beats_of(np.arange(self.row, self.row + stays["rest"])))
         for part, n in stays.items():
-            if self.follows and part == "voice" and self.ends["rest"] < n:
-                new += self._lead()                             # (its last beats are laid on those of the next harmony)
-                n = min(n, self.ends["rest"])
-            new.append(self._piece(part, self.row, n))
+            if part == "voice" and self.ends["rest"] < n and (self.follows or self.guide.brings(0)):
+                new += self._lead()                             # (its last beats are laid on those of the next harmony, or that has a tune)
+                n = self.guide.room(part, min(n, self.ends["rest"]))
             if part == "rest":
-                self._sounds(self.row, n, 0, part)
+                source = self._first_harmony(n)
+                self._sounds(self.row, n, 0, source or part)
+                new += self._unheard(self.row, n, 0) if source is None else [self._piece(part, self.row, n, source=source)]
+                solo, start = self.guide.brings(0) if source == part else (), Offer(part, np.array([self.row]), np.zeros(1))
+                if solo and len(self._led_by(solo, n, [start])[0].rows):
+                    self.guide.solos[0] = self.ends[part]
+                self.guide.settle(0, before)
+            else:                                               # (the harmony may have to change before they would)
+                new.append(self._piece(part, self.row, min(n, stays["rest"]) if self.follows and part != "voice" else n))
         return new
+
+    def _first_harmony(self, beats: int) -> str | None:
+        """Who plays the harmony of the starting song: all of its rest, or whom one asks for if it is there; None: nobody."""
+        players = self.guide.players("rest", 0)
+        if players is None or "rest" in players:
+            return "rest"
+        for name in players:
+            if name in self.material.level and self._able(np.array([self.row]), beats, "rest", name)[0]:
+                return name
+        if players:
+            self.guide.not_there("rest", 0, "the walk starts with this song")
+        return "rest" if players else None
+
+    def _unheard(self, row: int, beats: int, up: int) -> list[PartPiece]:
+        """The harmony goes this way, but nobody plays it: the others are chosen beside it, and the next piece of it follows it."""
+        beats = beats if self.limit is None else min(beats, self.limit - self.ends["rest"])
+        self.last["rest"] = self._make("rest", row, beats, self.ends["rest"], up, float("nan"))
+        self._rest("rest", beats)
+        return []
 
     def _sounds(self, row: int, beats: int, up: int, source: str) -> None:
         m = self.material
@@ -970,50 +1103,97 @@ class PartsWalk:
     def _lead(self) -> list[PartPiece]:
         """The rest goes on elsewhere: the beats before the place against those just played, and its first against those
         that were due."""
-        m, last = self.material, self.last["rest"]
-        beats, end = LONG["rest"] * self.unit, last.row + last.beats
+        m, last, t = self.material, self.last["rest"], self.ends["rest"]
+        jump = self.guide.jump(t)                               # (the beat of a tempo that is too far to be stretched to)
+        beats, end = self.guide.room("rest", LONG["rest"] * self.unit), last.row + last.beats
         song = m.song[last.row]
         a, b = max(int(m.offsets[song]), end - JOIN), min(int(m.offsets[song + 1]), end + JOIN)
-        t = self.ends["rest"]
-        meanwhile, pace = self._meanwhile(self._late, "rest", t, beats), self._pace(t - 2 * BAR, 2 * BAR)
-        self._see_the_end(beats, pace)
+        meanwhile, now = self._meanwhile(self._late, "rest", t, beats), self._pace(*((t - 2 * BAR, 2 * BAR) if self.follows else (t, beats)))
+        before, players, tune = self.guide.expected(), self.guide.players("rest", t), self.guide.players("voice", t)
+        self._see_the_end(beats + ON_TO if before else beats, jump or now)
         if self.limit is not None and t >= self.limit:
             return []
-        found = self._choose(lambda recent: self._offers("rest", beats, self._lately(recent, "rest"), pace, meanwhile), pace,
-                             turned(m.chances[a:b], last.up), before=end - a, company=self._company,
-                             extra=together(self._harmony(beats), self._beside(self.carried[-2 * BAR:], beats), self._whole_notes(beats),
-                                            self._known_songs()))
-        if found is None:                                       # nothing left that could lead
+        costs = together(self._beside(self.carried[-2 * BAR:], beats), self._whole_notes(beats), self._known_songs(),
+                         self.guide.tempo(t, beats), *self.guide.costs("rest", t, beats))
+        brings = () if players == () else self.guide.brings(t)
+
+        def among(players: tuple[str, ...] | None, pace: float, solo: tuple[str, ...] = ()) -> Choice | None:
+            return self._choose(lambda recent: self._led_by(solo, beats, self._offers(
+                "rest", beats, self._lately(recent, "rest"), pace, meanwhile, players)), pace, turned(m.chances[a:b], last.up), before=end - a,
+                                company=lambda lead: self._company(lead, beats, ("bass",) if solo else ("bass", "voice")),
+                                extra=together(self._harmony(beats, players), costs), notes=self._key_wished(t, beats),
+                                recents=self._recents(players), look=LOOK_FOR if tune and "voice" not in tune else LOOK)
+        for pace in (now,) if jump is None else (jump, now):
+            found = among(("rest",), pace, brings) if brings else None
+            solo = found is not None
+            found = found or self._asked("rest", t, beats, lambda players, pace=pace: among(players, pace))
+            if found is not None:
+                break
+        else:                                                   # nothing left that could lead
             self._closing = True
             return []
-        self._heard(found.row, "rest")
+        if brings and not solo:
+            self.guide.not_there("voice", t, "over the harmony of another song: where it leads, nothing fits here", there=True)
+        if self.follows and before:
+            beats = self.guide.fitted(beats, before, self.plan.grid[-1] + np.cumsum(self._beats_of(
+                np.arange(found.row, found.row + self._could_last(found, beats))))[BAR - 1::BAR])
+        self._heard(found.row, "" if players == () else "rest")
         self._sounds(found.row, beats, found.up, found.source)
         if self.follows:
             self._go_on(self._beats_of(np.arange(found.row, found.row + beats)))
-        return [self._piece("rest", found.row, beats, found.up, found.agreement, found.source)]
+        new = self._unheard(found.row, beats, found.up) if players == () else [
+            self._piece("rest", found.row, beats, found.up, found.agreement, found.source)]
+        if solo:
+            self.guide.solos[t] = self.ends["rest"]
+        self.guide.settle(t, before)
+        return new
 
-    def _harmony(self, beats: int) -> Extra:
+    def _led_by(self, names: tuple[str, ...], beats: int, offers: list[Offer]) -> list[Offer]:
+        """Those of these pieces, of so many beats, in which one of these instruments leads its song; all of them if none is named."""
+        if not names:
+            return offers
+        led = [np.any([self.material.leading(x.rows, beats, name) >= LEADS for name in names], axis=0) for x in offers]
+        return [Offer(x.source, x.rows[k], x.beat[k]) for x, k in zip(offers, led)]
+
+    def _could_last(self, found: Choice, beats: int) -> int:
+        """For how many beats a piece chosen for the harmony could play, up to `ON_TO` more than those it was chosen for."""
+        for n in range(beats + ON_TO, beats, -BAR):
+            at = np.array([found.row])
+            if np.isin(at, self.material.windows(n)[0])[0] and self._able(at, n, "rest", found.source)[0] and self._new(at, n, "rest")[0]:
+                return n
+        return beats
+
+    def _key_wished(self, t: int, beats: int) -> ByKey | None:
+        """What it is worth to the harmony's piece from the walk's beat t to lie in the key that is asked for."""
+        worth = self.guide.key(t, beats)
+        return None if worth is None else lambda source, rows, up: worth(source, rows, up) / NOTES       # (`_best_key` counts it so many times)
+
+    def _harmony(self, beats: int, players: tuple[str, ...] | None = None) -> Extra:
         """What it costs a piece of so many beats for the harmony to stay on a chord; and an instrument, or the rest beside one, to
-        play little of its chords: a trumpet's line instead of a piano's hands."""
-        m, bare = self.material, BARE_COST if self.band["rest"] != ("rest",) else 0.0
+        play little of its chords: a trumpet's line instead of a piano's hands. `players`: those asked for, if not those of the options."""
+        m, bare = self.material, BARE_COST if (players or self.band["rest"]) != ("rest",) else 0.0
         return lambda source, s: -DULL_COST * m.dull(s, beats) - (bare * (1 - m.holds(s, beats, source)) if bare else 0.0)
 
-    def _company(self, lead: Choice) -> float:
-        """What a piece for the rest is worth to the others: how well the best bass and the best tune would agree with
-        its first beats."""
-        u, total = self.unit, 0.0
-        sounding, pace = turned(self.material.chances[lead.row:lead.row + u], lead.up), self._own_pace(lead.row, u)
-        for part in ("bass", "voice"):
-            rows = [offer.rows for offer in self._offers(part, u, self._lately(max(1, self.options.no_repeat), part), pace)]
+    def _company(self, lead: Choice, beats: int, others: tuple[str, ...] = ("bass", "voice")) -> float:
+        """What a piece for the rest, of so many beats, is worth to the `others`: how well the best bass and the best tune would agree
+        with its first ones."""
+        u, t, total = min(self.unit, beats), self.ends["rest"], 0.0
+        sounding = turned(self.material.chances[lead.row:lead.row + u], lead.up)
+        pace = self._own_pace(lead.row, u) if self.follows else self._pace(t, u)
+        for part in others:
+            players = self.guide.players(part, t)
+            rows = [] if players == () else [
+                offer.rows for offer in self._offers(part, u, self._lately(max(1, self.options.no_repeat), part), pace, players=players)]
             if sum(map(len, rows)):
                 total += float(self._best_key(np.concatenate(rows), sounding)[0].max())
         return COMPANY * total / 2
 
     def _groove(self, s: np.ndarray, beats: int, last: PartPiece | None = None) -> np.ndarray:
         """What the difference of the drums at s from those just played (`last`) costs, beat by beat over two bars."""
-        m, last = self.material, last or self.last["drums"]
-        n = min(2 * BAR, beats, max(BAR, last.beats // BAR * BAR), last.beats)
-        before = m.groove[last.row + last.beats - n:last.row + last.beats]
+        m, last = self.material, last or self.last.get("drums")
+        row, had = (self.row, min(self.run, 2 * BAR)) if last is None else (last.row, last.beats)       # (none yet: the starting song's)
+        n = min(2 * BAR, beats, max(BAR, had // BAR * BAR), had)
+        before = m.groove[row + had - n:row + had]
         d = [np.linalg.norm(m.groove[s + k] - before[k], axis=1) for k in range(n)]
         return -GROOVE_COST * np.mean(d, axis=0)
 
@@ -1051,18 +1231,21 @@ class PartsWalk:
         if part == "drums":
             own = None if before is None else lambda _, s: self._groove(s, n, before)
         elif part == "rest":                                    # it follows the others, already chosen
-            sounding, own = self._others(near, a, n), self._harmony(n)
-            notes = self._under_the_others(near, a, n)
+            sounding, own = self._others(near, a, n), self._harmony(n, self.guide.players(part, a))
+            notes = both(self._under_the_others(near, a, n), self._key_wished(a, n))
             rows = np.concatenate([np.zeros(0, int), *(np.arange(p.row, p.row + p.beats)[max(0, a - p.on):a + n - p.on] for p in meanwhile)])
         else:
             sounding, notes = self.sounding[a:a + n], self._on_the_rest(a, n)
             own = self._edges(n) if part == "voice" else None
-        extra = together(own, self._beside(rows, n), None if part == "drums" else self._whole_notes(n), self._known_songs())
+        extra = together(own, self._beside(rows, n), None if part == "drums" else self._whole_notes(n), self._known_songs(),
+                         *self.guide.costs(part, a, n))
         kept = self.rng, self.recent
         self.rng, self.recent = np.random.default_rng([self.options.seed, old.row, len(avoid)]), beside + not_these
         try:
-            found = self._choose(lambda recent: self._offers(part, n, self._lately(recent), pace, meanwhile), pace, sounding, extra=extra,
-                                 notes=notes, recents=(len(beside) + len(not_these), len(not_these)))
+            solo = self.guide.brings(a) if part == "rest" and a in self.guide.solos else ()
+            found = self._asked(part, a, n, lambda players: self._choose(lambda recent: self._led_by(solo, n, self._offers(
+                part, n, self._lately(recent), pace, meanwhile, ("rest",) if solo else players)), pace, sounding, extra=extra, notes=notes,
+                recents=(len(beside) + len(not_these), len(not_these))))
         finally:
             self.rng, self.recent = kept
         if found is None:
@@ -1210,7 +1393,7 @@ class Recorded:
 def copied(plan: PartsPlan) -> PartsPlan:
     """The plan as it is now, for whoever works on it while the walk grows."""
     return PartsPlan({part: dataclasses.replace(lane, pieces=list(lane.pieces)) for part, lane in plan.lanes.items()}, plan.beat,
-                     dict(plan.rests), None if plan.grid is None else list(plan.grid), plan.ends)
+                     dict(plan.rests), None if plan.grid is None else list(plan.grid), plan.ends, plan.wishes, plan.told)
 
 
 def songs_lacking(m: Material, pool: Iterable[int] | None = None) -> str:
@@ -1259,8 +1442,11 @@ def to_recipe(plan: PartsPlan, options: WalkOptions, tracks: Mapping[int, object
         data["pieces"].append({
             **song_data(p.track_id, tracks),
             "lane": p.lane, "source": p.source, "at": p.at, "length": p.length, "up": p.up, "bend": p.bend, "gain_db": p.gain_db,
-            "agreement": None if np.isnan(p.distance) else 1 - p.distance, "fade": list(p.fade), "marks": list(p.marks)})
-    return data | {"beat": plan.beat, "grid": plan.grid, "track_id": plan.track_id, "length": plan.length, "ends": plan.ends}
+            "agreement": None if np.isnan(p.distance) else 1 - p.distance, "fade": list(p.fade), "marks": list(p.marks),
+            **({"turn": [list(point) for point in p.turn]} if p.turn else {})})
+    wished = {"wishes": plan.wishes.to_data(), "told": [dataclasses.asdict(told) for told in plan.told]} if plan.wishes else {}
+    return data | {"beat": plan.beat, "grid": plan.grid, "track_id": plan.track_id, "length": plan.length, "ends": plan.ends,
+                   "start": song_data(plan.track_id, tracks)} | wished
 
 
 def from_recipe(data: dict, emb, tracks: Mapping[int, object], parts) -> tuple[PartsPlan, list[str]]:
@@ -1271,7 +1457,7 @@ def from_recipe(data: dict, emb, tracks: Mapping[int, object], parts) -> tuple[P
         raise ValueError("not a walk that mixes parts")
     lanes: dict[str, list[PartPiece]] = {part: [] for part in PARTS}
     whole = PartsPlan({}, float(data["beat"]), dict.fromkeys(PARTS, float(data.get("length", 0.0))), data.get("grid"),
-                      bool(data.get("ends")))
+                      bool(data.get("ends")), wishes_from(data.get("wishes")), tuple(Told(**told) for told in data.get("told") or []))
     missing: dict[str, None] = {}
     find = finder(tracks)
     for d in data.get("pieces", []):
@@ -1287,7 +1473,10 @@ def from_recipe(data: dict, emb, tracks: Mapping[int, object], parts) -> tuple[P
             float(d["at"]), float(d["length"]), tid, marks[0], float(d["gain_db"]), apart, apart,
             source_length=marks[-1] - marks[0], fade=tuple(float(v) for v in d["fade"]), lane=d["lane"], on=on,
             row=emb.segment_at(tid, marks[0] + 1e-6), beats=len(marks) - 1, up=int(d["up"]), bend=float(d["bend"]),
-            marks=marks, laid=whole.laid(on, len(marks) - 1), source=source))
-    start = next((p.track_id for p in lanes["rest"]), int(data.get("track_id", -1)))
+            marks=marks, laid=whole.laid(on, len(marks) - 1), source=source,
+            turn=tuple((float(at), float(db)) for at, db in d.get("turn") or ())))
+    start = find(data["start"]) if "start" in data else -1
+    if start < 0:
+        start = next((p.track_id for p in lanes["rest"]), int(data.get("track_id", -1)))
     whole.lanes = {part: ShadowPlan(start, options, sorted(pieces, key=lambda p: p.at), FADES[part]) for part, pieces in lanes.items()}
     return whole, list(missing)

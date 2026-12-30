@@ -78,8 +78,11 @@ def test_beside_what_is_usual_in_the_song():
     assert not m.broken(s, BAR, "voice").any()                      # (nothing is known of it)
 
 
-def test_read_from_the_notes_of_the_parts(project, tmp_path, monkeypatch):
-    """Of the song whose notes were heard, whatever has a pitch, but the notes that do not count; the others' stay 0."""
+@pytest.fixture
+def two_songs(project, tmp_path, monkeypatch):
+    """The material of a project with two separated songs, one of whose notes were heard, a note over every second beat (`rows`: its
+    beats), and that has a hit on every beat, three on every fourth."""
+    from hz441.features.part_notes import HITS
     from test_finer_wheel import C2, C4
     from test_parts import made_up_notes
 
@@ -92,7 +95,11 @@ def test_read_from_the_notes_of_the_parts(project, tmp_path, monkeypatch):
     for tid in (heard_, unheard):
         project.parts.path(tid).mkdir(parents=True)
         (project.parts.path(tid) / "info.json").write_text("{}")
-        project.parts.save_notes(tid, project.cfg.key, made_up_notes(emb.rows(tid).stop - emb.rows(tid).start)[1])
+        beats = emb.rows(tid).stop - emb.rows(tid).start
+        hits = np.zeros((beats, 3, 12), np.float32)
+        hits[:, 0, 0] = 2.0
+        hits[::4, 1, [0, 6]] = 2.0, 1.0
+        project.parts.save_notes(tid, project.cfg.key, made_up_notes(beats)[1] | ({HITS: hits} if tid == heard_ else {}))
     r = emb.rows(heard_)
     t = emb.times[r]
     end = t[-1] + emb.durations[r][-1]
@@ -104,6 +111,12 @@ def test_read_from_the_notes_of_the_parts(project, tmp_path, monkeypatch):
                                        "percussion": notes(C4), "left": notes(C4)})
     m = project.parts_material(emb, project.tracks())
     assert m.ready.tolist() == [int(t) in (heard_, unheard) for t in emb.track_ids]
+    return m, r
+
+
+def test_read_from_the_notes_of_the_parts(two_songs):
+    """Of the song whose notes were heard, whatever has a pitch, but the notes that do not count; the others' stay 0."""
+    m, r = two_songs
     assert {"bass", "rest", "piano"} <= set(m.held) and "percussion" not in m.held
     for source in ("bass", "rest", "piano"):
         found = m.held[source]
@@ -111,6 +124,16 @@ def test_read_from_the_notes_of_the_parts(project, tmp_path, monkeypatch):
         assert found[r.stop - 1, 1] == 1                            # (a note over the end of its last beat)
         assert not found[:r.start].any() and not found[r.stop:].any()
     assert not m.held.get("voice", np.zeros(1)).any()               # (too unsure to count)
+
+
+def test_how_many_notes_and_hits_begin(two_songs):
+    """In each beat; a hit half as strong as the strongest is half a hit. In a song whose notes were not heard it is not known."""
+    m, r = two_songs
+    assert set(m.begins) == {"bass", "rest", "voice", "piano", "drums"}
+    assert m.begins["piano"][r][:8].tolist() == [1, 0] * 4 and m.begins["voice"][r][0] == 0
+    assert m.begins["drums"][r][:8].tolist() == [2.5, 1, 1, 1] * 2
+    for source in m.begins:
+        assert np.isfinite(m.begins[source][r]).all() and np.isnan(m.begins[source][:r.start]).all() and np.isnan(m.begins[source][r.stop:]).all()
 
 
 # --- walks --------------------------------------------------------------------------------------------

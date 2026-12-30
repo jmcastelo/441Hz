@@ -767,7 +767,7 @@ Good enough to be worth a look for the rhythm wheels, once the drums are apart; 
 | Walks judged on chords too | **Built** as an option ([M44](../gui-plan/m44.md)): the chord due 62 % of the time against 36 %, but not preferred by ear |
 | Walks that mix the parts of different songs | **Built** ([M45](../gui-plan/m45.md)) in two forms, as an option: chords agree 0.74 in a handover and 0.59 in a patchwork, once pieces may change key |
 | Pieces that do not cut held notes | **Built** ([M57](../gui-plan/m57.md)): the harmony cut in 8 % of the pieces instead of 37, at no cost (13.22.1) |
-| Wishes at chosen moments of such a walk: key, tempo, how busy, who plays | Planned ([M57](../gui-plan/m57.md)): with a key asked for, 89 % of the chords are in it instead of 46 (13.22.2) |
+| Wishes at chosen moments of such a walk: key, tempo, how busy, who plays | **In the planner** ([M57](../gui-plan/m57.md)), still without controls: with a key asked for, 89 % of the chords are in it instead of 46 (13.22.2) |
 | Sections that come back, as variations | Planned ([M57](../gui-plan/m57.md)): walks hold together more like a song (13.22.4) |
 | A walk that goes as a given song goes | Planned ([M57](../gui-plan/m57.md)): 105 of 259 songs can be followed well (13.22.6) |
 | Pieces from the same letter of their own song | No, but from a section with the same role: loud for loud, busy for busy (13.22.7) |
@@ -1567,7 +1567,23 @@ What instruments a library has is known, so a walk could be asked for one at a g
 | Trumpet | 5 | 0.46 | 0.33 |
 | *Voice* | 120 | | 0.77 |
 
-There is nearly always one: at more than nine moments of ten for all of these. As the harmony it fits. As the tune it often does not, because a solo is made for the chords of its own song. It helps a little if the harmony before it is chosen with the solo in mind, among 40 pieces: the woodwinds go from 0.33 to 0.41 and the electric guitar from 0.41 to 0.47. Not tried: that the solo brings the harmony of its own song along.
+There is nearly always one: at more than nine moments of ten for all of these. As the harmony it fits. As the tune it often does not, because a solo is made for the chords of its own song. It helps a little if the harmony before it is chosen with the solo in mind, among 40 pieces: the woodwinds go from 0.33 to 0.41 and the electric guitar from 0.41 to 0.47.
+
+**A solo can bring the harmony of its own song along.** The harmony's piece is then one in which the instrument leads its song, and the lane of the tune rests, because the solo is in that piece already. It was tried in the planner of [M57](../gui-plan/m57.md), with a solo of 30 s after a minute, from 23 starts. The harmony of another song was chosen with the solo in mind, among 40 pieces:
+
+| | Agreement of the solo with another song's harmony | The harmony goes on from what was before: another song's | its own | Songs to choose from, for its own |
+|---|---|---|---|---|
+| Electric guitar | 0.56 | 0.80 | 0.74 | 29 |
+| Synthesiser | 0.59 | 0.82 | 0.77 | 21 |
+| Piano | 0.46 | 0.80 | 0.64 | 15 |
+| Saxophone | 0.37 | 0.81 | 0.51 | 10 |
+| Woodwinds | 0.48 | 0.79 | 0.57 | 9 |
+| Violins | 0.48 | 0.83 | 0.60 | 8 |
+| Acoustic guitar | 0.37 | 0.81 | 0.55 | 6 |
+| Trumpet | 0.35 | 0.78 | 0.43 | 2 |
+| Organ | 0.26 | 0.84 | 0.50 | 1 |
+
+So one trades a solo beside its chords for a rougher change to it and from it. The bass also agrees a little less with such a harmony, by 0.54 to 0.78 instead of 0.66 to 0.74. For the guitar and the synthesiser there is hardly anything to lose. Which is better is a matter of taste, so it became an option of the mark. Where no song can do it, the instrument plays over another song's harmony, and the walk says so.
 
 ### 13.22.4 Sections that come back
 

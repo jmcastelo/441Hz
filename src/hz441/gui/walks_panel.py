@@ -1225,6 +1225,8 @@ class WalksPanel(QWidget):
     def _change(self, old, new) -> None:
         if not self.walk.plan.change(old, new):
             return                                             # (asked for twice)
+        if isinstance(self.walk, PartsWalk):
+            self.walk.judge()
         self.stream.revise(old.lane)
         self.stream.prefetch()
         self.lanes.grown()

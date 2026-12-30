@@ -606,6 +606,9 @@ def test_walk_mixing_parts(in_parts, tmp_path):
     walks.pause()
     assert walks.controls.parts.mix.currentData() == "patchwork" and [(p.lane, p.row, p.at) for p in walks.walk.plan.pieces] == rows
     assert "from a recipe" in walks.status.text() and walks.walk.ended
+    piece = walks.walk.plan.lanes["bass"].pieces[1]             # (a piece can be taken out of it, too)
+    walks.remove_part(piece)
+    assert piece not in walks.walk.plan.lanes["bass"].pieces
 
     # Back to a walk of whole songs; then nothing separated.
     pick(walks.controls.parts.mix, "off")
@@ -929,6 +932,8 @@ def test_walk_mixing_parts_in_timelines(in_parts):
     others = {part: list(plan.lanes[part].pieces) for part in PARTS}
     old = plan.lanes["rest"].pieces[1]
     assert not walks._why_not_another(old) and walks._why_not_another(plan.lanes["rest"].pieces[0])
+    judged = []                                                 # (what came of its wishes, told anew after each change)
+    walks.walk.judge = lambda: judged.append([p.at for p in walks.walk.plan.lanes["drums"].pieces])
     walks.reroll_piece(old)
     deadline = time.monotonic() + 20
     while time.monotonic() < deadline and plan.lanes["rest"].pieces[1] is old:
@@ -946,6 +951,7 @@ def test_walk_mixing_parts_in_timelines(in_parts):
     length, gone = plan.length, plan.lanes["drums"].pieces[1]
     walks.remove_part(gone)
     assert plan.length == pytest.approx(length) and plan.lanes["drums"].piece_at(gone.at + 0.1) is None
+    assert [gone.at in starts for starts in judged] == [True, False]
     analysed()
     k = gone.on
     assert (series("walk:songs").values[k:k + gone.beats, 0] == -1).all() and (series("part:drums").values[k:k + gone.beats] == FLOOR).all()
