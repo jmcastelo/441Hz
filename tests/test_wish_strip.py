@@ -49,7 +49,7 @@ def test_it_starts_as_one_button(strip):
 def test_the_menu_adds_rows(strip):
     """Each wish once: of the whole walk, and of each lane by its name."""
     lane = ["Who plays", "How busy", "Loudness"]
-    assert entries(strip.menu) == {"Sections": None, "Key": None, "Tempo": None, "Loudness": None, "Drums": lane, "Bass": lane, "Rest": lane, "Voice": lane}
+    assert entries(strip.menu) == {"Sections": None, "Key": None, "Chords": None, "Tempo": None, "Loudness": None, "Drums": lane, "Bass": lane, "Rest": lane, "Voice": lane}
     changed = said(strip.changed)
     next(a for a in strip.menu.actions() if a.text() == "Tempo").trigger()
     entries(strip.menu)

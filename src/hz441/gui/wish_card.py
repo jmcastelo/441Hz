@@ -1,7 +1,7 @@
 """The card of a mark in the strip of wishes (`wish_rows`): everything about it, to be typed or chosen.
 
-From when on, as a time or as a share of the walk; the value, with controls of its own for a section, a key, a number, how busy and who
-plays; whether it glides to the next mark, where there is one; whether it holds here only, where its section comes more than once; whether
+From when on, as a time or as a share of the walk; the value, with controls of its own for a section, a key, chords (`chords_editor`), a number, how
+busy and who plays; whether it glides to the next mark, where there is one; whether it holds here only, where its section comes more than once; whether
 the walk is free from there on, which takes the value away. Every change is done at once, so that one sees it in the strip while the card
 is open.
 """
@@ -23,11 +23,12 @@ from ..sections import sections
 from ..wish_marks import Place, letters
 from ..wish_words import KEYS, STEPS, clock, comes_back, moment, row_name, step_name, value_name
 from ..wishes import GLIDES, LETTERS, LIMITS, Mark, Row, Wishes
+from .chords_editor import ChordsEditor
 from .controls import choice, choose, number, tick
-from .wish_rows import letter_colour
+from .wish_rows import FIRST_CHORDS, letter_colour
 
 TIMES = {2: "twice"}
-USUAL = {"key": 0, "tempo": 100.0, "loudness": 0.0, "busy": 0.5}        # what a mark that was free asks for first
+USUAL = {"key": 0, "chords": FIRST_CHORDS, "tempo": 100.0, "loudness": 0.0, "busy": 0.5}        # what a mark that was free asks for first
 
 
 class SectionEditor(QWidget):
@@ -272,9 +273,9 @@ class WishCard(QFrame):
         self.share = number(0, 100, "The share of the walk that comes before; a walk of another length keeps it", suffix=" %")
         self.share.setKeyboardTracking(False)
         self.alternative = QLabel("or")
-        self.sections, self.who = SectionEditor(), WhoEditor()
-        self.editors: dict[str, SectionEditor | KeyEditor | NumberEditor | BusyEditor | WhoEditor] = {
-            "section": self.sections, "key": KeyEditor(),
+        self.sections, self.chords, self.who = SectionEditor(), ChordsEditor(), WhoEditor()
+        self.editors: dict[str, SectionEditor | KeyEditor | ChordsEditor | NumberEditor | BusyEditor | WhoEditor] = {
+            "section": self.sections, "key": KeyEditor(), "chords": self.chords,
             "tempo": NumberEditor("tempo", " beats a minute", "How fast the walk is from here on"),
             "loudness": NumberEditor("loudness", " dB", "Beside what is usual: 0 is as usual, −10 about half as loud"),
             "busy": BusyEditor(), "who": self.who}
@@ -309,7 +310,7 @@ class WishCard(QFrame):
 
     def open(self, place: Place, at: QPoint, new: bool, lanes: Mapping[str, str], songs: Mapping[str, int], key: int | None = None) -> None:
         """The card of a mark beside a place on the screen. `new`: it was put just now, `lanes`: what the lanes are called, `songs`: how many
-        songs of the walk have each instrument, `key`: the one a mark's step leads to."""
+        songs of the walk have each instrument, `key`: the one a mark's step leads to, or in which its chords sound."""
         self.place, self.new, mark, others = place, new, place.mark, place.others
         named = f"<b>{'Section' if place.what == 'section' else row_name(place.what, place.lane, lanes)}</b>"
         self.heading.setText(f"{named} in {others[0].letter}, which comes {TIMES.get(len(others) + 1, f'{len(others) + 1} times')}" if others else named)

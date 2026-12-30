@@ -326,7 +326,7 @@ def test_told_again_after_an_exchange(songs):
     before = w.plan.told
     w.sounding[fell(w)[0]:] = np.eye(25, dtype=np.float32)[0]        # (C alone: not in B)
     w.judge()
-    assert before[0].why == "" and "0%" in w.plan.told[0].why
+    assert before[0].why == "" and "0 %" in w.plan.told[0].why
 
 
 def test_another_piece_goes_by_the_wishes_too(songs):

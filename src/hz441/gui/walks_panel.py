@@ -79,6 +79,7 @@ from .lane_mixer import LaneMixer
 from .part_lanes import PartLanes
 from .persist import remember
 from .state import AppState
+from .walk_chords import WalkChords
 from .walk_controls import CUSTOM, MIXES, NOT_SEPARATED, WalkControls, preset_of
 
 FOLLOW_AFTER = 1.0      # s a piece sounds before the one-song views follow it (Follow the walk)
@@ -128,6 +129,7 @@ class _Planner(QObject):
     found = Signal(int, object, object, object)  # generation, walk, a piece of it, another for its place (None: nothing fits)
     replanned = Signal(int, object, object, str)     # generation, the walk by other wishes, what is decoded of it, error
     preparing = Signal(int)                      # generation: the map of joins is being built (journeys, anchor)
+    answered = Signal(object, object)            # what was asked (`ask`), the answer; None: there is none
 
     def __init__(self, blocks, material, voice, parent=None):
         super().__init__(parent)
@@ -139,6 +141,7 @@ class _Planner(QObject):
         self._walker: Walker | None = None
         self._key = None
         self.gen = 0
+        self.read = 0                            # how many times what is known of the songs was forgotten
 
     @property
     def walker(self) -> Walker | None:
@@ -221,6 +224,18 @@ class _Planner(QObject):
         self._pool.submit(self._run, gen, job)
         return gen
 
+    def ask(self, what, emb, tracks, question) -> None:
+        """Something about the songs that walks which mix parts choose from: `question(material)` is answered in the planning thread, `answered`
+        follows with `what`."""
+        def job():
+            try:
+                answer = question(self._material_of(emb, tracks))
+            except Exception:  # noqa: BLE001 - as when nothing is known; planning a walk says what is wrong
+                answer = None
+            self.answered.emit(what, answer)
+
+        self._pool.submit(job)
+
     def again(self, emb, tracks, pool, walk: PartsWalk | Recorded, wishes: Wishes, decoded, few: float | None = None) -> int:
         """A walk that mixes parts by other wishes, planned as far as it was (`replanned` follows). `decoded(plan)`: what is heard of it soon;
         `few`: how much it keeps to few songs from there on, if that is to change."""
@@ -298,6 +313,7 @@ class _Planner(QObject):
     def forget(self) -> None:
         """The next walk builds its walker anew (the songs' chords have changed)."""
         self._key = None
+        self.read += 1
         self._pool.submit(self._forget_material)         # (in its thread: it may be reading it)
 
     def _forget_material(self) -> None:
@@ -441,6 +457,7 @@ class WalksPanel(QWidget):
         self.lanes.menuRequested.connect(self._lanes_menu)
         self.wishes = self.lanes.wishes                                       # … and what one asks of it
         self.wishes.songs = lambda: self.controls.parts.songs_with
+        self.wishes.card.chords.offer(WalkChords(self.planner, self._songs_to_ask, self))
         self.wishes.changed.connect(self._on_wishes)
         self.wishes.sectioned.connect(self._on_sections)
         self.wishes.againRequested.connect(self.plan_again)
@@ -869,6 +886,13 @@ class WalksPanel(QWidget):
         self.wishes.set_length(length or None)
         self.lanes.call(lane_names(options, self.wishes.wishes))
         self._compare()
+
+    def _songs_to_ask(self) -> tuple | None:
+        """The songs of the walk there is, or of the one that the options would make: their space, all tracks, and which may play."""
+        made, emb = self._made, self.chooser.embedding()
+        if self.walk is not None and made is not None:
+            return made.emb, self.state.project.tracks(), made.pool
+        return None if emb is None else (emb, self.state.project.tracks(), self.chooser.playable_ids())
 
     def _on_wishes(self, wishes: Wishes) -> None:
         """By hand. What is ahead of the plan is simply done when the walk gets there."""

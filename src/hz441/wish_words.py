@@ -10,13 +10,14 @@ from collections.abc import Mapping
 from .analysis.parts import label
 from .sections import Section
 from .wishes import Row
+from .written_chords import sounding
 
 # A major key and its relative minor have the same notes, so they are one wish: C major and A minor, and so on up by semitones.
 KEYS = ("C / Am", "D♭ / B♭m", "D / Bm", "E♭ / Cm", "E / C♯m", "F / Dm", "F♯ / D♯m", "G / Em", "A♭ / Fm", "A / F♯m", "B♭ / Gm", "B / G♯m")
 STEPS = {           # semitones up -> the name; from near to far: a fifth away six of the seven notes are the same, a tritone away two
     7: "a fifth up", -7: "a fifth down", 2: "a tone up", -2: "a tone down", 3: "a minor third up", -3: "a minor third down",
     4: "a major third up", -4: "a major third down", 1: "a semitone up", -1: "a semitone down", 6: "a tritone away"}
-WHAT = {"section": "sections", "key": "key", "tempo": "tempo", "loudness": "loudness", "busy": "how busy", "who": "who plays"}
+WHAT = {"section": "sections", "key": "key", "chords": "chords", "tempo": "tempo", "loudness": "loudness", "busy": "how busy", "who": "who plays"}
 BACK = {            # how a section comes back -> its name, and what it means
     "same": ("The same", "Each part plays the pieces it had the first time"),
     "variation": ("A variation", "Each part plays what is nearest to its pieces of the first time, from the songs that played there: another verse, another "
@@ -24,6 +25,9 @@ BACK = {            # how a section comes back -> its name, and what it means
     "relative": ("A relative", "Each part plays what is nearest to its pieces of the first time, from other songs. If nothing is near enough, the same again"),
     "new": ("Something new", "Whatever fits: only what is asked for in the rows below comes back")}
 CAME = {"same": "the same as at", "variation": "a variation of what is at", "relative": "a relative of what is at", "new": "something new; only what is asked for is as at"}
+HEARD_OFTEN = {     # rounds that many know by ear, whatever the walk's songs play
+    "C G Am F": "many pop songs", "C Am F G": "songs of the fifties", "Am F C G": "the pop round, begun in the minor", "C F C G": "three chords, folk and rock",
+    "Dm G C C": "how jazz goes home", "Am G F E": "flamenco", "C G Am Em F C F G": "Pachelbel's canon", "C C C C F F C C G F C G": "the blues of twelve bars"}
 CALM, BUSY = 0.35, 0.65         # below the one and above the other it is called so
 FREE = "free"
 
@@ -59,6 +63,8 @@ def value_name(what: str, value: float | str | None) -> str:
     """What is asked for, but for a key."""
     if value is None:
         return FREE if what != "section" else "no section"
+    if what == "chords":
+        return str(value)
     if isinstance(value, str):
         return " or ".join(label(name) for name in value.split(",")) if value else "nobody"
     if what == "tempo":
@@ -69,8 +75,10 @@ def value_name(what: str, value: float | str | None) -> str:
 
 
 def mark_name(row: Row, k: int, key: int | None = None) -> str:
-    """What mark k asks for, as it stands in the strip. `key`: the key that a step leads to, if it is known."""
+    """What mark k asks for, as it stands in the strip. `key`: the key that a step leads to, or in which chords sound, if it is known."""
     mark = row.marks[k]
+    if row.what == "chords" and mark.value is not None and key:
+        return f"{mark.value} (in {KEYS[key]})"
     if row.what != "key" or mark.value is None:
         return value_name(row.what, mark.value) + (" + its harmony" if mark.along and mark.value else "")
     if not mark.step:
@@ -84,6 +92,10 @@ def told(row: Row, k: int, lanes: Mapping[str, str], length: float | None, key: 
     mark, text = row.marks[k], mark_name(row, k, key)
     if row.what == "section":
         return f"{text[:1].upper()}{text[1:]} from {at(mark.at, length)}"
+    if row.what == "chords" and mark.value is not None:
+        text = f"{mark.value}, again and again,"
+        if key is not None:
+            text += f" in {KEYS[key]}" + (f": {sounding(str(mark.value), key)}" if key else "") + ","
     if row.what == "tempo" and mark.value is not None:
         text += " beats a minute"
     elif row.what == "busy" and mark.value is not None:

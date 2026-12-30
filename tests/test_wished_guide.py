@@ -159,15 +159,15 @@ def test_a_glide_is_asked_for_as_it_is_in_the_middle_of_a_piece(songs):
 def test_steps_count_from_the_starting_songs_key(songs):
     w = wished(songs, key(Mark(0, 2, step=True)), seconds=30)
     own = int((songs.chances[:32] @ IN_KEY).sum(0).argmax())
-    assert w.guide._key(0) == (own + 2) % 12
+    assert w.guide.key_at(0) == (own + 2) % 12
 
 
 def test_a_key_that_was_once_counted_stays(songs):
     """What is heard after it does not change it."""
     w = wished(songs, key(Mark(20, 1, step=True)), seconds=60)
-    was = w.guide._key(fell(w)[0])
+    was = w.guide.key_at(fell(w)[0])
     w.sounding[:] = np.eye(25, dtype=np.float32)[(was + 6) % 12]
-    assert w.guide._key(fell(w)[0]) == was
+    assert w.guide.key_at(fell(w)[0]) == was
 
 
 def test_what_two_say_of_a_key_adds_up():
@@ -178,7 +178,7 @@ def test_what_two_say_of_a_key_adds_up():
 def test_the_key_counts_as_much_as_it_says(songs):
     """The choice takes a share of what is said of each key."""
     w = wished(songs, key(Mark(0, 6)), seconds=20)
-    assert w._key_wished(16, 16)("rest", np.array([320]), 1) * NOTES == pytest.approx(0.4 * songs.in_key(np.array([320]), 16, 5))
+    assert w._chords_wished(16, 16)("rest", np.array([320]), 1) * NOTES == pytest.approx(0.4 * songs.in_key(np.array([320]), 16, 5))
 
 
 # --- how fast -----------------------------------------------------------------------------------------

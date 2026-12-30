@@ -73,6 +73,12 @@ def test_the_same_section_again_is_a_change():
     assert [row.jumps(k) for k in range(4)] == [True, True, True, False]
 
 
+def test_the_same_round_again_is_a_change():
+    """It begins anew."""
+    row = Row("chords", (Mark(0, "C F"), Mark(9, "C F"), Mark(20), Mark(30)))
+    assert [row.jumps(k) for k in range(4)] == [True, True, True, False]
+
+
 def test_as_loud_as_usual_is_no_change():
     """To begin a glide there cuts nothing."""
     row = Row("loudness", (Mark(0, 0, glide=True), Mark(9, -5), Mark(12, 0), Mark(15), Mark(20, -5)))
@@ -106,6 +112,10 @@ def test_a_harmony_brought_along_is_a_change():
     ("section", "", Mark(0, "Z"), "letter"),
     ("section", "", Mark(0, 1), "letter"),
     ("section", "", Mark(0, "AB"), "letter"),
+    ("chords", "", Mark(0, "C hm"), "“hm” is no chord"),
+    ("chords", "", Mark(0, ""), "no chord is written"),
+    ("chords", "", Mark(0, 5), "“5” is no chord"),
+    ("chords", "rest", Mark(0, "C"), "rest"),
     ("section", "", Mark(0, "A", here=True), "here only"),
     ("section", "bass", Mark(0, "A"), "bass"),
 ])
@@ -165,7 +175,8 @@ def test_louder_than_usual(what, value, louder):
     assert Wishes((Row(what, (Mark(0, value),)),)).louder is louder
 
 
-EVERYTHING = Wishes((Row("section", (Mark(0, "A"), Mark(50, "B"))), Row("key", (Mark(0, 3), Mark(9, -2, step=True))), tempo(Mark(0, 90.5, glide=True), Mark(60, 120), Mark(80)),
+EVERYTHING = Wishes((Row("section", (Mark(0, "A"), Mark(50, "B"))), Row("key", (Mark(0, 3), Mark(9, -2, step=True))),
+                     Row("chords", (Mark(4, "C | Am F"), Mark(9))), tempo(Mark(0, 90.5, glide=True), Mark(60, 120), Mark(80)),
                      Row("loudness", (Mark(3, -10, here=True),), "drums"), Row("busy", (Mark(5, 0.25),), "bass"),
                      Row("who", (Mark(0, ""), Mark(20, "piano,organ", along=True)), "voice")), 90.0, 0.7, "relative")
 
@@ -190,7 +201,7 @@ def test_what_an_earlier_version_did_not_know():
 
 def test_what_cannot_be_is_not_read():
     data = EVERYTHING.to_data()
-    data["rows"][2]["marks"][0]["value"] = 1000
+    data["rows"][3]["marks"][0]["value"] = 1000
     with pytest.raises(ValueError, match="1000"):
         from_data(data)
 
@@ -201,11 +212,11 @@ def test_what_cannot_be_is_not_read():
 def test_rows_have_their_order():
     """Those of the whole walk first, then lane by lane, however they came."""
     w = Wishes()
-    for what, lane in (("busy", "voice"), ("who", "voice"), ("loudness", "drums"), ("loudness", ""), ("section", ""), ("key", "")):
+    for what, lane in (("busy", "voice"), ("who", "voice"), ("loudness", "drums"), ("loudness", ""), ("section", ""), ("chords", ""), ("key", "")):
         w = w.put(Row(what, (Mark(1),), lane))
     assert [(row.what, row.lane) for row in w.rows] == [
-        ("section", ""), ("key", ""), ("loudness", ""), ("loudness", "drums"), ("who", "voice"), ("busy", "voice")]
-    assert len(ORDER) == len(set(ORDER)) == 4 + 4 * 3
+        ("section", ""), ("key", ""), ("chords", ""), ("loudness", ""), ("loudness", "drums"), ("who", "voice"), ("busy", "voice")]
+    assert len(ORDER) == len(set(ORDER)) == 5 + 4 * 3
 
 
 def test_one_row_in_the_place_of_another():

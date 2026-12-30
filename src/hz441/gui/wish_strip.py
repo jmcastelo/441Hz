@@ -82,7 +82,7 @@ class WishStrip(QWidget):
                            "come back in any case", tips={name: tip for name, (_, tip) in BACK.items()})
         self.back_label = QLabel("When a section comes back:")
         self.did = tick("What the walk did", "In grey: the walk's own tempo, how busy its pieces are and where it fades out; under a key how much of the "
-                        "harmony lies in it; under a section that comes back how much of its notes are those of the first time", on=True,
+                        "harmony lies in it, under chords how much of it is on them; under a section that comes back how much of its notes are those of the first time", on=True,
                         key="walks/wishes_did")
         self.buttons = QWidget()
         flow = FlowLayout(self.buttons)

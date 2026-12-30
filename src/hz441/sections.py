@@ -200,7 +200,9 @@ def _written_out(row: Row, found: tuple[Section, ...], ties: dict[float, Tie], h
     for at in sorted(out):
         (mark, came), (last, was) = out[at], kept[-1] if kept else (Mark(0.0), Origin(-1, "own"))
         same = (mark.value, mark.along, mark.step, mark.glide) == (last.value, last.along, last.step, False)
-        if came.kind == "own" or last.glide or not same or (mark.step and came.mark != was.mark):
+        # (a round goes on in a return where it did in the first time, not where it has got to)
+        anew = row.what == "chords" and mark.value is not None and any(one.first and one.start <= at < one.end for one in found)
+        if came.kind == "own" or last.glide or not same or anew or (mark.step and came.mark != was.mark):
             kept.append((mark, came))
     return tuple(mark for mark, _ in kept), tuple(came for _, came in kept)
 

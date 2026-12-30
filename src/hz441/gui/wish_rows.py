@@ -1,9 +1,10 @@
 """The rows of the strip of wishes (`wishes`): what is asked of a mixed walk, and from when on, above its lanes and on their axis of time.
 
-A row of names (the sections, the key, who plays) is made of blocks, one of numbers (tempo, loudness, how busy) of a line with a dot at
-each mark. In grey, if one wants it, what the walk did: its tempo, how busy each piece is, where the end fades, and bar by bar, under the
-key how much of the harmony lies in it, under a section that comes back how much of its notes. A mark stands where the change fell, on a
-bar. What could not be met is dashed, and its tip says why.
+A row of names (the sections, the key, the chords, who plays) is made of blocks, one of numbers (tempo, loudness, how busy) of a line with a dot
+at each mark. The chords have their colours, as in the Timelines, on the beats on which they are asked for, and their names there if there is room. In
+grey, if one wants it, what the walk did: its tempo, how busy each piece is, where the end fades, and bar by bar, under the key how much of the
+harmony lies in it, under chords how much of it is on them, under a section that comes back how much of its notes. A mark stands where the change
+fell, on a bar. What could not be met is dashed, and its tip says why.
 
 The rows are drawn with their sections written out (`sections.unfolded`): what comes back with a section stands there too, paler, its dots
 hollow. A hand on it moves the mark that it comes from (`wish_marks.Place`).
@@ -23,20 +24,24 @@ from PySide6.QtCore import QEvent, QPoint, QPointF, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QBrush, QColor, QFontMetricsF, QLinearGradient, QPainter, QPainterPath, QPalette, QPen, QPixmap
 from PySide6.QtWidgets import QSizePolicy, QToolTip, QWidget
 
+from ..analysis.harmony import NONE, chord_name
 from ..parts_walk import BAR
 from ..parts_wishes import Told
-from ..sections import unfolded
+from ..sections import times, unfolded
 from ..wish_marks import Place, letters, put, snapped
 from ..wish_words import at, clock, comes_back, mark_name, row_name, told
 from ..wishes import GLIDES, LETTERS, LIMITS, Mark, Row, Wishes
+from ..written_chords import by_the_beat
 from .chord_band import PALETTE
 from .form_strip import form_rgba
 from .part_colours import COLOURS
 
-NAMES, NUMBERS = 26, 38         # pixels: how high a row of names is, and one of numbers
+NAMES, CHORDS, NUMBERS = 26, 30, 38         # pixels: how high a row of names is, one of chords, and one of numbers
 BETWEEN = 3                     # two rows
 EDGE = 6                        # a row of numbers and its highest or lowest
-UNDER = 4                       # the height of the bar under the key, or a section
+UNDER = 4                       # the height of the bar under the key, the chords, or a section
+STRIPE = 6                      # that of the chords' colours where there is no room for their names,
+ROOM = 6                        # which is this much more than a name is wide
 GRAB = 8                        # so near to a mark the hand takes it, and so near to a border between sections it means that
 STILL = 4                       # so far the hand may move before the mark does
 DOT = 4.2
@@ -49,6 +54,7 @@ AROUND = 12.0                   # beats a minute seen above and below what a row
 TEMPOS = (80.0, 130.0)          # … where it holds none yet
 HINT = "Click where it should begin"
 NOBODY = QColor("#4a4a52")
+FIRST_CHORDS = "C F C G"        # of a new mark: most songs can play these
 
 
 @dataclass
@@ -215,10 +221,27 @@ class WishRows(QWidget):
         """The key a mark asks for; none if that is free, or steps from what is not known."""
         return self.out.key(row, k, lambda j: self.played(row.marks[j].at))
 
+    def home_of(self, row: Row, k: int) -> int | None:
+        """The key in which the chords of a mark sound when it begins: that which is asked for then, or the one that the walk has found."""
+        keys = self.out.wishes.row("key")
+        there = -1 if keys is None else keys.before(row.marks[k].at + 1e-6)
+        if keys is not None and there >= 0 and (key := self.key_of(keys, there)) is not None:
+            return key
+        plan = self.view.plan
+        return None if plan is None or plan.did is None else plan.did.home
+
+    def key_named(self, row: Row, k: int) -> int | None:
+        """The key that belongs to the name of a mark (`wish_words.mark_name`), if one does."""
+        return self.key_of(row, k) if row.what == "key" else self.home_of(row, k) if row.what == "chords" else None
+
     def key_at(self, place: Place) -> int | None:
         """The same of a mark by its place."""
         row = self.out.wishes.row(place.what, place.lane)
-        if row is None or row.what != "key":
+        if row is None:
+            return None
+        if row.what == "chords":
+            return next((self.home_of(row, k) for k in range(len(row.marks)) if self.out.origin(row, k).mark == place.k), None)
+        if row.what != "key":
             return None
         return next((self.key_of(row, k) for k in range(len(row.marks)) if self.out.origin(row, k) == (place.k, "own")), None)
 
@@ -230,6 +253,43 @@ class WishRows(QWidget):
             return None
         bar = min(plan.bar_at(t) // BAR, len(did.keys))
         return int(did.keys[max(0, bar - 16):bar or 16].sum(0).argmax())
+
+    def beats_from(self, a: float, b: float) -> np.ndarray:
+        """When the beats come (s) from a moment to the first one after another; where the walk is not planned, as fast as it is then."""
+        plan, known = self.view.plan, np.array([a])
+        beat = 0.5 if plan is None else plan.beat
+        if plan is not None and plan.length > a:
+            on = plan.beat_at(a)
+            known = np.asarray(plan.when(np.arange(on, max(plan.beat_at(min(b, plan.length)), on) + 1)), float)
+        row = self.wishes.row("tempo")
+        k = -1 if row is None else row.before(known[-1])
+        if row is not None and k >= 0 and (bpm := row.number(k, known[-1])):
+            beat = 60 / bpm
+        return np.concatenate([known, np.arange(known[-1] + beat, max(b, a) + beat, beat)])
+
+    def cells(self, row: Row, k: int, end: float) -> list[tuple[float, float, int]]:
+        """The chords of a mark until a moment (s): (from s, to s, the chord), one that goes on in one piece."""
+        start = self.moment(row, k)
+        beats, chords = self.beats_from(start, end), by_the_beat(str(row.marks[k].value))
+        there = chords[(self._gone(row, k) + np.arange(len(beats) - 1)) % len(chords)]
+        cuts = np.flatnonzero(np.diff(there, prepend=-1, append=-1))
+        return [(float(beats[a]), min(float(beats[b]), end), int(there[a])) for a, b in zip(cuts, cuts[1:]) if beats[a] < end]
+
+    def _gone(self, row: Row, k: int) -> int:
+        """How many beats of its round are over where a mark stands. In a section that comes back it goes on where it did the first time, and after
+        chords that were for one section only it goes on as if there had been none."""
+        came, t = self.out.origin(row, k), row.marks[k].at
+        if came.kind != "set":
+            return 0
+        here = next((one for one in self.out.sections if one.first is not None and one.start <= t < one.end), None)
+        if here is not None and here.first is not None:
+            t -= max((x for x in times(here) if x <= t + 1e-6), default=here.start) - here.first.start
+            j = row.before(t + 1e-6)
+        else:
+            j = next((j for j in range(k) if self.out.origin(row, j) == (came.mark, "own")), k)
+        if not 0 <= j < k:
+            return 0
+        return len(self.beats_from(self.moment(row, j), t + 1e-3)) - 2 + self._gone(row, j)
 
     def _tempo(self) -> list[tuple[float, float, float]]:
         """(from s, to s, beats a minute) of each bar of the walk."""
@@ -278,9 +338,9 @@ class WishRows(QWidget):
         """What holds at a moment: what the mark there says, or what the walk does without one; for a section, a letter that is not there yet."""
         if row.what == "section":
             return letters(self.wishes, -1)[1] or LETTERS[0]
-        if row.what == "who":
+        if row.what in ("who", "chords"):
             there = row.marks[k].value if k >= 0 else None
-            return row.lane if there is None else there
+            return there if there is not None else row.lane or FIRST_CHORDS
         key = self.key_of(row, k) if k >= 0 else None
         return (self.played(t) or 0) if key is None else key
 
@@ -361,9 +421,19 @@ class WishRows(QWidget):
         if found is None:
             return "Before the first mark the walk does as it likes. Click: a mark from here on"
         row, k = found
-        fell, lines = self.fell(row, k), [told(row, k, self.view.names, self.view.length, self.key_of(row, k) if row.what == "key" else None)]
-        lines += filter(None, (self._came(row, k), f"Not met: {fell.why}" if fell is not None and fell.why else ""))
+        fell, lines = self.fell(row, k), [told(row, k, self.view.names, self.view.length, self.key_named(row, k))]
+        lines += filter(None, (self._came(row, k), self._on_them(row, k), f"Not met: {fell.why}" if fell is not None and fell.why else ""))
         return "\n".join((*lines, "Drag: another moment" + (" or value" if row.what in GLIDES else "") + ". Right-click: all about it"))
+
+    def _on_them(self, row: Row, k: int) -> str:
+        """How much of the harmony has the chords that are asked for, where they are met."""
+        plan, fell = self.view.plan, self.fell(row, k)
+        if row.what != "chords" or plan is None or plan.did is None or fell is None or fell.why:
+            return ""
+        end = self.moment(row, k + 1) if k + 1 < len(row.marks) else math.inf
+        share = plan.did.fit[plan.bar_at(fell.at) // BAR:None if end == math.inf else plan.bar_at(end) // BAR]
+        share = share[~np.isnan(share)]
+        return f"The harmony is on these chords for {100 * share.mean():.0f} % of the time" if len(share) else ""
 
     def _came(self, row: Row, k: int) -> str:
         """What a mark has to do with a section that comes back."""
@@ -443,8 +513,8 @@ class _Paint:
 
     def blocks(self, row: Row, box: QRectF, spans) -> None:
         for k, a, b in spans:
-            r = QRectF(a, box.y(), max(b - a - 2, 1.0), box.height() - (UNDER + 1 if row.what in ("key", "section") and self.rows.did else 0))
-            key = self.rows.key_of(row, k) if row.what == "key" else None
+            r = QRectF(a, box.y(), max(b - a - 2, 1.0), box.height() - (UNDER + 1 if row.what in ("key", "chords", "section") and self.rows.did else 0))
+            key = self.rows.key_named(row, k)
             colours, fell = self.colours(row, k, key), self.rows.fell(row, k)
             met, own = fell is None or not fell.why, self.rows.out.origin(row, k).kind == "own"
             ink = self.ink
@@ -460,14 +530,37 @@ class _Paint:
                 self.p.setBrush(QBrush(fill))
                 ink = _on(colours[0]) if met and own else self.ink
             self.p.drawRoundedRect(r.adjusted(0.7, 0.7, -0.7, -0.7), 3, 3)
+            if row.what == "chords" and row.marks[k].value is not None:
+                r = self.chords(row, k, r, own and met)
             left = max(r.x(), self.view.gutter) + 5
             self.words(QRectF(left, r.y(), r.right() - left - 2, r.height()), mark_name(row, k, key), ink, Qt.AlignmentFlag.AlignLeft)
+
+    def chords(self, row: Row, k: int, r: QRectF, strong: bool) -> QRectF:
+        """The chords of a mark in their colours: with their names if there is room for each, or as a stripe at the foot of its block. Returns where
+        there is room left for what they are."""
+        end = self.view.time_at(r.right() + 2)
+        cells = [(self.view.x_of(a), self.view.x_of(b), chord) for a, b, chord in self.rows.cells(row, k, end)]
+        names = {chord: chord_name(chord, short=True) for _, _, chord in cells}
+        named = all(b - a >= self.metrics.horizontalAdvance(names[chord]) + ROOM for a, b, chord in cells[:-1] or cells)
+        top = r.y() if named else r.bottom() - STRIPE
+        self.p.setPen(Qt.PenStyle.NoPen)
+        for a, b, chord in cells:
+            if b > self.view.gutter and a < self.rows.width():
+                colour, cell = _chord_colour(chord), QRectF(a, top, max(min(b, r.right()) - a - 1, 1.0), r.bottom() - top)
+                self.p.setBrush(_pale(colour, 1.0 if strong else CAME))
+                self.p.drawRect(cell)
+                if named:
+                    self.words(cell.adjusted(ROOM / 2, 0, 0, 0), names[chord], _on(colour) if strong else self.ink, Qt.AlignmentFlag.AlignLeft)
+                    self.p.setPen(Qt.PenStyle.NoPen)
+        return QRectF(r.x(), r.y(), 0.0 if named else r.width(), r.height() - STRIPE)
 
     def colours(self, row: Row, k: int, key: int | None) -> list[QColor]:
         if row.what == "key":
             return [NOBODY if key is None else QColor.fromRgbF(*np.asarray(PALETTE)[key, :3].tolist())]
         if row.what == "section":
             return [letter_colour(str(row.marks[k].value))]
+        if row.what == "chords":
+            return [_between(self.ground, self.ink, 0.15)]
         return [COLOURS.get(name, NOBODY) for name in row.names(k)] or [NOBODY]
 
     def numbers(self, row: Row, box: QRectF, spans) -> None:
@@ -510,6 +603,10 @@ class _Paint:
             for k, a, b in spans:
                 if (key := self.rows.key_of(row, k)) is not None:
                     self.bars(box, a, b, plan, plan.did.keys[:, key])
+        elif row.what == "chords":
+            for k, a, b in spans:
+                if self.rows.fell(row, k) is not None:          # (of others than it was planned by it is not known)
+                    self.bars(box, a, b, plan, plan.did.fit)
         elif row.what == "section":
             self.bars(box, self.view.gutter, self.rows.width(), plan, plan.did.back)
         elif row.what == "tempo":
@@ -563,7 +660,8 @@ class _Paint:
         """What the mark in the hand says now, beside it."""
         place, row, spot = hand.now, hand.now.row, self.rows.spot(hand.now)
         unit = " beats a minute" if row.what == "tempo" else ""
-        text = f"{at(place.at, self.view.length)}: {mark_name(row, place.k, self.rows.key_at(place))}{unit}"
+        key = self.rows.key_at(place) if row.what == "key" else None
+        text = f"{at(place.at, self.view.length)}: {mark_name(row, place.k, key)}{unit}"
         w, h = self.metrics.horizontalAdvance(text) + 14, self.metrics.height() + 6
         x = spot.x() + 12 if spot.x() + 12 + w < self.rows.width() else spot.x() - 12 - w
         y = min(max(spot.y() - h / 2, 1.0), max(1.0, self.rows.height() - h - 1))
@@ -584,8 +682,13 @@ def letter_colour(letter: str) -> QColor:
     return QColor.fromRgbF(*form_rgba(np.array([LETTERS.find(letter)]))[0, :3].tolist())
 
 
+def _chord_colour(chord: int) -> QColor:
+    """As in the Timelines; grey where anything may sound."""
+    return NOBODY if chord == NONE else QColor.fromRgbF(*np.asarray(PALETTE)[chord, :3].tolist())
+
+
 def _height(row: Row) -> int:
-    return NUMBERS if row.what in GLIDES else NAMES
+    return NUMBERS if row.what in GLIDES else CHORDS if row.what == "chords" else NAMES
 
 
 def _same(a: Row | Place, b: Row | Place) -> bool:
@@ -597,6 +700,10 @@ def _pale(colour: QColor, share: float) -> QColor:
     colour = QColor(colour)
     colour.setAlphaF(share)
     return colour
+
+
+def _between(a: QColor, b: QColor, share: float) -> QColor:
+    return QColor.fromRgbF(*(of(a) + (of(b) - of(a)) * share for of in (QColor.redF, QColor.greenF, QColor.blueF)))
 
 
 def _on(colour: QColor) -> QColor:

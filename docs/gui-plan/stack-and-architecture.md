@@ -52,13 +52,16 @@ analysis/          self-similarity and novelty, passage search, DTW alignment, s
                    of separated songs: who leads (lead.py), and the tune of one that is an instrument (top_line.py), the river,
                    what comes back of each part, the band wheel, two sides that take turns (turns.py), the painted
                    score (score.py), from the notes that Dettato heard or the program's own; which of those notes
-                   a cut would break (held.py; M57), and how many of them two passages share (alike.py; M57)
+                   a cut would break (held.py; M57), and how many of them two passages share (alike.py; M57); the rounds of
+                   chords that songs go through, and the chords of their sections (song_rounds.py; M57)
 audition.py        decks, excerpts, loudness matching and the mixer of the Audition panel
 mix.py             a separated song as its sliders say: from the song and its parts, live or to a file
 parts_walk.py      walks that mix the parts of several songs (M45), what they choose among (parts_choice.py), and their sound
                    (parts_sound.py)
 wishes.py          what one wishes of such a walk, as marks (M57); how the planner goes by them (parts_wishes.py), and how they are
                    called (wish_words.py)
+written_chords.py  chords as one writes them for such a walk (M57); which of them its harmony is asked for on which beat, and in which
+                   key (wished_chords.py)
 sections.py        its sections: the marks written out where a section comes back (M57); what a hand does to a mark that is seen in
                    several places (wish_marks.py), and the pieces that come back (parts_returns.py)
 playlist.py        playlists: written as M3U8, of songs or passages, and read as M3U, PLS or XSPF
@@ -158,6 +161,8 @@ gui/
   wish_strip.py    the strip of wishes between the two (M57): its buttons and menu, and what it remembers
   wish_rows.py     its rows: drawn, clicked and dragged; what the walk did, behind them
   wish_card.py     what a right-click on a mark opens: its value, its place, the glide, here only, free, remove
+  chords_editor.py the chords of a mark in that card: written, or taken from a list of rounds or from a song; where these come
+                   from (walk_chords.py)
   controls.py      makers of controls in a line: a list to choose from, a number, a share, a tick box
   colorbar.py, plot_style.py, plot_names.py, flow_layout.py   shared widgets and plot helpers
   style.py         FitStyle on Fusion: drop-downs as wide as their longest entry, buttons and spin boxes as their text,

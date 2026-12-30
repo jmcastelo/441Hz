@@ -12,6 +12,8 @@ import numpy as np
 if TYPE_CHECKING:
     from .parts_walk import Material
 
+KEY_COST = 0.015            # what each semitone that a piece is moved takes from its value
+
 
 class Offer(NamedTuple):
     """The pieces a lane could play of one source."""

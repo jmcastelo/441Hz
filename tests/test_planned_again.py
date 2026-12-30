@@ -60,11 +60,12 @@ def before(w, lane, beat):
     (Row("loudness", (Mark(40, -9),), "bass"), {"bass"}),
     (Row("loudness", (Mark(40, -9),)), set(PARTS)),
     (key(Mark(40, 4)), set(PARTS)),
+    (Row("chords", (Mark(40, "C F"),)), set(PARTS)),
     (tempo(Mark(40, 90)), set(PARTS)),
     (Row("busy", (Mark(40, 1),), "rest"), set(PARTS)),              # the others are chosen beside the harmony
     (Row("who", (Mark(40, "saxophone", along=True),), "voice"), set(PARTS)),
     (Row("who", (Mark(40, "saxophone"),), "voice"), {"voice"}),
-], ids=["busy drums", "no tune", "soft bass", "soft walk", "key", "tempo", "busy harmony", "solo", "saxophone"])
+], ids=["busy drums", "no tune", "soft bass", "soft walk", "key", "chords", "tempo", "busy harmony", "solo", "saxophone"])
 def test_the_lanes_that_a_wish_concerns(songs, options, row, lanes):
     w = planned(songs, options=options)
     beat = w.plan.bar_at(40)

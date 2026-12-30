@@ -89,9 +89,9 @@ from .features.part_notes import PITCHED, drum_hits, leaders, part_classes, part
 from .notes.rules import that_count
 from .parts import PARTS
 from .parts.instruments import INSTRUMENTS
-from .parts_choice import ByKey, Choice, Extra, Offer, both, together, turned
+from .parts_choice import KEY_COST, ByKey, Choice, Extra, Offer, both, together, turned
 from .parts_returns import comes_back, due
-from .parts_wishes import IN_KEY, Did, Guide, Told, older, over, who_is_missing
+from .parts_wishes import CHORDS_WORTH, IN_KEY, Did, Guide, Told, older, over, who_is_missing
 from .shadow import Piece, ShadowPlan, _meta
 from .walk import WalkOptions, finder, pick, recipe_options, song_data
 from .walk import to_recipe as walk_recipe
@@ -112,7 +112,6 @@ BANDS = {                   # who plays, by name: the options of each choice
 BAR = 4                     # beats: the only bars mixed
 SURE = 0.7                  # how sure a bar's first beat must be for a piece to start there
 STRETCH_COST = 0.05         # what a beat 12 % longer or shorter takes from the agreement
-KEY_COST = 0.015            # what each semitone takes from it
 NOTES = 0.25                # patchwork: what the fit of the notes (−1 to 1) weighs beside the agreement of the chords
 GROOVE_COST = 0.6           # patchwork: what a typical difference in groove costs the drums
 EDGE_COST = 0.006           # what each dB of the voice where it is cut costs it, above `EDGE_QUIET`
@@ -139,6 +138,8 @@ HELD_COST = 0.1             # patchwork: what a cut costs, at either end, that b
 FEW = 0.3                   # patchwork: what it is worth, if only few songs are wanted, that the walk has played a song already
 COMPANY = 1.0               # what the agreement of that company weighs beside the rest's own
 JOIN = 4                    # patchwork, the rest: beats played and beats due compared at a join
+SHORTER = 0.1               # patchwork, the rest: what it costs a piece to be half as long as it was meant to be, to have the chords asked for
+SHORTEST = 2 * BAR          # … and how short it may become
 ON_TO = 2 * BAR             # patchwork, the rest: how much longer than it was meant to be a piece may play to end where a mark falls
 COUNTED = 0.65              # the share of the beats of a place in which a part must play there for it to count in what is usual for the part
 JUST_BEFORE = 0.02          # s: a note that starts so little before a beat belongs to it
@@ -412,6 +413,10 @@ class Material:
     def in_key(self, s: np.ndarray, n: int, key: int) -> np.ndarray:
         """0–1 for the n beats from each of s: the share of the chords that belong to a major key (0–11) or its relative minor."""
         return (self._in_keys[s + n, key % 12] - self._in_keys[s, key % 12]) / n
+
+    def keys(self, a: np.ndarray, b: np.ndarray) -> np.ndarray:
+        """(passages, 12) the same for each key of those from the beats a to the beats b."""
+        return (self._in_keys[b] - self._in_keys[a]) / np.maximum(b - a, 1)[:, None]
 
     def sounding_notes(self, source: str) -> np.ndarray:
         """(beats,) which notes a source plays (`note_fit.played`); none if they are not known."""
@@ -1293,7 +1298,7 @@ class PartsWalk:
         self._see_the_end(beats + ON_TO if before else beats, jump or now)
         if self.limit is not None and t >= self.limit:
             return []
-        found, solo = (again, self.guide.solo(was.first)) if was and again else self._lead_on(beats, now, jump)
+        found, solo, beats = (again, self.guide.solo(was.first), beats) if was and again else self._lead_on(beats, now, jump)
         if found is None:                                       # nothing left that could lead
             self._closing = True
             return []
@@ -1313,25 +1318,42 @@ class PartsWalk:
         self.guide.settle(t, before)
         return new
 
-    def _lead_on(self, beats: int, now: float, jump: float | None) -> tuple[Choice | None, bool]:
-        """The harmony's next piece, elsewhere: the beats before the place against those just played, and its first against those that were due; and
-        whether an instrument that is asked for leads its song there. `now`: the walk's beat (s); `jump`: that of a tempo that is asked for and
-        too far to be stretched to."""
+    def _lead_on(self, beats: int, now: float, jump: float | None) -> tuple[Choice | None, bool, int]:
+        """The harmony's next piece, elsewhere; whether an instrument that is asked for leads its song there; and its beats. `now`: the walk's beat
+        (s); `jump`: that of a tempo that is asked for and too far to be stretched to. Few songs play the chords asked for as long as a piece of
+        the harmony is, so it may be shorter then."""
+        t, lengths = self.ends["rest"], [beats]
+        while self.guide.chords.at(t, 1) is not None and (half := (lengths[-1] // 2 + BAR - 1) // BAR * BAR) >= SHORTEST:
+            lengths.append(half)
+        if len(lengths) > 1:                                    # (what company they would find is looked at for one of them only: it takes long)
+            tried = [(self._lead_for(n, now, jump, alone=True)[0], n) for n in lengths]
+            beats = max(((choice.value - SHORTER * np.log2(beats / n), n) for choice, n in tried if choice), default=(0.0, beats))[1]
+        found, solo = self._lead_for(beats, now, jump)
+        if found and self.guide.brings(t) and not solo and self.guide.players("rest", t) != ():
+            self.guide.not_there("voice", t, "over the harmony of another song: where it leads, nothing fits here", there=True)
+        return found, solo, beats
+
+    def _lead_for(self, beats: int, now: float, jump: float | None, alone: bool = False) -> tuple[Choice | None, bool]:
+        """The same for so many beats. The beats before the place are compared with those just played, and its first with those that were due, or
+        with the chords that are asked for: a song that has them may then play on. `alone`: whatever company it would find."""
         m, last, t = self.material, self.last["rest"], self.ends["rest"]
         end = last.row + last.beats
         song = m.song[last.row]
         a, b = max(int(m.offsets[song]), end - JOIN), min(int(m.offsets[song + 1]), end + JOIN)
         meanwhile, players, tune = self._meanwhile(self._late, "rest", t, beats), self.guide.players("rest", t), self.guide.players("voice", t)
+        sounding, asked = turned(m.chances[a:b], last.up), self.guide.chords.at(t, JOIN)
+        if asked is not None:
+            sounding = np.concatenate([sounding[:end - a], asked]).astype(np.float32)
         costs = together(self._beside(self.carried[-2 * BAR:], beats), self._whole_notes(beats), self._known_songs(),
                          self.guide.tempo(t, beats), *self.guide.costs("rest", t, beats))
         brings = () if players == () else self.guide.brings(t)
 
         def among(players: tuple[str, ...] | None, pace: float, solo: tuple[str, ...] = ()) -> Choice | None:
             return self._choose(lambda recent: self._led_by(solo, beats, self._offers(
-                "rest", beats, self._lately(recent, "rest"), pace, meanwhile, players)), pace, turned(m.chances[a:b], last.up), before=end - a,
-                                company=lambda lead: self._company(lead, beats, ("bass",) if solo else ("bass", "voice")),
-                                extra=together(self._harmony(beats, players), costs), notes=self._key_wished(t, beats),
-                                recents=self._recents(players), look=LOOK_FOR if tune and "voice" not in tune else LOOK)
+                "rest", beats, self._lately(recent, "rest"), pace, meanwhile, players)), pace, sounding, before=end - a,
+                                company=None if alone else lambda lead: self._company(lead, beats, ("bass",) if solo else ("bass", "voice")),
+                                extra=together(self._harmony(beats, players), costs), notes=self._chords_wished(t, beats),
+                                recents=self._recents(players) if asked is None else (0,), look=LOOK_FOR if tune and "voice" not in tune else LOOK)
         for pace in (now,) if jump is None else (jump, now):
             found = among(("rest",), pace, brings) if brings else None
             solo = found is not None
@@ -1340,8 +1362,6 @@ class PartsWalk:
                 break
         else:
             return None, False
-        if brings and not solo:
-            self.guide.not_there("voice", t, "over the harmony of another song: where it leads, nothing fits here", there=True)
         return found, solo
 
     def _led_by(self, names: tuple[str, ...], beats: int, offers: list[Offer]) -> list[Offer]:
@@ -1359,9 +1379,17 @@ class PartsWalk:
                 return n
         return beats
 
-    def _key_wished(self, t: int, beats: int) -> ByKey | None:
-        """What it is worth to the harmony's piece from the walk's beat t to lie in the key that is asked for."""
-        worth = self.guide.key(t, beats)
+    def _chords_wished(self, t: int, beats: int) -> ByKey | None:
+        """What it is worth to the harmony's piece from the walk's beat t to lie in the key, and to have the chords, that are asked for."""
+        asked, m, worth = self.guide.chords.at(t, beats), self.material, self.guide.key(t, beats)
+        if asked is not None:
+            own = _weights(asked.argmax(1).astype(np.int64), np.array([0]), beats)[0]
+
+            def agree(_: str, rows: np.ndarray, up: int, asked=asked) -> np.ndarray:
+                found = np.empty(len(rows), np.float32)
+                _agree(m.chances, rows, _weights(m.chord, rows, beats), turned(asked, -up).astype(np.float32), own, found)
+                return self.guide.strength * CHORDS_WORTH * found
+            worth = both(worth, agree)
         return worth and once(worth)
 
     def _harmony(self, beats: int, players: tuple[str, ...] | None = None) -> Extra:
@@ -1429,7 +1457,7 @@ class PartsWalk:
             own = None if before is None else lambda _, s: self._groove(s, n, before)
         elif part == "rest":                                    # it follows the others, already chosen
             sounding, own = self._others(near, a, n), self._harmony(n, self.guide.players(part, a))
-            notes = both(self._under_the_others(near, a, n), self._key_wished(a, n))
+            notes = both(self._under_the_others(near, a, n), self._chords_wished(a, n))
             rows = np.concatenate([np.zeros(0, int), *(np.arange(p.row, p.row + p.beats)[max(0, a - p.on):a + n - p.on] for p in meanwhile)])
         else:
             sounding, notes = self.sounding[a:a + n], self._on_the_rest(a, n)

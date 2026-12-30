@@ -9,6 +9,7 @@ before comes back, `Wishes.back` says how, and the marks inside come back with i
 |---|---|
 | section | a letter |
 | key | 0–11: C major or A minor, D♭ major or B♭ minor, …; or semitones up from the one before (`Mark.step`) |
+| chords | a round that repeats until the next mark (`written_chords`), written as if in C major or A minor; the key says where it sounds |
 | tempo | beats a minute |
 | loudness, of the walk or of a lane | dB beside what is usual |
 | busy, of a lane | 0–1: the share of the places of the songs where that part has fewer notes |
@@ -27,16 +28,18 @@ from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import dataclass
 
 from .parts import PARTS
+from .written_chords import read
 
 WHAT = {                    # what can be wished, and of whom: "" is the whole walk
-    "section": ("",), "key": ("",), "tempo": ("",), "loudness": ("", *PARTS), "busy": PARTS, "who": PARTS}
+    "section": ("",), "key": ("",), "chords": ("",), "tempo": ("",), "loudness": ("", *PARTS), "busy": PARTS, "who": PARTS}
 LIMITS = {"key": (0, 11), "tempo": (40.0, 240.0), "loudness": (-20.0, 6.0), "busy": (0.0, 1.0)}
 STEPS = 11                  # semitones a key may lie above or below the one before
 GLIDES = ("tempo", "loudness", "busy")
 LETTERS = "ABCDEFGH"        # of the sections
 BACK = ("same", "variation", "relative", "new")     # how a section comes back: with the pieces that it had, with what is nearest to them in
                             # the same songs, or in others, or with whatever fits
-ORDER = [("section", ""), ("key", ""), ("tempo", ""), ("loudness", ""), *((what, lane) for lane in PARTS for what in ("who", "busy", "loudness"))]     # of the rows
+ORDER = [("section", ""), ("key", ""), ("chords", ""), ("tempo", ""), ("loudness", ""),
+         *((what, lane) for lane in PARTS for what in ("who", "busy", "loudness"))]     # of the rows
 
 
 @dataclass(frozen=True)
@@ -81,6 +84,9 @@ class Row:
             if not isinstance(mark.value, str):
                 raise ValueError(f"'{mark.value}' cannot play")
             return
+        if self.what == "chords":
+            read(str(mark.value))
+            return
         low, high = (-STEPS, STEPS) if mark.step else LIMITS[self.what]
         if isinstance(mark.value, (str, bool)) or not low <= mark.value <= high or (self.what == "key" and mark.value != int(mark.value)):
             raise ValueError(f"'{self.what}' cannot be {mark.value}")
@@ -110,7 +116,8 @@ class Row:
     def jumps(self, k: int) -> bool:
         """Whether something changes at once where mark k begins, rather than going on or arriving there."""
         mark, before = self.marks[k], self.marks[k - 1] if k else Mark(0)
-        if mark.value is not None and (mark.step or self.what == "section"):       # (a section can come back right after itself)
+        if mark.value is not None and (mark.step or self.what in ("section", "chords")):       # (a section can come back right after itself,
+                                                                                               # and a round begins anew)
             return True
         same = mark.value == before.value or (self.what == "loudness" and (mark.value or 0) == (before.value or 0))    # (free: as usual)
         return not (k and self.glides(k - 1)) and not (same and mark.along == before.along)

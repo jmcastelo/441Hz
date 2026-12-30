@@ -220,6 +220,15 @@ def test_a_key_by_steps_from_what_was_played():
     assert [out.key(row, k, {0: 7}.get) for k in range(len(row.marks))] == [9, None, 9]
 
 
+def test_a_round_says_again_where_it_begins_in_a_return():
+    """Though the same holds there already: it goes on where it did in the first time, not where it has got to. Outside of returns nothing is said twice."""
+    out = unfolded(Wishes((SONG, Row("chords", (Mark(10, "C F"),)), loud(Mark(10, 3))), 180))
+    row = out.wishes.row("chords")
+    assert [(m.at, m.value, *out.origin(row, k)) for k, m in enumerate(row.marks)] == [
+        (10, "C F", 0, "own"), (60, None, -1, "set"), (70, "C F", 0, "copy"), (90, "C F", 0, "set"), (150, "C F", 0, "set")]
+    assert [m.at for m in out.wishes.row("loudness").marks] == [10, 60, 70]
+
+
 # --- on which beat ------------------------------------------------------------------------------------
 
 

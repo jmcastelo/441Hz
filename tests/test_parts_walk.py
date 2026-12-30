@@ -68,6 +68,14 @@ def check(m, w, gaps=False):
     return w.plan.pieces
 
 
+def test_how_much_lies_in_each_key(songs):
+    """Of passages of any length: what `in_key` says of each key."""
+    a, b = np.array([3, 200, 500]), np.array([35, 204, 500])
+    got = songs.keys(a, b)
+    assert got.shape == (3, 12) and np.allclose(got[:2], [[songs.in_key(a[k:k + 1], b[k] - a[k], key)[0] for key in range(12)] for k in (0, 1)], atol=1e-5)
+    assert (got[2] == 0).all()                                  # (none at all)
+
+
 @pytest.mark.parametrize("piece", [4.0, 1.0])
 @pytest.mark.parametrize("options", [PATCH, HAND, STEADY, STEADY_HAND])
 def test_every_lane_plays_on(songs, options, piece):

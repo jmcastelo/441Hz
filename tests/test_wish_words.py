@@ -65,6 +65,15 @@ def test_a_key_in_words():
     assert W.mark_name(row, 1, 4) == "E / C♯m (a fifth up)" and W.mark_name(row, 2) == "free"
 
 
+def test_chords_in_words():
+    """And, once it is known, in which key they sound, with the names that they have there."""
+    row = Row("chords", (Mark(20, "C G Am F"), Mark(60)))
+    assert W.mark_name(row, 0, 1) == "C G Am F (in D♭ / B♭m)" and W.mark_name(row, 0) == W.mark_name(row, 0, 0) == "C G Am F" and W.mark_name(row, 1, 1) == "free"
+    assert W.told(row, 0, LANES, 100) == "Chords: C G Am F, again and again, from 0:20 (20 %)" and W.told(row, 1, LANES, 100, 1) == "Chords: free from 1:00 (60 %)"
+    assert W.told(row, 0, LANES, 100, 1) == "Chords: C G Am F, again and again, in D♭ / B♭m: D♭ A♭ B♭m G♭, from 0:20 (20 %)"
+    assert W.told(row, 0, LANES, 100, 0) == "Chords: C G Am F, again and again, in C / Am, from 0:20 (20 %)"
+
+
 def test_a_solo_in_words():
     row = Row("who", (Mark(0, "saxophone", along=True), Mark(9, "saxophone"), Mark(20, "")), "voice")
     assert [W.mark_name(row, k) for k in range(3)] == ["Saxophone + its harmony", "Saxophone", "nobody"]
