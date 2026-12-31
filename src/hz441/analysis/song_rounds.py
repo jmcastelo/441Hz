@@ -51,7 +51,7 @@ def rounds(m: Material, pool: np.ndarray) -> list[Round]:
                 twice &= (seen[:, :bars] != np.roll(seen[:, :bars], part, 1)).any(1)
         rows, seen = rows[twice], seen[twice, :bars]
         after = 0
-        for row, chords, key in zip(rows.tolist(), seen.tolist(), _keys(m, rows).tolist()):
+        for row, chords, key in zip(rows.tolist(), seen.tolist(), key_around(m, rows).tolist()):
             if row >= after:
                 name = tuple(_moved(c, -key) for c in chords)
                 found.setdefault(_known(name), []).append((row, name))
@@ -75,7 +75,7 @@ def most(chord: np.ndarray) -> np.ndarray:
     return four[np.arange(len(four)), count.argmax(1)]
 
 
-def _keys(m: Material, rows: np.ndarray) -> np.ndarray:
+def key_around(m: Material, rows: np.ndarray) -> np.ndarray:
     """(rows,) the major key, 0–11, in which most of the chords around each lie."""
     song = m.song[rows]
     a, b = np.maximum(rows - AROUND, m.offsets[song]), np.minimum(rows + AROUND, m.offsets[song + 1])

@@ -401,6 +401,14 @@ def yellow(image, x: int, box) -> list[float]:
     return [1 - (k + 0.5) / box.height() for k in lit]
 
 
+def test_words_can_be_read_on_any_colour():
+    from PySide6.QtGui import QColor
+
+    from hz441.gui.wish_paint import _on
+
+    assert [_on(QColor(colour)).lightnessF() < 0.5 for colour in ("white", "#ffd166", "#90ee90", "black", "#203080", "#a01010")] == [True] * 3 + [False] * 3
+
+
 def test_a_number_is_a_line(rows):
     """Level from its mark on, and slanting where it glides; nothing before the first mark, nor where the walk is free."""
     row = Row("loudness", (Mark(20, -12.0, glide=True), Mark(60, 6.0), Mark(100)))
@@ -444,6 +452,27 @@ def test_what_the_walk_did_is_a_switch(lanes, rows, row, t):
     assert np.abs(seen - picture(rows)[round(box.top()):round(box.bottom()), x - 1:x + 2]).max() > 40
 
 
+def test_the_walks_own_tempo(lanes, rows):
+    """A grey line at its height, from the walk's beginning to its end."""
+    row = Row("tempo", (Mark(20, 100.0),))
+    show(rows, row)
+    lanes.set_plan(walk(row))
+    image, x = picture(rows).mean(-1), [round(rows.view.x_of(t)) for t in (5, 60, 110)]
+    y = round(rows.y_of(row, 120.0))
+    assert np.abs(image[y - 1:y + 1, x] - image[y + 5, x]).max(0).min() > 30
+
+
+def test_nothing_is_drawn_over_the_names(lanes, rows):
+    """However far one has gone along the walk."""
+    show(rows, TEMPO, TUNE, Row("key", (Mark(0, 0),)))
+    names = picture(rows)[:, :rows.view.gutter - 6]
+    lanes.view.scale = 20.0
+    lanes.view.grown()
+    lanes.view.horizontalScrollBar().setValue(300)
+    settle()
+    assert (picture(rows)[:, :rows.view.gutter - 6] == names).all()
+
+
 def test_the_bar_under_a_key(lanes, rows):
     """Light where the harmony lies in the key, dark where not."""
     row = Row("key", (Mark(0, 0),))
@@ -467,10 +496,10 @@ def test_the_overlay_says_what_the_hand_holds(rows):
 
 def test_a_number_in_the_hand_is_said_once(rows, monkeypatch):
     """Beside it, with the moment; not also at its line."""
-    from hz441.gui.wish_rows import _Paint
+    from hz441.gui.wish_paint import Paint
 
-    texts, words = [], _Paint.words
-    monkeypatch.setattr(_Paint, "words", lambda self, box, text, *how: (texts.append(text), words(self, box, text, *how)))
+    texts, words = [], Paint.words
+    monkeypatch.setattr(Paint, "words", lambda self, box, text, *how: (texts.append(text), words(self, box, text, *how)))
     show(rows, TEMPO)
     rows.grab()
     assert {"100", "120"} < set(texts)
@@ -486,12 +515,12 @@ def test_the_playhead_draws_nothing_anew(lanes, rows, monkeypatch):
     """It moves thirty times a second: only it is drawn then. All else has the rows drawn anew."""
     from PySide6.QtGui import QPalette
 
-    from hz441.gui.wish_rows import _Paint
+    from hz441.gui.wish_paint import Paint
 
     show(rows, TEMPO, TUNE)
     lanes.set_plan(walk(TEMPO))
-    drawn, row = [], _Paint.row
-    monkeypatch.setattr(_Paint, "row", lambda self, one: (drawn.append(one.what), row(self, one)))
+    drawn, row = [], Paint.row
+    monkeypatch.setattr(Paint, "row", lambda self, one: (drawn.append(one.what), row(self, one)))
     rows.grab()
     drawn.clear()
     for t in (10.0, 20.0):

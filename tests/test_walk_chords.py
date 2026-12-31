@@ -8,6 +8,7 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
 from helpers import click, pick, said, wait
+from hz441.analysis.chord_habits import Example, Next
 from hz441.analysis.song_rounds import Round
 from hz441.gui.walk_chords import SongChords, SongName, WalkChords, _of_all
 from hz441.wishes import Mark, Row
@@ -36,7 +37,7 @@ class Track:
 
 
 SPACE, TRACKS = object(), {100: Track("B", "One"), 101: Track("a", "Two"), 102: Track(None, None)}
-ANSWER = [Round("C F", 2, 1, (0,))], [SongName(100, "B", "One")]
+ANSWER = [Round("C F", 2, 1, (0,))], [SongName(100, "B", "One")], {0: [Next(5, 1.0, 1)]}
 
 
 @pytest.fixture
@@ -57,7 +58,7 @@ def test_rounds_are_asked_for_once(lore):
     (what, emb, tracks, _question), = lore.planner.asked
     assert lore.rounds is None and emb is SPACE and tracks is TRACKS and not lore.said
     lore.planner.answered.emit(what, ANSWER)
-    assert (lore.rounds, lore.songs) == ANSWER and len(lore.said) == 1
+    assert (lore.rounds, lore.songs, lore.habits) == ANSWER and len(lore.said) == 1
     lore.refresh()
     assert len(lore.planner.asked) == 1 and lore.rounds == ANSWER[0]
 
@@ -66,7 +67,7 @@ def test_rounds_are_asked_for_once(lore):
 def test_asked_again_for_other_songs(lore, change):
     """Or if what is known of them has changed; an answer that comes too late is none."""
     lore.refresh()
-    lore._of[100] = SongChords([], [])
+    lore._of[100], lore._places["C F"] = SongChords([], []), []
     if change == "read":
         lore.planner.read += 1
     else:
@@ -74,7 +75,7 @@ def test_asked_again_for_other_songs(lore, change):
     lore.refresh()
     late, now = lore.planner.asked
     lore.planner.answered.emit(late[0], ANSWER)
-    assert lore.rounds is None and not lore.said and lore._of == {}
+    assert lore.rounds is None and not lore.said and lore._of == {} == lore._places
     lore.planner.answered.emit(now[0], ANSWER)
     assert lore.rounds == ANSWER[0]
 
@@ -87,13 +88,27 @@ def test_a_song_is_asked_for_when_it_is_wanted(lore):
     assert lore.song(100) == found and len(lore.said) == 1 and lore.rounds is None
 
 
+def test_where_some_chords_are_heard(lore):
+    """Asked for once, when it is wanted: among the songs that may play and are in the collection still."""
+    lore.refresh()
+    assert lore.examples("C F") is None is lore.examples("C F") and len(lore.planner.asked) == 2
+    what, _, _, question = lore.planner.asked[1]
+    m = playing(*[("C F", 4, 0)] * 4)
+    lore._walk = lambda: (SPACE, TRACKS, [100, 102, 103])
+    assert [one.track_id for one in question(m)] == [100, 101]
+    found = [Example(100, 0.0, 4.0, 0, 0.8)]
+    lore.planner.answered.emit(what, found)
+    assert lore.examples("C F") == found and lore.said and lore.rounds is None and lore.examples("C G") is None
+
+
 def test_nothing_could_be_read(lore):
     """There is nothing to choose then, rather than being read for ever."""
     lore.refresh()
     lore.song(100)
+    lore.examples("C F")
     for what, *_ in list(lore.planner.asked):
         lore.planner.answered.emit(what, None)
-    assert lore.rounds == [] == lore.songs and lore.song(100) == ([], [])
+    assert lore.rounds == [] == lore.songs and lore.song(100) == ([], []) and lore.habits == {} and lore.examples("C F") == []
 
 
 def test_the_answers_of_others_are_none(lore):
@@ -107,7 +122,7 @@ def test_the_answers_of_others_are_none(lore):
 def test_without_a_walk_nothing_is_asked(app):  # noqa: F811
     for lore in (WalkChords(Planner()), WalkChords()):
         lore.refresh()
-        assert lore.song(100) is None and lore.rounds == [] and lore._of == {} and not (lore.planner and lore.planner.asked)
+        assert lore.song(100) is None and lore.examples("C F") == [] and lore.rounds == [] and lore._of == {} and not (lore.planner and lore.planner.asked)
 
 
 # --- what is read -----------------------------------------------------------------------------------------
@@ -116,10 +131,10 @@ def test_without_a_walk_nothing_is_asked(app):  # noqa: F811
 def test_the_songs_by_artist_and_title():
     """Those that may play, and are in the collection still."""
     m = playing(*[("C G Am F", 4, 0)] * 4)
-    found, songs = _of_all(m, TRACKS, [100, 101, 102, 103])
+    found, songs, habits = _of_all(m, TRACKS, [100, 101, 102, 103])
     assert songs == [SongName(102, "", ""), SongName(101, "a", "Two"), SongName(100, "B", "One")]
     assert [(one.text, one.songs) for one in found] == [("C G Am F", 4)] and _of_all(m, TRACKS, [101])[0][0].songs == 1
-    assert len(_of_all(m, TRACKS, None)[1]) == 3
+    assert len(_of_all(m, TRACKS, None)[1]) == 3 and habits[0] == [Next(7, 1.0, 4)] and _of_all(m, TRACKS, [101])[2][0] == [Next(7, 1.0, 1)]
 
 
 def test_without_a_space_there_are_no_songs(panel, monkeypatch):  # noqa: F811

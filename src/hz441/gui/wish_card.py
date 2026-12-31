@@ -1,7 +1,7 @@
 """The card of a mark in the strip of wishes (`wish_rows`): everything about it, to be typed or chosen.
 
 From when on, as a time or as a share of the walk; the value, with controls of its own for a section, a key, chords (`chords_editor`), a number, how
-busy and who plays; whether it glides to the next mark, where there is one; whether it holds here only, where its section comes more than once; whether
+busy and who plays; how many songs of the walk can do that; whether it glides to the next mark, where there is one; whether it holds here only, where its section comes more than once; whether
 the walk is free from there on, which takes the value away. Every change is done at once, so that one sees it in the strip while the card
 is open.
 """
@@ -9,11 +9,11 @@ is open.
 from __future__ import annotations
 
 import dataclasses
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 
 from PySide6.QtCore import QPoint, QSignalBlocker, Qt, Signal
 from PySide6.QtGui import QIcon, QPixmap
-from PySide6.QtWidgets import (QButtonGroup, QFrame, QGridLayout, QHBoxLayout, QLabel, QLayout, QLineEdit, QPushButton, QRadioButton, QSlider,
+from PySide6.QtWidgets import (QButtonGroup, QComboBox, QFrame, QGridLayout, QHBoxLayout, QLabel, QLayout, QLineEdit, QPushButton, QRadioButton, QSlider,
                                QSpinBox, QToolButton, QVBoxLayout, QWidget)
 
 from ..analysis.parts import label
@@ -21,11 +21,13 @@ from ..parts.instruments import INSTRUMENTS
 from ..parts_walk import SOURCES
 from ..sections import sections
 from ..wish_marks import Place, letters
-from ..wish_words import KEYS, STEPS, clock, comes_back, listed, moment, row_name, step_name, value_name
+from ..who_can import Span
+from ..wish_words import KEYS, MORE, STEPS, clock, comes_back, listed, moment, row_name, songs_named, step_name, value_name
 from ..wishes import GLIDES, LETTERS, LIMITS, Mark, Row, Wishes
 from .chords_editor import ChordsEditor
 from .controls import choice, choose, number, tick
-from .wish_rows import FIRST_CHORDS, letter_colour
+from .wish_paint import letter_colour
+from .wish_rows import FIRST_CHORDS
 
 TIMES = {2: "twice"}
 A_LINE = 8                  # letters of sections side by side
@@ -94,7 +96,11 @@ class KeyEditor(QWidget):
         super().__init__(parent)
         self.named, self.stepped = QRadioButton("the key"), QRadioButton()
         self.stepped.setToolTip("So far from the key of the mark before, or, if that asks for none, from the one in which the walk is then")
-        self.keys = choice(enumerate(KEYS), "A major key and the minor key that has the same notes")
+        self.keys = choice(enumerate(KEYS), "A major key and the minor key that has the same notes. First the one that holds before this mark, then the others "
+                           "from near to far, where songs that change their key go more often than further away")
+        self.keys.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
+        self._before: int | None = None         # the key before this mark, if it is known,
+        self._songs: tuple[int, ...] = ()       # and how many songs can play in each
         self.steps = choice({step: f"{name} from the one before" for step, name in STEPS.items()},
                             "From near to far: a fifth away, six of the seven notes are the same; a tritone away, two")
         both = QButtonGroup(self)
@@ -119,6 +125,19 @@ class KeyEditor(QWidget):
             choose(self.keys, value if not mark.step else key or 0)
             choose(self.steps, next((step for step in STEPS if step_name(step) == step_name(value)), 7) if mark.step else 7)
         (self.stepped if mark.step else self.named).setChecked(True)
+
+    def advise(self, before: int | None, songs: Sequence[int]) -> None:
+        """`before`: the key that this one follows; `songs`: how many can play here in each key; nothing if that is not known."""
+        if (before, tuple(songs)) == (self._before, self._songs):
+            return
+        self._before, self._songs = before, tuple(songs)
+        now, keys = self.keys.currentData(), range(12) if before is None else [before, *((before + step) % 12 for step in STEPS)]
+        with QSignalBlocker(self.keys):
+            self.keys.clear()
+            for key in keys:
+                said = [KEYS[key], "" if before is None else "as before" if key == before else step_name(key - before), songs_named(self._songs[key]) if self._songs else ""]
+                self.keys.addItem(" – ".join(filter(None, said)), key)
+            choose(self.keys, now)
 
     def read(self) -> dict:
         step = self.stepped.isChecked()
@@ -278,12 +297,16 @@ class WishCard(QFrame):
         self.share = number(0, 100, "The share of the walk that comes before; a walk of another length keeps it", suffix=" %")
         self.share.setKeyboardTracking(False)
         self.alternative = QLabel("or")
-        self.sections, self.chords, self.who = SectionEditor(), ChordsEditor(), WhoEditor()
+        self.sections, self.key, self.chords, self.who = SectionEditor(), KeyEditor(), ChordsEditor(), WhoEditor()
         self.editors: dict[str, SectionEditor | KeyEditor | ChordsEditor | NumberEditor | BusyEditor | WhoEditor] = {
-            "section": self.sections, "key": KeyEditor(), "chords": self.chords,
+            "section": self.sections, "key": self.key, "chords": self.chords,
             "tempo": NumberEditor("tempo", " beats a minute", "How fast the walk is from here on"),
             "loudness": NumberEditor("loudness", " dB", "Beside what is usual: 0 is as usual, −10 about half as loud"),
             "busy": BusyEditor(), "who": self.who}
+        self.can = QLabel()                     # how many songs can do that
+        self.can.setWordWrap(True)
+        self.can.setStyleSheet("color: gray;")
+        self.can.setToolTip(MORE)
         self.glide = tick("Glide to the next mark", "From here on it goes evenly to the value of the next mark, and is there when that comes")
         self.here = tick("Here only")
         self.free = tick("")
@@ -297,7 +320,7 @@ class WishCard(QFrame):
         column.setSizeConstraint(QLayout.SizeConstraint.SetFixedSize)       # (as large as what it shows)
         column.addWidget(self.heading)
         column.addLayout(when)
-        for widget in (*self.editors.values(), self.glide, self.here, self.free):
+        for widget in (*self.editors.values(), self.can, self.glide, self.here, self.free):
             column.addWidget(widget)
         column.addWidget(self.remove, alignment=Qt.AlignmentFlag.AlignLeft)
         self.time.editingFinished.connect(self._typed)
@@ -335,6 +358,13 @@ class WishCard(QFrame):
         self._place(at)
         self.show()
         self._place(at)                 # (its size is only known for sure once it is seen)
+
+    def advise(self, words: str, span: Span | None, before: int | None) -> None:
+        """What is known of the songs for this mark, and how to say it. `before`: of a key, the one that it follows."""
+        self.can.setText(words)
+        self.can.setVisible(bool(self.can.text()))
+        if self.place.what == "key":
+            self.key.advise(before, () if span is None or span.over is None else [int(n) for n in span.over])
 
     def _place(self, at: QPoint) -> None:
         self.adjustSize()

@@ -308,7 +308,7 @@ def test_a_key_by_name_and_by_steps(card, strip):
     """Whichever list one uses holds; each starts from what the other said."""
     c = card(Row("key", (Mark(0, 9), Mark(60, 7, step=True))), k=1)
     editor = c.editor
-    assert editor.stepped.isChecked() and editor.keys.currentText() == "E / C♯m" and editor.steps.currentText() == "a fifth up from the one before"
+    assert editor.stepped.isChecked() and editor.keys.currentText() == "E / C♯m – a fifth up" and editor.steps.currentText() == "a fifth up from the one before"
     click(editor.named)
     assert strip.wishes.rows[0].marks[1] == Mark(60, 4)
     pick(editor.steps, 2)

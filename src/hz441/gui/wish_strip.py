@@ -1,7 +1,7 @@
 """The strip of wishes above the lanes of a mixed walk (M57): what should happen in it, and when.
 
-It starts as one button, **Add a wish…**, which adds a row (`wish_rows`). With rows there are two more controls: how much the wishes count,
-and whether what the walk did is seen beside them; and where a section comes back, how. Where the walk has been planned by other wishes
+It starts as one button, **Add a wish…**, which adds a row (`wish_rows`). With rows there are more controls: how much the wishes count,
+whether how many songs can do what is asked for is seen behind them, and what the walk did beside them; and where a section comes back, how. Where the walk has been planned by other wishes
 than these, **Plan again** says from when on. The strip knows nothing of planning: it says what was changed (`changed`, and `sectioned` when
 there is a first section) and that one wants it planned (`againRequested`). The wishes are remembered between sessions.
 """
@@ -18,10 +18,11 @@ from PySide6.QtWidgets import QFrame, QLabel, QMenu, QScrollArea, QSizePolicy, Q
 from ..parts import PARTS
 from ..sections import sections
 from ..wish_marks import Place
-from ..wish_words import BACK, WHAT, clock, listed, row_name
+from ..wish_words import BACK, MORE, WHAT, clock, listed, row_name, songs_can
 from ..wishes import ORDER, Row, Wishes, from_data
 from .controls import choice, choose, number, tick
 from .flow_layout import FlowLayout
+from .walk_advice import Advice
 from .wish_card import WishCard
 from .wish_rows import BETWEEN, CLOSE, NAMES, WishRows
 
@@ -92,12 +93,14 @@ class WishStrip(QWidget):
         self.did = tick("What the walk did", "In grey: the walk's own tempo, how busy its pieces are and where it fades out; under a key how much of the "
                         "harmony lies in it, under chords how much of it is on them; under a section that comes back how much of its notes are those of the first time", on=True,
                         key="walks/wishes_did")
+        self.can = tick("How many songs can", "In blue, the darker the more: how many of the walk's songs have a place that does what is asked for along with all else "
+                        "that is asked for then. Behind numbers for each height, above names for what they say. " + MORE, on=True, key="walks/wishes_can")
         self.buttons = QWidget()
         flow = FlowLayout(self.buttons)
         flow.setContentsMargins(0, 3, 0, 4)
-        for group in ((self.add, self.like, self.clear, self.again), (self.back_label, self.back), (self.follow_label, self.follow), (self.did,)):
+        for group in ((self.add, self.like, self.clear, self.again), (self.back_label, self.back), (self.follow_label, self.follow), (self.can,), (self.did,)):
             flow.add_group(group, apart=False)
-        for low in (self.back_label, self.follow_label, self.did):
+        for low in (self.back_label, self.follow_label, self.can, self.did):
             low.setMinimumHeight(self.follow.sizeHint().height())           # (in line with the others)
         column = QVBoxLayout(self)
         column.setContentsMargins(0, 0, 0, 0)
@@ -106,6 +109,7 @@ class WishStrip(QWidget):
         column.addWidget(self.buttons)
         self.again.hide()
         self.rows.show_did(self.did.isChecked())
+        self.rows.show_can(self.can.isChecked())
         self.rows.changed.connect(self._by_hand)
         self.rows.cardRequested.connect(self._open_card)
         self.card.edited.connect(self._edited)
@@ -115,6 +119,7 @@ class WishStrip(QWidget):
         self.follow.valueChanged.connect(lambda v: self._by_hand(dataclasses.replace(self.wishes, follow=v / 100)))
         self.back.currentIndexChanged.connect(lambda _i: self._by_hand(dataclasses.replace(self.wishes, back=self.back.currentData())))
         self.did.toggled.connect(self.rows.show_did)
+        self.can.toggled.connect(self.rows.show_can)
         self.show_wishes(_remembered())
 
     # --- what is shown ----------------------------------------------------------------------
@@ -160,7 +165,7 @@ class WishStrip(QWidget):
         self.clear.setVisible(bool(rows) or like is not None)
         self.window_.setVisible(bool(rows))
         self.window_.fit()
-        for control in (self.follow_label, self.follow, self.did):
+        for control in (self.follow_label, self.follow, self.can, self.did):
             control.setVisible(bool(rows))
         for control in (self.back_label, self.back):
             control.setVisible(any(one.first is not None for one in self._sections))
@@ -198,9 +203,22 @@ class WishStrip(QWidget):
 
     # --- the card ---------------------------------------------------------------------------
 
+    def offer(self, advice: Advice) -> None:
+        """Who counts the songs."""
+        self.rows.offer(advice)
+        advice.counted.connect(self._advise)
+
     def _open_card(self, place: Place, at: QPoint, new: bool) -> None:
         self._open = place
+        self.rows.advice.wake()
+        self.rows.wonder()
         self.card.open(place, at, new, self.view.names, self.songs(), self.rows.key_at(place))
+        self._advise()
+
+    def _advise(self) -> None:
+        """What the songs of the walk say to the mark in the card."""
+        if place := self._in_card():
+            self.card.advise(songs_can(span := self.rows.span_of(place), self.view.names), span, self.rows.key_before(place) if place.what == "key" else None)
 
     def _in_card(self) -> Place | None:
         """The mark in the card, if it is still there: a walk may have come with wishes of its own."""
@@ -211,6 +229,7 @@ class WishStrip(QWidget):
         if self._in_card() is not None:
             self._open = place
             self._by_hand(place.wishes)
+            self._advise()
 
     def _removed(self) -> None:
         if place := self._in_card():

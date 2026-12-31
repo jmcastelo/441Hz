@@ -53,13 +53,14 @@ analysis/          self-similarity and novelty, passage search, DTW alignment, s
                    what comes back of each part, the band wheel, two sides that take turns (turns.py), the painted
                    score (score.py), from the notes that Dettato heard or the program's own; which of those notes
                    a cut would break (held.py; M57), and how many of them two passages share (alike.py; M57); the rounds of
-                   chords that songs go through, and the chords of their sections (song_rounds.py; M57)
+                   chords that songs go through, and the chords of their sections (song_rounds.py; M57), which chord mostly
+                   follows which, and where some chords are heard (chord_habits.py; M57)
 audition.py        decks, excerpts, loudness matching and the mixer of the Audition panel
 mix.py             a separated song as its sliders say: from the song and its parts, live or to a file
 parts_walk.py      walks that mix the parts of several songs (M45), what they choose among (parts_choice.py), and their sound
                    (parts_sound.py)
 wishes.py          what one wishes of such a walk, as marks (M57); how the planner goes by them (parts_wishes.py), and how they are
-                   called (wish_words.py)
+                   called (wish_words.py); how many songs can do what is asked for (who_can.py)
 written_chords.py  chords as one writes them for such a walk (M57); which of them its harmony is asked for on which beat, and in which
                    key (wished_chords.py)
 like_song.py       a song as wishes: what it does, bar by bar, written as marks, and how well others can follow it (M57); how loud its
@@ -106,7 +107,7 @@ gui/
   place_line.py    its title: how many songs there are, and where, shortened if there is no room
   drops.py         taking what is dropped on a window, and asking about what is in no music folder
   news.py          the button in the status bar for what a look at the music folders found
-  preview.py       playing a song that may not be in the library
+  preview.py       playing a song that may not be in the library, or a few seconds of one
   music_folders.py    adding and removing music folders
   refits.py        whether an update fits the spaces again or places new songs in them, and the button that says when a fit is worth it
   first_start.py   what is asked when there is no library yet
@@ -161,10 +162,11 @@ gui/
   walk_controls.py the options of the Walks panel, one class per group of controls, each made and tested alone
   part_lanes.py    the lanes of a walk that mixes parts, and the ruler above them, which keep the axis of time for the strip as well
   wish_strip.py    the strip of wishes between the two (M57): its buttons and menu, and what it remembers
-  wish_rows.py     its rows: drawn, clicked and dragged; what the walk did, behind them
+  wish_rows.py     its rows, clicked and dragged; how they are drawn, with what the walk did and how many songs can (wish_paint.py),
+                   which are counted while one moves a mark (walk_advice.py)
   wish_card.py     what a right-click on a mark opens: its value, its place, the glide, here only, free, remove
   chords_editor.py the chords of a mark in that card: written, or taken from a list of rounds or from a song; where these come
-                   from (walk_chords.py)
+                   from (walk_chords.py); what may come after the last one (next_chords.py), and hearing it (chord_examples.py)
   like_dialog.py   *Like a song…*: the song, what is taken over from it, what it plays itself (M57); the list of songs with their
                    sections (like_list.py), and how these are found out, some at a time (like_songs.py)
   controls.py      makers of controls in a line: a list to choose from, a number, a share, a tick box

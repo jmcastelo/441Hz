@@ -631,6 +631,17 @@ def _row_of(like: Like, m: Material) -> int:
     return min(a + int(np.searchsorted(m.times[a:b], like.start - JUST_BEFORE)), b - 1)
 
 
+def _plays_well(m: Material, s: np.ndarray, n: int, source: str, share: float, level: float) -> np.ndarray:
+    """Whether a source plays in enough of the n beats from each of s, and loud enough."""
+    return (m.plays(s, n, source) >= share) & (m.mean_level(s, n, source) >= level)
+
+
+def can_carry(m: Material, s: np.ndarray, n: int, lane: str, source: str) -> np.ndarray:
+    """Whether a source can do a lane's work in the n beats from each of s: it plays there and, an instrument with the tune, leads."""
+    ok = _plays_well(m, s, n, source, *NEEDS[lane])
+    return ok & (m.leading(s, n, source) >= LEADS) if lane == "voice" and source in INSTRUMENTS else ok
+
+
 def once(worth: ByKey) -> ByKey:
     """What counts as it is, for `_best_key`, where notes count `NOTES` times."""
     return lambda source, rows, up: worth(source, rows, up) / NOTES
@@ -1038,9 +1049,7 @@ class PartsWalk:
         return np.flatnonzero(ok)
 
     def _able(self, s: np.ndarray, n: int, lane: str, source: str) -> np.ndarray:
-        """Whether a source can do a lane's work in the n beats from each of s: it plays there and, an instrument with the tune, leads."""
-        ok = self._good(s, n, source, *NEEDS[lane])
-        return ok & (self.material.leading(s, n, source) >= LEADS) if lane == "voice" and source in INSTRUMENTS else ok
+        return can_carry(self.material, s, n, lane, source)
 
     @cached_property
     def able(self) -> dict[str, int]:
@@ -1053,10 +1062,6 @@ class PartsWalk:
             can = [s[self._able(s, n, lane, source)] for source in self.band[lane] if source in m.level]
             found[lane] = len(np.unique(m.song[np.concatenate(can)])) if can else 0
         return found
-
-    def _good(self, s: np.ndarray, n: int, source: str, share: float, level: float) -> np.ndarray:
-        """Whether a source plays in enough of the n beats from each of s, and loud enough."""
-        return (self.material.plays(s, n, source) >= share) & (self.material.mean_level(s, n, source) >= level)
 
     def _new(self, s: np.ndarray, n: int, lane: str) -> np.ndarray:
         """Whether a lane has played none of the n beats from each of s."""
@@ -1099,7 +1104,7 @@ class PartsWalk:
         s, beat = self.material.windows(n)
         i = self._free(s, beat, self._lately(recent), pace)
         for part, needs in SOLID.items():
-            i = i[self._good(s[i], n, part, *needs)]
+            i = i[_plays_well(self.material, s[i], n, part, *needs)]
             i = i[self._new(s[i], n, part)]
         return [Offer("", s[i], beat[i])]
 

@@ -1,7 +1,7 @@
 """The chords of a mark in the strip of wishes (`wish_card`): written by hand (`written_chords`), or taken from a list of rounds or from a song.
 
 Whatever is chosen is written into the field, where it can be changed. Beneath it is what it means: how many bars, that they come again and again, and
-in which key they sound.
+in which key they sound; and which chord mostly comes after the last one (`next_chords`). All of it can be heard (`chord_examples`).
 """
 
 from __future__ import annotations
@@ -9,10 +9,14 @@ from __future__ import annotations
 from PySide6.QtCore import QSignalBlocker, Qt, Signal
 from PySide6.QtWidgets import QComboBox, QGridLayout, QLabel, QLineEdit, QSizePolicy, QWidget
 
+from ..analysis.harmony import NONE, chord_name
 from ..analysis.song_rounds import LENGTHS
 from ..wish_words import HEARD_OFTEN, KEYS, clock
 from ..wishes import Mark
-from ..written_chords import read, sounding, tidy
+from ..written_chords import MOST as MOST_BARS
+from ..written_chords import read, sounding, tidy, written
+from .chord_examples import ChordExamples, HearButton
+from .next_chords import NextChords
 from .picker import PickerCombo
 from .walk_chords import SongChords, WalkChords
 
@@ -28,26 +32,31 @@ class ChordsEditor(QWidget):
         super().__init__(parent)
         self.text, self.words = QLineEdit(), QLabel()
         self.rounds, self.songs, self.parts = PickerCombo(), PickerCombo(), QComboBox()
-        self.parts_label = QLabel("its")
+        self.parts_label, self.next_label = QLabel("its"), QLabel()
+        self.examples = ChordExamples()
+        self.hear, self.next, self.heard = HearButton(self.examples), NextChords(self.examples), QLabel()
         self.text.setPlaceholderText("C F C G")
         self.text.setToolTip("A chord for each bar: C F C G. Bars that are divided: C | Am F | G. A dash is a bar in which anything may sound.\n"
                              "Written as if in C major or A minor; the row Key says in which key they sound")
-        self.words.setWordWrap(True)
-        self.words.setTextFormat(Qt.TextFormat.PlainText)
+        for words in (self.words, self.heard):
+            words.setWordWrap(True)
+            words.setTextFormat(Qt.TextFormat.PlainText)
+        self.heard.setStyleSheet("color: gray;")
         self.rounds.setToolTip("Chords that go round in songs, those of most songs first")
         self.songs.setToolTip("The chords of a song of the walk")
         self.parts.setToolTip("What goes round in it, and its sections as the portrait shows them")
         wide = WIDE * self.fontMetrics().averageCharWidth()
-        for widget in (self.text, self.words, self.rounds, self.songs, self.parts):
+        for widget in (self.text, self.words, self.next, self.rounds, self.songs, self.parts, self.heard):
             widget.setFixedWidth(wide)
         for box in (self.rounds, self.songs, self.parts):
             box.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
         grid = QGridLayout(self)
         grid.setContentsMargins(0, 0, 0, 0)
-        for line, (name, widget) in enumerate(((QLabel("Chords"), self.text), (QLabel(), self.words), (QLabel("A round"), self.rounds),
-                                               (QLabel("From a song"), self.songs), (self.parts_label, self.parts))):
+        for line, (name, widget) in enumerate(((QLabel("Chords"), self.text), (QLabel(), self.words), (self.next_label, self.next), (QLabel("A round"), self.rounds),
+                                               (QLabel("From a song"), self.songs), (self.parts_label, self.parts), (QLabel(), self.heard))):
             grid.addWidget(name, line, 0)
             grid.addWidget(widget, line, 1)
+        grid.addWidget(self.hear, 0, 2)
         self._written, self._key, self._song = "C F C G", None, -1
         self.known = WalkChords(parent=self)
         self.text.editingFinished.connect(self._typed)
@@ -55,11 +64,19 @@ class ChordsEditor(QWidget):
         self.rounds.currentIndexChanged.connect(lambda _i: self._chosen(self.rounds))
         self.parts.currentIndexChanged.connect(lambda _i: self._chosen(self.parts))
         self.songs.currentIndexChanged.connect(self._song_chosen)
+        self.next.chosen.connect(self._add)
+        self.heard.hide()
 
-    def offer(self, known: WalkChords) -> None:
-        """Where the rounds and the songs come from."""
+    def offer(self, known: WalkChords, examples: ChordExamples | None = None) -> None:
+        """Where the rounds and the songs come from, and what plays some chords."""
         self.known = known
         known.changed.connect(self._fill)
+        if examples is not None:
+            self.examples = examples
+            self.hear.use(examples)
+            self.next.use(examples)
+            examples.changed.connect(self._show_heard)
+            self._show_next()
 
     # --- the mark -----------------------------------------------------------------------------
 
@@ -68,8 +85,15 @@ class ChordsEditor(QWidget):
         self._written, self._key = str(mark.value), key
         self.text.setText(self._written)
         self._tell()
+        self.examples.said = ""
+        self._show_heard()
         self.known.refresh()
         self._fill()
+
+    def hideEvent(self, event) -> None:  # noqa: N802 - Qt API
+        """Nobody writes chords any more: nor are they heard."""
+        super().hideEvent(event)
+        self.examples.stop()
 
     def read(self) -> dict:
         return {"value": self._written}
@@ -93,6 +117,7 @@ class ChordsEditor(QWidget):
         new, self._written = text != self._written, text
         self._tell()
         self._mark_choice()
+        self._show_next()
         if new:
             self.changed.emit()
 
@@ -103,6 +128,25 @@ class ChordsEditor(QWidget):
         said += "They sound in the key that suits the walk's songs best, unless the row Key says which" if self._key is None else (
             f"They sound in {KEYS[self._key]}" + (f": {sounding(text, self._key)}" if self._key else ""))
         self.words.setText(said)
+
+    # --- what comes next, and how it sounds ------------------------------------------------------
+
+    def _show_next(self) -> None:
+        """What mostly comes after the last chord."""
+        self.hear.play(self._written)
+        last = next((bar[-1] for bar in reversed(read(self._written)) if bar[-1] != NONE), NONE)
+        nexts = self.known.habits.get(last, []) if len(read(self._written)) < MOST_BARS else []
+        self.next_label.setText(f"After {chord_name(last, short=True)}")
+        self.next_label.setVisible(bool(nexts))
+        self.next.setVisible(bool(nexts))
+        self.next.show_after(last, nexts)
+
+    def _add(self, chord: int) -> None:
+        self._say(written([*read(self._written), (chord,)]))
+
+    def _show_heard(self) -> None:
+        self.heard.setText(self.examples.said)
+        self.heard.setVisible(bool(self.examples.said))
 
     # --- the lists ----------------------------------------------------------------------------
 
@@ -125,6 +169,7 @@ class ChordsEditor(QWidget):
         self.songs.setEnabled(bool(songs))
         self._show_song()
         self._mark_choice()
+        self._show_next()
 
     def _song_chosen(self, _index: int) -> None:
         self._song = self.songs.currentData()

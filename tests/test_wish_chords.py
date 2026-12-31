@@ -59,11 +59,11 @@ def test_a_mark_is_dragged_in_time_only(rows):  # noqa: F811
 
 def test_the_hand_says_the_chords(lanes, rows, monkeypatch):  # noqa: F811
     """As they are written: there is no room for the key."""
-    from hz441.gui import wish_rows
+    from hz441.gui import wish_paint
 
     show(rows, FEW, KEY)
-    said_, words = [], wish_rows._Paint.words
-    monkeypatch.setattr(wish_rows._Paint, "words", lambda self, box, text, *more: (said_.append(text), words(self, box, text, *more)))
+    said_, words = [], wish_paint.Paint.words
+    monkeypatch.setattr(wish_paint.Paint, "words", lambda self, box, text, *more: (said_.append(text), words(self, box, text, *more)))
     drag(rows, mark(rows, "chords", 1), (25, 0), release=False)
     picture(rows)
     assert "1:05 (54 %): Dm Dm G G" in said_
@@ -145,13 +145,13 @@ def test_their_colours_are_those_of_the_timelines(lanes, rows):  # noqa: F811
 
 def test_names_or_all_of_them_in_a_line(lanes, rows, monkeypatch):  # noqa: F811
     """The last of a mark may be cut short: it does not count, unless it is the only one, as that of the second mark."""
-    from hz441.gui import wish_rows
+    from hz441.gui import wish_paint
 
     row = Row("chords", (Mark(0, "C G"), Mark(8.6, "Am"), Mark(9.1)))
     show(rows, row)
     lanes.set_plan(told(row, "", "", "", home=0))
-    said_, words = [], wish_rows._Paint.words
-    monkeypatch.setattr(wish_rows._Paint, "words", lambda self, box, text, *more: (said_.append(text) if box.width() > 0 else 0, words(self, box, text, *more)))
+    said_, words = [], wish_paint.Paint.words
+    monkeypatch.setattr(wish_paint.Paint, "words", lambda self, box, text, *more: (said_.append(text) if box.width() > 0 else 0, words(self, box, text, *more)))
     at_scale(rows, 12.0)
     assert [text for text in said_ if text in ("C", "G", "Am", "C G")] == ["C", "G", "C", "G", "C"]
     said_.clear()

@@ -13,7 +13,7 @@ from PySide6.QtWidgets import QAbstractItemView, QHBoxLayout, QHeaderView, QLine
 
 from ..wish_words import clock
 from .like_songs import LikeSong
-from .wish_rows import letter_colour
+from .wish_paint import letter_colour
 
 COLUMNS = ("Song", "Can be followed", "Length", "Sections")
 SONG, WELL, LENGTH, SECTIONS = range(4)

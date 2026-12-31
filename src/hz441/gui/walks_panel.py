@@ -75,12 +75,15 @@ from ..walk import (ENDING_LEAD, Ending, Walker, WalkOptions, from_recipe, recip
 from ..wishes import Wishes
 from .across_panel import _save_playlist
 from .audio_engine import LATENCY, AudioEngine
+from .chord_examples import ChordExamples
 from .lane_mixer import LaneMixer
 from .like_dialog import LikeDialog
 from .like_songs import LikeSongs
 from .part_lanes import PartLanes
 from .persist import remember
+from .preview import Preview
 from .state import AppState
+from .walk_advice import Advice
 from .walk_chords import WalkChords
 from .walk_controls import CUSTOM, MIXES, NOT_SEPARATED, WalkControls, preset_of
 
@@ -461,7 +464,9 @@ class WalksPanel(QWidget):
         self.lanes.menuRequested.connect(self._lanes_menu)
         self.wishes = self.lanes.wishes                                       # … and what one asks of it
         self.wishes.songs = lambda: self.controls.parts.songs_with
-        self.wishes.card.chords.offer(WalkChords(self.planner, self._songs_to_ask, self))
+        known, self.example = WalkChords(self.planner, self._songs_to_ask, self), Preview(self.state, self.player, self, "example")
+        self.wishes.card.chords.offer(known, ChordExamples(known, self.example, self._harmony_file, self))
+        self.wishes.offer(Advice(self.planner, self._songs_to_ask, self._options_to_ask, self))
         self.wishes.changed.connect(self._on_wishes)
         self.wishes.sectioned.connect(self._on_sections)
         self.wishes.againRequested.connect(self.plan_again)
@@ -896,11 +901,21 @@ class WalksPanel(QWidget):
         self.wishes.set_length(length or None)
         self.lanes.call(lane_names(options, self.wishes.wishes))
         self._compare()
+        self.wishes.rows.wonder()
 
     def _songs_to_ask(self) -> tuple | None:
         """The songs of the walk there is, or of the one that the options would make: their space, all tracks, and which may play."""
         made = self._made
         return (made.emb, self.state.project.tracks(), made.pool) if self.walk is not None and made is not None else self._songs_to_mix()
+
+    def _options_to_ask(self) -> WalkOptions:
+        """The options of the same walk."""
+        return self.controls.options() if self.walk is None else self.walk.plan.options
+
+    def _harmony_file(self, tid: int) -> str | None:
+        """Where the harmony of a song is heard alone."""
+        parts = self.state.project.parts
+        return str(parts.sound(tid, "rest")) if parts.has(tid, "rest") else None
 
     def _songs_to_mix(self) -> tuple | None:
         """The same of a new walk."""
@@ -1744,6 +1759,7 @@ class WalksPanel(QWidget):
         self._likeness_pool.shutdown(wait=False, cancel_futures=True)
         self._export_pool.shutdown(wait=True)       # a file half written would be worse than a wait
         self.engine.shutdown()
+        self.example.shutdown()
         self.whole_stream.close()
         self.parts_stream.close()
         self.blockSignals(True)

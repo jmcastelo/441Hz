@@ -5,6 +5,7 @@ import pytest
 from hz441 import wish_words as W
 from hz441.parts_walk import LANES
 from hz441.sections import Section
+from hz441.who_can import Span
 from hz441.wishes import Mark, Row
 
 
@@ -86,3 +87,20 @@ def test_a_mark_in_full():
     assert W.told(Row("busy", (Mark(0, 0.2), Mark(9)), "bass"), 0, LANES, None) == "Bass: how busy: calm (20 %) from 0:00"
     assert W.told(Row("busy", (Mark(9),), "bass"), 0, LANES, None) == "Bass: how busy: free from 0:09"
     assert W.told(Row("key", (Mark(5, 0),)), 0, LANES, 10, 0) == "Key: C / Am from 0:05 (50 %)"
+
+
+@pytest.mark.parametrize("songs, alone, without, words", [
+    (43, 43, None, "43 songs can do this"),
+    (1, 1, None, "1 song can do this"),
+    (0, 0, None, "No song can do this"),
+    (12, 32, None, "32 songs can do this, 12 of them together with all else that is asked for here"),
+    (0, 32, (("tempo", ""), 31), "32 songs can do this, none of them together with all else that is asked for here; 31 without the row Tempo"),
+    (2, 32, (("busy", "bass"), 9), "32 songs can do this, 2 of them together with all else that is asked for here; 9 without the row Bass: how busy"),
+    (40, None, None, ""), (None, None, None, "")])
+def test_how_many_songs_can(songs, alone, without, words):
+    """If they are few, what to change; nothing where nothing is asked for, or silence."""
+    assert W.songs_can(Span(0, 60, songs, alone, None, without), LANES) == words
+
+
+def test_before_songs_are_counted():
+    assert W.songs_can(None, LANES) == ""

@@ -14,7 +14,7 @@ from helpers import click, said
 from hz441.gui.like_dialog import A_LINE, SAID, KeepTicks, LikeDialog, TakeTicks
 from hz441.gui.like_list import AT_LEAST, GOOD, LENGTH, SECTIONS, SONG, WELL, LikeList
 from hz441.gui.like_songs import LikeSong
-from hz441.gui.wish_rows import letter_colour
+from hz441.gui.wish_paint import letter_colour
 from hz441.like_song import TAKES
 from hz441.parts import PARTS
 from test_mixer import app  # noqa: F401 - fixture

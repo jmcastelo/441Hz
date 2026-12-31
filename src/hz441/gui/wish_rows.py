@@ -3,8 +3,9 @@
 A row of names (the sections, the key, the chords, who plays) is made of blocks, one of numbers (tempo, loudness, how busy) of a line with a dot
 at each mark. The chords have their colours, as in the Timelines, on the beats on which they are asked for, and their names there if there is room. In
 grey, if one wants it, what the walk did: its tempo, how busy each piece is, where the end fades, and bar by bar, under the key how much of the
-harmony lies in it, under chords how much of it is on them, under a section that comes back how much of its notes. A mark stands where the change
-fell, on a bar. What could not be met is dashed, and its tip says why.
+harmony lies in it, under chords how much of it is on them, under a section that comes back how much of its notes. In blue, if one wants that, how many
+songs can do what is asked for (`walk_advice`). A mark stands where the change fell, on a bar. What could not be met is dashed, and its tip says why.
+How all this is drawn: `wish_paint`.
 
 The rows are drawn with their sections written out (`sections.unfolded`): what comes back with a section stands there too, paler, its dots
 hollow. A hand on it moves the mark that it comes from (`wish_marks.Place`).
@@ -21,39 +22,29 @@ from dataclasses import dataclass
 
 import numpy as np
 from PySide6.QtCore import QEvent, QPoint, QPointF, QRectF, QSize, Qt, Signal
-from PySide6.QtGui import QBrush, QColor, QFontMetricsF, QLinearGradient, QPainter, QPainterPath, QPalette, QPen, QPixmap
+from PySide6.QtGui import QPainter, QPalette, QPixmap
 from PySide6.QtWidgets import QSizePolicy, QToolTip, QWidget
 
-from ..analysis.harmony import NONE, chord_name
 from ..parts_walk import BAR
 from ..parts_wishes import Told
 from ..sections import times, unfolded
 from ..wish_marks import Place, letters, put, snapped
-from ..wish_words import at, clock, comes_back, mark_name, row_name, told
+from ..wish_words import clock, comes_back, songs_can, told
 from ..wishes import GLIDES, LETTERS, LIMITS, Mark, Row, Wishes
 from ..written_chords import by_the_beat
-from .chord_band import PALETTE
-from .form_strip import form_rgba
-from .part_colours import COLOURS
+from .walk_advice import Advice, Span
+from .wish_paint import Paint
 
 NAMES, CHORDS, NUMBERS = 26, 30, 38         # pixels: how high a row of names is, one of chords, and one of numbers
 BETWEEN = 3                     # two rows
 EDGE = 6                        # a row of numbers and its highest or lowest
-UNDER = 4                       # the height of the bar under the key, the chords, or a section
-STRIPE = 6                      # that of the chords' colours where there is no room for their names,
-ROOM = 6                        # which is this much more than a name is wide
 GRAB = 8                        # so near to a mark the hand takes it, and so near to a border between sections it means that
 STILL = 4                       # so far the hand may move before the mark does
-DOT = 4.2
-CAME = 0.4                      # of its colour is left to what comes back with a section
 CLOSE = "×  "                   # before a row's name
-WORDS = 110                     # the widest a number's words may be
 SNAP = {"tempo": 1.0, "loudness": 1.0, "busy": 0.05}       # what a drag goes by
 LOUDNESS = (-12.0, 6.0)         # dB, unless a mark is softer
 AROUND = 12.0                   # beats a minute seen above and below what a row of tempos holds
 TEMPOS = (80.0, 130.0)          # … where it holds none yet
-HINT = "Click where it should begin"
-NOBODY = QColor("#4a4a52")
 FIRST_CHORDS = "C F C G"        # of a new mark: most songs can play these
 
 
@@ -82,11 +73,18 @@ class WishRows(QWidget):
         self.out = unfolded(self.wishes)        # … and as they are seen, sections written out
         self.told: dict[tuple[str, str, Mark], Told] = {}       # what came of the marks that the walk was planned with
         self.did = True                 # what the walk did is seen
+        self.advice = Advice(parent=self)
+        self.can = True                 # how many songs can do what is asked for is seen
         self.hand: Hand | None = None
         self._picture: tuple[tuple, QPixmap] | None = None      # the rows as they were drawn last, and for what
         self.setMouseTracking(True)     # (for the pointer's shape)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         view.moved.connect(self.update)
+
+    def offer(self, advice: Advice) -> None:
+        """Who counts the songs."""
+        self.advice = advice
+        advice.counted.connect(self._changed)
 
     # --- what is shown ----------------------------------------------------------------------
 
@@ -94,6 +92,38 @@ class WishRows(QWidget):
         self.wishes, self.out, self.hand = wishes, unfolded(wishes), None
         self.updateGeometry()
         self._changed()
+        self.wonder()
+
+    def wonder(self) -> None:
+        """How many songs can do what is seen in the rows, each mark where its change fell."""
+        rows = [Row(row.what, tuple(self._as_seen(row, k) for k in range(len(row.marks))), row.lane) for row in self.out.wishes.rows if row.what != "section"]
+        if any(row.marks for row in rows):
+            plan = self.view.plan
+            last = max(mark.at for row in rows for mark in row.marks)
+            self.advice.wonder(Wishes(tuple(rows)), None if plan is None or plan.did is None else plan.did.home, last + 1.0)
+
+    def _as_seen(self, row: Row, k: int) -> Mark:
+        mark = row.marks[k]
+        return Mark(self.moment(row, k), self.key_of(row, k) if row.what == "key" else mark.value, row.glides(k))
+
+    def spans(self, row: Row | Place) -> list[Span]:
+        """How many songs can, all along a row; the last one goes on for ever. None if it is not known."""
+        return self.advice.spans.get((row.what, row.lane), [])
+
+    def span_at(self, row: Row | Place, t: float) -> Span | None:
+        return next((span for span in reversed(self.spans(row)) if span.start <= t + 1e-6), None)
+
+    def span_of(self, place: Place) -> Span | None:
+        """The same where a mark begins."""
+        row = self.out.wishes.row(place.what, place.lane)
+        k = next((k for k in range(len(row.marks)) if abs(row.marks[k].at - place.at) < 1e-3), None) if row is not None else None
+        return None if row is None or k is None else self.span_at(row, self.moment(row, k))
+
+    def fewest(self, row: Row, a: float, b: float) -> int | None:
+        """How many songs can do what is asked for in a stretch of a row at the least."""
+        songs = [span.songs for i, span in enumerate(self.spans(row)) if span.songs is not None and span.start < b - 1e-6 and (
+            span.end > a + 1e-6 or i == len(self.spans(row)) - 1)]
+        return min(songs, default=None)
 
     def _changed(self) -> None:
         """What is drawn is no longer right."""
@@ -108,10 +138,17 @@ class WishRows(QWidget):
             if one.row < len(rows) and one.mark < len(rows[one.row].marks):
                 row = rows[one.row]
                 self.told[row.what, row.lane, row.marks[one.mark]] = one
+        if plan is not None:
+            self.advice.wake()
         self._changed()
+        self.wonder()
 
     def show_did(self, on: bool) -> None:
         self.did = on
+        self._changed()
+
+    def show_can(self, on: bool) -> None:
+        self.can = on
         self._changed()
 
     def changeEvent(self, event) -> None:  # noqa: N802 - Qt API
@@ -171,6 +208,11 @@ class WishRows(QWidget):
         value = low + (box.bottom() - EDGE - y) / (box.height() - 2 * EDGE) * (high - low)
         step = SNAP[row.what]
         return round(min(max(round(value / step) * step, low), high), 2)
+
+    def values_at(self, row: Row, y: np.ndarray, limits: tuple[float, float]) -> np.ndarray:
+        """The numbers at some heights, also a little beyond the lowest and the highest that the row shows."""
+        box, (low, high) = self.rect_of(row), limits
+        return low + (box.bottom() - EDGE - y) / (box.height() - 2 * EDGE) * (high - low)
 
     def point_of(self, row: Row, k: int) -> QPointF:
         """Where the hand finds a mark: its dot, or the left edge of its block."""
@@ -233,6 +275,13 @@ class WishRows(QWidget):
     def key_named(self, row: Row, k: int) -> int | None:
         """The key that belongs to the name of a mark (`wish_words.mark_name`), if one does."""
         return self.key_of(row, k) if row.what == "key" else self.home_of(row, k) if row.what == "chords" else None
+
+    def key_before(self, place: Place) -> int | None:
+        """The key from which the mark of a place changes to another: that of the mark before, or the one in which the walk is then."""
+        row = self.out.wishes.row(place.what, place.lane)
+        k = next((k for k in range(len(row.marks)) if self.out.origin(row, k) == (place.k, "own")), 0) if row is not None else 0
+        key = self.key_of(row, k - 1) if row is not None and k else None
+        return self.played(place.at) if key is None else key
 
     def key_at(self, place: Place) -> int | None:
         """The same of a mark by its place."""
@@ -304,6 +353,7 @@ class WishRows(QWidget):
     # --- hands --------------------------------------------------------------------------------
 
     def mousePressEvent(self, event) -> None:  # noqa: N802 - Qt API
+        self.advice.wake()
         pos = event.position()
         row = self.row_at(pos.y())
         if event.button() != Qt.MouseButton.LeftButton or row is None:
@@ -363,6 +413,7 @@ class WishRows(QWidget):
         self.wishes, self.out = place.wishes, unfolded(place.wishes)
         self.view.show_mark(place.at)
         self._changed()
+        self.wonder()
 
     def mouseReleaseEvent(self, event) -> None:  # noqa: N802
         hand, self.hand = self.hand, None
@@ -422,7 +473,7 @@ class WishRows(QWidget):
             return "Before the first mark the walk does as it likes. Click: a mark from here on"
         row, k = found
         fell, lines = self.fell(row, k), [told(row, k, self.view.names, self.view.length, self.key_named(row, k))]
-        lines += filter(None, (self._came(row, k), self._on_them(row, k), f"Not met: {fell.why}" if fell is not None and fell.why else ""))
+        lines += filter(None, (songs_can(self.span_at(row, self.view.time_at(pos.x())), self.view.names), self._came(row, k), self._on_them(row, k), f"Not met: {fell.why}" if fell is not None and fell.why else ""))
         return "\n".join((*lines, "Drag: another moment" + (" or value" if row.what in GLIDES else "") + ". Right-click: all about it"))
 
     def _on_them(self, row: Row, k: int) -> str:
@@ -452,7 +503,7 @@ class WishRows(QWidget):
     def paintEvent(self, _event) -> None:  # noqa: N802
         painter = QPainter(self)
         painter.drawPixmap(0, 0, self._drawn())
-        paint = _Paint(self, painter)
+        paint = Paint(self, painter)
         paint.playhead()
         if self.hand is not None:
             paint.overlay(self.hand)
@@ -467,224 +518,13 @@ class WishRows(QWidget):
             picture.fill(self.palette().color(QPalette.ColorRole.Base))
             painter = QPainter(picture)
             painter.setFont(self.font())
-            paint = _Paint(self, painter)
+            paint = Paint(self, painter)
             for row in self.out.wishes.rows:
                 paint.row(row)
             paint.borders()
             painter.end()
             self._picture = seen, picture
         return self._picture[1]
-
-
-class _Paint:
-    """One painting of the rows."""
-
-    def __init__(self, rows: WishRows, painter: QPainter):
-        self.rows, self.view, self.p = rows, rows.view, painter
-        colour = rows.palette().color
-        self.ink, self.ground = colour(QPalette.ColorRole.WindowText), colour(QPalette.ColorRole.Base)
-        self.gray, self.faint, self.thin = (_pale(self.ink, share) for share in (0.6, 0.07, 0.4))
-        self.line = QColor("#ffd166" if self.ground.lightnessF() < 0.5 else "#a86f00")
-        self.metrics = QFontMetricsF(rows.font())
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-
-    def row(self, row: Row) -> None:
-        rows, p, box = self.rows, self.p, self.rows.rect_of(row)
-        p.setClipping(False)
-        p.fillRect(box, self.faint)
-        left = Qt.AlignmentFlag.AlignLeft
-        self.words(QRectF(4, box.y(), 14, box.height()), "×", self.gray, left)
-        self.words(QRectF(0, box.y(), self.view.gutter - 6, box.height()), row_name(row.what, row.lane, self.view.names, short=True), self.gray, Qt.AlignmentFlag.AlignRight)
-        p.setClipRect(QRectF(self.view.gutter - (DOT + 1 if row.what in GLIDES else 0), box.y(), box.width() + DOT + 1, box.height()))
-        if not row.marks:
-            self.words(box.adjusted(8, 0, -8, 0), HINT, self.thin, left)
-        ends = [rows.moment(row, k) for k in range(len(row.marks))][1:] + [self.view.extent]
-        spans = [(k, self.view.x_of(rows.moment(row, k)), self.view.x_of(end)) for k, end in enumerate(ends[:len(row.marks)])]
-        if rows.did:
-            self.done(row, box, spans)
-        (self.numbers if row.what in GLIDES else self.blocks)(row, box, spans)
-
-    def words(self, box: QRectF, text: str, colour: QColor, side: Qt.AlignmentFlag) -> None:
-        if box.width() > 10:
-            self.p.setPen(colour)
-            self.p.drawText(box, side | Qt.AlignmentFlag.AlignVCenter, self.metrics.elidedText(text, Qt.TextElideMode.ElideRight, box.width()))
-
-    # what was asked for
-
-    def blocks(self, row: Row, box: QRectF, spans) -> None:
-        for k, a, b in spans:
-            r = QRectF(a, box.y(), max(b - a - 2, 1.0), box.height() - (UNDER + 1 if row.what in ("key", "chords", "section") and self.rows.did else 0))
-            key = self.rows.key_named(row, k)
-            colours, fell = self.colours(row, k, key), self.rows.fell(row, k)
-            met, own = fell is None or not fell.why, self.rows.out.origin(row, k).kind == "own"
-            ink = self.ink
-            if row.marks[k].value is None:
-                self.p.setPen(QPen(self.thin, 1, Qt.PenStyle.DotLine))
-                self.p.setBrush(Qt.BrushStyle.NoBrush)
-                ink = self.gray
-            else:
-                fill = QLinearGradient(r.topLeft(), r.topRight())
-                for i, colour in enumerate(colours):
-                    fill.setColorAt(i / max(1, len(colours) - 1), _pale(colour, (0.85 if own else CAME) if met else 0.32))
-                self.p.setPen(Qt.PenStyle.NoPen if met else QPen(colours[0], 1.4, Qt.PenStyle.DashLine))
-                self.p.setBrush(QBrush(fill))
-                ink = _on(colours[0]) if met and own else self.ink
-            self.p.drawRoundedRect(r.adjusted(0.7, 0.7, -0.7, -0.7), 3, 3)
-            if row.what == "chords" and row.marks[k].value is not None:
-                r = self.chords(row, k, r, own and met)
-            left = max(r.x(), self.view.gutter) + 5
-            self.words(QRectF(left, r.y(), r.right() - left - 2, r.height()), mark_name(row, k, key), ink, Qt.AlignmentFlag.AlignLeft)
-
-    def chords(self, row: Row, k: int, r: QRectF, strong: bool) -> QRectF:
-        """The chords of a mark in their colours: with their names if there is room for each, or as a stripe at the foot of its block. Returns where
-        there is room left for what they are."""
-        end = self.view.time_at(r.right() + 2)
-        cells = [(self.view.x_of(a), self.view.x_of(b), chord) for a, b, chord in self.rows.cells(row, k, end)]
-        names = {chord: chord_name(chord, short=True) for _, _, chord in cells}
-        named = all(b - a >= self.metrics.horizontalAdvance(names[chord]) + ROOM for a, b, chord in cells[:-1] or cells)
-        top = r.y() if named else r.bottom() - STRIPE
-        self.p.setPen(Qt.PenStyle.NoPen)
-        for a, b, chord in cells:
-            if b > self.view.gutter and a < self.rows.width():
-                colour, cell = _chord_colour(chord), QRectF(a, top, max(min(b, r.right()) - a - 1, 1.0), r.bottom() - top)
-                self.p.setBrush(_pale(colour, 1.0 if strong else CAME))
-                self.p.drawRect(cell)
-                if named:
-                    self.words(cell.adjusted(ROOM / 2, 0, 0, 0), names[chord], _on(colour) if strong else self.ink, Qt.AlignmentFlag.AlignLeft)
-                    self.p.setPen(Qt.PenStyle.NoPen)
-        return QRectF(r.x(), r.y(), 0.0 if named else r.width(), r.height() - STRIPE)
-
-    def colours(self, row: Row, k: int, key: int | None) -> list[QColor]:
-        if row.what == "key":
-            return [NOBODY if key is None else QColor.fromRgbF(*np.asarray(PALETTE)[key, :3].tolist())]
-        if row.what == "section":
-            return [letter_colour(str(row.marks[k].value))]
-        if row.what == "chords":
-            return [_between(self.ground, self.ink, 0.15)]
-        return [COLOURS.get(name, NOBODY) for name in row.names(k)] or [NOBODY]
-
-    def numbers(self, row: Row, box: QRectF, spans) -> None:
-        rows, p = self.rows, self.p
-        middle = box.center().y()
-        limits = rows.limits(row)
-        for k, a, b in spans:
-            value, fell = row.number(k), rows.fell(row, k)
-            if value is None:
-                p.setPen(QPen(self.thin, 1, Qt.PenStyle.DotLine))
-                p.drawLine(QPointF(a, middle), QPointF(b - 4, middle))
-                continue
-            y, then = rows.y_of(row, value, limits), row.number(k + 1) if k + 1 < len(row.marks) else None
-            p.setPen(QPen(self.line, 2, Qt.PenStyle.DashLine if fell is not None and fell.why else Qt.PenStyle.SolidLine))
-            p.drawLine(QPointF(a, y), QPointF(b, rows.y_of(row, then, limits) if row.glides(k) and then is not None else y))
-            if then is not None and not row.glides(k):
-                p.setPen(QPen(_pale(self.line, 0.45), 1))
-                p.drawLine(QPointF(b, y), QPointF(b, rows.y_of(row, then, limits)))
-        for k, a, b in spans:
-            at, free, kind = rows.point_of(row, k), row.marks[k].value is None, rows.out.origin(row, k).kind
-            p.setPen(QPen(self.gray, 1.4) if free else QPen(self.line, 1.6) if kind == "copy" else QPen(self.ground, 1.5))
-            p.setBrush(self.ground if free or kind == "copy" else self.line)
-            if kind != "set":
-                p.drawEllipse(at, DOT, DOT)
-            if rows.held(row, k):
-                continue                                                    # (the overlay says it)
-            high = at.y() < box.y() + 0.45 * box.height()
-            h = self.metrics.height()
-            left = max(a, self.view.gutter) + 8
-            self.words(QRectF(left, min(at.y() + 1, box.bottom() - h) if high else max(at.y() - h - 1, box.y()), min(WORDS, b - left - 2), h),
-                       mark_name(row, k), self.gray if free or kind != "own" else self.ink, Qt.AlignmentFlag.AlignLeft)
-
-    # what the walk did
-
-    def done(self, row: Row, box: QRectF, spans) -> None:
-        plan = self.view.plan
-        if plan is None or plan.did is None:
-            return
-        if row.what == "key":
-            for k, a, b in spans:
-                if (key := self.rows.key_of(row, k)) is not None:
-                    self.bars(box, a, b, plan, plan.did.keys[:, key])
-        elif row.what == "chords":
-            for k, a, b in spans:
-                if self.rows.fell(row, k) is not None:          # (of others than it was planned by it is not known)
-                    self.bars(box, a, b, plan, plan.did.fit)
-        elif row.what == "section":
-            self.bars(box, self.view.gutter, self.rows.width(), plan, plan.did.back)
-        elif row.what == "tempo":
-            self.steps(row, self.rows._tempo())
-        elif row.what == "busy":
-            self.steps(row, plan.did.busy.get(row.lane, ()))
-        elif not row.lane and plan.fades is not None:
-            self.steps(row, [(plan.fades[0], plan.fades[1], 0.0)], falls=box.bottom() - 1)
-
-    def steps(self, row: Row, spans, falls: float | None = None) -> None:
-        """A grey line that is level over each span; `falls`: down to this height."""
-        path, last, limits = QPainterPath(), None, self.rows.limits(row)
-        for a, b, value in spans:
-            y = self.rows.y_of(row, value, limits)
-            (path.lineTo if last == a else path.moveTo)(self.view.x_of(a), y)
-            path.lineTo(self.view.x_of(b), y if falls is None else falls)
-            last = b
-        self.p.setPen(QPen(self.thin, 1.2))
-        self.p.setBrush(Qt.BrushStyle.NoBrush)
-        self.p.drawPath(path)
-
-    def bars(self, box: QRectF, a: float, b: float, plan, share) -> None:
-        """At the foot of a row, from a to b (pixels), a share (0–1) of each bar of the walk: the lighter, the more. Nothing where it is NaN."""
-        left = self.view.x_of(0.0) + np.asarray(plan.when(np.arange(len(share) + 1) * BAR), float) * self.view.scale
-        self.p.setPen(Qt.PenStyle.NoPen)
-        for i in np.flatnonzero((left[:-1] < min(b, self.rows.width()) - 1) & (left[1:] > max(a, self.view.gutter) + 1) & ~np.isnan(share)):
-            self.p.setBrush(_pale(self.ink, 0.12 + 0.75 * float(share[i])))
-            self.p.drawRect(QRectF(left[i], box.bottom() - UNDER, left[i + 1] - left[i] - 1, UNDER))
-
-    # above all
-
-    def borders(self) -> None:
-        """Where the sections begin, through the rows below theirs."""
-        row = self.rows.out.wishes.row("section")
-        if row is not None:
-            self.p.setClipRect(QRectF(self.view.gutter, 0, self.rows.width(), self.rows.height()))
-            self.p.setPen(QPen(self.thin, 1, Qt.PenStyle.DotLine))
-            for k in range(len(row.marks)):
-                x = self.view.x_of(self.rows.moment(row, k))
-                self.p.drawLine(QPointF(x, self.rows.rect_of(row).bottom()), QPointF(x, self.rows.height()))
-
-    def playhead(self) -> None:
-        view = self.view
-        self.p.setClipRect(QRectF(view.gutter, 0, self.rows.width(), self.rows.height()))
-        for t, pen in ((view.mark, QPen(self.ink, 1, Qt.PenStyle.DotLine)), (view.time if view.plan is not None else None, QPen(self.ink, 2))):
-            if t is not None:
-                self.p.setPen(pen)
-                self.p.drawLine(QPointF(view.x_of(t), 0), QPointF(view.x_of(t), self.rows.height()))
-
-    def overlay(self, hand: Hand) -> None:
-        """What the mark in the hand says now, beside it."""
-        place, row, spot = hand.now, hand.now.row, self.rows.spot(hand.now)
-        unit = " beats a minute" if row.what == "tempo" else ""
-        key = self.rows.key_at(place) if row.what == "key" else None
-        text = f"{at(place.at, self.view.length)}: {mark_name(row, place.k, key)}{unit}"
-        w, h = self.metrics.horizontalAdvance(text) + 14, self.metrics.height() + 6
-        x = spot.x() + 12 if spot.x() + 12 + w < self.rows.width() else spot.x() - 12 - w
-        y = min(max(spot.y() - h / 2, 1.0), max(1.0, self.rows.height() - h - 1))
-        box = QRectF(x, y, w, h)
-        self.p.setClipping(False)
-        if row.what in GLIDES:
-            self.p.setPen(QPen(self.ink, 1.5))
-            self.p.setBrush(self.line)
-            self.p.drawEllipse(spot, DOT + 1.5, DOT + 1.5)
-        self.p.setPen(QPen(self.thin, 1))
-        self.p.setBrush(self.ground)
-        self.p.drawRoundedRect(box, 3, 3)
-        self.words(box.adjusted(7, 0, 0, 0), text, self.ink, Qt.AlignmentFlag.AlignLeft)
-
-
-def letter_colour(letter: str) -> QColor:
-    """Of a section: that of the same letter in the form of a song."""
-    return QColor.fromRgbF(*form_rgba(np.array([LETTERS.find(letter)]))[0, :3].tolist())
-
-
-def _chord_colour(chord: int) -> QColor:
-    """As in the Timelines; grey where anything may sound."""
-    return NOBODY if chord == NONE else QColor.fromRgbF(*np.asarray(PALETTE)[chord, :3].tolist())
 
 
 def _height(row: Row) -> int:
@@ -694,19 +534,3 @@ def _height(row: Row) -> int:
 def _same(a: Row | Place, b: Row | Place) -> bool:
     """Whether both are of the same row."""
     return (a.what, a.lane) == (b.what, b.lane)
-
-
-def _pale(colour: QColor, share: float) -> QColor:
-    colour = QColor(colour)
-    colour.setAlphaF(share)
-    return colour
-
-
-def _between(a: QColor, b: QColor, share: float) -> QColor:
-    return QColor.fromRgbF(*(of(a) + (of(b) - of(a)) * share for of in (QColor.redF, QColor.greenF, QColor.blueF)))
-
-
-def _on(colour: QColor) -> QColor:
-    """What can be read on a colour."""
-    light = 0.299 * colour.redF() + 0.587 * colour.greenF() + 0.114 * colour.blueF()
-    return QColor("#101216" if light > 0.5 else "#ffffff")

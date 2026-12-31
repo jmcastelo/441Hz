@@ -6,11 +6,15 @@ from __future__ import annotations
 
 import re
 from collections.abc import Iterable, Mapping
+from typing import TYPE_CHECKING
 
 from .analysis.parts import label
 from .sections import Section
 from .wishes import Row
 from .written_chords import sounding
+
+if TYPE_CHECKING:
+    from .who_can import Span
 
 # A major key and its relative minor have the same notes, so they are one wish: C major and A minor, and so on up by semitones.
 KEYS = ("C / Am", "D♭ / B♭m", "D / Bm", "E♭ / Cm", "E / C♯m", "F / Dm", "F♯ / D♯m", "G / Em", "A♭ / Fm", "A / F♯m", "B♭ / Gm", "B / G♯m")
@@ -110,6 +114,25 @@ def told(row: Row, k: int, lanes: Mapping[str, str], length: float | None, key: 
     if row.glides(k):
         text += f", gliding to {value_name(row.what, row.marks[k + 1].value)} at {at(row.marks[k + 1].at, length)}"
     return text
+
+
+MORE = "The more there are, the better what plays will fit. Where there is none, the walk takes what comes nearest"
+
+
+def songs_named(songs: int) -> str:
+    return f"{songs} song{'s' * (songs != 1)}" if songs else "no song"
+
+
+def songs_can(span: Span | None, lanes: Mapping[str, str]) -> str:
+    """How many songs there are to choose from for what a mark asks (`who_can`), and if they are few, what to change; nothing where it asks nothing,
+    or for nobody."""
+    if span is None or span.songs is None or span.alone is None:
+        return ""
+    text = f"{songs_named(span.alone)} can do this".capitalize()
+    if span.songs == span.alone:
+        return text
+    text += f", {span.songs or 'none'} of them together with all else that is asked for here"
+    return text + (f"; {span.without[1]} without the row {row_name(*span.without[0], lanes)}" if span.without else "")
 
 
 def comes_back(one: Section, back: str) -> str:

@@ -151,10 +151,10 @@ def test_near_a_border_a_mark_is_on_it(strip):  # noqa: F811
 
 def test_the_hand_says_where_it_is(strip, monkeypatch):  # noqa: F811
     """Beside a mark that comes back: the moment there, not that of the first time; also of one that is not drawn, as it says nothing new."""
-    from hz441.gui.wish_rows import _Paint
+    from hz441.gui.wish_paint import Paint
 
-    texts, words = [], _Paint.words
-    monkeypatch.setattr(_Paint, "words", lambda self, box, text, *how: (texts.append(text), words(self, box, text, *how)))
+    texts, words = [], Paint.words
+    monkeypatch.setattr(Paint, "words", lambda self, box, text, *how: (texts.append(text), words(self, box, text, *how)))
     rows = show(strip, FORM, Row("loudness", (Mark(0, 3.0), Mark(10, -3.0))))  # noqa: F811
     drag(rows, dot(rows, "loudness", 3), (10, 0), release=False)
     rows.grab()
