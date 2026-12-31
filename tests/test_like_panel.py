@@ -152,6 +152,51 @@ def test_it_mixes_parts_whatever_was_chosen_since(panel, mix):  # noqa: F811
     assert walk.plan.wishes.like == Like(panel.song, walk.plan.wishes.like.start) and panel.wishes.isVisible()
 
 
+@pytest.mark.slow("three walks planned")
+def test_its_files_are_called_after_the_song(panel, tmp_path, monkeypatch):  # noqa: F811
+    """The sound, the recipe and the playlist; also of a walk that was loaded. Another walk is called after the song it starts from."""
+    from hz441.gui import across_panel, walks_panel
+
+    asked, tracks = [], panel.state.project.tracks()
+    for where in (walks_panel, across_panel):
+        monkeypatch.setattr(where.QFileDialog, "getSaveFileName", lambda _parent, _what, start, *_kinds: (asked.append(start.rsplit("/", 1)[1]), ("", ""))[1])
+
+    def names() -> list[str]:
+        asked.clear()
+        for action in (panel.export_action, panel.save_action, panel.playlist_action):
+            action.trigger()
+        return list(asked)
+
+    monkeypatch.setitem(tracks, panel.song, dataclasses.replace(tracks[panel.song], title="High/Low"))
+    title = panel.state.label(panel.song).replace("/", "-")
+    panel.wishes.show_wishes(Wishes((KEY,), 60.0, like=Like(panel.song, 0.0)))
+    other = next(int(tid) for tid in panel.state.embedding.track_ids if tid != panel.song)
+    panel.new_walk(start=(other, 1.0))
+    planned(panel)
+    panel.pause()
+    walk = panel.walk
+    assert names() == [f"Patchwork of parts like {title} (2 s, all){ending}" for ending in (".wav", ".walk.json", ".m3u8")]
+    panel.save_recipe(str(tmp_path / "a.walk.json"))
+    panel.load_recipe(str(tmp_path / "a.walk.json"))
+    panel.pause()
+    assert panel.walk is not walk and all(f" like {title} (" in name for name in names())
+    with monkeypatch.context() as gone:                         # (the song has left the library since)
+        gone.delitem(tracks, panel.song)
+        assert all(" from " in name and "#" not in name for name in names())
+    click(panel.wishes.clear)
+    was = panel.walk
+    panel.new_walk(start=(other, 1.0))
+    planned(panel, was=was)
+    panel.pause()
+    assert all(f" from {panel.state.label(other)} (" in name for name in names())
+    pick(panel.controls.parts.mix, "off")
+    was = panel.walk
+    panel.new_walk(start=(other, 1.0))
+    planned(panel, was=was)
+    panel.pause()
+    assert all(name.startswith(f"Walk from {panel.state.label(other)} (") for name in names())
+
+
 def test_nothing_changes_until_yes(panel):  # noqa: F811
     ask(panel, KEY)
     was = panel.wishes.wishes

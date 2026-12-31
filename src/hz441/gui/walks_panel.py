@@ -1605,15 +1605,19 @@ class WalksPanel(QWidget):
         self.playlist_action.setEnabled(has)
 
     def _suggested(self, kind: str, ext: str) -> str:
-        """A file name for the walk: its first song, preset and space."""
-        first = self.state.label(self.walk.plan.pieces[0].track_id).replace("/", "-")
+        """A file name for the walk: the song that it is like, or else its first; its preset and space."""
+        like = self.walk.plan.wishes.like if self._mixed() else None
+        if like is not None and like.track_id in self.state.project.tracks():
+            song = f"like {self.state.label(like.track_id)}"
+        else:
+            song = f"from {self.state.label(self.walk.plan.pieces[0].track_id)}"
         preset = self._made.options if self._made else None
         name = preset_of(preset) if preset is not None else CUSTOM
         folder = QSettings().value(f"walks/{kind}_dir", str(Path.home()))
         kind_name = "Song walk" if isinstance(self.walk, SongWalk) else "Walk"
         if self._mixed():
             kind_name, name = MIXES[self.walk.options.mix], f"{self.walk.options.piece:g} s"
-        return str(Path(folder) / f"{kind_name} from {first} ({name}, {self._space_name}){ext}")
+        return str(Path(folder) / f"{kind_name} {song.replace('/', '-')} ({name}, {self._space_name}){ext}")
 
     def _ask_export(self) -> None:
         if self.walk is None or self._exporting:
