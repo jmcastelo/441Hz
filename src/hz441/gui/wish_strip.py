@@ -59,6 +59,7 @@ class WishStrip(QWidget):
     sectioned = Signal()            # after that: they have sections now, and had none
     againRequested = Signal()
     likeRequested = Signal()        # a song that the walk is to be like is to be chosen
+    keepsChanged = Signal(object)   # the song that plays a part itself (`Wishes.keeps`) is another, or none
 
     def __init__(self, view, parent=None):
         super().__init__(parent)
@@ -130,6 +131,7 @@ class WishStrip(QWidget):
 
     def show_wishes(self, wishes: Wishes) -> None:
         """These from now on; not by hand."""
+        was = self.wishes.keeps
         self.rows.show_wishes(wishes)
         self._sections = sections(wishes)
         with QSignalBlocker(self.follow), QSignalBlocker(self.back):
@@ -137,9 +139,11 @@ class WishStrip(QWidget):
             choose(self.back, wishes.back)
         self._refresh()
         QSettings().setValue(SAVED, json.dumps(wishes.to_data()))
+        if wishes.keeps != was:
+            self.keepsChanged.emit(wishes.keeps)
 
     def set_length(self, length: float | None) -> None:
-        """How long (s) the walk is to be: each mark keeps its share of it. None: it has no end, and they stay where they are."""
+        """How long (s) the walk is to be (`Wishes.over`). None: it has no end, and they stay where they are."""
         self.view.length = length
         wishes = self.wishes.over(length) if length else dataclasses.replace(self.wishes, length=None)
         if wishes != self.wishes:
@@ -186,14 +190,15 @@ class WishStrip(QWidget):
             self.sectioned.emit()
 
     def _fill_menu(self) -> None:
-        """What has no row yet: of the whole walk, then of each lane."""
+        """What has no row yet, and would do something: of the whole walk, then of each lane."""
         self.menu.clear()
-        for what, lane in ORDER:
-            if not lane and self.wishes.row(what) is None:
+        there = [(what, lane) for what, lane in ORDER if self.wishes.row(what, lane) is None and self.wishes.heeds(what, lane)]
+        for what, lane in there:
+            if not lane:
                 self._entry(self.menu, what, lane)
         self.menu.addSeparator()
         for lane in PARTS:
-            if left := [what for what, one in ORDER if one == lane and self.wishes.row(what, lane) is None]:
+            if left := [what for what, one in there if one == lane]:
                 below = self.menu.addMenu(self.view.names[lane])
                 for what in left:
                     self._entry(below, what, lane)

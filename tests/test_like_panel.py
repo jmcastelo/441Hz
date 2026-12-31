@@ -80,6 +80,78 @@ def test_its_own_voice_stays(panel):  # noqa: F811
     assert not panel.walk.own and panel.controls.parts.few.value() == 20            # (what was set by hand stays)
 
 
+@pytest.mark.slow("two walks planned")
+def test_a_song_that_plays_itself_is_the_start(panel):  # noqa: F811
+    """Where else a walk was to start, and by what tempo, is not to be seen then, and does nothing; until all wishes are cleared."""
+    controls, song = panel.controls, panel.song
+    pick(controls.route.start_from, "now")
+    pick(controls.parts.tempo, "set")
+    panel.wishes.show_wishes(Wishes((KEY,), 60.0, like=Like(song, 0.0, ("voice",))))
+    hidden = (controls.route.start_from, controls.parts.tempo, controls.parts.bpm)
+    assert not any(box.isVisibleTo(controls) for box in hidden) and "plays a part itself" in controls.parts.note.text()
+    panel.new_walk()                                            # (nothing is playing)
+    assert "from the beginning of" in panel.status.text() and "plays a part itself" in panel.status.text()
+    planned(panel)
+    panel.pause()
+    walk, other = panel.walk, next(int(tid) for tid in panel.state.embedding.track_ids if tid != song)
+    assert walk.own == ("voice",) and walk.plan.track_id == song
+    panel.new_walk(start=(other, 1.0))                          # (a Ctrl+click in a 3D view)
+    assert "plays a part itself" in panel.status.text()
+    planned(panel, was=walk)
+    panel.pause()
+    assert panel.walk.plan.track_id == song
+    click(panel.wishes.clear)
+    assert all(box.isVisibleTo(controls) for box in hidden)
+    panel.stop()
+    panel.new_walk()
+    assert "Nothing is playing" in panel.status.text()
+
+
+@pytest.mark.slow("a walk planned")
+def test_a_handover_starts_where_one_says(panel):  # noqa: F811
+    """The wishes wait in the strip for the next patchwork, and with them the song that plays itself."""
+    other = next(int(tid) for tid in panel.state.embedding.track_ids if tid != panel.song)
+    panel.wishes.show_wishes(Wishes((KEY,), 60.0, like=Like(panel.song, 0.0, ("voice",))))
+    pick(panel.controls.parts.mix, "handover")
+    panel.new_walk(start=(other, 1.0))
+    assert "plays a part itself" not in panel.status.text()
+    planned(panel)
+    panel.pause()
+    assert panel.walk.plan.track_id == other
+
+
+def test_a_song_that_played_itself_in_the_last_session(panel):  # noqa: F811
+    """Its wishes are remembered, so its controls are hidden from the start."""
+    from hz441.gui.walks_panel import WalksPanel
+
+    panel.wishes.show_wishes(Wishes((KEY,), 60.0, like=Like(panel.song, 0.0, ("voice",))))
+    again = WalksPanel(panel.state, panel.player)
+    try:
+        controls = again.controls
+        assert not controls.route.start_from.isVisibleTo(controls) and not controls.parts.tempo.isVisibleTo(controls)
+        assert "plays a part itself" in controls.parts.note.text()
+    finally:
+        again.shutdown()
+        again.close()
+
+
+@pytest.mark.slow("two walks planned")
+@pytest.mark.parametrize("mix", ["off", "handover"])
+def test_it_mixes_parts_whatever_was_chosen_since(panel, mix):  # noqa: F811
+    """The strip stays with the patchwork that is there while another kind of walk is chosen for the next one."""
+    was = new_walk(panel, whole=False)
+    pick(panel.controls.parts.mix, mix)
+    dialog = opened(panel)
+    assert panel.controls.parts.mix.currentData() == mix        # (not before one says yes)
+    click_row(dialog.list, row_of(dialog, panel.song))
+    click(dialog.go)
+    planned(panel, was=was)
+    panel.pause()
+    walk, route = panel.walk, panel.controls.route
+    assert panel.controls.parts.mix.currentData() == walk.plan.options.mix == "patchwork" and route.start_from.currentData() == "fits"
+    assert walk.plan.wishes.like == Like(panel.song, walk.plan.wishes.like.start) and panel.wishes.isVisible()
+
+
 def test_nothing_changes_until_yes(panel):  # noqa: F811
     ask(panel, KEY)
     was = panel.wishes.wishes

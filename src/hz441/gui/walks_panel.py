@@ -72,10 +72,11 @@ from ..song import (INTRO, OUTRO, SongWalk, form_from_structure, part_label, rer
 from ..walk import (ENDING_LEAD, Ending, Walker, WalkOptions, from_recipe, recipe_notes,
                     recipe_options, remove, rows_near,
                     song_end_rows, song_rows, to_recipe)
-from ..wishes import Wishes
+from ..wishes import Like, Wishes
 from .across_panel import _save_playlist
 from .audio_engine import LATENCY, AudioEngine
 from .chord_examples import ChordExamples
+from .controls import choose
 from .lane_mixer import LaneMixer
 from .like_dialog import LikeDialog
 from .like_songs import LikeSongs
@@ -477,6 +478,8 @@ class WalksPanel(QWidget):
         self.wishes.againRequested.connect(self.plan_again)
         self.wishes.titles = lambda tid: getattr(self.state.project.tracks().get(tid), "title", None) or f"#{tid}"
         self.wishes.likeRequested.connect(self.ask_like)
+        self.wishes.keepsChanged.connect(self._on_keeps)
+        self._on_keeps(self.wishes.wishes.keeps)
         self.likes = LikeSongs(self.planner, self._songs_to_mix, self.controls.parts.keys.value, self)
         self.likes.written.connect(self._on_written)
         self.mixer.changed.connect(lambda: self.lanes.view.show_silent(lane for lane, gain in self.mixer.gains.items() if not gain))
@@ -622,7 +625,10 @@ class WalksPanel(QWidget):
         if emb is None:
             self._show_status("No space loaded.")
             return
-        if start is not None:
+        own = self.wishes.wishes.keeps if self.controls.parts.mix.currentData() == "patchwork" else None
+        if own is not None:                             # it starts with that song, wherever else one would have it start
+            begin = None, f"the beginning of {self.state.label(own.track_id)}, which plays a part itself"
+        elif start is not None:
             tid, t = start
             if tid not in emb:
                 self._show_status(f"{self.state.label(tid)} is not in the walk's space ({emb.name}).")
@@ -946,11 +952,16 @@ class WalksPanel(QWidget):
             self._show_status(f"{self.state.label(track_id)} has no sections that a walk could go by.")
             return
         few = self.controls.parts.few
+        choose(self.controls.parts.mix, "patchwork")            # (another may have been chosen since the one that there is)
         if wishes.row("section") and not few.value():
             few.setValue(FEW_WITH_SECTIONS)
         self.controls.route.be_like(wishes.length or 0.0, bars)
         self.wishes.show_wishes(wishes)
         self.new_walk()
+
+    def _on_keeps(self, own: Like | None) -> None:
+        """Another song plays a part itself, or none does."""
+        self.controls.know_own(self.wishes.titles(own.track_id) if own else "")
 
     def _on_wishes(self, wishes: Wishes) -> None:
         """By hand. What is ahead of the plan is simply done when the walk gets there."""

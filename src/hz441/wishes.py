@@ -16,7 +16,8 @@ before comes back, `Wishes.back` says how, and the marks inside come back with i
 | who, of a lane | the parts and instruments that may play, joined by commas; none: nobody |
 
 Moments are seconds of a walk that lasts `Wishes.length`: in a walk of another length each keeps its share of it (`over`). In one
-without a length they stay where they are. How a walk goes by them: `parts_wishes`. Where two versions of them part: `differences`. No Qt.
+without a length they stay where they are, and so they do where a song plays some lanes itself (`Like.keep`): they go with what it plays
+then. How a walk goes by them: `parts_wishes`. Where two versions of them part: `differences`. No Qt.
 """
 
 from __future__ import annotations
@@ -140,7 +141,7 @@ class Row:
         """Between which moments (s) a mark can stand that comes after mark `before` (−1: it is the first) and before mark `after`: a second
         from both, and from the end of a walk of this length."""
         low = self.marks[before].at + 1 if before >= 0 else 0.0
-        high = self.marks[after].at - 1 if after < len(self.marks) else max(low, length - 1) if length else math.inf
+        high = min(self.marks[after].at - 1 if after < len(self.marks) else math.inf, max(low, length - 1) if length else math.inf)
         return (low, high) if low <= high else ((low + high) / 2, (low + high) / 2)
 
     def replaced(self, k: int, mark: Mark | None) -> Row:
@@ -200,14 +201,21 @@ class Wishes:
         """The song that plays some lanes itself, if one does."""
         return self.like if self.like and self.like.keep else None
 
+    def heeds(self, what: str, lane: str = "") -> bool:
+        """Whether a walk by these would go by such a row. The beats are not to be asked for where a song plays a lane itself, nor how busy
+        that lane is, nor, if it is the harmony, its key and its chords."""
+        own = self.keeps.keep if self.keeps else ()
+        return not ((own and what == "tempo") or ("rest" in own and what in ("key", "chords")) or (lane in own and what == "busy"))
+
     @property
     def louder(self) -> bool:
         """Whether something is to be louder than usual at some moment."""
         return any(row.what == "loudness" and (row.number(k) or 0) > 0 for row in self.rows for k in range(len(row.marks)))
 
     def over(self, length: float | None) -> Wishes:
-        """The same for a walk of another length: each mark at its share of it."""
-        if not length or not self.length or length == self.length:
+        """The same for a walk of another length: each mark at its share of it. Where a song plays some lanes itself, all stay at their moments
+        of the song, also those that a shorter walk does not get to."""
+        if not length or not self.length or length == self.length or self.keeps:
             return dataclasses.replace(self, length=length or self.length)
         k = length / self.length
         rows = (dataclasses.replace(row, marks=tuple(dataclasses.replace(mark, at=mark.at * k) for mark in row.marks)) for row in self.rows)

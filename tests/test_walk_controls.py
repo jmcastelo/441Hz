@@ -519,6 +519,28 @@ def test_only_a_patchwork_starts_where_wishes_fit(controls):
     assert route.start_from.currentData() == "beginning"
 
 
+def test_a_song_that_plays_a_part_itself(controls):
+    """The walk starts with it and has its beats, so these controls are gone, for a patchwork only; the note says so."""
+    c, theirs = controls, {"Walk.start_from", "Walk.state_box", "Parts.tempo", "Parts.bpm"}
+    pick(c.parts.mix, "patchwork")
+    pick(c.route.start_from, "state")
+    pick(c.parts.tempo, "set")
+    before, options = shown(c), c.options()
+    assert theirs < before and "Start" not in c.parts.note.text()
+    c.know_own("Naima")
+    assert shown(c) == before - theirs and "Start and Tempo: Naima plays a part itself" in c.parts.note.text()
+    c._ask_who_there_is()                                       # (that refreshes the parts alone)
+    assert shown(c) == before - theirs and c.options() == options
+    pick(c.parts.mix, "handover")
+    assert theirs < shown(c) and "Naima" not in c.parts.note.text()
+    pick(c.parts.mix, "off")
+    assert {"Walk.start_from", "Walk.state_box"} < shown(c) and "Parts.tempo" not in shown(c)
+    pick(c.parts.mix, "patchwork")
+    assert not theirs & shown(c)
+    c.know_own("")
+    assert shown(c) == before and "Naima" not in c.parts.note.text()
+
+
 def test_as_a_song(controls):
     """As long, fading as it does, from where the wishes fit; told once."""
     route = controls.route

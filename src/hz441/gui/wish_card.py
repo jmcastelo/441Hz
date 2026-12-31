@@ -294,7 +294,7 @@ class WishCard(QFrame):
         self.time = QLineEdit()
         self.time.setFixedWidth(self.fontMetrics().horizontalAdvance("00:00.0") + 16)
         self.time.setToolTip("Minutes and seconds, or seconds alone")
-        self.share = number(0, 100, "The share of the walk that comes before; a walk of another length keeps it", suffix=" %")
+        self.share = number(0, 100, suffix=" %")
         self.share.setKeyboardTracking(False)
         self.alternative = QLabel("or")
         self.sections, self.key, self.chords, self.who = SectionEditor(), KeyEditor(), ChordsEditor(), WhoEditor()
@@ -352,6 +352,8 @@ class WishCard(QFrame):
         self.here.setToolTip(f"Not each time that {others[0].letter} comes" if others else "")
         self.free.setText("No section from here" if place.what == "section" else "Free from here")
         self.free.setToolTip("Until the next one begins" if place.what == "section" else "The walk does as it likes again")
+        self.share.setToolTip("The share of the walk that comes before; a walk of another length " + (
+            "has the mark at the same moment, as it goes with the song that plays a part itself" if place.wishes.keeps else "keeps it"))
         for widget in (self.alternative, self.share):
             widget.setVisible(bool(place.wishes.length))
         self._refresh()

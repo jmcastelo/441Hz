@@ -74,6 +74,20 @@ def test_a_lane_with_every_wish_is_not_offered(strip):
     assert "Bass" not in entries(strip.menu)
 
 
+def test_only_what_a_song_that_plays_itself_heeds_is_offered(strip):
+    strip.show_wishes(Wishes((), LENGTH, like=Like(7, 0.0, ("rest",))))
+    there = entries(strip.menu)
+    assert [name for name, below in there.items() if below is None] == ["Sections", "Loudness"]
+    assert there["Rest"] == ["Who plays", "Loudness"] and there["Bass"] == ["Who plays", "How busy", "Loudness"]
+
+
+def test_who_plays_itself_is_told_once(strip):
+    told, own = said(strip.keepsChanged), Like(7, 0.0, ("voice",))
+    for like in (Like(7), own, own, None):
+        strip.show_wishes(Wishes((TEMPO,), LENGTH, like=like))
+    assert told == [own, None]
+
+
 def test_the_menu_has_the_lanes_names(lanes, strip):  # noqa: F811
     lanes.call(LANES | {"rest": "Harmony"})
     assert "Harmony" in entries(strip.menu) and "Rest" not in entries(strip.menu)
@@ -263,6 +277,13 @@ def test_a_typed_place_has_its_limits(card, strip):
     for text, at in (("0:05", 21), ("9:00", 119), ("soon", 119)):
         typed(c.time, text)
         assert strip.wishes.rows[0].marks[1].at == at and c.time.text() == ("0:21" if at == 21 else "1:59")
+
+
+def test_what_the_share_does_in_another_length(card, strip):
+    assert "keeps it" in card(TEMPO, k=1).share.toolTip()
+    strip.show_wishes(Wishes((TEMPO,), LENGTH, like=Like(7, 0.0, ("voice",))))
+    strip.rows.cardRequested.emit(Place(strip.wishes, "tempo", "", 1), strip.mapToGlobal(QPoint(100, 100)), False)
+    assert "at the same moment" in strip.card.share.toolTip()
 
 
 def test_no_share_without_an_end(card, strip):

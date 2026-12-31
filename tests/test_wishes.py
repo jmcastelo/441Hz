@@ -4,7 +4,7 @@ import json
 
 import pytest
 
-from hz441.wishes import ORDER, Mark, Row, Wishes, differences, from_data
+from hz441.wishes import ORDER, Like, Mark, Row, Wishes, differences, from_data
 
 
 def tempo(*marks):
@@ -162,6 +162,23 @@ def test_marks_keep_their_share_of_another_length():
     longer = wishes.over(240)
     assert longer.length == 240 and longer.rows[0].marks == (Mark(60, 100, glide=True), Mark(120, 90))
     assert wishes.over(120) == wishes == longer.over(120)
+
+
+def test_marks_stay_beside_a_song_that_plays_itself():
+    """They belong to its moments: also those that a shorter walk does not get to, which are there again in a longer one."""
+    row = tempo(Mark(30, 100), Mark(60, 90))
+    wishes = Wishes((row,), length=120, like=Like(7, 0.0, ("voice",)))
+    assert wishes.over(40).rows == wishes.over(240).rows == (row,) and wishes.over(40).length == 40
+    assert wishes.over(40).over(120) == wishes
+    assert Wishes((row,), length=120, like=Like(7)).over(60).rows == (tempo(Mark(15, 100), Mark(30, 90)),)         # (others play all of it)
+
+
+@pytest.mark.parametrize("keep, deaf", [
+    ((), set()), (("voice",), {("tempo", ""), ("busy", "voice")}), (("drums", "bass"), {("tempo", ""), ("busy", "drums"), ("busy", "bass")}),
+    (("rest",), {("tempo", ""), ("key", ""), ("chords", ""), ("busy", "rest")})])
+def test_what_a_song_that_plays_itself_does_not_heed(keep, deaf):
+    wishes = Wishes(like=Like(7, 0.0, keep))
+    assert {one for one in ORDER if not wishes.heeds(*one)} == deaf and all(Wishes().heeds(*one) for one in ORDER)
 
 
 @pytest.mark.parametrize("own, walks, length", [(None, 90, 90), (90, None, 90), (None, None, None)])
@@ -330,6 +347,7 @@ def test_the_room_of_a_mark():
     row = Row("tempo", (Mark(0, 100), Mark(30, 110), Mark(31, 120)))
     assert row.room(-1, 1) == (0, 29) and row.room(1, 3, 60) == (31, 59) and row.room(1, 3) == (31, float("inf"))
     assert row.room(0, 2) == (1, 30) and row.room(1, 2) == (30.5, 30.5) and row.room(2, 3, 20) == (32, 32)
+    assert row.room(0, 1, 20) == (1, 19) and row.room(0, 1, 29.5) == (1, 28.5) and row.room(0, 1, 40) == (1, 29)       # (the next beyond the end)
 
 
 def test_who_plays_anyway():

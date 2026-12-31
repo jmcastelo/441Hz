@@ -105,6 +105,20 @@ def test_it_ends_with_the_song(songs):
     assert {w.plan.end(lane) for lane in PARTS} == {w.plan.length} and w.limit % BAR == 0
 
 
+def test_a_shorter_walk_stops_earlier(songs):
+    """What is asked for stays beside what the song plays then: it is not pressed into less time."""
+    silent, beat = Row("who", (Mark(0, None), Mark(20, ""), Mark(26, None), Mark(45, "")), "drums"), begins(songs)
+    asked = Wishes((silent, Row("section", (Mark(0, "A"), Mark(20, "B"), Mark(40, "A")))), 60.0, like=Like(HERS, AT, ("voice",)))
+    whole, short = (PartsWalk.anywhere(songs, ROOMY, None, length, asked) for length in (60.0, 30.0))
+    for w in (whole, short):
+        w.more(60)
+        gaps = [(a.at + a.length, b.at) for a, b in zip(lane_of(w, "drums"), lane_of(w, "drums")[1:]) if b.at > a.at + a.length + 0.1]
+        assert w.row == beat and gaps[0] == pytest.approx((20, 26), abs=1.5)
+    assert short.ended and short.plan.length == pytest.approx(30, abs=1.5) and short.plan.wishes.rows == whole.plan.wishes.rows
+    assert len(short.plan.told) == 5 < len(whole.plan.told)                                 # (of what comes after its end nothing is said)
+    assert [(p.at, p.row) for p in lane_of(short, "bass") if p.at < 18] == [(p.at, p.row) for p in lane_of(whole, "bass") if p.at < 18]
+
+
 @pytest.mark.parametrize("pause", [(2, 3), (0, 1), (60, 75)], ids=["in its first bar", "on its first beat", "in the middle"])
 def test_a_pause_is_part_of_the_song(pause):
     """It plays on after it, and the walk ends with the last of its beats that is heard, in whole bars."""
