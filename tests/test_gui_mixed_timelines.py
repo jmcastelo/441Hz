@@ -6,12 +6,16 @@ import dataclasses
 
 import numpy as np
 import pytest
+from PySide6.QtCore import QObject, Signal
 
+from hz441.analysis.timeline import ONE_SONG, track_keys
+from hz441.analysis.walk_timeline import WALK_TRACKS
 from hz441.parts import PARTS
 from hz441.parts_walk import BANDS, PartPiece, PartsPlan
 from hz441.shadow import ShadowPlan
 from hz441.walk import WalkOptions
-from helpers import click, pick
+from helpers import click, click_track, pick
+from helpers import said as sent
 from test_gui_river import app, ids, separate, state  # noqa: F401 - fixtures
 
 BEATS = 24
@@ -48,7 +52,7 @@ def play(app, state, timelines):  # noqa: F811
             long = marks[-1] - marks[0]
             lanes[lane].extend([PartPiece(0.0, long, tid, marks[0], 0.0, 0.01, 0.01, source_length=long, lane=lane, beats=beats, up=up,
                                           marks=marks, laid=tuple(m - marks[0] for m in marks), source=source)])
-        first = lanes["rest"].pieces[0]
+        first = next(lane.pieces[0] for lane in lanes.values() if lane.pieces)
         plan = PartsPlan(lanes, 0.5, dict.fromkeys(PARTS, first.length), [*first.laid])
         pick(timelines.mode, "walk")
         timelines._set_tracks(tracks)
@@ -135,6 +139,72 @@ def test_the_mouse_on_who_plays(state, timelines, songs, play):  # noqa: F811
     assert state.label(low) in later and " and " not in later.removeprefix("Piano: ").replace(state.label(low), "")
     assert said(timelines, t, names.index("Voice") + 0.5, "parts") == "Voice: –" and said(timelines, t, names.index("The rest") + 0.5, "parts") == "The rest: –"
     assert timelines._describe_x(plan.length + 1, piano, "parts") == ""
+
+
+EVERY = [*WALK_TRACKS, *(key for _, entries in track_keys([]) for _, key in entries if key not in ONE_SONG)]
+
+
+class Surface(QObject):
+    """In place of the 3D surface: what it is given."""
+    whatChanged = Signal(str)
+
+    def __init__(self):
+        super().__init__()
+        self.said, self.title = "", ""
+
+    def isVisible(self):  # noqa: N802 - Qt API
+        return True
+
+    def what_key(self):
+        return "parts"
+
+    def clear(self, text):
+        self.said, self.title = text, ""
+
+    def set_data(self, values, duration, title, **_how):
+        self.said, self.title = "", title
+
+    def set_playhead(self, seconds):
+        self.at = seconds
+
+
+@pytest.mark.slow("every track of a walk")
+def test_a_walk_in_which_nobody_plays_the_harmony(timelines, songs, play):
+    """It is a walk all the same, and each of its tracks is drawn, empty if it goes by the harmony."""
+    plan = play(["walk:songs"], ("voice", songs[0], "voice", 0, BEATS, 0))
+    assert not plan.lanes["rest"].pieces and "Walk that mixes parts · 1 pieces from 1 songs" in timelines.title.text()
+    assert timelines.duration == plan.length and len(timelines.plots) == 1
+    play(EVERY, ("voice", songs[0], "voice", 0, BEATS, 0))
+    assert len(timelines.plots) == len(EVERY) and timelines.keys() == EVERY
+
+
+def test_a_click_in_a_walk_without_harmony(timelines, state, songs, play):  # noqa: F811
+    play(["walk:songs"], ("voice", songs[0], "voice", 0, BEATS, 0))
+    asked = sent(state.walkSeekRequested)
+    click_track(timelines, 0, 2.0)
+    assert len(asked) == 1 and asked[0] == pytest.approx(2.0, abs=0.1)
+
+
+def test_the_surface_of_a_walk_without_harmony(timelines, state, songs, play):  # noqa: F811
+    """There as well it is a walk; without one, it says so."""
+    surface = Surface()
+    timelines.attach_surface(surface, lambda: None)
+    play(["parts"], ("voice", songs[0], "voice", 0, BEATS, 0))
+    assert surface.title.startswith("The walk") and not surface.said
+    state.set_walk_pieces([])
+    timelines.feed_surface()
+    assert surface.said.startswith("No walk") and not surface.title
+
+
+def test_a_walk_with_no_beat_yet(timelines, state, songs, play):  # noqa: F811
+    """One of its lanes is not planned: nothing is drawn, and nothing goes wrong; then it grows."""
+    plan = play(["walk:songs"], ("rest", songs[0], "rest", 0, BEATS, 0))
+    state.set_walk_pieces([])
+    state.set_walk_pieces(plan.lanes["rest"].pieces, dataclasses.replace(plan, rests={}))
+    assert not timelines.plots and timelines.title.text().startswith("No walk")
+    state.set_walk_pieces(plan.lanes["rest"].pieces, plan)
+    timelines._walk_redraw.timeout.emit()
+    assert len(timelines.plots) == 1 and "1 pieces" in timelines.title.text()
 
 
 @pytest.mark.parametrize("key", ["river", "shares"])

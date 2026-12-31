@@ -118,6 +118,9 @@ class AudioEngine(QObject):
 
     def __init__(self, mixer: Renders, parent=None, name: str = "audition-audio"):
         super().__init__(parent)
+        # Whoever asks first has Qt set up its sound. It has to be the window's thread: if ours does while the window makes its first
+        # `QMediaPlayer`, both wait for each other for ever (22 of 120 times).
+        QMediaDevices.defaultAudioOutput()
         self._thread = QThread()
         self._thread.setObjectName(name)
         self.worker = _Worker(mixer)

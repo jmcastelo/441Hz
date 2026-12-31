@@ -103,6 +103,18 @@ def test_it_goes_with_a_patchwork(panel):
     assert not panel.wishes.isVisible() and panel.strips.currentWidget() is panel.strip
 
 
+def test_the_others_see_a_walk_without_harmony(panel):
+    """Nobody is to play it: Timelines hears of the walk, and of each stretch that is added, all the same."""
+    ask(panel, Row("who", (Mark(0, ""),), "rest"))
+    walk = new_walk(panel, whole=False)
+    seen = panel.state.walk_parts
+    assert not walk.plan.lanes["rest"].pieces and seen.pieces == walk.plan.pieces and seen.length > 0
+    panel.seek(panel._planned())
+    panel._tick()
+    planned(panel)
+    assert panel.state.walk_parts.pieces == walk.plan.pieces and panel.state.walk_parts.length > seen.length
+
+
 def test_not_with_a_handover(panel):
     """Though there are wishes: they are kept for the next patchwork."""
     ask(panel, DRUMS)

@@ -180,6 +180,16 @@ def test_the_songs_and_options_of_the_walk_there_is(panel):  # noqa: F811
     assert panel.wishes.rows.advice._wanted == before and before[0][-1] == walk.plan.options and counted(panel) is span
 
 
+def test_an_answer_on_its_way_while_the_panel_closes(panel):  # noqa: F811
+    """It leads to another question, as the wishes have changed meanwhile; but there is nobody to ask any more."""
+    advice, made = panel.wishes.rows.advice, WalkOptions()
+    of = (0, None, 0, made)
+    advice._asked, advice._wanted = (of, ((), None, 60.0)), (of, ((), None, 30.0))
+    panel.planner.shutdown()
+    advice._answer((advice, of, None), {})                      # (as it comes from Qt's queue)
+    assert advice._asked == advice._wanted
+
+
 @pytest.mark.slow("a walk planned and played, and an example")
 def test_an_example_is_heard(panel):  # noqa: F811
     """The harmony of a song, from its own file; the walk pauses for it, and it for the walk. Not a song whose parts are gone."""

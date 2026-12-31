@@ -145,6 +145,7 @@ class _Planner(QObject):
         self._pool = ThreadPoolExecutor(1, thread_name_prefix="walk-plan")
         self._walker: Walker | None = None
         self._key = None
+        self._over = False                       # shut down
         self.gen = 0
         self.read = 0                            # how many times what is known of the songs was forgotten
 
@@ -233,7 +234,10 @@ class _Planner(QObject):
 
     def ask(self, what, emb, tracks, question) -> None:
         """Something about the songs that walks which mix parts choose from: `question(material)` is answered in the planning thread, `answered`
-        follows with `what`."""
+        follows with `what`. Nothing after `shutdown`: an answer that was still on its way then may lead to another question."""
+        if self._over:
+            return
+
         def job():
             try:
                 answer = question(self._material_of(emb, tracks))
@@ -328,6 +332,7 @@ class _Planner(QObject):
 
     def shutdown(self) -> None:
         self.gen += 1
+        self._over = True
         self.blockSignals(True)
         self._pool.shutdown(wait=False, cancel_futures=True)
 
@@ -1011,6 +1016,7 @@ class WalksPanel(QWidget):
     def _extend_shown(self, pieces) -> None:
         """Pieces added to the walk: in the strip, the moments the 3D views draw and the pieces
         Timelines shows."""
+        grown = bool(pieces)
         if self._mixed():
             self.lanes.grown()
             pieces = [p for p in pieces if p.lane == "rest"]
@@ -1018,7 +1024,7 @@ class WalksPanel(QWidget):
         if not self._mixed():
             self._add_rows(pieces)
         self._prefetch()
-        if pieces and self.walk is not None:
+        if grown and self.walk is not None:                    # (also where nobody plays the harmony)
             self._publish()
 
     def _publish(self) -> None:

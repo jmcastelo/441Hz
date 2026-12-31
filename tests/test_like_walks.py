@@ -105,11 +105,47 @@ def test_it_ends_with_the_song(songs):
     assert {w.plan.end(lane) for lane in PARTS} == {w.plan.length} and w.limit % BAR == 0
 
 
+@pytest.mark.parametrize("pause", [(2, 3), (0, 1), (60, 75)], ids=["in its first bar", "on its first beat", "in the middle"])
+def test_a_pause_is_part_of_the_song(pause):
+    """It plays on after it, and the walk ends with the last of its beats that is heard, in whole bars."""
+    a, last = (HERS - 100) * BEATS, BEATS - 9                                             # (a beat less than another bar)
+    audible = np.ones(SONGS * BEATS, bool)
+    audible[a + pause[0]:a + pause[1]] = audible[a + last:a + BEATS] = False
+    m = material(audible=audible)
+    w = like(m, start=0.0, length=None, more=1000)
+    whole = last // BAR * BAR
+    assert w.ended and w.limit == whole and w.plan.length == pytest.approx(m.ends[a + whole - 1] - m.times[a])
+    assert sum(p.beats for p in lane_of(w, "voice")) == whole and {p.track_id for p in lane_of(w, "voice")} == {HERS}
+    assert like(m, start=0.0, length=30.0).plan.length == pytest.approx(30, abs=1.5)
+
+
+def test_a_walk_that_only_starts_with_a_song_leaves_it_before_a_pause():
+    """Nothing keeps it there: no lane plays into the silence."""
+    audible = np.ones(SONGS * BEATS, bool)
+    audible[BAR + 2:3 * BAR] = False
+    w = PartsWalk(material(audible=audible), 0, ROOMY)
+    w.more(20)
+    assert w.run == BAR + 2 and all(p.on + p.beats <= BAR + 2 for p in w.plan.pieces if p.row < BAR + 2)
+
+
+@pytest.mark.parametrize("left", [0, 1, BAR - 1])
+def test_a_song_with_no_bar_left_cannot_play_itself(left):
+    """Rather than a walk of no length."""
+    a = (HERS - 100) * BEATS
+    audible = np.ones(SONGS * BEATS, bool)
+    audible[a + left:a + BEATS] = False
+    with pytest.raises(Unfit, match="no whole bar left"):
+        like(material(audible=audible), start=0.0)
+
+
 def test_from_the_beat_that_is_there_or_the_next(songs):
     row = begins(songs)
     for start, first in ((songs.times[row], row), (songs.times[row] + 0.1, row + 1), (0.0, (HERS - 100) * BEATS)):
         assert like(songs, start=float(start), more=5).row == first
-    assert like(songs, start=1e6, length=None, more=5).row == (HERS - 99) * BEATS - 1
+    end = (HERS - 99) * BEATS
+    assert like(songs, start=float(songs.times[end - BAR]), length=None, more=5).row == end - BAR           # (its last bar)
+    with pytest.raises(Unfit, match="no whole bar left"):
+        like(songs, start=1e6)
 
 
 def test_the_others_play_what_fits_it(songs):

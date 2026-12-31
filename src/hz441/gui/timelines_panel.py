@@ -55,7 +55,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDoubleS
 
 from ..analysis.align import Alignment, align
 from ..analysis.meters import format_value
-from ..analysis.mixed_walk import from_sound, lane_labels, mixed_label, mixed_series, players
+from ..analysis.mixed_walk import from_sound, lane_labels, mixed_label, mixed_series, n_beats, players
 from ..analysis.similarity import time_grid
 from ..analysis.lead import Lead, has_tops
 from ..analysis.parts import LABELS as PART_LABELS
@@ -808,11 +808,16 @@ class TimelinesPanel(QWidget):
         """The walk grew, was rebuilt or is gone: redrawn soon (at once when it starts or ends)."""
         if self.mode.currentData() != "walk":
             return
-        n = len(self.state.walk_pieces)
+        n = len(self._walk_pieces())
         if not n or not self._walk_shown or n < self._walk_shown:
             self._draw()
         elif not self._walk_redraw.isActive():
             self._walk_redraw.start()
+
+    def _walk_pieces(self) -> list:
+        """What the walk plays; of one that mixes parts, in all its lanes. None as long as one of these is not planned: it has no beat yet."""
+        mix = self.state.walk_parts
+        return self.state.walk_pieces if mix is None else mix.pieces if n_beats(mix) else []
 
     def _walk_context(self, tid: int) -> SongContext:
         return self._context(tid, False)
@@ -829,7 +834,7 @@ class TimelinesPanel(QWidget):
         return (lambda p: got.get(span_of(p))), sum(s in got for s in spans)
 
     def _draw_walk(self) -> None:
-        pieces = self.state.walk_pieces
+        pieces = self._walk_pieces()
         self._walk_shown = len(pieces)
         self._relabel()
         if not pieces:
@@ -1524,7 +1529,7 @@ class TimelinesPanel(QWidget):
 
     def _seek_at(self, x: float, y: float) -> None:
         if self.mode.currentData() == "walk":
-            if self.state.walk_pieces:
+            if self._walk_pieces():
                 self.state.request_walk_seek(max(float(x), 0.0))
             return
         if self.mode.currentData() == "song":
@@ -1600,7 +1605,7 @@ class TimelinesPanel(QWidget):
             self._surface.playhead.visible = False
 
     def _feed_surface_walk(self) -> None:
-        pieces, mix = self.state.walk_pieces, self.state.walk_parts
+        pieces, mix = self._walk_pieces(), self.state.walk_parts
         if not pieces or any(t not in self.state.embedding for t in (mix.songs() if mix is not None else
                                                                     {p.track_id for p in pieces})):
             self._surface.clear("No walk in this space: start one in the Walks panel")

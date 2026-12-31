@@ -724,7 +724,7 @@ def test_seam(project):
         np.linalg.norm(blocks.parts[b][c] - blocks.parts[b][a]) / blocks.step[b] for b in BLOCKS))
     assert blocks.seam(a, int(far)) > 95                                  # (100 when written)
     # A block's scale changes nothing: its coordinates 4 times as large, the same seams.
-    parts = {**blocks.parts, "timbre": blocks.parts["timbre"] * 4}
+    parts = {b: blocks.parts[b] * (4 if b == "timbre" else 1) for b in BLOCKS}         # (the chords may be there too: no part of a seam)
     step, steps = seam_reference(parts, emb.offsets, audible)
     scaled = Blocks(parts, blocks.scale, blocks.space, step, steps)
     seams = [[b.seam(int(x), int(x) + 3) for x in t[:20]] for b in (scaled, blocks)]
@@ -887,7 +887,7 @@ def test_walk_plan_ahead(project):
     assert n > 3 and [(p.row, p.beats) for p in s.plan.pieces[:n]] == [(p.row, p.beats) for p in once[:n]]
 
 
-def test_walks_by_chords(project, tmp_path, monkeypatch):
+def test_walks_by_chords(project, tmp_path, monkeypatch, request):
     """The chords as something to judge jumps on: off unless weighted; two beats sure of a chord at 0 or at the farthest, one
     without chords that far from all; landings on the chord that was due; read again when songs are separated."""
     from hz441.blocks import (BLOCKS, CHORDS, CHORD_WEIGHT, PRESENT, PRESENT_CHORDS, SCORES, SPACE, Blocks, chord_coordinates,
@@ -921,6 +921,7 @@ def test_walks_by_chords(project, tmp_path, monkeypatch):
 
     # Landings: on the chord due, where the song's own next beat had it.
     monkeypatch.setattr(project, "parts", type(project.parts)(tmp_path))
+    request.addfinalizer(project.forget_chords)                             # (the library is that of all the tests)
     blocks = project.walk_blocks(emb)
     assert CHORDS not in blocks.parts                                       # not read until weighted
     walker = Walker(emb, project.tracks(), Blocks(blocks.parts, dict(blocks.scale), blocks.space, read_chords=lambda: (x, scale)))

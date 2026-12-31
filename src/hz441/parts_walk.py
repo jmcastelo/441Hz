@@ -680,8 +680,11 @@ class PartsWalk:
         self.change = min(self.unit, 4 * BAR)                   # handover: the beats a change takes
         self.up = 0 if self.own or options.mix != "patchwork" else up
         self.row = row = int(row) if self.own else self._start_row(int(row))
-        run = np.flatnonzero(~m.audible[row:m.offsets[song + 1]])
-        self.run = int(run[0]) if len(run) else int(m.offsets[song + 1] - row)      # the beats it could play on
+        heard = np.append(m.audible[row:m.offsets[song + 1]], False)
+        # The beats it could play on: to where it falls silent; or, if it plays some lanes itself, to the last one that is heard: a pause is part of it.
+        self.run = int(np.flatnonzero(heard).max(initial=-1)) + 1 if self.own else int(np.argmin(heard))
+        if self.own and self.run < BAR:
+            raise Unfit("the song that it is to be like, and that is to play itself, has no whole bar left where it starts")
         some = min(self.run, 8 * BAR)
         own = float(m.ends[row + some - 1] - m.times[row]) / some
         beat = given or own

@@ -304,6 +304,22 @@ class TestTheAudioThread:
             sound.shutdown()
         assert recipe.made[0].closed
 
+    def test_qt_sets_up_its_sound_in_the_thread_of_the_window(self, app, monkeypatch):
+        """Before there is another one that could ask first: at the same time as a first `QMediaPlayer`, both would wait for ever."""
+        import threading
+
+        from hz441.gui import audio_engine
+
+        asked, begun = [], []
+        real = audio_engine.QMediaDevices.defaultAudioOutput
+        monkeypatch.setattr(audio_engine, "QMediaDevices", SimpleNamespace(
+            defaultAudioOutput=lambda: asked.append((threading.current_thread(), len(begun))) or real()))
+        start = audio_engine.QThread.start
+        monkeypatch.setattr(audio_engine.QThread, "start", lambda thread: begun.append(thread) or start(thread))
+        engine = audio_engine.AudioEngine(SimpleNamespace(render=lambda n: np.zeros((n, 2), np.float32)))
+        engine.shutdown()
+        assert asked == [(threading.main_thread(), 0)] and len(begun) == 1
+
     def test_only_what_waits_is_dropped(self, app):
         from PySide6.QtMultimedia import QtAudio
 
