@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import dataclasses
 import json
+import math
 from collections.abc import Callable, Mapping
 
 from PySide6.QtCore import QPoint, QSettings, QSignalBlocker, QSize, Qt, Signal
@@ -22,9 +23,10 @@ from ..wish_words import BACK, MORE, WHAT, clock, listed, row_name, songs_can
 from ..wishes import ORDER, Row, Wishes, from_data
 from .controls import choice, choose, number, tick
 from .flow_layout import FlowLayout
+from .lane_height import NAMES
 from .walk_advice import Advice
 from .wish_card import WishCard
-from .wish_rows import BETWEEN, CLOSE, NAMES, WishRows
+from .wish_rows import BETWEEN, CLOSE, WishRows
 
 SAVED = "walks/wishes"
 TITLE = 24                          # letters of a song's title on the button
@@ -42,16 +44,29 @@ class _Window(QScrollArea):
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
         self.setWidgetResizable(True)
         self.setWidget(rows)
+        self._room = math.inf
+        rows.heightened.connect(self.fit)
 
     def fit(self) -> None:
         self.setMaximumHeight(self.rows.sizeHint().height())
         self.updateGeometry()
 
+    def give(self, room: float) -> None:
+        """So much of the panel's height (pixels) is left beside the lanes, if these are as high as a hand made them."""
+        if room != self._room:
+            self._room = room
+            self.updateGeometry()
+
+    @property
+    def least(self) -> int:
+        """So much of the rows stays in sight."""
+        return min(LEAST, self.rows.sizeHint().height())
+
     def sizeHint(self) -> QSize:  # noqa: N802 - Qt API
-        return QSize(200, self.rows.sizeHint().height())
+        return QSize(200, int(max(self.least, min(self.rows.sizeHint().height(), self._room))))
 
     def minimumSizeHint(self) -> QSize:  # noqa: N802
-        return QSize(100, min(LEAST, self.rows.sizeHint().height()))
+        return QSize(100, self.least)
 
 
 class WishStrip(QWidget):

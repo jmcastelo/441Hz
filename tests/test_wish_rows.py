@@ -106,7 +106,7 @@ def test_a_click_puts_a_number(rows):
     changed, cards = said(rows.changed), said(rows.cardRequested)
     QTest.mouseClick(rows, LEFT, pos=spot(rows, "loudness", 40.2, 0.99))
     assert marks(rows, "loudness") == (Mark(40, 6.0),) and changed == [rows.wishes] and not cards
-    QTest.mouseClick(rows, LEFT, pos=spot(rows, "loudness", 80, 0.01))
+    QTest.mouseClick(rows, LEFT, pos=spot(rows, "loudness", 80, 0.08))
     assert marks(rows, "loudness") == (Mark(40, 6.0), Mark(80, -12.0)) and len(changed) == 2
 
 

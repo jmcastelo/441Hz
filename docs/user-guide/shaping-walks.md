@@ -28,6 +28,7 @@ The rows for one lane are in the submenus **Drums**, **Bass**, **Rest** and **Vo
 - **Click a mark**, or **right-click** anywhere after it: its card, with everything about it.
 - **×** beside a row's name takes the row away. **Clear** takes away all of them.
 - The **wheel** moves along the walk, with **Ctrl** it shows more or less of it, and a double-click on the ruler shows the whole walk.
+- **Drag the lower edge** of a row to make it higher, such as **Tempo** when you want to place its marks finely. With many rows the lanes below become low: drag the lower edge of a lane to make these higher, and the rows are scrolled instead. Heights are remembered, and a double-click on an edge undoes them.
 
 **In the card** of a mark you can type when it begins, as a time (*1:12*) or as a share of the walk (*48 %*). In a walk with a set **Length** a mark keeps its share: what is at 40 % stays there when three minutes become five. Under the value there may be:
 

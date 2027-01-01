@@ -11,7 +11,8 @@ The rows are drawn with their sections written out (`sections.unfolded`): what c
 hollow. A hand on it moves the mark that it comes from (`wish_marks.Place`).
 
 By hand: a press where nothing is puts a mark, which can be dragged at once; a drag moves a mark, in time and, a number, up and down; a
-click on one, or a right click anywhere after it, asks for its card (`wish_card`); the × beside a row's name takes the row away.
+click on one, or a right click anywhere after it, asks for its card (`wish_card`); the × beside a row's name takes the row away. The lower edge
+of a row can be dragged, and it gets another height (`lane_height`).
 """
 
 from __future__ import annotations
@@ -32,11 +33,11 @@ from ..wish_marks import Place, letters, put, snapped
 from ..wish_words import clock, comes_back, songs_can, told
 from ..wishes import GLIDES, LETTERS, LIMITS, Mark, Row, Wishes
 from ..written_chords import by_the_beat
+from .lane_height import GRAB as EDGE_GRAB, RowHeights
 from .walk_advice import Advice, Span
 from .wish_paint import Paint
 
-NAMES, CHORDS, NUMBERS = 26, 30, 38         # pixels: how high a row of names is, one of chords, and one of numbers
-BETWEEN = 3                     # two rows
+BETWEEN = 3                     # pixels between two rows
 EDGE = 6                        # a row of numbers and its highest or lowest
 GRAB = 8                        # so near to a mark the hand takes it, and so near to a border between sections it means that
 STILL = 4                       # so far the hand may move before the mark does
@@ -64,6 +65,7 @@ class Hand:
 class WishRows(QWidget):
     changed = Signal(object)                    # the wishes, after a change by hand
     cardRequested = Signal(object, QPoint, bool)       # the card of a mark: its `Place`, where on the screen, whether it is new
+    heightened = Signal()                       # a row has another height
 
     def __init__(self, view, parent=None):
         """`view`: the lanes (`part_lanes.LanesView`), whose axis of time this stands on."""
@@ -76,6 +78,7 @@ class WishRows(QWidget):
         self.advice = Advice(parent=self)
         self.can = True                 # how many songs can do what is asked for is seen
         self.hand: Hand | None = None
+        self.heights = RowHeights()
         self._picture: tuple[tuple, QPixmap] | None = None      # the rows as they were drawn last, and for what
         self.setMouseTracking(True)     # (for the pointer's shape)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
@@ -156,18 +159,22 @@ class WishRows(QWidget):
         self._changed()                 # (other colours, or letters)
 
     def sizeHint(self) -> QSize:  # noqa: N802 - Qt API
-        return QSize(200, sum(_height(row) + BETWEEN for row in self.wishes.rows))
+        return QSize(200, round(sum(self.heights.of(row) + BETWEEN for row in self.wishes.rows)))
 
     # --- geometry ---------------------------------------------------------------------------
 
     def rect_of(self, row: Row) -> QRectF:
         """A row, from the axis' beginning to the right edge."""
         before = [_same(other, row) for other in self.wishes.rows].index(True)
-        top = sum(_height(other) + BETWEEN for other in self.wishes.rows[:before])
-        return QRectF(self.view.gutter, top, max(0, self.width() - self.view.gutter), _height(row))
+        top = sum(self.heights.of(other) + BETWEEN for other in self.wishes.rows[:before])
+        return QRectF(self.view.gutter, top, max(0, self.width() - self.view.gutter), self.heights.of(row))
 
     def row_at(self, y: float) -> Row | None:
         return next((row for row in self.out.wishes.rows if self.rect_of(row).top() <= y < self.rect_of(row).bottom() + BETWEEN), None)
+
+    def edge_at(self, y: float) -> Row | None:
+        """The row whose lower edge is there."""
+        return next((row for row in self.out.wishes.rows if abs(y - self.rect_of(row).bottom() - BETWEEN / 2) <= EDGE_GRAB), None)
 
     def close_rect(self, row: Row) -> QRectF:
         """The × of a row."""
@@ -353,10 +360,15 @@ class WishRows(QWidget):
     # --- hands --------------------------------------------------------------------------------
 
     def mousePressEvent(self, event) -> None:  # noqa: N802 - Qt API
-        self.advice.wake()
         pos = event.position()
-        row = self.row_at(pos.y())
-        if event.button() != Qt.MouseButton.LeftButton or row is None:
+        row, edge = self.row_at(pos.y()), self.edge_at(pos.y())
+        if event.button() != Qt.MouseButton.LeftButton:
+            return
+        if edge is not None:
+            self.heights.take(edge, event.globalPosition().y())
+            return
+        self.advice.wake()
+        if row is None:
             return
         found = self.mark_at(pos)
         place = None if found is None else self.place_of(*found)
@@ -394,8 +406,25 @@ class WishRows(QWidget):
         key = self.key_of(row, k) if k >= 0 else None
         return (self.played(t) or 0) if key is None else key
 
+    def mouseDoubleClickEvent(self, event) -> None:  # noqa: N802
+        edge = self.edge_at(event.position().y())
+        if event.button() == Qt.MouseButton.LeftButton and edge is not None:
+            self.heights.by_itself(edge)
+            self._heighten()
+        else:
+            self.mousePressEvent(event)
+
+    def _heighten(self) -> None:
+        self.updateGeometry()
+        self._changed()
+        self.heightened.emit()
+
     def mouseMoveEvent(self, event) -> None:  # noqa: N802
         pos, hand = event.position(), self.hand
+        if self.heights.hand.hold is not None:
+            if self.heights.drag(event.globalPosition().y()):
+                self._heighten()
+            return
         if hand is None:
             self._shape(pos)
             return
@@ -416,6 +445,8 @@ class WishRows(QWidget):
         self.wonder()
 
     def mouseReleaseEvent(self, event) -> None:  # noqa: N802
+        if event.button() == Qt.MouseButton.LeftButton:
+            self.heights.leave()
         hand, self.hand = self.hand, None
         if hand is None or event.button() != Qt.MouseButton.LeftButton:
             self.hand = hand
@@ -452,7 +483,8 @@ class WishRows(QWidget):
     def _shape(self, pos) -> None:
         found, row = self.mark_at(pos), self.row_at(pos.y())
         self.setCursor(
-            (Qt.CursorShape.SizeAllCursor if found[0].what in GLIDES else Qt.CursorShape.SizeHorCursor) if found is not None
+            Qt.CursorShape.SplitVCursor if self.edge_at(pos.y()) is not None
+            else (Qt.CursorShape.SizeAllCursor if found[0].what in GLIDES else Qt.CursorShape.SizeHorCursor) if found is not None
             else Qt.CursorShape.PointingHandCursor if row is not None and self.close_rect(row).contains(QPointF(pos))
             else Qt.CursorShape.ArrowCursor)
 
@@ -464,6 +496,8 @@ class WishRows(QWidget):
 
     def tip(self, pos) -> str:
         row = self.row_at(pos.y())
+        if self.edge_at(pos.y()) is not None:
+            return "Drag: a higher or lower row. Double-click: as it was"
         if row is None:
             return ""
         if pos.x() < self.view.gutter:
@@ -525,10 +559,6 @@ class WishRows(QWidget):
             painter.end()
             self._picture = seen, picture
         return self._picture[1]
-
-
-def _height(row: Row) -> int:
-    return NUMBERS if row.what in GLIDES else CHORDS if row.what == "chords" else NAMES
 
 
 def _same(a: Row | Place, b: Row | Place) -> bool:

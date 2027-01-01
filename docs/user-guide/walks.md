@@ -304,6 +304,7 @@ The options for walks of whole songs are hidden meanwhile: the journey and the e
 are the songs you are hearing, lane by lane.
 
 - **Click** to play from there. The **wheel** moves along the walk, and with **Ctrl** it shows more or less of it.
+- **Drag the lower edge** of a lane, and all four become higher or lower. In high lanes a long name goes on over several lines. Marks above them give way, and are scrolled. The height is remembered; a double-click on an edge goes back to lanes that fit by themselves.
 - **Hover** over a piece to read who plays, how much faster or slower than recorded, and how well its chords agree with the others': 1 is best, and 0.6 is already good. Where a [section](shaping-walks.md#sections) comes back it also says what the piece repeats, such as *like at 0:20, when the section was there first: 72 % of its notes are the same*.
 - **Right-click** a piece for:
   - **Hear the original**: its song, whole, from there.

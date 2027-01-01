@@ -5,6 +5,8 @@ the song it starts. Clicking plays the walk from there; a right click asks for a
 it changes how much of it is seen. While the walk plays the picture keeps up with it, unless it was moved away from the
 playhead. Below the lanes, what each part is playing.
 
+The lower edge of a lane can be dragged, and all lanes get another height (`lane_height`). The higher they are, the more lines a name has.
+
 A lane that is off in the mixer (`lane_mixer`) is faint, and says so.
 
 Where instruments may take the place of a part (M52), its lane is called after its work, *Harmony* or *Tune*, and each piece says
@@ -29,13 +31,13 @@ from ..analysis.parts import label as part_label
 from ..parts import PARTS
 from ..parts_walk import LANES, player
 from ..wish_words import clock
+from .lane_height import GAP, LEAST, LaneHeight
 from .wish_strip import WishStrip
 
 SCALES = (2.0, 60.0)            # pixels a second
 SCALE = 12.0
-LANE = (20, 46)                 # pixels: a lane's least and greatest height
-GAP = 2                         # between lanes, and between a lane's pieces
-RULER = 18
+RULER = 18                      # pixels
+UNDER = 4                       # between the lanes and the words below them
 TICKS = (1, 2, 5, 10, 15, 30, 60, 120, 300)     # s between the ruler's marks: the first at least `TICK_ROOM` apart
 TICK_ROOM = 50
 SILENT = 0.22                   # of its colour is left to a piece of a lane that is not heard
@@ -47,6 +49,18 @@ AHEAD, ROOM = 60.0, 180.0       # s: a walk without an end is seen so far past w
 def moved(up: int) -> str:
     """"+2", "−1", or nothing for a piece in its own key."""
     return f"{'+' if up > 0 else '−'}{abs(up)}" if up else ""
+
+
+def folded(text: str, width: float, lines: int, metrics: QFontMetricsF) -> list[str]:
+    """A text in so many lines at the most; what does not fit is cut off."""
+    out, words = [], text.split(" ")
+    while words and len(out) < lines - 1:
+        n = 1
+        while n < len(words) and metrics.horizontalAdvance(" ".join(words[:n + 1])) <= width:
+            n += 1
+        out.append(" ".join(words[:n]))
+        words = words[n:]
+    return [metrics.elidedText(line, Qt.TextElideMode.ElideRight, width) for line in (*out, " ".join(words)) if line]
 
 
 class LanesView(QAbstractScrollArea):
@@ -66,6 +80,7 @@ class LanesView(QAbstractScrollArea):
         self.labels: tuple[str, ...] = ()       # what else stands in the gutter, above
         self.older: dict[str, float] = {}       # lane -> from which moment (s) on it was planned by other wishes
         self.mark: float | None = None          # the moment of a mark that is being moved
+        self.high = LaneHeight(len(PARTS))
         self.scale = min(max(float(QSettings().value("walks/lanes_scale", SCALE)), SCALES[0]), SCALES[1])
         self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOn)     # (always, or the lanes would jump)
@@ -73,7 +88,8 @@ class LanesView(QAbstractScrollArea):
         self.setFrameShape(QFrame.Shape.NoFrame)        # (so that x is the same above)
         self.horizontalScrollBar().valueChanged.connect(lambda _: self._show())
         self.setToolTip("Click: play from there. Right-click a piece for more. Wheel: along the walk; Ctrl+wheel: more or "
-                        "less of it")
+                        "less of it. Drag the lower edge of a lane: higher or lower lanes; double-click it: as they were")
+        self.viewport().setMouseTracking(True)          # (for the pointer's shape)
 
     # --- what is shown ----------------------------------------------------------------------
 
@@ -133,12 +149,13 @@ class LanesView(QAbstractScrollArea):
     def time_at(self, x: float) -> float:
         return (x - self.gutter + self.horizontalScrollBar().value()) / self.scale
 
-    def _lane_height(self) -> float:
-        h = self.viewport().height() / len(PARTS) - GAP
-        return min(max(h, LANE[0]), LANE[1])
+    @property
+    def lane(self) -> float:
+        """The height of a lane."""
+        return self.high.within(self.viewport().height())
 
     def lane_rect(self, part: str) -> QRectF:
-        h = self._lane_height()
+        h = self.lane
         return QRectF(self.gutter, PARTS.index(part) * (h + GAP), max(0, self.viewport().width() - self.gutter), h)
 
     def piece_at(self, pos) -> object | None:
@@ -176,10 +193,10 @@ class LanesView(QAbstractScrollArea):
         bar.setSingleStep(max(1, room // 12))
 
     def sizeHint(self) -> QSize:  # noqa: N802 - Qt API
-        return QSize(420, len(PARTS) * (LANE[1] + GAP) + self.horizontalScrollBar().sizeHint().height() + 4)
+        return QSize(420, self.high.total(self.high.wanted) + self.horizontalScrollBar().sizeHint().height())
 
     def minimumSizeHint(self) -> QSize:  # noqa: N802
-        return QSize(160, len(PARTS) * (LANE[0] + GAP) + self.horizontalScrollBar().sizeHint().height() + 4)
+        return QSize(160, self.high.total(LEAST) + self.horizontalScrollBar().sizeHint().height())
 
     def resizeEvent(self, event) -> None:  # noqa: N802
         super().resizeEvent(event)
@@ -200,9 +217,37 @@ class LanesView(QAbstractScrollArea):
         event.accept()
 
     def mousePressEvent(self, event) -> None:  # noqa: N802
-        t = self.time_at(event.position().x())
-        if event.button() == Qt.MouseButton.LeftButton and event.position().x() >= self.gutter and 0 <= t < self._planned():
+        t, edge = self.time_at(event.position().x()), self.high.edge_at(event.position().y(), self.lane)
+        if event.button() != Qt.MouseButton.LeftButton:
+            return
+        if edge is not None:
+            self.high.hand.take(edge, self.lane, event.globalPosition().y())
+        elif event.position().x() >= self.gutter and 0 <= t < self._planned():
             self.clicked.emit(t)
+
+    def mouseMoveEvent(self, event) -> None:  # noqa: N802
+        if self.high.hand.hold is not None:
+            if self.high.drag(event.globalPosition().y()):
+                self._heighten()
+        elif self.high.edge_at(event.position().y(), self.lane) is not None:
+            self.viewport().setCursor(Qt.CursorShape.SplitVCursor)
+        else:
+            self.viewport().unsetCursor()
+
+    def mouseReleaseEvent(self, event) -> None:  # noqa: N802
+        if event.button() == Qt.MouseButton.LeftButton:
+            self.high.leave()
+
+    def mouseDoubleClickEvent(self, event) -> None:  # noqa: N802
+        if event.button() == Qt.MouseButton.LeftButton and self.high.edge_at(event.position().y(), self.lane) is not None:
+            self.high.by_itself()
+            self._heighten()
+        else:
+            self.mousePressEvent(event)
+
+    def _heighten(self) -> None:
+        self.updateGeometry()           # (`PartLanes` hears of it, and shares out its height anew)
+        self.viewport().update()
 
     def contextMenuEvent(self, event) -> None:  # noqa: N802
         piece = self.piece_at(event.pos())
@@ -311,13 +356,15 @@ class LanesView(QAbstractScrollArea):
         text = QRectF(left, box.y(), box.right() - left - 2, box.height())
         if text.width() < 14:
             return
-        who, name = player(p, self.names), " ".join(t for t in (moved(p.up), self._label(p.track_id)) if t)
-        if box.height() >= 2 * metrics.height() + 2:
-            lines = [name, f"{who}, from {clock(p.start)}" if who else f"from {clock(p.start)}"]
-        else:
-            lines = [f"{who}: {name}" if who else name]
         painter.drawText(text, Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft,
-                         "\n".join(metrics.elidedText(line, Qt.TextElideMode.ElideRight, text.width()) for line in lines))
+                         "\n".join(self._words(p, text.width(), int((box.height() - 2) / metrics.height()), metrics)))
+
+    def _words(self, p, width: float, room: int, metrics: QFontMetricsF) -> list[str]:
+        """What is written in a piece with room for so many lines: its song and who plays, and, if there is more than one, where it starts."""
+        who, name = player(p, self.names), " ".join(t for t in (moved(p.up), self._label(p.track_id)) if t)
+        if room < 2:
+            return folded(f"{who}: {name}" if who else name, width, 1, metrics)
+        return [*folded(name, width, room - 1, metrics), *folded(f"{who}, from {clock(p.start)}" if who else f"from {clock(p.start)}", width, 1, metrics)]
 
 
 def solo_text(who: str, names: Mapping[str, str]) -> str:
@@ -380,9 +427,25 @@ class PartLanes(QWidget):
         layout.addWidget(self.wishes)
         self.wishes.hide()
         layout.addWidget(self.view)
-        layout.addSpacing(4)
+        layout.addSpacing(UNDER)
         layout.addWidget(self.words)
         layout.addStretch(1)
+
+    def event(self, event) -> bool:
+        if event.type() in (QEvent.Type.Resize, QEvent.Type.LayoutRequest):
+            self._share()
+        return super().event(event)
+
+    def _share(self) -> None:
+        """How high the lanes can be made here, and what is left for the rows of wishes if they are as high as a hand made them."""
+        view, strip = self.view, self.wishes
+        room = self.height() - RULER - UNDER - self.words.sizeHint().height() - view.horizontalScrollBar().sizeHint().height()
+        least = 0
+        if not strip.isHidden():
+            room -= strip.buttons.heightForWidth(self.width())
+            least = strip.window_.least
+        view.high.room = max(LEAST, (room - least) / len(PARTS) - GAP)
+        strip.window_.give(math.inf if view.high.own is None else room - view.high.total(view.high.own))
 
     def set_plan(self, plan) -> None:
         self.view.set_plan(plan)

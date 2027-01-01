@@ -160,7 +160,8 @@ gui/
   map_panel.py     Map: every song as one point (Map/Axes layouts, 2D, 3D, distance matrix)
   walks_panel.py   Walks: the walks made, the pieces' table and lanes, playing and saving them
   walk_controls.py the options of the Walks panel, one class per group of controls, each made and tested alone
-  part_lanes.py    the lanes of a walk that mixes parts, and the ruler above them, which keep the axis of time for the strip as well
+  part_lanes.py    the lanes of a walk that mixes parts, and the ruler above them, which keep the axis of time for the strip as well;
+                   how high the lanes and the rows above them are, by themselves or by hand (lane_height.py)
   wish_strip.py    the strip of wishes between the two (M57): its buttons and menu, and what it remembers
   wish_rows.py     its rows, clicked and dragged; how they are drawn, with what the walk did and how many songs can (wish_paint.py),
                    which are counted while one moves a mark (walk_advice.py)
