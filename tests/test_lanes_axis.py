@@ -14,15 +14,16 @@ from hz441.wishes import Row, Wishes
 from test_mixer import app  # noqa: F401 - fixture
 from test_wish_rows import LENGTH, TEMPO, lanes, picture, settle, walk  # noqa: F401 - fixture
 
-CTRL, NONE = Qt.KeyboardModifier.ControlModifier, Qt.KeyboardModifier.NoModifier
+SHIFT, NONE = Qt.KeyboardModifier.ShiftModifier, Qt.KeyboardModifier.NoModifier
 
 
-def turn(widget, steps, keys=NONE) -> None:
+def turn(widget, steps, keys=NONE, sideways=0, x=400) -> None:
+    """The wheel over a control, by so many notches."""
     from PySide6.QtGui import QWheelEvent
     from PySide6.QtWidgets import QApplication
 
-    at = QPointF(400, 5)
-    QApplication.sendEvent(widget, QWheelEvent(at, widget.mapToGlobal(at), QPoint(), QPoint(0, 120 * steps), Qt.MouseButton.NoButton, keys,
+    at = QPointF(x, 5)
+    QApplication.sendEvent(widget, QWheelEvent(at, widget.mapToGlobal(at), QPoint(), QPoint(round(120 * sideways), round(120 * steps)), Qt.MouseButton.NoButton, keys,
                                                Qt.ScrollPhase.NoScrollPhase, False))
 
 
@@ -32,7 +33,7 @@ def test_one_axis(lanes):  # noqa: F811
     lanes.wishes.show_wishes(Wishes((TEMPO,), LENGTH))
     settle()
     moves = said(lanes.view.moved)
-    for change in (lambda: turn(lanes.ruler, 3, CTRL), lambda: turn(lanes.view.viewport(), -3), lambda: lanes.set_time(4.0), lanes.grown,
+    for change in (lambda: turn(lanes.ruler, 3), lambda: turn(lanes.view.viewport(), -3, SHIFT), lambda: lanes.set_time(4.0), lanes.grown,
                    lambda: lanes.resize(700, 600) or settle()):
         n = len(moves)
         change()
@@ -50,18 +51,6 @@ def test_what_a_piece_comes_back_from(lanes, like, words):  # noqa: F811
     piece = lanes.view.plan.lanes["bass"].pieces[0]
     assert " at 0:" not in lanes.view.describe(piece).split("\n", 2)[-1]
     assert words in lanes.view.describe(dataclasses.replace(piece, of=40, like=like)).split("\n")
-
-
-def test_the_wheel_over_the_ruler(lanes):  # noqa: F811
-    """As over the lanes: along the walk, and with Ctrl more or less of it, with what is under the pointer staying there."""
-    lanes.set_plan(walk())
-    scale = lanes.view.scale
-    under = lanes.view.time_at(400)
-    turn(lanes.ruler, 4, CTRL)
-    assert lanes.view.scale > scale and lanes.view.time_at(400) == pytest.approx(under, abs=0.2)
-    at = lanes.view.horizontalScrollBar().value()
-    turn(lanes.ruler, 1)
-    assert lanes.view.horizontalScrollBar().value() < at
 
 
 def test_all_of_it_in_sight(lanes):  # noqa: F811
@@ -89,11 +78,13 @@ def test_how_far_it_goes(lanes):  # noqa: F811
 
 
 def test_its_end_can_be_reached(lanes):  # noqa: F811
-    """As far to the right as one can go, it is at the edge."""
+    """As far to the right as one can go, it is at the edge, also of the rows, which may have a bar there."""
+    from PySide6.QtWidgets import QStyle
+
     view = lanes.view
     view._set_scale(30.0)
     view.horizontalScrollBar().setValue(10 ** 6)
-    assert view.x_of(LENGTH) == pytest.approx(view.viewport().width() - 8, abs=1)
+    assert view.x_of(LENGTH) == pytest.approx(view.viewport().width() - 2 - view.style().pixelMetric(QStyle.PixelMetric.PM_ScrollBarExtent), abs=1)
 
 
 def test_only_what_is_planned_can_be_played(lanes):  # noqa: F811

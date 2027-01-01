@@ -557,7 +557,7 @@ def test_walk_mixing_parts(in_parts, tmp_path):
     block = walks.stream.render(SR // 2)
     assert block.dtype == np.float32 and np.abs(block).max() > 0.01
 
-    # The lanes: a click plays from there; the wheel moves and zooms; a piece's description.
+    # The lanes: a click plays from there; the wheel zooms and moves; a piece's description.
     view = walks.lanes.view
     walks.lanes.resize(420, 300)
     app.processEvents()
@@ -576,10 +576,10 @@ def test_walk_mixing_parts(in_parts, tmp_path):
             QPointF(200, y), QPointF(view.viewport().mapToGlobal(QPointF(200, y).toPoint())), QPointF(0, 0).toPoint(),
             QPointF(0, 120 * steps).toPoint(), Qt.MouseButton.NoButton, mods, Qt.ScrollPhase.NoScrollPhase, False))
     before = view.scale, view.time_at(200)
-    wheel(-3)
+    wheel(-3, Qt.KeyboardModifier.ShiftModifier)
     assert view.time_at(200) > before[1]
     under = view.time_at(200)
-    wheel(2, Qt.KeyboardModifier.ControlModifier)
+    wheel(2)
     assert view.scale > before[0] and view.time_at(200) == pytest.approx(under, abs=0.2)
     # It keeps up with the playhead, unless moved away from it.
     walks.seek(0.0)

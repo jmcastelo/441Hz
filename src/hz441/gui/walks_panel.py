@@ -907,6 +907,8 @@ class WalksPanel(QWidget):
         self.wishes.setVisible(patchwork)
         self.strips.setCurrentWidget(self.lanes if self._mixed() or (self.walk is None and patchwork) else self.strip)
         if not patchwork:
+            self.lanes.view.length = self._limit() or None          # (a handover has no wishes, but lanes on an axis)
+            self.lanes.view.grown()
             return
         length = self._limit() if isinstance(self.walk, PartsWalk) or self.walk is None else self.walk.plan.wishes.length
         self.wishes.set_length(length or None)

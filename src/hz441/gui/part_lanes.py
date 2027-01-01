@@ -1,8 +1,8 @@
 """A walk that mixes parts, as a picture: a lane for each part, its pieces one after the other, one colour for each song.
 
 Time runs to the right. A block is a piece: its song, the semitones it was moved, and below, where there is room, where in
-the song it starts. Clicking plays the walk from there; a right click asks for a menu for the piece. The wheel moves along the walk, with Ctrl
-it changes how much of it is seen. While the walk plays the picture keeps up with it, unless it was moved away from the
+the song it starts. Clicking plays the walk from there; a right click asks for a menu for the piece. The wheel changes how much of the walk is seen, with
+Shift it moves along it, and so does a drag (`lane_zoom`). While the walk plays the picture keeps up with it, unless it was moved away from the
 playhead. Below the lanes, what each part is playing.
 
 The lower edge of a lane can be dragged, and all lanes get another height (`lane_height`). The higher they are, the more lines a name has.
@@ -23,25 +23,26 @@ import html
 import math
 from collections.abc import Mapping
 
-from PySide6.QtCore import QEvent, QPoint, QRectF, QSettings, QSize, Qt, Signal
+from PySide6.QtCore import QEvent, QPoint, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QBrush, QColor, QFontMetricsF, QPainter, QPalette, QPen
-from PySide6.QtWidgets import QAbstractScrollArea, QFrame, QLabel, QSizePolicy, QToolTip, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QAbstractScrollArea, QFrame, QLabel, QSizePolicy, QStyle, QToolTip, QVBoxLayout, QWidget
 
 from ..analysis.parts import label as part_label
 from ..parts import PARTS
 from ..parts_walk import LANES, player
 from ..wish_words import clock
 from .lane_height import GAP, LEAST, LaneHeight
+from .lane_zoom import CORNER, STEP, LaneZoom, Pull, ZoomButtons
 from .wish_strip import WishStrip
 
-SCALES = (2.0, 60.0)            # pixels a second
-SCALE = 12.0
 RULER = 18                      # pixels
 UNDER = 4                       # between the lanes and the words below them
-TICKS = (1, 2, 5, 10, 15, 30, 60, 120, 300)     # s between the ruler's marks: the first at least `TICK_ROOM` apart
+TICKS = (1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 1200, 3600)        # s between the ruler's marks: the first at least `TICK_ROOM` apart
 TICK_ROOM = 50
 SILENT = 0.22                   # of its colour is left to a piece of a lane that is not heard
 FOLLOW = 0.8                    # the playhead past this share of the width brings the next stretch in
+RUNS = 1.0                      # s: if it goes further at once, it did not run there, but was put there
+MARGIN = 2                      # pixels after the walk's end, and the width of the bar with which the rows of wishes are scrolled
 NAMED = 12                      # pixels beside a lane's name
 AHEAD, ROOM = 60.0, 180.0       # s: a walk without an end is seen so far past what is planned, and so far at least, to put marks there
 
@@ -81,14 +82,15 @@ class LanesView(QAbstractScrollArea):
         self.older: dict[str, float] = {}       # lane -> from which moment (s) on it was planned by other wishes
         self.mark: float | None = None          # the moment of a mark that is being moved
         self.high = LaneHeight(len(PARTS))
-        self.scale = min(max(float(QSettings().value("walks/lanes_scale", SCALE)), SCALES[0]), SCALES[1])
+        self._gutter: tuple[object, object, int] | None = None     # its width, and for which names and labels
+        self.zoom, self.pull = LaneZoom(), Pull(self.horizontalScrollBar())
         self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOn)     # (always, or the lanes would jump)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
         self.setFrameShape(QFrame.Shape.NoFrame)        # (so that x is the same above)
         self.horizontalScrollBar().valueChanged.connect(lambda _: self._show())
-        self.setToolTip("Click: play from there. Right-click a piece for more. Wheel: along the walk; Ctrl+wheel: more or "
-                        "less of it. Drag the lower edge of a lane: higher or lower lanes; double-click it: as they were")
+        self.setToolTip("Click: play from there. Right-click a piece for more. Wheel: closer, or more of the walk; Shift+wheel, or drag: along "
+                        "it. Drag the lower edge of a lane: higher or lower lanes; double-click it: as they were")
         self.viewport().setMouseTracking(True)          # (for the pointer's shape)
 
     # --- what is shown ----------------------------------------------------------------------
@@ -127,13 +129,14 @@ class LanesView(QAbstractScrollArea):
         self.viewport().update()
 
     def set_time(self, t: float) -> None:
-        bar, before = self.horizontalScrollBar(), self.x_of(self.time)
-        seen = self.gutter <= before <= self.viewport().width()
+        bar, before, ran = self.horizontalScrollBar(), self.x_of(self.time), 0 < t - self.time < RUNS
+        left, right = self.gutter, self.viewport().width()
+        line = left + FOLLOW * (right - left)
         self.time = t
         x = self.x_of(t)
-        room = self.viewport().width() - self.gutter
-        if seen and not bar.isSliderDown() and not self.gutter <= x <= self.gutter + FOLLOW * room:
-            bar.setValue(int(t * self.scale - 0.15 * room))
+        # (Where a hand has put it or the picture, past the line too, it may run to the edge first.)
+        if left <= before <= right and not (bar.isSliderDown() or self.pull.held) and (not left <= x <= right or (ran and before <= line < x)):
+            bar.setValue(int(t * self.scale - 0.15 * (right - left)))
         self._show()
 
     # --- geometry ---------------------------------------------------------------------------
@@ -141,7 +144,33 @@ class LanesView(QAbstractScrollArea):
     @property
     def gutter(self) -> int:
         """The width of the lanes' names, and of what stands above them."""
-        return int(max(QFontMetricsF(self.font()).horizontalAdvance(n) for n in (*self.names.values(), *self.labels))) + NAMED
+        if self._gutter is None or self._gutter[0] is not self.names or self._gutter[1] is not self.labels:
+            metrics = QFontMetricsF(self.font())
+            widest = max(metrics.horizontalAdvance(n) for n in (*self.names.values(), *self.labels))
+            self._gutter = self.names, self.labels, max(CORNER, int(widest) + NAMED)
+        return self._gutter[2]      # (asked for some hundred times when the rows are drawn)
+
+    def changeEvent(self, event) -> None:  # noqa: N802 - Qt API
+        self._gutter = None         # (another font, perhaps)
+        super().changeEvent(event)
+
+    @property
+    def _margin(self) -> int:
+        return MARGIN + self.style().pixelMetric(QStyle.PixelMetric.PM_ScrollBarExtent)
+
+    @property
+    def scale(self) -> float:
+        """Pixels a second."""
+        return self.zoom.scale
+
+    @scale.setter
+    def scale(self, scale: float) -> None:
+        self.zoom.scale = scale
+
+    @property
+    def fits(self) -> float:
+        """… at which all of the walk is in sight."""
+        return max(1, self.viewport().width() - self.gutter - self._margin) / max(self.extent, 1.0)
 
     def x_of(self, t: float) -> float:
         return self.gutter + t * self.scale - self.horizontalScrollBar().value()
@@ -176,19 +205,31 @@ class LanesView(QAbstractScrollArea):
         return max(self._planned() + AHEAD, ROOM) if self.labels else self._planned()
 
     def show_whole(self) -> None:
-        """As small as it takes to see all of the walk."""
-        self._set_scale((self.viewport().width() - self.gutter - 8) / max(self.extent, 1.0))
+        """As small, or as large, as it takes to see all of the walk."""
+        self.zoom.fit(self.fits)
+        self._set_scale(self.scale)
         self.horizontalScrollBar().setValue(0)
 
+    def zoom_by(self, times: float, x: float | None = None) -> None:
+        """So many times closer. What is at `x` stays there; by itself that is the playhead, or, if that is not in sight, the middle."""
+        left, right = self.gutter, self.viewport().width()
+        if x is None:
+            x = now if left <= (now := self.x_of(self.time)) <= right else (left + right) / 2
+        x = max(x, left)
+        t = self.time_at(x)
+        self._set_scale(self.scale * times)
+        self.horizontalScrollBar().setValue(round(t * self.scale - (x - self.gutter)))
+
     def _set_scale(self, scale: float) -> None:
-        self.scale = min(max(scale, SCALES[0]), SCALES[1])
-        QSettings().setValue("walks/lanes_scale", self.scale)
+        self.zoom.set(scale, self.fits)
         self.grown()
 
     def _range(self) -> None:
+        if self.zoom.whole and self.length:         # (a walk without an end would shrink all the time)
+            self.zoom.fit(self.fits)
         room = max(1, self.viewport().width() - self.gutter)
         bar = self.horizontalScrollBar()
-        bar.setRange(0, max(0, math.ceil(self.extent * self.scale - room + 8)))
+        bar.setRange(0, max(0, math.ceil(self.extent * self.scale - room + self._margin - 1e-6)))
         bar.setPageStep(room)
         bar.setSingleStep(max(1, room // 12))
 
@@ -205,38 +246,44 @@ class LanesView(QAbstractScrollArea):
     # --- hands ------------------------------------------------------------------------------
 
     def wheelEvent(self, event) -> None:  # noqa: N802
-        steps = (event.angleDelta().y() or event.angleDelta().x()) / 120
-        bar = self.horizontalScrollBar()
-        if event.modifiers() & Qt.KeyboardModifier.ControlModifier:
-            x = max(event.position().x(), self.gutter)
-            t = self.time_at(x)
-            self._set_scale(self.scale * 1.25 ** steps)
-            bar.setValue(int(round(t * self.scale - (x - self.gutter))))       # what is under the pointer stays there
+        turned, bar = event.angleDelta(), self.horizontalScrollBar()
+        sideways = abs(turned.x()) > abs(turned.y())
+        steps = (turned.x() if sideways else turned.y()) / 120
+        if sideways or event.modifiers() & Qt.KeyboardModifier.ShiftModifier:
+            bar.setValue(round(bar.value() - steps * bar.pageStep() / 6))
         else:
-            bar.setValue(int(bar.value() - steps * bar.pageStep() / 6))
+            self.zoom_by(STEP ** steps, event.position().x())
         event.accept()
 
     def mousePressEvent(self, event) -> None:  # noqa: N802
-        t, edge = self.time_at(event.position().x()), self.high.edge_at(event.position().y(), self.lane)
+        edge = self.high.edge_at(event.position().y(), self.lane)
         if event.button() != Qt.MouseButton.LeftButton:
             return
         if edge is not None:
             self.high.hand.take(edge, self.lane, event.globalPosition().y())
-        elif event.position().x() >= self.gutter and 0 <= t < self._planned():
-            self.clicked.emit(t)
+        elif event.position().x() >= self.gutter:
+            self.pull.take(event.globalPosition().x())
 
     def mouseMoveEvent(self, event) -> None:  # noqa: N802
         if self.high.hand.hold is not None:
             if self.high.drag(event.globalPosition().y()):
                 self._heighten()
+        elif self.pull.held:
+            self.pull.to(event.globalPosition().x())
+            if self.pull.moved:
+                self.viewport().setCursor(Qt.CursorShape.ClosedHandCursor)
         elif self.high.edge_at(event.position().y(), self.lane) is not None:
             self.viewport().setCursor(Qt.CursorShape.SplitVCursor)
         else:
             self.viewport().unsetCursor()
 
     def mouseReleaseEvent(self, event) -> None:  # noqa: N802
-        if event.button() == Qt.MouseButton.LeftButton:
-            self.high.leave()
+        if event.button() != Qt.MouseButton.LeftButton:
+            return
+        self.high.leave()
+        self.viewport().unsetCursor()
+        if self.pull.leave() and 0 <= (t := self.time_at(event.position().x())) < self._planned():
+            self.clicked.emit(t)
 
     def mouseDoubleClickEvent(self, event) -> None:  # noqa: N802
         if event.button() == Qt.MouseButton.LeftButton and self.high.edge_at(event.position().y(), self.lane) is not None:
@@ -372,18 +419,33 @@ def solo_text(who: str, names: Mapping[str, str]) -> str:
 
 
 class Ruler(QWidget):
-    """The time of the walk, above the lanes."""
+    """The time of the walk, above the lanes, and in its corner how much of it is seen."""
 
     def __init__(self, view: LanesView, parent=None):
         super().__init__(parent)
         self.view = view
         self.setFixedHeight(RULER)
-        self.setToolTip("Double-click: all of the walk in sight")
+        self.setToolTip("Wheel: closer, or more of the walk. Drag: along it. Double-click: all of it in sight")
+        self.setCursor(Qt.CursorShape.OpenHandCursor)
+        self.buttons = ZoomButtons(view, self)
+        self.buttons.setFixedHeight(RULER)
         view.moved.connect(self.update)
 
-    def mouseDoubleClickEvent(self, event) -> None:  # noqa: N802 - Qt API
+    def mousePressEvent(self, event) -> None:  # noqa: N802 - Qt API
+        if event.button() == Qt.MouseButton.LeftButton:
+            self.view.pull.take(event.globalPosition().x())
+            self.setCursor(Qt.CursorShape.ClosedHandCursor)
+
+    def mouseMoveEvent(self, event) -> None:  # noqa: N802
+        self.view.pull.to(event.globalPosition().x())
+
+    def mouseReleaseEvent(self, event) -> None:  # noqa: N802
+        if event.button() == Qt.MouseButton.LeftButton:
+            self.view.pull.leave()
+            self.setCursor(Qt.CursorShape.OpenHandCursor)
+
+    def mouseDoubleClickEvent(self, event) -> None:  # noqa: N802
         self.view.show_whole()
-        event.accept()
 
     def wheelEvent(self, event) -> None:  # noqa: N802
         self.view.wheelEvent(event)

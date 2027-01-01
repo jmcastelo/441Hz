@@ -339,6 +339,7 @@ All of them are [shaped](shaping-walks.md) with the buttons above the lanes of a
 - In **Key**, place a mark each half minute, each *a fifth up from the one before*. Then one *a semitone up* near the end, as pop songs do for their last chorus. Which of the changes do you feel?
 - If the songs are separated into their instruments, open **Voice → Who plays** and ask for a *Saxophone* from 1:00 to 1:30, once with **It brings the harmony of its own song** and once without.
 - Add the row **Tempo** and leave **How many songs can** ticked. Drag a mark up and down through the blue: at which tempo do most of your songs live? Now add a round of chords, and see how little of the blue is left.
+- After a walk like a song, press **↔** beside the ruler to see all of it at once: do the colours show where the chorus comes back? Then turn the **wheel** over the place where it begins, until you can read the chords one by one, and click there.
 - While a walk plays, place a mark ten or twenty seconds ahead of the playhead and press **Plan again from …**. The music goes on, and your change is there when it gets to it.
 
 ---

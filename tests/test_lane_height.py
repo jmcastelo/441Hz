@@ -123,6 +123,7 @@ def test_beside_an_edge_it_plays(view):
     assert heard == [pytest.approx(50, abs=0.3)] and view.high.hand.hold is None
     view.high.own = 60.0
     QTest.mouseDClick(view.viewport(), LEFT, pos=view.lane_rect("bass").center().toPoint())
+    QTest.mouseRelease(view.viewport(), LEFT, pos=view.lane_rect("bass").center().toPoint())
     assert len(heard) == 2 and view.high.own == 60
     view.high.own = None
     QTest.mouseMove(view.viewport(), at + QPoint(0, 30))
@@ -333,7 +334,8 @@ def test_what_is_written_in_a_piece(view, up, source, room, words):
 
 def test_higher_lanes_say_more(view):
     """A narrow piece has its name over more lines."""
-    view._set_scale(2.0)
+    view.scale = 2.0
+    view.grown()
     view._label = lambda _tid: "Somebody and the others with a long name, who play a song with a long name, and then another one"
 
     def lines() -> int:

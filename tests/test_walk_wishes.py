@@ -123,6 +123,18 @@ def test_not_with_a_handover(panel):
     assert not panel.wishes.isVisible() and not walk.plan.wishes and panel.wishes.wishes.rows == (DRUMS,) and not panel.lanes.view.older
 
 
+@pytest.mark.parametrize("length", [120, 0])
+def test_the_axis_of_a_handover(panel, length):
+    """As long as the handover is to be, and not as the patchwork before it."""
+    assert panel.lanes.view.length == 60
+    pick(panel.controls.parts.mix, "handover")
+    pick(panel.controls.route.length, length)
+    new_walk(panel, whole=False)
+    assert panel.lanes.view.length == (length or None)
+    bar = panel.lanes.view.horizontalScrollBar()
+    assert bar.maximum() == pytest.approx(max(0, 12 * panel.lanes.view.extent - bar.pageStep()), abs=40)
+
+
 def test_its_length_is_the_walks(panel):
     """That of the options until there is a walk; its marks keep their shares."""
     ask(panel, KEY)

@@ -47,7 +47,7 @@ silent segments, states and the state model).
 Every colour scale has a **colour bar** saying which value each colour stands for, in the measure's
 units: beside each image (Timelines, Song, Compare two songs, States), under a 3D view coloured by a
 value, under the 3D surface, in Components and in the Map. Values beyond either end take that end's colour.
-Zoomable plots (Timelines, Song, Compare two songs, Map) stay within their data: zooming out stops
+Zoomable plots (Timelines, Song, Compare two songs, Map, the lanes of a mixed walk) stay within their data: zooming out stops
 when all of it shows.
 **Long lists** (the songs of *Compare two songs*, the *Songs* of Shadow and Walks, the 3D view's
 **Cloud** and **X/Y/Z** axes, the Walks' sound states) open as a **search field over a tree**: type

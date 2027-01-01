@@ -278,19 +278,6 @@ def test_a_right_click_asks_for_the_card(rows):
     assert [(card[0].k, card[2]) for card in cards] == [(0, False), (0, False), (1, False)]
 
 
-def test_the_wheel_goes_along_the_walk(lanes, rows):
-    from PySide6.QtGui import QWheelEvent
-    from PySide6.QtWidgets import QApplication
-
-    show(rows, TEMPO)
-    lanes.view.scale = 20.0
-    lanes.view.grown()
-    at, none = QPointF(300, 10), QPoint()
-    QApplication.sendEvent(rows, QWheelEvent(at, rows.mapToGlobal(at), none, QPoint(0, -120), Qt.MouseButton.NoButton, Qt.KeyboardModifier.NoModifier,
-                                             Qt.ScrollPhase.NoScrollPhase, False))
-    assert lanes.view.horizontalScrollBar().value() > 0
-
-
 def test_the_pointer_says_what_it_can_do(rows):
     show(rows, TEMPO, TUNE)
     shapes = []

@@ -303,7 +303,10 @@ The options for walks of whole songs are hidden meanwhile: the journey and the e
 **The lanes** take the place of the list of pieces: one for the drums, the bass, the rest and the voice, with a block for each piece in its song's colour. Where instruments may play, the last two are called *Harmony* and *Tune*, and each block says who plays it. A block shows the song, where in it the piece starts, and how many semitones it was moved (*+2*, *−1*). Under them
 are the songs you are hearing, lane by lane.
 
-- **Click** to play from there. The **wheel** moves along the walk, and with **Ctrl** it shows more or less of it.
+- **Click** to play from there.
+- **Zoom** with the **wheel**, as in the Timelines: what is under the pointer stays there. From a whole walk of an hour one gets down to single beats. **Drag** the lanes, or the ruler above them, to move along the walk; **Shift+wheel** does it too.
+- **− + ↔**, in the corner beside the ruler, zoom as well: out, in, and all of the walk in sight. So does a **double-click** on the ruler. A walk with a set **Length** then stays whole when you make the panel wider or narrower, until you zoom in again.
+- While the walk plays, the picture keeps up with it. Once you have moved it away from the playhead it stays where you put it.
 - **Drag the lower edge** of a lane, and all four become higher or lower. In high lanes a long name goes on over several lines. Marks above them give way, and are scrolled. The height is remembered; a double-click on an edge goes back to lanes that fit by themselves.
 - **Hover** over a piece to read who plays, how much faster or slower than recorded, and how well its chords agree with the others': 1 is best, and 0.6 is already good. Where a [section](shaping-walks.md#sections) comes back it also says what the piece repeats, such as *like at 0:20, when the section was there first: 72 % of its notes are the same*.
 - **Right-click** a piece for:
