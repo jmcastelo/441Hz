@@ -109,7 +109,7 @@ def test_two_pieces_of_like_length_before_a_mark(songs):
     """Rather than one, and a stump of a bar."""
     unit = 16
     w = wished(songs, Row("busy", (Mark(PartsWalk(songs, 0, STEADY).plan.beat * (24 + unit + BAR), 0.5),), "bass"),
-               options=dataclasses.replace(STEADY, piece=8.0))
+               options=dataclasses.replace(STEADY, piece=8.0, mix_fit=False))
     starts = cuts(w, "bass")
     assert w.unit == unit and starts[:4] == [0, 24, 36, 44]
 
@@ -232,6 +232,15 @@ def test_a_tempo_that_is_too_far_is_jumped_to(songs):
 def test_a_tempo_within_reach_is_no_wall(songs):
     own = 60 / PartsWalk(songs, 0, ROOMY).plan.beat
     w = wished(songs, tempo(Mark(30, own * 1.02)), options=dataclasses.replace(ROOMY, mix_stretch=0.1))
+    assert not w.guide.walls
+
+
+def test_a_tempo_that_no_song_meets_is_no_wall(songs):
+    """Nor what comes nearest to it: the walk goes on at the tempo it had, and nothing has to end for that."""
+    w = wished(songs, tempo(Mark(30, 60)), options=dataclasses.replace(ROOMY, mix_stretch=0.12), length=70)
+    check(songs, w)
+    beat = fell(w)[0]
+    assert abs(np.log2(bpm(w, beat) / bpm(w, beat - 8))) < np.log2(1.12) and beat in cuts(w, "rest")
     assert not w.guide.walls
 
 

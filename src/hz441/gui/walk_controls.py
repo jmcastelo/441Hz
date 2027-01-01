@@ -26,7 +26,7 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QDoubleSpinBox, QFormLayout
 
 from ..analysis.parts import players
 from ..blocks import BLOCKS, CHORDS, LABELS, PRESENT, PRESENT_CHORDS, SCORES, SPACE, WEIGHTED, as_weights, score_weights
-from ..parts_walk import BANDS, OWN_PARTS
+from ..parts_walk import BANDS, BAR, OWN_PARTS
 from ..song import NAMED_FORMS, parse_form
 from ..walk import PRESETS, WalkOptions, song_states
 from ..wish_words import clock
@@ -84,7 +84,7 @@ PRESET_TIPS = {
 # What presets leave as it is: which walk it is, its sound and its steering.
 NOT_OF_PRESETS = ("seed", "other_songs", "tempo", "beat", "momentum", "anchor", "palette", "palette_size", "bar", "quiet",
                   "singers", "plan_ahead", "weights", "mix", "mix_keys", "mix_stretch", "mix_steady", "mix_beat", "mix_alike",
-                  "mix_harmony", "mix_tune", "mix_drums", "mix_finish", "mix_few", "mix_fade")
+                  "mix_harmony", "mix_tune", "mix_drums", "mix_finish", "mix_few", "mix_fit", "mix_beats", "mix_fade")
 MIXED = "The bar is always kept, and loudness evened out. Options for walks of whole songs are hidden."
 OWN = " So are Start and Tempo: {} plays a part itself, so the walk starts with it, has its beats and is no longer than it."
 ALIKE_TIP = ("How much it counts that sounds go together: the drums, the bass and the tune come from songs that sound like the one "
@@ -98,10 +98,20 @@ FEW_TIP = ("How much it counts that the walk has played a song already: the more
 FADE_TIP = "How long the walk fades out at its end. Records that fade take some 4 to 8 bars. Off: it stops on its last beat"
 PIECE_TIP = ("How long pieces last: each ends between half and twice this (about 15 % above it, typically), at the beat where "
              "its jump joins best (sooner at a song's end, before silence or before its key changes)")
-MIX_PIECE_TIP = ("How long a part stays with a song, in whole bars. Patchwork of parts: the bass and the voice this long, the "
-                 "drums and the rest twice as long. Handover: how long a song stays, or up to twice that. The shorter, the "
-                 "better the chords agree")
-MIX_PIECE = 8.0         # s: the pieces' length while parts are mixed, at first (kept apart from the other walks')
+MIX_PIECE_TIPS = {      # patchwork with pieces as long as they fit, or all alike; handover
+    "fit": "How long the bass and the tune stay with a song, on average: a piece lasts a bar, or up to twice this, or anything between. The "
+           "drums and the harmony stay twice this. The shorter, the better the chords agree",
+    "alike": "How long the bass and the tune stay with a song, in whole bars; the drums and the harmony stay twice as long. The shorter, "
+             "the better the chords agree",
+    "handover": "How long a song stays, in whole bars, or up to twice that"}
+MIX_PIECE, MIX_BEATS = 8.0, 16      # s, beats: the pieces' length while parts are mixed, at first (kept apart from the other walks')
+MOST_BEATS = 128
+UNIT_TIP = ("In seconds, a fast walk has more beats in each piece than a slow one; in beats, the pieces hold the same amount of music at any "
+            "tempo. Four beats are a bar. Each has a number of its own")
+FITS = {True: "As long as they fit", False: "All alike"}
+FITS_TIPS = {True: "The bass and the tune stay with a song for as long as its chords go along with the harmony: now for one bar, now for eight. "
+                   "The chords agree better so, and the tune often changes where a phrase ends",
+             False: "Every piece of the bass and of the tune has the same length, but where a wish or the end of the walk cuts it"}
 
 NAMED_SCORES = (PRESENT, PRESENT_CHORDS, SPACE, *SCORES)
 SCORE_TIPS = {
@@ -646,6 +656,11 @@ class PiecesGroup(Group):
         self.preset = choice({**{name: name for name in PRESETS}, CUSTOM: CUSTOM},
                              "Useful combinations of the options; changing an option makes it Custom", tips=PRESET_TIPS)
         self.piece = QDoubleSpinBox(minimum=0.25, maximum=60.0, singleStep=0.25, decimals=2, suffix=" s")
+        self.beats = number(BAR, MOST_BEATS, step=BAR, suffix=" beats", value=MIX_BEATS)
+        self.unit = choice({"s": "in seconds", "beats": "in beats"}, UNIT_TIP)
+        self.length_row = row_of(self.piece, self.beats, self.unit)
+        self.fit = choice(FITS, "How long the pieces of the bass and of the tune are", tips=FITS_TIPS)
+        self.patchwork = False          # is the walk one?
         self.regularity = percent("How much pieces keep to the length: lengths away from it cost (at 100 %, half or twice the length "
                                   "costs as much as a typical jump)")
         self.look_back = number(0, 16, "Smoothness: the beats just played are compared with what precedes each candidate in its own "
@@ -663,24 +678,35 @@ class PiecesGroup(Group):
         self.plan_ahead = choice({0: "off", 2: "2 pieces", 3: "3 pieces"},
                                  "Before each jump, try the best few on copies of the walk this many pieces on, and take the first "
                                  "move of the best route: smoother joins, about five times the planning (2 pieces), more for 3")
-        self.fields = {"piece": as_is(self.piece), "regularity": share(self.regularity), "look_back": as_is(self.look_back),
+        self.fields = {"piece": as_is(self.piece), "mix_beats": Field(lambda: self.beats.value() if self.in_beats() else 0, self._show_beats),
+                       "mix_fit": chosen(self.fit), "regularity": share(self.regularity), "look_back": as_is(self.look_back),
                        "look_ahead": as_is(self.look_ahead), "variety": as_is(self.variety), "seed": as_is(self.seed),
                        "no_repeat": as_is(self.no_repeat), "plan_ahead": chosen(self.plan_ahead)}
         cuts, jumps = Group("Cuts"), Group("Jumps")
         rows = {self.preset: self.add("Preset:", self.preset)}
         for group in (cuts, jumps):
             self.column.addWidget(group)
-        for group, label, field in ((cuts, "Length:", self.piece), (cuts, "Regularity:", self.regularity),
+        for group, label, field in ((cuts, "Length:", self.length_row), (cuts, "Pieces:", self.fit), (cuts, "Regularity:", self.regularity),
                                     (jumps, "Look back:", self.look_back), (jumps, "Look ahead:", self.look_ahead),
                                     (jumps, "Variety:", self.variety), (jumps, "Seed:", self.seed_row),
                                     (jumps, "No repeats:", self.no_repeat), (jumps, "Plan ahead:", self.plan_ahead)):
             rows[field] = group.add(label, field)
         self.whole_songs_rows = [rows[w] for w in (self.preset, self.regularity, self.look_back, self.look_ahead, self.plan_ahead)]
-        self.drawn_row = rows[self.seed_row]
-        self.tell(self.piece, self.regularity, self.look_back, self.look_ahead, self.variety, self.seed, self.no_repeat,
+        self.drawn_row, self.fit_row = rows[self.seed_row], rows[self.fit]
+        self.tell(self.piece, self.beats, self.unit, self.fit, self.regularity, self.look_back, self.look_ahead, self.variety, self.seed, self.no_repeat,
                   self.plan_ahead)
 
         self.preset.currentIndexChanged.connect(self._on_preset)
+
+    def in_beats(self) -> bool:
+        return self.unit.currentData() == "beats"
+
+    def _show_beats(self, option: object) -> None:
+        """An option's length in beats; none (0) if it is in seconds."""
+        beats = int(str(option))
+        choose(self.unit, "beats" if beats else "s")
+        if beats:
+            self.beats.setValue(beats)
 
     def _on_preset(self) -> None:
         if not self._quiet and self.preset.currentData() != CUSTOM:
@@ -700,19 +726,28 @@ class PiecesGroup(Group):
     def save(self, settings: QSettings) -> None:
         super().save(settings)
         settings.setValue("other_piece", self.other_piece)
+        settings.setValue("in_beats", self.beats.value())
         settings.setValue("preset", self.preset.currentData())
 
     def restore(self, settings: QSettings) -> None:
         super().restore(settings)
         try:
             self.other_piece = float(settings.value("other_piece", MIX_PIECE))
+            with self.quietly():
+                self.beats.setValue(int(str(settings.value("in_beats", MIX_BEATS))))
         except (TypeError, ValueError):
             pass
 
     def refresh(self, mixing: bool, free: bool) -> None:
         for row in self.whole_songs_rows:
             row.setVisible(not mixing)
-        self.piece.setToolTip(MIX_PIECE_TIP if mixing else PIECE_TIP)
+        self.fit_row.setVisible(mixing and self.patchwork)
+        self.unit.setVisible(mixing)
+        self.beats.setVisible(mixing and self.in_beats())
+        self.piece.setVisible(not (mixing and self.in_beats()))
+        tip = PIECE_TIP if not mixing else MIX_PIECE_TIPS["handover" if not self.patchwork else "fit" if self.fit.currentData() else "alike"]
+        for box in (self.piece, self.beats):
+            box.setToolTip(tip)
         self.drawn_row.setVisible(self.variety.value() > 1)     # (always the best jump: nothing is drawn)
 
 
@@ -1003,7 +1038,7 @@ class WalkControls(QWidget):
         patchwork = self.parts.mix.currentData() == "patchwork"
         self.route.offer_fits(patchwork)
         self.parts.own = self._own if patchwork else ""
-        self.route.own = bool(self.parts.own)
+        self.route.own, self.pieces.patchwork = bool(self.parts.own), patchwork
         for group in self.groups.values():
             group.refresh(self.parts.mixing(), self.form.free())
             group.setVisible(not (group.whole_songs and self.parts.mixing()))

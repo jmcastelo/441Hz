@@ -100,8 +100,8 @@ def test_a_steady_tempo_is_the_starting_songs_unless_set(songs):
 
 
 # What each kind of walk that mixes parts goes by; the panel hides the rest.
-USED = {"mix", "piece", "variety", "seed", "no_repeat", "mix_keys", "mix_stretch", "mix_steady", "mix_beat", "mix_alike", "mix_fade"}
-WHO = {"mix_harmony", "mix_tune", "mix_drums", "mix_finish", "mix_few"}
+USED = {"mix", "piece", "variety", "seed", "no_repeat", "mix_keys", "mix_stretch", "mix_steady", "mix_beat", "mix_alike", "mix_fade", "mix_beats"}
+WHO = {"mix_harmony", "mix_tune", "mix_drums", "mix_finish", "mix_few", "mix_fit"}
 
 
 @pytest.mark.parametrize("options, used", [(PATCH, USED | WHO), (HAND, USED)])
@@ -140,7 +140,8 @@ def test_grown_in_steps_and_seeds(songs):
         assert not PartsWalk(songs, 0, o).more(50, cancelled=lambda: True)
 
 
-def test_patchwork_agrees(songs):
+@pytest.mark.parametrize("fit", [False, True])
+def test_patchwork_agrees(songs, fit):
     """The chosen pieces have the chords of the rest, moved in key; without moving, fewer; songs do not come back soon."""
     def agreement(options):
         w = PartsWalk(songs, 0, options)
@@ -157,8 +158,8 @@ def test_patchwork_agrees(songs):
                 at += p.beats
         return w, np.mean(same)
 
-    w, moved = agreement(dataclasses.replace(PATCH, mix_keys=6, mix_stretch=0.4, variety=1))
-    _, still = agreement(dataclasses.replace(PATCH, mix_keys=0, mix_stretch=0.05))
+    w, moved = agreement(dataclasses.replace(PATCH, mix_fit=fit, mix_keys=6, mix_stretch=0.4, variety=1))
+    _, still = agreement(dataclasses.replace(PATCH, mix_fit=fit, mix_keys=0, mix_stretch=0.05))
     assert moved > 0.95 and still < moved
     order = [p.track_id for p in w.plan.pieces if p.at > 0]
     assert all(a != b for a, b in zip(order, order[1:]))
@@ -168,7 +169,7 @@ def test_patchwork_agrees(songs):
             assert not (p.lane == "drums" and songs.song[p.row] % 5 == 2)
             assert not (p.lane == "voice" and songs.song[p.row] % 5 == 1)
     voices = [p for p in w.plan.lanes["voice"].pieces if p.at > 0]
-    assert np.mean([songs.edge["voice"][p.row] == FLOOR for p in voices]) > 0.8
+    assert fit or np.mean([songs.edge["voice"][p.row] == FLOOR for p in voices]) > 0.8       # (as all lengths fit here, the longest is cheaper)
     # Each part as loud as it is in the starting song.
     for p in w.plan.lanes["bass"].pieces[1:]:
         want = songs.loud[songs.song[0]] - songs.loud[songs.song[p.row]]

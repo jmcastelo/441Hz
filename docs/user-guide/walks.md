@@ -295,7 +295,8 @@ Two more say how a patchwork goes from song to song:
 Press **New walk** to hear a change of options. Some of the other options keep their meaning:
 
 - **Length** in *Cuts* is how long the bass and the tune stay with a song, and the drums and the harmony stay twice as long (in a handover, it is how long a song stays, or up to twice that). It is remembered apart from that of the other walks, and is 8 s at first. Shorter pieces agree
-  better in their chords; longer ones let you recognise the song.
+  better in their chords; longer ones let you recognise the song. It can be given **in seconds** or **in beats**, four to a bar: in beats, the pieces hold the same amount of music whether the walk is slow or fast.
+- **Pieces**, in a patchwork, says what that length means. *As long as they fit*, as at first: the length is an average. The bass and the tune stay with a song while its chords go along with the harmony, now for one bar, now for eight, and the tune often changes where a phrase ends. *All alike*: every piece has the same length.
 - **Start**, **Length** in *Walk*, **Songs**, **Variety**, **Seed** and **No repeats** work as in other walks. A walk with a length ends on the bar nearest to it. In a patchwork, **Start** also offers *Where the wishes fit best*, for a walk that you [shape](shaping-walks.md).
 
 The options for walks of whole songs are hidden meanwhile: the journey and the end, the form, the preset, what jumps are judged by and the steering. The bar is always kept, and the loudness evened out.

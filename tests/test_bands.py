@@ -181,7 +181,7 @@ def test_but_carries_the_harmony_anywhere(songs):
 def test_the_tune_is_cut_where_its_own_player_rests(songs):
     """At the saxophone's quiet beats, not at those of the voice."""
     for tune, quiet in (("saxophone", 4), ("voice", 0)):
-        found = [p.row % 8 for seed in range(3) for p in chosen(walk(songs, mix_tune=tune, seed=seed), "voice")]
+        found = [p.row % 8 for seed in range(3) for p in chosen(walk(songs, mix_tune=tune, seed=seed, mix_fit=False), "voice")]
         assert len(found) > 50 and np.mean(np.array(found) == quiet) > 0.7, tune                # (of two places, by chance: half)
 
 

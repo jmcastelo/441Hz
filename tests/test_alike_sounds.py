@@ -124,13 +124,15 @@ def compared(w, act) -> list[list[int]]:
 
 
 @pytest.mark.parametrize("base", [PATCH, STEADY])
-def test_each_piece_beside_what_sounds_with_it(kinds, base):
-    """The drums, the bass and the tune beside what the harmony plays in the same beats; the harmony beside its last two bars."""
-    w = PartsWalk(kinds[0], 0, base)
+@pytest.mark.parametrize("fit", [False, True])
+def test_each_piece_beside_what_sounds_with_it(kinds, base, fit):
+    """The drums, the bass and the tune beside what the harmony plays in the same beats; the harmony beside its last two bars. To find how long a
+    piece fits, others are compared as well."""
+    w = PartsWalk(kinds[0], 0, dataclasses.replace(base, mix_fit=fit))
     asked = compared(w, lambda: w.more(60))
     lead = beat_by_beat(w, "rest").tolist()
     due = [lead[p.on - 2 * BAR:p.on] if p.lane == "rest" else lead[p.on:p.on + p.beats] for p in w.plan.pieces if p.at > 0]
-    assert len(due) > 20 and sorted(asked) == sorted(due)
+    assert len(due) > 20 and (all(beats in asked for beats in due) and len(asked) > 3 * len(due) if fit else sorted(asked) == sorted(due))
 
 
 @pytest.mark.parametrize("base", [HAND, STEADY_HAND])

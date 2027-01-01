@@ -159,6 +159,16 @@ Someone has to lead, and it is the **harmony**, because it has the most chords i
 At the start all four lanes play the starting song, and leave it one after another: with a piece length $`n`$ (*Length*, **8 s** at first, rounded to whole bars), the drums after about $`n`$, the bass after $`1.5n`$, the harmony after $`2n`$, the tune after
 $`2.5n`$. From then on the bass and the tune change every $`n`$, the drums and the harmony every $`2n`$. As the lanes are out of step, there is seldom a moment when everything changes.
 
+**As long as they fit.** For the bass and the tune $`n`$ is an average, unless **Pieces** is set to *All alike* (the default is **As long as they fit**). Two songs agree for a while, and then their chords part, sooner or later. So each change gets a price $`C`$, and a lane looks for the way to cut the next beats into pieces of $`n_1, n_2, \dots`$ beats and of
+worth $`w_1, w_2, \dots`$ that gives the greatest
+
+```math
+\sum_i \bigl( n_i\, w_i - C \bigr) .
+```
+
+It looks $`2n`$ beats ahead (at least 16), takes the first piece of the best way, and thinks the rest over when that piece ends. The price follows from the length that is asked for. In the library pieces last $`8 \sqrt{C}`$ beats on average, so $`C = (n/8)^2`$; from 16 beats on it takes less, $`C = \sqrt{n}`$, because the songs that go together for
+so long go on doing so. A walk also corrects its price by how long its pieces turned out. In walks of a minute with $`n`$ = 8 s, the chords of the bass agree 0.80 this way instead of 0.69, and those of the tune 0.66 instead of 0.60. How it was found is in [New ideas §13.23](../new-ideas/instruments.md#1323-spike-more-lanes-and-pieces-as-long-as-they-fit).
+
 - **The harmony** goes on elsewhere as an ordinary walk does: its next piece is compared with the one that ends, on the **4** beats just played and the **4** that were due.
 - **The bass and the tune** are compared with what the harmony plays during the whole piece.
 - **The drums** have no chords. They are chosen by their [groove](analysis.md#the-percussive-part-and-the-groove): the candidate's first two bars are set beside the last two that were played, beat by beat, so that a beat 1 is compared with a beat 1. With
@@ -175,7 +185,7 @@ $`2.5n`$. From then on the bass and the tune change every $`n`$, the drums and t
 with $`h`$ the changes of chord among its $`n'`$ beats and $`\bar h`$ the mean of the space's songs in 16 beats. It depends on what the chords are read from: 2.9 in the library as the networks hear it, and some 5 from the notes of the parts. With this cost the harmony of the walks changes chord as often as the songs do, 2.8 times in 16 beats, and 5 % of its
 pieces stay on a single chord.
 
-**What comes out.** Medians over 60 walks of a minute:
+**What comes out.** Medians over 60 walks of a minute, with pieces all alike:
 
 | | Agreement, harmony | bass | tune | Songs in a minute | Artists |
 |---|---|---|---|---|---|

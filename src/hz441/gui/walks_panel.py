@@ -1618,7 +1618,8 @@ class WalksPanel(QWidget):
         folder = QSettings().value(f"walks/{kind}_dir", str(Path.home()))
         kind_name = "Song walk" if isinstance(self.walk, SongWalk) else "Walk"
         if self._mixed():
-            kind_name, name = MIXES[self.walk.options.mix], f"{self.walk.options.piece:g} s"
+            o = self.walk.options
+            kind_name, name = MIXES[o.mix], f"{o.mix_beats} beats" if o.mix_beats else f"{o.piece:g} s"
         return str(Path(folder) / f"{kind_name} {song.replace('/', '-')} ({name}, {self._space_name}){ext}")
 
     def _ask_export(self) -> None:

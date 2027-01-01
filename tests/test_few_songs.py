@@ -37,7 +37,7 @@ def chosen(monkeypatch):
 
 def test_the_more_the_fewer(songs):
     """The number of songs, over a few walks. (These made-up songs fit so well that a little is much.)"""
-    counts = [np.mean([len(walk(songs, few, seconds=60, seed=seed).plan.songs()) for seed in range(3)]) for few in (0, 0.05, 1)]
+    counts = [np.mean([len(walk(songs, few, seconds=60, seed=seed, mix_fit=False).plan.songs()) for seed in range(3)]) for few in (0, 0.05, 1)]
     assert counts[0] > 1.25 * counts[1] > 1.25 * counts[2]
 
 
@@ -95,7 +95,7 @@ def test_another_piece_from_a_known_song(songs):
 def test_another_piece_may_be_a_neighbours(songs):
     """Of the songs that the lane has played itself, also one that sounds beside it; the harmony never."""
     def beside(few, part):
-        w, found = walk(songs, few), 0
+        w, found = walk(songs, few, mix_fit=False), 0
         for p in w.plan.lanes[part].pieces[1:]:
             near = {q.track_id for q in w.plan.pieces if q is not p and q.at <= p.at + p.length and q.at + q.length >= p.at}
             found += w.another(p).track_id in near

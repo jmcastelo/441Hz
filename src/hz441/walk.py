@@ -193,6 +193,8 @@ class WalkOptions:
     mix_drums: str = "drums"     # and those that may take the place of the drums (`parts_walk.SOURCES`)
     mix_finish: bool = True      # patchwork: cutting a note that is held costs, where the notes of the parts have been heard
     mix_few: float = 0.0         # patchwork: 0–1, how much the songs the walk has played already are preferred
+    mix_fit: bool = True         # patchwork: pieces as long as they fit, `piece` on average (`parts_draft`); else all alike
+    mix_beats: int = 0           # mixing: how long pieces are in beats; 0: as `piece` says, in seconds
     mix_fade: int = 2            # mixing: the bars a walk with a length fades over at its end; 0: it stops there
 
 

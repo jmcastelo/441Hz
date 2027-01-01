@@ -49,6 +49,10 @@ def together(*costs: Extra | None) -> Extra | None:
     return (lambda source, rows: reduce(np.add, [cost(source, rows) for cost in known])) if known else None
 
 
+def times(share: float, cost: Extra) -> Extra:
+    return lambda source, rows: share * cost(source, rows)
+
+
 def both(a: ByKey | None, b: ByKey | None) -> ByKey | None:
     """What two say of the same pieces, moved by some semitones, added up."""
     return (lambda source, rows, up: a(source, rows, up) + b(source, rows, up)) if a and b else a or b

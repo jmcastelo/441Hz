@@ -256,7 +256,7 @@ class Guide:
         """How long a lane's next piece may be, `beats` or less: to where something changes, and half of the way if that comes soon after."""
         if not self.rows:
             return beats
-        beats = self._even(self.walk.ends[lane], beats)
+        beats = self.even(self.walk.ends[lane], beats)
         left = self.left(lane, 2 * beats)
         if left <= beats:
             return left
@@ -274,7 +274,7 @@ class Guide:
         """Where the marks that the harmony goes by are expected: {moment (s): beat}."""
         return {self.wishes.rows[i].marks[k].at: self.beat_of(i, k) for i, k in self._jumps("rest")} if self.walk.follows else {}
 
-    def _even(self, t: int, beats: int) -> int:
+    def even(self, t: int, beats: int) -> int:
         """How many of these beats of a steady walk whose tempo glides are near enough to each other for one piece: it is stretched as a
         whole to their mean."""
         if not self.makes_beats or self.walk.own:
@@ -496,6 +496,12 @@ class Guide:
             self.walls.add(beat)
             self._ahead = pace
         return far
+
+    def went_on(self, beat: int, was: float, pace: float) -> None:
+        """The harmony goes on from here with this beat (s), after one of `was`. Where no song was near the tempo asked for, they are near enough, and
+        pieces may play across after all."""
+        if abs(math.log2(pace / was)) <= self._reach_of_stretch:
+            self.walls.discard(beat)
 
     @property
     def _reach_of_stretch(self) -> float:

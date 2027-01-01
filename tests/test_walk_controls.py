@@ -15,7 +15,7 @@ OPTIONS = {
     "PartsGroup": dict(mix="handover", mix_keys=1, mix_stretch=0.25, mix_steady=True, mix_beat=0.5, mix_alike=0.7,
                        mix_harmony="piano,organ", mix_tune="trumpet", mix_drums="drums,percussion", mix_few=0.6, mix_finish=False),
     "RouteGroup": dict(mix_fade=8),
-    "PiecesGroup": dict(piece=2.5, regularity=0.4, look_back=7, look_ahead=5, variety=9, seed=33, no_repeat=2, plan_ahead=3),
+    "PiecesGroup": dict(piece=2.5, regularity=0.4, look_back=7, look_ahead=5, variety=9, seed=33, no_repeat=2, plan_ahead=3, mix_fit=False, mix_beats=24),
     "JudgeGroup": dict(weights=(("harmony", 1.0), ("timbre", 0.5))),
     "SoundGroup": dict(tempo="stretch", beat=0.5, crossfade=0.12, crossfade_beats=0.0),
     "SteeringGroup": dict(momentum=0.1, key=0.25, bar=0.5, singers=0.65, quiet=0.75, palette=0.9, palette_size=12, anchor=0.6),
@@ -118,7 +118,7 @@ def test_group_shows_its_options(app, name):
 
 
 @pytest.mark.parametrize("name, controls", [
-    ("PartsGroup", "who keys stretch tempo bpm alike few finish"), ("PiecesGroup", "piece regularity look_back look_ahead variety seed no_repeat plan_ahead"),
+    ("PartsGroup", "who keys stretch tempo bpm alike few finish"), ("PiecesGroup", "piece beats unit fit regularity look_back look_ahead variety seed no_repeat plan_ahead"),
     ("RouteGroup", "start_from length fade journey end"), ("JudgeGroup", "score"), ("SoundGroup", "tempo bpm crossfade unit"),
     ("SteeringGroup", "momentum key bar singers quiet palette_box palette_size anchor anchor_to"), ("FormGroup", "which")])
 def test_group_tells_of_edits(app, name, controls):
@@ -304,6 +304,45 @@ def test_length_of_pieces_of_each_kind_of_walk(app):
     assert pieces.piece.value() == 3.0 and pieces.other_piece == 2.0
 
 
+def test_length_of_pieces_in_seconds_or_in_beats(app):
+    """Each has a number of its own, which is there again when one comes back to it; only walks that mix parts can be in beats."""
+    from PySide6.QtCore import QSettings
+
+    from hz441.gui.walk_controls import MIX_BEATS, PiecesGroup
+
+    pieces = PiecesGroup()
+    pieces.set_mixing(True)
+    pieces.refresh(mixing=True, free=True)
+    assert shown(pieces) >= {"piece", "unit"} and "beats" not in shown(pieces) and pieces.options()["mix_beats"] == 0
+    pick(pieces.unit, "beats")
+    pieces.refresh(mixing=True, free=True)
+    assert "piece" not in shown(pieces) and pieces.options()["mix_beats"] == pieces.beats.value() == MIX_BEATS
+    pieces.beats.setValue(32)
+    pick(pieces.unit, "s")
+    assert pieces.options()["mix_beats"] == 0 and pieces.piece.value() == pieces.options()["piece"]
+    pieces.save(QSettings())
+    again = PiecesGroup()
+    again.restore(QSettings())
+    pick(again.unit, "beats")
+    assert again.options()["mix_beats"] == 32
+    again.refresh(mixing=False, free=True)
+    assert shown(again).isdisjoint({"beats", "unit", "fit"}) and "piece" in shown(again)
+
+
+def test_what_the_length_means_is_told(app):
+    """An average, the length of all, or that of a song."""
+    from hz441.gui.walk_controls import MIX_PIECE_TIPS, PIECE_TIP, PiecesGroup
+
+    pieces, said = PiecesGroup(), []
+    for mixing, patchwork, fit in ((False, False, True), (True, True, True), (True, True, False), (True, False, False)):
+        pieces.patchwork = patchwork
+        pick(pieces.fit, fit)
+        pieces.refresh(mixing=mixing, free=True)
+        assert pieces.piece.toolTip() == pieces.beats.toolTip() and ("fit" in shown(pieces)) == patchwork
+        said.append(pieces.piece.toolTip())
+    assert said == [PIECE_TIP, *MIX_PIECE_TIPS.values()]
+
+
 def test_lists_keep_their_choice(app):
     """Another space: the state and the song chosen stay if they are there; at first, those saved."""
     from PySide6.QtCore import QSettings
@@ -351,7 +390,7 @@ def test_pieces_show_what_applies(app):
     for variety, drawn in ((1, set()), (2, {"seed"})):          # (always the best jump: another seed changes nothing)
         pieces.variety.setValue(variety)
         pieces.refresh(mixing=True, free=True)
-        assert shown(pieces) == both | drawn
+        assert shown(pieces) == both | drawn | {"unit"}
         pieces.refresh(mixing=False, free=True)
         assert shown(pieces) == both | drawn | {"preset", "regularity", "look_back", "look_ahead", "plan_ahead"}
 
@@ -459,7 +498,7 @@ def test_mixing_parts_shows_what_it_uses(controls, mix, monkeypatch):
     assert {name: shown(group) for name, group in c.groups.items() if group.isVisibleTo(c)} == {
         "Songs": {"space", "pool"}, "Walk": {"start_from", "length"},
         "Parts": {"mix", "tempo", "keys", "stretch", "alike", "note"} | ({"few"} if mix == "patchwork" else set()),
-        "Pieces": {"piece", "variety", "seed", "no_repeat"}}
+        "Pieces": {"piece", "unit", "variety", "seed", "no_repeat"} | ({"fit"} if mix == "patchwork" else set())}
     assert said == [NOT_SEPARATED] and c.pieces.piece.value() == MIX_PIECE
     c.parts.keys.setValue(1)
     assert len(said) == 1 and (c.options().mix, c.options().mix_keys) == (mix, 1)

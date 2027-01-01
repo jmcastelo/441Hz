@@ -57,7 +57,7 @@ def test_no_louder_than_the_separation_allows():
     """And a mark says so, if a lane is to be louder than it can be."""
     quiet = np.full(SONGS, -28.0)
     quiet[0] = -20.0
-    w = wished(material(loud=quiet), loud(Mark(20, 6), lane="bass"), seconds=60)
+    w = wished(material(loud=quiet), loud(Mark(20, 6), lane="bass"), seconds=45)
     assert max(p.gain_db for p in w.plan.lanes["bass"].pieces) == RAISED and re.match("[34] dB softer", w.plan.told[0].why)
     w = wished(material(loud=quiet), loud(Mark(20, 3), lane="bass"), seconds=60)
     assert w.plan.told[0].why == ""
@@ -141,7 +141,7 @@ def test_only_places_where_it_plays_count_in_that():
 @pytest.mark.parametrize("lane", ["bass", "drums"])
 def test_calm_and_busy(lane):
     m = many_notes(groove=np.zeros((N, 3)))
-    w = wished(m, busy(Mark(0, 0.0), Mark(45, 0.9), lane=lane), seconds=100, options=dataclasses.replace(ROOMY, mix_keys=6, mix_stretch=0.3))
+    w = wished(m, busy(Mark(0, 0.0), Mark(65, 0.9), lane=lane), seconds=120, options=dataclasses.replace(ROOMY, mix_keys=6, mix_stretch=0.3))
     rank = {p.on: m.busy(np.array([p.row]), p.beats, lane)[0] for p in w.plan.lanes[lane].pieces if p.at > 0}
     calm, much = ([v for on, v in rank.items() if (on < fell(w)[1]) is early] for early in (True, False))
     assert np.mean(calm) < 0.2 < 0.55 < np.mean(much) and w.plan.told[0].why == ""
