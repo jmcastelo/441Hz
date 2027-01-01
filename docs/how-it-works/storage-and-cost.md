@@ -328,7 +328,7 @@ expensive to build is kept **in memory** until the program quits:
   300 000 beats), so that a Drift walk on 300 000 beats takes about 0.7 GB, and up to 1.6 GB with
   three window lengths;
 - the [map of joins](walks.md#the-map-of-joins), per space, pool, weights and look back / ahead;
-- what [walks that mix parts](mixed-walks.md) choose from (the chances of the chords, the notes and the levels of every part and instrument, the groove, who leads): about 250 MB for the 396 000 beats of 680 songs, read when the first such walk is asked for. How alike two passages sound is read from the walks' blocks, above;
+- what [walks that mix parts](mixed-walks.md) choose from (the chances of the chords, the notes and the levels of every part and instrument, where a cut would break a note, the groove, who leads): about 250 MB for the 396 000 beats of 680 songs, read when the first such walk is asked for. How alike two passages sound is read from the walks' blocks, above;
 - the voice at the edges of the beats, for [*Singers finish*](walks.md#singers-finish): 4 MB, read when a walk first asks for it;
 - the analysis of such a walk's own sound, while Timelines shows it: the 120 stretches of 32 beats nearest the playhead, about 1 MB each.
 
@@ -449,8 +449,10 @@ pieces with ffmpeg (about half a second in all).
 - **Song walks**: a song's form is read from the space; a whole song walk (2–3
   minutes) about 0.2 s, or up to about 4 s with the outro's journey when it ends at a song's end.
 - **Walks that mix parts** (680 songs with their instruments, on the development PC): 1.1 s to read what they choose from, once, after the [chords](#hearing-chords) if nothing has asked for these yet. A minute is planned in 1 to 2 s
-  (patchwork) or 0.7–0.9 s (handover) and rendered in 0.8 s. A piece changed for another takes 0.1 s. Timelines renders and analyses the walk itself in about 4 s a
+  (patchwork) or 0.7–0.9 s (handover) and rendered in 0.8 s. A piece changed for another takes 0.1 s. Where a song's [finer notes](notes.md) have been read, they are read with the rest, which adds half a second once. Timelines renders and analyses the walk itself in about 4 s a
   minute.
+- **[Shaping them](shaping-walks.md)** (277 songs, the same PC): three minutes are planned in 2.8 s with many wishes instead of 2.0, and in 1.3 s if sections come back. With chords to follow, 170 s take 3.3 s instead of 1.4, as pieces of several lengths are tried. Planning again takes a tenth of a second for one lane and up to a second for all.
+  How many songs can do what the strip asks for is counted in 0.1 s, and how well each song can be followed in 7 s for 334 songs, ten at a time, so a walk plays on meanwhile.
 
 ### Recurrence
 

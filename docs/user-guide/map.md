@@ -176,4 +176,4 @@ when closed, and come back at the next start if they were open.
 
 ---
 
-← [Walks](walks.md) · [Contents](index.md) · [Statistics](statistics.md) →
+← [Shaping a walk](shaping-walks.md) · [Contents](index.md) · [Statistics](statistics.md) →

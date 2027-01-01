@@ -85,7 +85,7 @@ view of whole songs.
   - [M54 – One collection, and a library inside it (done)](m54.md)
   - [M55 – Faster and sharper tests (done)](m55.md)
   - [M56 – Finer notes (done)](m56.md)
-  - [M57 – Walks one can shape](m57.md)
+  - [M57 – Walks one can shape (done)](m57.md)
 - [Remembered controls (done)](remembered-controls.md)
 - [Open, decided and scale notes](open.md)
   - [Open](open.md#open)

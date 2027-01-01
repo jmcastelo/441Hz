@@ -25,7 +25,8 @@ next** in the song being left, and whose own past resembles **what has just been
 then sounds like a continuation from both sides.
 
 A walk may also play the drums of one song under the bass of another and the voice of a third. That is planned in another way, and
-has a page of its own: [Walks that mix parts](mixed-walks.md).
+has a page of its own: [Walks that mix parts](mixed-walks.md). What should happen in such a walk, and when, can be asked for:
+[Shaping a walk](shaping-walks.md).
 
 The walks described here are those of M34, *Walks redesigned*: [New ideas
 §17](../new-ideas/walk-redesign.md) gives the reasons and [the plan](../gui-plan/m34.md) the

@@ -497,7 +497,7 @@ and [Song statistics](how-it-works/song-statistics.md).
 
 ## 14. Shadow voice and walks: playing pieces of other songs
 
-How it works: [The shadow voice](how-it-works/shadow-voice.md), [Walks](how-it-works/walks.md), [Walks that mix parts](how-it-works/mixed-walks.md).
+How it works: [The shadow voice](how-it-works/shadow-voice.md), [Walks](how-it-works/walks.md), [Walks that mix parts](how-it-works/mixed-walks.md), [Shaping a walk](how-it-works/shaping-walks.md).
 
 - **Schwarz, D. (2006).** Concatenative sound synthesis: the early years. *Journal of New Music
   Research*, 35(1).
@@ -557,6 +557,12 @@ weight on the percussion block).
   from separated parts which go together; here chords, notes, levels, groove and likeness of sound decide.
 - **Flanagan & Golden (1966); Puckette (1995); Laroche & Dolson (1999)**, above: the phase vocoder that puts every beat in its place.
 - **Mauch et al. (2009)** (§6): the published chords behind the chances by which two passages are compared.
+
+**Shaping a walk** (How it works: [Shaping a walk](how-it-works/shaping-walks.md), `wishes.py`, `parts_wishes.py`, `wished_chords.py`, `sections.py`, `analysis/alike.py`, `like_song.py`, `who_can.py`, `analysis/chord_habits.py`):
+
+- **Zils & Pachet (2001)**, above: pieces of recordings chosen by what they should be and by how they join. A walk like a song does this with the song's chords, loudness and rests, and not with its sound.
+- **Dice, L. R. (1945).** Measures of the amount of ecologic association between species. *Ecology*, 26(3), 297–302. Twice what two sets share over what each has: how much of its notes a section that comes back has in common with its first time.
+- **de Clercq, T., & Temperley, D. (2011).** A corpus analysis of rock harmony. *Popular Music*, 30(1), 47–70. doi:10.1017/S026114301000067X. Which chord follows which in 100 songs, told in C: more of the ways to C come from F than from any other chord. In our own counts F leads to C nearly as readily as G does.
 
 ## 15. Portraits: songs as pictures
 

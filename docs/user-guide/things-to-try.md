@@ -323,7 +323,23 @@ Most of them are [walks that mix parts](walks.md#walks-that-mix-parts).
 - Remove the drums' pieces from half a minute of a patchwork: what holds the rest together then? Watch the **Chords** in Timelines (preset *Walk of mixed parts*) where the bands are low, and listen whether you hear the doubt.
 - Put the **River** in Timelines while a patchwork with *Any instrument* plays: a band that changes its players every few seconds, each in a colour of its own.
 - Set **Songs** to one artist and **Mix parts** to *Handover*: a band that plays its own records into each other.
+- With **Few songs** at *off* and then at 100 %, walk twice from the same song with the same **Seed**. Count the singers.
 - Start an ordinary walk in *Drift* or *Patchwork* from a song with singing, and then the same one, with the same **Seed**, with **Singers finish** at 100 %. Count the words that are cut in two.
+
+### Walks of your own shape
+
+All of them are [shaped](shaping-walks.md) with the buttons above the lanes of a *Patchwork of parts*.
+
+- Press **Like a song…** and choose one you know by heart, with 80 % or more under **Can be followed**: Amy Winehouse's *Back to Black*, or *Karmacoma* by Massive Attack. Other songs play it. At which moment do you know where you are?
+- Do it again with the same song, and tick *Voice* under **Played by the song itself**. Amy Winehouse sings all of it, with a band that changes its players every few seconds.
+- In a walk like a song, set **When a section comes back** to *The same*, and then to *Something new*, and press **New walk** each time. In which of the two do you notice the chorus?
+- Ask for a build-up. In **Drums → Who plays**, put *Nobody* at the start and **Free from here** at 0:30. Do the same for the bass at 0:15. Then choose a **Length** and set **Fade out** to *8 bars*, and the walk begins and ends like a record.
+- In **Chords**, choose *C G Am F* from **A round**, and press **▶** a few times before you walk. You may hear *Let It Be* by The Beatles and Adele's *Someone Like You*: the same four chords. Then try *Am G F E*.
+- Let your songs write a round. Begin with C, and under **After C** click the chord you like best of the six, then again after that one, until there are four bars. Listen to it, and then walk on it.
+- In **Key**, place a mark each half minute, each *a fifth up from the one before*. Then one *a semitone up* near the end, as pop songs do for their last chorus. Which of the changes do you feel?
+- If the songs are separated into their instruments, open **Voice → Who plays** and ask for a *Saxophone* from 1:00 to 1:30, once with **It brings the harmony of its own song** and once without.
+- Add the row **Tempo** and leave **How many songs can** ticked. Drag a mark up and down through the blue: at which tempo do most of your songs live? Now add a round of chords, and see how little of the blue is left.
+- While a walk plays, place a mark ten or twenty seconds ahead of the playhead and press **Plan again from …**. The music goes on, and your change is there when it gets to it.
 
 ---
 

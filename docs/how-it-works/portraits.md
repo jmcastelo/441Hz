@@ -729,4 +729,4 @@ so even a song of 5 000 beats takes a third of a millisecond. In the recurrence 
 
 ---
 
-← [Walks that mix parts](mixed-walks.md) · [Contents](index.md) · [Storage, caching and cost](storage-and-cost.md) →
+← [Shaping a walk](shaping-walks.md) · [Contents](index.md) · [Storage, caching and cost](storage-and-cost.md) →

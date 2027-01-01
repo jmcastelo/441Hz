@@ -16,7 +16,7 @@
 > Walks that let singers finish, and instruments in the walks that mix parts, are spiked (13.19) and built as [M52](../gui-plan/m52.md).
 > A mixer in the player is spiked (13.20) and built as [M53](../gui-plan/m53.md).
 > Notes found by a trained network are spiked (13.21) and built as [M56](../gui-plan/m56.md), and so is the note under a chord, which came out of it.
-> Walks that mix parts and that one can shape, with marks, sections and a song as a model, are spiked (13.22) and planned as [M57](../gui-plan/m57.md).
+> Walks that mix parts and that one can shape, with marks, sections and a song as a model, are **built** as [M57](../gui-plan/m57.md) (spike: 13.22).
 
 ## 13.1 The Idea
 
@@ -767,9 +767,9 @@ Good enough to be worth a look for the rhythm wheels, once the drums are apart; 
 | Walks judged on chords too | **Built** as an option ([M44](../gui-plan/m44.md)): the chord due 62 % of the time against 36 %, but not preferred by ear |
 | Walks that mix the parts of different songs | **Built** ([M45](../gui-plan/m45.md)) in two forms, as an option: chords agree 0.74 in a handover and 0.59 in a patchwork, once pieces may change key |
 | Pieces that do not cut held notes | **Built** ([M57](../gui-plan/m57.md)): the harmony cut in 8 % of the pieces instead of 37, at no cost (13.22.1) |
-| Wishes at chosen moments of such a walk: key, tempo, how busy, who plays | **In the planner** ([M57](../gui-plan/m57.md)), still without controls: with a key asked for, 89 % of the chords are in it instead of 46 (13.22.2) |
-| Sections that come back, as variations | Planned ([M57](../gui-plan/m57.md)): walks hold together more like a song (13.22.4) |
-| A walk that goes as a given song goes | Planned ([M57](../gui-plan/m57.md)): 105 of 259 songs can be followed well (13.22.6) |
+| Wishes at chosen moments of such a walk: key, tempo, how busy, who plays | **Built** ([M57](../gui-plan/m57.md)), with loudness and rounds of chords: with a key asked for, 89 % of the chords are in it instead of 46 (13.22.2) |
+| Sections that come back, as variations | **Built** ([M57](../gui-plan/m57.md)), in four ways: walks hold together more like a song (13.22.4) |
+| A walk that goes as a given song goes | **Built** ([M57](../gui-plan/m57.md)): 207 of 334 songs can be followed for 70 % of the time or more (13.22.6) |
 | Pieces from the same letter of their own song | No, but from a section with the same role: loud for loud, busy for busy (13.22.7) |
 | Chords from the song without its drums | No: as from the mix |
 | Sections found with the help of the parts | No: no gain beyond chance on 20 songs, and a little worse by ear |
@@ -1672,7 +1672,7 @@ That F leads home to C nearly as readily as G does is known of rock: in 100 clas
 
 **Songs end slowly.** In 239 songs, the time from the usual loudness to 30 dB below it is 5.8 s in the median song, and 10 s or more in a quarter of them. A walk with a set length fades over its last two bars, some 4 s.
 
-**Verdict**: planned as [M57](../gui-plan/m57.md): marks for wishes at chosen moments, sections that come back, a walk like a song, and what the library knows as advice.
+**Verdict**: built as [M57](../gui-plan/m57.md): marks for wishes at chosen moments, sections that come back, a walk like a song, and what the library knows as advice.
 
 ---
 

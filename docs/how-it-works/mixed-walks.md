@@ -14,7 +14,8 @@ A walk that mixes parts is thus four chains of pieces, called **lanes**: drums, 
 - **Handover**: one song plays at a time, and the next one comes in lane by lane.
 
 The code is in `parts_walk.py` (what is played), `analysis/note_fit.py` (whether notes fit), `lay.py` and `parts_sound.py` (how it sounds) and `analysis/mixed_walk.py` (what Timelines shows of it). The trials behind the choices are in New ideas
-[§13.10](../new-ideas/instruments.md#1310-spike-walks-that-mix-parts) and [§13.19](../new-ideas/instruments.md#1319-spike-walks-that-hear-who-plays), and the plans in [M45](../gui-plan/m45.md) and [M52](../gui-plan/m52.md). Unless said otherwise, measurements are on the 680 songs of the development library
+[§13.10](../new-ideas/instruments.md#1310-spike-walks-that-mix-parts) and [§13.19](../new-ideas/instruments.md#1319-spike-walks-that-hear-who-plays), and the plans in [M45](../gui-plan/m45.md) and [M52](../gui-plan/m52.md).
+How to tell a patchwork what should happen in it, and when, has a page of its own: [Shaping a walk](shaping-walks.md). Unless said otherwise, measurements are on the 680 songs of the development library
 (52 hours, all separated into parts and instruments), with the options as they are at first, and times on the development PC (an i5-14600K).
 
 ## What can be mixed
@@ -64,7 +65,7 @@ over the $`n`$ beats of the piece. In the median it is 0.52 for an acoustic guit
 
 **Nothing is heard twice.** The instruments of a song are in its rest too. So a song's rest and one of its own instruments are never played at the same time.
 
-**The start is always whole.** The walk begins with its song in its four parts, whoever plays afterwards.
+**The start is whole.** The walk begins with its song in its four parts, whoever plays afterwards, unless a [mark](shaping-walks.md) asks for something else from the first moment.
 
 ## Do two passages agree?
 
@@ -188,6 +189,42 @@ pieces stay on a single chord.
 **Variety and repeats.** The candidates are reduced to the best place in each song, and one of the best *Variety* songs is drawn, with a weight $`e^{-\Delta / 0.03}`$ for one that is worth $`\Delta`$ less than the best. The songs of the last *No repeats* pieces, whatever their lane, are left out, two versions of a
 song counting as one. When nobody else fits, those heard lately come back; when nobody does at all, the lane rests for one piece. In these 240 walks that never happened. If no other song can carry the harmony, the walk ends, and says why.
 
+### Notes that finish
+
+`analysis/held.py`, `parts_walk.Material.broken`; **Notes finish** in the Walks panel, on at first.
+
+A piece that starts in the middle of a long note starts without its attack, and one that ends inside a note breaks it off. Once the [finer notes](notes.md) of a song have been read, it is known where its notes begin and end. A cut breaks a note that began more than **0.1 s** before it and goes on for more than 0.1 s after it. Let $`h_s`$ be the share of the notes sounding
+at a piece's start that are broken there, $`h_e`$ the same at its end, and $`\bar h`$ the sum of both for a piece cut at any two bars of its song, on average. The piece then loses
+
+```math
+0.1\, \bigl( h_s + h_e - \bar h \bigr) .
+```
+
+In walks of a minute from every second of 277 songs, this is the share of pieces that start inside held notes, meaning that at least half of what sounds there is broken:
+
+| | Bass | Harmony | Tune |
+|---|---|---|---|
+| Off | 15 % | 37 % | 12 % |
+| On | 4 % | 8 % | 2 % |
+
+Their ends went from 19, 38 and 11 % to 5, 9 and 2 %. It costs nothing else: the chords agree as well as before, within 0.012. The mean $`\bar h`$ is what makes it harmless. Without it the walks flee to music with short notes, and a typical bass note goes from 0.37 to 0.28 s. The drums have no notes to hold, and songs whose notes have not been read are
+judged without this.
+
+### Few songs
+
+`PartsWalk._known_songs`, `_may_return`; **Few songs** in the Walks panel, off at first.
+
+A walk of two minutes goes through some 30 songs. That is a journey, while a song keeps to a few sounds. With *Few songs* at $`\varphi`$, a candidate whose song the walk has played already, in whichever lane, gains $`0.3\,\varphi`$. And a lane may come back soon to a song that it has played *itself*, past the rule of *No repeats*:
+
+| *Few songs* | 0 % | 33 % | 66 % | 100 % |
+|---|---|---|---|---|
+| Songs in a walk of two minutes | 30 | 18 | 13 | 11 |
+| Agreement of the harmony | 0.77 | 0.76 | 0.77 | 0.75 |
+
+Two limits keep it a patchwork. If every lane could come back at once to the songs of the others, 5 to 9 songs would do, but half of what the drums, the bass and the tune play would then come from the song that carries the harmony, and one would hear whole songs again. And the harmony may not go on with the song it has just played, or it stays in it to its end.
+
+With [sections](shaping-walks.md#sections-that-come-back) it is set to **50 %**, as walks that come back to something should not be full of strangers in between.
+
 ## The handover
 
 Here a whole song leads, and what is chosen is when and to whom it hands over. After between $`n`$ and $`2n`$ beats (the starting song may leave after half of $`n`$), at every bar where the change could begin, the best next song is looked for, by the agreement of the **four bars** of the change (fewer
@@ -286,9 +323,18 @@ row, a piece counted as sticking out if it is more than 6 dB away from the media
 
 The balance between the lanes hardly changes, and is that of real songs: how loud the drums, the bass and the voice are beside the rest falls within the middle 90 % of the songs' beats in 88 to 94 % of the walks' beats. In the handover one song in 35 was more than 14 dB louder than the start.
 
-At a change the two pieces of a lane cross for 30 ms in the drums, 60 in the bass and 80 in the harmony and the tune, and the crossing ends where the new piece starts, so that its first hit comes in whole. A walk with a set *Length* ends on a bar, all lanes together, fading over its last two bars.
+At a change the two pieces of a lane cross for 30 ms in the drums, 60 in the bass and 80 in the harmony and the tune, and the crossing ends where the new piece starts, so that its first hit comes in whole.
 
-The four lanes are played by four copies of the stream that plays [the live voice](shadow-voice.md#the-live-voice), on one clock. What is played live is the same as what is [exported](walks.md#keeping-a-walk), sample by sample. The recipe keeps who plays each piece, its beats, its key and its gain, and the beats of the walk, so a loaded walk plays the same after a new analysis.
+**How it ends.** A walk with a set *Length* ends on a bar, all lanes together, and ***Fade out*** says over how many bars it dies away: none, **2** (at first), 4, 8 or 16. With $`u`$ going from 0 to 1 over them, the sound is multiplied by
+
+```math
+g(u) = (1 - u)^2, \qquad \text{or } 40 \log_{10} (1 - u) \text{ dB} .
+```
+
+That is how records do it. Of 277 songs 131 fade out steadily, and their middle course, from the start to 35 dB below it, is 11 dB down half-way, where this one is 10 down. From seven tenths of the way on the two are within half a decibel. Whole fades last 12 s in the median, and half of them between 9 and 16 s, which is four to eight bars. The longer the fade, the sooner the end has to be settled,
+so the length is met less exactly: the walk is off by 0.8 s with 2 bars, by 1.4 s with 8 and by 2.5 s with 16.
+
+The four lanes are played by four copies of the stream that plays [the live voice](shadow-voice.md#the-live-voice), on one clock. What is played live is the same as what is [exported](walks.md#keeping-a-walk), sample by sample. The recipe keeps who plays each piece, its beats, its key and its gain, the beats of the walk and its [marks](shaping-walks.md), so a loaded walk plays the same after a new analysis.
 
 ### Louder and softer by hand
 
@@ -307,7 +353,7 @@ These gains belong to the listening, and not to the walk. They begin at 1 with e
 
 `PartsWalk.another`, `PartsPlan.change`.
 
-In an ordinary walk a piece that is replaced changes all that follow. Here the beats and the bars are given, so one piece can be swapped for another as long, and **nothing else moves**. The bass, the tune and the drums are chosen again as they were the first time, from songs not tried in that place. The harmony needs another rule, because the bass and the
+In an ordinary walk a piece that is replaced changes all that follow. Here the beats and the bars are given, so one piece can be swapped for another as long, and **nothing else moves**. The bass, the tune and the drums are chosen again as they were the first time, from songs not tried in that place and by the same marks. The harmony needs another rule, because the bass and the
 tune have already been chosen: it is compared with their chords, with their notes and with how they sound, and it is laid on the beats that are there, although it gave them the first time. It therefore fits a little less well. Medians over 60 walks:
 
 | Agreement | Bass | Tune | Harmony (that of the bass and the tune with it) |
@@ -347,7 +393,8 @@ A context space has no model, so it cannot place the sound of a mixed walk, and 
 - **The sound is that of whole songs.** *Alike sounds* finds a trumpet from a record of the same kind, but not one whose own sound suits the piano it joins.
 - **What the separation got wrong is heard**, more than in the whole song, where the parts hide each other's faults. An instrument is [less clean](instruments.md#how-good-they-are) than a voice or a bass, so it shows them more when it is on its own.
 - **Only bars of four beats** are mixed.
+- **It leads nowhere by itself.** What it lacks of a song, things that happen at a certain time and parts that come back, has to be [asked for](shaping-walks.md).
 
 ---
 
-← [Walks](walks.md) · [Contents](index.md) · [Portraits](portraits.md) →
+← [Walks](walks.md) · [Contents](index.md) · [Shaping a walk](shaping-walks.md) →

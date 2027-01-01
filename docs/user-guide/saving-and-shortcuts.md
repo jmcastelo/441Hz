@@ -15,7 +15,7 @@
   so VLC plays only the passages; other players play the whole songs.
 - **Save playlist…** in *Similar songs* writes the song and the similar ones.
 - **Keep → Save a playlist of its songs…** in *Walks* writes the songs a walk uses, in order;
-  **Export as WAV…** and **Save the recipe…** keep the walk itself.
+  **Export as WAV…** and **Save the recipe…** keep the walk itself, and the recipe its [marks](shaping-walks.md#wishes-and-marks) too.
 - Drop a saved playlist on the window, and its songs are listed and ticked in the [Library window](library.md#dropping-folders-files-and-playlists).
 - **Save WAV…** in the *Mixer* writes the song [as you have mixed it](mixer.md#saving-a-mix).
 

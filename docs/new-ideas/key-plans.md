@@ -5,7 +5,7 @@
 > **Status: parked** (spiked on 2026-12-15, after M26; not planned). The measurements below are
 > kept so that the work can be resumed without spiking again. What stopped it is in
 > [11.6](#116-why-it-is-parked). For walks that mix parts, keys at chosen moments and sections that
-> come back were tried anew ([13.22](instruments.md#1322-spike-walks-one-can-shape)) and are planned
+> come back were tried anew ([13.22](instruments.md#1322-spike-walks-one-can-shape)) and are **built**
 > ([M57](../gui-plan/m57.md)).
 
 ## 11.1 The Idea

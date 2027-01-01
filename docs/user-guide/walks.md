@@ -7,7 +7,7 @@ A walk is new music stitched from the library: it plays on from a moment of one 
 again, and so on, for as long as you like. With short pieces it is a collage; with long ones,
 something like a DJ moving between records. A **journey** walks to a chosen song, or through
 points you click in the 3D view. A **song walk** has a form, as songs do: parts that come back. And with separated songs, a walk can
-**mix parts**: the drums of one song, the bass of another and the voice of a third, or a trumpet over another song's piano, [together](#walks-that-mix-parts).
+**mix parts**: the drums of one song, the bass of another and the voice of a third, or a trumpet over another song's piano, [together](#walks-that-mix-parts). Such a walk can be [shaped](shaping-walks.md): you say what should happen, and when, or which song it should be like.
 
 The **Walks** layout (Ctrl+9) puts this panel beside the Timelines under the 3D view, so the walk's
 pieces and junctions show as it plays.
@@ -285,11 +285,18 @@ Two limits say how far a piece may be bent to fit the others. The less you allow
 
 **Alike sounds**, 30 % at first, is how much it counts that the songs sound alike: the more, the more the walk stays with one kind of music at a time. *off* takes whatever fits in chords and beat, a Baroque voice over a metal guitar included. To hold a whole walk to one kind of music, choose its **Songs**.
 
+Two more say how a patchwork goes from song to song:
+
+- **Few songs**, *off* at first: the more, the fewer songs the walk goes through, and the more often each comes back. At 70 % you meet about half as many, and begin to know the band. What plays together fits hardly less well.
+- **Notes finish**, ticked at first: a piece of the harmony, the bass or the tune begins and ends where no long note is cut in two, if such a place fits as well. It shows once some song of the walk has its [finer notes](parts.md#finer-notes) read, and does nothing for the songs that have not.
+
+**Fade out**, in *Walk*, lets the walk fade at its end over 2, 4, 8 or 16 bars. *Off*, as at first, it stops on its last beat. Records that fade take some 4 to 8 bars. It shows when the walk has a **Length**.
+
 Press **New walk** to hear a change of options. Some of the other options keep their meaning:
 
 - **Length** in *Cuts* is how long the bass and the tune stay with a song, and the drums and the harmony stay twice as long (in a handover, it is how long a song stays, or up to twice that). It is remembered apart from that of the other walks, and is 8 s at first. Shorter pieces agree
   better in their chords; longer ones let you recognise the song.
-- **Start**, **Length** in *Walk*, **Songs**, **Variety**, **Seed** and **No repeats** work as in other walks. A walk with a length ends on the bar nearest to it.
+- **Start**, **Length** in *Walk*, **Songs**, **Variety**, **Seed** and **No repeats** work as in other walks. A walk with a length ends on the bar nearest to it. In a patchwork, **Start** also offers *Where the wishes fit best*, for a walk that you [shape](shaping-walks.md).
 
 The options for walks of whole songs are hidden meanwhile: the journey and the end, the form, the preset, what jumps are judged by and the steering. The bar is always kept, and the loudness evened out.
 
@@ -297,21 +304,23 @@ The options for walks of whole songs are hidden meanwhile: the journey and the e
 are the songs you are hearing, lane by lane.
 
 - **Click** to play from there. The **wheel** moves along the walk, and with **Ctrl** it shows more or less of it.
-- **Hover** over a piece to read who plays, how much faster or slower than recorded, and how well its chords agree with the others': 1 is best, and 0.6 is already good.
+- **Hover** over a piece to read who plays, how much faster or slower than recorded, and how well its chords agree with the others': 1 is best, and 0.6 is already good. Where a [section](shaping-walks.md#sections) comes back it also says what the piece repeats, such as *like at 0:20, when the section was there first: 72 % of its notes are the same*.
 - **Right-click** a piece for:
   - **Hear the original**: its song, whole, from there.
   - **Send to a deck**: its song on the Audition board.
-  - **Another piece here** (patchwork): another song for this lane and this place. Nothing else changes, the beats included. Choose it again for yet another. The song the walk starts with stays.
+  - **Another piece here** (patchwork): another song for this lane and this place, by the same wishes. Nothing else changes, the beats included. Choose it again for yet another. The song the walk starts with stays.
   - **Remove this piece**: the lane is silent for as long as the piece would last.
 
   The last two cannot be undone, so save the recipe first if you like what you have.
 
 **Mixer**, beside *Keep*, opens the [Mixer](mixer.md#the-lanes-of-a-walk) with a slider for each lane, to hear it softer, louder, off or alone while the walk plays. A lane that is off is pale in the picture. Every walk begins with all of them at full.
 
-The 3D views, the Meters and *Follow the walk* show the song that carries the **harmony**. In [Timelines](timelines.md), *The walk* shows all four. **Keep** works as for other walks, and *Export as WAV…* writes the lanes as they are set in the Mixer; a loaded recipe plays exactly as it was, and its pieces can be removed but not changed for others.
+The 3D views, the Meters and *Follow the walk* show the song that carries the **harmony**. In [Timelines](timelines.md), *The walk* shows all four. **Keep** works as for other walks, and *Export as WAV…* writes the lanes as they are set in the Mixer; a loaded recipe plays exactly as it was, with the marks it was shaped by, and its pieces can be removed but not changed for others.
+
+**Add a wish…** and **Like a song…**, above the lanes of a patchwork, are for [shaping it](shaping-walks.md): a key, chords, a tempo, who plays from when on, and sections that come back.
 
 [How it works](../how-it-works/mixed-walks.md) explains how the pieces are chosen and fitted together, and where it fails.
 
 ---
 
-← [Shadow](shadow.md) · [Contents](index.md) · [Map](map.md) →
+← [Shadow](shadow.md) · [Contents](index.md) · [Shaping a walk](shaping-walks.md) →

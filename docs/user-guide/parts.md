@@ -56,7 +56,7 @@ As a guide, the 14 hours of a library of 181 songs took 52 minutes on the develo
 - the **tune** of an instrument that leads is the highest of its notes, in Timelines and in the portrait of [who leads](portraits.md#who-leads). A singer's stays as it was, as it is the better one;
 - in the wheel of [the band](portraits.md#the-band) the rings of the strings and the winds light up, which stay nearly dark without them.
 
-Each has a tick, **Finer notes**, to go back to 441Hz's own notes and compare. Who leads, the chords, the statistics, the mixer and the walks stay as they are.
+Each has a tick, **Finer notes**, to go back to 441Hz's own notes and compare. [Walks that mix parts](walks.md#walks-that-mix-parts) use them too: with **Notes finish** they change songs where no long note is cut, and a [section that comes back](shaping-walks.md#sections) is compared with its first time by them. Who leads, the chords, the statistics and the mixer stay as they are.
 
 **What to expect.** In a hundred pop songs whose notes are known, 79 of 100 written notes appear, against 38 with 441Hz's own, and 56 % of the starts are right instead of 18. The piano, the bass and solos of winds do best. Electric guitars with much distortion and synthesisers do worst. [How it works](../how-it-works/notes.md) tells the rest.
 
@@ -73,7 +73,7 @@ If the dialog says that nothing can run it yet, install one of these:
 ## Where the parts show
 
 - **[Timelines](timelines.md)**: the preset *Parts* puts in **who plays**, a row a part, and the level of each as a curve; the preset *River* draws the whole band as [one stream](timelines.md#timelines) in which each is as wide as it is loud. *Question and answer* sets two sides of the band against each other, bright where they take turns, and the *Painted score* draws their notes. The **tune** and the **bass note** follow the voice and the bass. With the instruments, *who plays* has a row for each of them, and the tune follows **whoever leads**, the singer or an instrument: the mouse tells who. *One track, several songs* puts any of these pictures of several songs one under the other.
-- **[Walks](walks.md)**: **Mix parts** plays the parts of [different songs together](walks.md#walks-that-mix-parts), and with **Who plays** their instruments: a trumpet over the piano of another song. In walks of whole songs, **Singers finish** changes songs where the singer pauses.
+- **[Walks](walks.md)**: **Mix parts** plays the parts of [different songs together](walks.md#walks-that-mix-parts), and with **Who plays** their instruments: a trumpet over the piano of another song. You can [say what should happen](shaping-walks.md), and when. In walks of whole songs, **Singers finish** changes songs where the singer pauses.
 - **[Chords](chords.md)**: a separated song has its chords read from its parts, unless a network has heard them, which is better.
 - **[Portraits](portraits.md#portrait)**: four lanes outside the rim, from the voice on the outside to the drums. With the instruments, a portrait of [who leads](portraits.md#who-leads), whose ring plays a solo when you click it. And the [rhythm wheel of the band](portraits.md#the-band), with a ring for each part.
 - **[The Song panel](components-and-song.md#what-comes-back)**: *What comes back* shows where the tune, or each part or instrument, plays the same again.

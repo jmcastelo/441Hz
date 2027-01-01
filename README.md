@@ -60,6 +60,8 @@ every beat in a sound space shared by the whole library, and lets you:
   that come back, a few sounds, a steady groove, an intro and an ending), each walk read as a song
   (how much it loops and stays, against the library's songs), kept as a WAV, a recipe or a playlist. With separated songs, a walk can let singers finish before it jumps, or **mix parts**: the drums, the bass, the harmony and the tune of different songs together,
   a trumpet over another song's piano if you like, sharing one song's beat, with chords, notes and sounds that go together;
+- **shape** such a walk: say what should happen and when (a key, a round of chords, faster, softer, the drums only after half a minute, a saxophone at 1:30), let sections come back as they were or as variations, and hear which
+  chords mostly follow which in your songs. Or choose a song, and others play a walk with its sections, chords, tempo and loudness, under its own singer if you like;
 - do all of this within **selections** of your library: some folders, songs matching tags, or songs picked by hand.
 
 A PySide6 desktop program, successor of the C++/Qt5 *PitchExplorer*: librosa for analysis,

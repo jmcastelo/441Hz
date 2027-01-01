@@ -162,13 +162,15 @@ So those under a half are worth keeping, and worth telling apart, which the [pai
 
 A picture takes a part's notes from one reader for the whole song, never half and half, and says which. In all three, the tick **Finer notes** goes back to the program's own, to compare.
 
+**[Walks that mix parts](mixed-walks.md)** use them twice. They change song where [no held note is cut](mixed-walks.md#notes-that-finish), and when a [section comes back](shaping-walks.md#sections-that-come-back) they tell by these notes how alike two passages are.
+
 **What does not use them**, because it was measured and nothing was gained:
 
 - **Who sings.** A voice glides, and a note does not. In the 26 540 sung beats of RWC's songs, the program's own [line](parts.md#the-tune-and-the-bass-note) is within a semitone of the singer in 87 %, and Dettato's notes in 79.
 - **Who leads.** It is found from how loud, how high and how often each one plays, and with the finer notes it would be right in 89.5 % of the beats instead of 92.0.
 - **The [chords](chords.md)** that Tsumugi and BTC hear, which gain less than half a point from them.
 - **The [statistics](song-statistics.md).** *Tune pitch* must mean the same in every song, whether its finer notes have been read or not. With them it would move by 2.2 semitones on average.
-- **[What comes back](inside-one-song.md#what-comes-back-of-each-part)** and the [walks that mix parts](mixed-walks.md) compare beats, by the program's own notes. Whether the finer ones would help them has not been measured.
+- **[What comes back](inside-one-song.md#what-comes-back-of-each-part)** in a song, and what fits together in a walk, are told beat by beat, by the program's own notes. Whether the finer ones would help there has not been measured.
 
 ## Where it fails
 
