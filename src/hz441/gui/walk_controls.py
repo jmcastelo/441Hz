@@ -100,7 +100,8 @@ PIECE_TIP = ("How long pieces last: each ends between half and twice this (about
              "its jump joins best (sooner at a song's end, before silence or before its key changes)")
 MIX_PIECE_TIPS = {      # patchwork with pieces as long as they fit, or all alike; handover
     "fit": "How long the bass and the tune stay with a song, on average: a piece lasts a bar, or up to twice this, or anything between. The "
-           "drums and the harmony stay twice this. The shorter, the better the chords agree",
+           "drums and the harmony stay twice this on average, each time from half to one and a half times as long. The shorter, the better the "
+           "chords agree",
     "alike": "How long the bass and the tune stay with a song, in whole bars; the drums and the harmony stay twice as long. The shorter, "
              "the better the chords agree",
     "handover": "How long a song stays, in whole bars, or up to twice that"}
@@ -110,8 +111,9 @@ UNIT_TIP = ("In seconds, a fast walk has more beats in each piece than a slow on
             "tempo. Four beats are a bar. Each has a number of its own")
 FITS = {True: "As long as they fit", False: "All alike"}
 FITS_TIPS = {True: "The bass and the tune stay with a song for as long as its chords go along with the harmony: now for one bar, now for eight. "
-                   "The chords agree better so, and the tune often changes where a phrase ends",
-             False: "Every piece of the bass and of the tune has the same length, but where a wish or the end of the walk cuts it"}
+                   "The harmony and the drums leave a song where another can best go on, the harmony mostly at the end of a phrase. The chords agree "
+                   "better so",
+             False: "Every piece of a lane has the same length, but where a wish or the end of the walk cuts it"}
 
 NAMED_SCORES = (PRESENT, PRESENT_CHORDS, SPACE, *SCORES)
 SCORE_TIPS = {
@@ -659,7 +661,7 @@ class PiecesGroup(Group):
         self.beats = number(BAR, MOST_BEATS, step=BAR, suffix=" beats", value=MIX_BEATS)
         self.unit = choice({"s": "in seconds", "beats": "in beats"}, UNIT_TIP)
         self.length_row = row_of(self.piece, self.beats, self.unit)
-        self.fit = choice(FITS, "How long the pieces of the bass and of the tune are", tips=FITS_TIPS)
+        self.fit = choice(FITS, "How long the pieces of each lane are", tips=FITS_TIPS)
         self.patchwork = False          # is the walk one?
         self.regularity = percent("How much pieces keep to the length: lengths away from it cost (at 100 %, half or twice the length "
                                   "costs as much as a typical jump)")

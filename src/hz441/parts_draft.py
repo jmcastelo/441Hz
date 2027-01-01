@@ -1,6 +1,6 @@
 """How long the next piece of a lane is, if the pieces of a patchwork (`parts_walk`) are as long as they fit (M58).
 
-A piece agrees with what sounds for a while, and then its chords go elsewhere: the shorter the pieces, the better they agree. So a change has a
+**The bass and the tune.** A piece agrees with what sounds for a while, and then its chords go elsewhere: the shorter the pieces, the better they agree. So a change has a
 price. With w the worth of a piece and n its beats, the best way to cut the time that comes into pieces is the one with the greatest
 
     Σ (n · w − C)
@@ -17,7 +17,14 @@ little more of a price makes them much longer, C² beats. How varied a walk is, 
 truth, beside what the rule gave for them, corrects the rule as the walk goes on (`Price`).
 
 **What it takes.** The worth is known in full only for the `JUDGED` places that agree best, which `agreements` finds for all lengths and keys in one
-pass. How it was tried: New ideas §13.23. No Qt.
+pass.
+
+**The harmony and the drums** (`best_end`). Nobody in the walk goes before them, so there is nothing that they could fit for a while and then no longer. What
+differs is how well others can go on from where they stop. So a piece that is to last n beats on average may end at any bar from n / 2 to 3 n / 2, and ends at the
+one after which the best next piece is worth the most. To end where a phrase of its own song ends is worth a little too (`PHRASE`), a section's end more
+(`SECTION`), and so it is to the harmony to begin with a phrase (`INTO`). In the drums of real songs only sections can be told.
+
+How it was tried: New ideas §13.23, and M58 in the development notes. No Qt.
 """
 
 from __future__ import annotations
@@ -29,7 +36,7 @@ import numpy as np
 from numba import njit
 
 from .analysis.same_chords import BRIEF
-from .parts_choice import KEY_COST, Offer, turned
+from .parts_choice import KEY_COST, Choice, Offer, turned
 
 if TYPE_CHECKING:
     from .parts_walk import PartsWalk
@@ -41,6 +48,10 @@ PLACES = 8                  # where a draft may be cut, at the most
 FALLS = 16.0                # beats: for so long the worth of a piece falls with each beat
 TRUST = 4                   # pieces: so many count for the rule beside those of the walk
 JUDGED = 300                # so many places are judged in full, of each length
+PHRASE, SECTION = 0.1, 0.1  # what it is worth to the harmony to end with a phrase of its song, and to it and the drums to end with a section, which is one too
+INTO = 0.05                 # … to the harmony to begin with one
+HOLD = 0.1                  # … to end half as long again as the mean, if the last `TRUST` pieces were half as long as it
+NOWHERE = -1.0              # the worth of an end after which nothing can come
 
 
 def price_of(mean: float) -> float:
@@ -167,3 +178,23 @@ def as_it_fits(walk: PartsWalk, lane: str, room: int, mean: float) -> int | None
     if beats is not None and room >= ahead_of(mean):            # (elsewhere it had no choice)
         walk.price.told(t, beats, price)
     return beats
+
+
+def lengths(beats: int, left: int) -> list[int]:
+    """How long a piece of the harmony or the drums may be that is to last `beats` on average, if something changes in `left` beats: from half to one and a
+    half times that, and up to the change, or so that another piece still has room before it."""
+    least, most = max(BAR, beats // 2 // BAR * BAR), beats * 3 // 2 // BAR * BAR
+    return [n for n in range(least, min(most, left) + 1, BAR) if n == left or left - n >= least]
+
+
+def best_end(walk: PartsWalk, lane: str, found: Choice, beats: int, mean: int, left: int, pace: float | None = None) -> int:
+    """How many beats to take of what was `found` for the harmony or the drums. It was chosen for `beats`; they are to last `mean` on average, and something
+    changes in `left` beats. `pace`: the beat (s) that it has to be near to, if not the walk's there."""
+    able = np.array([n for n in lengths(mean, left) if walk.lasts(lane, found, n, pace)], int)
+    if len(able) < 2:
+        return int(able[0]) if len(able) else beats
+    turn = walk.material.turn(found.row + able)
+    short = np.mean([mean - piece.beats for piece in walk.laid if piece.lane == lane and piece.on > 0][-TRUST:] or [0]) / mean
+    worth = walk.worth_after(lane, found, able.tolist(), beats) + SECTION * (turn == 2) + (PHRASE * (turn > 0) if lane == "rest" else 0)
+    worth += 4 * HOLD * short * (able - mean) / mean            # (so the mean is held)
+    return int(able[np.lexsort((np.abs(able - mean), -np.round(worth, 6)))[0]])         # (of those as good, the nearest to the mean)

@@ -102,7 +102,7 @@ def test_it_ends_with_the_song(songs):
     assert all(w.plan.lanes[lane].pieces[-1].fade[1] == 1 for lane in PARTS)                # (and fades there, as any walk)
     w = like(songs, length=30.0)
     assert w.ended and abs(w.plan.length - 30) < 1.5
-    assert {w.plan.end(lane) for lane in PARTS} == {w.plan.length} and w.limit % BAR == 0
+    assert [w.plan.end(lane) for lane in PARTS] == pytest.approx([w.plan.length] * 4) and w.limit % BAR == 0
 
 
 def test_a_shorter_walk_stops_earlier(songs):
@@ -163,12 +163,13 @@ def test_from_the_beat_that_is_there_or_the_next(songs):
 
 
 def test_the_others_play_what_fits_it(songs):
-    """The harmony of the others agrees with its voice, though nobody hears its own."""
-    w = like(songs, keep=("voice",), length=60.0, seed=4)
+    """The harmony of the others agrees with its voice, though nobody hears its own, if its chords are asked for."""
     a = begins(songs)
-    heard = w.sounding[:len(w.beats)].argmax(1)
-    n = min(len(heard), w.limit)
-    assert (heard[:n] == songs.chord[a:a + n]).mean() > 0.6
+    for seed in range(3):
+        w = like(songs, Row("key", (Mark(0, 0),)), Row("chords", (Mark(0, "F Am G C"),)), keep=("voice",), length=60.0, seed=seed)
+        heard = w.sounding[:len(w.beats)].argmax(1)
+        n = min(len(heard), w.limit)
+        assert (heard[:n] == songs.chord[a:a + n]).mean() > 0.9
     w = like(songs, keep=("rest",))
     a, n = begins(songs), w.limit
     assert (w.sounding[:n].argmax(1) == songs.chord[a:a + n]).all()                    # its own harmony

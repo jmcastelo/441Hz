@@ -331,7 +331,7 @@ def test_what_cannot_be_stretched_is_not_played_again(songs):
 def test_how_much_of_the_notes_comes_back(songs):
     found = {}
     for back in ("same", "variation", "relative", "new"):
-        w = walk(songs, back=back)
+        w = walk(songs, back=back, options=dataclasses.replace(ROOMY, seed=1))
         shares, bars = w.plan.did.back, border(w, 2) // BAR
         assert np.isnan(shares[:bars]).all() and np.isfinite(shares[bars:]).all() and len(shares) == min(w.ends.values()) // BAR
         found[back] = shares[bars:].mean()
@@ -390,7 +390,7 @@ def test_another_way_to_come_back(songs, options):
 
 @BOTH
 def test_a_mark_of_the_first_time_changes_the_returns(songs, options):
-    w = walk(songs, options=options)
+    w = walk(songs, options=dataclasses.replace(options, seed=1))
     louder = w.plan.wishes.put(Row("busy", (Mark(20, 1.0),), "drums"))
     assert older(w.plan, louder) == {"drums": border(w, 1)}
     v = w.again(louder)

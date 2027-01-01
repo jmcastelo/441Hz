@@ -461,7 +461,7 @@ def test_lanes_as_they_are_set(sounding, gains, loud):
     from hz441.parts_sound import HEADROOM, PartsStream, _files, part_audio, render_parts, render_shadow
 
     m, sound = sounding
-    w = PartsWalk(m, 0, dataclasses.replace(PATCH, piece=2.0))
+    w = PartsWalk(m, 0, dataclasses.replace(PATCH, piece=2.0, mix_fit=False))
     w.more(15)
     each = {part: HEADROOM * render_shadow(lane, _files(sound, lane.songs()), (6.0, 10.0), decode=part_audio) for part, lane in w.plan.lanes.items()}
     true = sum(gains.get(part, 1.0) * x for part, x in each.items())

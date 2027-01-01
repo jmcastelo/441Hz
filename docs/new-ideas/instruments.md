@@ -1727,7 +1727,7 @@ where $`C`$ is the price of one change, in beats of full worth. Two ways to get 
 | Bass: mean length, in beats | 6.3 | 7.9 | 10.9 | 13.3 | 15.5 | 20.0 |
 | Tune | 7.0 | 8.2 | 10.6 | 13.4 | 16.5 | 21.8 |
 
-**Not tried**: the lengths of the harmony, which nobody in the walk precedes, and of the drums, which have no chords. They need a measure of their own, such as where a phrase or a section of their own song ends. Nor was it tried with the options that make walks varied, which here were off.
+**Not tried**: the lengths of the harmony, which nobody in the walk precedes, and of the drums, which have no chords. They need a measure of their own, such as where a phrase or a section of their own song ends. Nor was it tried with the options that make walks varied, which here were off. (Both were tried since, while it was built: see steps 1 and 2 of [M58](../gui-plan/m58.md#steps).)
 
 ### 13.23.2 What looking ahead costs
 

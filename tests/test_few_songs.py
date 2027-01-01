@@ -85,7 +85,7 @@ def test_the_walk_holds_together(songs):
 def test_another_piece_from_a_known_song(songs):
     """More often than without; and the lane may come back to the song from then on."""
     def known(few):
-        w = walk(songs, few, no_repeat=2)
+        w = walk(songs, few, no_repeat=2, mix_fit=False)
         ids, new = w.plan.songs(), [w.another(p) for p in w.plan.lanes["voice"].pieces[2:]]
         assert all(int(songs.name[songs.song[p.row]]) in w.home["voice"] for p in new)
         return np.mean([p.track_id in ids for p in new])

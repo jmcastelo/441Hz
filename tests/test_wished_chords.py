@@ -307,9 +307,9 @@ def test_long_ones_where_songs_do(songs):
 
 
 def test_the_same_song_may_play_on():
-    """If it alone has the chords, though songs are not to come again so soon."""
+    """If it alone has the chords, though songs are not to come again so soon. (Nobody else has a bass or a tune for them, so none is asked for.)"""
     m = playing([USUAL] + ["B Bbm F# G#"] * 39, [0] * SONGS)
-    rows = key(Mark(0, 0)), chords(Mark(10, "F G C Am"))
+    rows = key(Mark(0, 0)), chords(Mark(10, "F G C Am")), *(Row("who", (Mark(0, ""),), lane) for lane in ("bass", "voice"))
     w = walk(m, *rows, seconds=60, mix_keys=0, no_repeat=6, piece=4.0, row=5 * BEATS)
     a = fell(w, 1)[0]
     assert {p.track_id for p in w.harmony if p.on >= a} == {100} and len([p for p in w.harmony if p.on >= a]) > 2

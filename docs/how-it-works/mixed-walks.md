@@ -167,7 +167,21 @@ worth $`w_1, w_2, \dots`$ that gives the greatest
 ```
 
 It looks $`2n`$ beats ahead (at least 16), takes the first piece of the best way, and thinks the rest over when that piece ends. The price follows from the length that is asked for. In the library pieces last $`8 \sqrt{C}`$ beats on average, so $`C = (n/8)^2`$; from 16 beats on it takes less, $`C = \sqrt{n}`$, because the songs that go together for
-so long go on doing so. A walk also corrects its price by how long its pieces turned out. In walks of a minute with $`n`$ = 8 s, the chords of the bass agree 0.80 this way instead of 0.69, and those of the tune 0.66 instead of 0.60. How it was found is in [New ideas §13.23](../new-ideas/instruments.md#1323-spike-more-lanes-and-pieces-as-long-as-they-fit).
+so long go on doing so. A walk also corrects its price by how long its pieces turned out. In 47 walks of 75 s with $`n`$ = 8 s, the chords of the bass agree 0.81 this way instead of 0.69, and those of the tune 0.67 instead of 0.59 (beside the harmony of other songs). How it was found is in [New ideas §13.23](../new-ideas/instruments.md#1323-spike-more-lanes-and-pieces-as-long-as-they-fit).
+
+**Where the harmony and the drums leave a song.** Nobody goes before them, so they have nothing to agree with for a while and then no longer. What matters for them is how well another song can go on from where they stop, and that differs much from one bar to the next. So a piece that is to last $`N = 2n`$ beats on average may end at any bar $`k`$ from $`N/2`$ to $`3N/2`$, and
+ends at the one with the greatest
+
+```math
+\max_j\, w_j(k) \;+\; 0.1\, s_k \;+\; 0.1\, p_k \;+\; 0.4\, d\, \frac{k - N}{N} .
+```
+
+- $`w_j(k)`$ is what a next piece $`j`$ would be worth after that end, by the rules below; the best $`j`$ of the library counts.
+- $`s_k`$ is 1 if a [section](inside-one-song.md#sections) of the song ends there, and $`p_k`$ is 1 if a phrase does (a section's end is a phrase's too). Phrases count for the harmony only.
+- $`d`$ is how much the lane's last **4** pieces fell short of $`N`$, on average, as a share of $`N`$. It holds the average.
+
+A piece for the harmony also gains **0.05** if it begins with a phrase. So most of them are whole phrases: 78 % end with one and 73 % begin with one, instead of 36 and 40 % with equal lengths. The chords at the change agree 0.90 instead of 0.79. The phrases alone would not do it. A harmony that always leaves at the end of one agrees no better than with equal lengths.
+The drums differ less from those before them (0.48 instead of 0.53 in the sum below), and 26 % of their pieces end with a section. A fill before the change was tried too: in the drums of this library only one section in four is announced by a bar that stands out.
 
 - **The harmony** goes on elsewhere as an ordinary walk does: its next piece is compared with the one that ends, on the **4** beats just played and the **4** that were due.
 - **The bass and the tune** are compared with what the harmony plays during the whole piece.
@@ -175,7 +189,7 @@ so long go on doing so. A walk also corrects its price by how long its pieces tu
   $`\mathbf{g}`$ the coordinates of a beat's percussive block, in units of its typical distance, a candidate from beat $`i`$ loses $`\frac{0.6}{8} \sum_{k=0}^{7} \lVert \mathbf{g}_{i+k} - \mathbf{g}_{e-8+k} \rVert`$, where $`e`$ is the beat at which the last piece ended.
 - **The tune** must not be cut in the middle of a word. Each dB by which it is louder than −40 dB where a piece starts and where it ends costs **0.006**.
 
-**Looking ahead.** Whatever the harmony chooses, a bass and a tune must then agree with it. So its **8** best next pieces are tried: for each, the best bass and the best tune of the library are looked up, and the mean of their worth is added to its own. Left to itself, this choice is a trap. In the trials the agreement rose from
+**Looking ahead.** Whatever the harmony chooses, a bass and a tune must then agree with it. So its **8** best next pieces are tried: for each, the best bass and the best tune of the other songs are looked up, and the mean of their worth is added to its own. (Its own bass and tune always agree with it, and say nothing.) Left to itself, this choice is a trap. In the trials the agreement rose from
 0.59 to 0.74, and the walks had moved to music that stays on one chord, with which anything agrees: 27 % of the pieces were on a single one. A piece for the harmony therefore loses
 
 ```math
@@ -197,7 +211,7 @@ pieces stay on a single chord.
 *Length* moves them more than anything else, as a short piece has fewer chords to agree on. With pieces of 4 s the bass reaches 0.84 and the tune 0.81, with 33 songs in a minute; with 16 s they fall to 0.51 and 0.55, with 9 songs.
 
 **Variety and repeats.** The candidates are reduced to the best place in each song, and one of the best *Variety* songs is drawn, with a weight $`e^{-\Delta / 0.03}`$ for one that is worth $`\Delta`$ less than the best. The songs of the last *No repeats* pieces, whatever their lane, are left out, two versions of a
-song counting as one. When nobody else fits, those heard lately come back; when nobody does at all, the lane rests for one piece. In these 240 walks that never happened. If no other song can carry the harmony, the walk ends, and says why.
+song counting as one. With pieces that are as long as they fit, so are the songs that play in the other lanes meanwhile, as the harmony is then planned further ahead than *No repeats* reaches: otherwise two lanes played the same song for a third of the time, each song agreeing best with itself. (At 1, songs may meet.) When nobody else fits, those heard lately come back; when nobody does at all, the lane rests for one piece. In these 240 walks that never happened. If no other song can carry the harmony, the walk ends, and says why.
 
 ### Notes that finish
 

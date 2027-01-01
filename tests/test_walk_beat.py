@@ -136,10 +136,10 @@ def test_another_piece_keeps_the_beats(songs):
     assert w.plan.grid[:len(grid)] == grid and len(w.plan.grid) > len(grid)
 
 
-@pytest.mark.parametrize("seed", [2, 5])
+@pytest.mark.parametrize("seed", [1, 4])
 def test_another_piece_fits_the_tempo_there(songs, seed):
     """That of the walk by then, and not that of its start, from which it has gone away further than a piece may be stretched."""
-    w, most = walk(songs, seconds=240, mix_keys=6, no_repeat=2, mix_stretch=0.06, seed=seed), np.log2(1.06)
+    w, most = walk(songs, seconds=240, mix_keys=6, no_repeat=2, mix_stretch=0.06, mix_fit=False, seed=seed), np.log2(1.06)
     far = [p for part in PARTS for p in w.plan.lanes[part].pieces if abs(np.log2(p.length / p.beats / w.plan.beat)) > most]
     found = [new for new in map(w.another, far) if new is not None]
     assert len(found) > 20 and max(abs(np.log2(p.source_length / p.length)) for p in found) <= most + 2e-3

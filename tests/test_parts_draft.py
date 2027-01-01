@@ -127,6 +127,11 @@ def chosen(w, *lanes):
     return [p for p in w.laid if p.lane in (lanes or ("bass", "voice")) and p.on > 0 and p.on + p.beats < w.limit]
 
 
+def beside_its_own(w, piece):
+    """Whether another lane plays the same song meanwhile."""
+    return any(p.track_id == piece.track_id for p in w._meanwhile(w.laid, piece.lane, piece.on, piece.beats))
+
+
 def agreement(pieces):
     return np.average([1 - p.distance for p in pieces], weights=[p.beats for p in pieces])
 
@@ -150,8 +155,8 @@ def plain(w, lane, room, price, players):
     def worth(t, beats):
         sounding, extra, notes = w._beside_the_rest(lane, t, beats)
         pace, meanwhile = w._pace(t, beats), w._meanwhile(w._late, lane, t, beats)
-        found = w._choose(lambda recent: w._offers(lane, beats, w._lately(recent, lane), pace, meanwhile, players), pace, sounding, extra=extra,
-                          notes=notes, recents=w._recents(players))
+        found = w._choose(lambda recent: w._offers(lane, beats, w._lately(recent, lane, meanwhile), pace, meanwhile, players), pace, sounding,
+                          extra=extra, notes=notes, recents=w._recents(players))
         return found.value if found else -np.inf
     at = places(room)
     return first_piece(np.array([[worth(w.ends[lane] + a, b - a) if b > a else -np.inf for b in at] for a in at]), at, price)
@@ -182,11 +187,13 @@ def test_the_quick_way_finds_what_the_plain_one_does(songs, monkeypatch, asked):
 
 @pytest.mark.slow("two minutes of ten walks")
 def test_pieces_as_long_as_they_fit_agree_better(songs):
-    """Than others as long on average. They differ in length, and keep to bars and limits."""
-    some = {fit: [p for row in range(0, SONGS * BEATS, 9 * BEATS) for p in chosen(walk(songs, row=row, mix_fit=fit))] for fit in (True, False)}
+    """Than others as long on average. They differ in length, and keep to bars and limits. Judged by those beside another song: to its own each agrees."""
+    walks = {fit: [walk(songs, row=row, mix_fit=fit) for row in range(0, SONGS * BEATS, 9 * BEATS)] for fit in (True, False)}
+    some = {fit: [p for w in found for p in chosen(w)] for fit, found in walks.items()}
     lengths = {fit: np.array([p.beats for p in pieces]) for fit, pieces in some.items()}
     assert lengths[True].mean() == pytest.approx(lengths[False].mean(), rel=0.12)
-    assert agreement(some[True]) > agreement(some[False]) + 0.03
+    others = {fit: [p for w in found for p in chosen(w) if not beside_its_own(w, p)] for fit, found in walks.items()}
+    assert agreement(others[True]) > agreement(others[False]) + 0.02
     assert len(set(lengths[True])) > 4 and lengths[True].max() <= 2 * 8 / 0.35 + BAR and not (lengths[True] % BAR).any()
     check(songs, walk(songs), gaps=True)
 

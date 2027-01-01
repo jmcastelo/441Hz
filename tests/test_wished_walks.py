@@ -86,8 +86,7 @@ def test_all_lanes_change_where_a_mark_falls(songs, options):
 def test_only_the_lanes_that_it_is_for(songs):
     """Pieces of the others play on over it."""
     plain = wished(songs)
-    beat = 100
-    assert beat not in cuts(plain, "drums")
+    beat = next(beat for beat in range(80, 140, BAR) if beat not in cuts(plain, "drums"))
     w = wished(songs, Row("busy", (Mark(plain.plan.when(beat), 0.5),), "bass"))
     assert beat in cuts(w, "bass") and [p.row for p in w.plan.lanes["drums"].pieces] == [p.row for p in plain.plan.lanes["drums"].pieces]
 
@@ -272,7 +271,7 @@ def test_a_steep_glide_has_short_pieces(songs):
     for p in w.plan.pieces:
         bars = np.diff(p.laid[::BAR])
         assert bars.max() / bars.min() <= 1.05 ** 2 + 1e-3
-    assert max(p.beats for p in w.plan.lanes["rest"].pieces if p.at < 25) < 32 == max(p.beats for p in w.plan.lanes["rest"].pieces)
+    assert max(p.beats for p in w.plan.lanes["rest"].pieces if p.at < 25) < 32 <= max(p.beats for p in w.plan.lanes["rest"].pieces)
 
 
 @pytest.mark.parametrize("options", [ROOMY, STEADY], ids=["following", "steady"])

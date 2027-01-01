@@ -70,7 +70,7 @@ def test_no_longer_than_the_walk(songs):
 def test_what_is_planned_does_not_fade(songs):
     """In a walk whose end is known only when a piece is there already that reaches into a fade as long as asked: it is shorter, and
     all lanes fade together all the same."""
-    w = walk(songs, dataclasses.replace(PATCH, seed=18), 16)
+    w = walk(songs, dataclasses.replace(PATCH, mix_fit=False, seed=2), 16)
     assert w.fading == 15 * BAR
     for part in PARTS:
         assert shares(w, part) == pytest.approx(np.maximum(np.arange(w.limit + 1) - (w.limit - w.fading), 0) / w.fading)
