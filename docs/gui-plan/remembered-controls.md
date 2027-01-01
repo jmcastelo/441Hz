@@ -19,4 +19,4 @@ spin boxes, sliders, QSplitter, QTabWidget):
 
 ---
 
-← [M57 – Walks one can shape (done)](m57.md) · [Contents](index.md) · [Open, decided and scale notes](open.md) →
+← [M58 – More lanes, and pieces as long as they fit](m58.md) · [Contents](index.md) · [Open, decided and scale notes](open.md) →

@@ -86,6 +86,7 @@ view of whole songs.
   - [M55 – Faster and sharper tests (done)](m55.md)
   - [M56 – Finer notes (done)](m56.md)
   - [M57 – Walks one can shape (done)](m57.md)
+  - [M58 – More lanes, and pieces as long as they fit](m58.md)
 - [Remembered controls (done)](remembered-controls.md)
 - [Open, decided and scale notes](open.md)
   - [Open](open.md#open)

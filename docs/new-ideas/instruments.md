@@ -17,6 +17,7 @@
 > A mixer in the player is spiked (13.20) and built as [M53](../gui-plan/m53.md).
 > Notes found by a trained network are spiked (13.21) and built as [M56](../gui-plan/m56.md), and so is the note under a chord, which came out of it.
 > Walks that mix parts and that one can shape, with marks, sections and a song as a model, are **built** as [M57](../gui-plan/m57.md) (spike: 13.22).
+> More lanes in such walks, and pieces as long as they fit, are spiked (13.23) and planned as [M58](../gui-plan/m58.md).
 
 ## 13.1 The Idea
 
@@ -770,6 +771,9 @@ Good enough to be worth a look for the rhythm wheels, once the drums are apart; 
 | Wishes at chosen moments of such a walk: key, tempo, how busy, who plays | **Built** ([M57](../gui-plan/m57.md)), with loudness and rounds of chords: with a key asked for, 89 % of the chords are in it instead of 46 (13.22.2) |
 | Sections that come back, as variations | **Built** ([M57](../gui-plan/m57.md)), in four ways: walks hold together more like a song (13.22.4) |
 | A walk that goes as a given song goes | **Built** ([M57](../gui-plan/m57.md)): 207 of 334 songs can be followed for 70 % of the time or more (13.22.6) |
+| Pieces as long as they fit, in walks that mix parts | **Planned** ([M58](../gui-plan/m58.md)): with the same mean length, chords agree 0.78 against 0.71 in the bass and 0.69 against 0.62 in the tune (13.23.1) |
+| More lanes: an instrument on its own, a second singer, a section of winds | **Planned** ([M58](../gui-plan/m58.md)): lanes that hear each other clash in 3 to 6 % of the pieces instead of 12 to 27 (13.23.5) |
+| Lead and backing voices | **Planned** ([M58](../gui-plan/m58.md)): told apart by Mega 53 at no cost in time; 128 of 297 sung songs have backing voices (13.23.6) |
 | Pieces from the same letter of their own song | No, but from a section with the same role: loud for loud, busy for busy (13.22.7) |
 | Chords from the song without its drums | No: as from the mix |
 | Sections found with the help of the parts | No: no gain beyond chance on 20 songs, and a little worse by ear |
@@ -1673,6 +1677,151 @@ That F leads home to C nearly as readily as G does is known of rock: in 100 clas
 **Songs end slowly.** In 239 songs, the time from the usual loudness to 30 dB below it is 5.8 s in the median song, and 10 s or more in a quarter of them. A walk with a set length fades over its last two bars, some 4 s.
 
 **Verdict**: built as [M57](../gui-plan/m57.md): marks for wishes at chosen moments, sections that come back, a walk like a song, and what the library knows as advice.
+
+## 13.23 Spike: more lanes, and pieces as long as they fit
+
+*Tried on 1 January 2027.* A [walk that mixes parts](../how-it-works/mixed-walks.md) has four lanes, and their pieces all have the same length. Both are limits that music does not have. A band can have two singers and three horns, and a phrase lasts as long as it lasts. So two questions were asked. Can each piece be as long as it fits? And can a walk have more lanes, for an instrument on its own, a second singer, or two winds that play together?
+
+*Measured on* the 355 songs separated so far, 334 of which can play in such walks. The scripts and all numbers are in `~/441hz-sounds/walk-cuts/lengths`, and those on voices in `~/441hz-sounds/voices`. The *agreement* of two passages is that of their [chords](../how-it-works/mixed-walks.md#the-chords): 1 is best, and 0.6 is already good.
+
+### 13.23.1 As long as they fit
+
+A piece from another song agrees with what sounds for a while, and then its chords go elsewhere. So short pieces agree better than long ones. Under the harmony of 42 walks of a minute and a half, the best piece of each length was sought at every bar:
+
+| Beats | 4 | 8 | 12 | 16 | 20 | 24 | 28 | 32 |
+|---|---|---|---|---|---|---|---|---|
+| Bass | 0.86 | 0.82 | 0.77 | 0.71 | 0.65 | 0.59 | 0.55 | 0.53 |
+| Tune | 0.85 | 0.79 | 0.69 | 0.62 | 0.55 | 0.51 | 0.47 | 0.44 |
+
+If each piece simply took the length at which it agrees best, nearly all would last one bar, and the walk would be a collage. **A change has to have a price.** Let $`w`$ be the [worth](../how-it-works/mixed-walks.md#the-patchwork) of a piece (the agreement of its chords, plus what its notes add, less what stretching, other keys, and cuts inside phrases and held notes cost), and $`n`$ its length in beats. Of all ways to cut the walk into pieces, the best has the greatest
+
+```math
+\sum_i \left( n_i\, w_i - C \right),
+```
+
+where $`C`$ is the price of one change, in beats of full worth. Two ways to get there were tried:
+
+- **Step by step**: at each change, take the piece with the greatest $`w - C/n`$. The price is spread over the beats of the piece, so that a long one pays less for each.
+- **The best cutting**: if $`V_t`$ is the most that can be had from beat $`t`$ to the end of what is planned, and $`w_{t,n}`$ the worth of the best piece of $`n`$ beats there, then
+
+  ```math
+  V_t = \max_n \left( n\, w_{t,n} - C + V_{t+n} \right).
+  ```
+
+  Worked out from the end to the beginning, this finds the best of all cuttings (Jackson et al. 2005 [121]). A short piece is then taken where it leads to a good long one.
+
+| Pieces of some 16 beats | Bass: agreement | worth | Tune: agreement | worth |
+|---|---|---|---|---|
+| All of 16 beats, as now | 0.710 | 0.744 | 0.615 | 0.561 |
+| Different lengths, drawn at random | 0.683 | 0.727 | 0.581 | 0.524 |
+| As they fit, step by step ($`C = 3`$) | 0.739 | 0.800 | 0.644 | 0.616 |
+| As they fit, the best cutting ($`C = 4`$) | **0.779** | **0.846** | **0.685** | **0.668** |
+
+- **Fitting helps, variety alone does not.** With the same mixture of lengths in random places the walks agree less than with equal pieces. The best cutting agrees better than equal pieces in 38 of the 42 walks for the bass, and in 35 for the tune.
+- **Looking ahead is worth more than half of it**: 0.07 in all, of which 0.03 step by step.
+- **The tune finds phrases by itself.** It takes 8, 16, 24 and 32 beats in 26, 28, 11 and 12 % of its pieces, and 12 and 20 beats in 12 and 6 %. Nobody told it that phrases last two, four or eight bars. Its cuts fall in quieter places too.
+- **The price sets the average.** If the worth falls by $`b`$ with every beat, $`w = a - b\,n`$, then $`w - C/n`$ is greatest at $`n = \sqrt{C/b}`$. The walks follow this rule: their mean length is $`8\sqrt C`$ beats within 12 % for $`C`$ from 1 to 6. So a walk can be given a mean length, as it is today, and starts from $`C = (\bar n / 8)^2`$.
+
+| $`C`$ | 0.5 | 1 | 2 | 3 | 4 | 6 |
+|---|---|---|---|---|---|---|
+| Bass: mean length, in beats | 6.3 | 7.9 | 10.9 | 13.3 | 15.5 | 20.0 |
+| Tune | 7.0 | 8.2 | 10.6 | 13.4 | 16.5 | 21.8 |
+
+**Not tried**: the lengths of the harmony, which nobody in the walk precedes, and of the drums, which have no chords. They need a measure of their own, such as where a phrase or a section of their own song ends. Nor was it tried with the options that make walks varied, which here were off.
+
+### 13.23.2 What looking ahead costs
+
+To cut the next 32 beats well, pieces of eight lengths have to be judged at eight places for each lane. One such judgement takes some 20 ms, and a whole walk of a minute 0.8 s today. So not all can be judged in full.
+
+Most of the worth is known much faster. The chords of every beat are compared once with those that are to sound at each of the next 32, and added up along the piece. This gives the agreement of all places, at all lengths and in five keys, in one pass. If only the best 1000 places by this estimate are then judged in full, the piece is the same one in 88 to 98 % of the cases, and otherwise loses 0.005 of worth or less. With the best 300 it is the same in 45 to 91 %.
+
+### 13.23.3 How many play at once
+
+Counting voice, drums, bass and every instrument that a song has, the number that sounds in a beat is:
+
+| At once | 1 | 2 | 3 | 4 | 5 | 6 or more |
+|---|---|---|---|---|---|---|
+| Share of the beats | 8 % | 17 % | 24 % | 29 % | 15 % | 5 % |
+
+So real songs have room for one or two more than the four lanes, and seldom for more. And the voice rests in 31 % of the beats of the songs that are sung, which is room for somebody to answer.
+
+The library has enough to choose from. Songs with four bars in which these play nearly all the time, and how loud they usually are beside their whole song:
+
+| | Songs | Level | | Songs | Level |
+|---|---|---|---|---|---|
+| Voice | 280 | −6 dB | Low brass | 31 | −13 dB |
+| Electric guitar | 141 | −10 | Woodwinds | 31 | −13 |
+| Piano | 123 | −12 | Plucked strings | 29 | −11 |
+| Synthesiser | 61 | −10 | Organ | 24 | −14 |
+| Acoustic guitar | 56 | −12 | Cellos | 18 | −18 |
+| Violins | 36 | −13 | Trumpet | 8 | −13 |
+| Saxophone | 35 | −8 | Percussion | 34 | −14 |
+
+### 13.23.4 An instrument on its own
+
+A fifth lane was laid on the harmony of real walks, with one instrument at a time. Its best piece agrees by:
+
+| Beats | 4 | 8 | 16 | 32 |
+|---|---|---|---|---|
+| Piano, electric guitar, acoustic guitar | 0.86 | 0.81 | 0.66 | 0.49 |
+| Synthesiser | 0.85 | 0.76 | 0.61 | 0.44 |
+| Violins | 0.85 | 0.75 | 0.55 | 0.39 |
+| Organ | 0.83 | 0.68 | 0.50 | 0.37 |
+| Woodwinds | 0.84 | 0.70 | 0.50 | 0.37 |
+| Saxophone | 0.82 | 0.65 | 0.47 | 0.34 |
+| Trumpet | 0.75 | 0.57 | 0.37 | 0.25 |
+
+**The rarer an instrument, the shorter its pieces have to be.** A guitar fits as well as the bass does. A trumpet, with eight songs to choose from, fits for a bar or two. So lanes for single instruments need the lengths of 13.23.1, and those come first.
+
+### 13.23.5 Two that hear each other
+
+Two tunes at once are a duet or a quarrel. The [notes' fit](../how-it-works/mixed-walks.md#the-notes) tells them apart: it is above 0 where two parts play notes that go together, and below where they clash. A second piece was laid beside a first one, in pieces of 8 beats. Either it was chosen only by the harmony, or it heard the notes of the first as well:
+
+| | Agreement with the harmony | Notes' fit | Clashes |
+|---|---|---|---|
+| Two voices, the second does not hear the first | 0.76 | 0.17 | 27 % |
+| Two voices, it does | 0.75 | 0.48 | **6 %** |
+| Two winds, the second does not hear the first | 0.69 | 0.29 | 12 % |
+| Two winds, it does | 0.67 | 0.53 | **3 %** |
+
+- **Hearing each other costs next to nothing**, and takes away three clashes in four.
+- **A wind section has to be put together.** Trumpet and saxophone play at once in two songs of the library, John Coltrane's *Countdown* and Miles Davis's *Helen Butte*. But those put together from different songs fit as well as real ones:
+
+  | Real pairs in one song | Notes' fit | Clashes |
+  |---|---|---|
+  | Trumpet and saxophone | 0.72 | 2 % |
+  | Trumpet and woodwinds | 0.60 | 5 % |
+  | Saxophone and woodwinds | 0.48 | 8 % |
+  | Low brass and woodwinds | 0.29 | 10 % |
+  | Trumpet and low brass | 0.20 | 29 % |
+
+- **Playing together in time is not solved.** A section plays the same rhythm. Preferring pieces that sound in the same quarters of a beat changed hardly anything: they do so 88 % of the time, against 85 % without. Winds sound most of the time where they play at all, so this does not tell one rhythm from another. The starts of the notes would, and have to be tried.
+
+### 13.23.6 Lead and backing voices
+
+Mega 53, the network that separates the instruments (13.13), also gives a *lead* and a *backing* voice, which the program does not use so far. They take no more time: a piece of 20 s takes 0.33 to 0.36 s with three outputs or with five.
+
+**With a known answer.** To eight singers of MUSDB18 (Rafii et al. 2017 [87]) two voices were added: the same voice a major third higher and a fourth lower, 6 dB softer, a little late, and to the sides. The numbers are the SI-SDR, which says how far what is wrong lies below what is right (Le Roux et al. 2019 [122]). They are medians in dB, and more is better.
+
+| | The network's own output | The whole voice as it is |
+|---|---|---|
+| The lead, while the others sing | 9.9 | 5.5 |
+| The same, as the whole voice less the backing | 9.8 | 5.5 |
+| The backing voices | 3.8 | −7.0 |
+| The lead, while it sings alone | 7.0 | **13.2** |
+
+- **They can be told apart.** The lead gains 4 dB, and the backing voices can be used, though they are less clean.
+- **But splitting costs something where nobody else sings.** So the whole voice has to stay as it is, for all that uses it now.
+- **The whole voice less the backing is as good as the lead's own output**, and then the two add up to the voice exactly.
+
+**In real songs** the network knows when there is a backing voice at all. It is 4 to 14 dB below the lead in songs of Queen, the Beatles and the Lemon Twigs, in *Rumor Has It* and in *Give Me the Night*. With a single singer it is mostly 66 to 79 dB below, which is silence.
+
+- **Many songs have them.** In three pieces of 20 s from each of the 297 sung songs, backing voices come within 12 dB of the lead in more than a tenth of the singing in **128 songs**, and never in 136. Where they are, they sing in a third of it. Nine of 12 songs by Goldfrapp have them, 11 of 12 by the Lemon Twigs and 9 of 11 by Queen, but none of 13 by Simone Kermes.
+- **They sing something else.** While both sing, the backing has another note than the lead for 65 to 97 % of the time in most songs (23 % in *Two of Us*). They sing alone for 13 % of the time.
+- **Equal partners are not told apart.** In Pavarotti's duets from *The Pearl Fishers* and *La bohème*, both singers count as the lead.
+- **Some leads are taken for backing voices.** In Massive Attack's *Karmacoma* and *Spying Glass* nearly all that is sung goes there.
+
+**Verdict**: planned as [M58](../gui-plan/m58.md): lengths that fit first, then lanes one can add, among them lead and backing voices and sections of winds.
 
 ---
 

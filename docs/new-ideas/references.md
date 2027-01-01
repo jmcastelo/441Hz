@@ -101,7 +101,7 @@
 ## Redesigning walks (§17)
 79. Hwang, C. L., & Yoon, K. (1981). *Multiple Attribute Decision Making: Methods and Applications*. Springer-Verlag (TOPSIS).
 
-## The tune, the voice and the parts (§13.6–13.22)
+## The tune, the voice and the parts (§13.6–13.23)
 80. Mauch, M., & Dixon, S. (2014). *pYIN: a fundamental frequency estimator using probabilistic threshold distributions*. Proceedings of IEEE ICASSP 2014.
 81. Poliner, G. E., Ellis, D. P. W., Ehmann, A. F., Gómez, E., Streich, S., & Ong, B. (2007). *Melody transcription from music audio: approaches and evaluation*. IEEE Transactions on Audio, Speech, and Language Processing, 15(4), 1247–1256 (the ADC2004 and MIREX05 clips).
 82. Salamon, J., Gómez, E., Ellis, D. P. W., & Richard, G. (2014). *Melody extraction from polyphonic music signals: approaches, applications, and challenges*. IEEE Signal Processing Magazine, 31(2), 118–134.
@@ -143,6 +143,8 @@
 118. de Clercq, T., & Temperley, D. (2011). *A corpus analysis of rock harmony*. Popular Music, 30(1), 47–70. doi:10.1017/S026114301000067X.
 119. Dice, L. R. (1945). *Measures of the amount of ecologic association between species*. Ecology, 26(3), 297–302.
 120. Zils, A., & Pachet, F. (2001). *Musical mosaicing*. Proceedings of the COST G-6 Conference on Digital Audio Effects (DAFx-01), Limerick.
+121. Jackson, B., Scargle, J. D., Barnes, D., Arabhi, S., Alt, A., Gioumousis, P., Gwin, E., Sangtrakulcharoen, P., Tan, L., & Tsai, T. T. (2005). *An algorithm for optimal partitioning of data on an interval*. IEEE Signal Processing Letters, 12(2), 105–108. doi:10.1109/LSP.2001.838216.
+122. Le Roux, J., Wisdom, S., Erdogan, H., & Hershey, J. R. (2019). *SDR – half-baked or well done?* Proceedings of IEEE ICASSP 2019, 626–630. doi:10.1109/ICASSP.2019.8683855.
 
 Hunt & Black (1996), Schwarz (2007) and Miettinen (1999), above under §16, are cited in §17 too.
 
