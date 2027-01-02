@@ -85,7 +85,7 @@ PRESET_TIPS = {
 # What presets leave as it is: which walk it is, its sound and its steering.
 NOT_OF_PRESETS = ("seed", "other_songs", "tempo", "beat", "momentum", "anchor", "palette", "palette_size", "bar", "quiet",
                   "singers", "plan_ahead", "weights", "mix", "mix_keys", "mix_stretch", "mix_steady", "mix_beat", "mix_alike",
-                  "mix_harmony", "mix_tune", "mix_drums", "mix_finish", "mix_few", "mix_fit", "mix_beats", "mix_fade")
+                  "mix_harmony", "mix_tune", "mix_drums", "mix_finish", "mix_few", "mix_fit", "mix_beats", "mix_fade", "mix_more")
 MIXED = "The bar is always kept, and loudness evened out. Options for walks of whole songs are hidden."
 OWN = " So are Start and Tempo: {} plays a part itself, so the walk starts with it, has its beats and is no longer than it."
 ALIKE_TIP = ("How much it counts that sounds go together: the drums, the bass and the tune come from songs that sound like the one "
@@ -1120,7 +1120,7 @@ class WalkControls(QWidget):
         s = QSettings()
         s.beginGroup(SETTINGS)
         for name, value in dataclasses.asdict(self.options()).items():
-            if name != "weights":               # (kept by their group, as text)
+            if name not in ("weights", "mix_more"):             # (kept by their group, as text)
                 s.setValue(name, value)
         for group in self.groups.values():
             group.save(s)
@@ -1132,7 +1132,7 @@ class WalkControls(QWidget):
         values = {"weights": self.judge.saved(s)}
         for f in dataclasses.fields(WalkOptions):
             v = s.value(f.name)
-            if f.name == "weights" or v is None:
+            if f.name in ("weights", "mix_more") or v is None:
                 continue
             try:
                 values[f.name] = (v in (True, "true")) if isinstance(f.default, bool) else type(f.default)(v)

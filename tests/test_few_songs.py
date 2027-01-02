@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 
 from hz441.parts import PARTS
-from hz441.parts_walk import PartsWalk
+from hz441.parts_walk import FEW, PartsWalk
 
 from helpers import pick
 from test_parts_walk import PATCH, check, material
@@ -39,6 +39,15 @@ def test_the_more_the_fewer(songs):
     """The number of songs, over a few walks. (These made-up songs fit so well that a little is much.)"""
     counts = [np.mean([len(walk(songs, few, seconds=60, seed=seed, mix_fit=False).plan.songs()) for seed in range(3)]) for few in (0, 0.05, 1)]
     assert counts[0] > 1.25 * counts[1] > 1.25 * counts[2]
+
+
+def test_what_a_known_song_is_worth(songs):
+    """In proportion to what is asked for; nothing to the others."""
+    for few in (0.5, 1.0):
+        w = walk(songs, few, seconds=20)
+        names = songs.name[songs.song]
+        assert w._known_songs()("voice", np.arange(len(names))) == pytest.approx(FEW * few * np.isin(names, list(set().union(*w.home.values()))))
+    assert walk(songs, 0, seconds=20)._known_songs() is None
 
 
 def again(w):

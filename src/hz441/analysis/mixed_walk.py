@@ -35,7 +35,7 @@ from ..config import FeatureConfig
 from ..embedding.model import DEFAULT_SILENCE_DB
 from ..features.extract import _STD_SCALES, _segment_mean, _segment_std, groove_segments
 from ..features.frames import MARGIN, FrameFeatures, frame_features
-from ..lanes import others_may
+from ..lanes import FOUR, others_may
 from ..parts import PARTS
 from .harmony import chords
 from .parts import FLOOR, PLAYS, song_power
@@ -74,14 +74,14 @@ def players(plan) -> list[str]:
 
 
 def lane_labels(plan) -> dict[str, str]:
-    """The names of the lanes beside a picture: those of the parts, or *Harmony* and *Tune* where instruments may play."""
-    return {key: name if others_may(key, plan.names) else PART_LABELS[plan.kinds[key].part] for key, name in plan.names.items()}
+    """The names of the lanes beside a picture: those of the parts, or *Harmony* and *Tune* where instruments may play; an added one has its own."""
+    return {key: name if key not in FOUR or others_may(key, plan.names) else PART_LABELS[FOUR[key].part] for key, name in plan.names.items()}
 
 
 def mixed_label(key: str, plan, emb=None) -> str:
     """The name of a track of this walk: the level of a lane that others may play in is not that of a part."""
     lane = key.partition(":")[2]
-    if key.startswith("part:") and others_may(lane, plan.names):
+    if key.startswith("part:") and lane in plan.names and (lane not in FOUR or others_may(lane, plan.names)):
         return f"{plan.names[lane]} level"
     return walk_label(key, emb)
 

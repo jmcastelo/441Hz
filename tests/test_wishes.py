@@ -4,6 +4,7 @@ import json
 
 import pytest
 
+from hz441.lanes import ADDED
 from hz441.wishes import Like, Mark, Row, Wishes, can_be_wished, differences, from_data
 
 
@@ -233,7 +234,8 @@ def test_rows_have_their_order():
         w = w.put(Row(what, (Mark(1),), lane))
     assert [(row.what, row.lane) for row in w.rows] == [
         ("section", ""), ("key", ""), ("chords", ""), ("loudness", ""), ("loudness", "drums"), ("who", "voice"), ("busy", "voice")]
-    assert len(can_be_wished()) == len(set(can_be_wished())) == 5 + 4 * 3
+    assert len(can_be_wished()) == len(set(can_be_wished())) == 5 + (4 + len(ADDED)) * 3
+    assert can_be_wished(("bass", "fifth")) == [row for row in can_be_wished() if row[1] in ("", "bass", "fifth")]
 
 
 def test_one_row_in_the_place_of_another():

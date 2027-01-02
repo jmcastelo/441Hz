@@ -123,6 +123,7 @@ from .analysis import bars as B
 from .analysis import keys as K
 from .analysis import singers as V
 from .blocks import Blocks, Weights, as_weights, present
+from .lanes import Added
 from .matching import DECAY, Corpus, junction, pick
 from .shadow import Piece, ShadowPlan, _meta
 
@@ -196,6 +197,7 @@ class WalkOptions:
     mix_fit: bool = True         # patchwork: pieces as long as they fit, `piece` on average (`parts_draft`); else all alike
     mix_beats: int = 0           # mixing: how long pieces are in beats; 0: as `piece` says, in seconds
     mix_fade: int = 2            # mixing: the bars a walk with a length fades over at its end; 0: it stops there
+    mix_more: tuple[Added, ...] = ()        # patchwork: lanes beside the first four, from top to bottom
 
 
 PRESETS: dict[str, WalkOptions] = {
@@ -1247,6 +1249,8 @@ def recipe_options(data: dict) -> WalkOptions:
                      plan_ahead=0)
     if "weights" in given:
         given["weights"] = as_weights((str(b), float(w)) for b, w in given["weights"])
+    if "mix_more" in given:
+        given["mix_more"] = tuple(Added(one["key"], tuple(one["players"]), one["role"], one["beside"]) for one in given["mix_more"])
     return WalkOptions(**given)
 
 

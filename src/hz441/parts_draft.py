@@ -35,6 +35,7 @@ from typing import TYPE_CHECKING
 import numpy as np
 from numba import njit
 
+from .analysis.in_time import in_time
 from .analysis.same_chords import BRIEF
 from .parts_choice import KEY_COST, Choice, Offer, turned
 
@@ -50,6 +51,7 @@ TRUST = 4                   # pieces: so many count for the rule beside those of
 JUDGED = 300                # so many places are judged in full, of each length
 PHRASE, SECTION = 0.1, 0.1  # what it is worth to the harmony to end with a phrase of its song, and to it and the drums to end with a section, which is one too
 INTO = 0.05                 # … to the harmony to begin with one
+RHYTHM = 1.0                # … to a lane that plays with another: to start its notes with that one's
 HOLD = 0.1                  # … to end half as long again as the mean, if the last `TRUST` pieces were half as long as it
 NOWHERE = -1.0              # the worth of an end after which nothing can come
 
@@ -89,10 +91,10 @@ def ahead_of(mean: float) -> int:
     return max(LEAST_AHEAD, math.ceil(AHEAD * mean / BAR) * BAR)
 
 
-def places(room: int) -> list[int]:
-    """The beats at which a draft over so many may be cut, its start and its end among them."""
+def places(room: int, late: int = 0) -> list[int]:
+    """The beats at which a draft over so many may be cut, its start and its end among them; the others are bars. `late`: on which beat of a bar it starts."""
     step = math.ceil(room / BAR / PLACES) * BAR
-    return [*range(0, room, step), room]
+    return [0, *range(-late % BAR or step, room, step), room]
 
 
 def first_piece(worth: np.ndarray, at: list[int], price: float) -> int | None:
@@ -153,27 +155,36 @@ def best_of(offers: list[Offer], value: list[np.ndarray], count: int) -> list[Of
     return [x for x in best if len(x.rows)]
 
 
+def worths(walk: PartsWalk, lane: str, at: list[int], players: tuple[str, ...] | None, struck: np.ndarray | None = None, recent: int | None = None) -> np.ndarray:
+    """(places, places) what the best piece of a lane is worth from each place `at` of a draft to each later one, by these `players` (or by those of the
+    options); −inf where there is none. `struck`: where the lane that it plays with, if any, starts its notes (`in_time.strikes`). `recent`: as in
+    `PartsWalk.could_play`."""
+    m, t, worth, place = walk.material, walk.ends[lane], np.full((len(at), len(at)), -np.inf), np.zeros(len(walk.material.times), np.int64)
+    for i, k in enumerate(at[:-1]):
+        ends = [end - k for end in at[i + 1:]]
+        found = [walk.could_play(lane, t + k, n, players, recent) for n in ends]
+        rows = [x.rows for offers in found for x in offers]
+        if not rows:
+            continue
+        on_offer = np.zeros(len(m.times), bool)
+        on_offer[np.concatenate(rows)] = True
+        starts = np.flatnonzero(on_offer)
+        place[starts] = np.arange(len(starts))
+        agree = agreements(m.chances, m.chord, starts, m.offsets[m.song[starts] + 1] - starts, walk.sounding[t + k:t + at[-1]], ends, walk.options.mix_keys)
+        keeps = {x.source: RHYTHM * in_time(m.strikes[x.source], starts, struck[k:], ends) for offers in found for x in offers
+                 if struck is not None and x.source in m.strikes}
+        for j, (n, offers) in enumerate(zip(ends, found)):
+            if offers:
+                first = [agree[place[x.rows], j] + (keeps[x.source][place[x.rows], j] if x.source in keeps else 0) for x in offers]
+                worth[i, i + 1 + j] = walk.best_worth(lane, t + k, n, best_of(offers, first, JUDGED))
+    return worth
+
+
 def as_it_fits(walk: PartsWalk, lane: str, room: int, mean: float) -> int | None:
     """How many beats the next piece of the bass or of the tune lasts, `room` at the most, if they are to last `mean` on average; None if nothing can play."""
-    m, t, at, price, asked = walk.material, walk.ends[lane], places(room), walk.price.of(mean), walk.guide.players(lane, walk.ends[lane])
-    place = np.zeros(len(m.times), np.int64)
+    t, at, price, asked = walk.ends[lane], places(room), walk.price.of(mean), walk.guide.players(lane, walk.ends[lane])
     for players in dict.fromkeys((asked or None, None)):        # those who are asked for; if none of them can play from here on, all others
-        worth = np.full((len(at), len(at)), -np.inf)
-        for i, k in enumerate(at[:-1]):
-            ends = [end - k for end in at[i + 1:]]
-            found = [walk.could_play(lane, t + k, n, players) for n in ends]
-            rows = [x.rows for offers in found for x in offers]
-            if not rows:
-                continue
-            on_offer = np.zeros(len(m.times), bool)
-            on_offer[np.concatenate(rows)] = True
-            starts = np.flatnonzero(on_offer)
-            place[starts] = np.arange(len(starts))
-            agree = agreements(m.chances, m.chord, starts, m.offsets[m.song[starts] + 1] - starts, walk.sounding[t + k:t + room], ends, walk.options.mix_keys)
-            for j, (n, offers) in enumerate(zip(ends, found)):
-                if offers:
-                    worth[i, i + 1 + j] = walk.best_worth(lane, t + k, n, best_of(offers, [agree[place[x.rows], j] for x in offers], JUDGED))
-        if (beats := first_piece(worth, at, price)) is not None:
+        if (beats := first_piece(worths(walk, lane, at, players), at, price)) is not None:
             break
     if beats is not None and room >= ahead_of(mean):            # (elsewhere it had no choice)
         walk.price.told(t, beats, price)

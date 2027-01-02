@@ -54,12 +54,14 @@ analysis/          self-similarity and novelty, passage search, DTW alignment, s
                    score (score.py), from the notes that Dettato heard or the program's own; which of those notes
                    a cut would break (held.py; M57), and how many of them two passages share (alike.py; M57); the rounds of
                    chords that songs go through, and the chords of their sections (song_rounds.py; M57), which chord mostly
-                   follows which, and where some chords are heard (chord_habits.py; M57)
+                   follows which, and where some chords are heard (chord_habits.py; M57); whether two of them start their notes
+                   together (in_time.py; M58)
 audition.py        decks, excerpts, loudness matching and the mixer of the Audition panel
 mix.py             a separated song as its sliders say: from the song and its parts, live or to a file
 lanes.py           the lanes of a walk that mixes parts, and what each of them does (M58)
 parts_walk.py      walks that mix the parts of several songs (M45), what they choose among (parts_choice.py), how long
-                   their pieces are (parts_draft.py; M58), and their sound (parts_sound.py)
+                   their pieces are (parts_draft.py; M58), when the lanes beside the first four play, and whom they listen to
+                   (parts_added.py; M58), and their sound (parts_sound.py)
 wishes.py          what one wishes of such a walk, as marks (M57); how the planner goes by them (parts_wishes.py), and how they are
                    called (wish_words.py); how many songs can do what is asked for (who_can.py)
 written_chords.py  chords as one writes them for such a walk (M57); which of them its harmony is asked for on which beat, and in which

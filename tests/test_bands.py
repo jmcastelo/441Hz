@@ -12,6 +12,7 @@ import pytest
 from hz441.analysis.parts import FLOOR
 from hz441.parts import PARTS
 from hz441.parts.instruments import INSTRUMENTS
+from hz441.parts.voices import LEAD_VOICE
 from hz441.lanes import BANDS, FOUR, band_of
 from hz441.parts_walk import SOUND, PartPiece, PartsWalk, chord_tones, describe, doubled
 from hz441.walk import WalkOptions
@@ -335,7 +336,7 @@ def test_material_of_a_song_with_instruments(project, tmp_path, monkeypatch):
     rows, other = emb.rows(tids[0]), emb.rows(tids[1])
     n = rows.stop - rows.start
     assert m.ready.tolist() == [int(t) in tids for t in emb.track_ids]
-    assert set(m.level) == {*PARTS, "piano", "percussion"} and set(m.edge) == {"voice", "piano", "percussion"}
+    assert set(m.level) == {*PARTS, LEAD_VOICE, "piano", "percussion"} and set(m.edge) == {"voice", LEAD_VOICE, "piano", "percussion"}
     piano, starts = m.level["piano"][rows], m.edge["piano"][rows]
     assert (piano[:k] == FLOOR).all() and -20 < piano[k] < -10.5 and piano[k + 1:] == pytest.approx(-10, abs=0.1) and (m.level["rest"][rows] == pytest.approx(0, abs=0.01))
     assert (starts[:k + 1] == FLOOR).all() and starts[k + 1:] == pytest.approx(-10, abs=0.1)

@@ -176,6 +176,14 @@ def test_the_same_change_gives_the_same_walk(songs):
 
 
 @BOTH
+def test_it_still_knows_what_all_lanes_played_last(songs, options):
+    """As many of the last pieces as before, however few are left of them."""
+    w = planned(songs, options=options)
+    a = w.again(Wishes((key(Mark(8, 4)),), 90.0))
+    assert 0 < len(a.laid) < w._late.maxlen == a._late.maxlen
+
+
+@BOTH
 def test_from_the_very_start(songs, options):
     """As if it had been asked for at first, but for what is picked by chance."""
     w = planned(songs, options=options)

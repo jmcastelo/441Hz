@@ -14,6 +14,8 @@ from __future__ import annotations
 
 import numpy as np
 
+from ..parts.voices import LEAD_VOICE
+
 SURE = 0.3
 FAINT = 1e-4                    # of the power of the song where it is loud (−40 dB)
 LOUD = 90                       # percentile of the song's levels
@@ -90,7 +92,7 @@ def in_octave(notes: np.ndarray, line: np.ndarray, edges: np.ndarray) -> np.ndar
 def that_count(part: str, notes: np.ndarray, line: np.ndarray | None = None, edges: np.ndarray | None = None) -> np.ndarray:
     """What of a part's `notes` is taken as played. For a bass, the `line` that 441Hz follows, as for `in_octave`, if it is known."""
     notes = notes[notes[:, 3] >= SURE]
-    if part == "voice":
+    if part in ("voice", LEAD_VOICE):
         return one_at_a_time(notes)
     if part != "bass":
         return notes

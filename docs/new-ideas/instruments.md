@@ -771,8 +771,8 @@ Good enough to be worth a look for the rhythm wheels, once the drums are apart; 
 | Wishes at chosen moments of such a walk: key, tempo, how busy, who plays | **Built** ([M57](../gui-plan/m57.md)), with loudness and rounds of chords: with a key asked for, 89 % of the chords are in it instead of 46 (13.22.2) |
 | Sections that come back, as variations | **Built** ([M57](../gui-plan/m57.md)), in four ways: walks hold together more like a song (13.22.4) |
 | A walk that goes as a given song goes | **Built** ([M57](../gui-plan/m57.md)): 207 of 334 songs can be followed for 70 % of the time or more (13.22.6) |
-| Pieces as long as they fit, in walks that mix parts | **Planned** ([M58](../gui-plan/m58.md)): with the same mean length, chords agree 0.78 against 0.71 in the bass and 0.69 against 0.62 in the tune (13.23.1) |
-| More lanes: an instrument on its own, a second singer, a section of winds | **Planned** ([M58](../gui-plan/m58.md)): lanes that hear each other clash in 3 to 6 % of the pieces instead of 12 to 27 (13.23.5) |
+| Pieces as long as they fit, in walks that mix parts | **Built** ([M58](../gui-plan/m58.md)): with the same mean length, chords agree 0.78 against 0.71 in the bass and 0.69 against 0.62 in the tune (13.23.1) |
+| More lanes: an instrument on its own, a second singer, a section of winds | **Being built** ([M58](../gui-plan/m58.md)): planned by the program, not heard or seen in it yet. Lanes that hear each other clash in 3 to 6 % of the pieces instead of 12 to 27 (13.23.5), and partners play in time nearly as real ones do |
 | Lead and backing voices | **Separated** ([M58](../gui-plan/m58.md), step 3): told apart by Mega 53 at no cost in time; about 155 of 297 sung songs have backing voices (13.23.6). As lanes of a walk: planned |
 | Pieces from the same letter of their own song | No, but from a section with the same role: loud for loud, busy for busy (13.22.7) |
 | Chords from the song without its drums | No: as from the mix |
@@ -1795,7 +1795,7 @@ Two tunes at once are a duet or a quarrel. The [notes' fit](../how-it-works/mixe
   | Low brass and woodwinds | 0.29 | 10 % |
   | Trumpet and low brass | 0.20 | 29 % |
 
-- **Playing together in time is not solved.** A section plays the same rhythm. Preferring pieces that sound in the same quarters of a beat changed hardly anything: they do so 88 % of the time, against 85 % without. Winds sound most of the time where they play at all, so this does not tell one rhythm from another. The starts of the notes would, and have to be tried.
+- **Playing together in time takes the starts of the notes.** A section plays the same rhythm. Preferring pieces that sound in the same quarters of a beat changed hardly anything: they do so 88 % of the time, against 85 % without. Winds sound most of the time where they play at all, so this does not tell one rhythm from another. The starts of the notes do, as [step 5 of M58](../gui-plan/m58.md#steps) has found since: with them, winds of different songs play nearly as much together as real ones.
 
 ### 13.23.6 Lead and backing voices
 

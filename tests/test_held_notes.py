@@ -6,6 +6,7 @@ import numpy as np
 import pytest
 
 from hz441.analysis.held import MARGIN, held
+from hz441.parts.voices import LEAD_VOICE
 from hz441.parts_walk import BAR, PartsWalk
 
 from helpers import pick
@@ -129,7 +130,7 @@ def test_read_from_the_notes_of_the_parts(two_songs):
 def test_how_many_notes_and_hits_begin(two_songs):
     """In each beat; a hit half as strong as the strongest is half a hit. In a song whose notes were not heard it is not known."""
     m, r = two_songs
-    assert set(m.begins) == {"bass", "rest", "voice", "piano", "drums"}
+    assert set(m.begins) == {"bass", "rest", "voice", LEAD_VOICE, "piano", "drums"}
     assert m.begins["piano"][r][:8].tolist() == [1, 0] * 4 and m.begins["voice"][r][0] == 0
     assert m.begins["drums"][r][:8].tolist() == [2.5, 1, 1, 1] * 2
     for source in m.begins:

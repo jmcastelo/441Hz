@@ -408,7 +408,8 @@ class TestRules:
         """A voice, a bass with and without a line of ours, and any other."""
         notes = rows([0, 1, 45, 0.5], [0, 1, 52, 0.9], [0, 1, 40, 0.29])
         assert rules.that_count("piano", notes)[:, 2].tolist() == [45, 52]
-        assert rules.that_count("voice", notes)[:, 2].tolist() == [52]
+        assert rules.that_count("voice", notes)[:, 2].tolist() == rules.that_count("lead voice", notes)[:, 2].tolist() == [52]
+        assert rules.that_count("backing voices", notes)[:, 2].tolist() == [45, 52]
         assert rules.that_count("bass", notes)[:, 2].tolist() == [45]
         assert rules.that_count("bass", notes, np.array([33.0]), np.array([0.0, 1.0]))[:, 2].tolist() == [33]
 

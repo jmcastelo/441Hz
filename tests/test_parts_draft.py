@@ -156,7 +156,7 @@ def plain(w, lane, room, price, players):
         sounding, extra, notes = w._beside_the_rest(lane, t, beats)
         pace, meanwhile = w._pace(t, beats), w._meanwhile(w._late, lane, t, beats)
         found = w._choose(lambda recent: w._offers(lane, beats, w._lately(recent, lane, meanwhile), pace, meanwhile, players), pace, sounding,
-                          extra=extra, notes=notes, recents=w._recents(players))
+                          extra=extra, notes=notes, recents=w.recents(players))
         return found.value if found else -np.inf
     at = places(room)
     return first_piece(np.array([[worth(w.ends[lane] + a, b - a) if b > a else -np.inf for b in at] for a in at]), at, price)

@@ -28,7 +28,7 @@ import math
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import dataclass
 
-from .lanes import FOUR
+from .lanes import ADDED, FOUR
 from .parts import PARTS
 from .written_chords import read
 
@@ -41,9 +41,10 @@ BACK = ("same", "variation", "relative", "new")     # how a section comes back: 
                             # the same songs, or in others, or with whatever fits
 
 
-def can_be_wished() -> list[tuple[str, str]]:
-    """(what, lane) of every row that there can be, in their order: first those of the whole walk, whose lane is "", then lane by lane."""
-    return [*((what, "") for what in OF_THE_WALK), *((what, lane) for lane in FOUR for what in OF_A_LANE)]
+def can_be_wished(lanes: Iterable[str] | None = None) -> list[tuple[str, str]]:
+    """(what, lane) of every row that there can be in a walk with these lanes, or else in any, in their order: first those of the whole walk, whose lane is
+    "", then lane by lane."""
+    return [*((what, "") for what in OF_THE_WALK), *((what, lane) for lane in ((*FOUR, *ADDED) if lanes is None else lanes) for what in OF_A_LANE)]
 
 
 @dataclass(frozen=True)
@@ -63,7 +64,7 @@ class Row:
     lane: str = ""
 
     def __post_init__(self):
-        if self.what not in (OF_A_LANE if self.lane in FOUR else () if self.lane else OF_THE_WALK):
+        if self.what not in (OF_A_LANE if self.lane in FOUR or self.lane in ADDED else () if self.lane else OF_THE_WALK):
             raise ValueError(f"there is no wish '{self.what}' for '{self.lane or 'the walk'}'")
         object.__setattr__(self, "marks", tuple(sorted(self.marks, key=lambda mark: mark.at)))
         for mark in self.marks:

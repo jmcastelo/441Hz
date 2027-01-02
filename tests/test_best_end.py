@@ -324,10 +324,10 @@ def test_who_plays_meanwhile_is_left_out(songs, monkeypatch):
     """In every lane, and while it is thought over how long a piece fits; of the lane's own songs the harmony's last. Not if all pieces are alike."""
     seen, offers = [], PartsWalk._offers
 
-    def listen(self, lane, n, shut, pace, meanwhile=(), players=None):
+    def listen(self, lane, n, shut, pace, meanwhile=(), *more, **named):
         if len(shut) > 5 and (beside := {int(self.material.name[self.material.song[p.row]]) for p in meanwhile}):
             seen.append((lane, beside <= set(shut)))
-        return offers(self, lane, n, shut, pace, meanwhile, players)
+        return offers(self, lane, n, shut, pace, meanwhile, *more, **named)
     monkeypatch.setattr(PartsWalk, "_offers", listen)
     walk(songs, STEADY, no_repeat=6, mix_alike=0.0)             # (only here the drums are planned further than the harmony)
     w = walk(songs, no_repeat=6)

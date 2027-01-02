@@ -6,6 +6,7 @@ import numpy as np
 import pytest
 
 from hz441.analysis.parts import FLOOR
+from hz441.lanes import Added
 from hz441.parts import PARTS
 from hz441.parts_walk import BAR, Material, PartsWalk, Unfit, copied, describe, turned
 from hz441.walk import WalkOptions
@@ -101,13 +102,14 @@ def test_a_steady_tempo_is_the_starting_songs_unless_set(songs):
 
 # What each kind of walk that mixes parts goes by; the panel hides the rest.
 USED = {"mix", "piece", "variety", "seed", "no_repeat", "mix_keys", "mix_stretch", "mix_steady", "mix_beat", "mix_alike", "mix_fade", "mix_beats"}
-WHO = {"mix_harmony", "mix_tune", "mix_drums", "mix_finish", "mix_few", "mix_fit"}
+WHO = {"mix_harmony", "mix_tune", "mix_drums", "mix_finish", "mix_few", "mix_fit", "mix_more"}
 
 
 @pytest.mark.parametrize("options, used", [(PATCH, USED | WHO), (HAND, USED)])
 def test_an_option_it_does_not_use_does_not_act(songs, options, used):
     """Whatever it is: what was chosen for a walk of whole songs, and is hidden now, must not come in."""
-    unlike = dict(mix_harmony="piano", mix_tune="trumpet", mix_drums="percussion", tempo="stretch", weights=(("harmony", 1.0),))
+    unlike = dict(mix_harmony="piano", mix_tune="trumpet", mix_drums="percussion", tempo="stretch", weights=(("harmony", 1.0),),
+                  mix_more=(Added("fifth", ("voice",)),))
     others = {f.name: unlike.get(f.name) or (not f.default if isinstance(f.default, bool) else f.default + 1)
               for f in dataclasses.fields(WalkOptions) if f.name not in used}
     assert len(others) > 12

@@ -99,7 +99,7 @@ def test_one_can_wish_for_it(songs, fifth):  # noqa: F811
     wishes = Wishes(length=80)
     for row in rows:
         wishes = wishes.put(row)
-    assert [(row.what, row.lane) for row in wishes.rows] == [("who", "second"), ("busy", "second"), ("loudness", "second")] == can_be_wished()[-3:]
+    assert [(row.what, row.lane) for row in wishes.rows] == [("who", "second"), ("busy", "second"), ("loudness", "second")] == can_be_wished(w.lanes)[-3:]
     assert from_data(json.loads(json.dumps(wishes.to_data()))) == wishes
     a = w.again(wishes)
     a.more(90)

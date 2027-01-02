@@ -50,6 +50,7 @@ import numpy as np
 from .analysis.alike import PARTS_OF_A_BEAT
 from .analysis.note_fit import moved
 from .analysis.parts import label
+from .lanes import heard_by
 from .parts.instruments import INSTRUMENTS
 from .sections import falls, times, unfolded
 from .wishes import Row, Wishes, differences
@@ -114,6 +115,10 @@ def older(plan: PartsPlan, wishes: Wishes, ends: Mapping[str, int] | None = None
         found = dict.fromkeys(plan.lanes, 0)
     if "rest" in found:
         found = {lane: min(found["rest"], found.get(lane, found["rest"])) for lane in plan.lanes}
+    lanes = plan.kinds
+    for lane in plan.lanes:                                     # (from top to bottom: an added one is chosen beside those above it)
+        if lanes[lane].role and (heard := [found[other] for other in (*heard_by(lanes, lane), lanes[lane].partner) if other in found]):
+            found[lane] = min(*heard, found.get(lane, heard[0]))
     return {lane: beat for lane, beat in found.items() if ends[lane] > beat}
 
 
@@ -132,7 +137,7 @@ class Guide:
         self.wishes = self.unfolded.wishes
         self.strength = 2 * wishes.follow
         self.rows: dict[tuple[str, str], tuple[int, Row]] = {
-            (row.what, row.lane): (i, row) for i, row in enumerate(self.wishes.rows) if row.marks}
+            (row.what, row.lane): (i, row) for i, row in enumerate(self.wishes.rows) if row.marks and (not row.lane or row.lane in walk.lanes)}
         for (what, lane), (_, row) in self.rows.items():
             for k in range(len(row.marks)) if what == "who" else ():
                 if strange := set(row.names(k)) - set(walk.lanes[lane].sources):
