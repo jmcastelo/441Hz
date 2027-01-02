@@ -16,12 +16,13 @@ from PySide6.QtGui import QColor, QIcon, QPainter, QPixmap
 from PySide6.QtWidgets import QCheckBox, QLabel, QWidget
 
 from ..analysis.comes_back import TUNE
-from ..analysis.parts import KINDS, label, under_the_rest
+from ..analysis.parts import KINDS, from_top, label
+from ..parts.voices import BACKING
 from .controls import tick
 from .flow_layout import FlowLayout
 from .part_colours import COLOURS
 
-EVERYBODY = under_the_rest([name for kind in KINDS.values() for name in kind if name != "voice"])     # from top to bottom
+EVERYBODY = from_top([BACKING, *(name for kind in KINDS.values() for name in kind if name != "voice")])     # from top to bottom
 ALL = "all"             # the setting, when everything is ticked
 SWATCH = 10             # pixels
 

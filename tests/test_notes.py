@@ -706,6 +706,15 @@ class TestDialog:
         d = ask()
         assert "listened to: about 1 s." in d.estimate.text() and "downloaded" not in d.about.text()
 
+    def test_songs_that_lack_only_those_of_their_voices(self, ask, own, monkeypatch):
+        """What has been read stays, and it does not take as long."""
+        a, b = ask.ids[:2]
+        monkeypatch.setattr(own.parts, "wholly_played", lambda: set())          # as if both had backing voices, found since
+        own.parts.save_played(a, {})
+        assert "(1 of the 2 songs lacking only the notes of the lead" in ask().estimate.text()
+        own.parts.save_played(b, {})
+        assert "(all lacking only the notes of the lead and of the backing voices: those read stay)" in ask().estimate.text()
+
     def test_no_card(self, ask, found):
         found.clear()
         d = ask()

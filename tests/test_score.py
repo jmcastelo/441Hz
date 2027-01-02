@@ -249,9 +249,9 @@ def ids(state):
 @pytest.fixture
 def separate(state, ids):
     """Separate a song into its parts and these instruments."""
-    def separate(label, *names):
+    def separate(label, *names, **how):
         tid = ids[label]
-        save_with_instruments(state.project.parts, tid, load_audio(state.project.tracks()[tid].path, SAMPLE_RATE, stereo=True), names)
+        save_with_instruments(state.project.parts, tid, load_audio(state.project.tracks()[tid].path, SAMPLE_RATE, stereo=True), names, **how)
         return tid
 
     return separate

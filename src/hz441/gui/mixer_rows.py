@@ -18,13 +18,17 @@ from ..analysis.parts import label
 from ..mix import LEAD, Sliders
 from ..parts import PARTS
 from ..parts.pair import LEFT
+from ..parts.voices import BACKING, LEAD_VOICE
 from .fader import Fader
 from .part_colours import COLOURS
 from .part_ticks import EVERYBODY, swatch
 
-INSET = 18              # pixels: how far the instruments stand in, under the rest
+INSET = 18              # pixels: how far the instruments stand in under the rest, and the lead and the backing voices under the voice
 ICON = 12
 WHOEVER_LEADS = "Whoever leads"
+ABOUT = {LEFT: "The rest without its instruments: what none of them was found to play",
+         LEAD_VOICE: "The voice without the backing voices. Two singers of the same weight are both the lead",
+         BACKING: "Those who sing behind the lead, as far as the network tells them apart"}
 NOBODY_COLOUR = QColor("#9a9aa2")       # of a row whose player changes, while nobody plays there
 LIT = {"off": "background: #d9822b; color: #1c1c20;",
        "alone": "background: palette(highlight); color: palette(highlighted-text);"}
@@ -176,10 +180,10 @@ class MixerRows(QWidget):
         elif changing:
             row = ChangingRow(title, ", whoever plays there" + tip)
         else:
-            together = ", all its instruments together" if name == "rest" else ""
+            together = {"rest": ", all its instruments together", "voice": ", everybody who sings together"}.get(name, "")
             row = Row(title, COLOURS[name], together + tip, INSET * (name not in PARTS))
-        if name == LEFT:
-            row.text.setToolTip("The rest without its instruments: what none of them was found to play")
+        if name in ABOUT:
+            row.text.setToolTip(ABOUT[name])
         row.fader.moved.connect(lambda gain: self.moved.emit(name, gain))
         row.off.clicked.connect(lambda on: self.offClicked.emit(name, on))
         row.alone.clicked.connect(lambda on: self.aloneClicked.emit(name, on))

@@ -4,17 +4,19 @@ from __future__ import annotations
 
 import shutil
 import sys
-from collections.abc import Sequence
+from collections.abc import Collection, Mapping, Sequence
+from dataclasses import dataclass
 from pathlib import Path
 
 from PySide6.QtCore import QSettings
 from PySide6.QtWidgets import QComboBox, QDialog, QDialogButtonBox, QFormLayout, QLabel, QVBoxLayout
 
+from ..library import Track
 from ..old_analyses import size_text
 from ..parts import engines
 from ..parts.models import is_present
 from ..parts.run import ROOM, Runner, share_out
-from ..parts.store import BYTES_PER_SECOND, INSTRUMENTS_BYTES_PER_SECOND
+from ..parts.store import BYTES_PER_SECOND, INSTRUMENTS_BYTES_PER_SECOND, VOICES_BYTES_PER_SECOND
 from ..project import Project
 from .runners import RunnerBox, last_runner, music_of, runner_key, save_speed, saved_speed, span_text
 
@@ -23,6 +25,7 @@ SPEED_KEY = "parts/speed"           # how many times faster than the music, by e
 INSTRUMENTS_KEY = "parts/instruments"               # whether they were asked for the last time
 INSTRUMENTS_SPEED_KEY = "parts/speed-instruments"   # as `SPEED_KEY`, with them
 SPEED_PER_THREAD = 0.9              # on the processor, until measured
+VOICES_TIME = 0.4                   # of the time of a whole separation, that looking for the backing voices alone takes
 MISSING = ("Nothing on this computer can run it yet. For the processor, install ONNX Runtime in the Python that runs 441Hz:\n"
            f"{sys.executable} -m pip install onnxruntime\nFor a graphics card, install PyTorch (pytorch.org), there or in "
            "another Python.")
@@ -45,11 +48,36 @@ def remember_speed(runner: Runner, music: float, seconds: float, instruments: bo
     save_speed(_speed_key(runner, instruments), music, seconds)
 
 
-def cost(music: float, again: float, runner: Runner | None, songs: int, instruments: bool) -> tuple[float | None, float]:
-    """How many seconds so much music takes (None: not known), and the bytes it needs. `again`: of songs that have the four parts,
-    which take their room already."""
+@dataclass(frozen=True)
+class Load:
+    """Songs to be separated, in seconds of music."""
+    new: float              # of those that have nothing yet
+    again: float            # that have only the four parts, and are separated again
+    voices: float           # that lack only their backing voices, which alone are looked for
+
+    @classmethod
+    def of(cls, tracks: Mapping[int, Track], songs: Sequence[int], parts: Collection[int], instruments: Collection[int]) -> Load:
+        """`parts` and `instruments`: the songs that have them already."""
+        new = [s for s in songs if s not in parts]
+        voices = [s for s in songs if s in instruments]
+        again = [s for s in songs if s in parts and s not in instruments]
+        return cls(*(music_of(tracks, some) for some in (new, again, voices)))
+
+    @property
+    def work(self) -> float:
+        """The music that would take as long, separated wholly."""
+        return self.new + self.again + VOICES_TIME * self.voices
+
+    def room(self, instruments: bool) -> float:
+        """Bytes that they need besides what they have."""
+        more = (self.new + self.again) * INSTRUMENTS_BYTES_PER_SECOND + (self.new + self.again + self.voices) * VOICES_BYTES_PER_SECOND
+        return self.new * BYTES_PER_SECOND + instruments * more
+
+
+def cost(load: Load, runner: Runner | None, songs: int, instruments: bool) -> tuple[float | None, float]:
+    """How many seconds so much takes (None: not known), and the bytes it needs."""
     speed = expected_speed(runner, songs, instruments) if runner is not None else None
-    return (music / speed if speed else None), (music - again) * BYTES_PER_SECOND + instruments * music * INSTRUMENTS_BYTES_PER_SECOND
+    return (load.work / speed if speed else None), load.room(instruments)
 
 
 def instruments_possible() -> bool:
@@ -78,7 +106,7 @@ class PartsDialog(QDialog):
         self.track_ids: list[int] = []
         self.instruments = False
         self._all = len(songs)
-        self._separated = project.parts.ids()
+        self._separated, self._with = project.parts.ids(), project.parts.with_instruments()
         self._todos = [project.to_separate(songs, instruments) for instruments in (False, True)]           # what is left to do
 
         intro = QLabel("Every song is separated into drums, bass, voice and the rest by a small trained network, and the "
@@ -87,9 +115,10 @@ class PartsDialog(QDialog):
         intro.setWordWrap(True)
         self.songs = QLabel()
         self.what = QComboBox()
-        self.what.addItems(["Four parts", "Four parts and the instruments"])
-        self.what.setToolTip("With a graphics card, a second, larger network separates the four parts better, and the rest\n"
-                             "into the instruments each song has: saxophone, piano, electric guitar…")
+        self.what.addItems(["Four parts", "Four parts, the instruments and the backing voices"])
+        self.what.setToolTip("With a graphics card, a second, larger network separates the four parts better, the rest into\n"
+                             "the instruments each song has (saxophone, piano, electric guitar…), and the backing voices\n"
+                             "from the lead")
         self.runs_on = RunnerBox("engines", RUNNER_KEY, MISSING)
         self.message = self.runs_on.message
         form = QFormLayout()
@@ -144,17 +173,20 @@ class PartsDialog(QDialog):
         self.songs.setText(f"{len(todo):,} of {self._all:,} to separate")
         runner = self.runs_on.runner
         music = self._music(todo)
-        again = [t for t in todo if t in self._separated]       # they have the four parts, which take their room already
-        seconds, size = cost(music, self._music(again), runner, len(todo), instruments)
+        voices = [t for t in todo if t in self._with]
+        again = [t for t in todo if t in self._separated - self._with]
+        seconds, size = cost(Load.of(self.project.tracks(), todo, self._separated, self._with), runner, len(todo), instruments)
         free = shutil.disk_usage(self.project.data_dir).free
         fits = size + ROOM < free
         if not todo:
             self.estimate.setText("These songs are separated already.")
         else:
             text = f"{span_text(music)} of music"
-            if again:
-                every = "all" if len(again) == len(todo) else f"{len(again):,} of the {len(todo):,} songs"
-                text += f" ({every} separated again: they have only the four parts)"
+            notes = [f"{'all' if len(some) == len(todo) else f'{len(some):,} of the {len(todo):,} songs'} {why}" for some, why in (
+                (again, "separated again: they have only the four parts"),
+                (voices, "lacking only their backing voices: what they have stays")) if some]
+            if notes:
+                text += f" ({'; '.join(notes)})"
             if runner is not None:
                 text += (f": about {span_text(seconds)}." if seconds is not None else ". How long it takes on this card is not known "
                          "yet: the status bar will tell after the first songs.")
@@ -170,7 +202,7 @@ class PartsDialog(QDialog):
                                                             f"{file.url.split('/')[2]})."))
             if instruments:
                 about.append("The two together take about 6 GB of the card's memory. The names of the instruments are the "
-                             "network's guess: now and then one is wrong.")
+                             "network's guess: now and then one is wrong. Two singers of the same weight both count as the lead.")
             self.about.setText("\n\n".join(about))
         else:
             self.about.setText("")

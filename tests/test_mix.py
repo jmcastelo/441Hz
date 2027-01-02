@@ -13,6 +13,7 @@ from hz441.audio import load_audio
 from hz441.mix import AHEAD, GRID, LEAD, LONG, MIXES, RECORDED, SR, Desk, Leading, Limiter, Loudness, Sliders, SongMix
 from hz441.mix import leading, players, rows, whose, write_mix
 from hz441.parts.store import PartsStore
+from hz441.parts.voices import BACKING, LEAD_VOICE
 
 PLAYERS = ("drums", "bass", "voice", "piano", "trumpet", "left")
 PITCH = dict(drums=4000.0, bass=80.0, voice=700.0, piano=1500.0, trumpet=2500.0, left=300.0)
@@ -177,6 +178,7 @@ class TestTheReadyMadeMixes:
         full, off = (1, 1), (0, 0)
         assert self.heard(RECORDED) == dict(voice=full, piano=full, bass=full, drums=full)
         assert self.heard("Sing along") == dict(voice=off, piano=full, bass=full, drums=full)
+        assert self.heard("Sing the lead") == dict(voice=off, piano=full, bass=full, drums=full)           # (nobody sings behind the voice)
         assert self.heard("Without the drums") == dict(voice=full, piano=full, bass=full, drums=off)
         assert self.heard("Without the bass") == dict(voice=full, piano=full, bass=off, drums=full)
         assert self.heard("Take the solos") == dict.fromkeys(("voice", "piano", "bass", "drums"), (0, 1))
@@ -189,7 +191,8 @@ class TestTheReadyMadeMixes:
             return {name for name, mix in MIXES.items() if mix.changes(rows)}
 
         assert those(*self.SONG) == set(MIXES) - {RECORDED}
-        assert those("voice", "rest", "bass", "drums") == {"Sing along", "Without the drums", "Without the bass", "Bass and drums"}
+        assert those("voice", "rest", "bass", "drums") == {"Sing along", "Sing the lead", "Without the drums", "Without the bass",
+                                                           "Bass and drums"}
         assert those(LEAD, "rest", "piano") == {"Take the solos", "Soloist forward"}
         assert those("rest", "drums") == {"Without the drums", "Bass and drums"} and those("rest") == set()
         assert those("bass", "drums") == {"Without the drums", "Without the bass"}                              # nobody else is there
@@ -551,6 +554,160 @@ class TestTheLeadInTheSound:
                 if span:
                     here = slice(span[0] * SR, span[1] * SR)
                     assert tone(out[here], name) / tone(sounds[name][here], name) == pytest.approx(gain, abs=0.02)
+
+
+VOICES = ("voice", LEAD_VOICE, BACKING, "rest", "piano", "left", "bass", "drums")              # the rows of a song with backing voices
+SINGERS_AND_ALL = ("drums", "bass", LEAD_VOICE, BACKING, "piano", "left")                      # and its players
+
+
+class TestTheSlidersOfTheVoices:
+    """The voice's is for both, as the rest's is for its instruments."""
+
+    @pytest.mark.parametrize("set_, lead, others", [
+        (lambda s: s, 1, 1),
+        (lambda s: s.moved("voice", 0.5), 0.5, 0.5),
+        (lambda s: s.moved("voice", 0.5).moved(BACKING, 2), 0.5, 1),
+        (lambda s: s.moved("rest", 0.5), 1, 1),
+        (lambda s: s.turned_off("voice"), 0, 0),
+        (lambda s: s.turned_off(LEAD_VOICE), 0, 1),
+        (lambda s: s.turned_off("rest"), 1, 1),
+        (lambda s: s.left_alone("voice"), 1, 1),
+        (lambda s: s.left_alone("rest"), 0, 0),
+        (lambda s: s.left_alone(BACKING), 0, 1),
+        (lambda s: s.turned_off("voice").left_alone(BACKING), 0, 1),
+        (lambda s: s.left_alone("voice").turned_off(BACKING), 1, 0),
+    ])
+    def test_what_is_heard(self, set_, lead, others):
+        s = set_(Sliders())
+        assert (s.gain(LEAD_VOICE), s.gain(BACKING)) == (lead, others)
+
+    def test_whose_a_row_is(self):
+        assert whose("voice", VOICES) == (LEAD_VOICE, BACKING) and whose("rest", VOICES) == ("piano", "left") and whose(BACKING, VOICES) == (BACKING,)
+        assert whose(LEAD, (LEAD, *VOICES)) == (LEAD_VOICE, "piano")            # they are not who leads
+        assert whose("voice", ("voice", "rest")) == ("voice",) and whose(LEAD, (LEAD, LEAD_VOICE, BACKING, "voice")) == (LEAD_VOICE,)
+
+    def test_whose_sound_adds_up_to_the_song(self):
+        assert players(("piano", "left"), (LEAD_VOICE, BACKING)) == SINGERS_AND_ALL
+        assert players(("left",), (LEAD_VOICE, BACKING)) == ("drums", "bass", LEAD_VOICE, BACKING, "rest")
+
+    @pytest.mark.parametrize("names, found", [
+        (SINGERS_AND_ALL, VOICES),
+        (("drums", "bass", LEAD_VOICE, BACKING, "rest"), ("voice", LEAD_VOICE, BACKING, "rest", "bass", "drums"))])
+    def test_which_have_a_slider(self, names, found):
+        """These two always do, however seldom somebody sings."""
+        levels = np.full((len(names) + 1, 1000), 0.1)
+        levels[2:4, 5:] = 0
+        assert rows(names, levels) == found
+
+    def test_a_silent_rest_beside_them(self):
+        """It has no slider: they are none of its instruments."""
+        levels = np.full((7, 1000), 0.1)
+        levels[4:6] = 0
+        assert rows(SINGERS_AND_ALL, levels) == ("voice", LEAD_VOICE, BACKING, "bass", "drums")
+
+    def test_sing_the_lead(self):
+        """Without them, the voice is the lead."""
+        s = MIXES["Sing the lead"]
+        assert [s.among(VOICES).gain(name) for name in SINGERS_AND_ALL] == [1, 1, 0, 1, 1, 1] and s.changes(VOICES)
+        assert s.among(("voice", "drums")).gain("voice") == 0 and s.changes(("voice", "drums")) and not s.changes(("rest", "drums"))
+        assert s.by_hand(VOICES) == Sliders(off=frozenset({LEAD_VOICE})) and s.by_hand(("voice", "drums")) == Sliders(off=frozenset({"voice"}))
+
+    @pytest.mark.parametrize("part", (LEAD, *VOICES[:5], "bass"))
+    def test_a_silent_one_is_heard_again(self, part):
+        """Each of seven rows as it is, off or alone: it is heard after that, nobody less, and nobody else if it is a player."""
+        rows = (LEAD, *VOICES[:5], "bass")
+
+        def heard(sliders):
+            return {(name, leads) for name in (LEAD_VOICE, BACKING, "piano", "bass") for leads in (False, True) if not sliders.silent(name, leads)}
+
+        its = {LEAD: {(LEAD_VOICE, True), ("piano", True)}, "voice": {(LEAD_VOICE, False), (BACKING, False)}, "rest": {("piano", False)}}
+        for states in product(("", "off", "alone"), repeat=7):
+            before = Sliders(off=frozenset(n for n, s in zip(rows, states) if s == "off"),
+                             alone=frozenset(n for n, s in zip(rows, states) if s == "alone"))
+            after = before.heard_again(part, rows)
+            was, now, mine = heard(before), heard(after), its.get(part, {(part, False)})
+            assert now & mine and now >= was and (after is before) == bool(was & mine), before
+            if part in SINGERS_AND_ALL:
+                assert {name for name, leads in now - was if not leads} <= {part}, before
+
+
+class TestTheVoicesInTheSound:
+    """The lead is made from the whole voice and the backing voices, which alone have files."""
+
+    @pytest.fixture(scope="class")
+    def sung(self, tmp_path_factory, sounds):
+        """A store, its song, and the sound of each of its players; kept without loss, but for song 2."""
+        root, store = (tmp := tmp_path_factory.mktemp("voices")), PartsStore(tmp)
+        own = {name: sounds[name] for name in ("drums", "bass", "piano", "left")} | {LEAD_VOICE: sounds["voice"], BACKING: 0.6 * sounds["trumpet"]}
+        whole = {"voice": own[LEAD_VOICE] + own[BACKING], "rest": own["piano"] + own["left"]}
+        song = sum(own.values())
+        sf.write(root / "song.wav", song, SR, subtype="FLOAT")
+        stored = [(whole | own)[name].T for name in ("drums", "bass", "rest", "voice", "piano", "left", BACKING)]
+        for track_id in (1, 2):
+            store.save(track_id, [np.stack(stored)], song.T, {}, ["piano", "left"], backing=True)
+        for name in ("drums", "bass", "voice", "piano", "left", BACKING):
+            sf.write(store.sound(1, name), (whole | own)[name], SR, format="FLAC", subtype="PCM_24")
+        return store, root / "song.wav", own
+
+    @pytest.fixture
+    def source(self, sung):
+        opened = []
+
+        def of(sliders, track_id=1, features=None):
+            opened.append(SongMix.of(sung[0], track_id, str(sung[1]), Desk(sliders), features).open())
+            return opened[-1]
+
+        yield of
+        for s in opened:
+            s.close()
+
+    @pytest.mark.parametrize("sliders", [
+        MIXES["Sing the lead"], Sliders().turned_off(BACKING), Sliders().moved(BACKING, 2.0), Sliders().moved(LEAD_VOICE, 0.5).moved("voice", 0.7),
+        Sliders().turned_off("voice"), Sliders().left_alone(LEAD_VOICE), Sliders().left_alone(BACKING), Sliders().left_alone("voice").moved(BACKING, 0.3)])
+    def test_a_mix_is_what_its_players_add_up_to(self, source, sung, sliders):
+        out = source(sliders).render(FRAMES, wait=True)
+        here = sliders.among(VOICES)
+        assert np.abs(out - sum(here.gain(name) * x for name, x in sung[2].items())).max() < 1e-4
+
+    def test_with_all_at_full_it_is_the_file(self, source, sung):
+        assert np.array_equal(source(Sliders(), 2).render(FRAMES, wait=True), sf.read(sung[1], dtype="float32")[0])
+
+    @pytest.mark.parametrize("gone, sliders, lead, others", [
+        (BACKING, Sliders().turned_off(BACKING), 1, 1),                     # they stay as recorded …
+        (BACKING, Sliders().moved(LEAD_VOICE, 0.5), 0.5, 0.5),              # … in the voice, as loud as that is
+        ("voice", Sliders().moved(BACKING, 0.5), 1, 0.5),
+        ("voice", Sliders().moved(LEAD_VOICE, 0.8), 1, 1)])
+    def test_without_one_of_the_two_files(self, source, sung, monkeypatch, gone, sliders, lead, others):
+        read = M._directly
+        monkeypatch.setattr(M, "_directly", lambda path, k: None if path.endswith(f"{gone}.ogg") else read(path, k))
+        out = source(sliders).render(FRAMES, wait=True)
+        assert tone(out, "voice") / tone(sung[2][LEAD_VOICE], "voice") == pytest.approx(lead, abs=0.08)
+        assert tone(out, "trumpet") / tone(sung[2][BACKING], "trumpet") == pytest.approx(others, abs=0.02)
+
+    def test_how_loud_each_row_is(self, sung):
+        names, levels = M.player_levels(sung[0], 1)
+        loudness = Loudness(names, levels)
+        assert names == SINGERS_AND_ALL and loudness.rows == VOICES
+        at = loudness.at(3.0, [1, 1, 0.5, 1, 1, 1])
+        lead, others, both = (10 ** (at[name] / 10) for name in (LEAD_VOICE, BACKING, "voice"))
+        full = loudness.at(3.0, [1] * 6)
+        assert both == pytest.approx(lead + others, rel=0.01) and at[LEAD_VOICE] == pytest.approx(full[LEAD_VOICE] - 6.02, abs=0.01)
+        assert at["rest"] == full["rest"] and at[BACKING] == full[BACKING] > -60
+
+    def test_the_lead_is_who_leads_when_the_voice_does(self, sung, monkeypatch):
+        features = SimpleNamespace(cfg=SimpleNamespace(key="x"), load=lambda *_, **__: SimpleNamespace(times=BEATS, durations=np.full(18, 0.5), n_segments=18))
+        monkeypatch.setattr(M, "part_leader", lambda *_: np.array([0] * 9 + [1] * 9, np.uint8))
+        monkeypatch.setattr(M, "leaders", lambda *_: ("voice", "piano", "bass", "drums"))
+        found = leading(sung[0], features, 1, SINGERS_AND_ALL, FRAMES)
+        assert [found.who(s) for s in (1.0, 6.0)] == [LEAD_VOICE, "piano"]
+        monkeypatch.setattr(M, "part_leader", lambda *_: np.zeros(18, np.uint8))
+        mix = SongMix.of(sung[0], 1, str(sung[1]), Desk(MIXES["Take the solos"]), SimpleNamespace(cfg=features.cfg, load=features.load))
+        opened = mix.open()
+        try:
+            out = opened.render(FRAMES, wait=True)
+            assert np.abs(out - sum(x for name, x in sung[2].items() if name != LEAD_VOICE))[:8 * SR].max() < 1e-4        # the others sing on
+        finally:
+            opened.close()
 
 
 class TestMovingASlider:

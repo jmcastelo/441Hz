@@ -2,7 +2,8 @@
 
     python worker.py probe                                    says what that Python can run, and on what
     python worker.py separate KIND MODELS DATA THREADS        separates the songs it is told, until its input ends
-    python worker.py instruments KIND MODELS DATA THREADS     the same, with their instruments (on a card)
+    python worker.py instruments KIND MODELS DATA THREADS     the same, with their instruments and backing voices (on a card);
+                                                              only the latter, of those that lack nothing else
     python worker.py chords KIND MODELS DATA THREADS          the same, hearing their chords with Tsumugi
     python worker.py notes KIND MODELS DATA THREADS           the same, hearing the notes of their parts with Dettato (on a card)
 
@@ -76,22 +77,27 @@ def separator(kind: str, models: str, data: str, threads: int):
 
 
 def pair(kind: str, models: str, data: str, threads: int):
-    """The same for the four parts and the song's instruments, by two networks."""
+    """The same for the four parts, the song's instruments and its backing voices, by two networks."""
     from hz441.audio import load_audio
-    from hz441.parts import SAMPLE_RATE, engines
+    from hz441.parts import PARTS, SAMPLE_RATE, engines
     from hz441.parts.instruments import OUTPUTS
     from hz441.parts.pair import LEFT
     from hz441.parts.store import PartsStore
+    from hz441.parts.voices import sings
 
     networks, store = engines.open_pair(models), PartsStore(data)
     four, many = engines.files(kind, instruments=True)
 
     def work(song: int, path: str, progress) -> None:
         mix = load_audio(path, SAMPLE_RATE, stereo=True)
+        if store.lacks_voices(song, mix.shape[1]):          # separated before they were looked for: only they, by one network
+            levels = store.levels(song)
+            store.add_voices(song, networks.voice_blocks(mix, sings(levels[PARTS.index("voice")], levels[-1]), progress), mix.shape[1])
+            return
         found = networks.instruments(mix)
         store.save(song, networks.separate_blocks(mix, found, progress), mix,
                    {"engine": kind, "ran_on": networks.name, "model": four.sha256, "instruments_model": many.sha256,
-                    "outputs": {name: [OUTPUTS[o] for o in outputs] for name, outputs in found.items()}}, [*found, LEFT])
+                    "outputs": {name: [OUTPUTS[o] for o in outputs] for name, outputs in found.items()}}, [*found, LEFT], backing=True)
 
     return networks.name, work
 

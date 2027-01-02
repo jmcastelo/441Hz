@@ -187,7 +187,7 @@ class Project:
         return Collection({t.id: t for t in self.library.collection()}, self.library.places(), self.sources(),
                           self.library.choices(), work, self.with_work(), self.library.new(), better=better,
                           no_lowest=better - self.heard.complete("tsumugi"),
-                          instruments=self.parts.with_instruments(), notes=self.parts.with_played(),
+                          instruments=self.parts.with_instruments(), voices=self.parts.with_voices(), notes=self.parts.wholly_played(),
                           failed=self.library.failures(self.cfg.key),
                           older=set(self._analysed_with_others()))
 
@@ -380,15 +380,16 @@ class Project:
                                                                   total // 1000))
 
     def to_separate(self, track_ids: Sequence[int], instruments: bool = False) -> list[int]:
-        """Those of these songs without parts, or without their `instruments`, whose file is there."""
-        have = self.parts.with_instruments() if instruments else self.parts.ids()
+        """Those of these songs without parts, or without their `instruments` and backing voices, whose file is there."""
+        have = self.parts.with_voices() if instruments else self.parts.ids()
         return [t for t in self._there(track_ids) if t not in have]
 
     def separate(self, track_ids: Sequence[int], runner: Runner, progress: Progress | None = None,
                  instruments: bool = False) -> Outcome:
         """Separate the songs that have not been into drums, bass, voice and the rest, downloading the network the first
         time; and, on a card, the rest into its `instruments`, for which songs that have only the four parts are separated
-        again. Those finished before a cancel are kept."""
+        again, and the voice into the lead and the backing voices, which alone are looked for in songs that lack nothing else. Those
+        finished before a cancel are kept."""
         report(progress, "Separating into parts", 0)
         for file in files(runner.kind, instruments):
             self._fetch(file, progress)
@@ -397,8 +398,9 @@ class Project:
         return separate_songs(songs, self.data_dir, runner, self.model_dir, progress, instruments=instruments)
 
     def notes_unheard(self, track_ids: Sequence[int]) -> list[int]:
-        """Those of these songs whose parts have been separated, but in which Dettato has not heard the notes (`notes`)."""
-        parts, have = self.parts.ids(), self.parts.with_played()
+        """Those of these songs whose parts have been separated, but in which Dettato has not heard the notes (`notes`), or not those of
+        their voices, separated since."""
+        parts, have = self.parts.ids(), self.parts.wholly_played()
         tracks = self.tracks()
         return [int(t) for t in track_ids if int(t) in tracks and t in parts and t not in have]
 

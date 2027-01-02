@@ -8,6 +8,7 @@ the clock, of which `notes.rules` tells which count.
   1 at `LOUD`.
 - **How sure** the network is of it. Under `LESS_SURE` about half of the notes are right.
 - It **leads** if its part does for more than half of its time (`Lead.stretches`). A note is never cut.
+- Where a song has **backing voices** they are a part of their own, and the voice's notes are those of the lead.
 
 **The program's own** were read at every quarter of a beat (`features.fine_notes`, `painted_score`), for the songs that lack the others.
 
@@ -41,9 +42,10 @@ from ..features.pitch import MIDI_LOW, N_NOTES
 from ..notes.rules import that_count
 from ..parts.pair import LEFT
 from ..parts.store import PartsStore
+from ..parts.voices import BACKING, LEAD_VOICE
 from .comes_back import TUNE
 from .lead import Lead
-from .parts import PLAYS, song_levels
+from .parts import PLAYS, over_beats, song_levels
 from .river import ORDER
 from .tune import CHORDS
 
@@ -251,6 +253,11 @@ def song_score(store: PartsStore, track_id: int, cfg: FeatureConfig, times: np.n
     if len(played) < len(parts):
         fine = part_fine_notes(store, track_id, cfg, len(times), parts)
         return None if fine is None else painted_score(fine, level, lead, times, durations)
+    voices = {"voice": store.played(track_id, LEAD_VOICE), BACKING: store.played(track_id, BACKING)} if store.voices(track_id) else {}
+    sung = {part: notes for part, notes in voices.items() if notes is not None}
+    if len(sung) == 2:
+        played |= sung
+        level |= zip(sung, over_beats(np.concatenate([store.voice_levels(track_id), store.levels(track_id)[-1:]]), times, durations))
     bass = part_fine_notes(store, track_id, cfg, len(times), ("bass",))
     line = (None, None) if bass is None else (bass["bass"].line, np.append(steps(times, durations), times[-1] + durations[-1]))
     return played_score({part: that_count(part, notes, *line) for part, notes in played.items()}, level, lead, times, durations)

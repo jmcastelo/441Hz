@@ -13,6 +13,7 @@ MINE = "My own"         # the mix that was last set by hand
 TIPS = {
     RECORDED: "Everything at full: the song as it was recorded",
     "Sing along": "Without the voice: everybody who sings, in the background too",
+    "Sing the lead": "Without the lead voice: the backing voices go on, in a song that has them",
     "Without the drums": "Everybody but the drums",
     "Without the bass": "Everybody but the bass",
     "Take the solos": "Whoever leads is off, the singer too: their place is yours",
@@ -20,7 +21,7 @@ TIPS = {
     "Bass and drums": "Only these two",
     MINE: "The mix that you last set by hand",
 }
-MISSING = {"Sing along": "nobody sings in this song", "Without the drums": "this song has no drums",
+MISSING = {**dict.fromkeys(("Sing along", "Sing the lead"), "nobody sings in this song"), "Without the drums": "this song has no drums",
            "Without the bass": "this song has no bass", "Bass and drums": "this song has neither",
            **dict.fromkeys(("Take the solos", "Soloist forward"), "it is not known who leads in this song")}
 

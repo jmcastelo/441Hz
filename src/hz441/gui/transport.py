@@ -6,7 +6,7 @@ from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QAction
 from PySide6.QtWidgets import QComboBox, QHBoxLayout, QLabel, QPushButton, QSlider, QStyle, QToolButton, QWidget
 
-from ..analysis.parts import label, under_the_rest
+from ..analysis.parts import from_top, label
 from .player import MIX, Player
 from .persist import remember
 from .state import AppState
@@ -96,14 +96,14 @@ class Transport(QWidget):
         self.part.setVisible(bool(self.state.project.parts.ids()))
         self._show_part()
 
-    def _list_parts(self, instruments: tuple[str, ...]) -> None:
-        """The whole song, my mix of its parts, each of them and, under the rest, its `instruments`."""
-        self._instruments = instruments
+    def _list_parts(self, own: tuple[str, ...]) -> None:
+        """The whole song, my mix of its parts, each of them and, under the voice and the rest, its `own`: voices and instruments."""
+        self._own = own
         self.part.clear()
         self.part.addItem("Whole song", "")
         self.part.addItem("My mix", MIX)
-        for name in under_the_rest(instruments):
-            self.part.addItem(("    " if name in instruments else "") + label(name), name)
+        for name in from_top(own):
+            self.part.addItem(("    " if name in own else "") + label(name), name)
 
     def _choose_part(self) -> None:
         part = self.part.currentData()
@@ -117,13 +117,15 @@ class Transport(QWidget):
         if self.part.isHidden():
             return
         tid = self.player.at_hand
-        separated = tid >= 0 and self.state.project.parts.exists(tid)
-        instruments = self.state.project.parts.instruments(tid) if separated else ()
-        if instruments != self._instruments:
-            self._list_parts(instruments)
+        parts = self.state.project.parts
+        separated = tid >= 0 and parts.exists(tid)
+        instruments, voices = (parts.instruments(tid), parts.voices(tid)) if separated else ((), ())
+        if (*voices, *instruments) != self._own:
+            self._list_parts((*voices, *instruments))
         self.part.setEnabled(separated)
         self.part.setCurrentIndex(self.part.findData(self.player.heard_part(tid)))
-        self.part.setToolTip("Hear one part" + " or one instrument" * bool(instruments) + " in place of the song, or your own mix "
+        one = ["one part", *["one instrument"] * bool(instruments), *["the lead or the backing voices"] * bool(voices)]
+        self.part.setToolTip(f"Hear {' or '.join(one)} in place of the song, or your own mix "
                              "of them (Mixer), from the same moment on" if separated else
                              "This song has not been separated into parts: it is heard whole")
 

@@ -135,6 +135,7 @@ A few conventions are shared by all the pages.
   - [Which instruments a song has](instruments.md#which-instruments-a-song-has)
   - [On the card](instruments.md#on-the-card)
   - [How good they are](instruments.md#how-good-they-are)
+  - [Lead and backing voices](instruments.md#lead-and-backing-voices)
   - [Who leads](instruments.md#who-leads)
     - [Solos of the bass and the drums](instruments.md#solos-of-the-bass-and-the-drums)
   - [The tune of who leads](instruments.md#the-tune-of-who-leads)

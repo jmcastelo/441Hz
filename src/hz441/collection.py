@@ -44,6 +44,7 @@ class Collection:
     better: set[int] = field(default_factory=set)       # those whose chords the second network has heard too
     no_lowest: set[int] = field(default_factory=set)    # of these, those that it heard before it was asked for the lowest notes
     instruments: set[int] = field(default_factory=set)  # those separated into instruments too
+    voices: set[int] = field(default_factory=set)       # of these, those in which backing voices were looked for
     notes: set[int] = field(default_factory=set)        # those in whose parts Dettato has heard the notes
     failed: dict[int, str] = field(default_factory=dict)            # those that could not be analysed, and why
     older: set[int] = field(default_factory=set)        # those that another version of librosa analysed
@@ -94,7 +95,7 @@ class Collection:
         chords, parts = self.work[CHORDS], self.work[PARTS]
         return {ANALYSE: [s for s in ours if s not in self.work[ANALYSED] and s not in self.failed],
                 HEAR: [s for s in ours if s in self.work[ANALYSED] and not (s in chords and s in self.better - self.no_lowest)],
-                SEPARATE: [s for s in ours if not (s in parts and s in self.instruments)],
+                SEPARATE: [s for s in ours if not (s in parts and s in self.voices)],
                 READ: [s for s in ids if self.songs[s].chosen and s in parts and s not in self.notes],       # (its music file is not needed)
                 AGAIN: [s for s in ours if s in self.failed or s in self.older],
                 DELETE: [s for s in ids if s in chords or s in self.better or s in parts

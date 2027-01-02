@@ -13,6 +13,7 @@ from kept import save_parts
 from hz441.collection import AGAIN, ANALYSED, CHORDS, DELETE, FORGET, HEAR, MARKED, PARTS, READ, SEPARATE, SHOW, Collection
 from hz441.library import Track
 from hz441.old_analyses import size_text
+from hz441.parts.voices import SINGERS
 
 
 @pytest.fixture
@@ -415,8 +416,13 @@ class TestWhatIsSaid:
 
     def test_of_a_song_with_instruments(self, window, worked, monkeypatch):
         window.draft.collection.instruments.add(worked.ids[0])
+        window.draft.collection.voices.add(worked.ids[0])
         monkeypatch.setattr(window.model, "_instruments", lambda song: ("piano", "electric guitar") if song == worked.ids[0] else ())
         assert window.model._tip(rows_of(window, worked.ids[0])[0], PARTS).endswith("and of the rest: piano, electric guitar")
+        monkeypatch.setattr(window.model, "_voices", lambda song: SINGERS)
+        assert window.model._tip(rows_of(window, worked.ids[0])[0], PARTS).endswith("electric guitar. It has backing voices")
+        window.draft.collection.voices.clear()
+        assert window.model._tip(rows_of(window, worked.ids[0])[0], PARTS).endswith("guitar. Backing voices have not been looked for yet")
 
     def test_of_a_group(self, window, worked):
         top, tip = window.model.rows[0], window.model._tip

@@ -6,10 +6,12 @@ from collections.abc import Callable
 
 from PySide6.QtCore import QObject, QTimer, Signal
 
+from ..parts.voices import LEAD_VOICE
 from .sounds import FileSound, Recipe, StreamSound
 from .state import AppState
 
-MIX = "mix"             # the choice of `Player.part` that is no part: the song as `Player.mixed` gives it
+MIX = "mix"             # the choice of `Player.part` that is no part, but the user's mix of them
+MADE = (MIX, LEAD_VOICE)                # those that have no file: `Player.mixed` gives them
 
 
 class Player(QObject):
@@ -29,8 +31,9 @@ class Player(QObject):
 
     Of a song separated into parts it can play one (`part`, "" for the whole song) in its place: the
     part's file is loaded under the same playhead. Or, with `MIX`, all of them as its user mixes them
-    (`mixed`, which the `mixer.Mixer` gives). The choice stays from song to song; one that has not
-    been separated, or does not have the instrument chosen, plays whole.
+    (`mixed`, which the `mixer.Mixer` gives, as it does the lead voice, which is made of two files).
+    The choice stays from song to song; one that has not been separated, or does not have the
+    instrument chosen, plays whole.
     """
 
     playingChanged = Signal(bool)
@@ -45,7 +48,7 @@ class Player(QObject):
         self.file = FileSound(self)
         self._stream: StreamSound | None = None         # made when it is first needed: it has a thread of its own
         self.sound: FileSound | StreamSound = self.file         # the one in use
-        self.mixed: Callable[[int], Recipe | None] = lambda _track_id: None     # the mix of a song, if it can be mixed
+        self.mixed: Callable[[int, str], Recipe | None] = lambda _track_id, _what: None     # one of `MADE` of a song, if it can be made
         self._loaded_track = -1
         self._loaded: str | Recipe = ""     # … and what plays: the song's file, a part's, or a recipe for the stream
         self._changing = False              # another song is about to be loaded
@@ -142,14 +145,14 @@ class Player(QObject):
 
     def heard_part(self, track_id: int) -> str:
         """What plays when this song does: the part, or the instrument, chosen, or the `MIX`, if the song has it, else ""."""
-        if self.part == MIX:
-            return MIX if self.mixed(track_id) is not None else ""
+        if self.part in MADE:
+            return self.part if self.mixed(track_id, self.part) is not None else ""
         return self.part if self.part and self.state.project.parts.has(track_id, self.part) else ""
 
     def _what(self, track) -> str | Recipe:
         """What to play of a song: a file's path, or a recipe for the stream."""
-        if self.part == MIX:
-            return self.mixed(track.id) or track.path
+        if self.part in MADE:
+            return self.mixed(track.id, self.part) or track.path
         part = self.heard_part(track.id)
         return str(self.state.project.parts.sound(track.id, part)) if part else track.path
 

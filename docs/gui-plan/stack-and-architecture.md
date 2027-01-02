@@ -43,7 +43,7 @@ embedding/         measures and spaces (measures.py), PCA model and embeddings (
                    context spaces (context.py), 3D layouts (layouts.py), display axes (axes.py)
 due.py             what a saved space needs to hold its selection's songs: nothing, some of them placed, or a new fit (M54)
 parts/             separating a song into its parts and instruments: the networks, in processes of their own (run.py, worker.py),
-                   and what is kept of each song (store.py)
+                   what is kept of each song (store.py), and whether it has backing voices (voices.py; M58)
 chords/            the networks that hear chords, and what they heard
 notes/             the network that hears the notes of the parts (dettato.py, dettato_model.py), over a song (song.py) and over
                    many (run.py), and which of the notes count (rules.py; M56)

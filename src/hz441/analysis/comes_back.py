@@ -39,7 +39,7 @@ from ..parts.pair import LEFT
 from ..parts.store import PartsStore
 from ..progress import Progress, report
 from .lead import Lead, who_leads
-from .parts import PLAYS, over_beats, song_levels, under_the_rest
+from .parts import PLAYS, from_top, over_beats, song_levels
 from .tune import tune_pitch
 
 TUNE = "tune"           # what whoever leads plays, beside the names of the parts
@@ -149,7 +149,7 @@ def song_returns(store: PartsStore, track_id: int, cfg: FeatureConfig, times: Se
         return None
     times, durations = np.asarray(times), np.asarray(durations)
     own = store.instruments(track_id)
-    names = [name for name in under_the_rest(own) if name != LEFT and not (name == "rest" and own) and only in (None, name)]
+    names = [name for name in from_top(own) if name != LEFT and not (name == "rest" and own) and only in (None, name)]
     hits = drum_hits(store, track_id, cfg, len(times))
     notes = part_notes(store, track_id, cfg, len(times), [name for name in names if name != "drums"])
     if hits is None or notes is None:

@@ -3,7 +3,8 @@
 The voice, the bass, the drums and the rest have one lightness (OKLCH 0.84), so that the portrait's lanes compare. The others were
 searched for, each within the hues of its family, so that those that play together in many songs differ most, to colour-blind
 eyes too (New ideas §13.17.4). Seventeen are still too many to be told apart by colour alone: a song has some six of them, and a
-picture names those it shows, in itself, in its legend or under the mouse. What is left, which nobody knows, is grey.
+picture names those it shows, in itself, in its legend or under the mouse. What is left, which nobody knows, is grey. The lead voice
+wears the voice's colour, as it is the voice that pictures show, and the backing voices a duller one.
 """
 
 from __future__ import annotations
@@ -13,6 +14,7 @@ from PySide6.QtGui import QColor
 
 from ..analysis.parts import PLAYS, label
 from ..parts.pair import LEFT
+from ..parts.voices import BACKING, LEAD_VOICE
 
 GROUND = QColor("#121216")      # the pictures' background
 REST = QColor("#1c1c22")        # a part that does not play
@@ -24,7 +26,7 @@ COLOURS = {name: QColor(code) for name, code in {
     "violins": "#c685ff", "cellos": "#9853d0",
     "electric guitar": "#00d5ce", "acoustic guitar": "#00a775", "plucked strings": "#00a9cd",
     "piano": "#60a2ff", "organ": "#a3ceff", "synthesiser": "#486fe9",
-    "percussion": "#ef55b0", LEFT: "#85838c"}.items()}
+    "percussion": "#ef55b0", LEFT: "#85838c", LEAD_VOICE: "#a4dd98", BACKING: "#95b49a"}.items()}
 _NAMED = {label(name): name for name in COLOURS}
 
 

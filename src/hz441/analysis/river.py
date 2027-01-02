@@ -20,10 +20,11 @@ import numpy as np
 from scipy.ndimage import gaussian_filter1d, map_coordinates
 
 from ..parts.pair import LEFT
+from ..parts.voices import BACKING
 from .parts import PLAYS
 
 ORDER = ("drums", "percussion", "bass", LEFT, "rest", "synthesiser", "organ", "piano", "plucked strings", "acoustic guitar",
-         "electric guitar", "cellos", "violins", "low brass", "woodwinds", "saxophone", "trumpet", "voice")     # from the foot up
+         "electric guitar", "cellos", "violins", "low brass", "woodwinds", "saxophone", "trumpet", BACKING, "voice")     # from the foot up
 FULL, OVER = 99.7, 2.0  # this percentile of a song's widths fills the height, once they are softened over so many beats
 THIN = 0.15             # total width under which the shares do not fill the height
 

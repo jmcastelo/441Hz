@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 import shutil
-from collections.abc import Sequence
+from collections.abc import Collection, Mapping, Sequence
 from pathlib import Path
 
 from PySide6.QtWidgets import QDialog, QDialogButtonBox, QFormLayout, QLabel, QVBoxLayout
 
+from ..library import Track
 from ..notes.models import DETTATO
 from ..old_analyses import size_text
 from ..parts.engines import CARD
@@ -20,6 +21,7 @@ from .runners import RunnerBox, last_runner, music_of, runner_key, save_speed, s
 
 RUNNER_KEY = "notes/runner"         # the card used last
 SPEED_KEY = "notes/speed"
+VOICES_TIME = 0.3                   # of the time of a whole song, that the lead and the backing voices alone take
 MISSING = ("Dettato needs a graphics card, and PyTorch (pytorch.org) in the build for it, in the Python that runs 441Hz or in another one, "
            "which then needs soxr too (pip install soxr). "
            "Without them, 441Hz goes on with the notes that it finds itself.")
@@ -28,6 +30,11 @@ MISSING = ("Dettato needs a graphics card, and PyTorch (pytorch.org) in the buil
 def possible() -> bool:
     """Not if the last songs were separated on the processor: then there is no card for it."""
     return parts_dialog.instruments_possible()
+
+
+def work(tracks: Mapping[int, Track], songs: Sequence[int], read: Collection[int]) -> float:
+    """Seconds of music that take as long as these songs, if those of them that have been `read` lack only the notes of their voices."""
+    return music_of(tracks, [s for s in songs if s not in read]) + VOICES_TIME * music_of(tracks, [s for s in songs if s in read])
 
 
 def remember_speed(runner: Runner, music: float, seconds: float) -> None:
@@ -55,7 +62,7 @@ class NotesDialog(QDialog):
         self.setWindowTitle("Read the notes of the new songs" if new else "Read the notes")
         self.project = project
         self.runner: Runner | None = None
-        self.track_ids = project.notes_unheard(songs)
+        self.track_ids, self._read = project.notes_unheard(songs), project.parts.with_played()
 
         intro = QLabel("A trained network listens to the separated parts of every song, and writes down which notes the bass, the voice and the "
                        "instruments play: when each starts, and when it ends. 441Hz finds notes by itself too, but it misses many: in 100 pop "
@@ -95,13 +102,16 @@ class NotesDialog(QDialog):
     def _update(self) -> None:
         runner, music = self.runs_on.runner, music_of(self.project.tracks(), self.track_ids)
         self.message.setVisible(bool(self.message.text()))
-        seconds, size = cost(music, runner)
+        seconds, size = cost(work(self.project.tracks(), self.track_ids, self._read), runner)
         free = shutil.disk_usage(self.project.data_dir).free
         fits = size + ROOM < free
         if not self.track_ids:
             self.estimate.setText("The notes of these songs have been read already.")
         else:
             text = f"{span_text(music)} of music, and each part of it is listened to"
+            if again := len(self._read.intersection(self.track_ids)):
+                every = "all" if again == len(self.track_ids) else f"{again:,} of the {len(self.track_ids):,} songs"
+                text += f" ({every} lacking only the notes of the lead and of the backing voices: those read stay)"
             if seconds is not None:
                 text += f": about {span_text(seconds)}."
             elif runner is not None:
@@ -118,4 +128,4 @@ class NotesDialog(QDialog):
         self.accept()
 
 
-__all__ = ["NotesDialog", "cost", "last_choice", "possible", "remember_speed"]
+__all__ = ["NotesDialog", "cost", "last_choice", "possible", "remember_speed", "work"]

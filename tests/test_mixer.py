@@ -338,7 +338,7 @@ class TestTheListOfMixes:
         choice.show_mix(RECORDED, Sliders(), self.FULL)
         assert self.grey(choice) == ["My own"] and "not set one yet" in self.tip(choice, "My own")
         choice.show_mix(RECORDED, Sliders().turned_off("voice"), ("rest", "piano", "left", "drums"))
-        assert self.grey(choice) == ["Sing along", "Without the bass", "Take the solos", "Soloist forward", "My own"]
+        assert self.grey(choice) == ["Sing along", "Sing the lead", "Without the bass", "Take the solos", "Soloist forward", "My own"]
         assert "nobody sings" in self.tip(choice, "Sing along") and "no bass" in self.tip(choice, "Without the bass")
         assert "who leads" in self.tip(choice, "Take the solos") and self.tip(choice, "Without the drums") == "Everybody but the drums"
         choice.show_mix(RECORDED, own, (*self.FULL, "organ"))

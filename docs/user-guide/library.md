@@ -50,7 +50,7 @@ What each row says:
 |---|---|---|
 | In the library | whether it is about to be added or set aside, is set aside, is not found, or cannot be analysed | how many of its songs are in the library, such as *31 of 190*. Green and orange numbers beside it are ticks that wait |
 | Length | how long it lasts | how long all its songs last together |
-| Analysed, Chords, Parts | a full circle if it has been done, an empty one if not. Point at it to read which networks heard the chords, which instruments were separated, or why the song cannot be analysed | how many of its songs in the library have it. If it is some of them, the circle is filled in part and the percentage is beside it. Point at it for the numbers |
+| Analysed, Chords, Parts | a full circle if it has been done, an empty one if not. Point at it to read which networks heard the chords, which instruments were separated, whether it has backing voices, or why the song cannot be analysed | how many of its songs in the library have it. If it is some of them, the circle is filled in part and the percentage is beside it. Point at it for the numbers |
 | New files | | *join in automatically*, for a folder whose new files join the library by themselves (*View by: Folder* only) |
 
 ## Choosing with ticks
@@ -115,7 +115,7 @@ Every song that joins the library is analysed. The line over the bottom one says
   the card or on the processor. If you have never done it, or a network has to be downloaded, the [chords](chords.md#hearing-the-chords)
   or [parts](parts.md#separating-songs) window opens first and asks.
 - **At first, what most of your library has is ticked.** So in a library without parts new songs get none.
-- **and instruments** and **and the notes of these** are there only with *parts*, and only if you separate on a graphics card. The [notes](parts.md#finer-notes) are read once all the new songs have been separated.
+- **and instruments** (the backing voices come with them) and **and the notes of these** are there only with *parts*, and only if you separate on a graphics card. The [notes](parts.md#finer-notes) are read once all the new songs have been separated.
 - It does not matter how a song joins: with a tick of yours, from a ticked folder or by being dropped.
 - If you cancel it, the songs that are left get theirs after the next update.
 - If there is no room on the disk, it does not start, and the status bar says so.
@@ -158,8 +158,8 @@ A button is there only if it has something to do, and it skips the songs that do
 |---|---|---|
 | **Analyse** | analyses them, and gives them their [places in the spaces](spaces.md#new-songs-in-the-spaces) | songs of the library that are not analysed yet, for instance because you cancelled it |
 | **Hear the chords…** | asks how well, says how long it takes, and [hears them](chords.md#hearing-the-chords) | analysed songs of the library whose chords have not been heard, or only the quick way, or before the [notes under them](chords.md#what-they-are-called) were asked for |
-| **Separate into parts…** | asks into what, says how long it takes, and [separates them](parts.md#separating-songs) | songs of the library that are not separated yet, or not into instruments |
-| **Read the notes…** | says how long it takes, and has a network [read the notes](parts.md#finer-notes) of the parts. It is there only if you separate on a graphics card | separated songs of the library whose notes it has not read |
+| **Separate into parts…** | asks into what, says how long it takes, and [separates them](parts.md#separating-songs) | songs of the library that are not separated yet, or not into instruments and backing voices |
+| **Read the notes…** | says how long it takes, and has a network [read the notes](parts.md#finer-notes) of the parts. It is there only if you separate on a graphics card | separated songs of the library whose notes it has not read, or not those of their lead and backing voices |
 | **Analyse again…** | says how long it takes, and analyses them again | songs that could not be analysed, or were with another version of librosa, the library that 441Hz measures sound with. For any other song the result would be the same |
 | **Delete work…** | [below](#deleting-work) | songs that have parts or chords, or are set aside with their analysis |
 | **Forget…** | removes them from 441Hz, with all their work | songs that are [not found](selections-and-songs.md#songs-that-are-not-found). A song whose file is there would only be listed again |

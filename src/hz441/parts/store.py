@@ -5,6 +5,9 @@
                         info.json                                   what separated it, and the song's length
                         saxophone.ogg  piano.ogg  left.ogg          its instruments and what is left of the rest, if they
                         instruments.npy                             were asked for (`pair`), and how loud they are
+                        backing voices.ogg                          the part of its voice that is not the lead, if it has one
+                        voices.npy                                  how loud the lead and they are; with no rows if they were
+                                                                    looked for and the song has none
                         notes-4342b02043.npz                        the notes of the pitched parts, and of the instruments,
                                                                     at each beat and its quarters, where they start, and
                                                                     the hits of the drums
@@ -22,19 +25,22 @@ import os
 import re
 import shutil
 import zipfile
-from collections.abc import Iterable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Generator, Iterable, Iterator, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from pathlib import Path
 
 import numpy as np
 
 from . import PARTS, SAMPLE_RATE
+from .voices import BACKING, SINGERS, has_backing
 
 VERSION = 1                 # of what is stored: another one separates the songs again
 STEP = SAMPLE_RATE // 10    # samples a level covers
 COMPRESSION = 0.8           # libsndfile's scale: about 340 kbit/s for the four parts, which changes no measure
 BYTES_PER_SECOND = 42_000   # what a second of music takes on the disk, about
 INSTRUMENTS_BYTES_PER_SECOND = 25_000       # and its instruments, with what is left, besides
+VOICES_BYTES_PER_SECOND = 5_000              # and the backing voices, which not every song has
 PLAYED = 1                  # version of the notes heard: another one hears them again
 HUNDREDTHS = 100            # they are kept in these: of a second, and of being sure
 PLAYED_BYTES_PER_SECOND = 160               # what the notes of a second of music, with its instruments, take on the disk, about
@@ -81,6 +87,24 @@ class PartsStore:
         """Those whose instruments were separated too."""
         return {int(f.parent.name) for f in self.root.glob("[0-9]*/[0-9]*/instruments.npy") if f.parent.name.isdigit()}
 
+    def with_voices(self) -> set[int]:
+        """Those in which backing voices were looked for, as they are with the instruments; whether they have some or not."""
+        return {int(f.parent.name) for f in self.root.glob("[0-9]*/[0-9]*/voices.npy") if f.parent.name.isdigit()}
+
+    def voices(self, track_id: int) -> tuple[str, ...]:
+        """The `SINGERS` of a song with backing voices; empty if it has none, or they were not looked for. Only they have a file: the
+        lead is the voice without them."""
+        return SINGERS if self.has(track_id, BACKING) else ()
+
+    def voice_levels(self, track_id: int) -> np.ndarray:
+        """(2, steps): as `levels`, of what `voices` names."""
+        return np.load(self.path(track_id) / "voices.npy")
+
+    def lacks_voices(self, track_id: int, samples: int) -> bool:
+        """Whether only the backing voices of a song are to be looked for: it has its instruments, from a file as long as this."""
+        return (self.exists(track_id) and bool(self.instruments(track_id)) and not (self.path(track_id) / "voices.npy").is_file()
+                and round(self.info(track_id)["duration"] * SAMPLE_RATE) == samples)
+
     def instruments(self, track_id: int) -> tuple[str, ...]:
         """The song's instruments and, last, what is left of the rest (`pair.LEFT`); empty if it has only the four parts."""
         return tuple(self.info(track_id).get("instruments", ()))
@@ -94,7 +118,7 @@ class PartsStore:
         return self.sound(track_id, part).is_file()
 
     def sound(self, track_id: int, part: str) -> Path:
-        """The file of one of the `PARTS`, or of one of the song's `instruments`."""
+        """The file of one of the `PARTS`, of one of the song's `instruments`, or of its `BACKING` voices."""
         return self.path(track_id) / f"{part}.ogg"
 
     def info(self, track_id: int) -> dict:
@@ -153,6 +177,10 @@ class PartsStore:
         """The songs in whose parts Dettato has heard the notes."""
         return {int(f.parent.name) for f in self.root.glob(f"[0-9]*/[0-9]*/played-{PLAYED}.npz") if f.parent.name.isdigit()}
 
+    def wholly_played(self) -> set[int]:
+        """Those of them in which it has heard all there is: the voices may have been separated since."""
+        return {t for t in self.with_played() if not (voices := self.voices(t)) or len(self.all_played(t, voices)) == len(voices)}
+
     def has_played(self, track_id: int) -> bool:
         """Whether Dettato has heard the notes of this song."""
         return self._played(track_id).is_file()
@@ -188,47 +216,49 @@ class PartsStore:
         return out
 
     def save(self, track_id: int, blocks: Iterable[np.ndarray], mix: np.ndarray, info: dict,
-             instruments: Sequence[str] = ()) -> None:
+             instruments: Sequence[str] = (), backing: bool = False) -> None:
         """Write a song's parts as they come, `blocks` of (4, 2, samples) adding up to the stereo `mix`'s length, or of more
-        rows, for the `instruments` named. They appear whole or not at all; until then the song keeps those it had."""
-        import soundfile as sf
+        rows, for the `instruments` named and, last, the `backing` voices, which are kept if the song has any. They appear whole or
+        not at all; until then the song keeps those it had."""
+        path, n, voice = self.path(track_id), len(PARTS), PARTS.index("voice")
+        names = (*PARTS, *instruments, *[BACKING] * backing)
 
-        path, samples = self.path(track_id), mix.shape[1]
-        partial = path.with_name(f"{path.name}.part")
-        shutil.rmtree(partial, ignore_errors=True)
-        partial.mkdir(parents=True)
-        names = (*PARTS, *instruments)
-        files, energies = [], Energies(samples, len(names) + 1)
-        try:
-            files += [sf.SoundFile(partial / f"{p}.ogg", "w", SAMPLE_RATE, 2, format="OGG", subtype="VORBIS",
-                                   compression_level=COMPRESSION) for p in names]
-            # Encoding takes as long as separating on a card: each block is encoded while the next is separated.
-            with ThreadPoolExecutor(len(names)) as pool:
-                writing = iter(())
-                for block in blocks:
-                    if len(block) != len(names):
-                        raise ValueError(f"{len(block)} sounds separated instead of {len(names)}")
-                    list(writing)       # the block before, wholly written (or its error raised)
-                    writing = pool.map(_write, files, block)
-                    at = energies.at
-                    energies.add(np.concatenate([block, mix[None, :, at:at + block.shape[2]]]))
-                list(writing)
-            for f in files:
-                f.close()
-            if energies.at != samples:
-                raise ValueError(f"{energies.at} samples separated of {samples}")
-            levels, n = energies.result(), len(PARTS)
+        def measured(block: np.ndarray, at: int) -> np.ndarray:
+            return np.stack([*block, *[block[voice] - block[-1]] * backing, mix[:, at:at + block.shape[2]]])
+
+        with self._partial(track_id) as partial:
+            levels = _encode(partial, names, len(names), blocks, mix.shape[1], measured)
             np.save(partial / "levels.npy", np.concatenate([levels[:n], levels[-1:]]))
-            info = info | {"duration": samples / SAMPLE_RATE}
+            info = info | {"duration": mix.shape[1] / SAMPLE_RATE}
             if instruments:
-                np.save(partial / "instruments.npy", levels[n:-1])
+                np.save(partial / "instruments.npy", levels[n:n + len(instruments)])
                 info["instruments"] = list(instruments)
+            if backing:
+                others, lead, song = levels[-3:]
+                _keep_voices(partial, lead, others, song)
             (partial / "info.json").write_text(json.dumps(info, indent=2))
             shutil.rmtree(path, ignore_errors=True)
             os.replace(partial, path)
+
+    def add_voices(self, track_id: int, blocks: Iterable[np.ndarray], samples: int) -> None:
+        """Write the backing voices of a song that has all the rest (`lacks_voices`), if it has any. `blocks` of (2, 2, samples), as
+        they come: they and the whole voice."""
+        path, song = self.path(track_id), self.levels(track_id)[-1]
+        with self._partial(track_id) as partial:
+            others, lead = _encode(partial, (BACKING,), 2, blocks, samples, lambda block, _at: np.stack([block[0], block[1] - block[0]]))
+            _keep_voices(partial, lead, others, song)
+            for file in sorted(partial.iterdir()):          # (the sound first: without the levels they are looked for again)
+                os.replace(file, path / file.name)
+
+    @contextmanager
+    def _partial(self, track_id: int) -> Generator[Path]:
+        """A folder beside the song's, for what is being made, which goes at the end with what is still in it."""
+        partial = self.path(track_id).with_name(f"{track_id}.part")
+        shutil.rmtree(partial, ignore_errors=True)
+        partial.mkdir(parents=True)
+        try:
+            yield partial
         finally:
-            for f in files:
-                f.close()
             shutil.rmtree(partial, ignore_errors=True)
 
     def _of(self, track_id: int) -> Iterator[Path]:
@@ -259,6 +289,45 @@ def _packed(notes: np.ndarray) -> np.ndarray:
     start, end = np.round(notes[:, :2].T * HUNDREDTHS).astype(np.int32)
     return np.stack((np.diff(start, prepend=0), end - start, notes[:, 2].astype(np.int32),
                      np.round(notes[:, 3] * HUNDREDTHS).astype(np.int32)))
+
+
+def _encode(folder: Path, names: Sequence[str], rows: int, blocks: Iterable[np.ndarray], samples: int,
+            measured: Callable[[np.ndarray, int], np.ndarray]) -> np.ndarray:
+    """Write the first of the `rows` of these `blocks`, (rows, 2, some samples), in files of these `names`, as they come. Returns the
+    levels of the sounds that `measured` gives for each block, which begins at so many samples."""
+    import soundfile as sf
+
+    files: list[sf.SoundFile] = []
+    energies = None
+    try:
+        for name in names:
+            files.append(sf.SoundFile(folder / f"{name}.ogg", "w", SAMPLE_RATE, 2, format="OGG", subtype="VORBIS", compression_level=COMPRESSION))
+        # Encoding takes as long as separating on a card: each block is encoded while the next is separated.
+        with ThreadPoolExecutor(len(names)) as pool:
+            writing = iter(())
+            for block in blocks:
+                if len(block) != rows:
+                    raise ValueError(f"{len(block)} sounds separated instead of {rows}")
+                list(writing)           # the block before, wholly written (or its error raised)
+                writing = pool.map(_write, files, block[:len(files)])
+                sounds = measured(block, energies.at if energies else 0)
+                energies = energies or Energies(samples, len(sounds))
+                energies.add(sounds)
+            list(writing)
+    finally:
+        for f in files:
+            f.close()
+    if energies is None or energies.at != samples:
+        raise ValueError(f"{energies.at if energies else 0} samples separated of {samples}")
+    return energies.result()
+
+
+def _keep_voices(folder: Path, lead: np.ndarray, others: np.ndarray, song: np.ndarray) -> None:
+    """Keep the backing voices written in this folder, with the levels of the two voices, or drop them if the song has none."""
+    kept = has_backing(lead, others, song)
+    if not kept:
+        (folder / f"{BACKING}.ogg").unlink()
+    np.save(folder / "voices.npy", np.stack([lead, others])[:len(SINGERS) * kept])
 
 
 def _write(file, sound: np.ndarray) -> None:

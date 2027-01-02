@@ -248,6 +248,7 @@ With the sliders of the [Mixer](mixer.md).
 
 - Take a rock song and compare **Without the bass** with the **Whole song**, a few bars of each. You may never have noticed what the bass plays. Do you notice that it is gone?
 - Choose **My mix** in the player's bar and **Sing along** in the [Mixer](mixer.md), and sing a song you know by heart: the voice is yours. In *With a Little Help from My Friends* the friends are gone too, and you have to ask and answer. If you lose the line, bring the **Voice** back a little.
+- Now do it with **Sing the lead**, in a song with many voices, such as *Rumor Has It* by Adele or *You're My Best Friend* by Queen: the others stay and answer you. Then set the **Backing voices** to **Alone** and listen to what they sing behind the tune. Did you know all of it?
 - Save **Without the drums** of a song as a WAV file for a friend who plays them.
 - Play *So What* with **Take the solos**. From 0:50 the trumpet's place is yours, from 3:26 the saxophones', and from 7:09 the piano's, while the bass and the drums go on. **Whoever leads** says whose turn you have taken.
 - Play *Moanin'* with **Soloist forward**, and go to **Whole song** and back in the middle of a solo: trumpet, saxophone, trombone, piano, and at 9:35 the bass. For which of them does it make the most difference?

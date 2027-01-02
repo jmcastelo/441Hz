@@ -96,15 +96,15 @@ def library(root: Path, make: Callable[[Path], None]) -> None:
     moved(root, there.with_name("library.part"))        # (where it was made)
 
 
-def save_parts(store, track_id: int, sounds: np.ndarray, mix: np.ndarray, info: dict | None = None, instruments=()) -> None:
+def save_parts(store, track_id: int, sounds: np.ndarray, mix: np.ndarray, info: dict | None = None, instruments=(), backing=False) -> None:
     """As `PartsStore.save`, but the same sounds are coded once and then copied: coding is what takes long."""
     info, instruments = info or {}, list(instruments)
-    h = hashlib.sha256(json.dumps([info, instruments, sounds.shape, str(sounds.dtype), mix.shape, str(mix.dtype)]).encode())
+    h = hashlib.sha256(json.dumps([info, instruments, backing, sounds.shape, str(sounds.dtype), mix.shape, str(mix.dtype)]).encode())
     for x in (sounds, mix):
         h.update(np.ascontiguousarray(x).tobytes())
 
     def make(part: Path) -> None:
-        type(store)(part).save(0, [sounds], mix, info, instruments)
+        type(store)(part).save(0, [sounds], mix, info, instruments, backing)
 
     there = folder(f"parts-{h.hexdigest()[:20]}", make)
     path = store.path(track_id)

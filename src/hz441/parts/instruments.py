@@ -17,7 +17,7 @@ OUTPUTS = (     # of Mega 53, in its order
     "oboe", "organ", "percussion", "piano", "saxophone", "sitar", "snare", "strings", "synth", "tambourine", "timpani",
     "toms", "triangle", "trombone", "trumpet", "tuba", "ukulele", "viola", "violin", "vocal", "wind", "wind-chimes",
     "woodwind")
-VOICE, DRUMS, BASS = (OUTPUTS.index(name) for name in ("vocal", "drums", "bass"))
+VOICE, DRUMS, BASS, BACK = (OUTPUTS.index(name) for name in ("vocal", "drums", "bass", "back-vocal"))
 INSTRUMENTS = {name: tuple(OUTPUTS.index(o) for o in outputs.split()) for name, outputs in {
     "trumpet": "trumpet",
     "low brass": "trombone french-horn tuba",

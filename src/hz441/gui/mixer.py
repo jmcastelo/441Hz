@@ -11,12 +11,12 @@ moving a slider of any other makes one's own of it.
 from __future__ import annotations
 
 from collections.abc import Sequence
+from dataclasses import replace
 from pathlib import Path
 
 from PySide6.QtCore import QSettings
 
-from ..mix import MIXES, RECORDED, Desk, Sliders, SongMix, players
-from ..parts import PARTS
+from ..mix import MIXES, RECORDED, Desk, Sliders, SongMix, own_rows, players_of, sound_of
 from .hands import Hands
 from .mix_choice import MINE
 from .mix_writer import MixWriter
@@ -41,14 +41,18 @@ class Mixer(Hands):
     def sliders(self) -> Sliders:
         return self.desk.sliders
 
-    def recipe(self, track_id: int) -> SongMix | None:
-        """The mix of a song, if it has been separated and all its files are there, its own too."""
+    def recipe(self, track_id: int, what: str = MIX) -> SongMix | None:
+        """The mix of a song, or `what` player alone, if it has been separated and all its files are there, its own too."""
         store, track = self.state.project.parts, self.state.project.tracks().get(track_id)
         if track is None or not store.exists(track_id) or not Path(track.path).exists():
             return None
         try:
-            if all(store.has(track_id, name) for name in players(store.instruments(track_id))):
-                return SongMix.of(store, track_id, track.path, self.desk, self.state.project.store)
+            names = players_of(store, track_id)
+            if all(sound_of(store, track_id, name).is_file() for name in names):
+                if what == MIX:
+                    return SongMix.of(store, track_id, track.path, self.desk, self.state.project.store)
+                if what in names:
+                    return replace(SongMix.of(store, track_id, track.path, Desk(Sliders(alone=frozenset({what})))), only=what)
         except (OSError, ValueError):               # removed meanwhile, or damaged
             pass
         return None
@@ -76,7 +80,7 @@ class Mixer(Hands):
         if heard == MIX:
             here = self.sliders.among(rows)
             return [here.gain(name) for name in names], [here.gain(name, True) for name in names]
-        alike = [float(not heard or name == heard or (heard == "rest" and name not in PARTS)) for name in names]
+        alike = [float(not heard or heard in own_rows(name)) for name in names]
         return alike, alike
 
     # --- as a file ---------------------------------------------------------------------------

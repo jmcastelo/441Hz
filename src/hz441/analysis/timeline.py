@@ -61,7 +61,7 @@ from ..parts.store import PartsStore
 from .harmony import Chords, best_chords
 from .lead import LEADS, Lead, who_leads
 from .parts import LABELS as PART_LABELS
-from .parts import PLAYS, over_beats, plays, plays_at, under_the_rest
+from .parts import PLAYS, from_top, over_beats, plays, plays_at
 from .parts import label as part_label
 from .river import streams
 from .score import Score, song_score
@@ -286,7 +286,7 @@ def band_series(key: str, times: np.ndarray, level: dict[str, np.ndarray], durat
         names, width = streams(level)
         return Series("river", times, width, duration, label, rows=names)
     instruments = [name for name in level if name not in PARTS]
-    order = under_the_rest(instruments)[::-1]           # an image's rows go from the bottom up
+    order = from_top(instruments)[::-1]           # an image's rows go from the bottom up
     return Series("image", times, np.stack([level[p] for p in order], axis=1), duration, label,
                   rows=[f"· {part_label(p)}" if p in instruments else part_label(p) for p in order], unit="dB")
 

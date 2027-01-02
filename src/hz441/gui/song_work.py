@@ -25,7 +25,7 @@ from .draft_line import analysis_text
 from .jobs import JobRunner
 from .new_songs import wanted
 from .notes_dialog import NotesDialog
-from .parts_dialog import PartsDialog, remember_speed
+from .parts_dialog import Load, PartsDialog, remember_speed
 from .refits import bring_up_to_date, what_follows
 from .runners import music_of
 from .state import AppState
@@ -80,7 +80,7 @@ class SongWork(QObject):
         runner = notes_dialog.last_choice(self.project.model_dir)
         if todo and runner is None and not self.read_notes(todo, self.window, new=True):
             todo = []
-        elif todo and runner is not None and self._fits(notes_dialog.cost(self._length(todo), runner)[1], "for their notes", todo):
+        elif todo and runner is not None and self._fits(notes_dialog.cost(notes_dialog.work(self.project.tracks(), todo, self.project.parts.with_played()), runner)[1], "for their notes", todo):
             self._read_notes(todo, runner)
         self.project.library.seen_to(NOTES, set(songs) - set(todo))
 
@@ -105,11 +105,13 @@ class SongWork(QObject):
             return []
         if runner is None:
             return todo if self.separate(todo, self.window, new=instruments) else []
-        again = self.project.parts.ids().intersection(todo)
-        size = parts_dialog.cost(self._length(todo), self._length(again), runner, len(todo), instruments)[1]
+        size = parts_dialog.cost(self._load(todo), runner, len(todo), instruments)[1]
         if self._fits(size, "for their parts", todo):
             self._separate(todo, runner, instruments)
         return todo
+
+    def _load(self, songs: Sequence[int]) -> Load:
+        return Load.of(self.project.tracks(), songs, self.project.parts.ids(), self.project.parts.with_instruments())
 
     def _length(self, songs: Iterable[int]) -> float:
         return music_of(self.project.tracks(), list(songs))
@@ -170,13 +172,15 @@ class SongWork(QObject):
     def _separate(self, ids: Sequence[int], runner: Runner, instruments: bool) -> None:
         def job(project, progress):
             start = time.monotonic()
+            had = project.parts.ids(), project.parts.with_instruments()
             outcome = project.separate(ids, runner, progress, instruments)
-            return outcome, time.monotonic() - start
+            return outcome, time.monotonic() - start, Load.of(project.tracks(), outcome.done, *had).work
 
         self.jobs.submit(SEPARATING, job, lambda result: self.separated(runner, *result, instruments))
 
-    def separated(self, runner: Runner, outcome: Outcome, seconds: float, instruments: bool = False) -> None:
-        remember_speed(runner, self._music(outcome.done), seconds, instruments)
+    def separated(self, runner: Runner, outcome: Outcome, seconds: float, work: float, instruments: bool = False) -> None:
+        """`work`: `Load.work` of what was done."""
+        remember_speed(runner, work, seconds, instruments)
         self.project.library.seen_to(PARTS, [*outcome.done, *(t for t, _ in outcome.failed)])
         if outcome.done:
             self.state.partsChanged.emit()
@@ -212,13 +216,15 @@ class SongWork(QObject):
     def _read_notes(self, ids: Sequence[int], runner: Runner) -> None:
         def job(project, progress):
             start = time.monotonic()
+            had = project.parts.with_played()
             outcome = project.hear_notes(ids, runner, progress)
-            return outcome, time.monotonic() - start
+            return outcome, time.monotonic() - start, notes_dialog.work(project.tracks(), outcome.done, had)
 
         self.jobs.submit(HEARING_NOTES, job, lambda result: self._notes_heard(runner, *result))
 
-    def _notes_heard(self, runner: Runner, outcome: Outcome, seconds: float) -> None:
-        notes_dialog.remember_speed(runner, self._music(outcome.done), seconds)
+    def _notes_heard(self, runner: Runner, outcome: Outcome, seconds: float, work: float) -> None:
+        """`work`: as `notes_dialog.work` says of what was done."""
+        notes_dialog.remember_speed(runner, work, seconds)
         self.project.library.seen_to(NOTES, [*outcome.done, *(t for t, _ in outcome.failed)])
         if outcome.done:
             self.state.notesHeard.emit()

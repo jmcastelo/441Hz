@@ -19,20 +19,20 @@ The panel is also under **View → Panels**, and can be moved like any other. In
 
 ## The sliders
 
-There is a row for each part that plays in the song, in the [colour](parts.md#where-the-parts-show) it has everywhere. The instruments are set in under **The rest**. In each row:
+There is a row for each part that plays in the song, in the [colour](parts.md#where-the-parts-show) it has everywhere. The instruments are set in under **The rest**, and in a song with [backing voices](parts.md#the-instruments) the **Lead voice** and the **Backing voices** under **Voice**. In each row:
 
 - **The slider** makes the part softer to the left and louder to the right. At the mark it is as recorded (*full*), and beyond it up to 6 dB louder, which is a clear step. **Double-click** to go back to the mark. After a click on it, the arrow keys and the mouse wheel move it in small steps.
 - **The bar** under it shows how loud the part is right now, in what you hear.
 - **Off** silences the part.
 - **Alone** silences all the others. Several parts can be *Alone* together, such as the bass and the drums.
 
-The slider of **The rest** moves all its instruments together, and theirs move each of them within it. Moving the slider of a part that is silent brings it back.
+The slider of **The rest** moves all its instruments together, and theirs move each of them within it. That of the **Voice** does the same with everybody who sings. Moving the slider of a part that is silent brings it back.
 
 While you hear something else than the mix, the rows are pale, and a line below says what it is. Moving any slider goes to *My mix*. **As recorded** puts everything back to full.
 
 ## Whoever leads
 
-In songs with instruments there is a row more, on top: **Whoever leads**. It is the slider of whoever carries the tune at that moment, the singer, then perhaps a saxophone, then the piano, and goes from one to the next as they do. Below its name it says who that is now, and it wears their colour. It works on top of the player's own slider.
+In songs with instruments there is a row more, on top: **Whoever leads**. It is the slider of whoever carries the tune at that moment, the singer, then perhaps a saxophone, then the piano, and goes from one to the next as they do. The backing voices never count as the one who leads. Below its name it says who that is now, and it wears their colour. It works on top of the player's own slider.
 
 It follows what the program [heard](../how-it-works/instruments.md#who-leads), which is mostly right and now and then not. The [portrait of who leads](portraits.md#who-leads) shows the whole song at a glance.
 
@@ -44,9 +44,10 @@ The list at the top has:
 |---|---|
 | **As recorded** | everything at full |
 | **Sing along** | everybody but the voice, which is all who sing, in the background too |
+| **Sing the lead** | everybody but the lead voice: the backing voices go on. In a song without them it is the same as *Sing along* |
 | **Without the drums** | everybody but the drums |
 | **Without the bass** | everybody but the bass |
-| **Take the solos** | everybody but whoever leads, the singer too: their place is yours |
+| **Take the solos** | everybody but whoever leads, the lead singer too: their place is yours |
 | **Soloist forward** | everybody, with whoever leads 6 dB louder beside the others |
 | **Bass and drums** | only these two |
 | **My own** | the mix that you last set by hand |
@@ -71,6 +72,7 @@ While a [walk that mixes parts](walks.md#walks-that-mix-parts) plays, the Mixer 
 ## What to expect
 
 - **A faint trace may stay** of a part that is off, as the separation is not perfect. You will hear it most where the others are silent. A part that is only turned down hides it.
+- **A duet has one lead voice**, both singers together, if they are of the same weight.
 - **An orchestra has few sliders**: most of it stays in *What is left*.
 - **Very loud mixes** are lowered for a moment where they would distort.
 

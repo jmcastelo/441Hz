@@ -220,6 +220,8 @@ class TestTheTicks:
         assert ticks.cost(self.collection(), [1, 2], own.model_dir) == ("", 0)
         ticks.boxes[CHORDS].click()
         assert ticks.cost(self.collection(), [3, 4], own.model_dir) == ("", 0) and ticks.cost(self.collection(), [], own.model_dir) == ("", 0)
+        ticks.boxes[PARTS].click()                  # (without instruments, the four parts are all that a song needs)
+        assert ticks.cost(self.collection(), [3, 4], own.model_dir) == ("", 0)
 
     def test_before_anything_was_chosen(self, ticks, own):
         ticks.boxes[CHORDS].click(), ticks.boxes[PARTS].click()

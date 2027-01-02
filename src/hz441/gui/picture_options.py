@@ -34,6 +34,7 @@ from .chord_options import ChordForm, ChordsButton
 from .controls import choice, choose, edited, number, tick
 from .flow_layout import FlowLayout, pair
 from .persist import remember
+from ..parts.voices import BACKING
 from .part_ticks import EVERYBODY
 from .picture_data import EVERY, Rows
 from .rhythm_view import COLOURS
@@ -53,7 +54,7 @@ SCALES = {"song": "Song", "space": "Space"}
 GROUPS = {0: "Auto", **{n: f"{n} beats" for n in RW.GROUPS}}
 RINGS = {"average": "Average bar", "every": "Every bar"}
 PLOTS = {"plain": "Plain", "parts": "Parts"}
-RETURNS = {TUNE: "The tune", EVERY: "Every part", **{name: label(name) for name in EVERYBODY}}
+RETURNS = {TUNE: "The tune", EVERY: "Every part", **{name: label(name) for name in EVERYBODY if name != BACKING}}
 NOTES = {EVERY: "Every part", TUNE: "Who leads", **{name: label(name) for name in EVERYBODY if name != "drums"}}
 WIDTHS = {"loudness": "Loudness", "shares": "Shares"}
 UNSURE = {"outlined": "Outlined", "alike": "Like the others", "out": "Left out"}

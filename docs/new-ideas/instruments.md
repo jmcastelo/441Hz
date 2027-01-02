@@ -773,7 +773,7 @@ Good enough to be worth a look for the rhythm wheels, once the drums are apart; 
 | A walk that goes as a given song goes | **Built** ([M57](../gui-plan/m57.md)): 207 of 334 songs can be followed for 70 % of the time or more (13.22.6) |
 | Pieces as long as they fit, in walks that mix parts | **Planned** ([M58](../gui-plan/m58.md)): with the same mean length, chords agree 0.78 against 0.71 in the bass and 0.69 against 0.62 in the tune (13.23.1) |
 | More lanes: an instrument on its own, a second singer, a section of winds | **Planned** ([M58](../gui-plan/m58.md)): lanes that hear each other clash in 3 to 6 % of the pieces instead of 12 to 27 (13.23.5) |
-| Lead and backing voices | **Planned** ([M58](../gui-plan/m58.md)): told apart by Mega 53 at no cost in time; 128 of 297 sung songs have backing voices (13.23.6) |
+| Lead and backing voices | **Separated** ([M58](../gui-plan/m58.md), step 3): told apart by Mega 53 at no cost in time; about 155 of 297 sung songs have backing voices (13.23.6). As lanes of a walk: planned |
 | Pieces from the same letter of their own song | No, but from a section with the same role: loud for loud, busy for busy (13.22.7) |
 | Chords from the song without its drums | No: as from the mix |
 | Sections found with the help of the parts | No: no gain beyond chance on 20 songs, and a little worse by ear |
@@ -1808,7 +1808,8 @@ Mega 53, the network that separates the instruments (13.13), also gives a *lead*
 | The lead, while the others sing | 9.9 | 5.5 |
 | The same, as the whole voice less the backing | 9.8 | 5.5 |
 | The backing voices | 3.8 | −7.0 |
-| The lead, while it sings alone | 7.0 | **13.2** |
+| The lead, while it sings alone | 6.9 | **13.2** |
+| The same, as the whole voice less the backing | 7.0 | **13.2** |
 
 - **They can be told apart.** The lead gains 4 dB, and the backing voices can be used, though they are less clean.
 - **But splitting costs something where nobody else sings.** So the whole voice has to stay as it is, for all that uses it now.
@@ -1816,7 +1817,7 @@ Mega 53, the network that separates the instruments (13.13), also gives a *lead*
 
 **In real songs** the network knows when there is a backing voice at all. It is 4 to 14 dB below the lead in songs of Queen, the Beatles and the Lemon Twigs, in *Rumor Has It* and in *Give Me the Night*. With a single singer it is mostly 66 to 79 dB below, which is silence.
 
-- **Many songs have them.** In three pieces of 20 s from each of the 297 sung songs, backing voices come within 12 dB of the lead in more than a tenth of the singing in **128 songs**, and never in 136. Where they are, they sing in a third of it. Nine of 12 songs by Goldfrapp have them, 11 of 12 by the Lemon Twigs and 9 of 11 by Queen, but none of 13 by Simone Kermes.
+- **Many songs have them.** (Since counted again over whole songs, see [step 3 of M58](../gui-plan/m58.md#steps).) In three pieces of 20 s from each of the 297 sung songs, backing voices come within 12 dB of the lead in more than a tenth of the singing in **128 songs**, and never in 136. Where they are, they sing in a third of it. Nine of 12 songs by Goldfrapp have them, 11 of 12 by the Lemon Twigs and 9 of 11 by Queen, but none of 13 by Simone Kermes.
 - **They sing something else.** While both sing, the backing has another note than the lead for 65 to 97 % of the time in most songs (23 % in *Two of Us*). They sing alone for 13 % of the time.
 - **Equal partners are not told apart.** In Pavarotti's duets from *The Pearl Fishers* and *La bohème*, both singers count as the lead.
 - **Some leads are taken for backing voices.** In Massive Attack's *Karmacoma* and *Spying Glass* nearly all that is sung goes there.

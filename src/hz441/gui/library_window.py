@@ -95,7 +95,7 @@ class LibraryWindow(QWidget):
         self.state = state
         self.bar = LibraryBar()
         self.draft = Draft(Collection({}, {}))
-        self.model = CollectionModel(self.draft, state.project.parts.instruments, self)
+        self.model = CollectionModel(self.draft, state.project.parts.instruments, self, state.project.parts.voices)
         self.view = CollectionView(self.model)
         self.work = WorkBar(jobs)
         self.new = NewSongs()

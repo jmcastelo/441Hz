@@ -9,6 +9,7 @@ and the network's file, downloaded on request.
 - `scnet`: a whole song in pieces, joined; the spectrogram the network reads.
 - `onnx_engine`, `torch_engine`: the network on the processor and on a graphics card.
 - `instruments`: which ones a song has, from a few excerpts; `mega`: Mega 53 on a graphics card; `pair`: the two networks.
+- `voices`: whether a song has backing voices beside the lead.
 - `store`: the parts on the disk, with their levels.
 - `run`, `worker`: many songs, in processes of their own (`run` belongs to the program, not to that Python).
 - `scnet_model`, `mega_model`: the networks for PyTorch (from their authors' code, MIT licence).

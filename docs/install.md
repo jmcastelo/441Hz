@@ -126,7 +126,7 @@ The folder holds:
 | `library-before-sounds.sqlite` | only if you used 441Hz before December 2026: the catalog as it was before songs were known by their sound. You can delete it once your songs are all there |
 | `features/<config>/` | one file of features per song (about 0.6 MB for a 4-minute song), in sub-folders of a thousand; `profiles.npz`, the song summaries of the Map |
 | `embeddings/<config>/s<id>/` | the fitted spaces of each selection: coordinates of every segment, states, model (about 1.1 MB for a 4-minute song in the eight standard spaces) |
-| `parts/v1/` | only for songs separated into parts: their sound, levels and notes (about 10 MB for a 4-minute song, 15 MB with its instruments) |
+| `parts/v1/` | only for songs separated into parts: their sound, levels and notes (about 10 MB for a 4-minute song, 15 MB with its instruments and backing voices) |
 | `chords/v1/` | only for songs whose chords have been heard: what the networks heard (about 0.3 MB for a 4-minute song) |
 | `models/` | the networks, once downloaded: the one that separates (43 MB), the one for the instruments (1.4 GB), the one that reads notes (61 MB), the two that hear chords (36 and 68 MB) |
 

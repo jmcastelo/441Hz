@@ -104,9 +104,9 @@ class NewSongs(QWidget):
         if PARTS in kinds:
             instruments, have = INSTRUMENTS in kinds, collection.work[PARTS]
             runner = parts_dialog.last_choice(model_dir, instruments)
-            if lack := [s for s in there if s not in (collection.instruments if instruments else have)]:
-                seconds, more = parts_dialog.cost(music_of(tracks, lack), music_of(tracks, [s for s in lack if s in have]), runner,
-                                                  len(lack), instruments)
+            if lack := [s for s in there if s not in (collection.voices if instruments else have)]:
+                load = parts_dialog.Load.of(tracks, lack, have, collection.instruments)
+                seconds, more = parts_dialog.cost(load, runner, len(lack), instruments)
                 said.append(_took("parts and instruments" if instruments else "parts", seconds))
                 size += more
         if NOTES in kinds and (lack := [s for s in there if s not in collection.notes]):

@@ -302,7 +302,7 @@ A network reads [the notes of the parts](notes.md) better than this, if it is as
 
 A score says who plays which note, and when, but one must have learnt to read it. The roll of a player piano says the same to anybody: time runs to the right, high notes lie high, and a long note is a long bar. Coloured by instrument, such rolls have long made music visible to listeners who read none (Malinowski 1990). The painted score is one drawn from the separated parts, with the notes of [who leads](instruments.md#who-leads) bright and thick, and the others behind them.
 
-**Whose notes.** Those of the bass, the voice and the instruments, or of the rest while its instruments are not known. The drums have none, and what is left is nobody's.
+**Whose notes.** Those of the bass, the voice and the instruments, or of the rest while its instruments are not known. In a song with [backing voices](instruments.md#lead-and-backing-voices) whose finer notes have been read, the voice's are those of the lead, and the backing voices are one more part, in a green of their own. The drums have none, and what is left is nobody's.
 
 **Who read them.** There are two readers, and a song has all its notes from one of them. If a network has read [the finer notes](notes.md), those are drawn, unless the tick **Finer notes** is taken away. Else the program draws its own, [at quarters of a beat](#the-notes-at-quarters-of-a-beat).
 

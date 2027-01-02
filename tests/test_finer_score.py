@@ -11,6 +11,7 @@ from hz441.analysis import score as SC
 from hz441.analysis.comes_back import TUNE
 from hz441.analysis.lead import Lead
 from hz441.features.fine_notes import STEPS
+from hz441.parts.voices import BACKING, LEAD_VOICE
 from test_score import C2, C4, C5, E4, G4, LONG, TIMES, N, _boxes, _led, _notes, _of, _painted
 
 app, state, ids, separate, read, options, timelines = (
@@ -184,6 +185,20 @@ def test_the_finer_notes_of_a_song(state, separate, read, hear):
     score = song(state, tid)
     assert score.finer and score.names == ("bass", "saxophone", "voice") and _of(score, "saxophone")[1] == (G4, 1, 1.7)
     assert not song(state, tid, finer=False).finer and _of(song(state, tid, finer=False), "saxophone")[0][0] == C5
+
+
+def test_the_backing_voices_are_a_part_of_their_own(state, separate, read, hear):
+    """And the voice's notes are then those of the lead, as loud as it is. Not before both were read, and not among the program's own."""
+    tid = read(separate("mixed", "saxophone", backing=0.04))                # (of a voice of 0.1)
+    chord, one = rows((C4, 0, 1), (E4, 0, 1)), rows((C5, 0, 1))
+    hear(tid, **{BACKING: chord})
+    assert song(state, tid).names == ("bass", "saxophone", "voice") and _of(song(state, tid), "voice")[0] == (G4, 0, 0.7)
+    hear(tid, **{BACKING: chord, LEAD_VOICE: one})
+    score = song(state, tid)
+    assert score.names == ("bass", "saxophone", BACKING, "voice") and _of(score, BACKING) == [(C4, 0, 1), (E4, 0, 1)]
+    assert _of(score, "voice") == [(C5, 0, 1)] and of(score, "voice", "leads") == [True] and of(score, BACKING, "leads") == [False] * 2
+    assert np.diff(score.level[[2, 3]], axis=0) == pytest.approx(20 * np.log10(0.06 / 0.04), abs=0.1)
+    assert song(state, tid, finer=False).names == ("bass", "saxophone", "voice")
 
 
 def test_never_half_one_and_half_the_other(state, separate, read, hear):

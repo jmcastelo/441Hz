@@ -362,7 +362,7 @@ class TestThePlayer:
         """Mix these songs from now on, and play every other one whole."""
         from hz441.gui.player import MIX
 
-        player.mixed = lambda tid: Recipe(f"mix of {tid}") if tid in ids else None
+        player.mixed = lambda tid, _what: Recipe(f"mix of {tid}") if tid in ids else None
         player.set_part(MIX)
         player._reload()
 

@@ -297,6 +297,7 @@ A song separated into its [instruments](instruments.md) has besides:
 - a sound for each, such as `saxophone.ogg`, and `left.ogg` for what is left of the rest: 25 kB for each second of music on average;
 - `instruments.npy`: their mean squares, as in `levels.npy`;
 - in the same file of notes, those of each instrument, so that it takes 2.4 kB a second, and who [leads](instruments.md#who-leads) at each beat, in one byte. It takes 33 ms a song to work out, too long to ask again for a whole library at every start, so it is kept until the notes change;
+- `voices.npy`: the mean squares of the lead and of the [backing voices](instruments.md#lead-and-backing-voices), if the song has any, and `backing voices.ogg`, 5 kB for each second of music. If it has none the table is empty, and says that they were looked for;
 - in `info.json`, the instruments, which of the network's outputs make each of them, and the SHA-256 of the second network.
 
 They are kept apart from the features, with a version of their own (the `v1`), because the two change for different reasons: a new analysis must not throw away hours of separating, and need
@@ -518,6 +519,8 @@ has. The dialog guesses so the first time, and then goes by the speed it measure
 
 On the disk, 42 kB a second make 150 MB an hour, about 10 MB a song and 6 GB for the 542 songs, against 0.6 MB a song for its features. The instruments add 25 kB a second, 90 MB an hour. The 680 songs of the library as it is now, 52 hours, took 1 hour 45 minutes with their instruments and fill 12 GB: 6.9 the four parts, 4.7 the instruments and 0.5 the notes. Reading the levels of a song takes well under a millisecond.
 
+**The backing voices** come with the instruments at no cost in time, and take 18 MB for an hour of the songs that have them. In songs separated before there were any, only they are made, in 0.4 of the time of a whole separation: 66 × real time, which makes some 25 minutes for 355 songs (27 hours of music).
+
 **The notes of the parts** are read afterwards, in the background and at a lower priority than other programs: when a separation ends, when an analysis has changed the beats, and at the start for what is left. On the development PC a song of
 four minutes takes about 2 s of one core. With 19 processes, 41 songs (3 hours 47 minutes) took 42 s, 320 × real time, which makes some 8 minutes for the 542 songs, once, and 190 MB. With the instruments there are more parts to read: the 680 songs took 12 minutes, 250 × real time. Reading a song's chords, tune and bass note from them, and drawing them, takes 0.04 s, and finding who leads some 25 ms more. Who leads is kept with the notes: for songs whose notes were read before it was, it is worked out once in the background, some 45 s of work for the library.
 
@@ -533,7 +536,7 @@ Optional, and only on a graphics card. The network goes through [the notes of th
 |---|---|---|---|
 | Two songs at once | 78 × real time for the parts, 16 × for the songs | about 52 minutes | 7 GB |
 
-On that processor one part takes longer than it lasts, so a song of four minutes would keep it busy for nearly half an hour. On the disk it is 6.4 MB for these 181 songs. Reading the notes back and choosing [those that count](notes.md#which-notes-count) takes 1.6 ms in the median song and 10 ms in the longest.
+On that processor one part takes longer than it lasts, so a song of four minutes would keep it busy for nearly half an hour. The [lead and the backing voices](instruments.md#lead-and-backing-voices), in a song that has them, add a third to its time, and if all else has been read, only they are (55 × real time). On the disk it is 6.4 MB for these 181 songs. Reading the notes back and choosing [those that count](notes.md#which-notes-count) takes 1.6 ms in the median song and 10 ms in the longest.
 
 ### Mixing the parts
 

@@ -26,6 +26,7 @@ import numpy as np
 
 from ..parts import PARTS
 from ..parts.pair import LEFT
+from ..parts.voices import SINGERS
 
 STEP = 0.1              # seconds of a stored level
 WINDOW = 5              # steps over which a part is judged to play (half a second)
@@ -47,11 +48,15 @@ def label(part: str) -> str:
     return LABELS.get(part) or (LEFT_LABEL if part == LEFT else part.capitalize())
 
 
-def under_the_rest(instruments: Iterable[str]) -> list[str]:
-    """The parts from top to bottom, with a song's `instruments` where they belong: under the rest."""
-    order = list(LABELS)
-    at = order.index("rest") + 1
-    return [*order[:at], *instruments, *order[at:]]
+def from_top(own: Iterable[str]) -> list[str]:
+    """The parts from top to bottom, with a song's `own` sounds where they belong: its instruments under the rest, the lead and the
+    backing voices under the voice."""
+    own, out = list(own), []
+    for part in LABELS:
+        out.append(part)
+        if part in ("voice", "rest"):
+            out += [name for name in own if (name in SINGERS) == (part == "voice")]
+    return out
 
 
 def relative_db(power: np.ndarray, song: float) -> np.ndarray:

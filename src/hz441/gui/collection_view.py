@@ -51,10 +51,11 @@ class CollectionModel(QAbstractItemModel):
 
     looksChanged = Signal()         # any row may look different (`dataChanged` would have to go through all the groups)
 
-    def __init__(self, draft: Draft, instruments: Callable[[int], tuple[str, ...]] = lambda _: (), parent=None):
-        """`instruments`: the names of those that a song was separated into."""
+    def __init__(self, draft: Draft, instruments: Callable[[int], tuple[str, ...]] = lambda _: (), parent=None,
+                 voices: Callable[[int], tuple[str, ...]] = lambda _: ()):
+        """`instruments`: the names of those that a song was separated into; `voices`: of its voices, if it has several."""
         super().__init__(parent)
-        self.draft, self._instruments = draft, instruments
+        self.draft, self._instruments, self._voices = draft, instruments, voices
         self.rows: list[Row] = []
         self.columns = COLUMNS
         self.playing = -1
@@ -224,6 +225,8 @@ class CollectionModel(QAbstractItemModel):
             return "Heard by BTC and Tsumugi" + (", but not yet which note lies under each chord" if song in c.no_lowest else "")
         return ("Drums, bass, voice and the rest"
                 + (f", and of the rest: {', '.join(label(i).lower() for i in self._instruments(song))}" if song in c.instruments else "")
+                + (". It has backing voices" if song in c.voices and self._voices(song) else "")
+                + (". Backing voices have not been looked for yet" if song in c.instruments - c.voices else "")
                 + (". Dettato has read their notes" if song in c.notes else ""))
 
     def _songs_have(self, row: Row, work: str) -> str:

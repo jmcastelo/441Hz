@@ -3,10 +3,10 @@
 # The instruments of a song
 
 The [four parts](parts.md) of a song are few. In a rock song they are nearly all there is to tell apart, but in jazz the saxophone and the piano stay together in *the rest*, and Miles Davis's trumpet is taken for a *voice*, because the network was taught nothing else.
-This page describes how a second, larger network opens the rest into the **instruments** each song has, how a song chooses its own, and how the program finds out which of them **leads**, so that the [tune](inside-one-song.md#the-tune) can pass from a singer to a saxophone and on to a piano.
+This page describes how a second, larger network opens the rest into the **instruments** each song has, how a song chooses its own, how the **backing voices** are told from the lead, and how the program finds out which of them **leads**, so that the [tune](inside-one-song.md#the-tune) can pass from a singer to a saxophone and on to a piano.
 
-It is an option of the separation, *Four parts and the instruments* ([user guide](../user-guide/parts.md#the-instruments)), and for a graphics card only. A song separated so has the four parts as well, better ones, so all that reads them goes on as before.
-The code is in `parts/pair.py`, `parts/instruments.py`, `parts/mega.py` and `parts/mega_model.py`, and for who leads in `analysis/lead.py`. The trials behind it are in New ideas [§13.13](../new-ideas/instruments.md#1313-spike-more-instruments-better-separated) and [§13.17](../new-ideas/instruments.md#1317-spike-solos-hits-and-what-comes-back), and the plans are [M48](../gui-plan/m48.md) and [M49](../gui-plan/m49.md).
+It is an option of the separation, *Four parts, the instruments and the backing voices* ([user guide](../user-guide/parts.md#the-instruments)), and for a graphics card only. A song separated so has the four parts as well, better ones, so all that reads them goes on as before.
+The code is in `parts/pair.py`, `parts/instruments.py`, `parts/voices.py`, `parts/mega.py` and `parts/mega_model.py`, and for who leads in `analysis/lead.py`. The trials behind it are in New ideas [§13.13](../new-ideas/instruments.md#1313-spike-more-instruments-better-separated), [§13.17](../new-ideas/instruments.md#1317-spike-solos-hits-and-what-comes-back) and [§13.23](../new-ideas/instruments.md#13236-lead-and-backing-voices), and the plans are [M48](../gui-plan/m48.md), [M49](../gui-plan/m49.md) and [M58](../gui-plan/m58.md).
 Measurements on the library are those of the 680 songs (52 hours) of the development PC, all separated with their instruments.
 
 ## The second network
@@ -110,6 +110,53 @@ At 0 dB there is as much of the others as of the instrument itself. So an instru
 
 - **Whether it plays** is judged as for the [four parts](parts.md#how-loud-each-part-plays), above −30 dB beside the song over half a second. On BabySlakh that is right in **90 %** of the half seconds, for the families that were found.
 - **The names are the network's guess.** Dorothy Ashby's harp is mostly *ukulele* to it (hence *plucked strings*), a choir of boys is *woodwinds* in some of Purcell's anthems, and Jimmie Noone's clarinet a *voice*. The sound is apart all the same.
+
+## Lead and backing voices
+
+`parts/voices.py`.
+
+In many songs several people sing: one has the tune, and the others answer, hold long notes behind it or double it higher up. To sing the lead with the others still there, or to follow what these do, the *voice* has to be opened too.
+
+Mega 53 also gives the **backing voices** by themselves, $`\hat{b}`$. As it runs for the instruments anyway, asking for one more sound takes no longer. The **lead voice** is the voice without them,
+
+```math
+\hat{l} = \hat{v} - \hat{b} .
+```
+
+So the two add up to the voice exactly, and the lead needs no file. The network has an output for the lead as well, but that is no better. To eight singers of MUSDB18 (Rafii et al. 2017) two more voices were added, a third higher and a fourth lower, 6 dB softer. SI-SDR, medians in dB:
+
+| | The whole voice as it is | $`\hat{v} - \hat{b}`$ | The network's own lead |
+|---|---|---|---|
+| The lead, while the others sing | 5.5 | **9.8** | 9.9 |
+| The lead, while it sings alone | **13.2** | 7.0 | 6.9 |
+
+The backing voices themselves reach 3.8 dB, less than a part and more than most instruments. The last row says why the **whole voice stays** as it is for all that used it before (who leads, the tune, the statistics): where one sings alone, dividing only does harm.
+
+**Which songs have them.** The network gives something for the backing voices in every song: an echo, a breath, and now and then the lead itself. So the levels decide. Let $`L_j`$, $`B_j`$ be the power of the lead and of the backing voices in the half second $`j`$, and $`\bar e`$ the mean power of the song. Somebody sings in
+
+```math
+S = \bigl\{\, j : L_j + B_j > 10^{-3}\, \bar e \,\bigr\} ,
+```
+
+which is the [−30 dB](parts.md#how-loud-each-part-plays) of all parts. A song has backing voices if
+
+```math
+\frac{\bigl|\{\, j \in S : B_j > 10^{-1.2} L_j \,\}\bigr|}{|S|} \ge 0.1
+\qquad \text{and} \qquad
+\sum_{j \in S} B_j \le 0.5 \sum_{j \in S} (L_j + B_j) ,
+```
+
+provided that $`S`$ is at least **5 %** of the song. In words:
+
+- **They are heard as such** in at least **a tenth** of the singing: no more than **12 dB** softer than the lead. A single singer is mostly 66 to 79 dB above what the network gives for the others.
+- **They do not hold more than half of the voice.** If they do, the network has taken the lead for them. That is clear nearly always: in 60 songs heard whole, real backing voices hold 29 % at most (*Dream On* by The Chemical Brothers), and what is wrong 61 % or more, as in *Music Response* by the same and Massive Attack's *Spying Glass*.
+- **Somebody sings at all.** In *Waltz New*, which Michel Petrucciani plays without a singer, the network took a few seconds for a voice, and some of that for backing voices. In instrumental jazz such moments are less than 2 % of a song, and in *Tubular Bells*, Part One, where there are voices, 8 %.
+
+To ask that the backing voices be loud by themselves as well made no difference.
+
+Some 155 of the 297 sung songs of the library have them, by an estimate from those 60. Of a song that has none only that is kept, so it is not looked for again.
+
+**Songs separated before** have all the rest already, so only the voices are made, by Mega 53 alone, and only in the pieces of 20 s in which somebody sings, 83 in 100. That takes 0.4 of the time of a whole separation: 16 songs, 65 minutes of music, took 59 s instead of 143. They got the same answer as when separated anew, all 16, and the same levels.
 
 ## Who leads
 
@@ -245,10 +292,10 @@ The tick **Finer notes** goes back to the line of the part. It is there only whe
 
 Every picture that shows who plays gives an instrument the same colour: the rows and curves of Timelines, the [river](parts.md#the-river-of-the-band), [question and answer](parts.md#question-and-answer), the [painted score](parts.md#the-painted-score), the [portrait of who leads](portraits.md#the-portrait-of-who-leads), the [band wheel](portraits.md#the-band-wheel) and [what comes back](inside-one-song.md#what-comes-back-of-each-part). So an instrument that has been learnt in one is known in the others.
 
-The voice, the bass, the drums and the rest have the colours of the [portrait's lanes](portraits.md#parts-and-repeats), and what is left is grey, as nobody knows what it is. The other thirteen had to meet two wishes that pull apart. Instruments of one family should have near colours, so that all winds look like winds; and instruments that play together should have colours that nobody confuses. So they were
+The voice, the bass, the drums and the rest have the colours of the [portrait's lanes](portraits.md#parts-and-repeats), and what is left is grey, as nobody knows what it is. The lead has the green of the voice, and the backing voices a duller one. The other thirteen had to meet two wishes that pull apart. Instruments of one family should have near colours, so that all winds look like winds; and instruments that play together should have colours that nobody confuses. So they were
 searched for by a program: each within the hues of its family, in OKLCH (Ottosson 2020), so that those found together in many songs differ most, both to normal eyes and to colour-blind ones as simulated by Machado et al. (2009). The winds are spread wider than a family should be, since they take their solos one after another.
 
-Any two that share 20 songs or more are at least 11.9 apart (distances in OKLab, × 100, where 2 is about the least one can see); the closest are the electric guitar and the voice. To colour-blind eyes some stay close, most of all the bass and the voice (3.4). And nobody tells seventeen colours apart, although a song has only some six. So **a colour never stands alone**: the name is in the picture, in its legend or under the mouse.
+Any two that share 20 songs or more are at least 11.4 apart (distances in OKLab, × 100, where 2 is about the least one can see); the closest are the electric guitar and the backing voices. To colour-blind eyes some stay close, most of all the bass and the voice (3.4). And nobody tells seventeen colours apart, although a song has only some six. So **a colour never stands alone**: the name is in the picture, in its legend or under the mouse.
 
 ## What is read from them
 
@@ -258,7 +305,7 @@ Any two that share 20 songs or more are at least 11.9 apart (distances in OKLab,
 - **[The band wheel](portraits.md#the-band-wheel)** has a ring for each, bright at the places of the bar where its notes start.
 - **[What comes back](inside-one-song.md#what-comes-back-of-each-part)** shows where each of them plays the same again.
 - **[Songs side by side](portraits.md#songs-side-by-side)** compares who leads, what comes back, the band wheels, the rivers, the two sides and the scores of several songs.
-- **[The player](../user-guide/window.md#the-player)** can play one instrument, or what is left, in place of the song. In the [Mixer](mixing.md) each has a slider, and [whoever leads](mixing.md#whoever-leads) one that goes from player to player.
+- **[The player](../user-guide/window.md#the-player)** can play one instrument, or what is left, in place of the song. In the [Mixer](mixing.md) each has a slider, and [whoever leads](mixing.md#whoever-leads) one that goes from player to player. Both can do the same with the lead and the backing voices.
 - **[Song statistics](song-statistics.md#sound-harmony-tune-and-parts)**: *Winds*, *Guitars*, *Keyboards* and *Strings*, the share of the song in which each family plays, *Tune comes back*, and *Turns*, which finds the two sides among the instruments; and from there the [Map](songs-as-points.md#axes-layout).
 - **[Walks that mix parts](mixed-walks.md#who-plays)** can give the harmony and the tune to any of them: a trumpet over the piano of another song. An instrument takes the tune only where it leads its own.
 
@@ -270,6 +317,8 @@ In the lanes round a portrait and in a walk of whole songs the four parts stay: 
   Much electronic music is in the same case. In the median song what is left holds 7 % of the sound, and in one song of five more than 15 %. There the statistics show an instrument family that was not found as not known, instead of 0 %.
 - **An instrument may be missed.** In Joe Henderson's *Punjab* the saxophone was not chosen, so his solo has the wrong line.
 - **Drums twice.** SCNet gives congas and the like to the drums, and Mega 53 to *percussion*. As what is left is a difference, they are then in it upside down, softly. It happened in 2 of 24 songs.
+- **Equal partners are not told apart.** In Pavarotti's duets from *The Pearl Fishers* and *La bohème* both singers are the lead.
+- **A lead may be taken for a backing voice**, for some lines or all through. If it is all through, the song counts as having none.
 - **A solo may be missed** if the networks take the soloist for somebody else. In *I Got Rhythm* Slam Stewart plays his bass with the bow and hums along, and they hear a cello and a saxophone.
 
 ---

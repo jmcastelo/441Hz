@@ -18,11 +18,12 @@ from hz441.chords.store import ChordStore
 from hz441.features.part_notes import HITS
 from hz441.parts import PARTS, SAMPLE_RATE, engines, models, run
 from hz441.parts.instruments import (
-    BASS, DRUMS, EXCERPT, EXCERPTS, INSTRUMENTS, OUTPUTS, VOICE, choose, excerpts, fewest,
+    BACK, BASS, DRUMS, EXCERPT, EXCERPTS, INSTRUMENTS, OUTPUTS, VOICE, choose, excerpts, fewest,
 )
 from hz441.parts.onnx_engine import OnnxEngine
 from hz441.parts.pair import PIECE, Pair
 from hz441.parts.scnet import HOP, N_FFT, istft, padding, separate, separate_blocks, starts, stft
+from hz441.parts.voices import BACKING, LEAD_VOICE, SINGERS
 from hz441.parts.store import STEP, Energies, PartsStore
 from hz441.progress import Cancelled
 
@@ -312,16 +313,17 @@ def test_two_networks_add_up_to_the_song():
     seen = []
     blocks = list(Pair(Shares(), many).separate_blocks(x, asked, lambda *a: seen.append(a)))
     y = np.concatenate(blocks, axis=2)
-    assert y.shape == (len(PARTS) + 3, *x.shape) and seen[-1] == (3, 3) and set(many.lengths) == {PIECE}
-    share = dict(zip([*PARTS, "piano", "organ", "left"], (y * x).sum(axis=(1, 2)) / (x * x).sum()))
+    assert y.shape == (len(PARTS) + 4, *x.shape) and seen[-1] == (3, 3) and set(many.lengths) == {PIECE}
+    share = dict(zip([*PARTS, "piano", "organ", "left", BACKING], (y * x).sum(axis=(1, 2)) / (x * x).sum()))
     assert share["drums"] == pytest.approx(0.4, abs=1e-4)
     assert share["bass"] == pytest.approx((0.3 + (BASS + 1) / 100) / 2, abs=1e-4)
     assert share["voice"] == pytest.approx((VOICE + 1) / 100, abs=1e-4)
     assert share["piano"] == pytest.approx(sum((k + 1) / 100 for k in INSTRUMENTS["piano"]), abs=1e-4)
+    assert share[BACKING] == pytest.approx((BACK + 1) / 100, abs=1e-4)
     assert np.allclose(y[:4].sum(axis=0), x, atol=1e-6)             # the four parts, the song
-    assert np.allclose(y[4:].sum(axis=0), y[2], atol=1e-6)          # the instruments and what is left, the rest
+    assert np.allclose(y[4:-1].sum(axis=0), y[2], atol=1e-6)        # the instruments and what is left, the rest
     alone = np.concatenate(list(Pair(Shares(), Many()).separate_blocks(x, {})), axis=2)
-    assert alone.shape[0] == 5 and np.array_equal(alone[4], alone[2])       # no instrument: all is left
+    assert alone.shape[0] == 6 and np.array_equal(alone[4], alone[2])       # no instrument: all is left
 
 
 def test_the_pair_hears_excerpts():
@@ -556,7 +558,9 @@ def open_engine(kind, models, threads):
     return Shares()
 
 class Mega:
-    def separate(self, piece, parts): return np.stack([0.1 * piece for _ in parts])
+    def separate(self, piece, parts):
+        from hz441.parts.instruments import BACK
+        return np.stack([(0.04 if outputs == (BACK,) else 0.1) * piece for outputs in parts])
     def products(self, piece):
         from hz441.parts.instruments import DRUMS, INSTRUMENTS, OUTPUTS
         y = np.zeros((len(OUTPUTS) + 1, 2)); y[DRUMS, 0] = y[INSTRUMENTS["organ"][0], 1] = 1; y[-1] = 1
@@ -804,10 +808,12 @@ def test_part_tracks(project, tmp_path):
     assert [track_label(k) for k in ("parts", "part:voice", "part:rest")] == ["Who plays", "Voice part", "The rest"]
 
 
-def save_with_instruments(store, tid, x, names=("saxophone", "piano")):
-    """The song in its four parts, `SHARES` of it, and the rest in halves: these instruments' and what is left."""
+def save_with_instruments(store, tid, x, names=("saxophone", "piano"), backing=None):
+    """The song in its four parts, `SHARES` of it, and the rest in halves: these instruments' and what is left. `backing`: the share of
+    the backing voices, if they were looked for."""
     each = SHARES[PARTS.index("rest")] / (len(names) + 1)
-    save_parts(store, tid, np.concatenate([SHARES * x, np.stack([each * x] * (len(names) + 1))]), x, instruments=[*names, "left"])
+    more = [each * x] * (len(names) + 1) + ([] if backing is None else [np.float32(backing) * x])
+    save_parts(store, tid, np.concatenate([SHARES * x, np.stack(more)]), x, instruments=[*names, "left"], backing=backing is not None)
 
 
 def test_hits_of_the_drums():
@@ -873,12 +879,13 @@ def test_instruments_under_the_rest(project, tmp_path):
     from dataclasses import replace
 
     from helpers import ids_by_label
-    from hz441.analysis.parts import label, under_the_rest
+    from hz441.analysis.parts import from_top, label
     from hz441.analysis.timeline import SongContext, song_series
 
-    assert under_the_rest(()) == ["voice", "rest", "bass", "drums"]
-    assert [label(p) for p in under_the_rest(["low brass", "left"])] == ["Voice", "The rest", "Low brass", "What is left", "Bass",
-                                                                         "Drums"]
+    assert from_top(()) == ["voice", "rest", "bass", "drums"]
+    assert [label(p) for p in from_top(["low brass", "left"])] == ["Voice", "The rest", "Low brass", "What is left", "Bass", "Drums"]
+    assert [label(p) for p in from_top(["piano", LEAD_VOICE, BACKING])] == ["Voice", "Lead voice", "Backing voices", "The rest", "Piano", "Bass",
+                                                                            "Drums"]
     emb = project.load_embedding("all")
     tid = ids_by_label(project, emb)["mixed"]
     store = PartsStore(tmp_path)
@@ -919,7 +926,7 @@ def test_river_of_the_band():
     from hz441.analysis.river import ORDER, banks, between, full_width, softened, streams, widths
     from hz441.gui.part_colours import COLOURS
 
-    assert set(ORDER) == set(COLOURS)
+    assert set(ORDER) == set(COLOURS) - {LEAD_VOICE}
     got = widths(np.array([0, -20, FLOOR, np.nan]))
     assert got[:3] == pytest.approx([1, 0.1, 0]) and np.isnan(got[3])
     n = 200
@@ -1299,8 +1306,8 @@ def test_every_part_has_a_colour():
     from hz441.analysis.parts import KINDS, label
     from hz441.gui.part_colours import COLOURS, GROUND, named, shade
 
-    assert set(COLOURS) == {*PARTS, *INSTRUMENTS, "left"} == {*PARTS, *(name for kind in KINDS.values() for name in kind), "left"}
-    assert len({colour.name() for colour in COLOURS.values()}) == len(COLOURS)
+    assert set(COLOURS) == {*PARTS, *INSTRUMENTS, "left", *SINGERS} == {*PARTS, *(name for kind in KINDS.values() for name in kind), "left", *SINGERS}
+    assert len({colour.name() for colour in COLOURS.values()}) == len(COLOURS) - 1 and COLOURS[LEAD_VOICE] == COLOURS["voice"]
     assert all(named(label(name)) == name for name in COLOURS) and named("Kazoo") is None
     assert shade("organ", 1.0) == COLOURS["organ"] and shade("organ", 0.0) == GROUND
 
@@ -2039,7 +2046,7 @@ def test_separating_from_the_window(small, monkeypatch):
         todo = [[1, 2]]
         monkeypatch.setattr(Project, "parts_unread", lambda self: todo[-1])
         monkeypatch.setattr(Project, "read_parts", lambda self, progress: (todo.append([]), ([1], [(2, "no sound")]))[1])
-        w.work.separated(CPU, run.Outcome(done=[1, 2]), 1.0)
+        w.work.separated(CPU, run.Outcome(done=[1, 2]), 1.0, 100.0)
         assert w.jobs.busy
         _wait(app, lambda: not w.jobs.busy)
         assert "parts of 1 song; 1 could not be: no sound" in w.statusBar().currentMessage()

@@ -17,8 +17,8 @@ from .runners import span_text
 
 BUTTONS = {ANALYSE: ("Analyse", "{songs} of your library not analysed yet"),
            HEAR: ("Hear the chords…", "{songs} whose chords have not been heard, or only the quick way"),
-           SEPARATE: ("Separate into parts…", "{songs} not yet separated into drums, bass, voice and the rest, or not into instruments"),
-           READ: ("Read the notes…", "{songs} with separated parts, in which a network has not yet read the notes"),
+           SEPARATE: ("Separate into parts…", "{songs} not yet separated into drums, bass, voice and the rest, or not into instruments and backing voices"),
+           READ: ("Read the notes…", "{songs} with separated parts, in some of which a network has not yet read the notes"),
            AGAIN: ("Analyse again…", "{songs} that could not be analysed, or were with another version of librosa"),
            DELETE: ("Delete work…", "Separated parts, or chords, of {songs}: to free room on the disk. The songs stay"),
            FORGET: ("Forget…", "{songs} that are not found, with all their work")}

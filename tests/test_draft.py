@@ -121,8 +121,10 @@ class TestWhatIsListed:
                                          "forget": "43"}
 
     def test_what_has_been_done_can_be_done_better_or_deleted(self):
-        have = self.can(work={"analysed": {1, 2, 3}, "chords": {1, 2, 4}, "parts": {2, 3, 4}}, better={1}, instruments={3})
+        have = self.can(work={"analysed": {1, 2, 3}, "chords": {1, 2, 4}, "parts": {2, 3, 4}}, better={1}, instruments={3},
+                        voices={3})
         assert have == {"analyse": "5", "hear": "32", "separate": "521", "read": "32", "again": "", "delete": "4321", "forget": ""}
+        assert self.can(work={"analysed": set(), "chords": set(), "parts": {2, 3, 4}}, instruments={2, 3}, voices={3})["separate"] == "521"
         assert self.can(better={5}, work={"analysed": set(), "chords": set(), "parts": set()})["delete"] == "5"
         heard = {"work": {"analysed": {1, 2, 3}, "chords": {1, 2, 3}, "parts": set()}, "better": {1, 2}}
         assert self.can(**heard)["hear"] == "3" and self.can(**heard, no_lowest={2})["hear"] == "32"
