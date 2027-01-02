@@ -91,7 +91,7 @@ def test_a_drummer_who_comes_later_keeps_the_starting_groove(songs):
     rows = np.array([0, 160, 480])
     n = 8
     want = [-0.6 * np.mean([np.linalg.norm(songs.groove[row + k] - songs.groove[k]) for k in range(n)]) for row in rows]
-    assert w._groove(rows, 16) == pytest.approx(want)
+    assert w._groove(rows, 16, None) == pytest.approx(want)
 
 
 # --- somebody else ------------------------------------------------------------------------------------

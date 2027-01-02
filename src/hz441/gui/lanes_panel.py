@@ -9,7 +9,7 @@ from __future__ import annotations
 from PySide6.QtCore import QSize
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 
-from ..parts_walk import LANES
+from ..lanes import lane_names, others_may
 from .lane_mixer import LaneMixer
 from .mixer_rows import MixerRows, scrolled
 
@@ -49,8 +49,8 @@ class LanesPanel(QWidget):
         self._show_now()
 
     def _on_walk(self) -> None:
-        names = LANES if self.mixer.plan is None else self.mixer.plan.names
-        self.rows.show_rows(self.mixer.rows, names, changing=[lane for lane in names if names[lane] != LANES[lane]])
+        names = lane_names() if self.mixer.plan is None else self.mixer.plan.names
+        self.rows.show_rows(self.mixer.rows, names, changing=[lane for lane in names if others_may(lane, names)])
         self._show_sliders()
 
     def _show_sliders(self) -> None:

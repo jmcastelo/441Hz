@@ -60,8 +60,9 @@ from ..analysis.recurrence import rows_rqa
 from ..analysis.singers import interrupts
 from ..analysis.song_stats import song_likeness
 from ..audition import MAX_DECKS, DeckSpec, typical_moment
+from ..lanes import lane_names, others_may
 from ..parts_sound import PartsStream, render_parts
-from ..parts_walk import LANES, Material, PartsPlan, PartsWalk, Recorded, Unfit, copied, lane_names, songs_lacking
+from ..parts_walk import Material, PartsPlan, PartsWalk, Recorded, Unfit, copied, songs_lacking
 from ..parts_walk import from_recipe as parts_from_recipe
 from ..parts_walk import to_recipe as parts_to_recipe
 from ..parts_wishes import older
@@ -1006,7 +1007,7 @@ class WalksPanel(QWidget):
             self._wanted_again = False
             self._show_status(f"Could not plan it again: {error}")
             return
-        first, anew = min(self.lanes.view.older.values(), default=0.0), set(self.lanes.view.older) == set(LANES)
+        first, anew = min(self.lanes.view.older.values(), default=0.0), set(self.lanes.view.older) == set(self.lanes.names)
         t, self.walk = self.stream.position, walk
         self._tried, self._now_piece = {}, None
         self.parts_stream.go_on(walk.plan, ready)
@@ -1526,7 +1527,7 @@ class WalksPanel(QWidget):
             text += f", of {n} that can be mixed"
             if n < FEW_SONGS:
                 text += f" ({songs_lacking(walk.material, self._made.pool)})"
-            if patchwork and self.lanes.names != LANES:
+            if patchwork and any(others_may(lane, self.lanes.names) for lane in ("rest", "voice")):
                 text += f"; {walk.able['rest']} others can carry the harmony, {walk.able['voice']} the tune"
         out = unfolded(plan.wishes)                              # (one that comes back with its section is one)
         if missed := len({(one.row, out.origin(out.wishes.rows[one.row], one.mark).mark) for one in plan.told if one.why}):

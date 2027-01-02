@@ -16,11 +16,10 @@ from collections.abc import Callable, Mapping
 from PySide6.QtCore import QPoint, QSettings, QSignalBlocker, QSize, Qt, Signal
 from PySide6.QtWidgets import QFrame, QLabel, QMenu, QScrollArea, QSizePolicy, QToolButton, QPushButton, QVBoxLayout, QWidget
 
-from ..parts import PARTS
 from ..sections import sections
 from ..wish_marks import Place
 from ..wish_words import BACK, MORE, WHAT, clock, listed, row_name, songs_can
-from ..wishes import ORDER, Row, Wishes, from_data
+from ..wishes import Row, Wishes, can_be_wished, from_data
 from .controls import choice, choose, number, tick
 from .flow_layout import FlowLayout
 from .lane_height import NAMES
@@ -207,12 +206,12 @@ class WishStrip(QWidget):
     def _fill_menu(self) -> None:
         """What has no row yet, and would do something: of the whole walk, then of each lane."""
         self.menu.clear()
-        there = [(what, lane) for what, lane in ORDER if self.wishes.row(what, lane) is None and self.wishes.heeds(what, lane)]
+        there = [(what, lane) for what, lane in can_be_wished() if self.wishes.row(what, lane) is None and self.wishes.heeds(what, lane)]
         for what, lane in there:
             if not lane:
                 self._entry(self.menu, what, lane)
         self.menu.addSeparator()
-        for lane in PARTS:
+        for lane in self.view.names:
             if left := [what for what, one in there if one == lane]:
                 below = self.menu.addMenu(self.view.names[lane])
                 for what in left:

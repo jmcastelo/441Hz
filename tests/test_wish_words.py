@@ -3,10 +3,12 @@
 import pytest
 
 from hz441 import wish_words as W
-from hz441.parts_walk import LANES
+from hz441.lanes import lane_names
 from hz441.sections import Section
 from hz441.who_can import Span
 from hz441.wishes import Mark, Row
+
+LANES = lane_names()
 
 
 @pytest.mark.parametrize("text, seconds", [("1:12", 72), ("72", 72), (" 0:05 ", 5), ("1:12.5", 72.5), ("1:12,5", 72.5), ("90:00", 5400), ("7.", 7)])

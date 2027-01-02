@@ -190,7 +190,7 @@ class WalkOptions:
     mix_alike: float = 0.3       # mixing: what sounding unlike the harmony costs a piece, and the harmony unlike the one before; 0: nothing
     mix_harmony: str = "rest"    # patchwork: the parts and instruments that may carry the harmony, joined by commas,
     mix_tune: str = "voice"      # those that may carry the tune,
-    mix_drums: str = "drums"     # and those that may take the place of the drums (`parts_walk.SOURCES`)
+    mix_drums: str = "drums"     # and those that may take the place of the drums (`lanes.Lane.sources`)
     mix_finish: bool = True      # patchwork: cutting a note that is held costs, where the notes of the parts have been heard
     mix_few: float = 0.0         # patchwork: 0–1, how much the songs the walk has played already are preferred
     mix_fit: bool = True         # patchwork: pieces as long as they fit, `piece` on average (`parts_draft`); else all alike

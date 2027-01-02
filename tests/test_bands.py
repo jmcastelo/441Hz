@@ -12,7 +12,8 @@ import pytest
 from hz441.analysis.parts import FLOOR
 from hz441.parts import PARTS
 from hz441.parts.instruments import INSTRUMENTS
-from hz441.parts_walk import BANDS, LONG, SOUND, SOURCES, PartPiece, PartsWalk, band_of, chord_tones, describe, doubled
+from hz441.lanes import BANDS, FOUR, band_of
+from hz441.parts_walk import SOUND, PartPiece, PartsWalk, chord_tones, describe, doubled
 from hz441.walk import WalkOptions
 from test_parts_walk import BEATS, HAND, PATCH, SONGS, check, material
 
@@ -106,7 +107,7 @@ def test_somebody_carries_the_harmony(songs):
 
 
 def test_every_instrument_has_a_lane():
-    assert set().union(*SOURCES.values()) == {*PARTS, *INSTRUMENTS}
+    assert set().union(*(lane.sources for lane in FOUR.values())) == {*PARTS, *INSTRUMENTS}
 
 
 @pytest.mark.parametrize("a, b, same", [("rest", "piano", True), ("piano", "rest", True), ("rest", "percussion", True), ("piano", "piano", True),
@@ -243,7 +244,7 @@ def test_how_many_songs_can(songs, pool):
     among = np.ones(SONGS, bool) if pool is None else np.isin(m.track_ids, list(pool))
 
     def places(song, lane, ok):
-        n = LONG[lane] * w.unit
+        n = FOUR[lane].long * w.unit
         return any(ok[s:s + n].mean() >= 0.95 for s in m.windows(n)[0] if m.song[s] == song)
     piano = [i for i in range(SONGS) if among[i] and PIANO[i] and i != 3 and places(i, "rest", m.level["piano"] > -30)]
     sax = [i for i in range(SONGS) if among[i] and SAX[i] and i != 3 and places(i, "voice", m.leads["saxophone"])]

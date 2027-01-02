@@ -10,7 +10,7 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
 from helpers import click, pick, said, wait
-from hz441.parts_walk import LANES
+from hz441.lanes import FOUR, lane_names
 from hz441.wish_marks import Place
 from hz441.wishes import Like, Mark, Row, Wishes
 from test_mixer import app  # noqa: F401 - fixture
@@ -89,7 +89,7 @@ def test_who_plays_itself_is_told_once(strip):
 
 
 def test_the_menu_has_the_lanes_names(lanes, strip):  # noqa: F811
-    lanes.call(LANES | {"rest": "Harmony"})
+    lanes.call(lane_names() | {"rest": "Harmony"})
     assert "Harmony" in entries(strip.menu) and "Rest" not in entries(strip.menu)
 
 
@@ -380,6 +380,15 @@ def test_who_plays(card, strip):
     assert strip.wishes.rows[0].marks[0].value == "" and who.nobody.isChecked()
     tick(who.ticks["trumpet"])
     assert strip.wishes.rows[0].marks[0].value == "trumpet" and not who.nobody.isChecked()
+
+
+def test_somebody_plays_again_where_the_lane_is_not_called_after_its_part(card, strip, monkeypatch):
+    """A second singer, say: the voice."""
+    monkeypatch.setitem(FOUR, "second", dataclasses.replace(FOUR["voice"], key="second"))
+    strip.view.names = lane_names()
+    who = card(Row("who", (Mark(0, ""),), "second")).editor
+    tick(who.nobody)
+    assert strip.wishes.rows[0].marks[0].value == "voice" and who.ticks["voice"].isChecked()
 
 
 def test_a_solo_with_its_harmony(card, strip):

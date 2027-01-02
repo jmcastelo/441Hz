@@ -51,12 +51,12 @@ from .analysis.alike import PARTS_OF_A_BEAT
 from .analysis.note_fit import moved
 from .analysis.parts import label
 from .parts.instruments import INSTRUMENTS
-from .parts import PARTS
 from .sections import falls, times, unfolded
 from .wishes import Row, Wishes, differences
 from .wished_chords import WishedChords
 
 if TYPE_CHECKING:
+    from .lanes import Lane
     from .parts_walk import PartPiece, PartsPlan, PartsWalk
 
 BAR = 4                     # beats, as everywhere in walks that mix parts
@@ -100,7 +100,7 @@ def older(plan: PartsPlan, wishes: Wishes, ends: Mapping[str, int] | None = None
     """{lane: the beat from which on it was planned by other wishes than these}, for each lane that these would change. `ends`: the beats
     each is planned for, if not those of its pieces."""
     was, new = unfolded(plan.wishes), unfolded(wishes)
-    ends = ends or {lane: plan.beat_at(plan.end(lane)) for lane in PARTS}
+    ends = ends or {lane: plan.beat_at(plan.end(lane)) for lane in plan.lanes}
     rows = was.wishes.rows
     fell = {rows[t.row].marks[t.mark].at: plan.beat_at(t.at) for t in plan.told if t.row < len(rows) and t.mark < len(rows[t.row].marks)}
     found: dict[str, int] = {}
@@ -108,12 +108,12 @@ def older(plan: PartsPlan, wishes: Wishes, ends: Mapping[str, int] | None = None
         beat = min(falls(t, fell, x.ties, plan.bar_at) for t in moments for x in (was, new))
         solos = (what, lane) == ("who", "voice") and any(
             mark.along for row in (was.wishes.row(what, lane), new.wishes.row(what, lane)) if row for mark in row.marks)
-        for one in PARTS if lane == "" else (lane, "rest") if solos else (lane,):
+        for one in plan.lanes if lane == "" else (lane, "rest") if solos else (lane,):
             found[one] = min(beat, found.get(one, beat))
     if was.wishes.keeps != new.wishes.keeps:
-        found = dict.fromkeys(PARTS, 0)
+        found = dict.fromkeys(plan.lanes, 0)
     if "rest" in found:
-        found = {lane: min(found["rest"], found.get(lane, found["rest"])) for lane in PARTS}
+        found = {lane: min(found["rest"], found.get(lane, found["rest"])) for lane in plan.lanes}
     return {lane: beat for lane, beat in found.items() if ends[lane] > beat}
 
 
@@ -126,8 +126,8 @@ class Guide:
     """What a walk goes by. It reads the walk (its plan, how far its lanes are, its songs) and changes nothing of it but the beats of a
     steady one."""
 
-    def __init__(self, walk: PartsWalk, wishes: Wishes, sources: Mapping[str, tuple[str, ...]]):
-        self.walk, self.asked, self.sources = walk, over(wishes, walk.seconds), sources
+    def __init__(self, walk: PartsWalk, wishes: Wishes):
+        self.walk, self.asked = walk, over(wishes, walk.seconds)
         self.unfolded = unfolded(self.asked)
         self.wishes = self.unfolded.wishes
         self.strength = 2 * wishes.follow
@@ -135,7 +135,7 @@ class Guide:
             (row.what, row.lane): (i, row) for i, row in enumerate(self.wishes.rows) if row.marks}
         for (what, lane), (_, row) in self.rows.items():
             for k in range(len(row.marks)) if what == "who" else ():
-                if strange := set(row.names(k)) - set(sources[lane]):
+                if strange := set(row.names(k)) - set(walk.lanes[lane].sources):
                     raise ValueError(f"the lane '{lane}' cannot play '{sorted(strange)[0]}'")
         self.fell: dict[float, int] = {}                        # the moment (s) of a mark -> the beat that the harmony gave it
         self.walls: set[int] = set()                            # beats that no lane plays across
@@ -365,7 +365,7 @@ class Guide:
     def players(self, lane: str, beat: int) -> tuple[str, ...] | None:
         """Who is asked for from a beat on: nobody, (), or None if nothing is wished."""
         found = self.in_force("who", lane, beat)
-        return None if found is None else tuple(name for name in self.sources[lane] if name in found[1].names(found[2]))
+        return None if found is None else tuple(name for name in self.walk.lanes[lane].sources if name in found[1].names(found[2]))
 
     def brings(self, beat: int) -> tuple[str, ...]:
         """The instruments that are to come from a beat on with the harmony of the song in which they lead."""
@@ -572,18 +572,19 @@ class Guide:
                    self._how_alike(pieces, n), self.chords.fit(0, n), self.chords.home)
 
     def _how_alike(self, pieces: list[PartPiece], bars: int) -> np.ndarray:
-        """`Did.back`: 2 · what both have / what each has (`alike`), over the bass, the harmony and the tune together."""
+        """`Did.back`: 2 · what both have / what each has (`alike`), over all lanes that have notes together."""
         out, first = np.full(bars, np.nan), {}
         for bar in range(bars) if any(one.first for one in self.unfolded.sections) else ():
             if found := self.comes_again(bar * BAR):
                 first[bar] = found[0] // BAR
         if first:
-            sounds = np.zeros((len(PARTS), bars * BAR, PARTS_OF_A_BEAT), np.int64)
+            lanes = self.walk.lanes
+            sounds, place = np.zeros((len(lanes), bars * BAR, PARTS_OF_A_BEAT), np.int64), {lane: k for k, lane in enumerate(lanes)}
             for p in pieces:
-                if p.lane != "drums" and p.on < bars * BAR:
+                if lanes[p.lane].notes and p.on < bars * BAR:
                     mask = moved(self.walk.material.roll(p.source)[p.row:p.row + min(p.beats, bars * BAR - p.on)].astype(np.int64), p.up)
-                    sounds[PARTS.index(p.lane), p.on:p.on + len(mask)] = mask
-            here, then = (sounds.reshape(len(PARTS), bars, -1)[:, list(x)] for x in (first, first.values()))
+                    sounds[place[p.lane], p.on:p.on + len(mask)] = mask
+            here, then = (sounds.reshape(len(lanes), bars, -1)[:, list(x)] for x in (first, first.values()))
             both, each = np.bitwise_count(here & then).sum((0, 2)), np.bitwise_count(here).sum((0, 2)) + np.bitwise_count(then).sum((0, 2))
             out[list(first)] = np.where(each > 0, 2 * both / np.maximum(each, 1), np.nan)
         return out
@@ -649,11 +650,11 @@ class Guide:
     _why_section = _why_who
 
 
-def who_is_missing(names: Iterable[str], lane: str, anywhere: bool) -> str:
+def who_is_missing(names: Iterable[str], lane: Lane, anywhere: bool) -> str:
     """Why those asked for do not play: no song has them, or none fits."""
     names = list(names)
     said = " or ".join(filter(None, [", ".join(label(name) for name in names[:-1]), label(names[-1])]))
-    if lane == "voice" and any(name in INSTRUMENTS for name in names):
+    if lane.tune and any(name in INSTRUMENTS for name in names):
         said += " that leads" if len(names) == 1 else " that lead"
     return f"{said}: none that fits here" if anywhere else f"{said}: in no song of this walk"
 

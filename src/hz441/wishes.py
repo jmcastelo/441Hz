@@ -1,6 +1,6 @@
 """What one wishes of a walk that mixes parts, and when (M57).
 
-`Wishes` are rows, each for one thing (`WHAT`), of the whole walk or of one of its lanes; and a row has marks. A **mark** says what
+`Wishes` are rows, each for one thing, of the whole walk (`OF_THE_WALK`) or of one of its lanes (`OF_A_LANE`); and a row has marks. A **mark** says what
 holds from its moment on, until the next mark of its row. Before the first one, and after a mark without a value, the walk does as it
 likes. A number can also glide to that of the next mark. The *sections* are stretches of the walk with a letter each; one that was there
 before comes back, `Wishes.back` says how, and the marks inside come back with it (`sections`).
@@ -28,19 +28,22 @@ import math
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import dataclass
 
+from .lanes import FOUR
 from .parts import PARTS
 from .written_chords import read
 
-WHAT = {                    # what can be wished, and of whom: "" is the whole walk
-    "section": ("",), "key": ("",), "chords": ("",), "tempo": ("",), "loudness": ("", *PARTS), "busy": PARTS, "who": PARTS}
+OF_THE_WALK, OF_A_LANE = ("section", "key", "chords", "tempo", "loudness"), ("who", "busy", "loudness")         # what can be wished
 LIMITS = {"key": (0, 11), "tempo": (40.0, 240.0), "loudness": (-20.0, 6.0), "busy": (0.0, 1.0)}
 STEPS = 11                  # semitones a key may lie above or below the one before
 GLIDES = ("tempo", "loudness", "busy")
 LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"      # of the sections
 BACK = ("same", "variation", "relative", "new")     # how a section comes back: with the pieces that it had, with what is nearest to them in
                             # the same songs, or in others, or with whatever fits
-ORDER = [("section", ""), ("key", ""), ("chords", ""), ("tempo", ""), ("loudness", ""),
-         *((what, lane) for lane in PARTS for what in ("who", "busy", "loudness"))]     # of the rows
+
+
+def can_be_wished() -> list[tuple[str, str]]:
+    """(what, lane) of every row that there can be, in their order: first those of the whole walk, whose lane is "", then lane by lane."""
+    return [*((what, "") for what in OF_THE_WALK), *((what, lane) for lane in FOUR for what in OF_A_LANE)]
 
 
 @dataclass(frozen=True)
@@ -60,7 +63,7 @@ class Row:
     lane: str = ""
 
     def __post_init__(self):
-        if self.what not in WHAT or self.lane not in WHAT[self.what]:
+        if self.what not in (OF_A_LANE if self.lane in FOUR else () if self.lane else OF_THE_WALK):
             raise ValueError(f"there is no wish '{self.what}' for '{self.lane or 'the walk'}'")
         object.__setattr__(self, "marks", tuple(sorted(self.marks, key=lambda mark: mark.at)))
         for mark in self.marks:
@@ -158,7 +161,7 @@ class Like:
     """The song that the walk is to be like (`like_song`). Its marks say how; the song itself is not heard, but for what it keeps."""
     track_id: int
     start: float = 0.0                  # s: where in the song the walk begins,
-    keep: tuple[str, ...] = ()          # and the lanes that it plays itself, all along. The walk has its beats then
+    keep: tuple[str, ...] = ()          # and its parts that are heard, each in its lane, all along. The walk has its beats then
 
     def __post_init__(self):
         object.__setattr__(self, "keep", tuple(lane for lane in PARTS if lane in self.keep))
@@ -191,7 +194,8 @@ class Wishes:
     def put(self, row: Row) -> Wishes:
         """With this row, in the place of the one for the same if there is one. Those of the whole walk come first, then lane by lane."""
         others = [other for other in self.rows if (other.what, other.lane) != (row.what, row.lane)]
-        return dataclasses.replace(self, rows=tuple(sorted((*others, row), key=lambda row: ORDER.index((row.what, row.lane)))))
+        order = can_be_wished()
+        return dataclasses.replace(self, rows=tuple(sorted((*others, row), key=lambda row: order.index((row.what, row.lane)))))
 
     def without(self, what: str, lane: str = "") -> Wishes:
         return dataclasses.replace(self, rows=tuple(row for row in self.rows if (row.what, row.lane) != (what, lane)))
@@ -233,7 +237,7 @@ def differences(a: Wishes, b: Wishes, band: Mapping[str, Iterable[str]] | None =
     That is the earlier of the moments (s) at which `a` and `b` have their first mark that the other has not; both, if there are two. Where a
     glide leads there, it is where the glide begins. `band`: who plays in each lane where nobody is asked for; to ask for them is to ask for
     nothing. What comes back is to be written out in both (`sections.unfolded`)."""
-    for what, lane in ORDER:
+    for what, lane in can_be_wished():
         usual = ",".join(sorted((band or {}).get(lane, ()))) if what == "who" else ""
         old, new = (tuple(_sections(wishes) if what == "section" else _telling(wishes.row(what, lane), usual)) for wishes in (a, b))
         k = next((k for k, (x, y) in enumerate(zip(old, new)) if x != y), min(len(old), len(new)))
@@ -285,6 +289,6 @@ def from_data(data: Mapping | None) -> Wishes:
 def _rows(rows: Iterable[Mapping]) -> Iterable[Row]:
     known = {f.name for f in dataclasses.fields(Mark)}
     for row in rows:
-        if row.get("what") in WHAT:
+        if row.get("what") in (*OF_THE_WALK, *OF_A_LANE):
             marks = tuple(Mark(**{name: value for name, value in mark.items() if name in known}) for mark in row.get("marks") or [])
             yield Row(row["what"], marks, row.get("lane", ""))

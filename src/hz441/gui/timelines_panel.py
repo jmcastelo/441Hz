@@ -68,7 +68,6 @@ from ..analysis.timeline import (LINES, ONE_SONG, RECURRENCE_TRACKS, Series, Son
 from ..analysis.walk_timeline import (WALK_PRESET, WALK_TRACKS, piece_at, song_time, span_of, walk_label,
                                       walk_length, walk_series)
 from ..features.pitch import N_NOTES, note_name
-from ..parts import PARTS
 from ..parts_walk import player
 from ..analysis.structure import track_structure
 from ..audition import DeckSpec
@@ -1389,10 +1388,11 @@ class TimelinesPanel(QWidget):
             who = river.drawn.streams[stream]
         if who:
             return part_label(who), [p for p in mix.sounding(x).values() if p.source == who]
-        rows = [*PARTS][::-1] if key == "walk:songs" else [*PART_LABELS][::-1] if key == "walk:gain" else []
+        lanes = mix.lanes
+        rows = [*lanes][::-1] if key == "walk:songs" else [*lanes] if key == "walk:gain" else []
         kind, _, name = key.partition(":")
         lane = rows[int(np.clip(y, 0, len(rows) - 1))] if rows else name if kind == "part" else LINES[key][0] if key in LINES else "rest"
-        found, instrument = mix.lanes[lane].piece_at(x), ""
+        found, instrument = lanes[lane].piece_at(x), ""
         if found is not None and (instrument := player(found, mix.names)):
             instrument = f" ({instrument.lower()})"
         return mix.names[lane] + instrument, [] if found is None else [found]

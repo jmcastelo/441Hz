@@ -57,6 +57,7 @@ analysis/          self-similarity and novelty, passage search, DTW alignment, s
                    follows which, and where some chords are heard (chord_habits.py; M57)
 audition.py        decks, excerpts, loudness matching and the mixer of the Audition panel
 mix.py             a separated song as its sliders say: from the song and its parts, live or to a file
+lanes.py           the lanes of a walk that mixes parts, and what each of them does (M58)
 parts_walk.py      walks that mix the parts of several songs (M45), what they choose among (parts_choice.py), how long
                    their pieces are (parts_draft.py; M58), and their sound (parts_sound.py)
 wishes.py          what one wishes of such a walk, as marks (M57); how the planner goes by them (parts_wishes.py), and how they are

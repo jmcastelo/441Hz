@@ -25,8 +25,9 @@ from typing import NamedTuple
 
 import numpy as np
 
+from .lanes import lanes_of
 from .parts_choice import turned
-from .parts_walk import BAR, Material, band_of, can_carry
+from .parts_walk import BAR, Material, can_carry
 from .parts_wishes import AT_LEAST, BUSY_OFF, CHORDS_LEAST, KEY_LEAST, LOUDEST, SOFTEST, TEMPO_OFF
 from .walk import WalkOptions
 from .wished_chords import BLOCKS, CERTAIN, LOOK, on_them
@@ -57,7 +58,7 @@ class WhoCan:
     def __init__(self, m: Material, options: WalkOptions, pool: Iterable[int] | None = None):
         s, beat = m.windows(PLACE)
         mine = m.songs(pool)[m.song[s]]
-        self.material, self.options, self.band = m, options, band_of(options)
+        self.material, self.options, self.lanes = m, options, lanes_of(options)
         self.starts, self.bpm = s[mine], 60.0 / beat[mine]
         _, self.song = np.unique(m.name[m.song[self.starts]], return_inverse=True)
         self.moves = range(-options.mix_keys, options.mix_keys + 1)
@@ -69,7 +70,7 @@ class WhoCan:
     # --- how many --------------------------------------------------------------------------------
 
     def songs(self, lane: str, asked: Asked, home: int | None = None) -> int | None:
-        """That can play a lane (`parts.PARTS`) where this is asked for; none if nobody is to. `home`: the key in which chords sound where none is
+        """That can play a lane where this is asked for; none if nobody is to. `home`: the key in which chords sound where none is
         asked for; if that is not known, the one that most songs have them in."""
         if not self._players(lane, asked):
             return None
@@ -108,7 +109,7 @@ class WhoCan:
     def _players(self, lane: str, asked: Asked) -> tuple[str, ...]:
         """Who may play: those asked for, or whom the options say."""
         names = asked.get(("who", lane))
-        return self.band[lane] if names is None else tuple(filter(None, str(names).split(",")))
+        return self.lanes[lane].players if names is None else tuple(filter(None, str(names).split(",")))
 
     def _able(self, lane: str, asked: Asked) -> np.ndarray:
         """One of them plays there, as busily as is asked for."""
@@ -117,7 +118,7 @@ class WhoCan:
             if source not in self.material.level:
                 continue
             if (lane, source) not in self._plays:
-                self._plays[lane, source] = can_carry(self.material, self.starts, PLACE, lane, source)
+                self._plays[lane, source] = can_carry(self.material, self.starts, PLACE, self.lanes[lane], source)
             if busy is not None and source not in self._busy:
                 self._busy[source] = self.material.busy(self.starts, PLACE, source)
             out |= self._plays[lane, source] if busy is None else self._plays[lane, source] & (np.abs(self._busy[source] - float(busy)) <= BUSY_OFF + 1e-9)
@@ -146,7 +147,7 @@ class WhoCan:
 
     def _sounds(self, lane: str, asked: Asked, home: int | None) -> list[np.ndarray]:
         """The places whose chords are right, for each four bars of what is asked for."""
-        key, text = (asked.get((what, "")) if lane != "drums" else None for what in IN_KEYS)
+        key, text = (asked.get((what, "")) if self.lanes[lane].notes else None for what in IN_KEYS)
         key = None if key is None else int(key)
         if text is None:
             return [np.ones(len(self.starts), bool) if key is None else np.any([self._keys[:, (key - up) % 12] for up in self.moves], axis=0)]
@@ -174,7 +175,7 @@ class WhoCan:
 
         def count(row: Row, asked: dict) -> tuple:
             lane, name = row.lane or "rest", (row.what, row.lane)
-            asked = {one: value for one, value in asked.items() if one[1] in ("", lane) and (lane != "drums" or one[0] not in IN_KEYS) and (
+            asked = {one: value for one, value in asked.items() if one[1] in ("", lane) and (self.lanes[lane].notes or one[0] not in IN_KEYS) and (
                 one[0] != "loudness" or row.what == "loudness")}
             what = (name, home, *asked.items())             # (a section that comes back asks for the same, and most of a row stays when one mark moves)
             if len(self._known) > MOST_KNOWN:

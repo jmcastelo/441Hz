@@ -14,7 +14,8 @@ from hz441.config import FeatureConfig
 from hz441.embedding.model import Embedding
 from hz441.features.store import FeatureStore
 from hz441.parts import PARTS
-from hz441.parts_walk import BANDS, PartPiece, PartsPlan
+from hz441.lanes import BANDS
+from hz441.parts_walk import PartPiece, PartsPlan
 from hz441.shadow import ShadowPlan
 from hz441.walk import WalkOptions
 from helpers import leaky_energy

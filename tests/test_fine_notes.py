@@ -9,11 +9,12 @@ from hz441.features.beats import LEAD
 from hz441.features.fine_notes import FAINT, STEPS, FineNotes, fine_notes, heard, packed, steps, unpacked
 from hz441.features.hits import PLACES, note_starts
 from hz441.features.part_notes import (FINE, GROUPS, HITS, KEPT, LEADER, NOBODY, STARTS, leaders, part_fine_notes, part_leader, part_notes,
-                                       part_starts, read_part, read_song, unread)
+                                       part_starts, pitched, read_part, read_song, unread)
 from hz441.features.pitch import MIDI_LOW, pitch_groups
 from hz441.features.store import FeatureStore
-from hz441.parts import SAMPLE_RATE
+from hz441.parts import PARTS, SAMPLE_RATE
 from hz441.parts.store import PartsStore
+from hz441.parts.voices import BACKING, LEAD_VOICE, SINGERS
 
 from kept import save_parts
 
@@ -22,9 +23,9 @@ RATE, BEAT = CFG.sample_rate, 0.6
 E1, C4 = 28, 60
 
 
-def tone(midi, seconds, fade=6.0, partials=(1.0, 0.5, 0.25, 0.12)):
+def tone(midi, seconds, fade=6.0, partials=(1.0, 0.5, 0.25, 0.12), rate=RATE):
     """A string plucked: it starts at once, dies away and is damped, without a click."""
-    t = np.arange(round(seconds * RATE)) / RATE
+    t = np.arange(round(seconds * rate)) / rate
     f = 440 * 2 ** ((midi - 69) / 12)
     return sum(a * np.sin(2 * np.pi * f * (k + 1) * t) for k, a in enumerate(partials)) \
         * np.exp(-fade * t) * np.minimum(t / 0.003, 1) * np.minimum((seconds - t) / 0.05, 1)
@@ -257,3 +258,43 @@ def test_asked_for_by_name(separated, tmp_path):
     assert np.allclose(fine["piano"].notes, fine["rest"].notes, atol=0.1) and fine["piano"].notes.any()
     for read_of in (part_starts, part_fine_notes):
         assert read_of(parts, tid, CFG, beats - 1, ["bass"]) is None and read_of(parts, tid, CFG, beats, ["left"]) is None
+
+
+# --- the two voices ------------------------------------------------------------------------------
+
+
+@pytest.fixture
+def sung(separated, tmp_path):
+    """(the song, its features, its parts) as `separated`; one sings C4 in it and others, softer, G4, and nobody plays. It has been read."""
+    tid, features, parts = separated
+    sounds = np.zeros((7, 2, SAMPLE_RATE * 40), np.float32)
+    lead, others = (tone(midi, 40, fade=0, rate=SAMPLE_RATE) for midi in (C4, C4 + 7))
+    sounds[PARTS.index("voice")], sounds[-1] = lead + others / 2, others / 2
+    save_parts(parts, tid, sounds, sounds[:4].sum(axis=0), instruments=["piano", "left"], backing=True)
+    assert read_song(tid, "", str(tmp_path), CFG).ok and unread(parts, features, [tid]) == []
+    return tid, features, parts
+
+
+def test_each_voice_has_its_own_notes(sung):
+    """Besides those of the whole voice, which stays one of the song's parts, and they are none."""
+    tid, features, parts = sung
+    found = part_fine_notes(parts, tid, CFG, features.load(tid).n_segments, ("voice", *SINGERS))
+    assert parts.voices(tid) == SINGERS and not {*SINGERS} & {*pitched(parts, tid), *leaders(parts, tid)}
+    middle = slice(STEPS * 4, STEPS * 40)
+    low, high = ({name: fine.notes[middle, midi - MIDI_LOW].mean() for name, fine in found.items()} for midi in (C4, C4 + 7))
+    assert (found[LEAD_VOICE].line[middle] == C4).all() and (found[BACKING].line[middle] == C4 + 7).all()
+    assert min(low[LEAD_VOICE], low["voice"]) > 0.3 > 0.05 > low[BACKING] and min(high[BACKING], high["voice"]) > 0.05 > 0.01 > high[LEAD_VOICE]
+
+
+def test_they_are_added_to_a_song_read_before(sung, tmp_path):
+    """One whose voices were told apart later: what it has stays, who leads too, and no picture takes it for unread."""
+    tid, features, parts = sung
+    whole = parts.notes(tid, CFG.key)
+    before = {name: v if v.dtype == np.uint8 else v + 1 for name, v in whole.items() if name.split("_")[0] not in SINGERS}
+    before[LEADER] = np.full_like(whole[LEADER], 7)
+    parts.save_notes(tid, CFG.key, before)
+    assert unread(parts, features, [tid]) == [tid] and not any(unread(parts, features, [tid], kinds) for kinds in (GROUPS, FINE, (STARTS,)))
+    assert read_song(tid, "", str(tmp_path), CFG).ok and unread(parts, features, [tid]) == []
+    now = parts.notes(tid, CFG.key)
+    assert set(now) == set(whole) and all(np.allclose(now[name], v, rtol=2e-3) for name, v in before.items())
+    assert all(np.array_equal(now[name], whole[name]) for name in set(whole) - set(before))

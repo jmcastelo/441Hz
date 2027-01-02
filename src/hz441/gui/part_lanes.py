@@ -28,8 +28,8 @@ from PySide6.QtGui import QBrush, QColor, QFontMetricsF, QPainter, QPalette, QPe
 from PySide6.QtWidgets import QAbstractScrollArea, QFrame, QLabel, QSizePolicy, QStyle, QToolTip, QVBoxLayout, QWidget
 
 from ..analysis.parts import label as part_label
-from ..parts import PARTS
-from ..parts_walk import LANES, player
+from ..lanes import lane_names
+from ..parts_walk import player
 from ..wish_words import clock
 from .lane_height import GAP, LEAST, LaneHeight
 from .lane_zoom import CORNER, STEP, LaneZoom, Pull, ZoomButtons
@@ -74,14 +74,14 @@ class LanesView(QAbstractScrollArea):
         super().__init__(parent)
         self._label, self._color = label, color
         self.plan = None
-        self.names = LANES                      # the lanes'
         self.silent: frozenset[str] = frozenset()       # those that are not heard
         self.time = 0.0
         self.length: float | None = None        # s: that the walk is to have
         self.labels: tuple[str, ...] = ()       # what else stands in the gutter, above
         self.older: dict[str, float] = {}       # lane -> from which moment (s) on it was planned by other wishes
         self.mark: float | None = None          # the moment of a mark that is being moved
-        self.high = LaneHeight(len(PARTS))
+        self._names = lane_names()
+        self.high = LaneHeight(len(self._names))
         self._gutter: tuple[object, object, int] | None = None     # its width, and for which names and labels
         self.zoom, self.pull = LaneZoom(), Pull(self.horizontalScrollBar())
         self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
@@ -95,9 +95,21 @@ class LanesView(QAbstractScrollArea):
 
     # --- what is shown ----------------------------------------------------------------------
 
+    @property
+    def names(self) -> dict[str, str]:
+        """{lane: what it is called}, from top to bottom."""
+        return self._names
+
+    @names.setter
+    def names(self, names: dict[str, str]) -> None:
+        self._names = names
+        if len(names) != self.high.lanes:
+            self.high.lanes = len(names)
+            self.updateGeometry()
+
     def set_plan(self, plan) -> None:
         self.plan, self.time, self.older = plan, 0.0, {}
-        self.names = LANES if plan is None else plan.names
+        self.names = lane_names() if plan is None else plan.names
         self.horizontalScrollBar().setValue(0)
         self.grown()
 
@@ -185,12 +197,12 @@ class LanesView(QAbstractScrollArea):
 
     def lane_rect(self, part: str) -> QRectF:
         h = self.lane
-        return QRectF(self.gutter, PARTS.index(part) * (h + GAP), max(0, self.viewport().width() - self.gutter), h)
+        return QRectF(self.gutter, list(self.names).index(part) * (h + GAP), max(0, self.viewport().width() - self.gutter), h)
 
     def piece_at(self, pos) -> object | None:
         if self.plan is None or pos.x() < self.gutter:
             return None
-        part = next((p for p in PARTS if self.lane_rect(p).contains(pos.x(), pos.y())), None)
+        part = next((p for p in self.names if self.lane_rect(p).contains(pos.x(), pos.y())), None)
         return self.plan.lanes[part].piece_at(self.time_at(pos.x())) if part else None
 
     def _planned(self) -> float:
@@ -338,7 +350,7 @@ class LanesView(QAbstractScrollArea):
         gray = QColor(ink)
         gray.setAlphaF(0.6)
         width, metrics = self.viewport().width(), QFontMetricsF(self.font())
-        for part in PARTS:
+        for part in self.names:
             lane = self.lane_rect(part)
             painter.fillRect(lane, faint)
             painter.setPen(gray)
@@ -348,7 +360,7 @@ class LanesView(QAbstractScrollArea):
             return
         painter.setClipRect(QRectF(self.gutter, 0, width - self.gutter, self.viewport().height()))
         first, last = self.time_at(self.gutter), self.time_at(width)
-        for part in PARTS:
+        for part in self.names:
             for p in self.plan.lanes[part].pieces:
                 if p.at + p.length > first and p.at < last:
                     self._paint_piece(painter, p, self.lane_rect(part), metrics)
@@ -356,7 +368,7 @@ class LanesView(QAbstractScrollArea):
             self._paint_solo(painter, a, b, who, gray, metrics)
         for lane, t in self.older.items():
             self._paint_older(painter, self.lane_rect(lane), t, self.plan.end(lane))
-        bottom = int(self.lane_rect(PARTS[-1]).bottom())
+        bottom = int(self.lane_rect([*self.names][-1]).bottom())
         for t, pen in ((self.mark, QPen(ink, 1, Qt.PenStyle.DotLine)), (self.time, QPen(ink, 2))):
             if t is not None:
                 painter.setPen(pen)
@@ -506,7 +518,7 @@ class PartLanes(QWidget):
         if not strip.isHidden():
             room -= strip.buttons.heightForWidth(self.width())
             least = strip.window_.least
-        view.high.room = max(LEAST, (room - least) / len(PARTS) - GAP)
+        view.high.room = max(LEAST, (room - least) / view.high.lanes - GAP)
         strip.window_.give(math.inf if view.high.own is None else room - view.high.total(view.high.own))
 
     def set_plan(self, plan) -> None:
@@ -546,11 +558,11 @@ class PartLanes(QWidget):
         plan = self.view.plan
         found = plan.sounding(t) if plan is not None else {}
         solo = next((who for a, b, who in plan.solos if a <= t < b), "") if plan is not None else ""
-        now = [*(found.get(part) for part in PARTS), solo]
+        now = [*(found.get(part) for part in self.names), solo]
         if len(now) != len(self._sounding) or any(a is not b for a, b in zip(now, self._sounding)):
             self._sounding = now
             self.words.setText("<table cellspacing='0'>" + "".join(
-                self._line(part, found.get(part), solo if part == "voice" else "") for part in PARTS) + "</table>")
+                self._line(part, found.get(part), solo if part == "voice" else "") for part in self.names) + "</table>")
 
     def _line(self, part: str, p, solo: str = "") -> str:
         """A lane's row: who plays, where in its song the piece starts, how far it was moved, and the song (last: a long name is

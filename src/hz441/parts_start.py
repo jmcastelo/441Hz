@@ -17,7 +17,6 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 
-from .parts import PARTS
 from .parts_choice import KEY_COST, together, turned
 from .wished_chords import on_them
 
@@ -65,9 +64,10 @@ def _worth(walk: PartsWalk, rows: np.ndarray, n: int) -> np.ndarray:
     bpm = guide.wanted("tempo", "", 0, n) or (60 / walk.options.mix_beat if walk.options.mix_steady and walk.options.mix_beat > 0 else None)
     if bpm is not None:
         value += guide.as_fast_as(bpm, n)("rest", rows)
-    playing = [lane for lane in PARTS if guide.players(lane, 0) is None or lane in (guide.players(lane, 0) or ())]
+    asked = {lane: guide.players(lane, 0) for lane, kind in walk.lanes.items() if kind.first}
+    playing = [lane for lane, players in asked.items() if players is None or walk.lanes[lane].part in players]
     for lane in playing:
-        value -= SILENT * (1 - m.plays(rows, n, lane))
+        value -= SILENT * (1 - m.plays(rows, n, walk.lanes[lane].part))
         if costs := together(*guide.costs(lane, 0, n)):
-            value += costs(lane, rows) / len(playing)
+            value += costs(walk.lanes[lane].part, rows) / len(playing)
     return value

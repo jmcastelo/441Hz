@@ -5,7 +5,8 @@ import pytest
 
 from hz441.parts import PARTS
 from hz441.parts.instruments import INSTRUMENTS
-from hz441.parts_walk import BANDS, OWN_PARTS, PartPiece, PartsPlan
+from hz441.lanes import BANDS, OWN_PARTS
+from hz441.parts_walk import PartPiece, PartsPlan
 from hz441.shadow import ShadowPlan
 from hz441.walk import WalkOptions
 

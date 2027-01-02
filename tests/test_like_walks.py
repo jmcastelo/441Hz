@@ -175,6 +175,12 @@ def test_the_others_play_what_fits_it(songs):
     assert (w.sounding[:n].argmax(1) == songs.chord[a:a + n]).all()                    # its own harmony
 
 
+def test_only_what_has_notes_is_said_to_agree(songs):
+    """A kept bass fits the harmony's chords more or less well; of kept drums nothing is known."""
+    for lane, known in (("bass", True), ("drums", False)):
+        assert all(np.isnan(p.distance) != known for p in lane_of(like(songs, keep=(lane,)), lane))
+
+
 def test_how_well_its_own_part_agrees_is_told(songs):
     """With the harmony that is heard, that of others or its own."""
     for keep in (("bass",), ("bass", "rest")):

@@ -37,10 +37,11 @@ from numba import njit
 
 from .analysis.harmony import NONE
 from .analysis.song_rounds import of_bars
+from .lanes import FOUR
 from .parts import PARTS
 from .parts.instruments import INSTRUMENTS
 from .parts_choice import KEY_COST
-from .parts_walk import NEEDS, Material
+from .parts_walk import Material
 from .sections import EPS
 from .sections import NEAR as AS_LONG
 from .song_level import SongLevel
@@ -330,7 +331,7 @@ def how_well(m: Material, pool: np.ndarray, outlines: Mapping[int, Outline], key
         return {}
     halves = np.arange(0, BLOCK, BAR // 2)
     starts, _ = m.windows(BLOCK)
-    starts = starts[pool[m.song[starts]] & (m.plays(starts, BLOCK, "rest") >= NEEDS["rest"][0])]
+    starts = starts[pool[m.song[starts]] & (m.plays(starts, BLOCK, "rest") >= FOUR["rest"].needs[0])]
     rows, whose = [], []
     for song, o in outlines.items():
         mine = [row for passage in o.passages for row in range(passage.row, passage.row + passage.beats - BLOCK + 1, BLOCK)] or [o.row]

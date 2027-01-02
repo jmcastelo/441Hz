@@ -15,7 +15,7 @@ the tune with those that sound now, ℓ the likeness of the notes and u how unli
 
 beside what every piece is judged by: its notes with the harmony's, its stretch, its key, its edges, and the wishes. The drums have no notes: they
 are judged by the distance of their groove, beat by beat, in the place of a and ℓ. It is always the first time that is compared with, not the last, or a
-section would drift away. What is no nearer than `LEAST` is no return: then the first time is played again as it was. So is the bass, or the
+section would drift away. What is no nearer than `Lane.alike`, in ℓ, is no return: then the first time is played again as it was. So is the bass, or the
 tune, where the one that is near agrees with the harmony by more than `WORSE` less: the first one often fits the changed harmony better.
 
 **When not.** The bass and the tune come back only over a harmony that does, or they would be the notes of other chords. Where a return
@@ -37,7 +37,6 @@ if TYPE_CHECKING:
 
 LIKE = 0.5                  # what it is worth that all the notes are the same
 UNLIKE = 0.3                # what it costs to sound as unlike as no two passages do
-LEAST = {"bass": 0.35, "rest": 0.45, "voice": 0.3}      # ℓ: what has less is not heard as the same
 APART = 0.75                # the drums: what is further from their groove, in typical distances, is not heard as the same
 WORSE = 0.05                # so much less than the first time played again may a near piece agree with the harmony
 KEYS = 2                    # semitones: so far a return in another key takes its pieces along, or as far as the options move any
@@ -69,12 +68,13 @@ def comes_back(walk: PartsWalk, lane: str, was: Due, beats: int, meanwhile: list
     t, p, guide, m, first = walk.ends[lane], was.piece, walk.guide, walk.material, was.first
     if p is None or not guide.as_first(lane, t, first, beats, p.source):
         return None
-    if lane in ("bass", "voice") and not _in_step(walk, t, first, beats):
+    kind = walk.lanes[lane]
+    if kind.beside and not _in_step(walk, t, first, beats):
         return None
-    row, up = p.row + first - p.on, 0 if lane == "drums" else p.up + guide.moved(t, first)
+    row, up = p.row + first - p.on, p.up + guide.moved(t, first) if kind.notes else 0
     own = float(m.ends[row + beats - 1] - m.times[row]) / beats
     pace = own if lane == "rest" and walk.follows else walk._pace(t, beats)         # (the harmony's beats are the walk's)
-    again = Choice(row, up, walk._agrees(row, up, walk.sounding[t:t + beats]) if lane in ("bass", "voice") else math.nan, 0.0, p.source, first, 1.0)
+    again = Choice(row, up, walk._agrees(row, up, walk.sounding[t:t + beats]) if kind.beside else math.nan, 0.0, p.source, first, 1.0)
     stretched = abs(math.log2(own / pace)) > math.log2(1 + max(walk.options.mix_stretch, 0.0)) + 1e-2
     can = not stretched and abs(up) <= max(walk.options.mix_keys, KEYS) and p.track_id not in walk._taken(p.source, meanwhile)
     near = None if guide.asked.back == "same" else _nearest(walk, lane, again, beats, pace, meanwhile)
@@ -93,27 +93,27 @@ def _in_step(walk: PartsWalk, t: int, first: int, beats: int) -> bool:
 def _nearest(walk: PartsWalk, lane: str, was: Choice, beats: int, pace: float, meanwhile: list[PartPiece]) -> Choice | None:
     """What is nearest to a piece of the first time; None if nothing is near enough."""
     m, t, rows, sounds = walk.material, walk.ends[lane], np.arange(was.row, was.row + beats), walk.material.roll(was.source)
-    me, own = m.name[m.song[was.row]], walk.guide.asked.back == "variation"
+    me, own, kind = m.name[m.song[was.row]], walk.guide.asked.back == "variation", walk.lanes[lane]
 
     def like(_: str, starts: np.ndarray, up: int) -> np.ndarray:
         return alike(sounds[rows], sounds, starts, was.up - up)
 
     def near(starts: np.ndarray) -> np.ndarray:
-        if lane == "drums":
+        if not kind.notes:
             return m.groove_apart(was.row, starts, beats) <= APART
         keys = range(-walk.options.mix_keys, walk.options.mix_keys + 1)
-        return np.max([like(was.source, starts, up) for up in keys], axis=0) >= LEAST[lane]
+        return np.max([like(was.source, starts, up) for up in keys], axis=0) >= kind.alike
     offers = walk._offers(lane, beats, [], pace, meanwhile, (was.source,))
     if lane == "rest" and walk.guide.solo(was.of):              # (the tune is in it)
         offers = walk._led_by(walk.guide.brings(t), beats, offers)
     for keep in (lambda x: (m.name[m.song[x.rows]] == me) == own, lambda x: near(x.rows)):
         offers = [x.only(keep(x)) for x in offers]
     unlike = (lambda _, s: -UNLIKE * m.unlike(s, beats, rows)) if m.sound else None
-    if lane == "drums":
+    if not kind.notes:
         found, share = walk._like(lane, beats, pace, offers, together(unlike, lambda _, s: walk._groove_cost(was.row, s, beats))), math.nan
     else:
         chords = turned(m.chances[rows], was.up) if lane == "rest" else walk.sounding[t:t + beats]
         found = walk._like(lane, beats, pace, offers, unlike, chords, lambda *piece: LIKE * like(*piece))
         share = float(like(was.source, np.array([found.row]), found.up)[0]) if found else 0.0
-        found = found if share >= LEAST[lane] else None
+        found = found if share >= kind.alike else None
     return found and found._replace(of=was.of, like=share)

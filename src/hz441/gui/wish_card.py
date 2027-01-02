@@ -18,7 +18,7 @@ from PySide6.QtWidgets import (QButtonGroup, QComboBox, QFrame, QGridLayout, QHB
 
 from ..analysis.parts import label
 from ..parts.instruments import INSTRUMENTS
-from ..parts_walk import SOURCES
+from ..lanes import FOUR
 from ..sections import sections
 from ..wish_marks import Place, letters
 from ..who_can import Span
@@ -210,7 +210,7 @@ class WhoEditor(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.lane = "voice"
-        self.ticks = {name: tick(label(name)) for name in dict.fromkeys(name for names in SOURCES.values() for name in names)}
+        self.ticks = {name: tick(label(name)) for name in dict.fromkeys(name for lane in FOUR.values() for name in lane.sources)}
         self.nobody = tick("Nobody", "The lane rests")
         self.along = tick("It brings the harmony of its own song", "Where the instrument leads, the harmony of its song comes with it, as that is what it was played to")
         self.grid = QGridLayout(self)
@@ -229,7 +229,7 @@ class WhoEditor(QWidget):
         """The ticks of a lane: whom some song of the walk has (`songs`: how many), and whom the mark names already."""
         self.lane = lane
         named = str(mark.value or "").split(",")
-        there = [name for name in SOURCES[lane] if name not in INSTRUMENTS or songs.get(name, 0) or name in named]
+        there = [name for name in FOUR[lane].sources if name not in INSTRUMENTS or songs.get(name, 0) or name in named]
         for box in (*self.ticks.values(), self.nobody, self.along):
             self.grid.removeWidget(box)
             box.hide()
@@ -263,12 +263,12 @@ class WhoEditor(QWidget):
         """Nobody plays; if that is taken away, the lane's own part."""
         for name, box in self.ticks.items():
             with QSignalBlocker(box):
-                box.setChecked(not on and name == self.lane)
+                box.setChecked(not on and name == FOUR[self.lane].part)
         self._apply()
         self.changed.emit()
 
     def _names(self) -> list[str]:
-        return [name for name in SOURCES[self.lane] if self.ticks[name].isChecked()]
+        return [name for name in FOUR[self.lane].sources if self.ticks[name].isChecked()]
 
     def _apply(self) -> None:
         """Only an instrument that plays the tune brings something along."""

@@ -8,9 +8,9 @@
                         backing voices.ogg                          the part of its voice that is not the lead, if it has one
                         voices.npy                                  how loud the lead and they are; with no rows if they were
                                                                     looked for and the song has none
-                        notes-4342b02043.npz                        the notes of the pitched parts, and of the instruments,
-                                                                    at each beat and its quarters, where they start, and
-                                                                    the hits of the drums
+                        notes-4342b02043.npz                        the notes of the pitched parts, of the instruments and
+                                                                    of the two voices, at each beat and its quarters,
+                                                                    where they start, and the hits of the drums
                         played-1.npz                                the notes that Dettato heard in them, if it was asked
 
 The levels are on a grid of time, not of beats, so that they outlive a change in the beats. The notes
@@ -33,7 +33,7 @@ from pathlib import Path
 import numpy as np
 
 from . import PARTS, SAMPLE_RATE
-from .voices import BACKING, SINGERS, has_backing
+from .voices import BACKING, LEAD_VOICE, SINGERS, has_backing
 
 VERSION = 1                 # of what is stored: another one separates the songs again
 STEP = SAMPLE_RATE // 10    # samples a level covers
@@ -120,6 +120,15 @@ class PartsStore:
     def sound(self, track_id: int, part: str) -> Path:
         """The file of one of the `PARTS`, of one of the song's `instruments`, or of its `BACKING` voices."""
         return self.path(track_id) / f"{part}.ogg"
+
+    def signal(self, track_id: int, part: str, rate: int) -> np.ndarray:
+        """What `sound` names, or the song's lead voice, in one channel at so many samples a second. The lead has no file: it is the voice
+        without the others."""
+        from ..audio import load_audio          # (the package loads on its own, as the networks' processes may need it)
+
+        if part == LEAD_VOICE:
+            return self.signal(track_id, "voice", rate) - self.signal(track_id, BACKING, rate)
+        return load_audio(self.sound(track_id, part), rate)
 
     def info(self, track_id: int) -> dict:
         return json.loads((self.path(track_id) / "info.json").read_text())

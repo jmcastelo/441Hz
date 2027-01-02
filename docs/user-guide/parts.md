@@ -92,7 +92,7 @@ A part or instrument has the same colour in all of them: the voice is green (the
 
 If only the four parts were separated, the *voice* may also be an instrument that leads like one, such as a trumpet or a violin. *The rest* is everything else: guitars, keyboards, strings, winds.
 
-After a separation, 441Hz reads its own notes of the parts, when each one starts, and what the drums hit, in the background, a second or so a song; the status bar shows it. So it does with its instruments. (This is not the network of the [finer notes](#finer-notes), which only works when you ask for it.) The tune, the bass note, the chords and the pictures of the band are read from them. When a new version of the program needs more of them, it reads that by itself once, in the background, when it starts; nothing has to be separated again.
+After a separation, 441Hz reads its own notes of the parts, when each one starts, and what the drums hit, in the background, a second or so a song; the status bar shows it. So it does with its instruments, and with the lead and the backing voices. (This is not the network of the [finer notes](#finer-notes), which only works when you ask for it.) The tune, the bass note, the chords and the pictures of the band are read from them. When a new version of the program needs more of them, it reads that by itself once, in the background, when it starts; nothing has to be separated again.
 
 A song that has not been separated says so in its Timelines tracks (its tune and bass note are read from the whole song), has no lanes and no value in the statistics, and is heard whole.
 

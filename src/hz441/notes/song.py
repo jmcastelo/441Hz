@@ -9,12 +9,10 @@ from pathlib import Path
 
 import numpy as np
 
-from ..audio import load_audio
 from ..parts import PARTS
 from ..parts import SAMPLE_RATE as PARTS_RATE
 from ..parts.pair import LEFT
 from ..parts.store import STEP, PartsStore
-from ..parts.voices import BACKING, LEAD_VOICE
 from . import dettato, rules
 
 NO_NOTES = ("drums", LEFT)              # the drums have hits, and what is left of the rest may be anything
@@ -40,7 +38,7 @@ class SongReader:
         def sound(part: str) -> tuple[np.ndarray, float] | None:
             if not heard[part].any():
                 return None
-            return dettato.in_tune(self._signal(song, part), tuning)
+            return dettato.in_tune(self.store.signal(song, part, dettato.SAMPLE_RATE), tuning)
 
         with ThreadPoolExecutor(1) as ahead:            # the next part is read and tuned while the card hears this one
             for k, (part, coming) in enumerate(zip(heard, ahead.map(sound, heard))):
@@ -50,10 +48,3 @@ class SongReader:
         self.store.save_played(song, found)
         if progress is not None:
             progress(len(heard), len(heard))
-
-    def _signal(self, song: int, part: str) -> np.ndarray:
-        """The sound of a part; of the lead, which has no file, the voice without the others."""
-        if part != LEAD_VOICE:
-            return load_audio(self.store.sound(song, part), dettato.SAMPLE_RATE)
-        voice, others = (load_audio(self.store.sound(song, name), dettato.SAMPLE_RATE) for name in ("voice", BACKING))
-        return voice - others

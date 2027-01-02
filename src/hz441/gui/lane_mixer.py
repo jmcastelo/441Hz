@@ -1,4 +1,4 @@
-"""The mixer of a walk that mixes parts: how loud each of its four lanes is heard.
+"""The mixer of a walk that mixes parts: how loud each of its lanes is heard.
 
 These sliders are not those of *My mix*. They begin at full with every walk, and are gone with it, so that no walk begins with a
 lane off that nobody remembers. The walk exported to a file has its lanes as they are set here.
@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from PySide6.QtCore import Signal
 
-from ..analysis.parts import LABELS, relative_db, song_power
+from ..analysis.parts import relative_db, song_power
 from ..mix import Sliders
 from ..parts_sound import PartsStream
 from ..parts_walk import PartsPlan
@@ -33,9 +33,8 @@ class LaneMixer(Hands):
 
     @property
     def rows(self) -> tuple[str, ...]:
-        """The lanes, from top to bottom as the parts of a song: all four, as the song that the walk begins with has them all, also
-        where nobody is to play later."""
-        return () if self.plan is None else tuple(lane for lane in LABELS if lane in self.plan.lanes)
+        """The lanes, from top to bottom as the parts of a song, the voice first: all of them, also where nobody is to play later."""
+        return () if self.plan is None else tuple(reversed(self.plan.lanes))
 
     @property
     def gains(self) -> dict[str, float]:

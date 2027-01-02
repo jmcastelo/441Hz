@@ -13,7 +13,8 @@ from hz441.parts import PARTS
 from hz441.parts_choice import Choice, turned
 from hz441.parts_draft import HOLD, INTO, NOWHERE, PHRASE, SECTION, TRUST, best_end, lengths
 from hz441 import parts_walk
-from hz441.parts_walk import BAR, HELD_COST, JOIN, LONG, PartsWalk, begins_what
+from hz441.lanes import FOUR
+from hz441.parts_walk import BAR, HELD_COST, JOIN, PartsWalk, begins_what
 from hz441.wishes import Mark, Row, Wishes
 
 from rules import tried
@@ -291,7 +292,7 @@ def test_as_long_on_average(songs, options, beats):
     """Twice as long as the bass and the tune are to be, from half to one and a half times that, and not all alike."""
     for lane in ("rest", "drums"):
         found = [p.beats for row in range(0, SONGS, 9) for p in walk(songs, options, 120, row * BEATS, mix_beats=beats).laid if p.lane == lane and p.on > 0]
-        mean = beats * LONG[lane]
+        mean = beats * FOUR[lane].long
         assert np.mean(found) == pytest.approx(mean, rel=0.12) and mean / 2 <= min(found) < max(found) <= mean * 1.5 and len(set(found)) > 3
 
 

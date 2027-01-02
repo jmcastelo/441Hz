@@ -4,7 +4,7 @@ import json
 
 import pytest
 
-from hz441.wishes import ORDER, Like, Mark, Row, Wishes, differences, from_data
+from hz441.wishes import Like, Mark, Row, Wishes, can_be_wished, differences, from_data
 
 
 def tempo(*marks):
@@ -178,7 +178,7 @@ def test_marks_stay_beside_a_song_that_plays_itself():
     (("rest",), {("tempo", ""), ("key", ""), ("chords", ""), ("busy", "rest")})])
 def test_what_a_song_that_plays_itself_does_not_heed(keep, deaf):
     wishes = Wishes(like=Like(7, 0.0, keep))
-    assert {one for one in ORDER if not wishes.heeds(*one)} == deaf and all(Wishes().heeds(*one) for one in ORDER)
+    assert {one for one in can_be_wished() if not wishes.heeds(*one)} == deaf and all(Wishes().heeds(*one) for one in can_be_wished())
 
 
 @pytest.mark.parametrize("own, walks, length", [(None, 90, 90), (90, None, 90), (None, None, None)])
@@ -233,7 +233,7 @@ def test_rows_have_their_order():
         w = w.put(Row(what, (Mark(1),), lane))
     assert [(row.what, row.lane) for row in w.rows] == [
         ("section", ""), ("key", ""), ("chords", ""), ("loudness", ""), ("loudness", "drums"), ("who", "voice"), ("busy", "voice")]
-    assert len(ORDER) == len(set(ORDER)) == 5 + 4 * 3
+    assert len(can_be_wished()) == len(set(can_be_wished())) == 5 + 4 * 3
 
 
 def test_one_row_in_the_place_of_another():

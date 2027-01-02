@@ -13,11 +13,10 @@ from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import QCheckBox, QGridLayout, QLabel, QWidget
 
 from ..analysis.parts import label
+from ..lanes import FOUR, OWN_PARTS
 from ..parts.instruments import INSTRUMENTS
-from ..parts_walk import OWN_PARTS, SOURCES
 from ..walk import WalkOptions
 
-LANES = {"mix_harmony": "rest", "mix_tune": "voice", "mix_drums": "drums"}      # option → the lane whose sources it lists
 HEADINGS = {"mix_harmony": "Harmony", "mix_tune": "Tune", "mix_drums": "Drums"}
 TIPS = {
     "mix_harmony": "{} may carry the harmony, the chords under the tune, wherever it plays nearly all the time",
@@ -32,7 +31,7 @@ class BandForm(QWidget):
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.ticks: dict[str, dict[str, QCheckBox]] = {option: {} for option in LANES}
+        self.ticks: dict[str, dict[str, QCheckBox]] = {option: {} for option in OWN_PARTS}
         self.names: dict[str, QLabel] = {}
         self.counts: dict[str, QLabel] = {}
         grid = QGridLayout(self)
@@ -45,8 +44,8 @@ class BandForm(QWidget):
         for row, source in enumerate((*OWN_PARTS.values(), *INSTRUMENTS), 1):
             self.names[source] = QLabel(label(source))
             grid.addWidget(self.names[source], row, 0)
-            for column, (option, lane) in enumerate(LANES.items(), 1):
-                if source in SOURCES[lane]:
+            for column, (option, lane) in enumerate(OWN_PARTS.items(), 1):
+                if source in FOUR[lane].sources:
                     box = self.ticks[option][source] = QCheckBox()
                     box.setToolTip(TIPS[option].format(label(source)))
                     box.toggled.connect(lambda _on, option=option, box=box: self._ticked(option, box))
@@ -54,8 +53,8 @@ class BandForm(QWidget):
             if source in INSTRUMENTS:
                 self.counts[source] = QLabel()
                 self.counts[source].setToolTip("How many of the walk's songs have it, among those whose instruments have been separated")
-                grid.addWidget(self.counts[source], row, len(LANES) + 1, right)
-        grid.setColumnStretch(len(LANES) + 2, 1)
+                grid.addWidget(self.counts[source], row, len(OWN_PARTS) + 1, right)
+        grid.setColumnStretch(len(OWN_PARTS) + 2, 1)
         self.show_band(OWN_PARTS)
 
     def band(self) -> dict[str, str]:
@@ -94,4 +93,4 @@ class BandForm(QWidget):
 
 def band_in(options: WalkOptions) -> dict[str, str]:
     """Who plays, of a walk's options."""
-    return {option: getattr(options, option) for option in LANES}
+    return {option: getattr(options, option) for option in OWN_PARTS}

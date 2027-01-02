@@ -196,7 +196,7 @@ because one of them has been separated.
 
 In the mix the singer is one of many, and the line that follows [the tune](inside-one-song.md#the-tune) has to guess at each beat which note is whose. Alone, the voice has nobody to be mistaken for. So the bass, the rest and
 the voice each go through the same [note estimate](analysis.md#pitch-across-octaves) as the mix, in the mix's tuning, and are averaged over the song's own beats. That is done once, in the background, and
-[stored beside the parts](storage-and-cost.md#separated-parts). The drums have no notes worth the name, so what is kept of them is [their hits](#the-hits-of-the-drums).
+[stored beside the parts](storage-and-cost.md#separated-parts). The song's instruments go through it too, and so do its [lead voice and its backing voices](instruments.md#lead-and-backing-voices), for the walks with more lanes that are [being built](../gui-plan/m58.md). The drums have no notes worth the name, so what is kept of them is [their hits](#the-hits-of-the-drums).
 
 The line is then followed as in the mix: nine clues for every semitone, the chance $`p_t(q)`$ they give it, and the path that best joins the beats. Two things change, the range and the weights:
 

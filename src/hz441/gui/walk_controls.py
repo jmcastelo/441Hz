@@ -26,7 +26,8 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QDoubleSpinBox, QFormLayout
 
 from ..analysis.parts import players
 from ..blocks import BLOCKS, CHORDS, LABELS, PRESENT, PRESENT_CHORDS, SCORES, SPACE, WEIGHTED, as_weights, score_weights
-from ..parts_walk import BANDS, BAR, OWN_PARTS
+from ..lanes import BANDS, OWN_PARTS
+from ..parts_walk import BAR
 from ..song import NAMED_FORMS, parse_form
 from ..walk import PRESETS, WalkOptions, song_states
 from ..wish_words import clock
@@ -408,7 +409,7 @@ class RouteGroup(Group):
 
 
 class PartsGroup(Group):
-    """Who plays is a choice by name (`parts_walk.BANDS`), or one's own, ticked in a form that remembers it. It shows in a
+    """Who plays is a choice by name (`lanes.BANDS`), or one's own, ticked in a form that remembers it. It shows in a
     patchwork, once instruments of the walk's songs have been separated; until then the four parts play, whatever was chosen."""
 
     heading = "Parts"

@@ -11,7 +11,8 @@ from PySide6.QtCore import QObject, Signal
 from hz441.analysis.timeline import ONE_SONG, track_keys
 from hz441.analysis.walk_timeline import WALK_TRACKS
 from hz441.parts import PARTS
-from hz441.parts_walk import BANDS, PartPiece, PartsPlan
+from hz441.lanes import BANDS
+from hz441.parts_walk import PartPiece, PartsPlan
 from hz441.shadow import ShadowPlan
 from hz441.walk import WalkOptions
 from helpers import click, click_track, pick

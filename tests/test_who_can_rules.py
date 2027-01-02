@@ -51,7 +51,7 @@ def wanted(draw):
 
 def plainly(can, lane, asked, home) -> int | None:
     """Place by place."""
-    m, players = can.material, can.band[lane] if ("who", lane) not in asked else [name for name in asked["who", lane].split(",") if name]
+    m, players = can.material, can.lanes[lane].players if ("who", lane) not in asked else [name for name in asked["who", lane].split(",") if name]
     if not players:
         return None
     songs = set()

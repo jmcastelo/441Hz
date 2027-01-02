@@ -3,9 +3,10 @@
 The bass, the rest and the voice (`PITCHED`; drums have no notes worth the name) go each through the same note
 estimate as the mix (`features.pitch`), in the mix's tuning, and are averaged over the song's own beats: for every
 part, the `notes` and the `pitch` (energy per semitone, dB) of each beat, 84 semitones from C1, as the mix has them. So do
-the song's instruments, if they were separated too (M48), for the tune of one that leads (`analysis.lead`). The drums have their
-hits instead (`features.hits`). Of a song with instruments it is kept too who leads in each beat (`analysis.lead`), which takes longer to
-work out than to read.
+the song's instruments, if they were separated too (M48), for the tune of one that leads (`analysis.lead`), and the lead voice and the
+backing voices of a song that has both (M58). These two are there for who asks for them by name: they are in the voice, so they are none
+of the song's `pitched` parts. The drums have their hits instead (`features.hits`). Of a song with instruments it is kept too who leads
+in each beat (`analysis.lead`), which takes longer to work out than to read.
 
 For the pictures of the band every one of these parts has besides the **starts** of its notes, at 12 places a beat
 (`hits.note_starts`), in steps of `START` dB, and its **finer notes**, at every quarter of a beat (`features.fine_notes`).
@@ -49,14 +50,17 @@ START = 0.1                             # dB
 
 
 def pitched(store: PartsStore, track_id: int) -> tuple[str, ...]:
-    """The parts of a song whose notes are read: the `PITCHED`, and its instruments."""
+    """The parts of a song that have notes: the `PITCHED`, and its instruments."""
     return *PITCHED, *(name for name in store.instruments(track_id) if name != LEFT)
 
 
 def _names(store: PartsStore, track_id: int, kinds: Iterable[str]) -> set[str]:
-    """What is kept of a song that has been read: the hits, and of every part these `kinds`; and who leads, if they are all."""
+    """What is kept of a song that has been read: the hits, and of every part these `kinds`. If they are all, also those of its two
+    voices, and who leads: no picture waits for them."""
     parts, kinds = pitched(store, track_id), tuple(kinds)
-    return {HITS, *(f"{part}_{kind}" for part in parts for kind in kinds), *([LEADER] if kinds == KEPT and len(parts) > len(PITCHED) else [])}
+    others = store.voices(track_id) if kinds == KEPT else ()
+    return {HITS, *(f"{part}_{kind}" for part in (*parts, *others) for kind in kinds),
+            *([LEADER] if kinds == KEPT and len(parts) > len(PITCHED) else [])}
 
 
 def _note_frames(signal: np.ndarray, cfg: FeatureConfig, times: np.ndarray, durations: np.ndarray, tuning: float | None
@@ -124,13 +128,13 @@ def read_song(track_id: int, _path: str, data_dir: str, cfg: FeatureConfig) -> E
             signal = load_audio(store.sound(track_id, "drums"), cfg.sample_rate)
             found[HITS] = beat_hits(signal, cfg.sample_rate, song.times, song.durations)
         parts = pitched(store, track_id)
-        for part in parts:
+        for part in (*parts, *store.voices(track_id)):
             missing = [kind for kind in KEPT if f"{part}_{kind}" not in found]
             if not missing:
                 continue
-            if set(missing) & set(GROUPS):
+            if part in parts and set(missing) & set(GROUPS):
                 found.pop(LEADER, None)                         # (it was found from other notes)
-            signal = load_audio(store.sound(track_id, part), cfg.sample_rate)
+            signal = store.signal(track_id, part, cfg.sample_rate)
             read = read_part(part, signal, cfg, song.times, song.durations, song.frame_song.get("tuning"), missing)
             found |= {f"{part}_{kind}": v for kind, v in read.items()}
         if len(parts) > len(PITCHED) and LEADER not in found:

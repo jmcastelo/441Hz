@@ -11,7 +11,8 @@ from PySide6.QtWidgets import QApplication
 
 from helpers import click, ids_by_label, pick, said, wait
 from hz441.parts import PARTS
-from hz441.parts_walk import LANES, PartsWalk, Recorded
+from hz441.lanes import lane_names
+from hz441.parts_walk import PartsWalk, Recorded
 from hz441.wishes import Mark, Row, Wishes
 from test_gui_walks import in_parts  # noqa: F401 - fixture
 from test_mixer import app  # noqa: F401 - fixture
@@ -158,11 +159,11 @@ def test_its_length_is_the_walks(panel):
 
 def test_the_lanes_are_called_after_what_is_asked(panel):
     """An instrument asked for the tune makes its lane the tune's, at once and in the walk."""
-    assert panel.lanes.names == LANES
+    assert panel.lanes.names == lane_names()
     ask(panel, Row("who", (Mark(0, "voice"), Mark(30, "trumpet")), "voice"))
-    assert panel.lanes.names == LANES | {"voice": "Tune"}
+    assert panel.lanes.names == lane_names() | {"voice": "Tune"}
     ask(panel)
-    assert panel.lanes.names == LANES
+    assert panel.lanes.names == lane_names()
 
 
 def test_the_card_knows_the_songs(panel):

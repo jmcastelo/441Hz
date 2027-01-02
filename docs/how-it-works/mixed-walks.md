@@ -13,7 +13,7 @@ A walk that mixes parts is thus four chains of pieces, called **lanes**: drums, 
 - **Patchwork of parts**: each lane goes from song to song by itself, and they change at different moments. Four songs may sound at once.
 - **Handover**: one song plays at a time, and the next one comes in lane by lane.
 
-The code is in `parts_walk.py` (what is played), `analysis/note_fit.py` (whether notes fit), `lay.py` and `parts_sound.py` (how it sounds) and `analysis/mixed_walk.py` (what Timelines shows of it). The trials behind the choices are in New ideas
+The code is in `lanes.py` (which lanes there are, and what each does), `parts_walk.py` (what is played), `analysis/note_fit.py` (whether notes fit), `lay.py` and `parts_sound.py` (how it sounds) and `analysis/mixed_walk.py` (what Timelines shows of it). The trials behind the choices are in New ideas
 [§13.10](../new-ideas/instruments.md#1310-spike-walks-that-mix-parts) and [§13.19](../new-ideas/instruments.md#1319-spike-walks-that-hear-who-plays), and the plans in [M45](../gui-plan/m45.md) and [M52](../gui-plan/m52.md).
 How to tell a patchwork what should happen in it, and when, has a page of its own: [Shaping a walk](shaping-walks.md). Unless said otherwise, measurements are on the 680 songs of the development library
 (52 hours, all separated into parts and instruments), with the options as they are at first, and times on the development PC (an i5-14600K).
@@ -38,7 +38,7 @@ The tune may pause, as singers do. Of the 680 songs, **622** have a place for a 
 
 ## Who plays
 
-`parts_walk.band_of`, `BANDS`, `SOURCES`; *Who plays* in the Walks panel, for the patchwork.
+`lanes.lanes_of`, `BANDS`, `Lane.sources`; *Who plays* in the Walks panel, for the patchwork.
 
 Since the rest of a song can be separated into its [instruments](instruments.md), a trumpet can take the place of the singer, and a piano alone that of the whole rest. So a lane does not have a part of its own but a list of **sources** it may take, and each piece takes one of them, whichever fits best. The bass is always the bass.
 

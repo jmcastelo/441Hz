@@ -1,6 +1,7 @@
 """The lead and the backing voices (M58, step 3): which songs have some (`parts.voices`), how they are separated, with the other parts or
-later, on their own, and kept; which songs lack them, in a project and in the dialogue; their notes; and how the player, the bar and the
-Mixer hear them. How a mix is made of them: `test_mix.py`; in the painted score: `test_finer_score.py`."""
+later, on their own, and kept; which songs lack them, in a project and in the dialogue; their notes by Dettato; and how the player, the bar
+and the Mixer hear them. How a mix is made of them: `test_mix.py`; in the painted score: `test_finer_score.py`; their notes beat by beat:
+`test_fine_notes.py`."""
 
 from dataclasses import replace
 from types import SimpleNamespace
@@ -402,12 +403,13 @@ class TestTheirNotes:
         assert len(reader.network.given) == 2 and seen == [(0, 2), (1, 2), (2, 2)]
         assert store.wholly_played() == {1} and store.played(1, "bass") == pytest.approx(had) and len(store.played(1, BACKING)) == 1
 
-    def test_the_lead_is_the_voice_without_them(self, reader, store):
+    def test_the_lead_is_the_voice_without_them(self, store):
         from hz441.audio import load_audio
 
         save(store, 1)
         voice, others = (load_audio(store.sound(1, name), test_notes.dettato.SAMPLE_RATE) for name in ("voice", BACKING))
-        assert np.array_equal(reader._signal(1, LEAD_VOICE), voice - others) and np.array_equal(reader._signal(1, "voice"), voice)
+        lead, whole = (store.signal(1, name, test_notes.dettato.SAMPLE_RATE) for name in (LEAD_VOICE, "voice"))
+        assert np.array_equal(lead, voice - others) and np.array_equal(whole, voice)
         assert np.std(voice - others) == pytest.approx(2 * np.std(others), rel=0.05)
 
 

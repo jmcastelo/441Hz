@@ -9,7 +9,7 @@ import pytest
 from helpers import click, drag, said
 from hz441.mix import Sliders
 from hz441.parts import PARTS
-from hz441.parts_walk import BANDS
+from hz441.lanes import BANDS
 from test_mixer import app  # noqa: F401 - fixture
 from test_who_plays import lanes, plan  # noqa: F401 - fixture
 

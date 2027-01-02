@@ -8,7 +8,8 @@ import numpy as np
 import pytest
 
 from hz441.parts import PARTS
-from hz441.parts_returns import APART, LEAST, WORSE
+from hz441.lanes import FOUR
+from hz441.parts_returns import APART, WORSE
 from hz441.parts_walk import BAR, PartsWalk, describe, from_recipe, to_recipe
 from hz441.parts_wishes import older
 from hz441.wishes import Mark, Row, Wishes
@@ -160,7 +161,7 @@ def test_a_variation_is_from_the_same_song(songs, options):
         if p.row != row:
             varied += 1
             assert not set(range(p.row, p.row + p.beats)) & {r for x in w.laid if x.lane == p.lane and x.on < p.on for r in range(x.row, x.row + x.beats)}
-            assert np.isnan(p.like) if p.lane == "drums" else LEAST[p.lane] <= p.like <= 1
+            assert np.isnan(p.like) if p.lane == "drums" else FOUR[p.lane].alike <= p.like <= 1
     assert varied > 5 and {p.lane for p in returns(w)} == set(PARTS)
 
 

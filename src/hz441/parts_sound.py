@@ -22,10 +22,10 @@ from pathlib import Path
 import numpy as np
 
 from .audition import KNEE, SR, apply_pan, decode_excerpt, soft_clip
+from .lanes import FOUR
 from .lay import WINDOWS, lay
 from .mix import AHEAD as LIMITER_AHEAD
 from .mix import Limiter
-from .parts import PARTS
 from .parts_walk import PartPiece, PartsPlan
 from .shadow import AHEAD, ShadowStream, crossfade_ends, faded, render_shadow
 
@@ -60,13 +60,13 @@ def _louder(gains: Mapping[str, float]) -> bool:
     return any(gain > 1 for gain in gains.values())
 
 
-def render_parts(plan: PartsPlan, sound: Sound, span: tuple[float, float] | None = None, parts: Iterable[str] = PARTS,
+def render_parts(plan: PartsPlan, sound: Sound, span: tuple[float, float] | None = None, parts: Iterable[str] | None = None,
                  workers: int = 4, fade: float = 0.0, gains: Mapping[str, float] | None = None) -> np.ndarray:
-    """The walk, or its seconds `span`, stereo (n, 2) at SR; `parts`: only these lanes; `fade`: a walk that does not end by
+    """The walk, or its seconds `span`, stereo (n, 2) at SR; `parts`: only these lanes, not all; `fade`: a walk that does not end by
     itself fades out over its last so many seconds; `gains` of the lanes: 1 where nothing is said."""
     span, gains = (0.0, plan.length) if span is None else span, gains or {}
     lanes = [np.float32(gains.get(part, 1.0)) * render_shadow(plan.lanes[part], _files(sound, plan.lanes[part].songs()), span,
-                                                              workers=workers, decode=part_audio) for part in parts]
+                                                              workers=workers, decode=part_audio) for part in (plan.lanes if parts is None else parts)]
     out = np.sum(lanes, axis=0) * np.float32(HEADROOM)
     n = min(int(fade * SR), len(out))
     if n and not plan.ends and not any(p.fade != (0.0, 0.0) for lane in plan.lanes.values() for p in lane.pieces[-1:]):
@@ -82,10 +82,10 @@ def _limited(limiter: Limiter, y: np.ndarray) -> np.ndarray:
 
 
 class PartsStream:
-    """A walk that mixes parts played live, with what the player asks of a `ShadowStream`. One clock for the four lanes."""
+    """A walk that mixes parts played live, with what the player asks of a `ShadowStream`. One clock for all lanes."""
 
     def __init__(self):
-        self.lanes = {part: ShadowStream(part_audio, workers=1) for part in PARTS}
+        self.lanes = {lane: ShadowStream(part_audio, workers=1) for lane in FOUR}
         self.plan: PartsPlan | None = None
         self.level, self.pan = 1.0, 0.0
         self.gains: Mapping[str, float] = {}    # of the lanes: 1 where nothing is said. Others are put here, never changed in place
@@ -98,10 +98,21 @@ class PartsStream:
         ids = list(ids)
         files = {} if plan is None else _files(sound, {*ids, *plan.songs()})
         with self._together:
-            self.plan = plan
+            self.plan, had = plan, self.lanes
+            if plan is not None:                                # (the walk before may have had others)
+                self.lanes = {lane: had.get(lane) or self._like(had["rest"]) for lane in plan.lanes}
             self._anew()
             for part, lane in self.lanes.items():
                 lane.set_plan(None if plan is None else plan.lanes[part], files)
+        for gone in had.keys() - self.lanes.keys():
+            had[gone].close()
+
+    @staticmethod
+    def _like(other: ShadowStream) -> ShadowStream:
+        """One more lane, where this one is."""
+        new = ShadowStream(part_audio, workers=1)
+        new.seek(other.position)
+        return new
 
     def revise(self, part: str) -> None:
         """A lane of the plan has other pieces (`PartsPlan.change`)."""

@@ -123,7 +123,7 @@ Mega 53 also gives the **backing voices** by themselves, $`\hat{b}`$. As it runs
 \hat{l} = \hat{v} - \hat{b} .
 ```
 
-So the two add up to the voice exactly, and the lead needs no file. The network has an output for the lead as well, but that is no better. To eight singers of MUSDB18 (Rafii et al. 2017) two more voices were added, a third higher and a fourth lower, 6 dB softer. SI-SDR, medians in dB:
+So the two add up to the voice exactly, and the lead needs no file: whoever plays it or reads [its notes](parts.md#the-tune-and-the-bass-note) takes the one from the other. The network has an output for the lead as well, but that is no better. To eight singers of MUSDB18 (Rafii et al. 2017) two more voices were added, a third higher and a fourth lower, 6 dB softer. SI-SDR, medians in dB:
 
 | | The whole voice as it is | $`\hat{v} - \hat{b}`$ | The network's own lead |
 |---|---|---|---|

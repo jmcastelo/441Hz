@@ -35,8 +35,8 @@ from ..config import FeatureConfig
 from ..embedding.model import DEFAULT_SILENCE_DB
 from ..features.extract import _STD_SCALES, _segment_mean, _segment_std, groove_segments
 from ..features.frames import MARGIN, FrameFeatures, frame_features
+from ..lanes import others_may
 from ..parts import PARTS
-from ..parts_walk import LANES
 from .harmony import chords
 from .parts import FLOOR, PLAYS, song_power
 from .parts import LABELS as PART_LABELS
@@ -75,13 +75,13 @@ def players(plan) -> list[str]:
 
 def lane_labels(plan) -> dict[str, str]:
     """The names of the lanes beside a picture: those of the parts, or *Harmony* and *Tune* where instruments may play."""
-    return {lane: PART_LABELS[lane] if name == LANES[lane] else name for lane, name in plan.names.items()}
+    return {key: name if others_may(key, plan.names) else PART_LABELS[plan.kinds[key].part] for key, name in plan.names.items()}
 
 
 def mixed_label(key: str, plan, emb=None) -> str:
     """The name of a track of this walk: the level of a lane that others may play in is not that of a part."""
     lane = key.partition(":")[2]
-    if key.startswith("part:") and plan.names[lane] != LANES[lane]:
+    if key.startswith("part:") and others_may(lane, plan.names):
         return f"{plan.names[lane]} level"
     return walk_label(key, emb)
 
@@ -254,7 +254,7 @@ def _band(plan, emb, song, loud) -> dict[str, np.ndarray]:
     """{part or instrument: (beats,) dB of it, in whichever lanes it plays}: two at once are as loud as both together."""
     out = {}
     for name in players(plan):
-        lanes = [part for part in PARTS if part == name or any(p.source == name for p in plan.lanes[part].pieces)]
+        lanes = [key for key, lane in plan.lanes.items() if key == name or any(p.source == name for p in lane.pieces)]
         found = np.stack([_levels(plan, part, emb, song, loud, name) for part in lanes])
         power = np.where(found <= FLOOR, 0, 10 ** (found / 10)).sum(axis=0)     # (not known: neither)
         out[name] = np.maximum(10 * np.log10(np.maximum(power, 1e-12)), FLOOR).astype(np.float32)
@@ -317,21 +317,22 @@ def _lane_series(key: str, plan, context, emb, cache: dict, label: str) -> Serie
         return Series("curve", times, own, duration, label)
     if key == "chords":
         notes, known = {}, False
-        for part in ("bass", "rest", "voice"):
+        for lane, kind in ((lane, kind) for lane, kind in plan.kinds.items() if kind.notes):
             def played(p):
                 own = song(p.track_id).notes_of(p.source)
                 if own is None:
                     return np.zeros((len(song(p.track_id).beat_times), 84), np.float32)
                 return _moved(own["notes"], p.up) * 10 ** (p.gain_db / 20)
-            notes[part] = _lane(plan, part, emb, played, (84,), 0.0) * 10 ** (_turns(plan, part)[:, None] / 20)
-            known = known or bool(notes[part].any())
+            own = _lane(plan, lane, emb, played, (84,), 0.0) * 10 ** (_turns(plan, lane)[:, None] / 20)
+            notes[kind.part] = notes.get(kind.part, 0) + own
+            known = known or bool(own.any())
         return Series("chords", times, chord_values(chords(notes) if known else None, len(times)), duration, label)
     if key == "walk:songs":
         ids = np.stack([_lane(plan, part, emb, lambda p: np.full(len(emb.track_times(p.track_id)), p.track_id), missing=-1)
-                        for part in PARTS], axis=1)
-        return Series("lanes", times, ids.astype(np.int64), duration, label, rows=[lane_labels(plan)[p] for p in PARTS])
+                        for part in plan.lanes], axis=1)
+        return Series("lanes", times, ids.astype(np.int64), duration, label, rows=[lane_labels(plan)[p] for p in plan.lanes])
     if key == "walk:gain":
-        order = list(PART_LABELS)[::-1]
+        order = list(plan.lanes)
         gains = [_lane(plan, part, emb, lambda p: np.full(len(emb.track_times(p.track_id)), p.gain_db)) + _turns(plan, part) for part in order]
         return Series("image", times, np.stack(gains, axis=1), duration, label, rows=[lane_labels(plan)[p] for p in order], unit="dB")
     if key == "walk:junction":                                  # 1 − how far each piece's chords agree with the others'
