@@ -173,6 +173,27 @@ def test_who_can_last(songs):
     assert w.lasts("rest", Choice(at, 0, 1.0, 1.0, ""), 12) and not w.lasts("rest", Choice(at, 0, 1.0, 1.0, ""), 32)
 
 
+def test_what_a_lane_has_not_played(songs):
+    """None of the beats of a window, whichever it has played: nothing, a beat alone, the first and the last, or several pieces."""
+    w, s, rng = walk(songs, seconds=10), songs.windows(8)[0], np.random.default_rng(0)
+    for runs in ([], [(0, 1)], [(len(songs.times) - 1, len(songs.times))], [(98, 100), (101, 108)], [(0, 40), (40, 64)],
+                 *([(a, a + int(rng.integers(1, 60))) for a in rng.integers(0, len(songs.times) - 60, 9)] for _ in range(10))):
+        heard = np.zeros(len(songs.times), bool)
+        for a, b in runs:
+            heard[a:b] = True
+        w.played["bass"] = heard
+        for n in (1, 4, 8):
+            assert w._new(s, n, "bass").tolist() == [not heard[k:k + n].any() for k in s]
+
+
+@pytest.mark.parametrize("stretch", [0.0, 0.12, 1.0])
+def test_near_enough_to_the_beat(songs, stretch):
+    """Faster or slower by as much as the walk may stretch, and no more."""
+    w, most = walk(songs, seconds=10, mix_stretch=stretch), 1 + stretch
+    beat = 0.5 * np.array([1, most, 1 / most, 1.01 * most, 0.99 / most])
+    assert w._free(np.zeros(5, int), beat, [], 0.5).tolist() == [0, 1, 2]
+
+
 def test_the_harmony_has_the_beat_of_its_song(songs):
     """Where the walk follows it, unless it is told which beat to be near to."""
     w = walk(songs, seconds=30, mix_stretch=0.05)

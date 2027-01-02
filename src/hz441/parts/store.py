@@ -114,8 +114,8 @@ class PartsStore:
         return np.load(self.path(track_id) / "instruments.npy")
 
     def has(self, track_id: int, part: str) -> bool:
-        """Whether the song has the sound of this part or instrument."""
-        return self.sound(track_id, part).is_file()
+        """Whether the song has the sound of this part or instrument. Whoever sings alone is the lead voice, which has no file (`signal`)."""
+        return self.sound(track_id, "voice" if part == LEAD_VOICE else part).is_file()
 
     def sound(self, track_id: int, part: str) -> Path:
         """The file of one of the `PARTS`, of one of the song's `instruments`, or of its `BACKING` voices."""

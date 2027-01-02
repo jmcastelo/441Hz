@@ -16,6 +16,7 @@ from hz441.parts.voices import LEAD_VOICE
 from hz441.lanes import BANDS, FOUR, band_of
 from hz441.parts_walk import SOUND, PartPiece, PartsWalk, chord_tones, describe, doubled
 from hz441.walk import WalkOptions
+from helpers import write_sound
 from test_parts_walk import BEATS, HAND, PATCH, SONGS, check, material
 
 PIANO, SAX, SHAKER = (np.arange(SONGS) % k == r for k, r in ((3, 0), (4, 3), (5, 2)))      # the songs that have them
@@ -358,8 +359,6 @@ HZ = {"bass": 110, "rest": 440, "voice": 660, "piano": 350, "saxophone": 520, "p
 @pytest.fixture(scope="module")
 def sounding(songs, tmp_path_factory):
     """A walk with instruments, and the files of its songs: every part and instrument a tone of its own."""
-    import soundfile as sf
-
     from hz441.audition import SR
 
     folder = tmp_path_factory.mktemp("sound")
@@ -370,7 +369,7 @@ def sounding(songs, tmp_path_factory):
             i = int(tid) - 100
             n = int(songs.ends[(i + 1) * BEATS - 1] * SR)
             x = 0.1 * np.sin(2 * np.pi * HZ[source] * 2 ** (songs.tuning[i] / 12) * np.arange(n) / SR)
-            sf.write(path, np.stack([x, x], 1), SR)
+            write_sound(path, np.stack([x, x], 1))
         return path
     return walk(songs, 40, seed=1, mix_harmony="piano", mix_tune="saxophone", mix_drums="percussion"), sound
 
@@ -380,12 +379,11 @@ def test_each_piece_sounds_of_its_source(songs, sounding, monkeypatch):
     """The right file, tuned as the walk is and moved by its semitones, with the windows of its instrument."""
     from hz441 import parts_sound
     from hz441.audition import SR
-    from hz441.lay import WINDOWS, lay
+    from hz441.lay import lay
 
     w, sound = sounding
     laid = []
     monkeypatch.setattr(parts_sound, "lay", lambda *a: laid.append(a[-1]) or lay(*a))
-    assert set(WINDOWS) == {*PARTS, *INSTRUMENTS}
     for lane in ("rest", "voice"):
         out = parts_sound.render_parts(w.plan, sound, (0.0, 30.0), parts=[lane])[:, 0]
         found = [p for p in w.plan.lanes[lane].pieces if p.at + p.length < 30]

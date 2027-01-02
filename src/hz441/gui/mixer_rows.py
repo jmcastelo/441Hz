@@ -145,9 +145,10 @@ class MixerRows(QWidget):
         self.line.setStyleSheet("color: gray;")
         self.line.hide()
 
-    def show_rows(self, names: Sequence[str], titles: Mapping[str, str] | None = None, changing: Collection[str] = (LEAD,)) -> None:
+    def show_rows(self, names: Sequence[str], titles: Mapping[str, str] | None = None, changing: Collection[str] = (LEAD,),
+                  players: Mapping[str, str] | None = None) -> None:
         """The parts of another song, or the lanes of another walk. `titles`: what they are called, if not as always; `changing`:
-        those in which one player follows another."""
+        those in which one player follows another; `players`: who plays in each of the others, if it is not called after them."""
         titles = {name: (titles or {}).get(name) or (WHOEVER_LEADS if name == LEAD else label(name)) for name in names}
         as_they_are = [name for name in names if name in self.rows and self.rows[name].title == titles[name]]
         if tuple(names) == self.names and len(as_they_are) == len(names):
@@ -166,12 +167,12 @@ class MixerRows(QWidget):
         for i, name in enumerate(self.names):
             i += LEAD in self.names and name != LEAD
             if name not in as_they_are:
-                self.rows[name] = self._made(name, titles[name], name in changing)
+                self.rows[name] = self._made(name, titles[name], name in changing, (players or {}).get(name, name))
             for column, widget in enumerate(self.rows[name].widgets):
                 self._grid.addWidget(widget, i, column)
                 widget.show()
 
-    def _made(self, name: str, title: str, changing: bool) -> Row:
+    def _made(self, name: str, title: str, changing: bool, player: str) -> Row:
         tip = f". At the mark it is {self._full}"
         if name == LEAD:
             row = ChangingRow(title, ", on top of their own slider" + tip)
@@ -180,10 +181,9 @@ class MixerRows(QWidget):
         elif changing:
             row = ChangingRow(title, ", whoever plays there" + tip)
         else:
-            together = {"rest": ", all its instruments together", "voice": ", everybody who sings together"}.get(name, "")
-            row = Row(title, COLOURS[name], together + tip, INSET * (name not in PARTS))
-        if name in ABOUT:
-            row.text.setToolTip(ABOUT[name])
+            together = {"rest": ", all its instruments together", "voice": ", everybody who sings together"}.get(player, "")
+            row = Row(title, COLOURS[player], together + tip, INSET * (player == name and name not in PARTS))
+            row.text.setToolTip(ABOUT.get(player, ""))
         row.fader.moved.connect(lambda gain: self.moved.emit(name, gain))
         row.off.clicked.connect(lambda on: self.offClicked.emit(name, on))
         row.alone.clicked.connect(lambda on: self.aloneClicked.emit(name, on))

@@ -1,6 +1,7 @@
 """The mixer of a walk that mixes parts (M53): its sliders, the rows of its lanes, the panel with its two pages, a silent lane in the
 walk's picture. The sound: `test_parts_walk.py`; all of it in the window: `test_gui_walks.py`."""
 
+import dataclasses
 from types import SimpleNamespace
 
 import numpy as np
@@ -9,11 +10,20 @@ import pytest
 from helpers import click, drag, said
 from hz441.mix import Sliders
 from hz441.parts import PARTS
-from hz441.lanes import BANDS
+from hz441.lanes import BANDS, Added
+from hz441.parts.voices import BACKING
+from hz441.shadow import ShadowPlan
 from test_mixer import app  # noqa: F401 - fixture
 from test_who_plays import lanes, plan  # noqa: F401 - fixture
 
 TOP_DOWN = ("voice", "rest", "bass", "drums")
+
+
+def with_added(more):
+    """A walk with these lanes too, in which nobody plays yet."""
+    walk = plan(mix_more=more)
+    walk.lanes |= {one.key: ShadowPlan(7, walk.options) for one in more}
+    return walk
 
 
 class Stream:
@@ -155,6 +165,38 @@ class TestItsPage:
         shown = {name for name, row in panel.rows.rows.items() if row.fader.isVisible()}
         ys = [panel.rows.rows[name].fader.y() for name in TOP_DOWN]
         assert shown == set(TOP_DOWN) and ys == sorted(ys) and not panel.rows.line.isVisible()
+
+    @pytest.mark.parametrize("added, title, who", [
+        ((Added("fifth", ("trumpet",)),), "Trumpet", "trumpet"), ((Added("fifth", ("voice",), "second"),), "Voice 2", "voice"),
+        ((Added("fifth", (BACKING,), "with", "voice"),), "Backing voices", BACKING), ((Added("fifth", ("lead voice",), "second"),), "Lead voice", "lead voice"),
+        ((Added("fifth", ("percussion",)),), "Percussion", "percussion")])
+    def test_a_lane_with_one_player(self, panel, mixer, added, title, who):
+        """Called after them, in their colour, and not set in as an instrument under the rest of a song."""
+        from hz441.gui.mixer_rows import ABOUT
+        from hz441.gui.part_colours import COLOURS
+
+        mixer.begin(with_added(added))
+        rows, at = panel.rows.rows, panel.rows.rows["fifth"]
+        assert panel.rows.names == ("fifth", *TOP_DOWN) and self.words(panel)["fifth"] == (title, None) and at.fader.colour == COLOURS[who]
+        assert at.name.layout().contentsMargins().left() == rows["voice"].name.layout().contentsMargins().left() == 0
+        assert at.text.toolTip() == ABOUT.get(who, "") and ("everybody who sings together" in at.fader.toolTip()) == (who == "voice")
+        drag(at.fader, 50)
+        assert mixer.stream.gains["fifth"] == pytest.approx(0.125, abs=0.01) and mixer.stream.gains["voice"] == 1
+        click(at.alone)
+        assert mixer.gains == pytest.approx(dict.fromkeys(TOP_DOWN, 0) | dict(fifth=0.125), abs=0.01)
+
+    def test_a_lane_with_several(self, app, panel, mixer, state):  # noqa: F811
+        """It says who plays now; and another walk's lane in its place has its own title and colour."""
+        from hz441.gui.part_colours import COLOURS
+
+        mixer.begin(with_added((Added("fifth", ("trumpet",)),)))
+        walk = with_added((Added("fifth", ("trumpet", "saxophone")), Added("sixth", ("piano",))))
+        walk.lanes["fifth"].extend([dataclasses.replace(walk.lanes["voice"].pieces[0], lane="fifth", source="saxophone")])
+        mixer.begin(walk)
+        state.set_walk_time(1.0)
+        assert panel.rows.names == ("sixth", "fifth", *TOP_DOWN)
+        assert self.words(panel)["fifth"] == ("Company", "saxophone now") and self.words(panel)["sixth"] == ("Piano", None)
+        assert panel.rows.rows["fifth"].fader.colour == COLOURS["saxophone"] and panel.rows.rows["sixth"].fader.colour == COLOURS["piano"]
 
     def test_by_hand(self, panel, mixer):
         mixer.begin(plan())

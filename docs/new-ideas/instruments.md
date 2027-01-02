@@ -772,8 +772,8 @@ Good enough to be worth a look for the rhythm wheels, once the drums are apart; 
 | Sections that come back, as variations | **Built** ([M57](../gui-plan/m57.md)), in four ways: walks hold together more like a song (13.22.4) |
 | A walk that goes as a given song goes | **Built** ([M57](../gui-plan/m57.md)): 207 of 334 songs can be followed for 70 % of the time or more (13.22.6) |
 | Pieces as long as they fit, in walks that mix parts | **Built** ([M58](../gui-plan/m58.md)): with the same mean length, chords agree 0.78 against 0.71 in the bass and 0.69 against 0.62 in the tune (13.23.1) |
-| More lanes: an instrument on its own, a second singer, a section of winds | **Being built** ([M58](../gui-plan/m58.md)): planned by the program, not heard or seen in it yet. Lanes that hear each other clash in 3 to 6 % of the pieces instead of 12 to 27 (13.23.5), and partners play in time nearly as real ones do |
-| Lead and backing voices | **Separated** ([M58](../gui-plan/m58.md), step 3): told apart by Mega 53 at no cost in time; about 155 of 297 sung songs have backing voices (13.23.6). As lanes of a walk: planned |
+| More lanes: an instrument on its own, a second singer, a section of winds | **Being built** ([M58](../gui-plan/m58.md)): planned and played, but the program does not offer them yet. Lanes that hear each other clash in 3 to 6 % of the pieces instead of 12 to 27 (13.23.5), and partners play in time nearly as real ones do |
+| Lead and backing voices | **Separated** ([M58](../gui-plan/m58.md), step 3): told apart by Mega 53 at no cost in time; about 155 of 297 sung songs have backing voices (13.23.6). As lanes of a walk: played, but not offered yet |
 | Pieces from the same letter of their own song | No, but from a section with the same role: loud for loud, busy for busy (13.22.7) |
 | Chords from the song without its drums | No: as from the mix |
 | Sections found with the help of the parts | No: no gain beyond chance on 20 songs, and a little worse by ear |
@@ -1821,6 +1821,16 @@ Mega 53, the network that separates the instruments (13.13), also gives a *lead*
 - **They sing something else.** While both sing, the backing has another note than the lead for 65 to 97 % of the time in most songs (23 % in *Two of Us*). They sing alone for 13 % of the time.
 - **Equal partners are not told apart.** In Pavarotti's duets from *The Pearl Fishers* and *La bohème*, both singers count as the lead.
 - **Some leads are taken for backing voices.** In Massive Attack's *Karmacoma* and *Spying Glass* nearly all that is sung goes there.
+
+**To be laid on another beat** they need a window, as the instruments do ([13.19.6](#13196-a-window-for-each-instrument)). It was chosen in the same way (2027-01-02), from 40 passages of 16 beats each. Likeness of the attacks and of the notes, medians:
+
+| | 1 024 | 2 048 | 4 096 |
+|---|---|---|---|
+| The whole voice | 0.88 · 0.989 | **0.87 · 0.993** | 0.80 · 0.994 |
+| The lead | 0.86 · 0.990 | **0.85 · 0.991** | 0.83 · 0.992 |
+| The backing voices | 0.90 · 0.982 | **0.87 · 0.990** | 0.81 · 0.992 |
+
+The backing voices are often several at a time, as a piano's notes are, but they keep their notes with the shorter window. So both get that of the whole voice.
 
 **Verdict**: planned as [M58](../gui-plan/m58.md): lengths that fit first, then lanes one can add, among them lead and backing voices and sections of winds.
 

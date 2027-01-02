@@ -1,5 +1,7 @@
 """Helpers shared by the test files: synthetic songs, the test library's files, markers."""
 
+import os
+import threading
 import time
 
 import numpy as np
@@ -8,6 +10,14 @@ import soundfile as sf
 
 
 SR = 22050
+
+
+def write_sound(path, sound, rate: int = 44100):
+    """A sound as a WAV file that appears whole: a walk is rendered by several threads, and one may look for it while another writes it."""
+    partial = path.with_name(f"{threading.get_ident()}-{path.name}")
+    sf.write(partial, sound, rate)
+    os.replace(partial, path)
+    return path
 
 
 def tone_song(freqs, seconds_each=8.0, bpm=120.0, seed=0):

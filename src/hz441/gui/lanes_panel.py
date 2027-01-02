@@ -1,7 +1,7 @@
 """What the Mixer panel shows while a walk that mixes parts plays: a slider for each of its lanes (`lane_mixer.LaneMixer`).
 
-A lane is called as in the picture of the walk. Where instruments may take the place of a part, as in *Harmony* and *Tune*, the row
-says who plays there now, and wears their colour.
+A lane is called as in the picture of the walk. Where instruments may take the place of a part, as in *Harmony* and *Tune*, or an added
+lane has several players, the row says who plays there now, and wears their colour.
 """
 
 from __future__ import annotations
@@ -49,8 +49,9 @@ class LanesPanel(QWidget):
         self._show_now()
 
     def _on_walk(self) -> None:
-        names = lane_names() if self.mixer.plan is None else self.mixer.plan.names
-        self.rows.show_rows(self.mixer.rows, names, changing=[lane for lane in names if others_may(lane, names)])
+        plan = self.mixer.plan
+        names, players = (lane_names(), {}) if plan is None else (plan.names, {key: lane.part for key, lane in plan.kinds.items()})
+        self.rows.show_rows(self.mixer.rows, names, changing=[lane for lane in names if others_may(lane, names)], players=players)
         self._show_sliders()
 
     def _show_sliders(self) -> None:

@@ -26,6 +26,7 @@ from .lanes import FOUR
 from .lay import WINDOWS, lay
 from .mix import AHEAD as LIMITER_AHEAD
 from .mix import Limiter
+from .parts.voices import BACKING, LEAD_VOICE
 from .parts_walk import PartPiece, PartsPlan
 from .shadow import AHEAD, ShadowStream, crossfade_ends, faded, render_shadow
 
@@ -34,13 +35,28 @@ SEEN = 0.1                              # s over which the loudness of each lane
 Sound = Callable[[int, str], Path]      # (track id, part or instrument) -> its file (`PartsStore.sound`)
 
 
+def excerpt(source: str, sound: Callable[[str], Path], start: float, seconds: float) -> np.ndarray:
+    """(n, 2) float32 at SR of what a song plays from `start` (s), at most `seconds` long: of a part, of an instrument, or of its lead
+    voice. That one has no file: it is the voice without those who sing behind it, if anybody does."""
+    def read(what: str) -> np.ndarray:
+        return decode_excerpt(str(sound(what)), start, seconds).astype(np.float32) / 32768
+
+    if source != LEAD_VOICE:
+        return read(source)
+    voice = read("voice")
+    if sound(BACKING).is_file():
+        others = read(BACKING)[:len(voice)]
+        voice[:len(others)] -= others
+    return voice
+
+
 def part_audio(p: PartPiece, sound: Callable[[str], Path], crossfade: float) -> tuple[int, np.ndarray]:
     """A piece's sound as `shadow.piece_audio` gives it: the sample of the walk where it starts, and float32 stereo at SR,
     its crossfades at its ends. `sound(source)`: the file of a part, or of an instrument, of its song."""
     lead, tail = crossfade_ends(crossfade)
     more = 2 * WINDOWS[p.source] / SR                           # what the windows at its ends reach for
     first = max(0.0, p.marks[0] - lead - more)
-    x = decode_excerpt(str(sound(p.source)), first, p.marks[-1] + tail + more - first).astype(np.float32) / 32768
+    x = excerpt(p.source, sound, first, p.marks[-1] + tail + more - first)
     marks = np.asarray(p.marks)
     beats = lead + (np.array(p.laid) if p.laid else np.linspace(0.0, p.length, len(marks)))
     n = int(round((lead + p.length + tail) * SR))

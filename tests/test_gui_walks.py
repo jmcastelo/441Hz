@@ -627,6 +627,56 @@ def test_walk_mixing_parts(in_parts, tmp_path):
     w.close()
 
 
+@pytest.mark.slow("the whole window, and a walk played and exported")
+def test_a_walk_with_a_lane_more(in_parts, tmp_path, monkeypatch):
+    """A second singer beside the first four lanes: planned, seen, played, set in the Mixer, written to a file, saved and opened."""
+    import dataclasses
+
+    import soundfile as sf
+
+    from helpers import click
+    from hz441.gui.walk_controls import WalkControls
+    from hz441.lanes import Added
+    from hz441.parts import PARTS
+
+    project, options = in_parts, WalkControls.options
+    app, w, walks = _window(project)
+    monkeypatch.setattr(WalkControls, "options", lambda self: dataclasses.replace(options(self), mix_more=(Added("fifth", ("voice",), "second"),)))
+    pick(walks.controls.parts.mix, "patchwork")
+    walks.controls.pieces.piece.setValue(2.0)
+    walks.controls.pieces.no_repeat.setValue(1)
+    pick(walks.controls.route.length, 60)
+    walks.new_walk(start=(ids_by_label(project, project.load_embedding("all"))["low"], 1.0))
+    for t in range(0, 70, 10):
+        _wait_planned(app, walks)
+        walks.seek(t)
+        walks._tick()
+    plan, stream, rows = walks.walk.plan, walks.parts_stream, w.mixers.lanes.rows
+    mine = plan.lanes["fifth"].pieces
+    assert walks.walk.ended and tuple(plan.lanes) == tuple(stream.lanes) == (*PARTS, "fifth") and mine, walks.status.text()
+    assert rows.names == ("fifth", "voice", "rest", "bass", "drums") and rows.rows["fifth"].text.text() == "Voice 2"
+    at = mine[0].at + mine[0].length / 2
+    walks.seek(at)
+    stream.prefetch(wait=True)
+    stream.render(8192)
+    assert stream.loudness(at + 0.1)["fifth"] > 0 and project.label(mine[0].track_id) in walks.lanes.words.text()
+
+    def export(name):
+        walks.export_to(str(tmp_path / name))
+        walks._export_pool.submit(lambda: None).result(60)
+        app.processEvents()
+        return sf.read(tmp_path / name)[0]
+    whole = export("whole.wav")
+    click(rows.rows["fifth"].off)
+    assert stream.gains["fifth"] == 0 and np.abs(export("without.wav") - whole).max() > 0.01
+    walks.save_recipe(str(tmp_path / "walk.walk.json"))
+    walks.load_recipe(str(tmp_path / "walk.walk.json"))
+    app.processEvents()
+    walks.pause()
+    assert [(p.row, p.at) for p in walks.walk.plan.lanes["fifth"].pieces] == [(p.row, p.at) for p in mine] and stream.gains["fifth"] == 1
+    w.close()
+
+
 @pytest.mark.slow("the whole window, and walks")
 def test_the_lanes_of_a_walk_in_the_mixer(in_parts, tmp_path):
     """While a walk that mixes parts plays, the Mixer has its lanes: moved with the mouse they are heard, seen in the walk's

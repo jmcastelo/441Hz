@@ -1090,8 +1090,8 @@ class PartsWalk:
     def _free(self, s: np.ndarray, beat: np.ndarray, shut: list[int], pace: float) -> np.ndarray:
         """Which of these windows may come: near enough to the walk's `pace`, of the songs there are to choose from, and not of those
         `shut` out (`_lately`)."""
-        m, o = self.material, self.options
-        ok = np.abs(np.log2(beat / pace)) <= np.log2(1 + max(o.mix_stretch, 0.0)) + 1e-3
+        m, most = self.material, (1 + max(self.options.mix_stretch, 0.0)) * 2 ** 1e-3
+        ok = (beat <= pace * most) & (beat * most >= pace)
         ok &= self.pool[m.song[s]]
         if shut:
             ok &= ~np.isin(m.name[m.song[s]], shut)
@@ -1113,9 +1113,12 @@ class PartsWalk:
         return found
 
     def _new(self, s: np.ndarray, n: int, lane: str) -> np.ndarray:
-        """Whether a lane has played none of the n beats from each of s."""
-        heard = np.concatenate([[0], np.cumsum(self.played[lane])])
-        return heard[s + n] == heard[s]
+        """Whether a lane has played none of the n beats from each of s, which are in order."""
+        heard, new = np.flatnonzero(self.played[lane]), np.ones(len(s), bool)
+        gap = np.flatnonzero(np.diff(heard) > 1) + 1
+        for first, last in zip(heard[np.r_[0, gap]], heard[np.r_[gap - 1, -1]]) if len(heard) else ():
+            new[np.searchsorted(s, first - n, "right"):np.searchsorted(s, last, "right")] = False
+        return new
 
     def _offers(self, lane: str, n: int, shut: list[int], pace: float, meanwhile: Iterable[PartPiece] = (),
                 players: Iterable[str] | None = None, late: int = 0) -> list[Offer]:

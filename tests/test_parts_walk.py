@@ -11,6 +11,8 @@ from hz441.parts import PARTS
 from hz441.parts_walk import BAR, Material, PartsWalk, Unfit, copied, describe, turned
 from hz441.walk import WalkOptions
 
+from helpers import write_sound
+
 SONGS, BEATS = 40, 160
 PATCH = WalkOptions(mix="patchwork", piece=4.0, no_repeat=6)
 HAND = dataclasses.replace(PATCH, mix="handover")
@@ -356,8 +358,6 @@ def test_material_of_a_project(project, tmp_path, monkeypatch):
 @pytest.fixture(scope="module")
 def sounding(tmp_path_factory):
     """The songs as sound: each part a tone on the song's chords' root (the drums clicks), and where its files are."""
-    import soundfile as sf
-
     from hz441.audition import SR
 
     m = material()
@@ -377,7 +377,7 @@ def sounding(tmp_path_factory):
                 x = x[:n]
             else:
                 x = 0.1 * np.sin(2 * np.pi * {"bass": 110, "rest": 440, "voice": 660}[part] * 2 ** (m.tuning[i] / 12) * np.arange(n) / SR)
-            sf.write(path, np.stack([x, x], 1), SR)
+            write_sound(path, np.stack([x, x], 1))
         return path
     return m, sound
 
